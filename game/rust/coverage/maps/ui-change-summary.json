@@ -1,0 +1,696 @@
+[
+  {
+    "ts": "tests/ui/changeSummary.test.ts:10",
+    "title": "A tag receipt belongs to the resolving subroutine only on the matching public copy of the ice",
+    "digest": "91836a9465f61ad20b2ad3e7",
+    "assertions": [
+      "18:3",
+      "19:3",
+      "23:3",
+      "24:3",
+      "29:3",
+      "30:3",
+      "33:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins fabricated subroutine and tag rows to a matching cascade and tests the rejection of missing or mismatched public links."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "55:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1737db3ba66e6ce98507c81c"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::the_selected_breaker_owns_the_rebate_even_when_its_cost_equals_its_reward",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1737db3ba66e6ce98507c81c"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::the_selected_breaker_owns_the_rebate_even_when_its_cost_equals_its_reward",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "59:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1737db3ba66e6ce98507c81c"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::the_selected_breaker_owns_the_rebate_even_when_its_cost_equals_its_reward",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "60:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1737db3ba66e6ce98507c81c"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::the_selected_breaker_owns_the_rebate_even_when_its_cost_equals_its_reward",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "61:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1737db3ba66e6ce98507c81c"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "64:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1737db3ba66e6ce98507c81c"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "67:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1737db3ba66e6ce98507c81c"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:36",
+    "title": "The full-break reward names the exact breaker and stays separate from every activation cost",
+    "digest": "35eb5a7e3f262447b62b1093",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "@tests/ui/changeSummary.test.ts:37:3": 0
+      },
+      {
+        "@tests/ui/changeSummary.test.ts:37:3": 1
+      },
+      {
+        "@tests/ui/changeSummary.test.ts:37:3": 2
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::the_selected_breaker_owns_the_rebate_even_when_its_cost_equals_its_reward",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:72",
+    "title": "Each installed copy pays once even when withdrawals and other income resolve together",
+    "digest": "9e6844efef82776b82da0ffc",
+    "assertions": [
+      "81:3",
+      "82:3",
+      "92:3",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::passive_income_and_the_withdrawal_follow_three_different_installed_copies",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:72",
+    "title": "Each installed copy pays once even when withdrawals and other income resolve together",
+    "digest": "9e6844efef82776b82da0ffc",
+    "assertions": [
+      "86:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:99",
+    "title": "A withdrawal is the amount actually taken, even if counters did not change or the source left play",
+    "digest": "37b243a3c87df25148f6895b",
+    "assertions": [
+      "112:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "01f634b98f152a6c5bc80913"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::deposits_report_the_entire_withdrawal_even_after_self_trash_or_an_immediate_reload"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:99",
+    "title": "A withdrawal is the amount actually taken, even if counters did not change or the source left play",
+    "digest": "37b243a3c87df25148f6895b",
+    "assertions": [
+      "119:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "01f634b98f152a6c5bc80913"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:99",
+    "title": "A withdrawal is the amount actually taken, even if counters did not change or the source left play",
+    "digest": "37b243a3c87df25148f6895b",
+    "assertions": [
+      "121:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "01f634b98f152a6c5bc80913"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:99",
+    "title": "A withdrawal is the amount actually taken, even if counters did not change or the source left play",
+    "digest": "37b243a3c87df25148f6895b",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "@tests/ui/changeSummary.test.ts:100:3": 0
+      },
+      {
+        "@tests/ui/changeSummary.test.ts:100:3": 1
+      },
+      {
+        "@tests/ui/changeSummary.test.ts:100:3": 2
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::deposits_report_the_entire_withdrawal_even_after_self_trash_or_an_immediate_reload"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:126",
+    "title": "Run credits identify only the bad publicity grant and distinguish spending from expiry",
+    "digest": "1dd187cd901f7394143a2157",
+    "assertions": [
+      "141:5",
+      "143:5",
+      "147:5",
+      "148:5",
+      "150:5"
+    ],
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::bad_publicity_expiring_and_spent_run_credits_do_not_merge_with_an_event_bonus"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:126",
+    "title": "Run credits identify only the bad publicity grant and distinguish spending from expiry",
+    "digest": "1dd187cd901f7394143a2157",
+    "assertions": [
+      "146:5",
+      "149:5"
+    ],
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client matches a balance change to visible payments, expires or suppresses its animation and avoids inferring a source on a missed frame."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:126",
+    "title": "Run credits identify only the bad publicity grant and distinguish spending from expiry",
+    "digest": "1dd187cd901f7394143a2157",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::bad_publicity_expiring_and_spent_run_credits_do_not_merge_with_an_event_bonus"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:154",
+    "title": "The run balance includes Overclock but only bad publicity sends a trail from the Corp",
+    "digest": "ed2e324e2a5a61f76efc7d82",
+    "assertions": [
+      "167:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "badPub": 0
+      },
+      {
+        "badPub": 2
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::bad_publicity_expiring_and_spent_run_credits_do_not_merge_with_an_event_bonus"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:154",
+    "title": "The run balance includes Overclock but only bad publicity sends a trail from the Corp",
+    "digest": "ed2e324e2a5a61f76efc7d82",
+    "assertions": [
+      "168:5",
+      "171:5",
+      "174:5"
+    ],
+    "params": [
+      {
+        "badPub": 0
+      },
+      {
+        "badPub": 2
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client matches a balance change to visible payments, expires or suppresses its animation and avoids inferring a source on a missed frame."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:178",
+    "title": "Trick Shot loads on success and carries its credits through the second-run decision without an expiry",
+    "digest": "0b0b08d6bd25756a3dd9ecc5",
+    "assertions": [
+      "188:3",
+      "195:3",
+      "199:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::successful_run_income_survives_the_intervening_second_run_question"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:178",
+    "title": "Trick Shot loads on success and carries its credits through the second-run decision without an expiry",
+    "digest": "0b0b08d6bd25756a3dd9ecc5",
+    "assertions": [
+      "191:3",
+      "196:3",
+      "200:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client matches a balance change to visible payments, expires or suppresses its animation and avoids inferring a source on a missed frame."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:203",
+    "title": "Both seats can account for a split Funhouse payment, including two Cezves",
+    "digest": "be4ba777175900f12931daaa",
+    "assertions": [
+      "221:5",
+      "222:5",
+      "231:5"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::three_accounts_share_the_funhouse_receipt_but_not_the_gamenet_gain",
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:203",
+    "title": "Both seats can account for a split Funhouse payment, including two Cezves",
+    "digest": "be4ba777175900f12931daaa",
+    "assertions": [
+      "233:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::three_accounts_share_the_funhouse_receipt_but_not_the_gamenet_gain",
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:236",
+    "title": "Manual installation funding stays private until settlement and never identifies the hidden ice to the Runner",
+    "digest": "92afcbc14a201b104499fd52",
+    "assertions": [
+      "248:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::an_uncommitted_split_is_private_and_never_links_the_installed_ice_to_hq"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:236",
+    "title": "Manual installation funding stays private until settlement and never identifies the hidden ice to the Runner",
+    "digest": "92afcbc14a201b104499fd52",
+    "assertions": [
+      "252:5",
+      "253:5",
+      "255:5",
+      "256:5"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::an_uncommitted_split_is_private_and_never_links_the_installed_ice_to_hq"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:262",
+    "title": "A pending play shows its payment now and its destination only after the choice",
+    "digest": "3cce65e5a0e99646dcdb672a",
+    "assertions": [
+      "275:5",
+      "276:5",
+      "278:5"
+    ],
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::a_pending_operation_charges_once_and_resolves_to_removed_only_after_the_answer"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:262",
+    "title": "A pending play shows its payment now and its destination only after the choice",
+    "digest": "3cce65e5a0e99646dcdb672a",
+    "assertions": [
+      "280:5",
+      "281:5"
+    ],
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:262",
+    "title": "A pending play shows its payment now and its destination only after the choice",
+    "digest": "3cce65e5a0e99646dcdb672a",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::a_pending_operation_charges_once_and_resolves_to_removed_only_after_the_answer"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:285",
+    "title": "Tag removal keeps the basic payment separate from a refund, even across a missed decision",
+    "digest": "43a8b3a0a144ef782c80ddd2",
+    "assertions": [
+      "295:3",
+      "300:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::removing_the_last_tag_keeps_the_basic_payment_and_the_refund_separate"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:285",
+    "title": "Tag removal keeps the basic payment separate from a refund, even across a missed decision",
+    "digest": "43a8b3a0a144ef782c80ddd2",
+    "assertions": [
+      "296:3",
+      "299:3",
+      "301:3",
+      "302:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups and formats deltas across adjacent frames. Native tests cover the references, amounts, sources and seat privacy used for this summary."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:305",
+    "title": "Tag totals distinguish partial removal from clearing and never attribute a missed tag to the next card",
+    "digest": "d8b6509e3031aaf83fc3edae",
+    "assertions": [
+      "311:3",
+      "312:3",
+      "314:3",
+      "315:3",
+      "316:3",
+      "317:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser builds a status caption from synthetic tag totals. These cases suppress attribution on a missing, split or stale resource row."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:320",
+    "title": "Identical consecutive draws keep their own private card links in a rolling or full log",
+    "digest": "86ccb6c957ea27a41b27d2e9",
+    "assertions": [
+      "338:7"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::two_basic_draws_of_the_same_title_have_distinct_private_targets_across_restore"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:320",
+    "title": "Identical consecutive draws keep their own private card links in a rolling or full log",
+    "digest": "86ccb6c957ea27a41b27d2e9",
+    "assertions": [
+      "346:5",
+      "347:5"
+    ],
+    "params": [
+      {
+        "side": "runner"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser retains receipt rows in presentation order and clears private draw faces when the perspective or replay position changes."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:320",
+    "title": "Identical consecutive draws keep their own private card links in a rolling or full log",
+    "digest": "86ccb6c957ea27a41b27d2e9",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/changes.rs::two_basic_draws_of_the_same_title_have_distinct_private_targets_across_restore"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:320",
+    "title": "Identical consecutive draws keep their own private card links in a rolling or full log",
+    "digest": "86ccb6c957ea27a41b27d2e9",
+    "assertions": [
+      "343:7"
+    ],
+    "params": [
+      {
+        "@tests/ui/changeSummary.test.ts:329:3": 0,
+        "@tests/ui/changeSummary.test.ts:341:5": 0
+      },
+      {
+        "@tests/ui/changeSummary.test.ts:329:3": 0,
+        "@tests/ui/changeSummary.test.ts:341:5": 1
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser retains receipt rows in presentation order and clears private draw faces when the perspective or replay position changes."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:351",
+    "title": "Silent decisions stay in order at the same log position without repeating a basic credit",
+    "digest": "76c83857e75c96ddfd81bc2a",
+    "assertions": [
+      "363:3",
+      "365:3",
+      "366:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser retains receipt rows in presentation order and clears private draw faces when the perspective or replay position changes."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:351",
+    "title": "Silent decisions stay in order at the same log position without repeating a basic credit",
+    "digest": "76c83857e75c96ddfd81bc2a",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/events.rs::a_silent_burst_is_complete_then_the_next_delivery_has_only_the_new_event"
+    ]
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:369",
+    "title": "A fresh perspective or an earlier replay decision drops private draw details",
+    "digest": "b6912343ae68625e1166fbcc",
+    "assertions": [
+      "375:3",
+      "376:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser retains receipt rows in presentation order and clears private draw faces when the perspective or replay position changes."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:379",
+    "title": "A delayed play cost follows its event ID across intervening effects with the same caption",
+    "digest": "d85d0ed24003149a333c96ef",
+    "assertions": [
+      "390:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "A synthetic play cost and intervening matching copies check the client join by event ID when grouping the history."
+    }
+  },
+  {
+    "ts": "tests/ui/changeSummary.test.ts:395",
+    "title": "Independent costs of a firing instruction stay separate until claimed by an outcome",
+    "digest": "fb7132bfe798d19fa86360c9",
+    "assertions": [
+      "401:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Synthetic firing rows check that the change summary keeps independent costs apart until each is claimed by the appropriate public receipt."
+    }
+  }
+]

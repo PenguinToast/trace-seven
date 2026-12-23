@@ -1,0 +1,470 @@
+[
+  {
+    "ts": "tests/engine/replayTiming.test.ts:32",
+    "title": "An explicit discard pass covers the same draw and tag options, including after a reload",
+    "assertions": [
+      "42:5",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::the_same_draw_and_tag_offers_stay_passed_until_hypoxia_changes_the_grip"
+    ],
+    "digest": "cccb1e7772aae561c2ca9d4a"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:32",
+    "title": "An explicit discard pass covers the same draw and tag options, including after a reload",
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "restored"
+        }
+      }
+    ],
+    "assertions": [
+      "49:5",
+      "51:5",
+      "53:5",
+      "54:5",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::the_same_draw_and_tag_offers_stay_passed_until_hypoxia_changes_the_grip"
+    ],
+    "digest": "cccb1e7772aae561c2ca9d4a"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:58",
+    "title": "A skipped discard or manual stop still gets the first Corp response",
+    "params": [
+      {
+        "mode": "hold"
+      }
+    ],
+    "assertions": [
+      "68:7",
+      "71:5",
+      "72:5",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_skipped_discard_and_manual_response_stops_keep_the_first_runner_decision"
+    ],
+    "digest": "16779fce463ce47b97c43fd8"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:58",
+    "title": "A skipped discard or manual stop still gets the first Corp response",
+    "params": [
+      {
+        "mode": "skip"
+      },
+      {
+        "mode": "always"
+      },
+      {
+        "mode": "able"
+      }
+    ],
+    "assertions": [
+      "71:5",
+      "72:5",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_skipped_discard_and_manual_response_stops_keep_the_first_runner_decision"
+    ],
+    "digest": "16779fce463ce47b97c43fd8"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:76",
+    "title": "Stoneship still answers early damage and a score enabling Neurospike before the first click",
+    "params": [
+      {
+        "timing": "rez"
+      }
+    ],
+    "assertions": [
+      "94:5",
+      "95:5",
+      "99:7",
+      "102:5",
+      "103:5",
+      "106:5",
+      "107:5",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::turn_start_damage_and_a_score_before_or_after_mandatory_draw_renew_the_runner_choice"
+    ],
+    "digest": "6875d3dac16f8035e4ccf40c"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:76",
+    "title": "Stoneship still answers early damage and a score enabling Neurospike before the first click",
+    "params": [
+      {
+        "timing": "early score"
+      },
+      {
+        "timing": "late score"
+      }
+    ],
+    "assertions": [
+      "94:5",
+      "95:5",
+      "102:5",
+      "103:5",
+      "106:5",
+      "107:5",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::turn_start_damage_and_a_score_before_or_after_mandatory_draw_renew_the_runner_choice"
+    ],
+    "digest": "6875d3dac16f8035e4ccf40c"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:111",
+    "title": "An open credit click breaks a pass only at the public damage threshold, regardless of HQ",
+    "params": [
+      {
+        "id": "end_of_the_line",
+        "credits": 1
+      },
+      {
+        "id": "end_of_the_line",
+        "credits": 2
+      },
+      {
+        "id": "hedge_fund",
+        "credits": 1
+      },
+      {
+        "id": "hedge_fund",
+        "credits": 2
+      }
+    ],
+    "assertions": [
+      "124:7",
+      "126:7",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::open_credit_clicks_renew_a_declined_draw_only_at_a_public_threat_threshold_independent_of_hq"
+    ],
+    "digest": "525d714b169d57178c86d2d0"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:111",
+    "title": "An open credit click breaks a pass only at the public damage threshold, regardless of HQ",
+    "params": [
+      {
+        "id": "end_of_the_line"
+      }
+    ],
+    "assertions": [
+      "130:5",
+      "131:5",
+      "136:7",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::open_credit_clicks_renew_a_declined_draw_only_at_a_public_threat_threshold_independent_of_hq"
+    ],
+    "digest": "525d714b169d57178c86d2d0"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:111",
+    "title": "An open credit click breaks a pass only at the public damage threshold, regardless of HQ",
+    "params": [
+      {
+        "id": "hedge_fund"
+      }
+    ],
+    "assertions": [
+      "130:5",
+      "131:5",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::open_credit_clicks_renew_a_declined_draw_only_at_a_public_threat_threshold_independent_of_hq"
+    ],
+    "digest": "525d714b169d57178c86d2d0"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:141",
+    "title": "New draw value, power, funds or tag counts reopen an otherwise identical response",
+    "params": [
+      {
+        "id": "the_class_act"
+      },
+      {
+        "id": "amanuensis"
+      }
+    ],
+    "assertions": [
+      "158:5",
+      "159:5",
+      "161:56",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_first_use_reset_or_a_change_in_power_tags_or_payout_renews_the_response"
+    ],
+    "digest": "289682f5797d0f5bc2e0fb1f"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:141",
+    "title": "New draw value, power, funds or tag counts reopen an otherwise identical response",
+    "params": [
+      {
+        "id": "nihilo_agent"
+      }
+    ],
+    "assertions": [
+      "158:5",
+      "159:5",
+      "162:32",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_first_use_reset_or_a_change_in_power_tags_or_payout_renews_the_response"
+    ],
+    "digest": "289682f5797d0f5bc2e0fb1f"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:141",
+    "title": "New draw value, power, funds or tag counts reopen an otherwise identical response",
+    "params": [
+      {
+        "id": "nico_campaign"
+      }
+    ],
+    "assertions": [
+      "158:5",
+      "159:5",
+      "163:33",
+      "13:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_first_use_reset_or_a_change_in_power_tags_or_payout_renews_the_response"
+    ],
+    "digest": "289682f5797d0f5bc2e0fb1f"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:167",
+    "title": "A saved response pass survives a credit click but expires after Hypoxia changes lethal damage",
+    "assertions": [
+      "184:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_response_pass_survives_one_credit_and_recovery_but_not_lethal_damage"
+    ],
+    "digest": "025646d723a9ddc98b635a12"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:167",
+    "title": "A saved response pass survives a credit click but expires after Hypoxia changes lethal damage",
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "h"
+        }
+      }
+    ],
+    "assertions": [
+      "188:5",
+      "189:5",
+      "192:5",
+      "193:5",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_response_pass_survives_one_credit_and_recovery_but_not_lethal_damage"
+    ],
+    "digest": "025646d723a9ddc98b635a12"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:208",
+    "title": "Historic run passes and combined action menus survive Smart changes, then new plays use the new policy",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "220:7",
+      "223:7",
+      "224:7",
+      "21:3",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_restored_combined_action_and_run_pass_do_not_rewind_when_the_next_stop_changes"
+    ],
+    "change": "Change the private timing policy at a saved decision instead of mutating a global card hook. Check both committed automatic actions and unresolved ordering across restore, then check the newly requested stop.",
+    "digest": "701938aae7251140b1de6214"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:208",
+    "title": "Historic run passes and combined action menus survive Smart changes, then new plays use the new policy",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "225:7"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_restored_combined_action_and_run_pass_do_not_rewind_when_the_next_stop_changes"
+    ],
+    "change": "Rust offers have no JavaScript symbol keys. Assert that server-only source and semantic choice metadata are absent on every offered action.",
+    "digest": "701938aae7251140b1de6214"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:232",
+    "title": "A stale key cannot answer the next decision after reopening",
+    "assertions": [
+      "237:3",
+      "238:3",
+      "21:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::a_mulligan_key_is_stale_for_the_other_player_after_a_cold_restore"
+    ],
+    "digest": "6b2c56453ab8ca4170584a1d"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:241",
+    "title": "Saved simultaneous payouts keep their original order and pending menu across Smart changes",
+    "params": [
+      {
+        "automatic": true
+      }
+    ],
+    "assertions": [
+      "258:7",
+      "268:7",
+      "273:7",
+      "21:3",
+      "22:15",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::completed_campaigns_and_pending_copy_order_reopen_without_replaying_automation"
+    ],
+    "change": "Change the private timing policy at a saved decision instead of mutating a global card hook. Check both committed automatic actions and unresolved ordering across restore, then check the newly requested stop.",
+    "digest": "0df37b3ea6c0170c6704c9ad"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:241",
+    "title": "Saved simultaneous payouts keep their original order and pending menu across Smart changes",
+    "params": [
+      {
+        "automatic": false
+      }
+    ],
+    "assertions": [
+      "258:7",
+      "268:7",
+      "271:9",
+      "273:7",
+      "21:3",
+      "22:15",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::completed_campaigns_and_pending_copy_order_reopen_without_replaying_automation"
+    ],
+    "change": "Change the private timing policy at a saved decision instead of mutating a global card hook. Check both committed automatic actions and unresolved ordering across restore, then check the newly requested stop.",
+    "digest": "0df37b3ea6c0170c6704c9ad"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:241",
+    "title": "Saved simultaneous payouts keep their original order and pending menu across Smart changes",
+    "params": [
+      {
+        "@tests/engine/replayTiming.test.ts:254:5": 1,
+        "@tests/engine/replayTiming.test.ts:270:9": 0
+      },
+      {
+        "@tests/engine/replayTiming.test.ts:254:5": 1,
+        "@tests/engine/replayTiming.test.ts:270:9": 1
+      }
+    ],
+    "assertions": [
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::completed_campaigns_and_pending_copy_order_reopen_without_replaying_automation"
+    ],
+    "change": "Change the private timing policy at a saved decision instead of mutating a global card hook. Check both committed automatic actions and unresolved ordering across restore, then check the newly requested stop.",
+    "digest": "0df37b3ea6c0170c6704c9ad"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:280",
+    "title": "An automatic Buffer Drive pick moves the exact copy in the heap after a restart",
+    "assertions": [
+      "287:3",
+      "21:3",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::an_automatic_heap_pick_restores_the_same_physical_copy_to_the_top_of_stack"
+    ],
+    "digest": "e2ebf0457bad18cf6939e546"
+  },
+  {
+    "ts": "tests/engine/replayTiming.test.ts:290",
+    "title": "Privileged Access skips a forced second effect in Smart but preserves both optional installs and a saved manual stop",
+    "params": [
+      {
+        "manual": false
+      },
+      {
+        "manual": true
+      }
+    ],
+    "assertions": [
+      "314:5",
+      "316:5",
+      "318:5",
+      "319:5",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/replay_timing.rs::privileged_access_preserves_each_optional_install_and_a_manual_second_mode_prompt"
+    ],
+    "digest": "82fc85e6d4c4b73717e9bc14"
+  }
+]

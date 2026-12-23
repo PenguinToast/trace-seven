@@ -1,0 +1,631 @@
+[
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:70",
+    "title": "A prepared rez is private, pays the quoted cost once and keeps the ordinary post-rez priority",
+    "assertions": [
+      "34:3",
+      "58:3",
+      "59:3",
+      "75:3",
+      "76:3",
+      "78:3",
+      "82:3",
+      "86:3",
+      "89:3",
+      "90:3",
+      "91:3",
+      "92:3",
+      "93:3",
+      "95:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_private_rez_costs_once_and_returns_the_same_live_priority"
+    ],
+    "digest": "9ee011c399d61fbac3813569"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:70",
+    "title": "A prepared rez is private, pays the quoted cost once and keeps the ordinary post-rez priority",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "81:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_private_rez_costs_once_and_returns_the_same_live_priority"
+    ],
+    "digest": "9ee011c399d61fbac3813569"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:98",
+    "title": "Leave unrezzed waits for Runner priority and preserves a normal first approach choice",
+    "assertions": [
+      "102:3",
+      "103:3",
+      "104:3",
+      "106:3",
+      "107:3",
+      "108:3",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::leaving_unrezzed_waits_for_initial_runner_priority"
+    ],
+    "digest": "90e9b6d98479bc9cecf40a11"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:111",
+    "title": "A Runner install interrupts a prepared rez before the Corp spends credits",
+    "assertions": [
+      "118:3",
+      "119:3",
+      "120:3",
+      "121:3",
+      "122:3",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::installing_before_the_rez_preserves_the_price_and_interrupts_the_request"
+    ],
+    "digest": "adb6cdd4242edd2ebe8e3128"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:125",
+    "title": "A prepared rez expires on jack-out, cancellation, Hold or manual timing",
+    "params": [
+      {
+        "change": "jack"
+      }
+    ],
+    "assertions": [
+      "132:7",
+      "152:5",
+      "153:5",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::jack_out_cancellation_hold_and_manual_each_expire_the_preparation"
+    ],
+    "digest": "387e3791dd0f9088fd207287"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:125",
+    "title": "A prepared rez expires on jack-out, cancellation, Hold or manual timing",
+    "params": [
+      {
+        "change": "hold"
+      }
+    ],
+    "assertions": [
+      "139:9",
+      "140:9",
+      "147:7",
+      "148:7",
+      "149:7",
+      "152:5",
+      "153:5",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::jack_out_cancellation_hold_and_manual_each_expire_the_preparation"
+    ],
+    "digest": "387e3791dd0f9088fd207287"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:125",
+    "title": "A prepared rez expires on jack-out, cancellation, Hold or manual timing",
+    "params": [
+      {
+        "change": "manual"
+      }
+    ],
+    "assertions": [
+      "139:9",
+      "140:9",
+      "144:9",
+      "147:7",
+      "148:7",
+      "149:7",
+      "152:5",
+      "153:5",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::jack_out_cancellation_hold_and_manual_each_expire_the_preparation"
+    ],
+    "digest": "387e3791dd0f9088fd207287"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:125",
+    "title": "A prepared rez expires on jack-out, cancellation, Hold or manual timing",
+    "params": [
+      {
+        "change": "cancel"
+      }
+    ],
+    "assertions": [
+      "147:7",
+      "148:7",
+      "149:7",
+      "152:5",
+      "153:5",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::jack_out_cancellation_hold_and_manual_each_expire_the_preparation"
+    ],
+    "digest": "387e3791dd0f9088fd207287"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:157",
+    "title": "A stale preparation cannot rez the next copy of the same ice at the same price",
+    "assertions": [
+      "163:3",
+      "164:3",
+      "167:3",
+      "168:3",
+      "169:3",
+      "34:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::the_next_identical_copy_does_not_accept_the_first_preparation"
+    ],
+    "digest": "fcb2a17a941138af94f65d51"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:172",
+    "title": "Ask on rez waits through the Corp follow-up and expires when the ice stays dark",
+    "params": [
+      {
+        "rez": false
+      }
+    ],
+    "assertions": [
+      "177:5",
+      "178:5",
+      "186:5",
+      "192:7",
+      "193:7",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::asking_on_rez_waits_for_the_corp_followup_and_expires_if_declined"
+    ],
+    "digest": "11aab1da2cfe5ac5b8d7b427"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:172",
+    "title": "Ask on rez waits through the Corp follow-up and expires when the ice stays dark",
+    "params": [
+      {
+        "rez": true
+      }
+    ],
+    "assertions": [
+      "177:5",
+      "178:5",
+      "182:7",
+      "183:7",
+      "186:5",
+      "188:7",
+      "190:7",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::asking_on_rez_waits_for_the_corp_followup_and_expires_if_declined"
+    ],
+    "digest": "11aab1da2cfe5ac5b8d7b427"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:198",
+    "title": "Ask on rez follows the approached ice through an unrelated rez in the same window",
+    "params": [
+      {
+        "rez": false
+      },
+      {
+        "rez": true
+      }
+    ],
+    "assertions": [
+      "205:5",
+      "206:5",
+      "207:5",
+      "210:5",
+      "211:5",
+      "212:5",
+      "34:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::rezzing_a_different_card_preserves_the_requested_ice_notification"
+    ],
+    "digest": "3ff52ede7af33d3085fddfb2"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:216",
+    "title": "An inward rez interrupts Approach & pass even when the install offer looks identical",
+    "params": [
+      {
+        "rez": false
+      }
+    ],
+    "assertions": [
+      "219:5",
+      "222:5",
+      "224:5",
+      "34:3",
+      "58:3",
+      "59:3",
+      "66:17",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::an_inward_rez_invalidates_the_pass_even_with_an_unchanged_install"
+    ],
+    "digest": "427f7104ba483018b7adeb93"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:216",
+    "title": "An inward rez interrupts Approach & pass even when the install offer looks identical",
+    "params": [
+      {
+        "rez": true
+      }
+    ],
+    "assertions": [
+      "219:5",
+      "222:5",
+      "224:5",
+      "225:14",
+      "34:3",
+      "58:3",
+      "59:3",
+      "66:17",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::an_inward_rez_invalidates_the_pass_even_with_an_unchanged_install"
+    ],
+    "digest": "427f7104ba483018b7adeb93"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:229",
+    "title": "An inward preparation replaces Approach & pass and leaves the install choice to the Runner",
+    "assertions": [
+      "233:3",
+      "236:3",
+      "237:3",
+      "239:3",
+      "240:3",
+      "241:3",
+      "34:3",
+      "58:3",
+      "59:3",
+      "66:17",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::replacing_the_pass_with_an_install_leaves_the_target_to_the_runner"
+    ],
+    "digest": "7997e529bf6f1b64b11da1b8"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:244",
+    "title": "A prepared Stoneship draw gives the Corp priority again before the mandatory draw",
+    "assertions": [
+      "247:3",
+      "250:3",
+      "255:3",
+      "257:3",
+      "261:3",
+      "262:3",
+      "263:3",
+      "264:3",
+      "265:3",
+      "266:3",
+      "267:3",
+      "270:3",
+      "271:3",
+      "272:3",
+      "51:3",
+      "52:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_prepared_draw_hides_the_opposing_card_and_precedes_the_mandatory_draw"
+    ],
+    "digest": "914d93a3023215ca582cb380"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:275",
+    "title": "A prepared response binds both the copy of No Free Lunch and its ability mode",
+    "assertions": [
+      "287:3",
+      "288:3",
+      "289:3",
+      "290:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::both_the_no_free_lunch_mode_and_copy_are_preserved"
+    ],
+    "digest": "764b38b49e4b7f02abd3712b"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:293",
+    "title": "A rez or a nested Spin Doctor choice converts a prepared draw to Ask in the same window",
+    "params": [
+      {
+        "doctor": true
+      }
+    ],
+    "assertions": [
+      "301:7",
+      "304:5",
+      "305:5",
+      "306:5",
+      "307:5",
+      "309:5",
+      "310:5",
+      "51:3",
+      "52:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_rez_or_nested_choice_converts_a_prepared_draw_to_a_question"
+    ],
+    "digest": "d1063166ca88f314729e0a1c"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:293",
+    "title": "A rez or a nested Spin Doctor choice converts a prepared draw to Ask in the same window",
+    "params": [
+      {
+        "doctor": false
+      }
+    ],
+    "assertions": [
+      "304:5",
+      "305:5",
+      "306:5",
+      "307:5",
+      "309:5",
+      "310:5",
+      "51:3",
+      "52:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_rez_or_nested_choice_converts_a_prepared_draw_to_a_question"
+    ],
+    "digest": "d1063166ca88f314729e0a1c"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:314",
+    "title": "Prepared Self-modifying Code pays two credits before the search and keeps the selection private",
+    "assertions": [
+      "318:3",
+      "320:3",
+      "321:3",
+      "322:3",
+      "323:3",
+      "324:3",
+      "51:3",
+      "52:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_prepared_search_pays_before_opening_the_private_picker"
+    ],
+    "digest": "14533c2886511fcd6e0254b5"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:327",
+    "title": "A prepared rez waits for the stack search even when the Runner cannot afford a program",
+    "assertions": [
+      "341:5",
+      "342:5",
+      "343:5",
+      "344:5",
+      "345:5",
+      "351:3",
+      "352:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_stack_search_never_discloses_if_a_zero_cost_program_was_found"
+    ],
+    "digest": "bccd547b1a3b799b561a1205"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:327",
+    "title": "A prepared rez waits for the stack search even when the Runner cannot afford a program",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "350:54"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_stack_search_never_discloses_if_a_zero_cost_program_was_found"
+    ],
+    "digest": "bccd547b1a3b799b561a1205"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:327",
+    "title": "A prepared rez waits for the stack search even when the Runner cannot afford a program",
+    "params": [
+      {
+        "g": {
+          "expression": "miss"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(miss)"
+        }
+      },
+      {
+        "g": {
+          "expression": "hit"
+        }
+      }
+    ],
+    "assertions": [
+      "355:5",
+      "357:5",
+      "358:5",
+      "359:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_stack_search_never_discloses_if_a_zero_cost_program_was_found"
+    ],
+    "digest": "bccd547b1a3b799b561a1205"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:363",
+    "title": "In an encounter the Runner can fetch and use a breaker before a prepared Corp ability",
+    "assertions": [
+      "374:3",
+      "377:3",
+      "380:3",
+      "381:3",
+      "382:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::searching_and_using_a_breaker_interrupts_a_prepared_corp_action"
+    ],
+    "digest": "b0a60dc7928957e15683f983"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:385",
+    "title": "At the final jack-out the Corp can prepare the server toll without paying early",
+    "assertions": [
+      "34:3",
+      "388:3",
+      "391:3",
+      "392:3",
+      "393:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::the_final_toll_is_rezzed_only_after_the_runner_continues"
+    ],
+    "digest": "17cf1aac26c8cd1324cdc590"
+  },
+  {
+    "ts": "tests/engine/preparedResponse.test.ts:396",
+    "title": "An old queued rez migrates only on an exact price and generation match",
+    "assertions": [
+      "34:3",
+      "404:3",
+      "407:3",
+      "411:3",
+      "414:3",
+      "417:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/prepared.rs::a_queued_rez_requires_the_original_generation_and_an_affordable_quote"
+    ],
+    "digest": "6220e8eabefcb2c45c7703a1",
+    "change": "Unversioned TypeScript keys never enter native policy. Verify restored signatures bind the current seat, window and price, with no stale consent."
+  }
+]

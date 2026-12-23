@@ -1,0 +1,515 @@
+[
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:25",
+    "title": "Open the protected remote for Nisei, then take the larger score when it wins",
+    "assertions": [
+      "30:3",
+      "31:3",
+      "34:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_protected_income_remote_can_give_way_to_a_score_and_prioritize_the_winning_agenda"
+    ],
+    "digest": "2e8374826afa8d71dbe2c7fa"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:25",
+    "title": "Open the protected remote for Nisei, then take the larger score when it wins",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_protected_income_remote_can_give_way_to_a_score_and_prioritize_the_winning_agenda"
+    ],
+    "digest": "2e8374826afa8d71dbe2c7fa"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:37",
+    "title": "Reserve enough clicks and credits to expose the agenda for just one turn",
+    "assertions": [
+      "42:3",
+      "45:3",
+      "48:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::reserve_clicks_and_advancement_credits_for_the_following_turn"
+    ],
+    "digest": "5ac3057812338a40f9a68d0b"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:37",
+    "title": "Reserve enough clicks and credits to expose the agenda for just one turn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::reserve_clicks_and_advancement_credits_for_the_following_turn"
+    ],
+    "digest": "5ac3057812338a40f9a68d0b"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:51",
+    "title": "A funded Caprice protects the Eli route that the Runner can click through only once",
+    "assertions": [
+      "55:3",
+      "58:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_single_passable_bioroid_needs_a_funded_second_stop_before_installing"
+    ],
+    "digest": "cc86ac86dbf4555d8fa7660d"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:51",
+    "title": "A funded Caprice protects the Eli route that the Runner can click through only once",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_single_passable_bioroid_needs_a_funded_second_stop_before_installing"
+    ],
+    "digest": "cc86ac86dbf4555d8fa7660d"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:61",
+    "title": "Ash needs enough money after advancing to beat the Runner’s link and bank",
+    "assertions": [
+      "66:3",
+      "68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::the_trace_defense_needs_to_beat_the_runner_after_advancement"
+    ],
+    "digest": "2d1b55fcfe728495517dc2bc"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:61",
+    "title": "Ash needs enough money after advancing to beat the Runner’s link and bank",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::the_trace_defense_needs_to_beat_the_runner_after_advancement"
+    ],
+    "digest": "2d1b55fcfe728495517dc2bc"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:71",
+    "title": "A Nisei counter forces another trip through Eli after the mandatory central run",
+    "assertions": [
+      "77:3",
+      "79:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_scored_stop_forces_the_runner_to_repeat_the_bioroid_after_a_central"
+    ],
+    "digest": "d79f0dd95e3dcf269593e319"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:71",
+    "title": "A Nisei counter forces another trip through Eli after the mandatory central run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_scored_stop_forces_the_runner_to_repeat_the_bioroid_after_a_central"
+    ],
+    "digest": "d79f0dd95e3dcf269593e319"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:82",
+    "title": "RP gives the first stop to a flooded HQ, including an open route through Sneakdoor",
+    "assertions": [
+      "88:3",
+      "91:3",
+      "93:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_flooded_hand_needs_the_first_stop_on_each_route_to_hq"
+    ],
+    "digest": "89e1858f071ae9745c348101"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:82",
+    "title": "RP gives the first stop to a flooded HQ, including an open route through Sneakdoor",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_flooded_hand_needs_the_first_stop_on_each_route_to_hq"
+    ],
+    "digest": "89e1858f071ae9745c348101"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:96",
+    "assertions": [
+      "101:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "88d0d74fb8293413a36d4ed6"
+    },
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_full_hand_can_fund_the_first_stop_before_installing_ice"
+    ],
+    "digest": "8547130ef68c6392cb5b0764"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:96",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 8,
+      "digest": "d6d7c58ee902f509caf88494"
+    },
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_full_hand_can_fund_the_first_stop_before_installing_ice"
+    ],
+    "digest": "8547130ef68c6392cb5b0764"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:96",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "f42f64bb80f3d5741fb2d423"
+    },
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_full_hand_can_fund_the_first_stop_before_installing_ice"
+    ],
+    "digest": "8547130ef68c6392cb5b0764"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:96",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "719496ad032775208c37acbf"
+    },
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_full_hand_can_fund_the_first_stop_before_installing_ice"
+    ],
+    "digest": "8547130ef68c6392cb5b0764"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:104",
+    "title": "Use the spare click for a funded stop when the last HQ agenda can move behind it now",
+    "assertions": [
+      "108:3",
+      "110:3",
+      "113:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::cover_a_new_remote_only_if_the_last_hq_agenda_can_move_behind_the_ice_now"
+    ],
+    "digest": "c3f086589fb6a58bfdac6a6a"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:104",
+    "title": "Use the spare click for a funded stop when the last HQ agenda can move behind it now",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::cover_a_new_remote_only_if_the_last_hq_agenda_can_move_behind_the_ice_now"
+    ],
+    "digest": "c3f086589fb6a58bfdac6a6a"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:116",
+    "title": "Postpone Team Sponsorship while the first HQ wall still needs its rez money",
+    "assertions": [
+      "128:3",
+      "130:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::postpone_the_asset_rez_to_retain_the_last_credits_for_hq"
+    ],
+    "digest": "f634d9eedd4bb657ea4f13af"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:116",
+    "title": "Postpone Team Sponsorship while the first HQ wall still needs its rez money",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::postpone_the_asset_rez_to_retain_the_last_credits_for_hq"
+    ],
+    "digest": "f634d9eedd4bb657ea4f13af"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:133",
+    "title": "An affordable steal fee and a little damage do not protect NAPD against a rich Runner",
+    "assertions": [
+      "141:3",
+      "143:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_payable_steal_fee_plus_a_little_damage_does_not_stop_a_well_funded_runner"
+    ],
+    "digest": "c817755fad590b4ca4612c21"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:133",
+    "title": "An affordable steal fee and a little damage do not protect NAPD against a rich Runner",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_payable_steal_fee_plus_a_little_damage_does_not_stop_a_well_funded_runner"
+    ],
+    "digest": "c817755fad590b4ca4612c21"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:146",
+    "title": "Preserve the next score when the innermost ice can stop a basic run without Caprice",
+    "assertions": [
+      "163:3",
+      "164:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::spend_the_psi_reserve_only_if_the_innermost_ice_cannot_stop_the_current_run"
+    ],
+    "digest": "b64e94728eca65d581993f35"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:146",
+    "title": "Preserve the next score when the innermost ice can stop a basic run without Caprice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::spend_the_psi_reserve_only_if_the_innermost_ice_cannot_stop_the_current_run"
+    ],
+    "digest": "b64e94728eca65d581993f35"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:167",
+    "title": "An exhausted Runner and surplus rez money open a contested six-advance finish",
+    "assertions": [
+      "183:3",
+      "186:3",
+      "190:3",
+      "199:3",
+      "201:3",
+      "202:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_contested_six_advance_finish_needs_an_exhausted_stack_and_the_full_reserve"
+    ],
+    "digest": "baa6996373828fe39c3b4153"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:167",
+    "title": "An exhausted Runner and surplus rez money open a contested six-advance finish",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/glacier.rs::a_contested_six_advance_finish_needs_an_exhausted_stack_and_the_full_reserve"
+    ],
+    "digest": "baa6996373828fe39c3b4153"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:205",
+    "title": "Pay to remove an installed access restriction, then return for the agenda",
+    "assertions": [
+      "212:3",
+      "213:3",
+      "215:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::remove_a_live_access_restriction_then_return_for_the_agenda"
+    ],
+    "digest": "5ce285c3189b3c8e99b7f285"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:205",
+    "title": "Pay to remove an installed access restriction, then return for the agenda",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::remove_a_live_access_restriction_then_return_for_the_agenda"
+    ],
+    "digest": "5ce285c3189b3c8e99b7f285"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:218",
+    "title": "Keep the reserve when accessing an uninstalled copy of the same defense in HQ",
+    "assertions": [
+      "223:3",
+      "224:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::retain_the_three_credit_reserve_when_the_same_defense_is_uninstalled"
+    ],
+    "digest": "cb3228d56d22e69825537488"
+  },
+  {
+    "ts": "tests/ai/glacierPlan.test.ts:218",
+    "title": "Keep the reserve when accessing an uninstalled copy of the same defense in HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::retain_the_three_credit_reserve_when_the_same_defense_is_uninstalled"
+    ],
+    "digest": "cb3228d56d22e69825537488"
+  }
+]

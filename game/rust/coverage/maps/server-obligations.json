@@ -1,0 +1,177 @@
+[
+  {
+    "ts": "tests/server/obligations.test.ts:13",
+    "title": "a private second access and a split trash payment resume with only the committed amounts",
+    "matrix": {
+      "count": 11,
+      "digest": "85d8e2cdac8048cfb6f74673"
+    },
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::the_second_private_access_retains_the_selected_copy_and_only_the_assigned_run_credit"
+    ],
+    "digest": "75b77162dc6dcbc794f72795"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:13",
+    "title": "a private second access and a split trash payment resume with only the committed amounts",
+    "assertions": [
+      43,
+      45,
+      46,
+      47,
+      52,
+      53,
+      54,
+      55,
+      59,
+      61,
+      62,
+      63,
+      64,
+      65,
+      68,
+      69,
+      70,
+      71,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::the_second_private_access_retains_the_selected_copy_and_only_the_assigned_run_credit"
+    ],
+    "digest": "75b77162dc6dcbc794f72795"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:81",
+    "title": "Tatu-Bola keeps its public credit source through a cold swap and a nested A Teia install",
+    "assertions": [
+      118,
+      119
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::the_payout_after_a_cold_swap_and_a_second_install_still_owns_the_original_public_source"
+    ],
+    "digest": "89657e335970a999e593fe36"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:81",
+    "title": "Tatu-Bola keeps its public credit source through a cold swap and a nested A Teia install",
+    "params": [
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      122,
+      123,
+      125,
+      126
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::the_payout_after_a_cold_swap_and_a_second_install_still_owns_the_original_public_source"
+    ],
+    "digest": "89657e335970a999e593fe36"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:81",
+    "title": "Tatu-Bola keeps its public credit source through a cold swap and a nested A Teia install",
+    "params": [
+      {
+        "@tests/server/obligations.test.ts:105:3": 0
+      },
+      {
+        "@tests/server/obligations.test.ts:105:3": 1
+      }
+    ],
+    "assertions": [
+      106,
+      107
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::the_payout_after_a_cold_swap_and_a_second_install_still_owns_the_original_public_source"
+    ],
+    "digest": "89657e335970a999e593fe36"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:81",
+    "title": "Tatu-Bola keeps its public credit source through a cold swap and a nested A Teia install",
+    "params": [
+      {
+        "@tests/server/obligations.test.ts:105:3": 0
+      }
+    ],
+    "assertions": [
+      113
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::the_payout_after_a_cold_swap_and_a_second_install_still_owns_the_original_public_source"
+    ],
+    "digest": "89657e335970a999e593fe36"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:130",
+    "title": "replacing Virtuoso with Madani resumes the nested memory check without a second install",
+    "matrix": {
+      "count": 6,
+      "digest": "ffd4fa373df15b042ca8f698"
+    },
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::console_replacement_with_a_suspended_memory_check_neither_reinstalls_nor_repays"
+    ],
+    "digest": "192cd9048f7522d91704f80e"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:130",
+    "title": "replacing Virtuoso with Madani resumes the nested memory check without a second install",
+    "assertions": [
+      145,
+      150,
+      152,
+      156,
+      164
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::console_replacement_with_a_suspended_memory_check_neither_reinstalls_nor_repays"
+    ],
+    "digest": "192cd9048f7522d91704f80e"
+  },
+  {
+    "ts": "tests/server/obligations.test.ts:130",
+    "title": "replacing Virtuoso with Madani resumes the nested memory check without a second install",
+    "params": [
+      {
+        "branch": {
+          "expression": "game"
+        }
+      },
+      {
+        "branch": {
+          "expression": "restored"
+        }
+      }
+    ],
+    "assertions": [
+      159,
+      160,
+      161,
+      162
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/obligations.rs::console_replacement_with_a_suspended_memory_check_neither_reinstalls_nor_repays"
+    ],
+    "digest": "192cd9048f7522d91704f80e"
+  }
+]

@@ -1,0 +1,171 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 565–576",
+    "params": [
+      {
+        "index": 1221
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 589–600",
+    "params": [
+      {
+        "index": 1249
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 601–612",
+    "params": [
+      {
+        "index": 1258
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 613–624",
+    "params": [
+      {
+        "index": 1269
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 625–636",
+    "params": [
+      {
+        "index": 1278
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 721–732",
+    "params": [
+      {
+        "index": 1383
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 733–744",
+    "params": [
+      {
+        "index": 1391
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 757–768",
+    "params": [
+      {
+        "index": 1414
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 793–804",
+    "params": [
+      {
+        "index": 1444
+      },
+      {
+        "index": 1450
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 853–864",
+    "params": [
+      {
+        "index": 1505
+      },
+      {
+        "index": 1506
+      },
+      {
+        "index": 1514
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::run_choices_retain_their_source_server_and_end_window"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

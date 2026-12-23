@@ -1,0 +1,176 @@
+[
+  {
+    "ts": "tests/ui/boardReferences.test.ts:10",
+    "title": "naming an ice in a lesson cannot locate a facedown copy the Runner cannot see",
+    "digest": "a0385d883cad460daa8f3457",
+    "assertions": [
+      "16:3",
+      "17:3",
+      "19:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::lesson_and_target_references_receive_only_disclosed_physical_copies"
+    ]
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:22",
+    "title": "a reference distinguishes the encountered and selected copies from other visible copies",
+    "digest": "efdb39763e1f73a69ab41482",
+    "assertions": [
+      "30:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::lesson_and_target_references_receive_only_disclosed_physical_copies"
+    ]
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:22",
+    "title": "a reference distinguishes the encountered and selected copies from other visible copies",
+    "digest": "efdb39763e1f73a69ab41482",
+    "assertions": [
+      "32:3",
+      "33:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser resolves links within localized text by context, prioritizing a selected or encountered physical copy and avoiding ambiguous title matches."
+    }
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:36",
+    "title": "a lesson links full names and server numbers only where the seat can see them",
+    "digest": "3af817e075f062b4ecccc784",
+    "assertions": [
+      "42:5",
+      "49:3",
+      "50:3",
+      "53:3",
+      "54:3",
+      "56:3",
+      "57:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser resolves links within localized text by context, prioritizing a selected or encountered physical copy and avoiding ambiguous title matches."
+    }
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:36",
+    "title": "a lesson links full names and server numbers only where the seat can see them",
+    "digest": "3af817e075f062b4ecccc784",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::lesson_and_target_references_receive_only_disclosed_physical_copies"
+    ]
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:60",
+    "title": "Inflected central names target the same server before a language pack arrives",
+    "digest": "d577fcc8670bea01e04b37ea",
+    "assertions": [
+      "64:3",
+      "65:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser resolves links within localized text by context, prioritizing a selected or encountered physical copy and avoiding ambiguous title matches."
+    }
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:68",
+    "title": "localized instructions can touch a board name without matching inside other words or server numbers",
+    "digest": "53e4493f62ef9f054d6c0200",
+    "assertions": [
+      "74:5",
+      "77:3",
+      "78:3",
+      "80:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser resolves links within localized text by context, prioritizing a selected or encountered physical copy and avoiding ambiguous title matches."
+    }
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:68",
+    "title": "localized instructions can touch a board name without matching inside other words or server numbers",
+    "digest": "53e4493f62ef9f054d6c0200",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::lesson_and_target_references_receive_only_disclosed_physical_copies"
+    ]
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:83",
+    "title": "identical printed names preserve structured links without guessing in prose or exposing hidden cards",
+    "digest": "4ac118b9bc15180d8cb736ea",
+    "assertions": [
+      "93:5",
+      "94:5",
+      "95:5",
+      "96:5"
+    ],
+    "params": [
+      {
+        "p": {
+          "expression": "image"
+        }
+      },
+      {
+        "p": {
+          "expression": "picture"
+        }
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser resolves links within localized text by context, prioritizing a selected or encountered physical copy and avoiding ambiguous title matches."
+    }
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:83",
+    "title": "identical printed names preserve structured links without guessing in prose or exposing hidden cards",
+    "digest": "4ac118b9bc15180d8cb736ea",
+    "assertions": [
+      "98:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser resolves links within localized text by context, prioritizing a selected or encountered physical copy and avoiding ambiguous title matches."
+    }
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:83",
+    "title": "identical printed names preserve structured links without guessing in prose or exposing hidden cards",
+    "digest": "4ac118b9bc15180d8cb736ea",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::lesson_and_target_references_receive_only_disclosed_physical_copies"
+    ]
+  },
+  {
+    "ts": "tests/ui/boardReferences.test.ts:83",
+    "title": "identical printed names preserve structured links without guessing in prose or exposing hidden cards",
+    "digest": "4ac118b9bc15180d8cb736ea",
+    "assertions": [
+      "100:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/boardReferences.test.ts:99:3": 0
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser resolves links within localized text by context, prioritizing a selected or encountered physical copy and avoiding ambiguous title matches."
+    }
+  }
+]

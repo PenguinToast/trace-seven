@@ -1,0 +1,144 @@
+[
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:23",
+    "title": "Apex installs resources facedown for free, then turns off previously active hardware with Apocalypse",
+    "assertions": [
+      27,
+      29,
+      30,
+      34,
+      36,
+      37,
+      38,
+      39,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::apex_turns_inactive_resources_into_free_installs_and_apocalypse_blanks_heartbeat"
+    ],
+    "digest": "0383c2afd9b7a97629ab4182"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:42",
+    "title": "Prey pays with installed cards and Wasteland counts only the first simultaneous trash",
+    "assertions": [
+      61,
+      62,
+      63,
+      64,
+      67,
+      68,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::prey_trashes_harbinger_and_wasteland_observes_only_the_first_trash"
+    ],
+    "digest": "858693ac7741c66dd18ab498"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:71",
+    "title": "Hunting Grounds blocks an encounter and installs three cards without paying their costs",
+    "assertions": [
+      78,
+      80,
+      81,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::hunting_grounds_cancels_the_toll_and_can_be_traded_for_three_facedown_cards"
+    ],
+    "digest": "7d0cefc2afae90d4a7dc550e"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:83",
+    "title": "Adam starts with three selected directives, forces affordable access trash and draws twice per card if a directive is trashed",
+    "assertions": [
+      87,
+      88,
+      92,
+      95,
+      98,
+      100,
+      102,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::adam_omits_one_directive_and_independent_thinking_doubles_the_draw"
+    ],
+    "digest": "46d4a35d0c670cc46b75af90"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:104",
+    "title": "Dr. Lovegood can turn off Safety First and Brain Chip scales with points",
+    "assertions": [
+      111,
+      112,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::suppressing_safety_first_leaves_brain_chips_score_bonus_in_both_limits"
+    ],
+    "digest": "9088ce335bac25180385d831"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:114",
+    "title": "Sunny checks R&D and boosts two cloud breakers with one Security Chip",
+    "assertions": [
+      119,
+      126,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::sunnys_clearance_costs_a_click_and_one_security_chip_boosts_both_breakers"
+    ],
+    "digest": "9ee8e17917fc60e0e5d7d710"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:131",
+    "title": "Jak Sinclair offers a run at turn start and Find the Truth looks at R&D after success",
+    "assertions": [
+      136,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::jak_opens_a_start_run_and_find_the_truth_observes_success"
+    ],
+    "digest": "6cfcf385703752120bf10b81"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:139",
+    "title": "Security Nexus starts a trace and ends the run on a successful trace",
+    "assertions": [
+      146,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::security_nexus_lost_trace_tags_the_runner_and_ends_the_run"
+    ],
+    "digest": "c5b47fbc1437f3417ee507f0"
+  },
+  {
+    "ts": "tests/engine/destinyRunner.test.ts:148",
+    "title": "Technical Writer pays out for new hardware and programs only; Windfall pays the install cost",
+    "assertions": [
+      153,
+      159,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/destiny.rs::technical_writer_counts_installations_and_windfall_awards_the_printed_price"
+    ],
+    "digest": "8e0398a893572d7418ebc4d5"
+  }
+]

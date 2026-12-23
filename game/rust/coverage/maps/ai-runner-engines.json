@@ -1,0 +1,502 @@
+[
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:14",
+    "title": "Rank conditional Runner draw and income separately from a Corp draw trigger",
+    "assertions": [
+      "18:3",
+      "19:3",
+      "22:3",
+      "23:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::draw_and_income_belong_to_the_beneficiary_not_the_charging_trigger"
+    ],
+    "digest": "072179c1753c6783786f87f1"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:14",
+    "title": "Rank conditional Runner draw and income separately from a Corp draw trigger",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::draw_and_income_belong_to_the_beneficiary_not_the_charging_trigger"
+    ],
+    "digest": "072179c1753c6783786f87f1"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:26",
+    "title": "Protect a tagged Data Leak Reversal, but take exhaustion over setting up more cover",
+    "assertions": [
+      "38:3",
+      "40:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::defend_a_tagged_mill_or_exhaust_the_corp_first"
+    ],
+    "digest": "158d28a32120479c20fd3e65"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:26",
+    "title": "Protect a tagged Data Leak Reversal, but take exhaustion over setting up more cover",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::defend_a_tagged_mill_or_exhaust_the_corp_first"
+    ],
+    "digest": "158d28a32120479c20fd3e65"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:43",
+    "title": "Noise recovers two viruses including a spent Cache even with another installed",
+    "assertions": [
+      "54:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::retrieve_both_viruses_even_with_a_duplicate_and_an_income_event_available"
+    ],
+    "digest": "ffefbfd32104226873fa5683"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:43",
+    "title": "Noise recovers two viruses including a spent Cache even with another installed",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::retrieve_both_viruses_even_with_a_duplicate_and_an_income_event_available"
+    ],
+    "digest": "ffefbfd32104226873fa5683"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:57",
+    "title": "Both seats see Kit’s first encounter as a code gate. A second run needs a fracter",
+    "assertions": [
+      "68:3",
+      "69:3",
+      "71:3",
+      "73:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::both_seats_price_the_first_code_gate_and_its_expiry"
+    ],
+    "digest": "90e0c9be099a326df89bd7ea"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:57",
+    "title": "Both seats see Kit’s first encounter as a code gate. A second run needs a fracter",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::both_seats_price_the_first_code_gate_and_its_expiry"
+    ],
+    "digest": "90e0c9be099a326df89bd7ea"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:76",
+    "title": "A full grip and Faust cannot insure a blind run against Komainu plus House of Knives",
+    "assertions": [
+      "88:3",
+      "90:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::a_full_grip_cannot_cover_an_ambush_and_a_discard_breaker"
+    ],
+    "digest": "18de6e2b4b530686baba5835"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:76",
+    "title": "A full grip and Faust cannot insure a blind run against Komainu plus House of Knives",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::a_full_grip_cannot_cover_an_ambush_and_a_discard_breaker"
+    ],
+    "digest": "18de6e2b4b530686baba5835"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:93",
+    "title": "A Lockpick cannot supply Dagger’s stealth pump, but a Silencer can",
+    "assertions": [
+      "102:3",
+      "104:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::a_stealth_pump_needs_compatible_funding"
+    ],
+    "digest": "73cab317d4c15bd9595eb2f1"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:93",
+    "title": "A Lockpick cannot supply Dagger’s stealth pump, but a Silencer can",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::a_stealth_pump_needs_compatible_funding"
+    ],
+    "digest": "73cab317d4c15bd9595eb2f1"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:107",
+    "title": "Scavenge keeps Test Run's program from the stack through turn end",
+    "params": [
+      {
+        "heap": false
+      }
+    ],
+    "assertions": [
+      "122:5",
+      "130:3",
+      "131:3",
+      "133:3",
+      "135:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::keep_the_same_stack_program_through_turn_end"
+    ],
+    "digest": "79842d8dbfcd0b7714cfac15"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:107",
+    "title": "Scavenge keeps Test Run's program from the stack through turn end",
+    "params": [
+      {
+        "heap": false,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "heap": false,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::keep_the_same_stack_program_through_turn_end"
+    ],
+    "digest": "79842d8dbfcd0b7714cfac15"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:107",
+    "title": "Scavenge keeps Test Run's program from the heap through turn end",
+    "params": [
+      {
+        "heap": true
+      }
+    ],
+    "assertions": [
+      "122:5",
+      "130:3",
+      "131:3",
+      "133:3",
+      "135:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::keep_the_same_heap_program_through_turn_end"
+    ],
+    "digest": "79842d8dbfcd0b7714cfac15"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:107",
+    "title": "Scavenge keeps Test Run's program from the heap through turn end",
+    "params": [
+      {
+        "heap": true,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "heap": true,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::keep_the_same_heap_program_through_turn_end"
+    ],
+    "digest": "79842d8dbfcd0b7714cfac15"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:138",
+    "title": "Until Scavenge is drawn, Test Run waits for clicks to use a temporary Opus",
+    "assertions": [
+      "151:3",
+      "152:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::temporary_income_waits_for_a_long_enough_turn"
+    ],
+    "digest": "4528b74691e920e6753181ad"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:138",
+    "title": "Until Scavenge is drawn, Test Run waits for clicks to use a temporary Opus",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::temporary_income_waits_for_a_long_enough_turn"
+    ],
+    "digest": "4528b74691e920e6753181ad"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:155",
+    "title": "Nasir pays down Workshop after a fresh rez and saves his cash on the repeat encounter",
+    "params": [
+      {
+        "fresh": true
+      },
+      {
+        "fresh": false
+      }
+    ],
+    "assertions": [
+      "169:5",
+      "170:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::spend_on_workshop_before_the_rez_reset_only_once"
+    ],
+    "digest": "ff4dc72ed68dc616fa88581e"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:155",
+    "title": "Nasir pays down Workshop after a fresh rez and saves his cash on the repeat encounter",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::spend_on_workshop_before_the_rez_reset_only_once"
+    ],
+    "digest": "ff4dc72ed68dc616fa88581e"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:155",
+    "title": "Nasir pays down Workshop after a fresh rez and saves his cash on the repeat encounter",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::spend_on_workshop_before_the_rez_reset_only_once"
+    ],
+    "digest": "ff4dc72ed68dc616fa88581e"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:174",
+    "title": "One Overmind counter and e3 can pay for two subroutines, then Scavenge recharges the breaker",
+    "assertions": [
+      "187:3",
+      "188:3",
+      "195:3",
+      "196:3",
+      "199:3",
+      "201:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::stretch_one_power_over_two_subroutines_then_reinstall_the_depleted_program"
+    ],
+    "digest": "a3d3f2843aef95c07c970096"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:174",
+    "title": "One Overmind counter and e3 can pay for two subroutines, then Scavenge recharges the breaker",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::stretch_one_power_over_two_subroutines_then_reinstall_the_depleted_program"
+    ],
+    "digest": "a3d3f2843aef95c07c970096"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:204",
+    "title": "A tutor can find repeatable program income without a Scavenge package",
+    "assertions": [
+      "216:3",
+      "217:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::tutor_for_repeatable_income_then_use_the_last_click"
+    ],
+    "digest": "725b21414ea2fe94a0eff546"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:204",
+    "title": "A tutor can find repeatable program income without a Scavenge package",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::tutor_for_repeatable_income_then_use_the_last_click"
+    ],
+    "digest": "725b21414ea2fe94a0eff546"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:220",
+    "title": "A second install saves a click only if the rig can keep the working programs",
+    "params": [
+      {
+        "room": false
+      },
+      {
+        "room": true
+      }
+    ],
+    "assertions": [
+      "233:5",
+      "234:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::only_take_a_second_install_if_both_working_programs_fit"
+    ],
+    "digest": "f38718bbbce7ab98d1e4f81e"
+  },
+  {
+    "ts": "tests/ai/runnerEngines.test.ts:220",
+    "title": "A second install saves a click only if the rig can keep the working programs",
+    "params": [
+      {
+        "@tests/ai/runnerEngines.test.ts:221:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/runnerEngines.test.ts:221:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerEngines.test.ts:221:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/runnerEngines.test.ts:221:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/engines.rs::only_take_a_second_install_if_both_working_programs_fit"
+    ],
+    "digest": "f38718bbbce7ab98d1e4f81e"
+  }
+]

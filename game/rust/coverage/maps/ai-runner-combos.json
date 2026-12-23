@@ -1,0 +1,212 @@
+[
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:18",
+    "title": "DDoS makes an exactly funded Apocalypse possible through three unrezzed centrals",
+    "assertions": [
+      26,
+      27,
+      28,
+      29,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::removing_the_denial_reserves_all_three_credits_for_the_payoff"
+    ],
+    "digest": "a2e05d38daa96290f6b61a13"
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:18",
+    "title": "DDoS makes an exactly funded Apocalypse possible through three unrezzed centrals",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::removing_the_denial_reserves_all_three_credits_for_the_payoff"
+    ],
+    "digest": "a2e05d38daa96290f6b61a13",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:18",
+    "title": "DDoS makes an exactly funded Apocalypse possible through three unrezzed centrals",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::removing_the_denial_reserves_all_three_credits_for_the_payoff"
+    ],
+    "digest": "a2e05d38daa96290f6b61a13",
+    "params": [
+      {
+        "@tests/ai/runnerCombos.test.ts:20:3": 0
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:20:3": 1
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:20:3": 2
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:32",
+    "title": "Hyperdriver fits alongside two breakers when hosted by Leprechaun",
+    "assertions": [
+      40,
+      41,
+      44,
+      45,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::host_the_click_reserve_without_replacing_either_breaker"
+    ],
+    "digest": "4d128abc2eeb1961a733561c"
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:32",
+    "title": "Hyperdriver fits alongside two breakers when hosted by Leprechaun",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::host_the_click_reserve_without_replacing_either_breaker"
+    ],
+    "digest": "4d128abc2eeb1961a733561c",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:48",
+    "title": "Eater can complete an Apocalypse turn without accessing cards",
+    "assertions": [
+      58,
+      59,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::success_without_access_still_completes_the_three_run_turn"
+    ],
+    "digest": "cdbf3ce87cd1d1716c657753"
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:48",
+    "title": "Eater can complete an Apocalypse turn without accessing cards",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::success_without_access_still_completes_the_three_run_turn"
+    ],
+    "digest": "cdbf3ce87cd1d1716c657753",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:48",
+    "title": "Eater can complete an Apocalypse turn without accessing cards",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::success_without_access_still_completes_the_three_run_turn"
+    ],
+    "digest": "cdbf3ce87cd1d1716c657753",
+    "params": [
+      {
+        "@tests/ai/runnerCombos.test.ts:50:3": 0
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:50:3": 1
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:50:3": 2
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:63",
+    "title": "A sweep deck puts an installable breaker in the heap instead of losing its last Apocalypse",
+    "assertions": [
+      69,
+      70,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::discard_the_recurring_breaker_instead_of_the_last_payoff"
+    ],
+    "digest": "44ff4a357d852854102415f5"
+  },
+  {
+    "ts": "tests/ai/runnerCombos.test.ts:63",
+    "title": "A sweep deck puts an installable breaker in the heap instead of losing its last Apocalypse",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/combos.rs::discard_the_recurring_breaker_instead_of_the_last_payoff"
+    ],
+    "digest": "44ff4a357d852854102415f5",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:67:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:67:3": {
+          "index": 1,
+          "key": "legwork"
+        }
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:67:3": {
+          "index": 2,
+          "key": "ddos"
+        }
+      },
+      {
+        "@tests/ai/runnerCombos.test.ts:67:3": {
+          "index": 3,
+          "key": "dirty_laundry"
+        }
+      }
+    ]
+  }
+]

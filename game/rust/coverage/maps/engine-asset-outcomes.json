@@ -516,6 +516,7 @@
     "ts": "tests/engine/outcomesCorpAssets.test.ts:161",
     "assertions": ["178:3"],
     "matrix": {"registrations":true,"count":1,"digest":"c24ad90e215993a8e86999b1"},
+    "change": "The result links to the exact counter removal. Its event identifies the same Borehole copy and the sixth activation for both seats.",
     "rust": ["rules/src/test_support/board/asset_audit/outcomes.rs::the_sixth_borehole_activation_and_no_earlier_one_owns_the_victory","server/src/native/matches/transcript/tests/transactions/asset_audit.rs::the_winning_borehole_receipt_names_the_sixth_use_of_the_same_copy"],
     "digest": "ced77419b466ffd160e8fea2"
   },

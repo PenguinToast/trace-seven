@@ -1,0 +1,105 @@
+[
+  {
+    "ts": "tests/ai/hqCover.test.ts:9",
+    "title": "Cover the last winning agenda in HQ unless the next draw is dangerous or a credit buys a stop",
+    "assertions": [
+      "27:3",
+      "28:3",
+      "30:3",
+      "33:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/cover.rs::cover_the_only_winning_steal_unless_a_draw_exposes_a_bigger_risk_or_income_stops_entry"
+    ],
+    "digest": "1dc71884205d911231e3e42c"
+  },
+  {
+    "ts": "tests/ai/hqCover.test.ts:9",
+    "title": "Cover the last winning agenda in HQ unless the next draw is dangerous or a credit buys a stop",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/cover.rs::cover_the_only_winning_steal_unless_a_draw_exposes_a_bigger_risk_or_income_stops_entry"
+    ],
+    "digest": "1dc71884205d911231e3e42c"
+  },
+  {
+    "ts": "tests/ai/hqCover.test.ts:36",
+    "title": "Mirrormorph keeps a cover card unless the bonus install can defend flooded HQ",
+    "assertions": [
+      "46:3",
+      "48:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/cover.rs::spend_the_bonus_install_only_if_the_new_ice_can_defend_flooded_hq"
+    ],
+    "digest": "b3e02e2c019818e751dfce2c"
+  },
+  {
+    "ts": "tests/ai/hqCover.test.ts:36",
+    "title": "Mirrormorph keeps a cover card unless the bonus install can defend flooded HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/cover.rs::spend_the_bonus_install_only_if_the_new_ice_can_defend_flooded_hq"
+    ],
+    "digest": "b3e02e2c019818e751dfce2c"
+  },
+  {
+    "ts": "tests/ai/hqCover.test.ts:51",
+    "title": "A last-click layer on R&D should not leave a winning steal alone in HQ",
+    "assertions": [
+      "76:3",
+      "77:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/cover.rs::the_last_rd_layer_is_only_worth_spending_when_hq_stays_secure"
+    ],
+    "digest": "f70038aea673a8c376d43b3a"
+  },
+  {
+    "ts": "tests/ai/hqCover.test.ts:51",
+    "title": "A last-click layer on R&D should not leave a winning steal alone in HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/cover.rs::the_last_rd_layer_is_only_worth_spending_when_hq_stays_secure"
+    ],
+    "digest": "f70038aea673a8c376d43b3a"
+  }
+]

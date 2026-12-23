@@ -1,0 +1,417 @@
+[
+  {
+    "ts": "tests/server/historicalDecks.test.ts:12",
+    "title": "A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition",
+    "assertions": [
+      16,
+      17,
+      18,
+      20
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's ruleChoice helper recovers missing or invalid persisted form values and distinguishes Follow from Exact. Native room commands instead reject invalid preferences and validate the submitted edition."
+    },
+    "digest": "89fb06e4b9d6a1a8009f20f6"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:12",
+    "title": "A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition",
+    "params": [
+      {
+        "format": "open"
+      },
+      {
+        "format": "unlimited"
+      },
+      {
+        "format": "starter"
+      }
+    ],
+    "assertions": [
+      21
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's ruleChoice helper recovers missing or invalid persisted form values and distinguishes Follow from Exact. Native room commands instead reject invalid preferences and validate the submitted edition."
+    },
+    "digest": "89fb06e4b9d6a1a8009f20f6"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:12",
+    "title": "A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition",
+    "params": [
+      {
+        "format": "core"
+      },
+      {
+        "format": "system_gateway"
+      },
+      {
+        "format": "missing"
+      }
+    ],
+    "assertions": [
+      22
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's ruleChoice helper recovers missing or invalid persisted form values and distinguishes Follow from Exact. Native room commands instead reject invalid preferences and validate the submitted edition."
+    },
+    "digest": "89fb06e4b9d6a1a8009f20f6"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:25",
+    "title": "Private setup preferences survive saves from older clients and validate each mode independently",
+    "assertions": [
+      28,
+      29,
+      30,
+      36
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::old_clients_keep_choices_and_only_skirmish_accepts_a_fixed_list"
+    ],
+    "digest": "3c0157dad8c9997a9e1e7734",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:25",
+    "title": "Private setup preferences survive saves from older clients and validate each mode independently",
+    "params": [
+      {
+        "choice": {
+          "current": "open"
+        }
+      },
+      {
+        "choice": {
+          "exact": "core"
+        }
+      },
+      {
+        "choice": {
+          "exact": "constructor"
+        }
+      },
+      {
+        "choice": {
+          "exact": "standard",
+          "current": "standard"
+        }
+      },
+      {
+        "choice": {
+          "current": "startup",
+          "privateDeck": "a"
+        }
+      }
+    ],
+    "assertions": [
+      33,
+      34
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::old_clients_keep_choices_and_only_skirmish_accepts_a_fixed_list"
+    ],
+    "digest": "3c0157dad8c9997a9e1e7734",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:39",
+    "title": "Drafts retain exact editions and playable decks must match the room. Unknown combinations fail closed",
+    "assertions": [
+      45,
+      46
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::a_draft_keeps_its_reviewed_edition_and_rejects_incompatible_ban_lists",
+      "server/src/native/rooms/deck.rs::a_pinned_draft_cannot_be_submitted_as_current_standard"
+    ],
+    "digest": "7a180be56cb38da921185d14"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:39",
+    "title": "Drafts retain exact editions and playable decks must match the room. Unknown combinations fail closed",
+    "params": [
+      {
+        "id": "constructor"
+      },
+      {
+        "id": "history:standard-vantage_point:"
+      },
+      {
+        "id": "history:standard-elevation:standard_ban_list_25_10:"
+      },
+      {
+        "id": "history:standard-elevation:napd_mwl_1_0"
+      },
+      {
+        "id": "history:standard-elevation:startup_balance_update_25_04"
+      }
+    ],
+    "assertions": [
+      49,
+      50,
+      51
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::a_draft_keeps_its_reviewed_edition_and_rejects_incompatible_ban_lists",
+      "server/src/native/rooms/deck.rs::a_pinned_draft_cannot_be_submitted_as_current_standard"
+    ],
+    "digest": "7a180be56cb38da921185d14"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:57",
+    "title": "Deck preferences stay private and follow deck deletions even when the client omits them",
+    "assertions": [
+      65,
+      67,
+      69,
+      70,
+      71,
+      72
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::deleting_a_draft_prunes_its_private_tags_without_renaming_the_preset"
+    ],
+    "digest": "f016af862989730841218b0d"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:75",
+    "title": "Recent deck limits apply separately to each side and leave older favorites intact",
+    "assertions": [
+      82
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::recent_limits_are_independent_per_side_and_do_not_drop_favorites"
+    ],
+    "digest": "35d363abd8e0c0e94890a045"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:85",
+    "title": "Stale writes cannot revive a deleted label ID, even if the name is reused",
+    "assertions": [
+      92,
+      98,
+      99,
+      100
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::a_stale_label_id_cannot_be_restored_by_reusing_its_name"
+    ],
+    "digest": "e07112c66c48becd0acea142"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:103",
+    "title": "Server rejects unsafe labels, invalid memberships and malformed preferences",
+    "matrix": {
+      "count": 23,
+      "digest": "3c7a96057f6f77427cecba04"
+    },
+    "assertions": [
+      117
+    ],
+    "rust": [
+      "server/src/native/account/profile/history.rs::invalid_membership_unicode_and_metadata_are_rejected"
+    ],
+    "digest": "5fafdb90a66c7251805523d5"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:120",
+    "title": "An MWL room starts with the announced edition even if both decks were built under other rules",
+    "assertions": [
+      127,
+      130,
+      135,
+      138,
+      139,
+      140,
+      141,
+      145,
+      146,
+      147,
+      151,
+      153
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/editions.rs::announced_mwl_and_only_disclosed_printings_reach_live_log_and_replays"
+    ],
+    "digest": "d7b41582baf09a30dff2410c",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:120",
+    "title": "An MWL room starts with the announced edition even if both decks were built under other rules",
+    "params": [
+      {
+        "formatVersion": {
+          "expression": "undefined"
+        }
+      },
+      {
+        "formatVersion": {
+          "expression": "playbackVersion"
+        }
+      }
+    ],
+    "assertions": [
+      156,
+      157
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/editions.rs::announced_mwl_and_only_disclosed_printings_reach_live_log_and_replays"
+    ],
+    "digest": "d7b41582baf09a30dff2410c",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/historicalDecks.test.ts:161",
+    "title": "A Reboot room rejects the FFG original and starts both seats with the pinned edition",
+    "assertions": [
+      169,
+      175
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/editions.rs::reboot_rejects_the_original_and_keeps_both_dealt_editions"
+    ],
+    "digest": "0cabe4fb098d5936982dc2e3",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/historicalPrints.test.ts:17",
+    "title": "every historical print still has display metadata under its original ID",
+    "matrix": {
+      "count": 2709,
+      "digest": "5d67b940e8807c97f694aa24"
+    },
+    "assertions": [
+      20
+    ],
+    "rust": [
+      "catalog/src/tests.rs::every_recorded_print_keeps_its_identity_and_display_metadata"
+    ],
+    "digest": "35947b7b5b092b19d182e84e"
+  },
+  {
+    "ts": "tests/server/historicalPrints.test.ts:17",
+    "title": "every historical print still has display metadata under its original ID",
+    "matrix": {
+      "count": 2709,
+      "digest": "5d67b940e8807c97f694aa24"
+    },
+    "assertions": [
+      21
+    ],
+    "rust": [
+      "catalog/src/tests.rs::every_recorded_print_keeps_its_identity_and_display_metadata"
+    ],
+    "digest": "35947b7b5b092b19d182e84e"
+  },
+  {
+    "ts": "tests/server/historicalPrints.test.ts:17",
+    "title": "every historical print still has display metadata under its original ID",
+    "matrix": {
+      "count": 2709,
+      "digest": "a0c90e4daffa3fdaa98f8218"
+    },
+    "assertions": [
+      23
+    ],
+    "rust": [
+      "catalog/src/tests.rs::every_recorded_print_keeps_its_identity_and_display_metadata"
+    ],
+    "digest": "35947b7b5b092b19d182e84e"
+  },
+  {
+    "ts": "tests/server/historicalPrints.test.ts:26",
+    "title": "retiring a print preserves old board and move references without admitting it to a new game",
+    "params": [
+      {
+        "@tests/server/historicalPrints.test.ts:43:5": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/server/historicalPrints.test.ts:43:5": {
+          "index": 1,
+          "key": "sure_gamble"
+        }
+      }
+    ],
+    "assertions": [
+      46,
+      47,
+      53,
+      54
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Browser-only historical display registration controls property enumeration and the alias's visible metadata. Replay file import, card title and move display remain in the TypeScript UI."
+    },
+    "digest": "85beecac14fa2947f9defcc3"
+  },
+  {
+    "ts": "tests/server/historicalPrints.test.ts:26",
+    "title": "retiring a print preserves old board and move references without admitting it to a new game",
+    "params": [
+      {
+        "@tests/server/historicalPrints.test.ts:43:5": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/server/historicalPrints.test.ts:43:5": {
+          "index": 1,
+          "key": "sure_gamble"
+        }
+      }
+    ],
+    "assertions": [
+      48,
+      51,
+      55
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/editions.rs::a_historical_card_in_a_recording_never_becomes_an_open_registration"
+    ],
+    "digest": "85beecac14fa2947f9defcc3",
+    "change": "Native prints are immutable IDs and cannot be replaced at runtime with display aliases. Check an actual excluded historical print against Open registration, reject an injected display object, and recover both it and the remaining Hedge Fund copy from a parent delta after playing Hedge Fund."
+  },
+  {
+    "ts": "tests/server/historicalPrints.test.ts:62",
+    "title": "the same tag mode keeps its printed meaning in replay captions",
+    "params": [
+      {
+        "id": "bigger_picture",
+        "label": "Give 1 tag"
+      },
+      {
+        "id": "seraph",
+        "label": "Take 1 tag"
+      },
+      {
+        "id": "piranhas",
+        "label": "Remove 1 tag"
+      },
+      {
+        "id": "valentao",
+        "label": "Remove 1 tag"
+      }
+    ],
+    "assertions": [
+      73,
+      80,
+      83,
+      84,
+      85,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/choice.rs::a_tag_mode_uses_the_printed_verb_and_hides_the_opposing_decision"
+    ],
+    "digest": "bff8fca8a382323b9f72b7e1"
+  }
+]

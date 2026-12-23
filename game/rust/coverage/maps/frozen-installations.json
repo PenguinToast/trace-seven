@@ -1,0 +1,150 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 313–324",
+    "params": [
+      {
+        "index": 837
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::picked_installations_wait_for_a_host"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 541–552",
+    "params": [
+      {
+        "index": 1194
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::picked_installations_wait_for_a_host"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 601–612",
+    "params": [
+      {
+        "index": 1252
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::picked_installations_wait_for_a_host"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 361–372",
+    "params": [
+      {
+        "index": 1119
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::resume_a_mandatory_install_without_reopening_decline"
+    ],
+    "change": "The same initial cards are legal, but the old decline is rejected before debit on the restored mandatory install. Validate the retired branch receipt separately and play all legal forks.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 133–144",
+    "params": [
+      {
+        "index": 606
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::resume_a_mandatory_install_without_reopening_decline"
+    ],
+    "change": "The same initial cards are legal, but the old decline is rejected before debit on the restored mandatory install. Validate the retired branch receipt separately and play all legal forks.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 769–780",
+    "params": [
+      {
+        "index": 1424
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::a_committed_program_discount_keeps_its_amount_and_remaining_targets"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 805–816",
+    "params": [
+      {
+        "index": 1464
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::a_committed_program_discount_keeps_its_amount_and_remaining_targets"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 313–324",
+    "params": [
+      {
+        "index": 322
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/raids.rs::completed_objectives_close_without_reopening_the_retired_push_or_theft"
+    ],
+    "change": "Evidence now banks the win when complete. Recover the two reports and end the job without a push, theft or bonus. Authenticate both old choices and reject stale answers.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 109–120",
+    "params": [
+      {
+        "index": 465
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/raids.rs::completed_objectives_close_without_reopening_the_retired_push_or_theft"
+    ],
+    "change": "Evidence now banks the win when complete. Recover the two reports and end the job without a push, theft or bonus. Authenticate both old choices and reject stale answers.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

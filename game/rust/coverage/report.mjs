@@ -1,19 +1,18 @@
 import { parseArgs } from 'node:util'
 import { once } from 'node:events'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { folder, inventory, maps, mapFiles as paths, mappedSuites, required } from './inventory.mjs'
+import { folder, inventory, maps, mapFiles as paths, mappedSuites } from './inventory.mjs'
 import { review } from './review.mjs'
+import { cargoResults } from './native.mjs'
 import { bySuite } from './summary.mjs'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   json: { type: 'boolean' }, list: { type: 'boolean' }, check: { type: 'boolean' },
-  required: { type: 'boolean' },
   observed: { type: 'boolean' }, prepare: { type: 'boolean' },
   pin: { type: 'string' }, 'verify-maps': { type: 'boolean' },
   'cargo-log': { type: 'string' }, 'by-suite': { type: 'boolean' },
 } })
-if (values.required && positionals.length) throw Error('Choose --required or specific test paths')
-const select = (file, ts) => values.required ? required(file) : !positionals.length || positionals.some(p =>
+const select = (file, ts) => !positionals.length || positionals.some(p =>
   p.endsWith('.ts') ? p === file : p.includes(':') ? ts ? ts === p : p.startsWith(file + ':')
     : file.startsWith(p.replace(/\/$/, '') + '/'))
 if (values.pin && !paths.includes(values.pin)) throw Error('--pin needs a filename from rust/coverage/maps/')
@@ -23,16 +22,8 @@ const { scenarios, problems } = inventory({ ...values, select, observed })
 // A selector can match several generated titles, but only at one
 // registration. Keep the original row objects for duplicate detection.
 const registrations = Map.groupBy(scenarios, row => row.ts)
-const results = new Map()
-if (values['cargo-log']) {
-  for (const line of readFileSync(values['cargo-log'], 'utf8').split(/\r?\n/)) {
-    const match = /^test ([\w:]+) \.\.\. (ok|FAILED|ignored)\b/.exec(line)
-    if (!match) continue
-    const name = match[1].split('::').at(-1)
-    if (!results.has(name)) results.set(name, [])
-    results.get(name).push({ name: match[1], result: match[2] })
-  }
-}
+const passed = new Map()
+const result = values['cargo-log'] && cargoResults(readFileSync(values['cargo-log'], 'utf8'))
 if (!scenarios.length) problems.push('no TypeScript scenarios selected')
 for (const file of paths) {
   const path = maps + file
@@ -49,15 +40,11 @@ for (const file of paths) {
     const origin = file + '#' + (index + 1)
     try {
       if (!select(entry.ts.split(':')[0], entry.ts)) continue
-      if (values['cargo-log']) for (const test of entry.rust ?? []) {
-        const all = results.get(test.split('::').at(-1)) ?? []
-        // A combined log contains both the workspace's ignored declaration
-        // and its explicit database or asset run. Never discard a failure or allow a
-        // different test with the same short name to supply the evidence.
-        const names = entry.lane && new Set(all.map(r => r.name)).size === 1
-          ? all.filter(r => r.result !== 'ignored') : all
-        if (names.length !== 1) throw Error(origin + ' no unambiguous result for ' + test)
-        if (names[0].result !== 'ok') throw Error(origin + ' ' + names[0].result + ' ' + names[0].name)
+      if (result) for (const test of entry.rust ?? []) {
+        const match = result(test, entry.lane)
+        if (!match) throw Error(origin + ' no unambiguous result for ' + test)
+        if (match.result !== 'ok') throw Error(origin + ' ' + match.result + ' ' + match.name)
+        passed.set(test, match.name)
       }
       const digest = review(registrations.get(entry.ts) ?? [], entry, origin)
       if (!entry.digest) {
@@ -83,8 +70,7 @@ for (const row of scenarios) {
     target.status = !row.title || (row.unresolved && !target.mapping) ? 'unresolved'
       : target.change ? 'migration' : target.rust ? 'native' : target.reason?.kind ?? 'open'
     counts[target.status]++
-    if (values['cargo-log'] && target.rust)
-      target.passed = target.rust.map(t => results.get(t.split('::').at(-1))[0].name)
+    if (result && target.rust) target.passed = target.rust.map(t => passed.get(t))
     if (!target.mapping) open = true
   }
   if (open) row.open = true

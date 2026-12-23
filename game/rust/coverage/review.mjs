@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { digest } from './source.mjs'
-import { root } from './inventory.mjs'
+import { rustTest } from './native.mjs'
+export { rustTest }
 
 // Assertions whose recorded TS expectation differs from the product rule.
 // A pool pin still limits public card information, never resumed gameplay.
@@ -17,34 +17,6 @@ const currentRules = new Map([
   ['tests/engine/auditRigTargets.test.ts:43', () => true],
   ['tests/engine/selectiveBreak.test.ts:165', p => p.archived],
 ])
-
-// Locate an actual native test declaration, not a Rust helper or the subject
-// print. Compilation and execution remain the job of the Cargo test workflow.
-const native = new Map()
-export function rustTest(target, lane) {
-  const parsed = /^([\w-]+\/(?:src|tests)\/(?:[\w-]+\/)*[\w-]+\.rs)::(\w+)$/.exec(target)
-  if (!parsed) return false
-  const [, path, name] = parsed
-  if (!native.has(path)) {
-    const file = root + 'rust/' + path
-    if (!existsSync(file) || realpathSync(file) !== file) return false
-    const code = readFileSync(file, 'utf8')
-    const regex = /^([ \t]*#\[(?:tokio::)?test(?:\([^\n]*\))?\](?:\s|\/\/[^\n]*|#\[[^\n]*?\])*)(?:pub(?:\(\w+\))?\s+)?(?:async\s+)?fn\s+(\w+)\s*\(/gm
-    const tests = new Map()
-    for (const match of code.matchAll(regex)) {
-      const attrs = match[1]
-      const isolated = (path.startsWith('server/src/') || path.startsWith('database/src/')) &&
-        attrs.includes('#[ignore = "requires checkout-local PostgreSQL"]')
-      const release = path.startsWith('assets/src/tests/') &&
-        attrs.includes('#[ignore = "requires built browser and checkout media"]')
-      if (attrs.includes('#[ignore') && !isolated && !release) continue
-      const key = (isolated ? 'postgres:' : release ? 'browser:' : '') + match[2]
-      tests.set(key, (tests.get(key) ?? 0) + 1)
-    }
-    native.set(path, tests)
-  }
-  return native.get(path).get((lane ? lane + ':' : '') + name) === 1
-}
 
 function locate(row, assertion) {
   const token = String(assertion)

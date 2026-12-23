@@ -1,0 +1,248 @@
+[
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:9",
+    "title": "Swapping an unseen agenda for an ambush or renaming handles cannot change the Runner belief",
+    "assertions": [
+      15,
+      16,
+      17,
+      18,
+      23,
+      24,
+      26,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::hidden_print_and_opaque_identifier_do_not_enter_runner_features"
+    ],
+    "digest": "393548770178d12727aab450",
+    "change": "The seat-limited Runner observation omits deck order and lists by type. Its separate authorized registration is outside the observation. Corp evaluation returns None."
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:9",
+    "title": "Swapping an unseen agenda for an ambush or renaming handles cannot change the Runner belief",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::hidden_print_and_opaque_identifier_do_not_enter_runner_features"
+    ],
+    "digest": "393548770178d12727aab450",
+    "change": "The seat-limited Runner observation omits deck order and lists by type. Its separate authorized registration is outside the observation. Corp evaluation returns None."
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:29",
+    "title": "A new facedown install loses the old observation age even when it reuses the same server",
+    "assertions": [
+      35,
+      40,
+      41,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::reusing_a_remote_does_not_transfer_the_previous_install_age"
+    ],
+    "digest": "95296854d2c2af48920b3d38"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:29",
+    "title": "A new facedown install loses the old observation age even when it reuses the same server",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::reusing_a_remote_does_not_transfer_the_previous_install_age"
+    ],
+    "digest": "95296854d2c2af48920b3d38"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:44",
+    "title": "Only the open-list Runner counts unseen alternatives to an agenda, independent of hidden locations",
+    "assertions": [
+      53,
+      60,
+      64,
+      66,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::only_architect_with_an_open_list_counts_unseen_alternatives"
+    ],
+    "digest": "a056ebcb44d9071a67b61a6a"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:44",
+    "title": "Only the open-list Runner counts unseen alternatives to an agenda, independent of hidden locations",
+    "params": [
+      {
+        "other": {
+          "expression": "context(v, 'hard', {})"
+        }
+      },
+      {
+        "other": {
+          "expression": "context(v, 'medium', {}, list)"
+        }
+      },
+      {
+        "other": {
+          "expression": "context(v, 'hard', {}, list, false)"
+        }
+      }
+    ],
+    "assertions": [
+      56
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::only_architect_with_an_open_list_counts_unseen_alternatives"
+    ],
+    "digest": "a056ebcb44d9071a67b61a6a"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:44",
+    "title": "Only the open-list Runner counts unseen alternatives to an agenda, independent of hidden locations",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::only_architect_with_an_open_list_counts_unseen_alternatives"
+    ],
+    "digest": "a056ebcb44d9071a67b61a6a"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:69",
+    "title": "Use the last click on an unadvanced remote once every asset and upgrade is accounted for",
+    "assertions": [
+      81,
+      86,
+      89,
+      91,
+      96,
+      98,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::use_the_last_click_once_every_nonagenda_alternative_is_accounted_for"
+    ],
+    "digest": "a49064cdc6b0e0fab3d57e03"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:69",
+    "title": "Use the last click on an unadvanced remote once every asset and upgrade is accounted for",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::use_the_last_click_once_every_nonagenda_alternative_is_accounted_for"
+    ],
+    "digest": "a49064cdc6b0e0fab3d57e03"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:101",
+    "title": "After stealing from HQ, Hermes removes the last ice for a second run or denies the score outright",
+    "params": [
+      {
+        "clicks": 0
+      }
+    ],
+    "assertions": [
+      115,
+      116,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::after_the_hq_steal_remove_the_guard_if_time_remains_otherwise_undo_the_advancement"
+    ],
+    "digest": "8a56daff0acdd2cf9598a123"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:101",
+    "title": "After stealing from HQ, Hermes removes the last ice for a second run or denies the score outright",
+    "params": [
+      {
+        "clicks": 1
+      }
+    ],
+    "assertions": [
+      119,
+      123,
+      125,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::after_the_hq_steal_remove_the_guard_if_time_remains_otherwise_undo_the_advancement"
+    ],
+    "digest": "8a56daff0acdd2cf9598a123"
+  },
+  {
+    "ts": "tests/ai/remoteBelief.test.ts:101",
+    "title": "After stealing from HQ, Hermes removes the last ice for a second run or denies the score outright",
+    "params": [
+      {
+        "@tests/ai/remoteBelief.test.ts:102:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/remoteBelief.test.ts:102:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/remoteBelief.test.ts:102:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/remoteBelief.test.ts:102:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/remote.rs::after_the_hq_steal_remove_the_guard_if_time_remains_otherwise_undo_the_advancement"
+    ],
+    "digest": "8a56daff0acdd2cf9598a123"
+  }
+]

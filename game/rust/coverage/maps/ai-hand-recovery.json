@@ -1,0 +1,1069 @@
+[
+  {
+    "ts": "tests/ai/handRecovery.test.ts:8",
+    "title": "Let Them Dream removes a winning agenda from the exposed pile or finds the final score",
+    "params": [
+      {
+        "zone": "hand"
+      },
+      {
+        "zone": "discard"
+      },
+      {
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      "19:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::protect_a_winning_access_in_each_pile_or_take_the_winning_score"
+    ],
+    "digest": "3a00e0be6bb1b557ec087a52"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:8",
+    "title": "Let Them Dream removes a winning agenda from the exposed pile or finds the final score",
+    "assertions": [
+      "30:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::protect_a_winning_access_in_each_pile_or_take_the_winning_score"
+    ],
+    "digest": "3a00e0be6bb1b557ec087a52"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:8",
+    "title": "Let Them Dream removes a winning agenda from the exposed pile or finds the final score",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:9:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:9:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:9:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:9:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:9:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:9:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::protect_a_winning_access_in_each_pile_or_take_the_winning_score"
+    ],
+    "digest": "3a00e0be6bb1b557ec087a52"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:33",
+    "title": "A forced shuffle keeps one target when only R&D is open and hides both when HQ is open",
+    "params": [
+      {
+        "protectedHQ": true
+      }
+    ],
+    "assertions": [
+      "40:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_one_target_when_only_rd_is_open_and_hide_both_when_hq_is_open"
+    ],
+    "digest": "1cc41f39070d0fcd88cbc402"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:33",
+    "title": "A forced shuffle keeps one target when only R&D is open and hides both when HQ is open",
+    "params": [
+      {
+        "protectedHQ": false
+      }
+    ],
+    "assertions": [
+      "40:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_one_target_when_only_rd_is_open_and_hide_both_when_hq_is_open"
+    ],
+    "digest": "1cc41f39070d0fcd88cbc402"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:33",
+    "title": "A forced shuffle keeps one target when only R&D is open and hides both when HQ is open",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:34:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:34:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:34:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:34:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_one_target_when_only_rd_is_open_and_hide_both_when_hq_is_open"
+    ],
+    "digest": "1cc41f39070d0fcd88cbc402"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:44",
+    "title": "Let Them Dream can pass the winning point through open HQ if there is time to protect it",
+    "params": [
+      {
+        "clicks": 1
+      }
+    ],
+    "assertions": [
+      "59:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::stop_the_winning_points_in_hq_only_if_the_next_click_can_protect_them"
+    ],
+    "digest": "83deda743e01f09c74cfec98"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:44",
+    "title": "Let Them Dream can pass the winning point through open HQ if there is time to protect it",
+    "params": [
+      {
+        "clicks": 0
+      }
+    ],
+    "assertions": [
+      "60:12",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::stop_the_winning_points_in_hq_only_if_the_next_click_can_protect_them"
+    ],
+    "digest": "83deda743e01f09c74cfec98"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:44",
+    "title": "Let Them Dream can pass the winning point through open HQ if there is time to protect it",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:45:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:45:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:45:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:45:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::stop_the_winning_points_in_hq_only_if_the_next_click_can_protect_them"
+    ],
+    "digest": "83deda743e01f09c74cfec98"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:64",
+    "title": "An open HQ can bury its only long agenda while keeping the chance of a faster score",
+    "assertions": [
+      "74:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::bury_the_only_long_agenda_when_it_leaves_a_faster_target_in_rd"
+    ],
+    "digest": "bb7a56f75ee09fd9df7d75b4"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:64",
+    "title": "An open HQ can bury its only long agenda while keeping the chance of a faster score",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::bury_the_only_long_agenda_when_it_leaves_a_faster_target_in_rd"
+    ],
+    "digest": "bb7a56f75ee09fd9df7d75b4"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:77",
+    "title": "Hard uses a stolen Next Big Thing to clear surplus agendas and keep a scoring target",
+    "params": [
+      {
+        "depth": 3
+      }
+    ],
+    "assertions": [
+      "88:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::a_stolen_draw_and_recycle_ability_requires_four_cards_and_keeps_a_scoring_target"
+    ],
+    "digest": "12a1a240173f07309ee02c1f"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:77",
+    "title": "Hard uses a stolen Next Big Thing to clear surplus agendas and keep a scoring target",
+    "params": [
+      {
+        "depth": 4
+      },
+      {
+        "depth": 8
+      }
+    ],
+    "assertions": [
+      "88:5",
+      "90:5",
+      "91:5",
+      "92:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::a_stolen_draw_and_recycle_ability_requires_four_cards_and_keeps_a_scoring_target"
+    ],
+    "digest": "12a1a240173f07309ee02c1f"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:77",
+    "title": "Hard uses a stolen Next Big Thing to clear surplus agendas and keep a scoring target",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:78:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:78:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:78:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:78:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:78:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:78:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::a_stolen_draw_and_recycle_ability_requires_four_cards_and_keeps_a_scoring_target"
+    ],
+    "digest": "12a1a240173f07309ee02c1f"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:96",
+    "title": "Next Big Thing can hide even the last agenda if HQ gives up the game and R&D is closed",
+    "assertions": [
+      "112:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::shuffle_even_the_last_agenda_if_only_hq_can_lose"
+    ],
+    "digest": "0783946ce83443f4f0f85691"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:96",
+    "title": "Next Big Thing can hide even the last agenda if HQ gives up the game and R&D is closed",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::shuffle_even_the_last_agenda_if_only_hq_can_lose"
+    ],
+    "digest": "0783946ce83443f4f0f85691"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:115",
+    "title": "Spin Doctor lets a flooded HQ discard surplus agendas and protects them on an Archives run",
+    "params": [
+      {
+        "waiting": 0
+      },
+      {
+        "waiting": 1
+      },
+      {
+        "waiting": 2
+      }
+    ],
+    "assertions": [
+      "125:5",
+      "126:5",
+      "130:5",
+      "131:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::reserve_each_archives_slot_for_a_prize_and_protect_them_on_approach"
+    ],
+    "digest": "9585be4a2c0dc26981014f69"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:115",
+    "title": "Spin Doctor lets a flooded HQ discard surplus agendas and protects them on an Archives run",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:116:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:116:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:116:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:116:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:116:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:116:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::reserve_each_archives_slot_for_a_prize_and_protect_them_on_approach"
+    ],
+    "digest": "9585be4a2c0dc26981014f69"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:135",
+    "title": "Spin Doctor draws through an agenda flood while leaving room for the next mandatory draw",
+    "params": [
+      {
+        "shallow": false
+      },
+      {
+        "shallow": true
+      }
+    ],
+    "assertions": [
+      "143:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::draw_out_of_a_flood_only_if_rd_can_still_fund_the_following_mandatory_draw"
+    ],
+    "digest": "751a59f9c42c525e6e649868"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:135",
+    "title": "Spin Doctor draws through an agenda flood while leaving room for the next mandatory draw",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:136:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:136:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:136:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:136:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::draw_out_of_a_flood_only_if_rd_can_still_fund_the_following_mandatory_draw"
+    ],
+    "digest": "751a59f9c42c525e6e649868"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:147",
+    "title": "A recycler in the only scoring remote cannot strand an agenda or force a losing draw",
+    "params": [
+      {
+        "depth": 1
+      },
+      {
+        "depth": 2
+      },
+      {
+        "depth": 8
+      }
+    ],
+    "assertions": [
+      "159:5",
+      "160:5",
+      "161:5",
+      "162:5",
+      "163:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::vacate_the_only_scoring_remote_without_forcing_a_losing_draw"
+    ],
+    "digest": "6ef88a9d968ab870abec43f3"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:147",
+    "title": "A recycler in the only scoring remote cannot strand an agenda or force a losing draw",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:148:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:148:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:148:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:148:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:148:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:148:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::vacate_the_only_scoring_remote_without_forcing_a_losing_draw"
+    ],
+    "digest": "6ef88a9d968ab870abec43f3"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:167",
+    "title": "Moon Pool hides only the agenda needed to prevent a winning HQ access",
+    "params": [
+      {
+        "threatened": false
+      },
+      {
+        "threatened": true
+      }
+    ],
+    "assertions": [
+      "178:5",
+      "179:5",
+      "180:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::remove_only_the_winning_hq_prize_and_keep_the_second_asset_hidden"
+    ],
+    "digest": "d469ee531d6e937fab86ec1c"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:167",
+    "title": "Moon Pool hides only the agenda needed to prevent a winning HQ access",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:168:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:168:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:168:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:168:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::remove_only_the_winning_hq_prize_and_keep_the_second_asset_hidden"
+    ],
+    "digest": "d469ee531d6e937fab86ec1c"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:184",
+    "title": "Moon Pool counts extra HQ accesses and leaves enough room to recover a facedown agenda",
+    "assertions": [
+      "195:3",
+      "196:3",
+      "197:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::reserve_enough_recycle_slots_for_an_extra_hq_access_and_an_archives_prize"
+    ],
+    "digest": "887f606b556ab87a5da51cf9"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:184",
+    "title": "Moon Pool counts extra HQ accesses and leaves enough room to recover a facedown agenda",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::reserve_enough_recycle_slots_for_an_extra_hq_access_and_an_archives_prize"
+    ],
+    "digest": "887f606b556ab87a5da51cf9"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:200",
+    "title": "Spin Doctor keeps a winning Moon Pool target over a shorter one-point agenda",
+    "assertions": [
+      "214:3",
+      "215:3",
+      "216:3",
+      "219:3",
+      "220:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::retain_the_winning_recycle_target_over_a_shorter_lower_value_agenda"
+    ],
+    "digest": "999597fa26cdff163c730164"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:200",
+    "title": "Spin Doctor keeps a winning Moon Pool target over a shorter one-point agenda",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::retain_the_winning_recycle_target_over_a_shorter_lower_value_agenda"
+    ],
+    "digest": "999597fa26cdff163c730164"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:223",
+    "title": "Regenesis seeds a facedown prize at turn end only with protection for Archives",
+    "params": [
+      {
+        "protectedByDoctor": false
+      }
+    ],
+    "assertions": [
+      "232:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::seed_a_facedown_winning_prize_for_the_next_score_only_if_archives_is_protected"
+    ],
+    "digest": "aa43a280a36a326e3a0458db"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:223",
+    "title": "Regenesis seeds a facedown prize at turn end only with protection for Archives",
+    "params": [
+      {
+        "protectedByDoctor": true
+      }
+    ],
+    "assertions": [
+      "232:5",
+      "234:5",
+      "238:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::seed_a_facedown_winning_prize_for_the_next_score_only_if_archives_is_protected"
+    ],
+    "digest": "aa43a280a36a326e3a0458db"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:223",
+    "title": "Regenesis seeds a facedown prize at turn end only with protection for Archives",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:224:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:224:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:224:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:224:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::seed_a_facedown_winning_prize_for_the_next_score_only_if_archives_is_protected"
+    ],
+    "digest": "aa43a280a36a326e3a0458db"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:242",
+    "title": "Moon Pool protects Archives without also recycling the only scoring target in HQ",
+    "assertions": [
+      "249:3",
+      "250:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::defend_archives_without_sacrificing_the_only_target_in_hq"
+    ],
+    "digest": "8ec9f4417805acf200485f3b"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:242",
+    "title": "Moon Pool protects Archives without also recycling the only scoring target in HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::defend_archives_without_sacrificing_the_only_target_in_hq"
+    ],
+    "digest": "8ec9f4417805acf200485f3b"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:253",
+    "title": "Moon Pool uses a facedown agenda for the last counter and keeps the next agenda in HQ",
+    "assertions": [
+      "263:3",
+      "264:3",
+      "265:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::spend_the_archived_prize_on_the_final_counter_without_sacrificing_the_hq_target"
+    ],
+    "digest": "f25701ce73cf946632f92710"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:253",
+    "title": "Moon Pool uses a facedown agenda for the last counter and keeps the next agenda in HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::spend_the_archived_prize_on_the_final_counter_without_sacrificing_the_hq_target"
+    ],
+    "digest": "f25701ce73cf946632f92710"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:268",
+    "title": "Sprint trades HQ safety for a winning score only when it can keep the whole line",
+    "params": [
+      {
+        "winning": false
+      }
+    ],
+    "assertions": [
+      "280:5",
+      "282:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::trade_hq_safety_for_the_winning_score_only_when_the_whole_line_can_be_preserved"
+    ],
+    "digest": "8fa79bc2ad1f55ea556feedc"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:268",
+    "title": "Sprint trades HQ safety for a winning score only when it can keep the whole line",
+    "params": [
+      {
+        "winning": true
+      }
+    ],
+    "assertions": [
+      "280:5",
+      "281:18",
+      "282:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::trade_hq_safety_for_the_winning_score_only_when_the_whole_line_can_be_preserved"
+    ],
+    "digest": "8fa79bc2ad1f55ea556feedc"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:268",
+    "title": "Sprint trades HQ safety for a winning score only when it can keep the whole line",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:269:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:269:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:269:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:269:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::trade_hq_safety_for_the_winning_score_only_when_the_whole_line_can_be_preserved"
+    ],
+    "digest": "8fa79bc2ad1f55ea556feedc"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:298",
+    "title": "Spin Doctor keeps a Kakurenbo target in Archives only when it can be scored immediately",
+    "params": [
+      {
+        "short": false
+      },
+      {
+        "short": true
+      }
+    ],
+    "assertions": [
+      "295:3",
+      "308:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_a_faceup_archives_target_only_if_the_install_can_score_immediately"
+    ],
+    "digest": "e1cd8ddcffb44024105a1000"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:298",
+    "title": "Spin Doctor keeps a Kakurenbo target in Archives only when it can be scored immediately",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:299:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:299:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:299:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:299:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_a_faceup_archives_target_only_if_the_install_can_score_immediately"
+    ],
+    "digest": "e1cd8ddcffb44024105a1000"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:312",
+    "title": "Spin Doctor leaves usable advancement fuel in Archives until the Runner attacks it",
+    "assertions": [
+      "295:3",
+      "321:3",
+      "322:3",
+      "326:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::hold_the_advancement_fuel_until_an_archives_attack"
+    ],
+    "digest": "4ea8cb2248a1c02ac60b4adf"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:312",
+    "title": "Spin Doctor leaves usable advancement fuel in Archives until the Runner attacks it",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::hold_the_advancement_fuel_until_an_archives_attack"
+    ],
+    "digest": "4ea8cb2248a1c02ac60b4adf"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:329",
+    "title": "Hansei keeps the only accelerator for a score, even without an Archives rescue",
+    "assertions": [
+      "337:3",
+      "338:3",
+      "341:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_the_only_accelerator_even_without_a_second_archives_rescue"
+    ],
+    "digest": "9d2863486366bdbdaa388336"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:329",
+    "title": "Hansei keeps the only accelerator for a score, even without an Archives rescue",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_the_only_accelerator_even_without_a_second_archives_rescue"
+    ],
+    "digest": "9d2863486366bdbdaa388336"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:344",
+    "title": "A hand filter can set aside a delayed install missing its ice or long agenda",
+    "params": [
+      {
+        "missing": "ice"
+      },
+      {
+        "missing": "agenda"
+      },
+      {
+        "missing": "neither"
+      }
+    ],
+    "assertions": [
+      "353:5",
+      "354:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_the_delayed_install_only_with_both_the_ice_and_long_agenda"
+    ],
+    "digest": "333d08cfc07d432a8a269019"
+  },
+  {
+    "ts": "tests/ai/handRecovery.test.ts:344",
+    "title": "A hand filter can set aside a delayed install missing its ice or long agenda",
+    "params": [
+      {
+        "@tests/ai/handRecovery.test.ts:345:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:345:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:345:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:345:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:345:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/handRecovery.test.ts:345:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/hand_recovery.rs::keep_the_delayed_install_only_with_both_the_ice_and_long_agenda"
+    ],
+    "digest": "333d08cfc07d432a8a269019"
+  }
+]

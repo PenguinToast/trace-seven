@@ -1,0 +1,477 @@
+[
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:21",
+    "title": "NRDB 1036 1037 1038 1049 1050 · Holo Man targets unadvanceable cards and distinguishes a deck install, unlike Business as Usual (Jinja fixture)",
+    "assertions": [
+      "28:7",
+      "32:3",
+      "36:3",
+      "40:51",
+      "43:3",
+      "44:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/actionCases.ts:76:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::moving_a_grid_then_installing_from_rd_allows_three_on_a_campaign_but_business_cannot_target_it"
+    ],
+    "digest": "7b6edcf5efad22ac860d9cf8"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:46",
+    "title": "NRDB 1051 1052 · Isaac places advancement on moving between roots, never on initial install (swap fixture)",
+    "assertions": [
+      "51:3",
+      "56:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::only_a_move_between_roots_advances_a_protecting_ice"
+    ],
+    "digest": "f7a8bef767ff5f0173098e16"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:58",
+    "title": "NRDB 1064 · Active Policing can deny two clicks at threat",
+    "assertions": [
+      "63:3",
+      "64:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::threat_can_deny_two_clicks_with_active_policing"
+    ],
+    "digest": "2cb0d672737ed8db27a8ae97"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:66",
+    "title": "NRDB 1065 · Uniqueness removes the old ice before Brasília can derez it",
+    "assertions": [
+      "74:5",
+      "77:3",
+      "78:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::uniqueness_removes_the_old_ice_before_a_rez_can_request_a_derez"
+    ],
+    "digest": "81c1bbe9f0dc686ac4599c85"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:80",
+    "title": "NRDB 1078 · Bring Them Home returns revealed cards in random order without a choice",
+    "params": [
+      {
+        "roll": 0
+      },
+      {
+        "roll": 1
+      }
+    ],
+    "assertions": [
+      "90:7",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::bring_them_home_randomizes_the_return_order_without_asking_the_corp"
+    ],
+    "digest": "dc6c1647480e367a861ba973"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:80",
+    "title": "NRDB 1078 · Bring Them Home returns revealed cards in random order without a choice",
+    "assertions": [
+      "94:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::bring_them_home_randomizes_the_return_order_without_asking_the_corp"
+    ],
+    "digest": "dc6c1647480e367a861ba973"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:96",
+    "title": "NRDB 1136 1137 · IP Enforcement checks printed points and can target printed zero without tags (zero-point fixture)",
+    "assertions": [
+      "104:5",
+      "107:3",
+      "108:3",
+      "109:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::printed_zero_point_agendas_are_valid_without_tags_but_nonagendas_are_not"
+    ],
+    "digest": "1700f11037a4f9d4bf77d79f"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:111",
+    "title": "NRDB 1139 · Touch-ups lets the Corp choose two among several matching grip cards",
+    "assertions": [
+      "118:5",
+      "121:3",
+      "122:3",
+      "123:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::corp_selects_two_of_the_three_matching_grip_cards"
+    ],
+    "digest": "54a41b6d1abef8cffd748532"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:125",
+    "title": "NRDB 1145 · Baz installs Fransofia between ice rez and encounter, enabling her bypass",
+    "assertions": [
+      "131:3",
+      "132:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice"
+    ],
+    "digest": "791dc8666fe01f318d6ef386"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:134",
+    "title": "NRDB 1150 1151 · Illumination can spend Open Market credits and use a LilyPAD draw on later installs",
+    "assertions": [
+      "139:3",
+      "140:3",
+      "145:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::illumination_rechecks_installed_credits_and_the_grip_between_installs"
+    ],
+    "digest": "3259eeaa7f27c3aa7279175a"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:147",
+    "title": "NRDB 1152 1153 · Ritual draws after paying the basic click",
+    "params": [
+      {
+        "n": 4
+      },
+      {
+        "n": 1
+      }
+    ],
+    "assertions": [
+      "154:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::ritual_counts_the_clicks_remaining_after_the_click_to_play"
+    ],
+    "digest": "5c8dc5a791468e6ebcd20e33"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:157",
+    "title": "NRDB 1169 · Top-Down can install the ice drawn by Tranquility after the first install",
+    "assertions": [
+      "169:3",
+      "170:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation.rs::tranquility_can_supply_the_next_card_while_top_down_is_still_installing"
+    ],
+    "digest": "6ab23fb52f777753b9f46901"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:172",
+    "title": "NRDB 1181 1182 · Peer Review conceals the install and lets Zwicky draw the card to install first",
+    "assertions": [
+      "179:3",
+      "180:3",
+      "181:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/action_rulings.rs::peer_review_keeps_the_newly_drawn_agenda_private_during_installation"
+    ],
+    "digest": "93f27a4855a6a4ff65091863"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:183",
+    "title": "NRDB 1183 1184 1185 · Mitra may pay out alone or swap from Archives with no trash or installation of other ice",
+    "params": [
+      {
+        "swap": true
+      },
+      {
+        "swap": false
+      }
+    ],
+    "assertions": [
+      "192:7",
+      "195:5",
+      "196:5",
+      "197:5",
+      "198:5",
+      "199:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/action_rulings.rs::mitra_pays_out_with_or_without_swapping_and_never_trashes_the_approached_copy"
+    ],
+    "digest": "f8be5ddf9812b84e148b3440"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:202",
+    "title": "NRDB 1190 1191 · Charm Offensive trashes a rezzed copy for free, including ice",
+    "params": [
+      {
+        "id": "palisade"
+      },
+      {
+        "id": "nico_campaign"
+      }
+    ],
+    "assertions": [
+      "209:5",
+      "210:5",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::charm_offensive_can_trash_a_rezzed_matching_asset_or_ice_with_no_credits_left"
+    ],
+    "digest": "be37762f8d12c891f97bafd0"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:213",
+    "title": "NRDB 1192 1193 1194 1195 · Scrounge installs when affordable even at full memory, then can bottom the newly trashed program",
+    "params": [
+      {
+        "cash": true
+      }
+    ],
+    "assertions": [
+      "220:42",
+      "223:5",
+      "224:5",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::scrounge_requires_an_affordable_install_at_memory_limit_then_can_bottom_its_replacement"
+    ],
+    "digest": "f5904ea179213b6fe064f1fd"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:213",
+    "title": "NRDB 1192 1193 1194 1195 · Scrounge installs when affordable even at full memory, then can bottom the newly trashed program",
+    "params": [
+      {
+        "cash": false
+      }
+    ],
+    "assertions": [
+      "223:5",
+      "224:5",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::scrounge_requires_an_affordable_install_at_memory_limit_then_can_bottom_its_replacement"
+    ],
+    "digest": "f5904ea179213b6fe064f1fd"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:227",
+    "title": "NRDB 1197 · Banner prohibition leaves Shred available at the next ice",
+    "assertions": [
+      "235:7",
+      "241:3",
+      "242:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::a_prevented_end_does_not_spend_shred_on_the_first_of_two_walls"
+    ],
+    "digest": "77120f077305f9692450d22e"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:244",
+    "title": "NRDB 1206 1210 · Cacophony cannot inspect R&D first and Demolisher does not profit",
+    "assertions": [
+      "252:5",
+      "253:5",
+      "256:3",
+      "257:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::cacophony_chooses_before_any_sabotage_without_a_preview_or_a_demolisher_payment"
+    ],
+    "digest": "cdba18c929e4a47b3db03eab"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:259",
+    "title": "NRDB 1228 · KPI shuffles from HQ before choosing a distinct second mode",
+    "assertions": [
+      "265:7",
+      "269:5",
+      "272:3",
+      "273:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::kpi_shuffles_the_hq_card_before_a_distinct_install_mode"
+    ],
+    "digest": "4669e367ce82913f15e8ccdf"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:275",
+    "title": "NRDB 1233 1234 · Petty Cash remains playable during the first action on Humanoid Resources, never after an action",
+    "assertions": [
+      "281:3",
+      "282:3",
+      "284:3",
+      "tests/rulings/actionCases.ts:76:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::humanoid_can_play_petty_cash_during_the_first_action_but_never_afterwards"
+    ],
+    "digest": "c87a085e0932840b7b422c3c"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:286",
+    "title": "NRDB 1235 1236 · Petty Cash played from Archives is removed directly and counts separately from playing an operation",
+    "assertions": [
+      "293:3",
+      "294:3",
+      "295:3",
+      "297:3",
+      "298:3",
+      "tests/rulings/actionCases.ts:107:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::archives_cash_is_removed_without_hitting_archives_and_counts_as_its_own_action"
+    ],
+    "digest": "845e5c05e0124a0ac817cac8"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:286",
+    "title": "NRDB 1235 1236 · Petty Cash played from Archives is removed directly and counts separately from playing an operation",
+    "params": [
+      {
+        "@tests/rulings/actionCases.ts:110:3": 0
+      },
+      {
+        "@tests/rulings/actionCases.ts:110:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/actionCases.ts:112:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::archives_cash_is_removed_without_hitting_archives_and_counts_as_its_own_action"
+    ],
+    "digest": "845e5c05e0124a0ac817cac8"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:300",
+    "title": "NRDB 1239 · Only a rezzed Mahkota persists for the next asset access",
+    "params": [
+      {
+        "active": true
+      },
+      {
+        "active": false
+      }
+    ],
+    "assertions": [
+      "309:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::only_a_rezzed_mahkota_persists_to_increase_the_next_accessed_assets_trash_cost"
+    ],
+    "digest": "ba1d2bbca6036e3f1528b029"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:312",
+    "title": "NRDB 1240 · No rez window between Mahkota refill and Anthill’s start trigger",
+    "assertions": [
+      "324:3",
+      "325:3",
+      "326:3",
+      "328:3",
+      "329:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::mahkota_replenishes_without_reopening_the_rez_window_before_start_triggers"
+    ],
+    "digest": "6a965060a8bb09a22df34a6b"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:312",
+    "title": "NRDB 1240 · No rez window between Mahkota refill and Anthill’s start trigger",
+    "params": [
+      {
+        "@tests/rulings/actionCases.ts:110:3": 0
+      },
+      {
+        "@tests/rulings/actionCases.ts:110:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/actionCases.ts:112:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::mahkota_replenishes_without_reopening_the_rez_window_before_start_triggers"
+    ],
+    "digest": "6a965060a8bb09a22df34a6b"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsElevation.test.ts:312",
+    "title": "NRDB 1240 · No rez window between Mahkota refill and Anthill’s start trigger",
+    "params": [
+      {
+        "@tests/rulings/actionCases.ts:110:3": 2
+      }
+    ],
+    "assertions": [
+      "321:37",
+      "tests/rulings/actionCases.ts:112:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/elevation_turns.rs::mahkota_replenishes_without_reopening_the_rez_window_before_start_triggers"
+    ],
+    "digest": "6a965060a8bb09a22df34a6b"
+  }
+]

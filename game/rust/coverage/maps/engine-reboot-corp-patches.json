@@ -1,0 +1,488 @@
+[
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:7",
+    "title": "Reboot Haarpsichord excludes Archives from both the first and later steals",
+    "digest": "fb7c9ded916d75b89160d77e",
+    "assertions": [
+      14,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {
+        "prefix": ""
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::reboot_haarpsichord_exempts_archives_from_both_fields_of_the_limit"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:7",
+    "title": "Reboot Haarpsichord excludes Archives from both the first and later steals",
+    "digest": "fb7c9ded916d75b89160d77e",
+    "assertions": [
+      14,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      17,
+      18
+    ],
+    "params": [
+      {
+        "prefix": "reboot_"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::reboot_haarpsichord_exempts_archives_from_both_fields_of_the_limit"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:22",
+    "title": "Only the original AstroScript can advance a fresh install",
+    "digest": "227a9a1ad52e1c97da22df3f",
+    "assertions": [
+      29,
+      30,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "prefix": ""
+      },
+      {
+        "prefix": "reboot_"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::reboot_astroscript_excludes_new_installations"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:34",
+    "title": "Reboot 24/7 forfeits three agendas during resolution and replays a surviving score only on full payment",
+    "digest": "1e9ed4a371be714d53dfab1e",
+    "assertions": [
+      41,
+      42,
+      43,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "n": 2
+      },
+      {
+        "n": 4
+      }
+    ],
+    "rust": [
+      "rules/src/effects/picks.rs::reboot_forfeits_available_cards_and_resumes_a_partial_order_before_repeating"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:47",
+    "title": "Reboot agenda rewards select up to two cards and ignore additional rez costs",
+    "digest": "d10966295dbdfcf54510c1c5",
+    "assertions": [
+      53,
+      55,
+      58,
+      59,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::a_requisition_can_skip_all_or_rez_two_archers_and_a_license_installs_and_rezzes_twice"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:62",
+    "title": "Reboot Genetic Resequencing adds counters to each scored agenda, including itself",
+    "digest": "42f3bf84fc12ea3da540767f",
+    "assertions": [
+      65,
+      67,
+      68,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::resequencing_can_skip_or_add_an_agenda_counter_to_itself_and_the_older_agenda"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:71",
+    "title": "Reboot Beta Test and Diagnostics leave the third card alone",
+    "digest": "a949fdb0b4b17224743f9385",
+    "assertions": [
+      77,
+      78,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "id": "reboot_accelerated_beta_test"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::reboot_beta_test_and_diagnostics_leave_the_third_card_in_rd"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:71",
+    "title": "Reboot Beta Test and Diagnostics leave the third card alone",
+    "digest": "a949fdb0b4b17224743f9385",
+    "assertions": [
+      77,
+      78,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {
+        "id": "reboot_accelerated_diagnostics"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::reboot_beta_test_and_diagnostics_leave_the_third_card_in_rd"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:82",
+    "title": "Reboot operations and score effects change income, draws and counter quantities",
+    "digest": "0902af817bd81e8aa0bac758",
+    "assertions": [
+      89,
+      90,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {
+        "id": "green_level_clearance",
+        "credits": 3,
+        "draws": 2
+      },
+      {
+        "id": "blue_level_clearance",
+        "credits": 6,
+        "draws": 2
+      },
+      {
+        "id": "successful_demonstration",
+        "credits": 8,
+        "draws": 0
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::reboot_prints_pay_their_own_credit_card_and_counter_quantities"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:82",
+    "title": "Reboot operations and score effects change income, draws and counter quantities",
+    "digest": "0902af817bd81e8aa0bac758",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      98
+    ],
+    "params": [
+      {
+        "id": "braintrust",
+        "counters": 2
+      },
+      {
+        "id": "project_wotan",
+        "counters": 6
+      },
+      {
+        "id": "firmware_updates",
+        "counters": 5
+      },
+      {
+        "id": "executive_retreat",
+        "counters": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::reboot_prints_pay_their_own_credit_card_and_counter_quantities"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:102",
+    "title": "Reboot trace subroutines use the changed bases and the existing trace window",
+    "digest": "e8bff2322357ad3666b83252",
+    "assertions": [
+      109,
+      110,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {
+        "id": "matrix_analyzer",
+        "base": 4
+      },
+      {
+        "id": "burke_bugs",
+        "base": 4
+      },
+      {
+        "id": "data_hound",
+        "base": 6
+      },
+      {
+        "id": "snoop",
+        "base": 5
+      },
+      {
+        "id": "sagittarius",
+        "base": 4
+      },
+      {
+        "id": "gemini",
+        "base": 4
+      },
+      {
+        "id": "checkpoint",
+        "base": 7
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::each_reboot_trace_uses_the_printed_base_at_the_trace_window"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:102",
+    "title": "Reboot trace subroutines use the changed bases and the existing trace window",
+    "digest": "e8bff2322357ad3666b83252",
+    "assertions": [
+      109,
+      110,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "id": "draco",
+        "base": 3
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::each_reboot_trace_uses_the_printed_base_at_the_trace_window"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:114",
+    "title": "Reboot Hudson stops all access without ending the run",
+    "digest": "9fcf8d7cdad91c461da187f7",
+    "assertions": [
+      118,
+      119,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::hudson_blocks_every_access_without_ending_the_run"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:122",
+    "title": "Reboot IT Department limits boosts independently of its click ability",
+    "digest": "259f106db82fb634fd190907",
+    "assertions": [
+      129,
+      131,
+      132,
+      134,
+      135,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::it_department_limits_its_paid_boost_separately_from_the_click"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:138",
+    "title": "Reboot Constellation Protocol transfers a chosen quantity of up to three counters",
+    "digest": "745705a1d5f0ff3165303ba1",
+    "assertions": [
+      144,
+      145,
+      147,
+      149,
+      150,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::constellation_leaves_four_on_decline_or_zero_and_moves_at_most_three"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:153",
+    "title": "Reboot search rewards add both selections and Hades orders both returns",
+    "digest": "30a9fb8cf93d4bd773ceab9a",
+    "assertions": [
+      158,
+      160,
+      165,
+      167,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::future_retrieves_two_chosen_copies_and_hades_bottoms_both_in_choice_order"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:170",
+    "title": "Reboot Aggressive Negotiation requires a score and adds both chosen copies to HQ",
+    "digest": "6f487a20e5882407254e78d6",
+    "assertions": [
+      175,
+      177,
+      179,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::aggressive_negotiation_needs_a_score_and_recovers_both_matching_copies"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:182",
+    "title": "Reboot Character Assassination can leave resources alone or trash two through prevention",
+    "digest": "9dc64aa3e1e79ebb94718887",
+    "assertions": [
+      189,
+      192,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "n": 0
+      },
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::character_assassination_can_skip_or_trash_one_or_two_through_fall_guy"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:182",
+    "title": "Reboot Character Assassination can leave resources alone or trash two through prevention",
+    "digest": "9dc64aa3e1e79ebb94718887",
+    "assertions": [
+      193
+    ],
+    "params": [
+      {
+        "@tests/engine/rebootCorpPatches.test.ts:183:3": 0,
+        "@tests/engine/rebootCorpPatches.test.ts:193:5": 0
+      },
+      {
+        "@tests/engine/rebootCorpPatches.test.ts:183:3": 0,
+        "@tests/engine/rebootCorpPatches.test.ts:193:5": 1
+      },
+      {
+        "@tests/engine/rebootCorpPatches.test.ts:183:3": 1,
+        "@tests/engine/rebootCorpPatches.test.ts:193:5": 0
+      },
+      {
+        "@tests/engine/rebootCorpPatches.test.ts:183:3": 1,
+        "@tests/engine/rebootCorpPatches.test.ts:193:5": 1
+      },
+      {
+        "@tests/engine/rebootCorpPatches.test.ts:183:3": 2,
+        "@tests/engine/rebootCorpPatches.test.ts:193:5": 0
+      },
+      {
+        "@tests/engine/rebootCorpPatches.test.ts:183:3": 2,
+        "@tests/engine/rebootCorpPatches.test.ts:193:5": 1
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::character_assassination_can_skip_or_trash_one_or_two_through_fall_guy"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:197",
+    "title": "Reboot Veterans Program can remove zero to three bad publicity up to the current total",
+    "digest": "6471279a2462e8567a11fa87",
+    "assertions": [
+      202,
+      205,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "badPub": 2,
+        "remove": 0
+      },
+      {
+        "badPub": 2,
+        "remove": 1
+      },
+      {
+        "badPub": 4,
+        "remove": 3
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::veterans_removes_at_most_three_or_the_current_publicity"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:209",
+    "title": "Restoring a Reboot trace retains its print and the original private stack-ordering procedure",
+    "digest": "92efa987c2df7f91ea95b79f",
+    "assertions": [
+      224,
+      225,
+      228,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::a_recovered_data_hound_trace_keeps_the_three_card_choice_private_and_orders_survivors"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:231",
+    "title": "An inherited additional rez cost can resume while choosing which agenda to forfeit",
+    "digest": "1a2593e7ce2927aa991ce4e0",
+    "assertions": [
+      244,
+      245,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::an_inherited_enforcer_rez_can_resume_on_the_specific_forfeit"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpPatches.test.ts:248",
+    "title": "A batch of forfeits leaves the score area before the first reaction, preserving each point value",
+    "digest": "00908a5860f55aeb183004d4",
+    "assertions": [
+      255,
+      258,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/patches.rs::all_three_distinct_forfeits_leave_before_the_first_advance_and_keep_their_values"
+    ]
+  }
+]

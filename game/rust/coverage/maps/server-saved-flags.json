@@ -1,0 +1,67 @@
+[
+  {
+    "ts": "tests/server/legacyFlags.test.ts:8",
+    "title": "Older runs keep stacked HQ and R&D bonuses and a spent ice rez across two saves",
+    "params": [
+      {
+        "game": {
+          "expression": "restored"
+        }
+      },
+      {
+        "game": {
+          "expression": "reopen(restored)"
+        }
+      }
+    ],
+    "assertions": [
+      18,
+      19,
+      20,
+      21
+    ],
+    "rust": [
+      "rules/src/run/breach.rs::a_second_save_preserves_stacked_central_bonuses_and_a_spent_ice_rez"
+    ],
+    "digest": "e9f050d4a7fbefcce0f545b8"
+  },
+  {
+    "ts": "tests/server/legacyFlags.test.ts:8",
+    "title": "Older runs keep stacked HQ and R&D bonuses and a spent ice rez across two saves",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/run/breach.rs::a_second_save_preserves_stacked_central_bonuses_and_a_spent_ice_rez"
+    ],
+    "digest": "e9f050d4a7fbefcce0f545b8"
+  },
+  {
+    "ts": "tests/server/legacyFlags.test.ts:25",
+    "title": "A spent click refund cannot trigger a second time after loading an old position",
+    "assertions": [
+      32,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/legacy_flags.rs::an_already_refunded_observer_does_not_give_a_second_click"
+    ],
+    "digest": "cf8ed825b0c6a557bcd5501e"
+  },
+  {
+    "ts": "tests/server/legacyFlags.test.ts:35",
+    "title": "A saved Şifr penalty survives an identity change and expires at the next Runner turn",
+    "assertions": [
+      42,
+      44,
+      46,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/legacy_flags.rs::saved_hand_penalty_outlasts_identity_change_but_expires_on_the_next_runner_turn"
+    ],
+    "digest": "dc085121ac28db6235c8972c"
+  }
+]

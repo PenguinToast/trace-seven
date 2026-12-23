@@ -1,0 +1,617 @@
+[
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:26",
+    "title": "Noise mills on installation while Grimoire supplies the counter that destroys a rezzed host",
+    "assertions": [
+      33,
+      36,
+      38,
+      39,
+      40,
+      41,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::noise_mills_as_grimoire_supplies_the_counter_that_destroys_parasites_host"
+    ],
+    "digest": "5725abadcd689ab0bd8a9d2a"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:44",
+    "title": "Djinn capacity, host removal, virus search and Déjà Vu recovery",
+    "assertions": [
+      49,
+      53,
+      54,
+      55,
+      56,
+      59,
+      60,
+      61,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::djinn_caps_memory_then_deja_vu_recovers_both_lost_viruses"
+    ],
+    "digest": "a2cbb39c8913b02ee25aa5d7"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:44",
+    "title": "Djinn capacity, host removal, virus search and Déjà Vu recovery",
+    "params": [
+      {
+        "@tests/engine/historicalRunner.test.ts:52:3": {
+          "index": 0,
+          "key": "medium"
+        }
+      },
+      {
+        "@tests/engine/historicalRunner.test.ts:52:3": {
+          "index": 1,
+          "key": "datasucker"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::djinn_caps_memory_then_deja_vu_recovers_both_lost_viruses"
+    ],
+    "digest": "a2cbb39c8913b02ee25aa5d7"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:64",
+    "title": "Kate and Modded stack discounts; attachment, console credit and turn-long ice type",
+    "assertions": [
+      69,
+      71,
+      74,
+      75,
+      77,
+      78,
+      80,
+      84,
+      86,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::kate_and_modded_stack_discounts_and_tinkering_grants_a_turn_long_subtype"
+    ],
+    "digest": "d1e1d3bd4688fbd4c636ae03"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:89",
+    "title": "Account Siphon drains only available credits, replaces HQ access, pays Gabriel and allows a Decoy",
+    "assertions": [
+      96,
+      97,
+      98,
+      99,
+      100,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::siphon_drains_only_available_credits_pays_gabriel_and_allows_decoy"
+    ],
+    "digest": "4fab74701d54a3d076c891fe"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:103",
+    "title": "Sneakdoor declares success on HQ so HQ virus and Gabriel pay, even behind HQ ice",
+    "assertions": [
+      111,
+      112,
+      113,
+      114,
+      115,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::sneakdoor_declares_success_on_hq_even_behind_the_hq_ice"
+    ],
+    "digest": "8183e0ef16f44faa82e9fae2"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:118",
+    "title": "The Maker’s Eye combines with R&D Interface and Medium without spending virus counters",
+    "assertions": [
+      129,
+      130,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::makers_eye_combines_with_interface_and_medium_without_spending_counters"
+    ],
+    "digest": "b6a63ce12f669a6fde88da33"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:133",
+    "title": "First net hit, recurring tag removal and trash prevention of meat damage",
+    "assertions": [
+      140,
+      143,
+      144,
+      146,
+      148,
+      149,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::net_shield_applies_once_and_crash_space_pays_for_removal_then_prevents_meat_damage"
+    ],
+    "digest": "8ac6d1b47b4e9d97954a2580"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:152",
+    "title": "Rabbit Hole and historical memory hardware support link-based income",
+    "assertions": [
+      161,
+      162,
+      166,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::rabbit_hole_and_memory_hardware_enable_link_based_income"
+    ],
+    "digest": "23740750ed6f557ecb190b82"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:169",
+    "title": "Ice Carver applies only in encounters and Inside Job bypasses only the first wall",
+    "assertions": [
+      175,
+      177,
+      181,
+      184,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::carver_only_applies_during_encounter_and_inside_job_only_bypasses_the_first_wall"
+    ],
+    "digest": "7d6a87b684172061e1fef64c"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:187",
+    "title": "Sacrificial Construct can protect two targets in a simultaneous trash, but cannot prevent Aesop’s cost",
+    "assertions": [
+      195,
+      196,
+      201,
+      202,
+      203,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::constructs_can_protect_two_in_a_batch_but_cannot_prevent_aesops_cost"
+    ],
+    "digest": "6a569e6e320ef0cd57b7d548"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:206",
+    "title": "Bank Job replaces a remote breach for the selected amount and trashes itself only when empty",
+    "assertions": [
+      212,
+      213,
+      214,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::bank_job_replaces_each_breach_and_trashes_only_when_empty"
+    ],
+    "digest": "a6e1f61e6797bcd46c22ea4e"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:206",
+    "title": "Bank Job replaces a remote breach for the selected amount and trashes itself only when empty",
+    "params": [
+      {
+        "@tests/engine/historicalRunner.test.ts:210:3": 0
+      },
+      {
+        "@tests/engine/historicalRunner.test.ts:210:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::bank_job_replaces_each_breach_and_trashes_only_when_empty"
+    ],
+    "digest": "a6e1f61e6797bcd46c22ea4e"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:217",
+    "title": "Stimhack funds run payments, expires its remainder and deals core damage. Demolition Run can trash operations",
+    "assertions": [
+      227,
+      228,
+      229,
+      230,
+      237,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::stimhack_funds_trash_then_expires_and_demolition_can_trash_operations"
+    ],
+    "digest": "5c5eec2588902bcfced08dfb"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:240",
+    "title": "Exposure, forced rez and emergency shutdown keep an ice visible without permanently rezzing it",
+    "assertions": [
+      246,
+      249,
+      252,
+      253,
+      255,
+      258,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::exposing_then_forcing_a_rez_and_shutdown_leaves_ice_visible"
+    ],
+    "digest": "1ea5aa8971e8804ba56a9d1f"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:261",
+    "title": "Data Dealer forfeits a stolen agenda without triggering the Corp’s forfeit reward",
+    "assertions": [
+      268,
+      269,
+      270,
+      271,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::data_dealer_forfeits_without_triggering_the_corps_forfeit_income"
+    ],
+    "digest": "a7f829e991e39fc0d0078695"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:274",
+    "title": "Historical income includes restricted recurring funds and finite cashouts",
+    "assertions": [
+      279,
+      280,
+      281,
+      291,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::historical_income_includes_restricted_recurring_funds_and_finite_cashouts"
+    ],
+    "digest": "1e4670c4a5e1b14b64e400c5"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:274",
+    "title": "Historical income includes restricted recurring funds and finite cashouts",
+    "params": [
+      {
+        "id": "armitage_codebusting",
+        "n": 6
+      },
+      {
+        "id": "liberated_account",
+        "n": 4
+      }
+    ],
+    "assertions": [
+      289,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::historical_income_includes_restricted_recurring_funds_and_finite_cashouts"
+    ],
+    "digest": "1e4670c4a5e1b14b64e400c5"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:294",
+    "title": "Draw events, expanded grip and Wyldside use normal draw and click rules",
+    "assertions": [
+      303,
+      304,
+      305,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::draw_events_and_wyldside_use_normal_draw_and_click_rules"
+    ],
+    "digest": "9439ee473d94c5823757acab"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:308",
+    "title": "A suspended trash interrupt survives restoration and permits both answers",
+    "assertions": [
+      316,
+      326,
+      330,
+      331,
+      332,
+      333,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::restoring_a_suspended_trash_interrupt_keeps_the_menu_and_permits_both_answers"
+    ],
+    "digest": "9df7fad80cdde25f9858e4b3"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:308",
+    "title": "A suspended trash interrupt survives restoration and permits both answers",
+    "params": [
+      {
+        "@tests/engine/historicalRunner.test.ts:318:3": 0
+      },
+      {
+        "@tests/engine/historicalRunner.test.ts:318:3": 1
+      }
+    ],
+    "assertions": [
+      319
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::restoring_a_suspended_trash_interrupt_keeps_the_menu_and_permits_both_answers"
+    ],
+    "digest": "9df7fad80cdde25f9858e4b3"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:336",
+    "title": "Andromeda redraws nine and Whizzard refreshes only trash credits",
+    "assertions": [
+      341,
+      347,
+      348,
+      349,
+      351,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/bonus.rs::opening_size_applies_to_both_deals_but_starting_bad_publicity_only_once",
+      "rules/src/test_support/board/rig_rulings/historical.rs::whizzard_refreshes_only_trash_credits_while_pheromones_funds_hq_runs"
+    ],
+    "digest": "a0f0144e3012c2790a055c7f"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:354",
+    "title": "Personal Workshop releases a hosted program without paying again; Dinosaurus waives its memory and Helpful AI adds turn strength",
+    "assertions": [
+      361,
+      362,
+      365,
+      366,
+      367,
+      369,
+      371,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::personal_workshop_releases_onto_dinosaurus_and_helpful_ai_strength_expires"
+    ],
+    "digest": "3b2f46b48178b687d862c0d7"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:374",
+    "title": "NRDB 569 · Test Run returns only the original install, while Retrieval Run recovers a program permanently",
+    "params": [
+      {
+        "reinstall": false
+      }
+    ],
+    "assertions": [
+      379,
+      386,
+      387,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::test_run_returns_only_the_original_install_and_retrieval_keeps_the_new_one"
+    ],
+    "digest": "da9d4c1acdb8b73d0fac079f"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:374",
+    "title": "NRDB 569 · Test Run returns only the original install, while Retrieval Run recovers a program permanently",
+    "params": [
+      {
+        "reinstall": true
+      }
+    ],
+    "assertions": [
+      379,
+      383,
+      386,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::test_run_returns_only_the_original_install_and_retrieval_keeps_the_new_one"
+    ],
+    "digest": "da9d4c1acdb8b73d0fac079f"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:391",
+    "title": "Imp gains virus counters from Surge and spends only once even on multiaccess",
+    "assertions": [
+      394,
+      397,
+      403,
+      404,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::surge_can_charge_a_new_imp_but_only_one_counter_can_be_spent_on_multiaccess"
+    ],
+    "digest": "6c1bb62843aa439aa3f407a6"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:407",
+    "title": "Delayed tag remains after Joshua leaves; networking and city hall handle tags, theft enables Kraken",
+    "assertions": [
+      414,
+      417,
+      419,
+      421,
+      425,
+      426,
+      428,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::joshuas_delayed_tag_survives_trash_then_city_hall_and_kraken_observe_the_steal"
+    ],
+    "digest": "ad6a0eddd575621454246918"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:431",
+    "title": "Recurring trace funds, trace interrupts and successful-trace damage during a run",
+    "assertions": [
+      438,
+      441,
+      442,
+      444,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::trace_funds_and_interrupts_apply_before_successful_trace_damage"
+    ],
+    "digest": "b789585d2ec80728f2cf2360"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:447",
+    "title": "Kati and All-nighter account for clicks; Mr. Li and Replicator move only matching cards",
+    "assertions": [
+      451,
+      454,
+      456,
+      460,
+      461,
+      464,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::kati_and_all_nighter_account_for_clicks_while_li_and_replicator_move_the_requested_cards"
+    ],
+    "digest": "b88bc3f241c71f06567a6e27"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:467",
+    "title": "Vamp drains HQ, Data Leak mills and Notoriety converts after all three centrals",
+    "assertions": [
+      471,
+      474,
+      475,
+      479,
+      480,
+      486,
+      489,
+      491,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::vamp_and_data_leak_set_up_notoriety_after_all_three_centrals"
+    ],
+    "digest": "277d71f0bef9126caad820dc"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:494",
+    "title": "Exposure of multiple ice, Snitch jack out, and stacking additional rez cost",
+    "assertions": [
+      499,
+      500,
+      503,
+      507,
+      508,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::satellite_exposes_both_ice_before_snitch_and_stacked_cortez_surcharges"
+    ],
+    "digest": "4691086c331d78ba3cfe06e9"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:511",
+    "title": "Feedback breaks the remaining subroutine, allowing Crescentus to derez; Indexing changes only the top five",
+    "assertions": [
+      519,
+      520,
+      521,
+      522,
+      525,
+      526,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::feedback_finishes_the_break_for_crescentus_and_indexing_reverses_only_five"
+    ],
+    "digest": "feeae6137dfbce9d22095ab9"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:529",
+    "title": "Infiltration exposes without rezzing or gaining credits and Nerve Agent adds an optional HQ access",
+    "assertions": [
+      534,
+      535,
+      546,
+      547,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::infiltration_can_expose_without_credits_and_nerve_agent_adds_an_optional_hq_access"
+    ],
+    "digest": "b1cdef9d4baa4880dc8e3716"
+  },
+  {
+    "ts": "tests/engine/historicalRunner.test.ts:550",
+    "title": "Plascrete spends some counters on one hit and exhausts the rest on a second hit",
+    "assertions": [
+      554,
+      555,
+      557,
+      558,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/historical.rs::plascrete_spends_only_two_counters_then_exhausts_on_the_second_hit"
+    ],
+    "digest": "09d5b2be8e2ed636579297f5"
+  }
+]

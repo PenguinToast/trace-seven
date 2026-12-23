@@ -1,0 +1,790 @@
+[
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:13",
+    "title": "Stable event links survive recording and reject forged targets in a complete window",
+    "assertions": [
+      "22:3",
+      "28:3",
+      "29:3",
+      "30:3",
+      "37:3",
+      "40:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates input shape, forged or clipped transfer links and positional legacy links for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "44a23c1656b18c8e50a30251"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:13",
+    "title": "Stable event links survive recording and reject forged targets in a complete window",
+    "assertions": [
+      "26:3",
+      "27:3",
+      "38:3",
+      "41:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::disclosure_links_keep_their_explicit_event_id_across_clipping_and_legacy_playback"
+    ],
+    "digest": "44a23c1656b18c8e50a30251"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:13",
+    "title": "Stable event links survive recording and reject forged targets in a complete window",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:31:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:31:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:31:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:31:3": 3
+      }
+    ],
+    "assertions": [
+      "32:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates input shape, forged or clipped transfer links and positional legacy links for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "44a23c1656b18c8e50a30251"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:13",
+    "title": "Stable event links survive recording and reject forged targets in a complete window",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:33:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:33:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:33:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:33:3": 3
+      }
+    ],
+    "assertions": [
+      "34:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates input shape, forged or clipped transfer links and positional legacy links for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "44a23c1656b18c8e50a30251"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:44",
+    "title": "Structured caption and receipt causes use the exact prior play, even if another copy has the same name",
+    "assertions": [
+      "57:3",
+      "58:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::caption_and_payment_reference_the_exact_play_with_duplicate_titles"
+    ],
+    "digest": "dc7c374a8559ae857ff80e85"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:44",
+    "title": "Structured caption and receipt causes use the exact prior play, even if another copy has the same name",
+    "assertions": [
+      "63:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates forged causes or a changed ordinal on otherwise valid event data for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "dc7c374a8559ae857ff80e85"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:44",
+    "title": "Structured caption and receipt causes use the exact prior play, even if another copy has the same name",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:59:3": {
+          "index": 0,
+          "key": "deep_dive"
+        }
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:59:3": {
+          "index": 1,
+          "key": "deep_dive"
+        }
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:59:3": {
+          "index": 2,
+          "key": "deep_dive"
+        }
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:59:3": 3
+      }
+    ],
+    "assertions": [
+      "62:6"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates forged causes or a changed ordinal on otherwise valid event data for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "dc7c374a8559ae857ff80e85"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:66",
+    "title": "stored positions drop captions without changing live views or exposing another seat’s log",
+    "assertions": [
+      "76:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "ui/table/importReplay.ts calls promoteView to localize English-only captions when importing a browser file. Native replay exports the original wording as a structured legacy message."
+    },
+    "digest": "064b98587c6a2fba0eb68fc6"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:66",
+    "title": "stored positions drop captions without changing live views or exposing another seat’s log",
+    "assertions": [
+      "82:3",
+      "83:3",
+      "86:3",
+      "87:3",
+      "88:3",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::each_perspective_compacts_its_own_captions_without_exposing_live_controls"
+    ],
+    "digest": "064b98587c6a2fba0eb68fc6"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:66",
+    "title": "stored positions drop captions without changing live views or exposing another seat’s log",
+    "assertions": [
+      "84:3",
+      "85:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::each_perspective_compacts_its_own_captions_without_exposing_live_controls"
+    ],
+    "change": "Browser file compaction retained live action and prompt metadata. Native playback omits live controls in every audience. It preserves the board, localized subroutines and each audience’s own historical log.",
+    "digest": "064b98587c6a2fba0eb68fc6"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:66",
+    "title": "stored positions drop captions without changing live views or exposing another seat’s log",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      },
+      {
+        "side": "omni"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "assertions": [
+      "96:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::each_perspective_compacts_its_own_captions_without_exposing_live_controls"
+    ],
+    "change": "Browser file compaction retained live action and prompt metadata. Native playback omits live controls in every audience. It preserves the board, localized subroutines and each audience’s own historical log.",
+    "digest": "064b98587c6a2fba0eb68fc6"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:66",
+    "title": "stored positions drop captions without changing live views or exposing another seat’s log",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:89:3": 0
+      }
+    ],
+    "assertions": [
+      "90:5",
+      "91:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::each_perspective_compacts_its_own_captions_without_exposing_live_controls"
+    ],
+    "digest": "064b98587c6a2fba0eb68fc6"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:66",
+    "title": "stored positions drop captions without changing live views or exposing another seat’s log",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:89:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:89:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:89:3": 3
+      }
+    ],
+    "assertions": [
+      "90:5",
+      "91:5",
+      "92:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::each_perspective_compacts_its_own_captions_without_exposing_live_controls"
+    ],
+    "digest": "064b98587c6a2fba0eb68fc6"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:99",
+    "title": "compact logs reproduce historical spelling and reject invalid or competing text",
+    "assertions": [
+      "113:3",
+      "114:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::old_spelling_is_reversible_and_competing_or_inconsistent_turns_are_rejected"
+    ],
+    "digest": "8675bfb1ccb16016e8c9da17"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:99",
+    "title": "compact logs reproduce historical spelling and reject invalid or competing text",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:106:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:106:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:106:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:106:3": 3
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:106:3": 4
+      }
+    ],
+    "assertions": [
+      "108:5",
+      "109:5",
+      "110:5",
+      "111:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::old_spelling_is_reversible_and_competing_or_inconsistent_turns_are_rejected"
+    ],
+    "digest": "8675bfb1ccb16016e8c9da17"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:117",
+    "title": "recorded causes can precede the log window but cannot disclose hidden prints or point forward",
+    "assertions": [
+      "130:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates future and malformed references in imported captions and stat changes for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "288575b701b9b8ebc4d2dd5a"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:117",
+    "title": "recorded causes can precede the log window but cannot disclose hidden prints or point forward",
+    "assertions": [
+      "132:3",
+      "133:3",
+      "134:3",
+      "135:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::a_clipped_ancestor_can_precede_a_receipt_with_no_visible_event_ordinal"
+    ],
+    "digest": "288575b701b9b8ebc4d2dd5a"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:117",
+    "title": "recorded causes can precede the log window but cannot disclose hidden prints or point forward",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 3
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 4
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 5
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 6
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 7
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 8
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:138:3": 9
+      }
+    ],
+    "assertions": [
+      "151:5",
+      "152:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates future and malformed references in imported captions and stat changes for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "288575b701b9b8ebc4d2dd5a"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:156",
+    "title": "public actions survive compact playback and expired captions without naming a hidden granting card",
+    "assertions": [
+      "175:3",
+      "181:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates malformed grants, owners, winners or result actions on uploaded boards for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "65043199a17b9fa75feff85f"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:156",
+    "title": "public actions survive compact playback and expired captions without naming a hidden granting card",
+    "assertions": [
+      "199:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::a_public_play_keeps_its_action_when_its_grantor_was_private"
+    ],
+    "digest": "65043199a17b9fa75feff85f"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:156",
+    "title": "public actions survive compact playback and expired captions without naming a hidden granting card",
+    "params": [
+      {
+        "field": "logMessages"
+      },
+      {
+        "field": "events"
+      },
+      {
+        "field": "boardReceipts"
+      },
+      {
+        "field": "statChanges"
+      },
+      {
+        "field": "resources"
+      },
+      {
+        "field": "resultAction"
+      }
+    ],
+    "assertions": [
+      "178:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::a_public_play_keeps_its_action_when_its_grantor_was_private"
+    ],
+    "digest": "65043199a17b9fa75feff85f"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:156",
+    "title": "public actions survive compact playback and expired captions without naming a hidden granting card",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:183:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:183:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:183:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:183:3": 3
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:183:3": 4
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:183:3": 5
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:183:3": 6
+      }
+    ],
+    "assertions": [
+      "192:5",
+      "193:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates malformed grants, owners, winners or result actions on uploaded boards for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "65043199a17b9fa75feff85f"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:156",
+    "title": "public actions survive compact playback and expired captions without naming a hidden granting card",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:195:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:195:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:195:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:195:3": 3
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:195:3": 4
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:195:3": 5
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:195:3": 6
+      }
+    ],
+    "assertions": [
+      "198:6"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::a_public_play_keeps_its_action_when_its_grantor_was_private"
+    ],
+    "digest": "65043199a17b9fa75feff85f"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:202",
+    "title": "a saved effect borrows only its own disclosed print or copy and keeps independent funding and ownership",
+    "assertions": [
+      "222:3",
+      "223:3",
+      "224:3",
+      "225:3",
+      "227:3",
+      "228:3",
+      "230:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::an_effect_can_borrow_a_print_without_claiming_the_credit_source_or_the_cost"
+    ],
+    "digest": "166afdb3a34e59e31fb0e813"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:233",
+    "title": "a breach replacement can borrow its caption without changing the ongoing run or another copy",
+    "assertions": [
+      "245:3",
+      "246:3",
+      "247:3",
+      "249:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::borrowing_the_breach_caption_cannot_change_the_run_or_identify_another_copy"
+    ],
+    "digest": "89b4540e645eccdc62aa1ae8"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:252",
+    "title": "counted events keep their own disclosures when either captions or earlier events disappear",
+    "assertions": [
+      "264:3",
+      "269:3",
+      "275:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates count bounds and copy consistency in complete or clipped imported event windows for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "a7c18f7221c294eb5ffb5004"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:252",
+    "title": "counted events keep their own disclosures when either captions or earlier events disappear",
+    "assertions": [
+      "265:3",
+      "266:3",
+      "267:3",
+      "276:3",
+      "278:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::counted_events_keep_their_own_source_when_the_caption_or_prior_play_is_clipped"
+    ],
+    "digest": "a7c18f7221c294eb5ffb5004"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:252",
+    "title": "counted events keep their own disclosures when either captions or earlier events disappear",
+    "params": [
+      {
+        "eventCount": 1
+      },
+      {
+        "eventCount": -1
+      },
+      {
+        "eventCount": 2.5
+      },
+      {
+        "eventCount": "3"
+      },
+      {
+        "eventCount": null
+      }
+    ],
+    "assertions": [
+      "280:5",
+      "281:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates count bounds and copy consistency in complete or clipped imported event windows for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "a7c18f7221c294eb5ffb5004"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:285",
+    "title": "replay links identify the exact play and winning award even with no captions",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:300:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:300:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:300:3": 2
+      }
+    ],
+    "assertions": [
+      "303:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates invalid play or winning award references on an imported event window for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "85b7d2503c0e467bbdc9ddf0"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:285",
+    "title": "replay links identify the exact play and winning award even with no captions",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:300:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:300:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:300:3": 2
+      }
+    ],
+    "assertions": [
+      "305:5",
+      "306:5",
+      "307:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::winning_the_agenda_preserves_the_exact_payment_and_play_in_a_clipped_window"
+    ],
+    "digest": "85b7d2503c0e467bbdc9ddf0"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:285",
+    "title": "replay links identify the exact play and winning award even with no captions",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 3
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 4
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 5
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 6
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 7
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 8
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 9
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 10
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 11
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:310:3": 12
+      }
+    ],
+    "assertions": [
+      "320:5",
+      "321:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates invalid play or winning award references on an imported event window for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "85b7d2503c0e467bbdc9ddf0"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:325",
+    "title": "event-owned payments cannot borrow a visible caption when their real source is clipped or hidden",
+    "assertions": [
+      "337:3",
+      "339:3",
+      "340:3",
+      "343:3",
+      "344:3",
+      "346:3",
+      "354:3",
+      "355:3",
+      "356:3",
+      "357:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::event_owned_payments_never_borrow_a_caption_or_the_public_action"
+    ],
+    "digest": "82f8bffab74caa63842d2857"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:325",
+    "title": "event-owned payments cannot borrow a visible caption when their real source is clipped or hidden",
+    "params": [
+      {
+        "fundingEvent": 4
+      },
+      {
+        "fundingEvent": 5
+      }
+    ],
+    "assertions": [
+      "361:5",
+      "362:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates invalid funding references supplied with an imported board for ui/table/importReplay.ts. The server never reconstructs a match from user-supplied projected board JSON."
+    },
+    "digest": "82f8bffab74caa63842d2857"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:366",
+    "title": "a joint cost discloses individual public copies but at most one anonymous source",
+    "assertions": [
+      "371:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::a_joint_charge_keeps_one_hidden_member_without_linking_it_to_a_copy"
+    ],
+    "digest": "8ac1a18a0364315842ad1215"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:366",
+    "title": "a joint cost discloses individual public copies but at most one anonymous source",
+    "params": [
+      {
+        "@tests/engine/recordedMessages.test.ts:372:3": 0
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:372:3": 1
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:372:3": 2
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:372:3": 3
+      },
+      {
+        "@tests/engine/recordedMessages.test.ts:372:3": 4
+      }
+    ],
+    "assertions": [
+      "375:6"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/compact.rs::a_joint_charge_keeps_one_hidden_member_without_linking_it_to_a_copy"
+    ],
+    "digest": "8ac1a18a0364315842ad1215"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:378",
+    "title": "queued choices keep their identity and price while regenerating display text on read",
+    "assertions": [
+      "385:3",
+      "386:3",
+      "387:3",
+      "389:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/recordedMessages.ts compactAction and restoreAction handle display labels on imported browser actions. Native queued intents contain a signed quote and typed plan, with no label or break cost text to restore."
+    },
+    "digest": "c0edb4ecb1755856ac08fb5a"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:378",
+    "title": "queued choices keep their identity and price while regenerating display text on read",
+    "assertions": [
+      "388:3"
+    ],
+    "rust": [
+      "server/src/native/matches/plan/queued.rs::a_queued_install_survives_reordered_destinations_but_expires_on_an_ice_price_change"
+    ],
+    "change": "Native queued intents recover identity, destinations and price from an authenticated typed plan. Labels are rendered only for the current seat. A reordered menu still resolves, a changed price expires.",
+    "digest": "c0edb4ecb1755856ac08fb5a"
+  }
+]

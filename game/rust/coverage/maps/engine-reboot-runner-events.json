@@ -1,0 +1,387 @@
+[
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:22",
+    "title": "created copies go out of play instead of entering the stack or heap, even after being played",
+    "params": [
+      {
+        "event": "reboot_stolen_contacts",
+        "target": "easy_mark"
+      }
+    ],
+    "assertions": [
+      "30:5",
+      "35:7",
+      "36:7",
+      "40:5",
+      "41:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::created_events_are_removed_after_play_bottoming_or_trash"
+    ],
+    "digest": "a68ecfa4c67f83729c3ae6db"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:22",
+    "title": "created copies go out of play instead of entering the stack or heap, even after being played",
+    "params": [
+      {
+        "event": "reboot_fuzzing",
+        "target": "tinkering"
+      },
+      {
+        "event": "reboot_smashing_spree",
+        "target": "reboot_demolition_run"
+      }
+    ],
+    "assertions": [
+      "30:5",
+      "40:5",
+      "41:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::created_events_are_removed_after_play_bottoming_or_trash"
+    ],
+    "digest": "a68ecfa4c67f83729c3ae6db"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:22",
+    "title": "created copies go out of play instead of entering the stack or heap, even after being played",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::created_events_are_removed_after_play_bottoming_or_trash"
+    ],
+    "digest": "a68ecfa4c67f83729c3ae6db"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:45",
+    "title": "Mako creates five distinct secret events before the opening draw, then optionally spends all counters",
+    "params": [
+      {
+        "id": "reboot_market_disruption"
+      },
+      {
+        "id": "reboot_bad_seed"
+      },
+      {
+        "id": "reboot_fuzzing"
+      },
+      {
+        "id": "reboot_for_the_laughs"
+      },
+      {
+        "id": "reboot_downsizing"
+      }
+    ],
+    "assertions": [
+      "53:5",
+      "54:5",
+      "55:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::mako_hosts_before_the_deal_then_transfers_purges_declines_and_spends_all_viruses"
+    ],
+    "digest": "31e8208f4efc4274be840ccf"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:45",
+    "title": "Mako creates five distinct secret events before the opening draw, then optionally spends all counters",
+    "assertions": [
+      "61:3",
+      "62:3",
+      "66:3",
+      "71:3",
+      "73:3",
+      "74:3",
+      "75:3",
+      "78:3",
+      "81:3",
+      "82:3",
+      "83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::mako_hosts_before_the_deal_then_transfers_purges_declines_and_spends_all_viruses"
+    ],
+    "digest": "31e8208f4efc4274be840ccf"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:86",
+    "title": "Mako can finish a partial setup after reopening without duplicating or revealing hosted events",
+    "assertions": [
+      "101:3",
+      "103:3",
+      "96:3",
+      "97:3",
+      "98:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/reboot_events.rs::a_reopened_private_supply_accepts_only_the_remaining_distinct_signed_names"
+    ],
+    "digest": "9acc7c621df6c1f476dde000"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:86",
+    "title": "Mako can finish a partial setup after reopening without duplicating or revealing hosted events",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "assertions": [
+      "105:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/reboot_events.rs::a_reopened_private_supply_accepts_only_the_remaining_distinct_signed_names"
+    ],
+    "digest": "9acc7c621df6c1f476dde000"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:119",
+    "title": "the current flips on the third qualifying turn and pays once when an agenda is stolen",
+    "assertions": [
+      "128:3",
+      "129:3",
+      "132:3",
+      "133:3",
+      "135:3",
+      "136:3",
+      "137:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::only_the_first_central_each_turn_charges_the_current_before_the_steal_payout",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/reboot_events.rs::a_current_pays_from_the_front_then_records_the_reverse_as_its_own_source"
+    ],
+    "digest": "d8bfaab318081f6076124915"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:119",
+    "title": "the current flips on the third qualifying turn and pays once when an agenda is stolen",
+    "params": [
+      {
+        "@tests/engine/rebootRunnerEvents.test.ts:109:3": 0
+      },
+      {
+        "@tests/engine/rebootRunnerEvents.test.ts:109:3": 1
+      },
+      {
+        "@tests/engine/rebootRunnerEvents.test.ts:109:3": 2
+      }
+    ],
+    "assertions": [
+      "112:5",
+      "113:5",
+      "114:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::only_the_first_central_each_turn_charges_the_current_before_the_steal_payout",
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/reboot_events.rs::a_current_pays_from_the_front_then_records_the_reverse_as_its_own_source"
+    ],
+    "digest": "d8bfaab318081f6076124915"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:140",
+    "title": "Epiph4ny funds a breaker, cannot fund an install that trashes it, and reverts when trashed",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::the_breaker_install_requires_the_reversed_event_to_remain_in_play"
+    ],
+    "digest": "242d7fc3039ef2402d3dfadb"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:158",
+    "title": "Cloudburst searches only cloud breakers, and its condition expires with the host",
+    "assertions": [
+      "161:3",
+      "163:3",
+      "164:3",
+      "165:3",
+      "167:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::cloudburst_can_be_declined_and_its_strength_bonus_leaves_with_the_host"
+    ],
+    "digest": "650d2747a0e5c9d7edd79d10"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:170",
+    "title": "Company Mixer draws before bottoming and returns with both recurring run events on a score",
+    "assertions": [
+      "176:3",
+      "177:3",
+      "179:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::the_mixer_can_bottom_its_own_draw_and_all_three_events_recur_on_score"
+    ],
+    "digest": "17cfd91c226a5efc7dd3b88e"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:182",
+    "title": "Repurpose checks and pays all three installed cards before drawing",
+    "assertions": [
+      "186:3",
+      "188:3",
+      "192:3",
+      "193:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::repurpose_cannot_start_until_three_installs_can_be_trashed_together"
+    ],
+    "digest": "aaa1cae49805861e673c406f"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:196",
+    "title": "By Popular Demand retains the remaining runs across recovery and ends the action phase",
+    "assertions": [
+      "210:3",
+      "211:3",
+      "212:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::all_four_terminal_run_choices_resume_and_the_last_one_ends_the_action_phase"
+    ],
+    "digest": "6f5265842bcf5e7358a6a555"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:215",
+    "title": "R&D run events count cards from the deck, excluding roots, for income and install discounts",
+    "assertions": [
+      "224:3",
+      "225:3",
+      "228:3",
+      "231:3",
+      "232:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::neither_income_nor_the_install_discount_counts_the_rd_root"
+    ],
+    "digest": "387fb14abd3bda4bc01648a6"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:235",
+    "title": "For the Laughs trashes only the first of multiple HQ accesses",
+    "assertions": [
+      "244:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::only_the_first_access_in_hq_can_trash_for_free"
+    ],
+    "digest": "5f1c2e0fee9b51b54a36b683"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:247",
+    "title": "Multitasking discounts both installs but excludes programs",
+    "assertions": [
+      "251:3",
+      "254:7",
+      "260:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::multitasking_discounts_each_install_but_both_menus_exclude_programs"
+    ],
+    "digest": "31b8d76e25a6dffc3f19d88f"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:247",
+    "title": "Multitasking discounts both installs but excludes programs",
+    "params": [
+      {
+        "card": {
+          "expression": "hw"
+        }
+      },
+      {
+        "card": {
+          "expression": "res"
+        }
+      }
+    ],
+    "assertions": [
+      "259:33"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::multitasking_discounts_each_install_but_both_menus_exclude_programs"
+    ],
+    "digest": "31b8d76e25a6dffc3f19d88f"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:263",
+    "title": "Stakeout takes run events for free and charges only for chosen non-run cards",
+    "params": [
+      {
+        "credits": 1
+      },
+      {
+        "credits": 2
+      }
+    ],
+    "assertions": [
+      "270:5",
+      "271:5",
+      "272:5",
+      "273:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::stakeout_takes_the_run_for_free_and_charges_only_the_chosen_nonrun"
+    ],
+    "digest": "1e064f6e0f0c1c647ab2b106"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:277",
+    "title": "Downsizing taxes advancement and purge; Bad Seed can seed unrezzed ice; Blue Monday recurs from an empty pool",
+    "assertions": [
+      "280:3",
+      "285:3",
+      "288:3",
+      "290:3",
+      "293:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/legacy/reboot_events.rs::bad_seed_targets_facedown_ice_downsizing_taxes_twice_and_monday_needs_an_empty_bank"
+    ],
+    "digest": "dffee4be80145a8d5bd2e0d1"
+  }
+]

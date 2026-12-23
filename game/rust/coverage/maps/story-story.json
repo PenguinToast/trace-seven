@@ -1,0 +1,160 @@
+[
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["15:5"],
+    "matrix": {"registrations":true,"count":63,"digest":"e2b7598faf2ac963aff58bb9"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["16:5"],
+    "matrix": {"registrations":true,"count":63,"digest":"5ba9476aeef671a878636f27"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["17:5"],
+    "matrix": {"registrations":true,"count":63,"digest":"d958c294050eb1078d958b30"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["18:5"],
+    "matrix": {"registrations":true,"count":63,"digest":"8ddd54dd1b9ab1b35e1dc384"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":63,"digest":"cea051ab6df8e0f1f65803db"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["24:5"],
+    "matrix": {"registrations":true,"count":63,"digest":"e1548857c0afcc0bbfd43009"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["29:12"],
+    "matrix": {"registrations":true,"count":47,"digest":"9325eae35c855a1f0b1a168e"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["42:7"],
+    "matrix": {"registrations":true,"count":31,"digest":"f52fbeec87d38031fb7b3fa1"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["39:7"],
+    "matrix": {"registrations":true,"count":320,"digest":"cfde3908e81fe1ccbfd036c6"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["45:38"],
+    "matrix": {"registrations":true,"count":442,"digest":"1b349a7a03847ff6d6b3c31a"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["46:23"],
+    "matrix": {"registrations":true,"count":12,"digest":"7b210e9f398d75ccbbedf583"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["26:7"],
+    "matrix": {"registrations":true,"count":16,"digest":"70f3717749c81b54a1cfa53d"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["27:7"],
+    "matrix": {"registrations":true,"count":16,"digest":"51450f63d0717114d8f09547"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "assertions": ["28:7"],
+    "matrix": {"registrations":true,"count":16,"digest":"0043fa21f271b2f2b21f59a9"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "title": "Every story route has legal decks, enough copies for its scripted board and a stable journal",
+    "rust": ["server/src/native/rooms/campaign/routes.rs::all_routes_have_legal_complete_deals_and_cannot_change_their_own_journal"],
+    "assertions": ["53:3","55:3","56:3","57:3"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:9",
+    "digest": "19e3d6ed5449bae99fbbdf87",
+    "title": "Every story route has legal decks, enough copies for its scripted board and a stable journal",
+    "reason": {"kind":"frontend","detail":"The closing narrative, dialogue and readouts are frontend content from story/chapters. The Rust campaign selects and validates the deal and branch flags."},
+    "assertions": ["54:3"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:60",
+    "digest": "1eec02c1cac6715a7d477c9d",
+    "title": "Flatlining a crew member changes the aftermath without changing the setup or the choices",
+    "assertions": ["64:5"],
+    "matrix": {"count":2,"digest":"f5de7a179f9eda60fef60f63"},
+    "reason": {"kind":"frontend","detail":"The closing narrative, dialogue and readouts are frontend content from story/chapters. The Rust campaign selects and validates the deal and branch flags."}
+  },
+  {
+    "ts": "tests/story/story.test.ts:60",
+    "digest": "1eec02c1cac6715a7d477c9d",
+    "title": "Flatlining a crew member changes the aftermath without changing the setup or the choices",
+    "assertions": ["65:5"],
+    "matrix": {"count":2,"digest":"f5de7a179f9eda60fef60f63"},
+    "reason": {"kind":"frontend","detail":"The closing narrative, dialogue and readouts are frontend content from story/chapters. The Rust campaign selects and validates the deal and branch flags."}
+  },
+  {
+    "ts": "tests/story/story.test.ts:60",
+    "digest": "1eec02c1cac6715a7d477c9d",
+    "assertions": ["66:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"52d01c80af902a90048800ef"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::an_injury_changes_neither_the_chapter_deal_nor_its_branch_options"]
+  },
+  {
+    "ts": "tests/story/story.test.ts:70",
+    "digest": "c4f07d121e734fdcb7f6d774",
+    "title": "Both transfer routes refer a flatlined broker for care without interrupting Luz’s move",
+    "assertions": ["74:5"],
+    "matrix": {"count":2,"digest":"37275213234df4b25b4e6f73"},
+    "reason": {"kind":"frontend","detail":"The closing narrative, dialogue and readouts are frontend content from story/chapters. The Rust campaign selects and validates the deal and branch flags."}
+  },
+  {
+    "ts": "tests/story/story.test.ts:70",
+    "digest": "c4f07d121e734fdcb7f6d774",
+    "title": "Both transfer routes refer a flatlined broker for care without interrupting Luz’s move",
+    "assertions": ["75:5"],
+    "matrix": {"count":2,"digest":"37275213234df4b25b4e6f73"},
+    "reason": {"kind":"frontend","detail":"The closing narrative, dialogue and readouts are frontend content from story/chapters. The Rust campaign selects and validates the deal and branch flags."}
+  },
+  {
+    "ts": "tests/story/story.test.ts:70",
+    "digest": "c4f07d121e734fdcb7f6d774",
+    "assertions": ["76:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"33273c40c16ab417cfd45f58"},
+    "rust": ["server/src/native/rooms/campaign/routes.rs::an_injury_changes_neither_the_chapter_deal_nor_its_branch_options"]
+  }
+]

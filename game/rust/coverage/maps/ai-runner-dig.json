@@ -1,0 +1,338 @@
+[
+  {
+    "ts": "tests/ai/runnerDig.test.ts:38",
+    "title": "Diesel can find a fracter plus either decoder for the winning steal",
+    "assertions": [
+      "41:3",
+      "42:3",
+      "43:3",
+      "44:3",
+      "45:3",
+      "46:3",
+      "51:3",
+      "53:3",
+      "59:3",
+      "60:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::the_hand_with_both_decoders_counts_once_and_only_real_draws_change_the_plan"
+    ],
+    "digest": "4790d9a0e809c41c99c6d564"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:38",
+    "title": "Diesel can find a fracter plus either decoder for the winning steal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 0,
+          "key": "yog_0"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 1,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 2,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 3,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::the_hand_with_both_decoders_counts_once_and_only_real_draws_change_the_plan"
+    ],
+    "digest": "4790d9a0e809c41c99c6d564"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:65",
+    "title": "With three clicks, a bypass event can replace the second install and initiate the run",
+    "assertions": [
+      "69:3",
+      "70:3",
+      "71:3",
+      "74:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::a_bypass_event_starts_the_run_with_no_click_for_the_second_install"
+    ],
+    "digest": "bec1465003f13ee8a9acff38"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:65",
+    "title": "With three clicks, a bypass event can replace the second install and initiate the run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 1,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 2,
+          "key": "inside_job"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 3,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::a_bypass_event_starts_the_run_with_no_click_for_the_second_install"
+    ],
+    "digest": "bec1465003f13ee8a9acff38"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:77",
+    "title": "Even a certain draw of both breakers needs two installs, a run and the credits to break",
+    "assertions": [
+      "79:3",
+      "81:3",
+      "84:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::a_certain_draw_still_needs_clicks_and_funding_for_both_breaks"
+    ],
+    "digest": "c064b582af8250a34848189d"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:77",
+    "title": "Even a certain draw of both breakers needs two installs, a run and the credits to break",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 0,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 1,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::a_certain_draw_still_needs_clicks_and_funding_for_both_breaks"
+    ],
+    "digest": "c064b582af8250a34848189d"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:87",
+    "title": "Without Diesel, two basic draws still leave time to install Corroder and play Inside Job",
+    "assertions": [
+      "90:3",
+      "91:3",
+      "92:3",
+      "95:3",
+      "96:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::after_one_basic_draw_only_the_missing_fracter_remains_an_out"
+    ],
+    "digest": "b14c0c34f3dd662597a170ce"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:87",
+    "title": "Without Diesel, two basic draws still leave time to install Corroder and play Inside Job",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 0,
+          "key": "corroder"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 1,
+          "key": "inside_job"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::after_one_basic_draw_only_the_missing_fracter_remains_an_out"
+    ],
+    "digest": "b14c0c34f3dd662597a170ce"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:102",
+    "title": "A same-type bonus install lets two newly drawn breakers open a remote with two clicks left",
+    "assertions": [
+      "105:3",
+      "108:3",
+      "109:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::a_second_program_install_can_save_the_click_to_run"
+    ],
+    "digest": "dae972d395fe53df23ff1e10"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:102",
+    "title": "A same-type bonus install lets two newly drawn breakers open a remote with two clicks left",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 1,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 2,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::a_second_program_install_can_save_the_click_to_run"
+    ],
+    "digest": "dae972d395fe53df23ff1e10"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:112",
+    "title": "The first-tool discount makes the drawn pair affordable only once per turn",
+    "assertions": [
+      "117:3",
+      "119:3",
+      "121:3",
+      "122:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::the_first_equipment_discount_is_used_once_and_enigma_cannot_take_a_spent_click"
+    ],
+    "digest": "0c0925b31f3b01f12135e20f"
+  },
+  {
+    "ts": "tests/ai/runnerDig.test.ts:112",
+    "title": "The first-tool discount makes the drawn pair affordable only once per turn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 1,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/runnerDig.test.ts:21:3": {
+          "index": 2,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/dig.rs::the_first_equipment_discount_is_used_once_and_enigma_cannot_take_a_spent_click"
+    ],
+    "digest": "0c0925b31f3b01f12135e20f"
+  }
+]

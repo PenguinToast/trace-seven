@@ -1,0 +1,272 @@
+[
+  {
+    "ts": "tests/server/playerCard.test.ts:8",
+    "title": "profile links are opt-in, revision guarded, independent of account saves and revocable across audiences",
+    "assertions": [
+      19,
+      20,
+      21,
+      24,
+      25,
+      26,
+      27,
+      28,
+      30,
+      31,
+      32,
+      34,
+      35,
+      36,
+      40,
+      41,
+      45,
+      46,
+      47,
+      49,
+      51,
+      53,
+      54,
+      55
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::profile_keys_are_opt_in_and_revoked_independently_of_art_saves"
+    ],
+    "digest": "ce253696063379b6dd163c5b",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:8",
+    "title": "profile links are opt-in, revision guarded, independent of account saves and revocable across audiences",
+    "params": [
+      {
+        "op": "playerCard"
+      },
+      {
+        "op": "previewPlayerCard"
+      },
+      {
+        "op": "setPlayerPrivacy"
+      }
+    ],
+    "assertions": [
+      22
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::profile_keys_are_opt_in_and_revoked_independently_of_art_saves"
+    ],
+    "digest": "ce253696063379b6dd163c5b",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:209",
+    "title": "history and owner recents resolve only current public links, even after a rename and replay expiry",
+    "params": [
+      {
+        "game": "history"
+      },
+      {
+        "game": "both"
+      },
+      {
+        "game": "runner"
+      },
+      {
+        "game": "identity"
+      }
+    ],
+    "assertions": [
+      228,
+      229,
+      230
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::an_expired_replay_uses_the_historical_name_and_only_the_current_public_link"
+    ],
+    "digest": "f4a981d3588ac3c256d188cd",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:209",
+    "title": "history and owner recents resolve only current public links, even after a rename and replay expiry",
+    "assertions": [
+      237,
+      240,
+      241,
+      244,
+      248
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::an_expired_replay_uses_the_historical_name_and_only_the_current_public_link"
+    ],
+    "digest": "f4a981d3588ac3c256d188cd",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:141",
+    "title": "card records use finished branches and seat totals; visitors only get explicitly selected aggregates",
+    "assertions": [
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      177,
+      182,
+      183,
+      184,
+      187,
+      188,
+      192,
+      193,
+      194
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::totals_exclude_obsolete_branches_and_private_results_and_score_draws_for_both_seats"
+    ],
+    "digest": "2dd686979e74d1fa275f9a6a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:141",
+    "title": "card records use finished branches and seat totals; visitors only get explicitly selected aggregates",
+    "params": [
+      {
+        "viewer": "host",
+        "wins": 3
+      },
+      {
+        "viewer": "opponent",
+        "wins": 1
+      }
+    ],
+    "assertions": [
+      201,
+      202,
+      203,
+      204,
+      205
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::totals_exclude_obsolete_branches_and_private_results_and_score_draws_for_both_seats"
+    ],
+    "digest": "2dd686979e74d1fa275f9a6a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:58",
+    "title": "waiting room portraits follow the account through seat and artwork changes without exposing its private profile",
+    "assertions": [
+      64,
+      66,
+      67,
+      72,
+      80,
+      88,
+      92,
+      93,
+      95,
+      96,
+      98
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::the_invite_preview_tracks_a_waiting_seat_without_exposing_account_data"
+    ],
+    "digest": "e84230004cef9c6c7db262f4",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:58",
+    "title": "waiting room portraits follow the account through seat and artwork changes without exposing its private profile",
+    "params": [
+      {
+        "info": "seated"
+      },
+      {
+        "info": "inspected"
+      }
+    ],
+    "assertions": [
+      82,
+      83,
+      84,
+      85,
+      86
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::the_invite_preview_tracks_a_waiting_seat_without_exposing_account_data"
+    ],
+    "digest": "e84230004cef9c6c7db262f4",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:101",
+    "title": "live boards share portraits only with seats and authorized spectators, across replicas and reconnects",
+    "assertions": [
+      108,
+      118,
+      119,
+      134,
+      136,
+      138
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::live_portraits_follow_authorized_viewers_across_replicas_but_never_enter_replay"
+    ],
+    "digest": "8a5870261bd9780f2a53c77b",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:101",
+    "title": "live boards share portraits only with seats and authorized spectators, across replicas and reconnects",
+    "params": [
+      {
+        "@tests/server/playerCard.test.ts:121:3": {
+          "expression": "host"
+        }
+      },
+      {
+        "@tests/server/playerCard.test.ts:121:3": {
+          "expression": "board"
+        }
+      },
+      {
+        "@tests/server/playerCard.test.ts:121:3": {
+          "expression": "await watch(runner)"
+        }
+      }
+    ],
+    "assertions": [
+      122,
+      123
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::live_portraits_follow_authorized_viewers_across_replicas_but_never_enter_replay"
+    ],
+    "digest": "8a5870261bd9780f2a53c77b",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/playerCard.test.ts:101",
+    "title": "live boards share portraits only with seats and authorized spectators, across replicas and reconnects",
+    "params": [
+      {
+        "change": "runner"
+      },
+      {
+        "change": "visitor"
+      }
+    ],
+    "assertions": [
+      130,
+      131
+    ],
+    "rust": [
+      "server/src/native/rooms/profile/player_card.rs::live_portraits_follow_authorized_viewers_across_replicas_but_never_enter_replay"
+    ],
+    "digest": "8a5870261bd9780f2a53c77b",
+    "lane": "postgres"
+  }
+]

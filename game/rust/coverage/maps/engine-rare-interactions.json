@@ -1,0 +1,702 @@
+[
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:7",
+    "title": "Hackerspace funds both unique installs at zero credits and loses the hand-size bonus when one leaves",
+    "params": [
+      {
+        "p": {
+          "expression": "companion"
+        }
+      },
+      {
+        "p": {
+          "expression": "connection"
+        }
+      }
+    ],
+    "assertions": [
+      14,
+      16,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::hackerspace_funds_both_distinct_uniques_then_loses_its_hand_bonus_when_one_leaves"
+    ],
+    "digest": "8f0600faf25291611b1aa648"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:7",
+    "title": "Hackerspace funds both unique installs at zero credits and loses the hand-size bonus when one leaves",
+    "assertions": [
+      18,
+      19,
+      21,
+      23,
+      24,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::hackerspace_funds_both_distinct_uniques_then_loses_its_hand_bonus_when_one_leaves"
+    ],
+    "digest": "8f0600faf25291611b1aa648"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:7",
+    "title": "Hackerspace funds both unique installs at zero credits and loses the hand-size bonus when one leaves",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::hackerspace_funds_both_distinct_uniques_then_loses_its_hand_bonus_when_one_leaves"
+    ],
+    "digest": "8f0600faf25291611b1aa648"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:27",
+    "title": "K2CP Turbine applies to conventional icebreakers and never to Mayfly",
+    "assertions": [
+      32,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::turbine_modifies_cleaver_but_never_mayfly_and_removes_exactly_its_own_bonus"
+    ],
+    "digest": "ba26e3d617766d389a921402"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:27",
+    "title": "K2CP Turbine applies to conventional icebreakers and never to Mayfly",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::turbine_modifies_cleaver_but_never_mayfly_and_removes_exactly_its_own_bonus"
+    ],
+    "digest": "ba26e3d617766d389a921402"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:37",
+    "title": "score eligibility tracks core damage, capped bad publicity and the installation turn",
+    "assertions": [
+      42,
+      45,
+      49,
+      51,
+      54,
+      56,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::score_offers_track_core_damage_capped_bad_publicity_and_installation_turn"
+    ],
+    "digest": "d7481f650b6c99ace4cf7274"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:37",
+    "title": "score eligibility tracks core damage, capped bad publicity and the installation turn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::score_offers_track_core_damage_capped_bad_publicity_and_installation_turn"
+    ],
+    "digest": "d7481f650b6c99ace4cf7274"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:59",
+    "title": "Charm Offensive cannot trash Kessleroid and the Corp can still replace it at zero credits",
+    "assertions": [
+      65,
+      68,
+      73,
+      74,
+      75,
+      76,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::charm_cannot_trash_kessleroid_while_zero_credit_corp_replacement_still_can"
+    ],
+    "digest": "4cd26494b928aaf549c41d08"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:59",
+    "title": "Charm Offensive cannot trash Kessleroid and the Corp can still replace it at zero credits",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::charm_cannot_trash_kessleroid_while_zero_credit_corp_replacement_still_can"
+    ],
+    "digest": "4cd26494b928aaf549c41d08"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:79",
+    "title": "Running Hot pays a hosted credit and core damage together before the event becomes active",
+    "assertions": [
+      89,
+      90,
+      91,
+      92,
+      93,
+      99,
+      100,
+      101,
+      102,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::running_hot_orders_hosted_credit_and_core_damage_reactions_before_becoming_active"
+    ],
+    "digest": "fabccb289dd1ef508a2a4455"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:79",
+    "title": "Running Hot pays a hosted credit and core damage together before the event becomes active",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::running_hot_orders_hosted_credit_and_core_damage_reactions_before_becoming_active"
+    ],
+    "digest": "fabccb289dd1ef508a2a4455"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:105",
+    "title": "Nuvem finishes an operation after it goes to Archives",
+    "assertions": [
+      111,
+      114,
+      115,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::nuvem_waits_until_the_operation_is_in_archives_to_finish_its_effect"
+    ],
+    "digest": "b13f8bce47da63459d77374c"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:105",
+    "title": "Nuvem finishes an operation after it goes to Archives",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::nuvem_waits_until_the_operation_is_in_archives_to_finish_its_effect"
+    ],
+    "digest": "b13f8bce47da63459d77374c"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:118",
+    "title": "Arissana cannot act outside a run and only trashes the original installation",
+    "params": [
+      {
+        "reinstalled": true
+      },
+      {
+        "reinstalled": false
+      }
+    ],
+    "assertions": [
+      124,
+      133,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::arissana_rejects_off_run_activations_and_trashes_only_the_initial_install_even_if_blanked"
+    ],
+    "digest": "301893b2b35d0c15bf8fef52"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:118",
+    "title": "Arissana cannot act outside a run and only trashes the original installation",
+    "params": [
+      {
+        "@tests/engine/rareInteractions.test.ts:119:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/rareInteractions.test.ts:119:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/rareInteractions.test.ts:119:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/rareInteractions.test.ts:119:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::arissana_rejects_off_run_activations_and_trashes_only_the_initial_install_even_if_blanked"
+    ],
+    "digest": "301893b2b35d0c15bf8fef52"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:137",
+    "title": "Hush allows payment on Attini at threat 3 until it leaves the host",
+    "assertions": [
+      145,
+      146,
+      150,
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::hush_suppresses_attinis_threat_gate_only_while_still_hosted"
+    ],
+    "digest": "e73849783e5e8a3a04d6ed37"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:137",
+    "title": "Hush allows payment on Attini at threat 3 until it leaves the host",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::hush_suppresses_attinis_threat_gate_only_while_still_hosted"
+    ],
+    "digest": "e73849783e5e8a3a04d6ed37"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:154",
+    "title": "Afterimage owns the bypass payment across The Twinning’s intervening gain",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      174,
+      175,
+      176,
+      177,
+      178
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/afterimage.rs::afterimage_owns_the_toolkit_payment_even_as_the_twinning_gains_a_counter"
+    ],
+    "digest": "f7950e6b8956658feb3651ae"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:154",
+    "title": "Afterimage owns the bypass payment across The Twinning’s intervening gain",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/afterimage.rs::afterimage_owns_the_toolkit_payment_even_as_the_twinning_gains_a_counter"
+    ],
+    "digest": "f7950e6b8956658feb3651ae"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:154",
+    "title": "Afterimage owns the bypass payment across The Twinning’s intervening gain",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/afterimage.rs::afterimage_owns_the_toolkit_payment_even_as_the_twinning_gains_a_counter"
+    ],
+    "digest": "f7950e6b8956658feb3651ae"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:182",
+    "title": "An included cost follows its declared result across earlier and later announcements",
+    "params": [
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      205
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/afterimage.rs::unrelated_public_and_private_events_around_the_bypass_cannot_take_its_payment"
+    ],
+    "digest": "6cf91ab106829ec659b19f5a"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:182",
+    "title": "An included cost follows its declared result across earlier and later announcements",
+    "assertions": [
+      208,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/afterimage.rs::unrelated_public_and_private_events_around_the_bypass_cannot_take_its_payment"
+    ],
+    "digest": "6cf91ab106829ec659b19f5a"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:182",
+    "title": "An included cost follows its declared result across earlier and later announcements",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/afterimage.rs::unrelated_public_and_private_events_around_the_bypass_cannot_take_its_payment"
+    ],
+    "digest": "6cf91ab106829ec659b19f5a"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:211",
+    "title": "Afterimage bypasses Lethe with stealth credits but does not avoid its tag",
+    "assertions": [
+      218,
+      219,
+      220,
+      223,
+      226,
+      227,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::second_lethe_encounter_keeps_the_bypass_tag_and_cannot_reuse_afterimage"
+    ],
+    "digest": "9d927c92c5542f78d48d9191"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:211",
+    "title": "Afterimage bypasses Lethe with stealth credits but does not avoid its tag",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::second_lethe_encounter_keeps_the_bypass_tag_and_cannot_reuse_afterimage"
+    ],
+    "digest": "9d927c92c5542f78d48d9191"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:230",
+    "title": "Corsair lowers barrier strength for another fracter using a stealth credit",
+    "assertions": [
+      241,
+      246,
+      247,
+      248,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::corsairs_stealth_reduction_enables_cleaver_and_expires_when_the_encounter_ends"
+    ],
+    "digest": "f57ad82323c9bb5e92e85a23"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:230",
+    "title": "Corsair lowers barrier strength for another fracter using a stealth credit",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::corsairs_stealth_reduction_enables_cleaver_and_expires_when_the_encounter_ends"
+    ],
+    "digest": "f57ad82323c9bb5e92e85a23"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:251",
+    "title": "Odore can break for free with three virtual resources, even on an empty credit pool",
+    "assertions": [
+      260,
+      264,
+      265,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::odores_third_virtual_resource_unlocks_the_zero_credit_break"
+    ],
+    "digest": "b35b9e556e1d0ba49e1365cf"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:251",
+    "title": "Odore can break for free with three virtual resources, even on an empty credit pool",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::odores_third_virtual_resource_unlocks_the_zero_credit_break"
+    ],
+    "digest": "b35b9e556e1d0ba49e1365cf"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:268",
+    "title": "Amelia counts multiaccess on HQ and R&D, then drains the Corp at turn start",
+    "assertions": [
+      275,
+      278,
+      279,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::amelia_counts_multiaccess_on_hq_and_rd_only_then_drains_the_corp"
+    ],
+    "digest": "0f7b8e9e72c6ab771d66db65"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:268",
+    "title": "Amelia counts multiaccess on HQ and R&D, then drains the Corp at turn start",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::amelia_counts_multiaccess_on_hq_and_rd_only_then_drains_the_corp"
+    ],
+    "digest": "0f7b8e9e72c6ab771d66db65"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:282",
+    "title": "Jeitinho adds a zero-point assassination each qualifying turn and wins on the third",
+    "params": [
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      289,
+      294,
+      295,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::jeitinho_needs_all_three_centrals_and_the_third_zero_point_assassination_wins"
+    ],
+    "digest": "0c513c4aacfbf38701ba21f8"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:282",
+    "title": "Jeitinho adds a zero-point assassination each qualifying turn and wins on the third",
+    "params": [
+      {
+        "n": 3
+      }
+    ],
+    "assertions": [
+      289,
+      292,
+      294,
+      295,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::jeitinho_needs_all_three_centrals_and_the_third_zero_point_assassination_wins"
+    ],
+    "digest": "0c513c4aacfbf38701ba21f8"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:282",
+    "title": "Jeitinho adds a zero-point assassination each qualifying turn and wins on the third",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::jeitinho_needs_all_three_centrals_and_the_third_zero_point_assassination_wins"
+    ],
+    "digest": "0c513c4aacfbf38701ba21f8"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:300",
+    "title": "Zwicky distinguishes a nested Tranquility credit gain from the next agenda gain",
+    "assertions": [
+      314,
+      315,
+      316,
+      318,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::zwicky_distinguishes_a_nested_grid_gain_from_a_later_agenda_gain"
+    ],
+    "digest": "81cc01c310494f7e256257f5"
+  },
+  {
+    "ts": "tests/engine/rareInteractions.test.ts:300",
+    "title": "Zwicky distinguishes a nested Tranquility credit gain from the next agenda gain",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/rare.rs::zwicky_distinguishes_a_nested_grid_gain_from_a_later_agenda_gain"
+    ],
+    "digest": "81cc01c310494f7e256257f5"
+  }
+]

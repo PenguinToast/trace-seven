@@ -1,0 +1,338 @@
+[
+  {
+    "ts": "tests/ai/historicalBids.test.ts:10",
+    "assertions": ["17:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"54a41ad755b1bc3fcf4a5a4c"},
+    "rust": ["ai/src/trace/tests.rs::reserve_net_corp_expenditure_after_both_recurring_accounts_and_link"],
+    "digest": "b3bd4135f0ca9e135bd717d4"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:10",
+    "assertions": ["19:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9e246348d37479cc6e21d530"},
+    "rust": ["ai/src/trace/tests.rs::reserve_net_corp_expenditure_after_both_recurring_accounts_and_link"],
+    "digest": "b3bd4135f0ca9e135bd717d4"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:10",
+    "assertions": ["20:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"78edf0cb2873ee4d9320e811"},
+    "rust": ["ai/src/trace/tests.rs::reserve_net_corp_expenditure_after_both_recurring_accounts_and_link"],
+    "digest": "b3bd4135f0ca9e135bd717d4"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:10",
+    "assertions": ["21:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ddfd7dd100e17de2c2f4f86a"},
+    "rust": ["ai/src/trace/tests.rs::reserve_net_corp_expenditure_after_both_recurring_accounts_and_link"],
+    "digest": "b3bd4135f0ca9e135bd717d4"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:10",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"7d736f90627c579bf25be3c0"},
+    "rust": ["ai/src/trace/tests.rs::reserve_net_corp_expenditure_after_both_recurring_accounts_and_link"],
+    "digest": "b3bd4135f0ca9e135bd717d4"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:10",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3c29cef720390c8d5086d836"},
+    "rust": ["ai/src/trace/tests.rs::reserve_net_corp_expenditure_after_both_recurring_accounts_and_link"],
+    "digest": "b3bd4135f0ca9e135bd717d4"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:10",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"f485609113eef53a6b97749b"},
+    "rust": ["ai/src/trace/tests.rs::reserve_net_corp_expenditure_after_both_recurring_accounts_and_link"],
+    "digest": "b3bd4135f0ca9e135bd717d4"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:24",
+    "assertions": ["30:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"87e954ff17e4be4d34f1b942"},
+    "rust": ["ai/src/trace/tests.rs::spend_only_to_the_tie_against_lethal_punitive"],
+    "digest": "a43c6f09679284d3f78febad"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:24",
+    "assertions": ["31:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"73591366dbd0801b9aae0217"},
+    "rust": ["ai/src/trace/tests.rs::spend_only_to_the_tie_against_lethal_punitive"],
+    "digest": "a43c6f09679284d3f78febad"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:24",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"53d1bc90482a9dea2e6c1e5c"},
+    "rust": ["ai/src/trace/tests.rs::spend_only_to_the_tie_against_lethal_punitive"],
+    "digest": "a43c6f09679284d3f78febad"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:24",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"e96963b4fb78cf52231c906e"},
+    "rust": ["ai/src/trace/tests.rs::spend_only_to_the_tie_against_lethal_punitive"],
+    "digest": "a43c6f09679284d3f78febad"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:34",
+    "assertions": ["54:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"be1526faac661e9f5b7d1842"},
+    "rust": ["ai/src/trace/tests.rs::access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee"],
+    "digest": "f093647c6890175f2c09c3bc"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:34",
+    "assertions": ["55:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"ab0a0be2c2ec97116ea55b0b"},
+    "rust": ["ai/src/trace/tests.rs::access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee"],
+    "digest": "f093647c6890175f2c09c3bc"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:34",
+    "assertions": ["56:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"55b814a56bf15f164a37802b"},
+    "rust": ["ai/src/trace/tests.rs::access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee"],
+    "digest": "f093647c6890175f2c09c3bc"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:34",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"ddcb7d78d0faa5c10fb79167"},
+    "rust": ["ai/src/trace/tests.rs::access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee"],
+    "digest": "f093647c6890175f2c09c3bc"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:34",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"139607e682f3e0946f942c4b"},
+    "rust": ["ai/src/trace/tests.rs::access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee"],
+    "digest": "f093647c6890175f2c09c3bc"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:34",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"a329e6ffdb694b71e9765060"},
+    "rust": ["ai/src/trace/tests.rs::access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee"],
+    "digest": "f093647c6890175f2c09c3bc"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:34",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"6859ac3937ff30185dd7eb71"},
+    "rust": ["ai/src/trace/tests.rs::access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee"],
+    "digest": "f093647c6890175f2c09c3bc"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:60",
+    "assertions": ["69:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0a64682c5936ab0658a07a01"},
+    "rust": ["ai/src/trace/tests.rs::count_the_corp_refund_before_offering_a_reversed_tie"],
+    "digest": "f69092073a32d86695731f81"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:60",
+    "assertions": ["70:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e7640f6692314a76b21878ab"},
+    "rust": ["ai/src/trace/tests.rs::count_the_corp_refund_before_offering_a_reversed_tie"],
+    "digest": "f69092073a32d86695731f81"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:60",
+    "assertions": ["71:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8baa9eb5dc444a6217449b04"},
+    "rust": ["ai/src/trace/tests.rs::count_the_corp_refund_before_offering_a_reversed_tie"],
+    "digest": "f69092073a32d86695731f81"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:60",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"8899d91298509f26fd870dae"},
+    "rust": ["ai/src/trace/tests.rs::count_the_corp_refund_before_offering_a_reversed_tie"],
+    "digest": "f69092073a32d86695731f81"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:60",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"6aec674118777ddbd5feb576"},
+    "rust": ["ai/src/trace/tests.rs::count_the_corp_refund_before_offering_a_reversed_tie"],
+    "digest": "f69092073a32d86695731f81"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:74",
+    "assertions": ["82:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"675ef1ab1ebad4e960a76fc9"},
+    "rust": ["ai/src/trace/tests.rs::repeat_at_five_can_deal_damage_despite_an_unbeatable_link"],
+    "digest": "fb70ac6c0f30a99f38bccb29"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:74",
+    "assertions": ["83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4abb07975c8b40e905342331"},
+    "rust": ["ai/src/trace/tests.rs::repeat_at_five_can_deal_damage_despite_an_unbeatable_link"],
+    "digest": "fb70ac6c0f30a99f38bccb29"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:74",
+    "assertions": ["84:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"318652223aa19a204b52b506"},
+    "rust": ["ai/src/trace/tests.rs::repeat_at_five_can_deal_damage_despite_an_unbeatable_link"],
+    "digest": "fb70ac6c0f30a99f38bccb29"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:74",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"f08b5eb4dc8568278d649a3b"},
+    "rust": ["ai/src/trace/tests.rs::repeat_at_five_can_deal_damage_despite_an_unbeatable_link"],
+    "digest": "fb70ac6c0f30a99f38bccb29"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:74",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"13c2ea9e91ecb076390516c2"},
+    "rust": ["ai/src/trace/tests.rs::repeat_at_five_can_deal_damage_despite_an_unbeatable_link"],
+    "digest": "fb70ac6c0f30a99f38bccb29"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:74",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"91649d779ce4e135a6de2572"},
+    "rust": ["ai/src/trace/tests.rs::repeat_at_five_can_deal_damage_despite_an_unbeatable_link"],
+    "digest": "fb70ac6c0f30a99f38bccb29"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:74",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"08151ab8efb06304db72b0ea"},
+    "rust": ["ai/src/trace/tests.rs::repeat_at_five_can_deal_damage_despite_an_unbeatable_link"],
+    "digest": "fb70ac6c0f30a99f38bccb29"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:87",
+    "assertions": ["97:40"],
+    "matrix": {"registrations":true,"count":1,"digest":"75f8f56f2b188f44359fd35f"},
+    "rust": ["ai/src/trace/tests.rs::deny_the_future_perfect_by_exceeding_the_last_credit"],
+    "digest": "abee58849e0ebc73bff3c69b"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:87",
+    "assertions": ["100:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c9b3e8224209e1e2787f3f9e"},
+    "rust": ["ai/src/trace/tests.rs::deny_the_future_perfect_by_exceeding_the_last_credit"],
+    "digest": "abee58849e0ebc73bff3c69b"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:87",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"d956220dadfbd6da4e038151"},
+    "rust": ["ai/src/trace/tests.rs::deny_the_future_perfect_by_exceeding_the_last_credit"],
+    "digest": "abee58849e0ebc73bff3c69b"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:87",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"fa4f8595d428f218fc3da4b0"},
+    "rust": ["ai/src/trace/tests.rs::deny_the_future_perfect_by_exceeding_the_last_credit"],
+    "digest": "abee58849e0ebc73bff3c69b"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:103",
+    "assertions": ["114:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"d92e2ba429160794128d3fe7"},
+    "rust": ["ai/src/trace/tests.rs::redirect_only_once_when_every_central_can_redirect_again"],
+    "digest": "72097684b1025553e169de43"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:103",
+    "assertions": ["119:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ae2e5a1cce03b0ba623107ce"},
+    "rust": ["ai/src/trace/tests.rs::redirect_only_once_when_every_central_can_redirect_again"],
+    "digest": "72097684b1025553e169de43"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:103",
+    "assertions": ["120:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a4bebfab56d356729718d445"},
+    "rust": ["ai/src/trace/tests.rs::redirect_only_once_when_every_central_can_redirect_again"],
+    "digest": "72097684b1025553e169de43"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:103",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"9a3677adfa71739d856f0de3"},
+    "rust": ["ai/src/trace/tests.rs::redirect_only_once_when_every_central_can_redirect_again"],
+    "digest": "72097684b1025553e169de43"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:103",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"7d755f3a8b127d15f1140c6b"},
+    "rust": ["ai/src/trace/tests.rs::redirect_only_once_when_every_central_can_redirect_again"],
+    "digest": "72097684b1025553e169de43"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:103",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"80c4c5c41a4da64edaa664a0"},
+    "rust": ["ai/src/trace/tests.rs::redirect_only_once_when_every_central_can_redirect_again"],
+    "digest": "72097684b1025553e169de43"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:103",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"5599f16f5eb93d80345a240c"},
+    "rust": ["ai/src/trace/tests.rs::redirect_only_once_when_every_central_can_redirect_again"],
+    "digest": "72097684b1025553e169de43"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:123",
+    "assertions": ["128:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ed9706dfca95be898c3f0339"},
+    "rust": ["ai/src/trace/tests.rs::lockdown_names_a_recoverable_breaker_in_the_heap"],
+    "digest": "6e91c7b6aac211ae5dd71214"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:123",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"83992065dd92404f2af5b6fc"},
+    "rust": ["ai/src/trace/tests.rs::lockdown_names_a_recoverable_breaker_in_the_heap"],
+    "digest": "6e91c7b6aac211ae5dd71214"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:123",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"2582a4203327cf800e6cf2d0"},
+    "rust": ["ai/src/trace/tests.rs::lockdown_names_a_recoverable_breaker_in_the_heap"],
+    "digest": "6e91c7b6aac211ae5dd71214"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:131",
+    "assertions": ["138:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b1f4df8b96b6789aa798348e"},
+    "rust": ["ai/src/trace/tests.rs::reclamation_names_the_two_recoverable_copies_in_archives"],
+    "digest": "d1845fd3d34bed6df990d982"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:131",
+    "assertions": ["139:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c1c5fe5441ab8fa2a152e12e"},
+    "rust": ["ai/src/trace/tests.rs::reclamation_names_the_two_recoverable_copies_in_archives"],
+    "digest": "d1845fd3d34bed6df990d982"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:131",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"12162cb88bdae5f899a49c4a"},
+    "rust": ["ai/src/trace/tests.rs::reclamation_names_the_two_recoverable_copies_in_archives"],
+    "digest": "d1845fd3d34bed6df990d982"
+  },
+  {
+    "ts": "tests/ai/historicalBids.test.ts:131",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"1fd3e7c83015dcbae1c6c7d1"},
+    "rust": ["ai/src/trace/tests.rs::reclamation_names_the_two_recoverable_copies_in_archives"],
+    "digest": "d1845fd3d34bed6df990d982"
+  }
+]

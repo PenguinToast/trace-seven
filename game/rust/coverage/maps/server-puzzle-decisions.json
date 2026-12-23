@@ -1,0 +1,246 @@
+[
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:85",
+    "digest": "058c7c31cbfebc9c3e9a46af",
+    "title": "A Runner author can capture a Corp reply, branch from it and change the opening without losing the first win",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions.rs::a_current_offer_can_be_recorded_then_branched_without_changing_the_first_win"],
+    "assertions": ["91:3","92:3","93:3","100:3","101:3","102:3","104:3","114:3","115:3","116:3","118:3","119:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:85",
+    "digest": "058c7c31cbfebc9c3e9a46af",
+    "title": "A Runner author can capture a Corp reply, branch from it and change the opening without losing the first win",
+    "reason": {"kind":"frontend","detail":"puzzles/timeline.ts branches and copies a prefix in the browser. Native tests exercise the recorded checkpoints and verify the resulting lines independently."},
+    "assertions": ["108:3","109:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:122",
+    "digest": "775d66fd466e38844229f020",
+    "title": "An opponent menu keeps every choice even when the replay facts coincide",
+    "assertions": ["154:5"],
+    "matrix": {"count":2,"digest":"f40c781589312c824daf6a58"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions.rs::identical_replay_facts_resolve_to_the_original_grip_or_stack_choice"],
+    "change": "Compare the revealed print in the recorded facts instead of a rendered English sentence."
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:122",
+    "digest": "775d66fd466e38844229f020",
+    "title": "An opponent menu keeps every choice even when the replay facts coincide",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions.rs::identical_replay_facts_resolve_to_the_original_grip_or_stack_choice"],
+    "assertions": ["134:3","137:3","138:3","143:3","144:3","145:3","146:3","147:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:158",
+    "digest": "fa96b2b639b3674302d8bf00",
+    "title": "A defense can stop after a reply or record a loss, while the demonstration always wins",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions.rs::a_defense_must_reach_its_reply_and_yield_to_a_winning_public_demonstration"],
+    "assertions": ["166:3","167:3","170:3","173:3","174:3","176:3","177:3","178:3","179:3","180:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:183",
+    "digest": "98c14dd256d9afd646b9fbd1",
+    "title": "A defense shares earlier replies but cannot displace a winning reply on a tie",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_defense_only_displaces_the_common_winning_response_when_its_condition_matches"],
+    "assertions": ["190:3","196:3","201:3","202:3","203:3","205:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:208",
+    "digest": "7afacd15255d567015b65a09",
+    "title": "A legacy action plan can defend a different opening when its preference matches",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_legacy_defense_needs_a_matching_preference"],
+    "assertions": ["213:3","216:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:219",
+    "digest": "b5f62de44bb87a49e970e445",
+    "title": "A recorded turn-start order stays queued through a draw prompt and can be canceled",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::an_order_stays_queued_across_a_draw_prompt_and_can_be_canceled"],
+    "assertions": ["233:3","236:3","237:3","238:3","245:3","247:3","248:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:251",
+    "digest": "019d61e18c7fd83142c4f40c",
+    "title": "Installation and discards use the same complete selection as live play, including duplicate copies",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions.rs::authored_replacements_and_discards_use_the_same_copies_and_actual_price_as_live_selection"],
+    "assertions": ["265:3","266:3","268:3","269:3","273:3","275:3","276:3","279:3","281:3","283:3","284:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:308",
+    "digest": "2ca7a1832e773c7d01cd532b",
+    "title": "Moving Hush before the run changes the matching Corp reply on that ice",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_hosted_card_changing_ice_redirects_the_same_recorded_response"],
+    "assertions": ["323:3","324:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:327",
+    "digest": "49f6705a353ac7e529eca37b",
+    "lane": "postgres",
+    "title": "A shared puzzle rechecks a rez on rewind and shows the winning line for that reply",
+    "assertions": ["355:7"],
+    "matrix": {"count":200,"digest":"b0a2b7c60c3b24ecf5758a8e"},
+    "rust": ["server/src/native/puzzles/tests/author.rs::rewinding_a_shared_attempt_rechecks_the_ice_and_selects_a_winning_demonstration"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:327",
+    "digest": "49f6705a353ac7e529eca37b",
+    "lane": "postgres",
+    "title": "A shared puzzle rechecks a rez on rewind and shows the winning line for that reply",
+    "assertions": ["369:5"],
+    "matrix": {"count":3,"digest":"f69d8f85c163b361ccd24104"},
+    "rust": ["server/src/native/puzzles/tests/author.rs::rewinding_a_shared_attempt_rechecks_the_ice_and_selects_a_winning_demonstration"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:327",
+    "digest": "49f6705a353ac7e529eca37b",
+    "lane": "postgres",
+    "title": "A shared puzzle rechecks a rez on rewind and shows the winning line for that reply",
+    "assertions": ["371:5"],
+    "matrix": {"count":3,"digest":"f69d8f85c163b361ccd24104"},
+    "rust": ["server/src/native/puzzles/tests/author.rs::rewinding_a_shared_attempt_rechecks_the_ice_and_selects_a_winning_demonstration"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:376",
+    "digest": "a4616cd321e9406f858093c3",
+    "title": "A common reply keeps both continuations until a later approach distinguishes them",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_common_pass_keeps_both_branches_until_the_later_approach"],
+    "assertions": ["389:3","390:3","396:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:399",
+    "digest": "c07f54e5bbcde4d134518d31",
+    "title": "Compare aligns the same Corp decision and the same solver moves across different openings",
+    "reason": {"kind":"frontend","detail":"The browser uses timeline and alignTimeline from puzzles/timeline.ts to display shared and divergent rows. Rust supplies the decision boundaries and both credit totals, which are checked separately."},
+    "assertions": ["412:3","413:3","414:3","417:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:399",
+    "digest": "c07f54e5bbcde4d134518d31",
+    "title": "Compare aligns the same Corp decision and the same solver moves across different openings",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/forks.rs::alternate_openings_report_the_same_ice_at_their_own_turn_and_credit_boundaries"],
+    "assertions": ["418:3","419:3","420:3","421:3","422:3","423:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:426",
+    "digest": "dd42fee8f67aa86c729ed388",
+    "title": "Compare pairs alternate solver choices without hiding a timing change or an extra move",
+    "reason": {"kind":"frontend","detail":"The browser uses timeline and alignTimeline from puzzles/timeline.ts to display shared and divergent rows. Rust supplies the decision boundaries and both credit totals, which are checked separately."},
+    "assertions": ["430:3","431:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:434",
+    "digest": "c2987939f423dd7761b083b0",
+    "title": "A solver fork keeps earlier replies and may demonstrate another win against the same plan",
+    "reason": {"kind":"frontend","detail":"puzzles/timeline.ts branches and copies a prefix in the browser. Native tests exercise the recorded checkpoints and verify the resulting lines independently."},
+    "assertions": ["440:3","441:3","446:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:434",
+    "digest": "c2987939f423dd7761b083b0",
+    "title": "A solver fork keeps earlier replies and may demonstrate another win against the same plan",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/forks.rs::the_same_repeated_reply_can_support_wins_with_and_without_a_second_run"],
+    "assertions": ["447:3","448:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:451",
+    "digest": "1577421eac0fc4110a630691",
+    "title": "An opening fork can leave Architect in charge on both lines, but an identical copy cannot publish",
+    "reason": {"kind":"frontend","detail":"puzzles/timeline.ts branches and copies a prefix in the browser. Native tests exercise the recorded checkpoints and verify the resulting lines independently."},
+    "assertions": ["455:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:451",
+    "digest": "1577421eac0fc4110a630691",
+    "title": "An opening fork can leave Architect in charge on both lines, but an identical copy cannot publish",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/forks.rs::a_solver_only_branch_must_differ_even_when_both_paths_use_architect"],
+    "assertions": ["459:3","460:3","464:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:467",
+    "digest": "723eab8d64959eda2b4fc833",
+    "title": "A later reply on a solver fork preserves an earlier Architect win at the same ice",
+    "assertions": ["483:5"],
+    "matrix": {"count":2,"digest":"ab7159af0929cc8039f8c24e"},
+    "reason": {"kind":"frontend","detail":"puzzles/author.ts inserts a fallback rule while preserving the browser draft. Native coverage validates both delegated and conditional policies on submission."}
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:467",
+    "digest": "723eab8d64959eda2b4fc833",
+    "title": "A later reply on a solver fork preserves an earlier Architect win at the same ice",
+    "assertions": ["484:5"],
+    "matrix": {"count":2,"digest":"ab7159af0929cc8039f8c24e"},
+    "reason": {"kind":"frontend","detail":"puzzles/author.ts inserts a fallback rule while preserving the browser draft. Native coverage validates both delegated and conditional policies on submission."}
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:467",
+    "digest": "723eab8d64959eda2b4fc833",
+    "title": "A later reply on a solver fork preserves an earlier Architect win at the same ice",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/forks.rs::a_later_reply_can_delegate_the_first_approach_or_restrict_it_by_credits"],
+    "assertions": ["474:3","476:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:490",
+    "digest": "b26f29d97e981fcf5775f49c",
+    "title": "Several legacy replies between turns have separate stops and preserve their order at a fork",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::simultaneous_legacy_replies_are_distinct_stops_before_a_fork"],
+    "assertions": ["495:3","501:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:490",
+    "digest": "b26f29d97e981fcf5775f49c",
+    "title": "Several legacy replies between turns have separate stops and preserve their order at a fork",
+    "reason": {"kind":"frontend","detail":"puzzles/timeline.ts branches and copies a prefix in the browser. Native tests exercise the recorded checkpoints and verify the resulting lines independently."},
+    "assertions": ["499:3","500:3","502:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:505",
+    "digest": "24f96522d4af544ffef2a0db",
+    "title": "A repeat follows the same ice once per approach, with an explicit later reply taking precedence",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions.rs::repeated_replies_yield_to_a_specific_later_approach_and_recheck_conditions"],
+    "assertions": ["512:3","513:3","518:3","520:3","522:3","529:3","530:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:533",
+    "digest": "e9a0beedbc727262db9b1a1b",
+    "title": "Strict conditions and illegal moves fall through. An explicit Architect decision consumes its place",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions.rs::illegal_and_unmatched_replies_do_not_claim_a_visit_but_delegation_consumes_one"],
+    "assertions": ["539:3","540:3","543:3","544:3","545:3","546:3","547:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:550",
+    "digest": "519a33436f06408779cefc72",
+    "title": "Inserting an earlier branch preserves the paths where Architect already handled that moment",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/forks.rs::adding_an_earlier_reply_does_not_claim_a_later_approach_or_change_saved_candidates"],
+    "assertions": ["561:3","562:3","567:3","568:3"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:571",
+    "digest": "70bef719c7ffc1ca8ce886ac",
+    "title": "Runner action plans can be recorded and checked, including all alternatives of a legacy import",
+    "assertions": ["579:7"],
+    "matrix": {"count":4,"digest":"2bca9e25b51d5411150446d7"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_legacy_action_plan_can_be_recaptured_with_all_its_alternate_lines"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:571",
+    "digest": "70bef719c7ffc1ca8ce886ac",
+    "title": "Runner action plans can be recorded and checked, including all alternatives of a legacy import",
+    "assertions": ["581:7"],
+    "matrix": {"count":4,"digest":"2bca9e25b51d5411150446d7"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_legacy_action_plan_can_be_recaptured_with_all_its_alternate_lines"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:571",
+    "digest": "70bef719c7ffc1ca8ce886ac",
+    "title": "Runner action plans can be recorded and checked, including all alternatives of a legacy import",
+    "assertions": ["591:30"],
+    "matrix": {"count":2,"digest":"e00a6e4468425367cb8b3c6b"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_legacy_action_plan_can_be_recaptured_with_all_its_alternate_lines"]
+  },
+  {
+    "ts": "tests/server/puzzleDecisions.test.ts:571",
+    "digest": "70bef719c7ffc1ca8ce886ac",
+    "title": "Runner action plans can be recorded and checked, including all alternatives of a legacy import",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::a_legacy_action_plan_can_be_recaptured_with_all_its_alternate_lines"],
+    "assertions": ["595:3","599:3"]
+  }
+]

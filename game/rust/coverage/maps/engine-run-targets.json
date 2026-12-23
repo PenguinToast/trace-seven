@@ -1,0 +1,902 @@
+[
+  {
+    "ts": "tests/engine/runTargets.test.ts:7",
+    "title": "Red Team offers the fresh centrals, then pays for a successful run from that copy",
+    "assertions": [
+      "13:3",
+      "17:5",
+      "18:5",
+      "21:3",
+      "22:3",
+      "23:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::only_fresh_centrals_are_quoted_and_the_initiating_copy_pays"
+    ],
+    "digest": "279db35ffbcd41a2d3716a7f"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:7",
+    "title": "Red Team offers the fresh centrals, then pays for a successful run from that copy",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::only_fresh_centrals_are_quoted_and_the_initiating_copy_pays"
+    ],
+    "digest": "279db35ffbcd41a2d3716a7f"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:26",
+    "title": "Only Hannah’s run ability offers the remote. Its click refund can pay a Cold Site toll",
+    "assertions": [
+      "33:3",
+      "34:3",
+      "37:5",
+      "41:3",
+      "42:3",
+      "43:3",
+      "44:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::a_refunded_click_funds_the_only_remote_without_trashing_the_source"
+    ],
+    "digest": "e5d7925ca33c4d9c12a88bc3"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:26",
+    "title": "Only Hannah’s run ability offers the remote. Its click refund can pay a Cold Site toll",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::a_refunded_click_funds_the_only_remote_without_trashing_the_source"
+    ],
+    "digest": "e5d7925ca33c4d9c12a88bc3"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:47",
+    "title": "A prohibited sole server has no executable run choice and the event can finish",
+    "assertions": [
+      "55:3",
+      "56:3",
+      "57:3",
+      "61:5",
+      "62:5",
+      "63:5",
+      "64:5",
+      "68:3",
+      "69:3",
+      "70:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::a_blocked_sole_server_reports_the_rule_and_finishes_the_event"
+    ],
+    "digest": "0415c1e07fd190743b57bd55"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:47",
+    "title": "A prohibited sole server has no executable run choice and the event can finish",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::a_blocked_sole_server_reports_the_rule_and_finishes_the_event"
+    ],
+    "digest": "0415c1e07fd190743b57bd55"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:73",
+    "title": "A run warning names only the public tolls contributing to the shortfall",
+    "assertions": [
+      "100:3",
+      "101:3",
+      "102:3",
+      "85:3",
+      "90:3",
+      "91:3",
+      "92:3",
+      "96:3",
+      "97:3",
+      "98:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::the_action_groups_visible_tolls_by_print_and_the_warning_names_only_short_currencies"
+    ],
+    "digest": "27650fdb090a7384e6078671"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:73",
+    "title": "A run warning names only the public tolls contributing to the shortfall",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::the_action_groups_visible_tolls_by_print_and_the_warning_names_only_short_currencies"
+    ],
+    "digest": "27650fdb090a7384e6078671"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:105",
+    "title": "The picker warns about a missing click and the refusal names both tolls with the active identity face",
+    "assertions": [
+      "115:3",
+      "121:7",
+      "122:7",
+      "125:5",
+      "126:5",
+      "130:3",
+      "132:3",
+      "133:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::only_a_click_is_short_but_the_refusal_retains_each_active_face",
+      "server/src/native/matches/transcript/tests/transactions/history/tolls.rs::a_refused_toll_keeps_the_active_identity_face_in_the_private_log"
+    ],
+    "digest": "406e19c498d7430e59372ac1"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:105",
+    "title": "The picker warns about a missing click and the refusal names both tolls with the active identity face",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::only_a_click_is_short_but_the_refusal_retains_each_active_face",
+      "server/src/native/matches/transcript/tests/transactions/history/tolls.rs::a_refused_toll_keeps_the_active_identity_face_in_the_private_log"
+    ],
+    "digest": "406e19c498d7430e59372ac1"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:136",
+    "title": "Choosing pool credits over an event-only source changes the server quote after payment",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::the_picker_requotes_the_toll_after_a_manual_event_payment"
+    ],
+    "digest": "5faaf3eec299219895ccfa65"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:136",
+    "title": "Choosing pool credits over an event-only source changes the server quote after payment",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::the_picker_requotes_the_toll_after_a_manual_event_payment"
+    ],
+    "digest": "5faaf3eec299219895ccfa65"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:162",
+    "title": "A sole destination cannot silently swallow a run when its toll is unaffordable",
+    "assertions": [
+      "170:3",
+      "171:3",
+      "174:5",
+      "175:5",
+      "179:3",
+      "180:3",
+      "181:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::an_unaffordable_sole_target_requires_a_refusal_without_erasing_the_click"
+    ],
+    "digest": "83ccc02fdb8abc02bd030fa0"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:162",
+    "title": "A sole destination cannot silently swallow a run when its toll is unaffordable",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::an_unaffordable_sole_target_requires_a_refusal_without_erasing_the_click"
+    ],
+    "digest": "83ccc02fdb8abc02bd030fa0"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:184",
+    "title": "Overclock pays its play cost first. Hosted credits cannot pay to start, and affordable tolls still need consent",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::event_funds_are_unavailable_before_initiation_and_refusal_does_not_reverse_play"
+    ],
+    "digest": "572cec43ea800f41582d58c8"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:184",
+    "title": "Overclock pays its play cost first. Hosted credits cannot pay to start, and affordable tolls still need consent",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::event_funds_are_unavailable_before_initiation_and_refusal_does_not_reverse_play"
+    ],
+    "digest": "572cec43ea800f41582d58c8"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:212",
+    "title": "Direct Access blanks Earth Station for this run, but still pays other servers’ fees",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::the_run_event_blanks_an_identity_toll_only_while_resolving"
+    ],
+    "digest": "69966d966a107db4ab40e44d"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:212",
+    "title": "Direct Access blanks Earth Station for this run, but still pays other servers’ fees",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::the_run_event_blanks_an_identity_toll_only_while_resolving"
+    ],
+    "digest": "69966d966a107db4ab40e44d"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:228",
+    "title": "On the last click a second run skips a taxed remote and names the only affordable one",
+    "params": [
+      {
+        "id": "aircheck",
+        "free": true
+      },
+      {
+        "id": "trick_shot",
+        "free": true
+      }
+    ],
+    "assertions": [
+      "241:9",
+      "245:5",
+      "246:5",
+      "247:5",
+      "248:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::last_click_quotes_only_the_free_second_site"
+    ],
+    "digest": "0e6be3e1341b03540149c7d0"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:228",
+    "title": "On the last click a second run skips a taxed remote and names the only affordable one",
+    "params": [
+      {
+        "id": "aircheck",
+        "free": false
+      },
+      {
+        "id": "trick_shot",
+        "free": false
+      }
+    ],
+    "assertions": [
+      "245:5",
+      "246:5",
+      "247:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::last_click_quotes_only_the_free_second_site"
+    ],
+    "digest": "0e6be3e1341b03540149c7d0"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:228",
+    "title": "On the last click a second run skips a taxed remote and names the only affordable one",
+    "params": [
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 0,
+          "key": "aircheck"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 0,
+          "key": "aircheck"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 0,
+          "key": "aircheck"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 0,
+          "key": "aircheck"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 1,
+          "key": "trick_shot"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 1,
+          "key": "trick_shot"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 1,
+          "key": "trick_shot"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:229:3": {
+          "index": 1,
+          "key": "trick_shot"
+        },
+        "@tests/engine/runTargets.test.ts:229:48": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::last_click_quotes_only_the_free_second_site"
+    ],
+    "digest": "0e6be3e1341b03540149c7d0"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:252",
+    "title": "Aircheck can fund a second run’s toll between runs. Trick Shot needs an outside payout first",
+    "params": [
+      {
+        "mode": "aircheck"
+      },
+      {
+        "mode": "trick_shot"
+      },
+      {
+        "mode": "bounty"
+      }
+    ],
+    "assertions": [
+      "267:7",
+      "272:5",
+      "273:5",
+      "274:5",
+      "275:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::between_runs_money_can_fund_the_next_toll_but_run_only_money_cannot"
+    ],
+    "digest": "ff416a79fd6edfe195b0f102"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:252",
+    "title": "Aircheck can fund a second run’s toll between runs. Trick Shot needs an outside payout first",
+    "params": [
+      {
+        "@tests/engine/runTargets.test.ts:253:3": {
+          "index": 0,
+          "key": "aircheck"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:253:3": {
+          "index": 0,
+          "key": "aircheck"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:253:3": {
+          "index": 1,
+          "key": "trick_shot"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:253:3": {
+          "index": 1,
+          "key": "trick_shot"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:253:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:253:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::between_runs_money_can_fund_the_next_toll_but_run_only_money_cannot"
+    ],
+    "digest": "ff416a79fd6edfe195b0f102"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:279",
+    "title": "A run ability checks the toll after its trigger cost and warns without preventing activation",
+    "params": [
+      {
+        "id": "stargate",
+        "server": "rd",
+        "clicks": 1
+      },
+      {
+        "id": "baker",
+        "server": "archives",
+        "clicks": 1
+      }
+    ],
+    "assertions": [
+      "288:5",
+      "292:5",
+      "293:5",
+      "294:5",
+      "296:5",
+      "297:5",
+      "300:5",
+      "301:5",
+      "304:5",
+      "305:5",
+      "306:5",
+      "307:5",
+      "310:7",
+      "314:5",
+      "315:5",
+      "316:5",
+      "317:18",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::the_ability_cost_is_mandatory_even_when_the_run_it_grants_will_fail"
+    ],
+    "digest": "cbf053999b49a45e902a2eed"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:279",
+    "title": "A run ability checks the toll after its trigger cost and warns without preventing activation",
+    "params": [
+      {
+        "id": "conduit",
+        "server": "rd",
+        "clicks": 1
+      },
+      {
+        "id": "beatriz_friere_gonzalez",
+        "server": "hq",
+        "clicks": 2
+      }
+    ],
+    "assertions": [
+      "288:5",
+      "292:5",
+      "293:5",
+      "294:5",
+      "296:5",
+      "297:5",
+      "300:5",
+      "301:5",
+      "304:5",
+      "305:5",
+      "306:5",
+      "307:5",
+      "310:7",
+      "314:5",
+      "315:5",
+      "316:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::the_ability_cost_is_mandatory_even_when_the_run_it_grants_will_fail"
+    ],
+    "digest": "cbf053999b49a45e902a2eed"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:279",
+    "title": "A run ability checks the toll after its trigger cost and warns without preventing activation",
+    "params": [
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:280:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::the_ability_cost_is_mandatory_even_when_the_run_it_grants_will_fail"
+    ],
+    "digest": "cbf053999b49a45e902a2eed"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:321",
+    "title": "Swift can refund the last click before a run toll, only on the first Run event",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::the_first_run_event_refund_can_cover_a_click_toll_after_its_play"
+    ],
+    "digest": "c4fbb3b7b5296c64e51057fc"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:321",
+    "title": "Swift can refund the last click before a run toll, only on the first Run event",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::the_first_run_event_refund_can_cover_a_click_toll_after_its_play"
+    ],
+    "digest": "c4fbb3b7b5296c64e51057fc"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:341",
+    "title": "Event-only credits can preserve pool credits for a toll, but cannot pay the toll themselves",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::an_event_only_balance_preserves_pool_money_but_cannot_pay_a_toll"
+    ],
+    "digest": "9814a35a0bfdc34fc45bb4d8"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:341",
+    "title": "Event-only credits can preserve pool credits for a toll, but cannot pay the toll themselves",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::an_event_only_balance_preserves_pool_money_but_cannot_pay_a_toll"
+    ],
+    "digest": "9814a35a0bfdc34fc45bb4d8"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:362",
+    "title": "Keiko can fund a run toll with the first Companion payment for an event",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::a_first_companion_reward_can_fund_a_toll_before_the_run_starts"
+    ],
+    "digest": "d65dc526ce678210214b6652"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:362",
+    "title": "Keiko can fund a run toll with the first Companion payment for an event",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/tolls.rs::a_first_companion_reward_can_fund_a_toll_before_the_run_starts"
+    ],
+    "digest": "d65dc526ce678210214b6652"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:380",
+    "title": "Dangerous runs warn before any cost is paid and never offer server drops",
+    "params": [
+      {
+        "id": "eru_ayase_pessoa",
+        "server": "archives",
+        "extra": "Take 1 tag"
+      }
+    ],
+    "assertions": [
+      "395:5",
+      "396:5",
+      "399:5",
+      "400:5",
+      "401:5",
+      "402:5",
+      "403:5",
+      "404:5",
+      "405:5",
+      "406:5",
+      "408:5",
+      "409:5",
+      "411:7",
+      "413:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::risky_launches_disclose_irreversible_costs_without_offering_quick_targets"
+    ],
+    "digest": "b451de023ea14ffb24cbb5a1"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:380",
+    "title": "Dangerous runs warn before any cost is paid and never offer server drops",
+    "params": [
+      {
+        "id": "finality",
+        "server": "rd",
+        "extra": "1 core damage"
+      },
+      {
+        "id": "light_the_fire",
+        "server": "new",
+        "extra": "Trash this card + 1 core damage"
+      }
+    ],
+    "assertions": [
+      "395:5",
+      "396:5",
+      "399:5",
+      "400:5",
+      "401:5",
+      "402:5",
+      "403:5",
+      "404:5",
+      "405:5",
+      "406:5",
+      "408:5",
+      "409:5",
+      "415:7",
+      "416:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::risky_launches_disclose_irreversible_costs_without_offering_quick_targets"
+    ],
+    "digest": "b451de023ea14ffb24cbb5a1"
+  },
+  {
+    "ts": "tests/engine/runTargets.test.ts:380",
+    "title": "Dangerous runs warn before any cost is paid and never offer server drops",
+    "params": [
+      {
+        "@tests/engine/runTargets.test.ts:381:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:381:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:381:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:381:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runTargets.test.ts:381:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runTargets.test.ts:381:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/targets.rs::risky_launches_disclose_irreversible_costs_without_offering_quick_targets"
+    ],
+    "digest": "b451de023ea14ffb24cbb5a1"
+  }
+]

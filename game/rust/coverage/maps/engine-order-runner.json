@@ -1,0 +1,165 @@
+[
+  {
+    "ts": "tests/engine/orderRunner.test.ts:24",
+    "title": "MaxX mills before drawing. I’ve Had Worse responds only to net and meat damage",
+    "params": [
+      {
+        "type": "meat"
+      },
+      {
+        "type": "net"
+      },
+      {
+        "type": "core"
+      }
+    ],
+    "assertions": [
+      31,
+      32,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::maxx_mills_two_then_draws_and_only_noncore_damage_triggers_ive_had_worse"
+    ],
+    "digest": "7c0d24c424f23c606bcc774f"
+  },
+  {
+    "ts": "tests/engine/orderRunner.test.ts:38",
+    "title": "Valencia enables Journalism from setup. Protesters lowers the opposing hand size and Vigil uses the modified size",
+    "assertions": [
+      42,
+      46,
+      47,
+      48,
+      50,
+      54,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::valencia_enables_journalism_protesters_shrink_hq_and_vigil_draws"
+    ],
+    "digest": "228faa13f122d6f4e17719fd"
+  },
+  {
+    "ts": "tests/engine/orderRunner.test.ts:57",
+    "title": "Showing Off reverses R&D multiaccess. Kim trashes only the first operation and Human First pays on theft",
+    "assertions": [
+      64,
+      65,
+      69,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::showing_off_reverses_access_order_kim_trashes_only_one_and_human_first_pays"
+    ],
+    "digest": "3fdd5ca2a3c39aafc7ce1a0f"
+  },
+  {
+    "ts": "tests/engine/orderRunner.test.ts:72",
+    "title": "Wanton Destruction spends clicks to force random Corp trash. Day Job requires a full turn to play",
+    "assertions": [
+      76,
+      78,
+      79,
+      80,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::day_job_costs_four_clicks_and_wanton_destruction_spends_three_instead_of_breaching"
+    ],
+    "digest": "6960e34ed31c8f19763c7d6a"
+  },
+  {
+    "ts": "tests/engine/orderRunner.test.ts:83",
+    "title": "Each cutlery event trashes the first matching fully broken ice. Gravedigger can mill for the resulting counter",
+    "params": [
+      {
+        "event": "knifed",
+        "id": "ice_wall"
+      },
+      {
+        "event": "forked",
+        "id": "rototurret"
+      },
+      {
+        "event": "spooned",
+        "id": "enigma"
+      }
+    ],
+    "assertions": [
+      98,
+      99,
+      102,
+      103,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::each_cutlery_trashes_matching_ice_and_fuels_one_gravedigger_mill"
+    ],
+    "digest": "389fc9f415c65df95b79761b"
+  },
+  {
+    "ts": "tests/engine/orderRunner.test.ts:107",
+    "title": "Hivemind can fund a different virus without duplicating counters. Progenitor preserves one through a purge",
+    "assertions": [
+      112,
+      120,
+      121,
+      123,
+      125,
+      126,
+      128,
+      129,
+      131,
+      132,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::progenitor_saves_one_shared_virus_for_cache_and_data_folding_uses_available_memory"
+    ],
+    "digest": "22a76993648c313e189eac33"
+  },
+  {
+    "ts": "tests/engine/orderRunner.test.ts:135",
+    "title": "Archives Interface removes one discard without accessing it. Uninstall returns active hardware to the grip",
+    "assertions": [
+      140,
+      142,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::archives_interface_removes_one_copy_before_uninstall_returns_the_hardware"
+    ],
+    "digest": "632d27e07d4abb4b9c30b5a0"
+  },
+  {
+    "ts": "tests/engine/orderRunner.test.ts:145",
+    "title": "Qianju protects through the Corp turn after being chopped. Stim Dealer and Amped Up cannot be prevented",
+    "assertions": [
+      150,
+      151,
+      152,
+      155,
+      157,
+      162,
+      163,
+      166,
+      167,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/order.rs::qianju_protection_survives_trash_and_stim_dealer_cycles_before_amped_up"
+    ],
+    "digest": "20286431a353ba5d7a19f28a"
+  }
+]

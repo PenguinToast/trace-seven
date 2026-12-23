@@ -1,0 +1,661 @@
+[
+  {
+    "ts": "tests/ai/accessResult.test.ts:22",
+    "title": "A rezzed steal tax trashed first still prices this server until the run ends",
+    "assertions": [
+      33,
+      35,
+      36,
+      38,
+      40,
+      48,
+      49,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::trashing_an_upgrade_leaves_its_steal_tax_only_until_the_run_ends"
+    ],
+    "digest": "1cb02a5b11eaa65a13e35005",
+    "params": [
+      {
+        "id": "reboot_red_herrings",
+        "kind": "credits",
+        "price": 5
+      },
+      {
+        "id": "strongbox",
+        "kind": "clicks",
+        "price": 1
+      },
+      {
+        "id": "reboot_ben_musashi",
+        "kind": "net",
+        "price": 2
+      },
+      {
+        "id": "daniela_jorge_inacio",
+        "kind": "grip",
+        "price": 2
+      },
+      {
+        "id": "old_hollywood_grid",
+        "kind": "copy",
+        "price": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:22",
+    "title": "A rezzed steal tax trashed first still prices this server until the run ends",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::trashing_an_upgrade_leaves_its_steal_tax_only_until_the_run_ends"
+    ],
+    "digest": "1cb02a5b11eaa65a13e35005",
+    "params": [
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:23:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:64",
+    "title": "An exposed defense can deny a known win only when the Corp can pay to rez it",
+    "assertions": [
+      78,
+      79,
+      83,
+      85,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_exposed_upgrade_can_deny_a_payable_steal_only_when_funded"
+    ],
+    "digest": "a7f7a1bb19593d9b6f46d430",
+    "params": [
+      {
+        "funded": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:64",
+    "title": "An exposed defense can deny a known win only when the Corp can pay to rez it",
+    "assertions": [
+      78,
+      79,
+      84,
+      85,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_exposed_upgrade_can_deny_a_payable_steal_only_when_funded"
+    ],
+    "digest": "a7f7a1bb19593d9b6f46d430",
+    "params": [
+      {
+        "funded": false
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:64",
+    "title": "An exposed defense can deny a known win only when the Corp can pay to rez it",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_exposed_upgrade_can_deny_a_payable_steal_only_when_funded"
+    ],
+    "digest": "a7f7a1bb19593d9b6f46d430",
+    "params": [
+      {
+        "@tests/ai/accessResult.test.ts:65:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:65:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:65:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:65:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:89",
+    "title": "A mandatory trash must wait until after a possible taxed steal from the central pile",
+    "assertions": [
+      98,
+      99,
+      102,
+      103,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::mandatory_trash_waits_until_a_payable_central_steal"
+    ],
+    "digest": "eeee8e60239b26aa84fb20f0"
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:89",
+    "title": "A mandatory trash must wait until after a possible taxed steal from the central pile",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::mandatory_trash_waits_until_a_payable_central_steal"
+    ],
+    "digest": "eeee8e60239b26aa84fb20f0",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:155",
+    "title": "An unaffordable first trash still satisfies the directive. Encryption Protocol taxes installed cards",
+    "assertions": [
+      163,
+      165,
+      166,
+      167,
+      169,
+      170,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::installed_surcharges_and_an_unfunded_first_trash_consume_the_directive"
+    ],
+    "digest": "3e05fc0e53d16185ed112a91"
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:155",
+    "title": "An unaffordable first trash still satisfies the directive. Encryption Protocol taxes installed cards",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::installed_surcharges_and_an_unfunded_first_trash_consume_the_directive"
+    ],
+    "digest": "3e05fc0e53d16185ed112a91",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:173",
+    "title": "An observed central asset pays a forced trash once, using restricted credits before ordinary cash",
+    "assertions": [
+      182,
+      186,
+      187,
+      188,
+      189,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::recurring_credits_cover_a_forced_hq_trash_before_ordinary_cash"
+    ],
+    "digest": "1b309311306895cb7a906a53",
+    "params": [
+      {
+        "forced": false
+      },
+      {
+        "forced": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:173",
+    "title": "An observed central asset pays a forced trash once, using restricted credits before ordinary cash",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::recurring_credits_cover_a_forced_hq_trash_before_ordinary_cash"
+    ],
+    "digest": "1b309311306895cb7a906a53",
+    "params": [
+      {
+        "@tests/ai/accessResult.test.ts:174:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:174:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:174:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:174:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:193",
+    "title": "An asset behind an operation in Archives satisfies Adam’s directive and saves the next steal fee",
+    "assertions": [
+      211,
+      212,
+      216,
+      217,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_archives_asset_even_behind_an_operation_consumes_the_first_trash"
+    ],
+    "digest": "ac5fbeae8aa952a51636d346",
+    "params": [
+      {
+        "asset": false
+      },
+      {
+        "asset": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:193",
+    "title": "An asset behind an operation in Archives satisfies Adam’s directive and saves the next steal fee",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_archives_asset_even_behind_an_operation_consumes_the_first_trash"
+    ],
+    "digest": "ac5fbeae8aa952a51636d346",
+    "params": [
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:193",
+    "title": "An asset behind an operation in Archives satisfies Adam’s directive and saves the next steal fee",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_archives_asset_even_behind_an_operation_consumes_the_first_trash"
+    ],
+    "digest": "ac5fbeae8aa952a51636d346",
+    "params": [
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 0,
+        "@tests/ai/accessResult.test.ts:214:5": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 0,
+        "@tests/ai/accessResult.test.ts:214:5": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 1,
+        "@tests/ai/accessResult.test.ts:214:5": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:194:3": 1,
+        "@tests/ai/accessResult.test.ts:214:5": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:221",
+    "title": "An Archives steal skips Fetal access damage, pays its fee and shares a first-steal trigger across the breach",
+    "assertions": [
+      231,
+      234,
+      235,
+      236,
+      237,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::archives_skip_on_access_damage_and_pay_first_agenda_damage_once"
+    ],
+    "digest": "651c3ced5d257189d52aa8ee"
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:221",
+    "title": "An Archives steal skips Fetal access damage, pays its fee and shares a first-steal trigger across the breach",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::archives_skip_on_access_damage_and_pay_first_agenda_damage_once"
+    ],
+    "digest": "651c3ced5d257189d52aa8ee",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:240",
+    "title": "A second run can recover points by trashing The Board, but cannot steal twice from Haarpsichord",
+    "assertions": [
+      248,
+      250,
+      254,
+      255,
+      256,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::one_steal_per_turn_still_allows_recovering_a_point_tax_by_trashing_its_source"
+    ],
+    "digest": "97dfe1f895fe03b2c56ab6b7"
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:240",
+    "title": "A second run can recover points by trashing The Board, but cannot steal twice from Haarpsichord",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::one_steal_per_turn_still_allows_recovering_a_point_tax_by_trashing_its_source"
+    ],
+    "digest": "97dfe1f895fe03b2c56ab6b7",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:259",
+    "title": "Access damage with an unknown grip survivor cannot guarantee a follow-up when a trash may draw three",
+    "assertions": [
+      265,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_unknown_damage_discard_with_a_draw_trigger_cannot_guarantee_a_follow_up"
+    ],
+    "digest": "bc0134789c54aae5667c9e53"
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:259",
+    "title": "Access damage with an unknown grip survivor cannot guarantee a follow-up when a trash may draw three",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_unknown_damage_discard_with_a_draw_trigger_cannot_guarantee_a_follow_up"
+    ],
+    "digest": "bc0134789c54aae5667c9e53",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:268",
+    "title": "At match point, inspect a large unknown Archives for free unless a reveal or jack-out changes resources",
+    "assertions": [
+      282,
+      283,
+      284,
+      286,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_unknown_archives_is_free_only_without_reveal_hazards_or_jack_out_income"
+    ],
+    "digest": "c4d8256bb8233721c8a22816"
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:268",
+    "title": "At match point, inspect a large unknown Archives for free unless a reveal or jack-out changes resources",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::an_unknown_archives_is_free_only_without_reveal_hazards_or_jack_out_income"
+    ],
+    "digest": "c4d8256bb8233721c8a22816",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:273:3": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/accessResult.test.ts:273:3": {
+          "index": 1,
+          "key": "project_atlas"
+        }
+      },
+      {
+        "@tests/ai/accessResult.test.ts:273:3": {
+          "index": 2,
+          "key": "sds_drone_deployment"
+        }
+      },
+      {
+        "@tests/ai/accessResult.test.ts:273:3": {
+          "index": 3,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/accessResult.test.ts:273:3": {
+          "index": 4,
+          "key": "project_atlas"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:107",
+    "title": "Remove stacked taxes before returning to an agenda, retaining cash if a spare click can pay",
+    "assertions": [
+      126,
+      130,
+      139,
+      146,
+      147,
+      148,
+      149,
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::stacked_taxes_are_cleared_in_order_and_a_spare_click_saves_the_steal_fee"
+    ],
+    "digest": "228a5b0b94ad2fb107c59a9a",
+    "params": [
+      {
+        "clicks": 2,
+        "credits": 6,
+        "wins": true,
+        "guard": "strongbox",
+        "agenda": "napd_contract"
+      },
+      {
+        "clicks": 2,
+        "credits": 5,
+        "wins": false,
+        "guard": "strongbox",
+        "agenda": "napd_contract"
+      },
+      {
+        "clicks": 3,
+        "credits": 5,
+        "wins": true,
+        "guard": "strongbox",
+        "agenda": "napd_contract"
+      },
+      {
+        "clicks": 2,
+        "credits": 5,
+        "wins": true,
+        "guard": "old_hollywood_grid",
+        "agenda": "project_atlas"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/accessResult.test.ts:107",
+    "title": "Remove stacked taxes before returning to an agenda, retaining cash if a spare click can pay",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/result.rs::stacked_taxes_are_cleared_in_order_and_a_spare_click_saves_the_steal_fee"
+    ],
+    "digest": "228a5b0b94ad2fb107c59a9a",
+    "params": [
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/accessResult.test.ts:108:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

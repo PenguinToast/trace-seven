@@ -1,0 +1,479 @@
+[
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "20:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1847,
+      "digest": "46b84bb8ed30b6ae475e026a"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "21:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1847,
+      "digest": "f6b62205a7602ce8de8775e9"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "22:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1847,
+      "digest": "c3163016a5119248358a7c67"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "24:14"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1837,
+      "digest": "dd8c7287afed72ff1e8da19f"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "26:11"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3694,
+      "digest": "8b14cc4dcd7d8cf9fd68c65a"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "27:11"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3694,
+      "digest": "9c57c39e721966469c6f56ba"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "32:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "d7b4edbb225132c215eeb3e5"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:13",
+    "digest": "3783e4d509990e07c1a6b87d",
+    "rust": [
+      "sampling/src/decks/tests.rs::each_training_round_covers_the_exact_legal_field_without_swiss_registrations"
+    ],
+    "assertions": [
+      "23:37"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 10,
+      "digest": "b3a918998b6f870f73405f2c"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:39",
+    "digest": "3f3dbe95c32027fdea66651d",
+    "rust": [
+      "sampling/src/decks/tests.rs::every_open_print_has_three_distinct_contexts_and_the_next_pass_rotates"
+    ],
+    "assertions": [
+      "42:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "71e369dd4aa525801f1f4be9"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:39",
+    "digest": "3f3dbe95c32027fdea66651d",
+    "rust": [
+      "sampling/src/decks/tests.rs::every_open_print_has_three_distinct_contexts_and_the_next_pass_rotates"
+    ],
+    "assertions": [
+      "49:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 611,
+      "digest": "2849b3f873dfa5b58ef5aea0"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:39",
+    "digest": "3f3dbe95c32027fdea66651d",
+    "rust": [
+      "sampling/src/decks/tests.rs::every_open_print_has_three_distinct_contexts_and_the_next_pass_rotates"
+    ],
+    "assertions": [
+      "53:60"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 269,
+      "digest": "134a44b41efcc876f3df974b"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:57",
+    "digest": "5a3cfcc368b7c22e957a4e0b",
+    "rust": [
+      "sampling/src/decks/tests.rs::teaching_lists_only_play_their_fixed_partner"
+    ],
+    "title": "Both teaching identities play only their matching fixed lists",
+    "assertions": [
+      "59:3",
+      "60:3"
+    ]
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:63",
+    "digest": "2b49f3b52697b2bd1719b701",
+    "rust": [
+      "sampling/src/decks/tests.rs::swiss_visits_every_held_out_pair_once_before_repeating"
+    ],
+    "assertions": [
+      "77:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "c0ffc6078a75a0437afbb301"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:63",
+    "digest": "2b49f3b52697b2bd1719b701",
+    "rust": [
+      "sampling/src/decks/tests.rs::swiss_visits_every_held_out_pair_once_before_repeating"
+    ],
+    "assertions": [
+      "78:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "d84961bf695aab48045f6f85"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:63",
+    "digest": "2b49f3b52697b2bd1719b701",
+    "rust": [
+      "sampling/src/decks/tests.rs::swiss_visits_every_held_out_pair_once_before_repeating"
+    ],
+    "assertions": [
+      "65:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 116,
+      "digest": "525b237744ceed83672663cc"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:63",
+    "digest": "2b49f3b52697b2bd1719b701",
+    "rust": [
+      "sampling/src/decks/tests.rs::swiss_visits_every_held_out_pair_once_before_repeating"
+    ],
+    "assertions": [
+      "66:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 116,
+      "digest": "615eafe411e898c8858c70f8"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:63",
+    "digest": "2b49f3b52697b2bd1719b701",
+    "rust": [
+      "sampling/src/decks/tests.rs::swiss_visits_every_held_out_pair_once_before_repeating"
+    ],
+    "assertions": [
+      "73:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "8c003475785361399a4ddbb8"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:63",
+    "digest": "2b49f3b52697b2bd1719b701",
+    "rust": [
+      "sampling/src/decks/tests.rs::swiss_visits_every_held_out_pair_once_before_repeating"
+    ],
+    "assertions": [
+      "74:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "fa775347e889198550c63df7"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "98:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "a78a505cfa16770e1678d210"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "99:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "83b778b14298761427cde0f4"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "125:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "fc57d54537784e0076684a72"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "126:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "603fa975d99b44b586644cc6"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "102:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "a278783ede1991c6b1cfe046"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "103:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "8205e0cd040a992c127b8124"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "104:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "57f557aa9a27324ca52b8de3"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "107:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "848fc865643137ea5a048eaa"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "109:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "ab6e054472518cb55d999e90"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:88",
+    "digest": "e4943781499fb72efc5cab9c",
+    "rust": [
+      "sampling/src/decks/tests.rs::held_out_packages_are_unseen_and_separate_between_fields"
+    ],
+    "assertions": [
+      "118:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 100704,
+      "digest": "6416956f1b43f36a046273c0"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:129",
+    "digest": "fa1525e49dd6b314fb469d3f",
+    "rust": [
+      "sampling/src/decks/tests.rs::every_family_pair_in_144_deals_and_every_full_pair_in_576"
+    ],
+    "assertions": [
+      "132:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "d1c9a89849b96782b26153c2"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:129",
+    "digest": "fa1525e49dd6b314fb469d3f",
+    "rust": [
+      "sampling/src/decks/tests.rs::every_family_pair_in_144_deals_and_every_full_pair_in_576"
+    ],
+    "assertions": [
+      "133:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "f220cf6aa7be68c045d55080"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:129",
+    "digest": "fa1525e49dd6b314fb469d3f",
+    "rust": [
+      "sampling/src/decks/tests.rs::every_family_pair_in_144_deals_and_every_full_pair_in_576"
+    ],
+    "assertions": [
+      "134:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "b50ebe8fb750b21df11a2de7"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralDecks.test.ts:129",
+    "digest": "fa1525e49dd6b314fb469d3f",
+    "rust": [
+      "sampling/src/decks/tests.rs::every_family_pair_in_144_deals_and_every_full_pair_in_576"
+    ],
+    "assertions": [
+      "135:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "f5b5c8bca1a0bd754c402593"
+    }
+  }
+]

@@ -1,0 +1,253 @@
+[
+  {
+    "ts": "tests/server/errorDetails.test.ts:7",
+    "title": "a real exception keeps its diagnostic and the original runtime frame",
+    "assertions": [
+      11,
+      13,
+      14,
+      15,
+      16,
+      18
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::failing_writes_record_operation_outcome_and_cause_without_runtime_frames"
+    ],
+    "digest": "179f1e10ce677be9d3cf46e6",
+    "change": "The TypeScript tracer captured runtime stacks and messages. Rust reports the command, failure category, recognized rejection and transaction result without a runtime stack."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:21",
+    "lane": "postgres",
+    "title": "database messages survive without copying row details, query properties or injected frames into the stack",
+    "assertions": [
+      41
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::database_failure_keeps_only_a_known_sqlstate_and_its_transaction_context"
+    ],
+    "digest": "00a26cbd68da711d23c258ed",
+    "change": "The TypeScript diagnostic copied database messages and filtered stack frames. Native traces keep the recognized SQLSTATE and transaction outcome. Unknown codes, messages, detail, query text and injected frames are discarded."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:47",
+    "title": "unexpected error messages are kept verbatim without exporting arbitrary properties or thrown values",
+    "params": [
+      {
+        "@tests/server/errorDetails.test.ts:48:3": {
+          "expression": "new Invalid('private-metric-test-input')"
+        }
+      },
+      {
+        "@tests/server/errorDetails.test.ts:48:3": {
+          "expression": "new TypeError(\"Cannot read properties of null (reading 'revision')\")"
+        }
+      },
+      {
+        "@tests/server/errorDetails.test.ts:48:3": {
+          "expression": "new DatabaseError('duplicate key value violates unique constraint \"game_receipts_pkey\"', 42, 'error')"
+        }
+      },
+      {
+        "@tests/server/errorDetails.test.ts:48:3": {
+          "expression": "new SyntaxError(\"Unexpected token: '}' after basic move, game_constraint_example1\")"
+        }
+      },
+      {
+        "@tests/server/errorDetails.test.ts:48:3": {
+          "expression": "Object.assign(Error('failure at /srv/game/path.ts:15\\n  detail “你好”'), { name: 'SecretType', code: 'SECRET', cause: Error('Secret') })"
+        }
+      }
+    ],
+    "assertions": [
+      55,
+      56,
+      57
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::arbitrary_messages_are_never_an_observation_or_an_untrusted_error_code"
+    ],
+    "digest": "d369070e6dd50e040bd192b2",
+    "change": "TypeScript copied unexpected messages but excluded arbitrary properties. Rust classifies the entire failure and exports no caller-controlled strings."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:47",
+    "title": "unexpected error messages are kept verbatim without exporting arbitrary properties or thrown values",
+    "assertions": [
+      59,
+      61
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::arbitrary_messages_are_never_an_observation_or_an_untrusted_error_code"
+    ],
+    "digest": "d369070e6dd50e040bd192b2",
+    "change": "TypeScript copied unexpected messages but excluded arbitrary properties. Rust classifies the entire failure and exports no caller-controlled strings."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:64",
+    "title": "credential values are removed while unrelated response text, locations and line breaks survive",
+    "params": [
+      {
+        "input": "postgres://player:pw@db/game?sslmode=require failed",
+        "expected": "postgres://[REDACTED]@db/game?sslmode=require failed"
+      },
+      {
+        "input": "https://test.invalid/cb?code=abc&view=ok#key=def",
+        "expected": "https://test.invalid/cb?code=[REDACTED]&view=ok#key=[REDACTED]"
+      },
+      {
+        "input": "https://test.invalid/#google-email=abc",
+        "expected": "https://test.invalid/#google-email=[REDACTED]"
+      },
+      {
+        "input": "cookie: sid=abc; guest=xyz\r\nresponse rejected",
+        "expected": "cookie: [REDACTED]\nresponse rejected"
+      },
+      {
+        "input": "cookie=sid=abc; guest=xyz",
+        "expected": "cookie=[REDACTED]"
+      },
+      {
+        "input": "password is trial-123 for db",
+        "expected": "password is [REDACTED] for db"
+      },
+      {
+        "input": "A password is required",
+        "expected": "A password is required"
+      },
+      {
+        "input": "Authorization: Basic YTpi",
+        "expected": "Authorization: [REDACTED]"
+      },
+      {
+        "input": "auth failed: Bearer abc.def.ghi at gateway",
+        "expected": "auth failed: Bearer [REDACTED] at gateway"
+      },
+      {
+        "input": "{\"newPassword\":\"open \\\"sesame\\\"\",\"ok\":false}",
+        "expected": "{\"newPassword\":\"[REDACTED]\",\"ok\":false}"
+      },
+      {
+        "input": "{\"Cookie\":\"sid=abc; guest=xyz\",\"ok\":true}",
+        "expected": "{\"Cookie\":\"[REDACTED]\",\"ok\":true}"
+      },
+      {
+        "input": "connection failed password=abc+def=ghi code 500",
+        "expected": "connection failed password=[REDACTED] code 500"
+      },
+      {
+        "input": "api_key='abcdef' with sessionId=unknown",
+        "expected": "api_key='[REDACTED]' with sessionId=[REDACTED]"
+      },
+      {
+        "input": "key rejected\n-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----\nretry",
+        "expected": "key rejected\n[REDACTED]\nretry"
+      },
+      {
+        "input": "Key (password)=(hidden) already exists",
+        "expected": "Key (password)=([REDACTED]) already exists"
+      },
+      {
+        "input": "__Host-netrunner=abc; next/3.signature",
+        "expected": "__Host-netrunner=[REDACTED]; [REDACTED]"
+      }
+    ],
+    "assertions": [
+      83
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::tokens_headers_cookies_credentials_and_nested_secrets_cannot_enter_a_span"
+    ],
+    "digest": "5b0a912b1277a6b4afc40acd",
+    "change": "TypeScript retained non-secret fragments after pattern redaction. Rust excludes all free-form diagnostic text, including headers, nested payloads, token strings and adjacent text."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:64",
+    "title": "credential values are removed while unrelated response text, locations and line breaks survive",
+    "assertions": [
+      87
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::tokens_headers_cookies_credentials_and_nested_secrets_cannot_enter_a_span"
+    ],
+    "digest": "5b0a912b1277a6b4afc40acd",
+    "change": "TypeScript retained non-secret fragments after pattern redaction. Rust excludes all free-form diagnostic text, including headers, nested payloads, token strings and adjacent text."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:64",
+    "title": "credential values are removed while unrelated response text, locations and line breaks survive",
+    "params": [
+      {
+        "token": "ghp_faketoken"
+      },
+      {
+        "token": "xoxb-abc-123"
+      },
+      {
+        "token": "eyJabc.def.ghi"
+      },
+      {
+        "token": "re_example_token"
+      },
+      {
+        "token": "fC7uVhncG84WSWb3WkCQl7Pp"
+      },
+      {
+        "token": "1086ac258dc45ee9839bc887e6fdb7bdda64770700f123ac12663b7ab235fb92"
+      }
+    ],
+    "assertions": [
+      90
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::tokens_headers_cookies_credentials_and_nested_secrets_cannot_enter_a_span"
+    ],
+    "digest": "5b0a912b1277a6b4afc40acd",
+    "change": "TypeScript retained non-secret fragments after pattern redaction. Rust excludes all free-form diagnostic text, including headers, nested payloads, token strings and adjacent text."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:93",
+    "title": "unlabelled configured credentials are matched literally, including decoded database passwords",
+    "assertions": [
+      100
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::unlabelled_and_decoded_passwords_do_not_require_reading_process_secrets"
+    ],
+    "digest": "63a90dff9ecd553e4c08e00a",
+    "change": "TypeScript read process credentials to filter individual values. Rust exports no diagnostic strings, even for unlabelled, decoded or escaped secrets."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:110",
+    "title": "message redaction happens before byte-bounded splitting and never cuts a Unicode character",
+    "assertions": [
+      115,
+      116,
+      117,
+      118,
+      120,
+      121
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::even_a_credential_spanning_the_old_unicode_split_boundary_is_excluded"
+    ],
+    "digest": "53aa4cc91bef642b29f906ff",
+    "change": "TypeScript split redacted messages into byte-limited fields. Native traces emit fixed categories regardless of length or Unicode boundaries."
+  },
+  {
+    "ts": "tests/server/errorDetails.test.ts:124",
+    "title": "deep stacks reassemble exactly across Tempo fields and signal overflow at a complete frame",
+    "assertions": [
+      131,
+      132,
+      133,
+      136,
+      137
+    ],
+    "rust": [
+      "server/src/native/metrics/trace/tests/batches/errors.rs::long_or_forged_frames_cannot_become_diagnostic_fields_or_child_spans"
+    ],
+    "digest": "26fc1054419ce8336c74cee6",
+    "change": "TypeScript accumulated bounded JavaScript stack frames. Native spans describe actual operation nesting, never frames parsed from the diagnostic or its length."
+  }
+]

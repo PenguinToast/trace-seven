@@ -1,0 +1,706 @@
+[
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1647,
+      "digest": "36b509124aa9544d5c294b2a"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 549,
+      "digest": "675a39d0238b1d6265db1151"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 549,
+      "digest": "29a5ad5e1d1a476c2efb5510"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "48:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 549,
+      "digest": "453b458d31c89c197cda1cb0"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "50:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 549,
+      "digest": "c66ee6d5f371720bc289cede"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "53:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 549,
+      "digest": "41aed4bad09fdf26e920107f"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "64:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 301,
+      "digest": "e1c30353038a2f6eda65a461"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "65:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 301,
+      "digest": "b5b95dd52e6a877191828e02"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 27,
+      "digest": "d372f6988b07b178fcbe009f"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "59:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "8527f1c13b1f78b3c5d381be"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:12",
+    "assertions": [
+      "61:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "e8725d9041707f881ddf5284"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_boost",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::each_printed_strength_gap_links_the_encounter_or_its_combined_pump"
+    ],
+    "digest": "88df38d4cebc6c888c16f145"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:71",
+    "title": "Banner stops barrier subroutines but cannot stop Event Horizon’s paid trash ability",
+    "assertions": [
+      "82:3",
+      "83:3",
+      "84:3",
+      "85:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::paid_ice_effects_can_end_the_run_under_a_subroutine_only_shield"
+    ],
+    "digest": "a3ff24d3dde28c558e21f9d0"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:71",
+    "title": "Banner stops barrier subroutines but cannot stop Event Horizon’s paid trash ability",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::paid_ice_effects_can_end_the_run_under_a_subroutine_only_shield"
+    ],
+    "digest": "a3ff24d3dde28c558e21f9d0"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:88",
+    "assertions": [
+      "97:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "4fa0ad5b873bf19335ee4a76"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::paying_ice_then_restoring_before_selecting_a_row_preserves_the_price",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::direct_payment_covers_one_activation_even_when_selecting_fewer_subroutines"
+    ],
+    "digest": "6a18b59a2317fd95f4c50902"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:88",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "f014202fb2aaebe2d87845c5"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::paying_ice_then_restoring_before_selecting_a_row_preserves_the_price",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::direct_payment_covers_one_activation_even_when_selecting_fewer_subroutines"
+    ],
+    "digest": "6a18b59a2317fd95f4c50902"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:88",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "6f6cc8fd9bfa49d84f40f06a"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::paying_ice_then_restoring_before_selecting_a_row_preserves_the_price",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::direct_payment_covers_one_activation_even_when_selecting_fewer_subroutines"
+    ],
+    "digest": "6a18b59a2317fd95f4c50902"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:88",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "2b36f2c6df80511dfafb06b2"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::paying_ice_then_restoring_before_selecting_a_row_preserves_the_price",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::direct_payment_covers_one_activation_even_when_selecting_fewer_subroutines"
+    ],
+    "digest": "6a18b59a2317fd95f4c50902"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:88",
+    "assertions": [
+      "101:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "4056b37cf34752eac4b3b4f7"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::paying_ice_then_restoring_before_selecting_a_row_preserves_the_price",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::direct_payment_covers_one_activation_even_when_selecting_fewer_subroutines"
+    ],
+    "digest": "6a18b59a2317fd95f4c50902"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:106",
+    "title": "Penrose spends stealth for strength and a run credit to break a barrier only on its install turn",
+    "assertions": [
+      "115:3",
+      "116:3",
+      "118:3",
+      "119:3",
+      "121:3",
+      "123:3",
+      "124:3",
+      "125:3",
+      "126:3",
+      "128:3",
+      "129:3",
+      "131:3",
+      "132:3",
+      "133:3",
+      "136:3",
+      "139:3",
+      "140:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::a_stealth_pump_preserves_the_run_credit_for_the_barrier_mode_and_ignores_trash_funds"
+    ],
+    "digest": "3589fc1c7c99acd90106c1fb"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:106",
+    "title": "Penrose spends stealth for strength and a run credit to break a barrier only on its install turn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::a_stealth_pump_preserves_the_run_credit_for_the_barrier_mode_and_ignores_trash_funds"
+    ],
+    "digest": "3589fc1c7c99acd90106c1fb"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:143",
+    "title": "A spent hosted tool explains its cost at its host only, while there are targets to break",
+    "assertions": [
+      "145:3",
+      "149:3",
+      "152:3",
+      "153:3",
+      "155:3",
+      "156:3",
+      "159:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::a_spent_hosted_virus_disables_only_its_own_hosts_remaining_rows"
+    ],
+    "digest": "73f1a59a84c3e214d6fc2461"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:143",
+    "title": "A spent hosted tool explains its cost at its host only, while there are targets to break",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::a_spent_hosted_virus_disables_only_its_own_hosts_remaining_rows"
+    ],
+    "digest": "73f1a59a84c3e214d6fc2461"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:162",
+    "title": "Outside an encounter, the pump price and duration survive loss of funding",
+    "params": [
+      {
+        "id": "unity",
+        "retained": true
+      },
+      {
+        "id": "propeller",
+        "retained": true
+      }
+    ],
+    "assertions": [
+      "165:19",
+      "170:5",
+      "173:5",
+      "178:5",
+      "179:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::outside_pump_quotes_keep_the_price_and_duration_when_funding_disappears"
+    ],
+    "digest": "c5f9a6c7d44d39ae6c61914c"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:162",
+    "title": "Outside an encounter, the pump price and duration survive loss of funding",
+    "params": [
+      {
+        "id": "unity",
+        "retained": false
+      },
+      {
+        "id": "propeller",
+        "retained": false
+      }
+    ],
+    "assertions": [
+      "170:5",
+      "173:5",
+      "178:5",
+      "179:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::outside_pump_quotes_keep_the_price_and_duration_when_funding_disappears"
+    ],
+    "digest": "c5f9a6c7d44d39ae6c61914c"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:162",
+    "title": "Outside an encounter, the pump price and duration survive loss of funding",
+    "params": [
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 0,
+          "key": "unity"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 0,
+          "key": "unity"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 0,
+          "key": "unity"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 0,
+          "key": "unity"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 1,
+          "key": "propeller"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 1,
+          "key": "propeller"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 1,
+          "key": "propeller"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:163:3": {
+          "index": 1,
+          "key": "propeller"
+        },
+        "@tests/engine/paidInterfaces.test.ts:163:44": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::outside_pump_quotes_keep_the_price_and_duration_when_funding_disappears"
+    ],
+    "digest": "c5f9a6c7d44d39ae6c61914c"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:183",
+    "title": "An ice ability’s price and printed batch independently govern eligibility and targeting",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::the_printed_click_price_is_independent_of_the_target_batch"
+    ],
+    "digest": "6952a93e7bc9e5bcf466ea25",
+    "change": "Native card definitions are immutable. Limit the second real activation to one selectable row and verify both one-row and two-row quotes independently of the printed click price."
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:183",
+    "title": "An ice ability’s price and printed batch independently govern eligibility and targeting",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::the_printed_click_price_is_independent_of_the_target_batch"
+    ],
+    "digest": "6952a93e7bc9e5bcf466ea25",
+    "change": "Native card definitions are immutable. Limit the second real activation to one selectable row and verify both one-row and two-row quotes independently of the printed click price."
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:183",
+    "title": "An ice ability’s price and printed batch independently govern eligibility and targeting",
+    "params": [
+      {
+        "@tests/engine/paidInterfaces.test.ts:187:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:187:3": 1
+      }
+    ],
+    "assertions": [
+      "192:5",
+      "194:5",
+      "195:5",
+      "197:5",
+      "200:5",
+      "201:5",
+      "203:5",
+      "204:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::the_printed_click_price_is_independent_of_the_target_batch"
+    ],
+    "digest": "6952a93e7bc9e5bcf466ea25",
+    "change": "Native card definitions are immutable. Limit the second real activation to one selectable row and verify both one-row and two-row quotes independently of the printed click price."
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:208",
+    "title": "A restricted interface keeps its printed batch and price when its target changes",
+    "params": [
+      {
+        "id": "tunnel_vision",
+        "target": "diviner",
+        "count": 2
+      }
+    ],
+    "assertions": [
+      "219:5",
+      "220:5",
+      "225:5",
+      "226:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::satisfying_a_target_requirement_keeps_the_printed_batch_and_cost"
+    ],
+    "digest": "df6d510ce1e30887f94ecdcf"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:208",
+    "title": "A restricted interface keeps its printed batch and price when its target changes",
+    "params": [
+      {
+        "id": "umbrella",
+        "target": "diviner",
+        "count": 3
+      },
+      {
+        "id": "living_mural",
+        "target": "tithe",
+        "count": 1
+      }
+    ],
+    "assertions": [
+      "219:5",
+      "220:5",
+      "225:5",
+      "226:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::satisfying_a_target_requirement_keeps_the_printed_batch_and_cost"
+    ],
+    "digest": "df6d510ce1e30887f94ecdcf"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:208",
+    "title": "A restricted interface keeps its printed batch and price when its target changes",
+    "params": [
+      {
+        "@tests/engine/paidInterfaces.test.ts:209:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:209:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:209:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:209:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:209:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/paidInterfaces.test.ts:209:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::satisfying_a_target_requirement_keeps_the_printed_batch_and_cost"
+    ],
+    "digest": "df6d510ce1e30887f94ecdcf"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:230",
+    "title": "F2P checks for tags at resolution only when the ice supplies the ability",
+    "assertions": [
+      "236:3",
+      "238:3",
+      "241:3",
+      "243:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::a_late_tag_prevents_the_printed_interface_without_preventing_a_program_break",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::the_printed_interface_lists_its_tag_restriction_only_while_tagged"
+    ],
+    "digest": "2a2a12fec35ff472e5f28933"
+  },
+  {
+    "ts": "tests/engine/paidInterfaces.test.ts:230",
+    "title": "F2P checks for tags at resolution only when the ice supplies the ability",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/paid.rs::a_late_tag_prevents_the_printed_interface_without_preventing_a_program_break",
+      "server/src/native/matches/transcript/tests/transactions/run_path/paid.rs::the_printed_interface_lists_its_tag_restriction_only_while_tagged"
+    ],
+    "digest": "2a2a12fec35ff472e5f28933"
+  }
+]

@@ -1,0 +1,55 @@
+[
+  {
+    "ts": "tests/server/databaseRestart.test.ts:12",
+    "lane": "postgres",
+    "title": "startup discards an unavailable endpoint and a read-only session before accepting a primary",
+    "assertions": [
+      17,
+      26,
+      27
+    ],
+    "rust": [
+      "database/src/native/schema_test.rs::writable_startup_discards_starting_and_standby_sessions"
+    ],
+    "digest": "8730dd249f062cd5d5f24194"
+  },
+  {
+    "ts": "tests/server/databaseRestart.test.ts:33",
+    "lane": "postgres",
+    "title": "startup bounds its standby wait and does not retry invalid credentials",
+    "assertions": [
+      37,
+      40,
+      41
+    ],
+    "rust": [
+      "database/src/native/schema_test.rs::standby_wait_has_a_deadline_and_invalid_credentials_fail_immediately"
+    ],
+    "digest": "9440116717692cb8d26ec859"
+  },
+  {
+    "ts": "tests/server/databaseRestart.test.ts:44",
+    "lane": "postgres",
+    "title": "reconnecting after PostgreSQL rolls back an interrupted move recovers it exactly once",
+    "assertions": [
+      54,
+      86,
+      90,
+      91,
+      100,
+      101,
+      102,
+      103,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110
+    ],
+    "rust": [
+      "server/src/native/testdb/database_restart.rs::interrupted_move_retries_original_bytes_and_commits_exactly_once"
+    ],
+    "digest": "f8ee614ecafea225d7cd009b"
+  }
+]

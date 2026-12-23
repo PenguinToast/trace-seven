@@ -1,0 +1,542 @@
+[
+  {
+    "ts": "tests/server/continuations.test.ts:50",
+    "title": "partly resolved printed arrows survive a change to the code that starts them",
+    "params": [
+      {
+        "id": "tyr",
+        "ordinal": 2
+      },
+      {
+        "id": "tributary",
+        "ordinal": 1
+      }
+    ],
+    "assertions": [
+      "60:5",
+      "66:5",
+      "74:7",
+      "75:7",
+      "76:7",
+      "80:7",
+      "81:7",
+      "83:7",
+      "84:7",
+      "85:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::saved_arrow_continues_at_the_original_trash_or_install_without_firing_again"
+    ],
+    "digest": "e08096285b0c159827a43ed6"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:50",
+    "title": "partly resolved printed arrows survive a change to the code that starts them",
+    "params": [
+      {
+        "id": "tyr",
+        "ordinal": 2
+      },
+      {
+        "id": "tributary",
+        "ordinal": 1
+      }
+    ],
+    "assertions": [
+      "67:5",
+      "68:40",
+      "70:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::saved_arrow_continues_at_the_original_trash_or_install_without_firing_again"
+    ],
+    "digest": "e08096285b0c159827a43ed6",
+    "change": "A resumed printed row retains its stable cascade receipt through target and destination decisions. Re-entering its first instruction would repeat the receipt, cost or choice."
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:90",
+    "title": "a rezzed card keeps its saved activation while reacting to its own trash",
+    "assertions": [
+      "99:3",
+      "107:3",
+      "110:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::a_trashed_rezzed_source_keeps_its_pending_install_on_both_cold_forks"
+    ],
+    "digest": "3c2ff04e510b239442de993f"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:113",
+    "title": "a Konjin bid changes only the commitment, and the run finishes once after a cold handoff",
+    "assertions": [
+      "126:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::private_psi_branches_share_a_runner_view_and_finish_the_run_once"
+    ],
+    "digest": "0c51275cd6f8c0ae7dc79ede"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:113",
+    "title": "a Konjin bid changes only the commitment, and the run finishes once after a cold handoff",
+    "params": [
+      {
+        "corp": 0
+      },
+      {
+        "corp": 1
+      }
+    ],
+    "assertions": [
+      "141:5",
+      "143:5",
+      "148:5",
+      "149:5",
+      "150:5",
+      "151:5",
+      "152:5",
+      "155:5",
+      "158:5",
+      "159:5",
+      "160:5",
+      "161:5",
+      "162:5",
+      "169:5"
+    ],
+    "rust": [
+      "rules/src/pay/tests/contests.rs::sealed_bids_only_change_the_commitment_and_reject_malformed_choices",
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::private_psi_branches_share_a_runner_view_and_finish_the_run_once"
+    ],
+    "digest": "0c51275cd6f8c0ae7dc79ede",
+    "change": "The current prompt owns the sealed bid. Authenticated Rust continuations carry typed choices, printed effects and causal identity. No exported generator stack, encoded action alias or parallel public bid map exists."
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:113",
+    "title": "a Konjin bid changes only the commitment, and the run finishes once after a cold handoff",
+    "params": [
+      {
+        "corp": 0
+      },
+      {
+        "corp": 1
+      }
+    ],
+    "assertions": [
+      "145:17",
+      "166:5",
+      "167:5",
+      "171:5",
+      "180:5",
+      "181:5",
+      "183:5",
+      "184:5",
+      "185:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::private_psi_branches_share_a_runner_view_and_finish_the_run_once"
+    ],
+    "digest": "0c51275cd6f8c0ae7dc79ede"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:113",
+    "title": "a Konjin bid changes only the commitment, and the run finishes once after a cold handoff",
+    "params": [
+      {
+        "corp": 0,
+        "side": "corp"
+      },
+      {
+        "corp": 0,
+        "side": "runner"
+      },
+      {
+        "corp": 1,
+        "side": "corp"
+      },
+      {
+        "corp": 1,
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "177:7",
+      "178:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::private_psi_branches_share_a_runner_view_and_finish_the_run_once"
+    ],
+    "digest": "0c51275cd6f8c0ae7dc79ede"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:189",
+    "title": "a split Runner bid settles once after the Corp has paid, across both psi and trace",
+    "params": [
+      {
+        "ice": "konjin",
+        "contest": "psi"
+      },
+      {
+        "ice": "winchester",
+        "contest": "trace"
+      }
+    ],
+    "assertions": [
+      "203:7",
+      "252:5",
+      "271:5",
+      "277:5",
+      "279:5",
+      "281:5",
+      "283:5",
+      "284:5",
+      "285:5"
+    ],
+    "rust": [
+      "rules/src/pay/tests/contests.rs::split_bids_preserve_both_debits_and_wait_for_spend_reactions"
+    ],
+    "digest": "0ca8e6b73b476ba23105d157"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:189",
+    "title": "a split Runner bid settles once after the Corp has paid, across both psi and trace",
+    "params": [
+      {
+        "ice": "konjin",
+        "contest": "psi"
+      },
+      {
+        "ice": "winchester",
+        "contest": "trace"
+      }
+    ],
+    "assertions": [
+      "222:5",
+      "223:5",
+      "229:7",
+      "237:5",
+      "240:5",
+      "244:5"
+    ],
+    "rust": [
+      "rules/src/pay/tests/contests.rs::split_bids_preserve_both_debits_and_wait_for_spend_reactions"
+    ],
+    "digest": "0ca8e6b73b476ba23105d157",
+    "change": "A typed payment continuation and remaining bill must agree on side, amount, purpose and printed terms. The native envelope has no independent payment selection."
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:189",
+    "title": "a split Runner bid settles once after the Corp has paid, across both psi and trace",
+    "params": [
+      {
+        "ice": "konjin",
+        "contest": "psi",
+        "change": {
+          "side": "corp"
+        }
+      },
+      {
+        "ice": "konjin",
+        "contest": "psi",
+        "change": {
+          "amount": 1
+        }
+      },
+      {
+        "ice": "konjin",
+        "contest": "psi",
+        "change": {
+          "purpose": "cost"
+        }
+      },
+      {
+        "ice": "winchester",
+        "contest": "trace",
+        "change": {
+          "side": "corp"
+        }
+      },
+      {
+        "ice": "winchester",
+        "contest": "trace",
+        "change": {
+          "amount": 1
+        }
+      },
+      {
+        "ice": "winchester",
+        "contest": "trace",
+        "change": {
+          "purpose": "cost"
+        }
+      }
+    ],
+    "assertions": [
+      "248:7"
+    ],
+    "rust": [
+      "rules/src/pay/tests/contests.rs::split_bids_preserve_both_debits_and_wait_for_spend_reactions"
+    ],
+    "digest": "0ca8e6b73b476ba23105d157",
+    "change": "A typed payment continuation and remaining bill must agree on side, amount, purpose and printed terms. The native envelope has no independent payment selection."
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:189",
+    "title": "a split Runner bid settles once after the Corp has paid, across both psi and trace",
+    "params": [
+      {
+        "ice": "konjin",
+        "contest": "psi",
+        "runCredits": 1
+      },
+      {
+        "ice": "konjin",
+        "contest": "psi",
+        "runCredits": 0
+      },
+      {
+        "ice": "winchester",
+        "contest": "trace",
+        "runCredits": 1
+      },
+      {
+        "ice": "winchester",
+        "contest": "trace",
+        "runCredits": 0
+      }
+    ],
+    "assertions": [
+      "255:7",
+      "256:7",
+      "257:7",
+      "258:7",
+      "261:7",
+      "262:7",
+      "263:7"
+    ],
+    "rust": [
+      "rules/src/pay/tests/contests.rs::split_bids_preserve_both_debits_and_wait_for_spend_reactions"
+    ],
+    "digest": "0ca8e6b73b476ba23105d157"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:289",
+    "title": "a nested psi interrupts two split bids without taking either payment twice",
+    "params": [
+      {
+        "index": 0,
+        "kind": "bid"
+      },
+      {
+        "index": 1,
+        "kind": "bid"
+      },
+      {
+        "index": 2,
+        "kind": "funding-source"
+      },
+      {
+        "index": 3,
+        "kind": "funding-source"
+      },
+      {
+        "index": 4,
+        "kind": "bid"
+      },
+      {
+        "index": 5,
+        "kind": "bid"
+      }
+    ],
+    "assertions": [
+      "308:5",
+      "315:5",
+      "316:5",
+      "318:7",
+      "319:7",
+      "322:7",
+      "326:7",
+      "327:7",
+      "328:7",
+      "329:7"
+    ],
+    "rust": [
+      "rules/src/pay/tests/contests.rs::inner_zero_bids_finish_before_the_interrupted_contest_after_both_splits"
+    ],
+    "digest": "2125c01284a19f7025f12549",
+    "change": "A printed Corp bank can fund a trace. Exercise that legal two-sided allocation and a separate nested psi with the same interrupted Runner split, checking both zero bids and both completed pairs."
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:289",
+    "title": "a nested psi interrupts two split bids without taking either payment twice",
+    "assertions": [
+      "334:3",
+      "335:3",
+      "336:3",
+      "337:3",
+      "338:3"
+    ],
+    "rust": [
+      "rules/src/pay/tests/contests.rs::inner_zero_bids_finish_before_the_interrupted_contest_after_both_splits"
+    ],
+    "digest": "2125c01284a19f7025f12549",
+    "change": "A printed Corp bank can fund a trace. Exercise that legal two-sided allocation and a separate nested psi with the same interrupted Runner split, checking both zero bids and both completed pairs."
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:342",
+    "title": "cold recovery inside Konjin keeps the bid sealed and returns from nested ice exactly once",
+    "params": [
+      {
+        "bid": 1
+      },
+      {
+        "bid": 2
+      }
+    ],
+    "assertions": [
+      "350:7",
+      "370:9",
+      "371:9",
+      "372:9",
+      "373:43",
+      "380:7",
+      "384:9",
+      "385:9",
+      "387:11",
+      "388:11",
+      "389:11",
+      "398:5",
+      "399:5",
+      "400:5",
+      "401:5",
+      "402:5",
+      "403:5",
+      "404:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::a_nested_encounter_returns_to_the_original_copy_with_one_reveal"
+    ],
+    "digest": "b847b635929c88232e6b112a"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:408",
+    "title": "Winchester retains its printed trash effect across cold restores at both trace bids and target selection",
+    "assertions": [
+      "421:5",
+      "451:3",
+      "452:3",
+      "453:3",
+      "454:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::both_trace_bids_and_mandatory_trash_resume_on_the_same_printed_row"
+    ],
+    "digest": "22bbcc758d5ed4df5800d760"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:408",
+    "title": "Winchester retains its printed trash effect across cold restores at both trace bids and target selection",
+    "params": [
+      {
+        "rev": 0,
+        "side": "corp"
+      },
+      {
+        "rev": 1,
+        "side": "runner"
+      },
+      {
+        "rev": 2,
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "428:5",
+      "430:18",
+      "431:10",
+      "436:5",
+      "441:7",
+      "442:7",
+      "448:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::both_trace_bids_and_mandatory_trash_resume_on_the_same_printed_row"
+    ],
+    "digest": "22bbcc758d5ed4df5800d760"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:457",
+    "title": "resuming an offered priority window skips the deal and any new Smart timing decision",
+    "assertions": [
+      "459:3",
+      "464:3",
+      "468:3",
+      "469:3",
+      "470:3",
+      "475:39",
+      "476:61",
+      "478:3",
+      "479:3",
+      "483:3",
+      "484:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::an_offered_mulligan_and_turn_window_restore_without_redealing_or_auto_passing"
+    ],
+    "digest": "cb463d9a315ad582cfb17c71"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:457",
+    "title": "resuming an offered priority window skips the deal and any new Smart timing decision",
+    "assertions": [
+      "473:3"
+    ],
+    "rust": [
+      "live/src/manual/save/step/tests/positions.rs::an_offered_start_window_cannot_resume_with_two_recorded_passes"
+    ],
+    "digest": "cb463d9a315ad582cfb17c71"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:487",
+    "title": "after cold recovery, Measured Response reopens a passed draw only if damage lands",
+    "assertions": [
+      "501:3",
+      "513:3",
+      "514:3",
+      "518:3",
+      "519:3",
+      "520:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::a_passed_draw_reopens_after_damage_but_not_an_accepted_prevention_cost"
+    ],
+    "digest": "060a6b01407c6964e6c3ac8b"
+  },
+  {
+    "ts": "tests/server/continuations.test.ts:487",
+    "title": "after cold recovery, Measured Response reopens a passed draw only if damage lands",
+    "params": [
+      {
+        "kind": "keep",
+        "@tests/server/continuations.test.ts:502:3": 0
+      },
+      {
+        "kind": "keep",
+        "@tests/server/continuations.test.ts:502:3": 1
+      },
+      {
+        "kind": "continue"
+      },
+      {
+        "kind": "play"
+      }
+    ],
+    "assertions": [
+      "505:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/continuations.rs::a_passed_draw_reopens_after_damage_but_not_an_accepted_prevention_cost"
+    ],
+    "digest": "060a6b01407c6964e6c3ac8b"
+  }
+]

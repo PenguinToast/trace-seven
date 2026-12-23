@@ -1,0 +1,46 @@
+[
+  {
+    "ts": "tests/ui/discardAdvice.test.ts:7",
+    "title": "Either physical copy satisfies a lesson goal. The discard must preserve each required title.",
+    "digest": "dc9580e5e169941acc2e89b0",
+    "assertions": [
+      "10:3",
+      "11:3",
+      "12:3",
+      "13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/lessons/tests/runner.rs::guided_discards_protect_each_required_breaker_across_every_pair_of_copies"
+    ]
+  },
+  {
+    "ts": "tests/ui/discardAdvice.test.ts:16",
+    "title": "Discard coaching tracks the last fracter across the grip, stack, heap and rig",
+    "digest": "a859627ca60d728af958ac14",
+    "assertions": [
+      "24:3",
+      "25:3",
+      "27:3",
+      "29:3",
+      "33:3",
+      "34:3",
+      "35:3",
+      "38:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client warns about discarding the last fracter using the private deck list, selected cards and visible rig. The server supplies the individual hand, heap and installed faces."
+    }
+  },
+  {
+    "ts": "tests/ui/discardAdvice.test.ts:16",
+    "title": "Discard coaching tracks the last fracter across the grip, stack, heap and rig",
+    "digest": "a859627ca60d728af958ac14",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::an_installed_fracter_is_visible_without_exposing_the_other_grip_or_deck"
+    ]
+  }
+]

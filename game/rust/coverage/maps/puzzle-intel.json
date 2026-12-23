@@ -1,0 +1,23 @@
+[
+  {
+    "ts": "tests/puzzles/intel.test.ts:7",
+    "title": "Intel discloses only the selected cards, order and counters from the starting position",
+    "assertions": [
+      "16:3",
+      "17:3",
+      "18:3",
+      "19:3",
+      "20:3",
+      "27:3",
+      "28:3",
+      "29:3",
+      "30:3",
+      "36:3",
+      "37:3"
+    ],
+    "rust": [
+      "server/src/native/puzzles/listing.rs::pressure_test_intel_discloses_only_selected_cards_order_and_counters"
+    ],
+    "digest": "d3f219d269b6a192a4502a5e"
+  }
+]

@@ -1,0 +1,94 @@
+[
+  {
+    "ts": "tests/server/adminPlayback.test.ts:19",
+    "title": "a reported private replay keeps its exact branch and cursor through rewind until expiry",
+    "assertions": [
+      "26:3",
+      "28:3",
+      "29:3",
+      "30:3",
+      "31:3",
+      "36:3",
+      "46:3",
+      "47:3",
+      "48:9",
+      "52:3",
+      "58:3",
+      "59:3",
+      "60:3",
+      "61:3",
+      "65:3",
+      "71:9",
+      "74:3",
+      "75:3",
+      "76:3",
+      "77:9",
+      "78:3",
+      "83:3",
+      "84:3",
+      "85:3",
+      "86:3",
+      "87:9",
+      "89:9",
+      "90:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/admin.rs::only_a_previously_authorized_report_keeps_its_exact_head_across_private_forks"
+    ],
+    "lane": "postgres",
+    "digest": "a8ca5952bbcdca056dc528b8"
+  },
+  {
+    "ts": "tests/server/adminPlayback.test.ts:19",
+    "title": "a reported private replay keeps its exact branch and cursor through rewind until expiry",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "33:5",
+      "34:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/admin.rs::only_a_previously_authorized_report_keeps_its_exact_head_across_private_forks"
+    ],
+    "lane": "postgres",
+    "digest": "a8ca5952bbcdca056dc528b8"
+  },
+  {
+    "ts": "tests/server/adminPlayback.test.ts:93",
+    "title": "a live report opens at the reported decision as play continues, without retaining an unreported suffix",
+    "assertions": [
+      "108:3",
+      "109:3",
+      "110:9",
+      "112:3",
+      "119:3",
+      "120:9",
+      "123:3",
+      "124:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/admin.rs::a_live_cursor_follows_play_until_rewind_without_retaining_later_private_actions"
+    ],
+    "lane": "postgres",
+    "digest": "8d39ceff53ab56717cc3d383"
+  },
+  {
+    "ts": "tests/server/adminPlayback.test.ts:93",
+    "title": "a live report opens at the reported decision as play continues, without retaining an unreported suffix",
+    "assertions": [
+      "114:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/admin.rs::a_live_cursor_follows_play_until_rewind_without_retaining_later_private_actions"
+    ],
+    "change": "Reject the discarded suffix when the report is submitted. An existing authorized report retains its immutable branch and a late report cannot acquire that authority.",
+    "lane": "postgres",
+    "digest": "8d39ceff53ab56717cc3d383"
+  }
+]

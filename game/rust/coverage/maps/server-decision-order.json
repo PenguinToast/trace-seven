@@ -1,0 +1,48 @@
+[
+  {
+    "ts": "tests/server/decisionOrder.test.ts:24",
+    "digest": "8b09f48e4b8fbb16514ef09d",
+    "title": "Deck count key order cannot change a seeded deal, a mulligan or a resumed draw",
+    "assertions": ["40:5"],
+    "matrix": {"count":2,"digest":"6da173f409abbf02cd9421f3"},
+    "rust": ["server/src/native/matches/board/keys/tests/order.rs::reversed_registrations_deal_mulligan_and_draw_the_same_copies_on_resume"]
+  },
+  {
+    "ts": "tests/server/decisionOrder.test.ts:24",
+    "digest": "8b09f48e4b8fbb16514ef09d",
+    "title": "Deck count key order cannot change a seeded deal, a mulligan or a resumed draw",
+    "assertions": ["41:5"],
+    "matrix": {"count":2,"digest":"6da173f409abbf02cd9421f3"},
+    "rust": ["server/src/native/matches/board/keys/tests/order.rs::reversed_registrations_deal_mulligan_and_draw_the_same_copies_on_resume"]
+  },
+  {
+    "ts": "tests/server/decisionOrder.test.ts:24",
+    "digest": "8b09f48e4b8fbb16514ef09d",
+    "title": "Deck count key order cannot change a seeded deal, a mulligan or a resumed draw",
+    "assertions": ["47:40"],
+    "matrix": {"count":6,"digest":"a2456c4ab909fd077cbe02f3"},
+    "rust": ["server/src/native/matches/board/keys/tests/order.rs::reversed_registrations_deal_mulligan_and_draw_the_same_copies_on_resume"]
+  },
+  {
+    "ts": "tests/server/decisionOrder.test.ts:58",
+    "digest": "6326972a7ba24f3affc08667",
+    "title": "reordering active sources preserves the prior install pass until a public fact changes",
+    "rust": ["rules/src/turn_pass.rs::install_pass_survives_source_reordering_until_public_counters_change"],
+    "assertions": ["66:3","68:3","69:3","71:3","72:3"]
+  },
+  {
+    "ts": "tests/server/decisionOrder.test.ts:75",
+    "digest": "d1403ae5bd45e5a4d0decdf8",
+    "title": "a saved damage prevention choice retains its actual sources without rechecking conditions",
+    "rust": ["rules/src/prevention.rs::pending_damage_keeps_the_original_copies_when_active_sources_reorder"],
+    "change": "A pending prevention retains the eligible physical copies and priority. Current rules recheck the selected copy at payment without reordering or admitting new copies.",
+    "assertions": ["87:3","90:3","97:29","101:3","103:3","105:3","107:3","108:3","109:3","110:3"]
+  },
+  {
+    "ts": "tests/server/decisionOrder.test.ts:113",
+    "digest": "8a9edc0dc91dee6e84176965",
+    "title": "Knowing a fixed deal and its recorded state is insufficient to sign a new live choice",
+    "rust": ["server/src/native/matches/board/keys/tests/order.rs::a_fixed_deal_cannot_sign_a_live_keep_and_the_server_can_restore_it"],
+    "assertions": ["120:3","121:3","125:3","126:3","128:3"]
+  }
+]

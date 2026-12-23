@@ -1,0 +1,72 @@
+[
+  {
+    "ts": "tests/ai/economySearch.test.ts:33",
+    "title": "Either cheap payout can fund the held event, regardless of the unseen stack order",
+    "assertions": [
+      38,
+      39,
+      40
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/economy.rs::either_shortcut_funds_the_held_payout_regardless_of_the_unseen_order"
+    ],
+    "digest": "b8bb3c5f2cc09ee201e5eebf",
+    "params": [
+      {
+        "order": {
+          "expression": "stack"
+        }
+      },
+      {
+        "order": {
+          "expression": "[...stack].reverse()"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/economySearch.test.ts:33",
+    "title": "Either cheap payout can fund the held event, regardless of the unseen stack order",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/economy.rs::either_shortcut_funds_the_held_payout_regardless_of_the_unseen_order"
+    ],
+    "digest": "b8bb3c5f2cc09ee201e5eebf",
+    "matrix": {
+      "count": 30,
+      "digest": "c971d0a1b4b58a989f4c5466"
+    }
+  },
+  {
+    "ts": "tests/ai/economySearch.test.ts:45",
+    "title": "Misses count, and two known credits can beat drawing for a shortcut",
+    "assertions": [
+      48
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/economy.rs::known_credit_clicks_beat_an_unlikely_or_unnecessary_shortcut"
+    ],
+    "digest": "ca8d24bfed95cfc12d08823b",
+    "matrix": {
+      "count": 2,
+      "digest": "d827049039f82a8b65a9b0f5"
+    }
+  },
+  {
+    "ts": "tests/ai/economySearch.test.ts:45",
+    "title": "Misses count, and two known credits can beat drawing for a shortcut",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/economy.rs::known_credit_clicks_beat_an_unlikely_or_unnecessary_shortcut"
+    ],
+    "digest": "ca8d24bfed95cfc12d08823b",
+    "matrix": {
+      "count": 15,
+      "digest": "263d26983c6ca6e3fb3ee0c5"
+    }
+  }
+]

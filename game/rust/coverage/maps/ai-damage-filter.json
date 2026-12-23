@@ -1,0 +1,31 @@
+[
+  {
+    "ts": "tests/ai/damageFilter.test.ts:43",
+    "title": "AU Co. keeps its first agenda damage asset over a speculative Moon Pool",
+    "assertions": [
+      "16:5",
+      "45:3",
+      "46:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/research.rs::keep_a_first_damage_asset_over_a_speculative_recycler"
+    ],
+    "digest": "7fd72b7718fe2014f595b099"
+  },
+  {
+    "ts": "tests/ai/damageFilter.test.ts:49",
+    "title": "AU Co. keeps Moon Pool when recycling two agendas wins this turn",
+    "assertions": [
+      "16:5",
+      "51:3",
+      "52:3",
+      "53:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/research.rs::keep_the_recycler_instead_for_a_winning_score"
+    ],
+    "digest": "9f0953d6d7d1db02565b0d42"
+  }
+]

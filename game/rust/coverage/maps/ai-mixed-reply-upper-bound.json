@@ -1,0 +1,86 @@
+[
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:9",
+    "assertions": ["24:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"62809e5fb55d3c2c28f2ad73"},
+    "rust": ["ai/src/replies/tests.rs::a_complete_bound_equals_the_proof_and_shorter_search_stays_optimistic"],
+    "digest": "a6d99cba6b2f9c5ff9f01b5c"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:9",
+    "assertions": ["25:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7ee51f1617a965968ed63bcd"},
+    "rust": ["ai/src/replies/tests.rs::a_complete_bound_equals_the_proof_and_shorter_search_stays_optimistic"],
+    "digest": "a6d99cba6b2f9c5ff9f01b5c"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:9",
+    "assertions": ["27:5"],
+    "matrix": {"registrations":true,"count":20,"digest":"9acf83d3a5179bde0faa0d1d"},
+    "rust": ["ai/src/replies/tests.rs::a_complete_bound_equals_the_proof_and_shorter_search_stays_optimistic"],
+    "digest": "a6d99cba6b2f9c5ff9f01b5c"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:30",
+    "assertions": ["42:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0e35e783ea0b7d3f12ca4c42"},
+    "rust": ["ai/src/replies/tests.rs::retain_unpriced_chance_mass_before_committing_to_jack_out"],
+    "digest": "30f2a6cefeb2abf8074f6cb1"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:30",
+    "assertions": ["44:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5a14776f3d0e4b2ea76aead1"},
+    "rust": ["ai/src/replies/tests.rs::retain_unpriced_chance_mass_before_committing_to_jack_out"],
+    "digest": "30f2a6cefeb2abf8074f6cb1"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:30",
+    "assertions": ["46:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9c65f396555ad43200ba1b0e"},
+    "rust": ["ai/src/replies/tests.rs::retain_unpriced_chance_mass_before_committing_to_jack_out"],
+    "digest": "30f2a6cefeb2abf8074f6cb1"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:30",
+    "assertions": ["47:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6a615cd6f2e96ba4e2782343"},
+    "rust": ["ai/src/replies/tests.rs::retain_unpriced_chance_mass_before_committing_to_jack_out"],
+    "digest": "30f2a6cefeb2abf8074f6cb1"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:50",
+    "assertions": ["59:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ee205d229532d02296a5d2bf"},
+    "rust": ["ai/src/replies/tests.rs::one_affordable_stopping_rez_can_bound_an_incomplete_defense"],
+    "digest": "0c2284a626498f509210b9e7"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:50",
+    "assertions": ["60:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cf518956aaf11012770ce72b"},
+    "rust": ["ai/src/replies/tests.rs::one_affordable_stopping_rez_can_bound_an_incomplete_defense"],
+    "digest": "0c2284a626498f509210b9e7"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:63",
+    "assertions": ["69:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c1c368874008b8a6f3fadd51"},
+    "rust": ["ai/src/replies/tests.rs::a_cycle_or_fresh_unkeyed_continuation_keeps_the_bound_optimistic"],
+    "digest": "587ba7fa34d4dbe0b6c7aad4"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:63",
+    "assertions": ["70:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"10d63e5cd210f939846d81f4"},
+    "rust": ["ai/src/replies/tests.rs::a_cycle_or_fresh_unkeyed_continuation_keeps_the_bound_optimistic"],
+    "digest": "587ba7fa34d4dbe0b6c7aad4"
+  },
+  {
+    "ts": "tests/ai/replyUpperBound.test.ts:63",
+    "assertions": ["71:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1697a46923775ed8589c3919"},
+    "rust": ["ai/src/replies/tests.rs::a_cycle_or_fresh_unkeyed_continuation_keeps_the_bound_optimistic"],
+    "digest": "587ba7fa34d4dbe0b6c7aad4"
+  }
+]

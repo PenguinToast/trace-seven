@@ -5,8 +5,26 @@ import { digest } from './source.mjs'
 
 export const recovery = 'tests/server/frozenPositions.test.ts'
 
-export function registrations(code, sites, cases) {
+export function registrations(code, sites, cases, coverage) {
   const byLine = new Map(sites.map(site => [site.ts, site]))
+  // Expand only the guarded assertions that actually execute. Their
+  // source and each registered name and level participate in review.
+  const evidence = byLine.get(recovery + ':27')
+  const loops = new Map([
+    [39, ['decisions', id => id.startsWith('@ice/trash-runner-card/')]],
+    [44, ['abilities', () => true]],
+    [45, ['mechanics', id => id !== 'extraction']],
+  ])
+  evidence.digest = digest(evidence.digest + JSON.stringify(coverage))
+  for (const scenario of evidence.scenarios) {
+    scenario.assertions = scenario.assertions.flatMap(a => {
+      if (!a.unresolved) return [a]
+      const [family, keep] = loops.get(Number(a.unresolved.split(':')[1])) ?? []
+      if (!family) throw Error('Review the restored evidence loop ' + a.unresolved)
+      return Object.entries(coverage[family]).flatMap(([id, level], index) =>
+        keep(id) ? [{at:a.at, params:{id, level}, path:[...a.path, [a.unresolved, index]]}] : [])
+    })
+  }
   const generation = code.slice(code.indexOf('function verify('), code.indexOf("test('replay choices"))
   const batches = byLine.get(recovery + ':55')
   const histories = byLine.get(recovery + ':91')

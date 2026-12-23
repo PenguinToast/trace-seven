@@ -1,0 +1,274 @@
+[
+  {
+    "ts": "tests/ai/secureFinish.test.ts:8",
+    "title": "Build a winning room before risking a steal, waiting a turn when the rez needs funding",
+    "params": [
+      {
+        "wall": "palisade"
+      }
+    ],
+    "assertions": [
+      "41:5",
+      "47:5",
+      "49:5",
+      "50:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/secure.rs::build_before_installing_and_fund_the_entire_rez_before_attempting_the_win"
+    ],
+    "digest": "fd39e7e2c79f14456077bb9f"
+  },
+  {
+    "ts": "tests/ai/secureFinish.test.ts:8",
+    "title": "Build a winning room before risking a steal, waiting a turn when the rez needs funding",
+    "params": [
+      {
+        "wall": "logjam"
+      }
+    ],
+    "assertions": [
+      "41:5",
+      "43:7",
+      "44:7",
+      "47:5",
+      "49:5",
+      "50:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/secure.rs::build_before_installing_and_fund_the_entire_rez_before_attempting_the_win"
+    ],
+    "digest": "fd39e7e2c79f14456077bb9f"
+  },
+  {
+    "ts": "tests/ai/secureFinish.test.ts:8",
+    "title": "Build a winning room before risking a steal, waiting a turn when the rez needs funding",
+    "params": [
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 0,
+          "key": "melies_city_luxury_line"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 1,
+          "key": "cerebral_overwriter"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 2,
+          "key": "anemone"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 3,
+          "key": "seamless_launch"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 4,
+          "key": "end_of_the_line"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 5,
+          "key": "palisade"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 0,
+          "key": "melies_city_luxury_line"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 1,
+          "key": "cerebral_overwriter"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 2,
+          "key": "anemone"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 3,
+          "key": "seamless_launch"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 4,
+          "key": "end_of_the_line"
+        }
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:9:3": {
+          "index": 1,
+          "key": "logjam"
+        },
+        "@tests/ai/secureFinish.test.ts:21:5": {
+          "index": 5,
+          "key": "logjam"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/secure.rs::build_before_installing_and_fund_the_entire_rez_before_attempting_the_win"
+    ],
+    "digest": "fd39e7e2c79f14456077bb9f"
+  },
+  {
+    "ts": "tests/ai/secureFinish.test.ts:54",
+    "title": "Reject a waiting line with an open HQ or ice that would forfeit the winning points",
+    "params": [
+      {
+        "wall": "logjam"
+      },
+      {
+        "wall": "archer"
+      }
+    ],
+    "assertions": [
+      "73:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/secure.rs::do_not_wait_behind_an_open_hq_or_a_rez_that_forfeits_winning_points"
+    ],
+    "digest": "3d6ce906e56ce0c31f587513"
+  },
+  {
+    "ts": "tests/ai/secureFinish.test.ts:54",
+    "title": "Reject a waiting line with an open HQ or ice that would forfeit the winning points",
+    "params": [
+      {
+        "@tests/ai/secureFinish.test.ts:55:3": {
+          "index": 0,
+          "key": "logjam"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:55:3": {
+          "index": 0,
+          "key": "logjam"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:55:3": {
+          "index": 1,
+          "key": "archer"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/secureFinish.test.ts:55:3": {
+          "index": 1,
+          "key": "archer"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/secure.rs::do_not_wait_behind_an_open_hq_or_a_rez_that_forfeits_winning_points"
+    ],
+    "digest": "3d6ce906e56ce0c31f587513"
+  }
+]

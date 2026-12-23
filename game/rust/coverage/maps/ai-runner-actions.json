@@ -1,0 +1,2316 @@
+[
+  {
+    "ts": "tests/ai/aiRunner.test.ts:481",
+    "title": "Medium prices the trash fee before running a known asset",
+    "assertions": [
+      487,
+      490,
+      492,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::medium_checks_the_trash_fee_before_attacking_a_known_asset"
+    ],
+    "digest": "e61a4c7a0a48a9bd1fa6429f"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:481",
+    "title": "Medium prices the trash fee before running a known asset",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::medium_checks_the_trash_fee_before_attacking_a_known_asset"
+    ],
+    "digest": "e61a4c7a0a48a9bd1fa6429f",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:851",
+    "title": "Contest a live income asset when its trash is affordable, and skip the wasted breach when broke",
+    "assertions": [
+      858,
+      861,
+      863,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::hard_denies_a_live_income_asset_only_when_it_can_pay_for_the_trash"
+    ],
+    "digest": "d81331cf295512b13999cc47"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:851",
+    "title": "Contest a live income asset when its trash is affordable, and skip the wasted breach when broke",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::hard_denies_a_live_income_asset_only_when_it_can_pay_for_the_trash"
+    ],
+    "digest": "d81331cf295512b13999cc47",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:495",
+    "title": "Medium Skirmish budgets a known steal fee after paying for ice",
+    "assertions": [
+      504,
+      507,
+      509,
+      510,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::medium_needs_both_the_barrier_break_and_known_steal_fee"
+    ],
+    "digest": "af5f8f9590e0834c2f3891d0"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:495",
+    "title": "Medium Skirmish budgets a known steal fee after paying for ice",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::medium_needs_both_the_barrier_break_and_known_steal_fee"
+    ],
+    "digest": "af5f8f9590e0834c2f3891d0",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:565",
+    "title": "With four credits, reach Sure Gamble before spending on setup, using Telework if available",
+    "assertions": [
+      574,
+      577,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::reach_gamble_before_installing_setup_using_the_available_income_source"
+    ],
+    "digest": "abb4226af633d71b45636392",
+    "params": [
+      {
+        "job": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:565",
+    "title": "With four credits, reach Sure Gamble before spending on setup, using Telework if available",
+    "assertions": [
+      575,
+      577,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::reach_gamble_before_installing_setup_using_the_available_income_source"
+    ],
+    "digest": "abb4226af633d71b45636392",
+    "params": [
+      {
+        "job": false
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:565",
+    "title": "With four credits, reach Sure Gamble before spending on setup, using Telework if available",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::reach_gamble_before_installing_setup_using_the_available_income_source"
+    ],
+    "digest": "abb4226af633d71b45636392",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:566:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:566:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:566:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:566:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:581",
+    "title": "Runner refuses lethal optional ice damage but takes a survivable hit to reach an agenda",
+    "assertions": [
+      588,
+      589,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::optional_damage_is_only_accepted_with_enough_cards_to_survive_the_ice"
+    ],
+    "digest": "ac2334675b72ef9c7f9e3820",
+    "params": [
+      {
+        "grip": 2
+      },
+      {
+        "grip": 3
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:581",
+    "title": "Runner refuses lethal optional ice damage but takes a survivable hit to reach an agenda",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::optional_damage_is_only_accepted_with_enough_cards_to_survive_the_ice"
+    ],
+    "digest": "ac2334675b72ef9c7f9e3820",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:582:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:582:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:582:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:582:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:891",
+    "title": "A known blocker on another central keeps Hard from probing empty Archives for a combo",
+    "assertions": [
+      901,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::blocked_centrals_prevent_an_empty_archives_setup_run_for_a_combo"
+    ],
+    "digest": "22cf68b4f4a81135d2e2d663",
+    "params": [
+      {
+        "id": "deep_dive"
+      },
+      {
+        "id": "chain_reaction"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:891",
+    "title": "A known blocker on another central keeps Hard from probing empty Archives for a combo",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::blocked_centrals_prevent_an_empty_archives_setup_run_for_a_combo"
+    ],
+    "digest": "22cf68b4f4a81135d2e2d663",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:892:3": {
+          "index": 0,
+          "key": "deep_dive"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:892:3": {
+          "index": 0,
+          "key": "deep_dive"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:892:3": {
+          "index": 1,
+          "key": "chain_reaction"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:892:3": {
+          "index": 1,
+          "key": "chain_reaction"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:805",
+    "title": "Only a removed top card warrants repeating a plain R&D breach",
+    "assertions": [
+      813,
+      814,
+      815,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::a_plain_rd_breach_repeats_only_when_its_top_card_was_removed"
+    ],
+    "digest": "1a49c0d34c714bb6f17a34b8",
+    "params": [
+      {
+        "steal": false
+      },
+      {
+        "steal": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:805",
+    "title": "Only a removed top card warrants repeating a plain R&D breach",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::a_plain_rd_breach_repeats_only_when_its_top_card_was_removed"
+    ],
+    "digest": "1a49c0d34c714bb6f17a34b8",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:806:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:806:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:806:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:806:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:593",
+    "title": "Architect budgets for Semak Samun followed by a possible Fujii steal, even with Audrey charged",
+    "assertions": [
+      601,
+      602,
+      603,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::budget_an_ice_hit_and_the_next_steal_even_with_virus_counters_to_spend"
+    ],
+    "digest": "3ed1c213e3183d9e932b943d",
+    "params": [
+      {
+        "grip": 4
+      },
+      {
+        "grip": 5
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:593",
+    "title": "Architect budgets for Semak Samun followed by a possible Fujii steal, even with Audrey charged",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::budget_an_ice_hit_and_the_next_steal_even_with_virus_counters_to_spend"
+    ],
+    "digest": "3ed1c213e3183d9e932b943d",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:594:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:594:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:594:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:594:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:622",
+    "title": "Runner budgets for both ice and an advanced Jinteki root, and rechecks after damage",
+    "assertions": [
+      629,
+      632,
+      633,
+      635,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::the_last_ice_hit_can_make_access_to_an_advanced_root_lethal"
+    ],
+    "digest": "978c05549bc69504febab485"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:622",
+    "title": "Runner budgets for both ice and an advanced Jinteki root, and rechecks after damage",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::the_last_ice_hit_can_make_access_to_an_advanced_root_lethal"
+    ],
+    "digest": "978c05549bc69504febab485",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:638",
+    "title": "With no cards left to draw, the Runner risks a bluff to contest a possible game-winning agenda",
+    "assertions": [
+      649,
+      651,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::without_a_stack_to_refill_from_contest_the_corp_game_point"
+    ],
+    "digest": "21ba8167679f39e2e979fac0"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:638",
+    "title": "With no cards left to draw, the Runner risks a bluff to contest a possible game-winning agenda",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::without_a_stack_to_refill_from_contest_the_corp_game_point"
+    ],
+    "digest": "21ba8167679f39e2e979fac0",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:761",
+    "title": "Draw out of lethal range when a checked Clearinghouse cannot be trashed this turn",
+    "assertions": [
+      773,
+      775,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::after_checking_a_lethal_asset_draw_cover_if_its_trash_is_out_of_reach"
+    ],
+    "digest": "4bc56727f16cefe4966e66dc"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:761",
+    "title": "Draw out of lethal range when a checked Clearinghouse cannot be trashed this turn",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::after_checking_a_lethal_asset_draw_cover_if_its_trash_is_out_of_reach"
+    ],
+    "digest": "4bc56727f16cefe4966e66dc",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:905",
+    "title": "On a last-click run a click-loss row can fire, saving the credit needed to steal",
+    "assertions": [
+      918,
+      919,
+      920,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::on_the_last_click_let_click_loss_fire_and_keep_the_steal_fee"
+    ],
+    "digest": "ca910fd9dd6964855530677a"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:905",
+    "title": "On a last-click run a click-loss row can fire, saving the credit needed to steal",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::on_the_last_click_let_click_loss_fire_and_keep_the_steal_fee"
+    ],
+    "digest": "ca910fd9dd6964855530677a",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:180",
+    "title": "N-Pot charges only for the subroutines that currently end the run, with no decoder installed",
+    "assertions": [
+      190,
+      191,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::pay_only_for_conditional_stops_that_are_live_at_the_current_threat"
+    ],
+    "digest": "74f99d7230d498efce7efc07",
+    "params": [
+      {
+        "level": 0,
+        "price": 3
+      },
+      {
+        "level": 2,
+        "price": 6
+      },
+      {
+        "level": 4,
+        "price": 9
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:180",
+    "title": "N-Pot charges only for the subroutines that currently end the run, with no decoder installed",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::pay_only_for_conditional_stops_that_are_live_at_the_current_threat"
+    ],
+    "digest": "74f99d7230d498efce7efc07",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:181:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:181:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:181:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:181:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:181:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:181:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:415",
+    "title": "Self-modifying Code searches the stack for the type of ice actually encountered",
+    "assertions": [
+      427,
+      428,
+      429,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::install_a_matching_breaker_during_an_encounter_instead_of_a_different_program"
+    ],
+    "digest": "8128184b18447c4600af29a2"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:415",
+    "title": "Self-modifying Code searches the stack for the type of ice actually encountered",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions.rs::install_a_matching_breaker_during_an_encounter_instead_of_a_different_program"
+    ],
+    "digest": "8128184b18447c4600af29a2",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:56",
+    "title": "Stolen access picks the first breach, then Express changes the target even without bot memory",
+    "assertions": [
+      66,
+      69,
+      71,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::pair_stolen_central_access_with_a_different_breach_even_after_memory_loss"
+    ],
+    "digest": "9e6edefc9aedbcb64f81c958",
+    "params": [
+      {
+        "central": "hq"
+      },
+      {
+        "central": "rd"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:56",
+    "title": "Stolen access picks the first breach, then Express changes the target even without bot memory",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::pair_stolen_central_access_with_a_different_breach_even_after_memory_loss"
+    ],
+    "digest": "9e6edefc9aedbcb64f81c958",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:57:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:57:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:57:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:57:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:152",
+    "title": "A Blackout dossier prompts the Runner to keep four cards through the last click",
+    "assertions": [
+      161,
+      163,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::blackout_changes_grip_preparation_only_after_discovery"
+    ],
+    "digest": "f15b9a738a9be7d513021202"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:152",
+    "title": "A Blackout dossier prompts the Runner to keep four cards through the last click",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::blackout_changes_grip_preparation_only_after_discovery"
+    ],
+    "digest": "f15b9a738a9be7d513021202",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:107",
+    "title": "Perimeter funds the ice before Express can cover the remaining Bellona steal fee",
+    "assertions": [
+      118,
+      121,
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::pay_for_the_barrier_before_an_express_payout_can_cover_the_steal"
+    ],
+    "digest": "bcd4b9254d616d521040b5a0"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:107",
+    "title": "Perimeter funds the ice before Express can cover the remaining Bellona steal fee",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::pay_for_the_barrier_before_an_express_payout_can_cover_the_steal"
+    ],
+    "digest": "bcd4b9254d616d521040b5a0",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:75",
+    "title": "Clear the visible three-credit steal fee before chasing agendas in a Paywall finale",
+    "assertions": [
+      83,
+      85,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::clear_the_global_steal_tax_before_chasing_a_paywall_agenda"
+    ],
+    "digest": "9437f64ed497d7b2849bfad3"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:75",
+    "title": "Clear the visible three-credit steal fee before chasing agendas in a Paywall finale",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::clear_the_global_steal_tax_before_chasing_a_paywall_agenda"
+    ],
+    "digest": "9437f64ed497d7b2849bfad3",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:126",
+    "title": "Decline a lethal trash unless Backup draws the cards before Hostile Architecture fires",
+    "assertions": [
+      132,
+      133,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::count_collection_draws_before_a_trash_reaction_but_never_allow_a_flatline"
+    ],
+    "digest": "98d38703287dc09a96972e29",
+    "params": [
+      {
+        "backup": false
+      },
+      {
+        "backup": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:126",
+    "title": "Decline a lethal trash unless Backup draws the cards before Hostile Architecture fires",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::count_collection_draws_before_a_trash_reaction_but_never_allow_a_flatline"
+    ],
+    "digest": "98d38703287dc09a96972e29",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:127:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:127:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:127:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:127:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:166",
+    "title": "A full grip can survive an Overwriter hit and still flatline at discard",
+    "assertions": [
+      175,
+      177,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::protect_both_the_grip_and_the_resulting_discard_limit"
+    ],
+    "digest": "3cc2fcf4fc66966b91515d87"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:166",
+    "title": "A full grip can survive an Overwriter hit and still flatline at discard",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::protect_both_the_grip_and_the_resulting_discard_limit"
+    ],
+    "digest": "3cc2fcf4fc66966b91515d87",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:137",
+    "title": "Nightmare Archive still threatens an Archives breach. Take the point loss when the grip is at risk.",
+    "assertions": [
+      146,
+      147,
+      148,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::give_up_a_point_to_avoid_lethal_or_debilitating_core_damage_in_archives"
+    ],
+    "digest": "d8383dcde2d24c89c5887688",
+    "params": [
+      {
+        "state": "healthy"
+      },
+      {
+        "state": "empty"
+      },
+      {
+        "state": "injured"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:137",
+    "title": "Nightmare Archive still threatens an Archives breach. Take the point loss when the grip is at risk.",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::give_up_a_point_to_avoid_lethal_or_debilitating_core_damage_in_archives"
+    ],
+    "digest": "d8383dcde2d24c89c5887688",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:138:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:138:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:138:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:138:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:138:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:138:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:39",
+    "title": "Wake Implant spends three counters to access more cards even when the menu lists the largest spend first",
+    "assertions": [
+      52,
+      53,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::spend_three_counters_for_extra_accesses_even_with_the_largest_offer_first"
+    ],
+    "digest": "159b39e3901b4dae0e81145b"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:39",
+    "title": "Wake Implant spends three counters to access more cards even when the menu lists the largest spend first",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist.rs::spend_three_counters_for_extra_accesses_even_with_the_largest_offer_first"
+    ],
+    "digest": "159b39e3901b4dae0e81145b",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:670",
+    "title": "Decline the Manegarm toll on an empty remote if even the upgrade cannot be trashed",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests.rs::keep_the_clicks_for_an_empty_toll_remote_but_spend_them_to_reach_a_prize"
+    ],
+    "digest": "ea65e14f75506698a9414287"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:670",
+    "title": "Decline the Manegarm toll on an empty remote if even the upgrade cannot be trashed",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests.rs::keep_the_clicks_for_an_empty_toll_remote_but_spend_them_to_reach_a_prize"
+    ],
+    "digest": "ea65e14f75506698a9414287",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:728",
+    "title": "Red Team funds the next attack on open Archives when HQ and R&D are locked",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests.rs::take_a_central_payout_on_open_archives_when_the_other_routes_are_blocked"
+    ],
+    "digest": "4cce628200119ead15a52d14"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:728",
+    "title": "Red Team funds the next attack on open Archives when HQ and R&D are locked",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests.rs::take_a_central_payout_on_open_archives_when_the_other_routes_are_blocked"
+    ],
+    "digest": "4cce628200119ead15a52d14",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:697",
+    "title": "A Runner with two clicks left clears both tags instead of drawing through the last safe window",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests/decisions.rs::the_last_two_clicks_clear_both_tags_before_drawing"
+    ],
+    "digest": "66fc25553218b3f6911d4ff0"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:697",
+    "title": "A Runner with two clicks left clears both tags instead of drawing through the last safe window",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests/decisions.rs::the_last_two_clicks_clear_both_tags_before_drawing"
+    ],
+    "digest": "66fc25553218b3f6911d4ff0",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:713",
+    "title": "Press an open R&D twice with Conduit to reach past a known top card",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests/decisions.rs::the_second_conduit_run_reaches_past_the_card_already_seen"
+    ],
+    "digest": "c8046ae21a0eee5444f54d06",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:713",
+    "title": "Press an open R&D twice with Conduit to reach past a known top card",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests/decisions.rs::the_second_conduit_run_reaches_past_the_card_already_seen"
+    ],
+    "digest": "c8046ae21a0eee5444f54d06"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:713",
+    "title": "Press an open R&D twice with Conduit to reach past a known top card",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests/decisions.rs::the_second_conduit_run_reaches_past_the_card_already_seen"
+    ],
+    "digest": "c8046ae21a0eee5444f54d06",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:347",
+    "title": "Runner funds and pumps Revolver, then spends ammunition instead of trashing it",
+    "assertions": [
+      357,
+      359,
+      360,
+      361,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::pump_the_killer_and_spend_a_round_without_trashing_it"
+    ],
+    "digest": "639e5cb10d5765253e2e4c26"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:347",
+    "title": "Runner funds and pumps Revolver, then spends ammunition instead of trashing it",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::pump_the_killer_and_spend_a_round_without_trashing_it"
+    ],
+    "digest": "639e5cb10d5765253e2e4c26",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:363",
+    "title": "The Runner exploits an installed Botulus instead of requiring a matching breaker",
+    "assertions": [
+      372,
+      374,
+      375,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::a_hosted_virus_can_open_a_route_without_a_matching_breaker"
+    ],
+    "digest": "c4dc7c29b86e4182e9b9bbe4"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:363",
+    "title": "The Runner exploits an installed Botulus instead of requiring a matching breaker",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::a_hosted_virus_can_open_a_route_without_a_matching_breaker"
+    ],
+    "digest": "c4dc7c29b86e4182e9b9bbe4",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:377",
+    "title": "The Runner accepts a productive tag with Manuel and uses The Twinning for extra accesses",
+    "assertions": [
+      388,
+      394,
+      395,
+      396,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::take_a_profitable_tag_and_spend_both_counters_for_extra_hq_cards"
+    ],
+    "digest": "712ea974276083882512df33"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:377",
+    "title": "The Runner accepts a productive tag with Manuel and uses The Twinning for extra accesses",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::take_a_profitable_tag_and_spend_both_counters_for_extra_hq_cards"
+    ],
+    "digest": "712ea974276083882512df33",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:398",
+    "title": "Stargate places a revealed agenda in Archives and the Runner follows it there",
+    "assertions": [
+      406,
+      408,
+      410,
+      412,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::send_a_revealed_agenda_to_archives_then_follow_it_there"
+    ],
+    "digest": "d9f4ac3f5f777d06638a4bd3"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:398",
+    "title": "Stargate places a revealed agenda in Archives and the Runner follows it there",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::send_a_revealed_agenda_to_archives_then_follow_it_there"
+    ],
+    "digest": "d9f4ac3f5f777d06638a4bd3",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:866",
+    "title": "Hard finishes the three centrals before using Deep Dive to steal from the set-aside cards",
+    "assertions": [
+      878,
+      881,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::finish_the_three_centrals_then_steal_from_the_set_aside_cards"
+    ],
+    "digest": "30093b78a407ccae5132b804",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:866",
+    "title": "Hard finishes the three centrals before using Deep Dive to steal from the set-aside cards",
+    "assertions": [
+      878,
+      879,
+      881,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::finish_the_three_centrals_then_steal_from_the_set_aside_cards"
+    ],
+    "digest": "30093b78a407ccae5132b804",
+    "params": [
+      {
+        "i": 2
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:866",
+    "title": "Hard finishes the three centrals before using Deep Dive to steal from the set-aside cards",
+    "assertions": [
+      883,
+      884,
+      886,
+      888,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::finish_the_three_centrals_then_steal_from_the_set_aside_cards"
+    ],
+    "digest": "30093b78a407ccae5132b804"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:866",
+    "title": "Hard finishes the three centrals before using Deep Dive to steal from the set-aside cards",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::finish_the_three_centrals_then_steal_from_the_set_aside_cards"
+    ],
+    "digest": "30093b78a407ccae5132b804",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:778",
+    "title": "A checked Clearinghouse remains a threat. Fund it and revisit before it fires",
+    "assertions": [
+      789,
+      791,
+      793,
+      796,
+      798,
+      802,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::revisit_a_known_threat_only_when_its_trash_cost_is_funded"
+    ],
+    "digest": "1eeced3e7e3cc8aee6e04a23"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:778",
+    "title": "A checked Clearinghouse remains a threat. Fund it and revisit before it fires",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::revisit_a_known_threat_only_when_its_trash_cost_is_funded"
+    ],
+    "digest": "1eeced3e7e3cc8aee6e04a23",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:836",
+    "title": "An optional Trick Shot run skips the empty ice lane after taking its prize",
+    "assertions": [
+      845,
+      846,
+      847,
+      848,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::decline_the_extra_run_after_claiming_the_prize_when_only_ice_remains"
+    ],
+    "digest": "0de279f138b0374e828f8457"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:836",
+    "title": "An optional Trick Shot run skips the empty ice lane after taking its prize",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::decline_the_extra_run_after_claiming_the_prize_when_only_ice_remains"
+    ],
+    "digest": "0de279f138b0374e828f8457",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:654",
+    "title": "After a successful run at threat four, reserve cards or credits against Measured Response",
+    "assertions": [
+      663,
+      665,
+      667,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::reserve_a_last_click_for_retaliation_after_a_successful_run"
+    ],
+    "digest": "95ad4d0a8be65c33e3c9186d"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:654",
+    "title": "After a successful run at threat four, reserve cards or credits against Measured Response",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::reserve_a_last_click_for_retaliation_after_a_successful_run"
+    ],
+    "digest": "95ad4d0a8be65c33e3c9186d",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:819",
+    "title": "Boomerang breaks the two stops on Tocsin and the Runner can still steal",
+    "assertions": [
+      827,
+      830,
+      832,
+      833,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::an_installed_mark_covers_two_stops_but_leaves_cash_for_the_steal"
+    ],
+    "digest": "e7c16b006de6a86a4d6be552"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:819",
+    "title": "Boomerang breaks the two stops on Tocsin and the Runner can still steal",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::an_installed_mark_covers_two_stops_but_leaves_cash_for_the_steal"
+    ],
+    "digest": "e7c16b006de6a86a4d6be552",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:607",
+    "title": "Architect trashes a charged Phật before using Conduit to steal Fujii",
+    "assertions": [
+      616,
+      618,
+      619,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::remove_a_charged_damage_source_before_the_multiaccess"
+    ],
+    "digest": "600105e4440aa1578f1b1f2c"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:607",
+    "title": "Architect trashes a charged Phật before using Conduit to steal Fujii",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/runs.rs::remove_a_charged_damage_source_before_the_multiaccess"
+    ],
+    "digest": "600105e4440aa1578f1b1f2c",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:88",
+    "title": "Fund a blocked R&D run or remove the steal fee before starting a Deep Dive sequence",
+    "assertions": [
+      102,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::fund_a_blocked_run_or_remove_the_steal_tax_before_a_central_sequence"
+    ],
+    "digest": "d7fd697e89960479f8ba5722",
+    "params": [
+      {
+        "tax": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:88",
+    "title": "Fund a blocked R&D run or remove the steal fee before starting a Deep Dive sequence",
+    "assertions": [
+      103,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::fund_a_blocked_run_or_remove_the_steal_tax_before_a_central_sequence"
+    ],
+    "digest": "d7fd697e89960479f8ba5722",
+    "params": [
+      {
+        "tax": false
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:88",
+    "title": "Fund a blocked R&D run or remove the steal fee before starting a Deep Dive sequence",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::fund_a_blocked_run_or_remove_the_steal_tax_before_a_central_sequence"
+    ],
+    "digest": "d7fd697e89960479f8ba5722",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:89:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:89:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:89:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:89:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:195",
+    "title": "The Lab opening saves the cost of a fracter when the rig already covers R&D",
+    "assertions": [
+      212,
+      213,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::save_the_cost_of_a_fracter_when_the_rig_already_covers_the_lab"
+    ],
+    "digest": "d17ca721dd759b022bb7ee54"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:195",
+    "title": "The Lab opening saves the cost of a fracter when the rig already covers R&D",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::save_the_cost_of_a_fracter_when_the_rig_already_covers_the_lab"
+    ],
+    "digest": "d17ca721dd759b022bb7ee54",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:202:3": {
+          "index": 0,
+          "key": "docklands_pass"
+        }
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:202:3": {
+          "index": 1,
+          "key": "swift"
+        }
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:202:3": {
+          "index": 2,
+          "key": "tailgate"
+        }
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:202:3": {
+          "index": 3,
+          "key": "makler"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:216",
+    "title": "Prep funds the opening and fetches the right breaker without seeing the ice",
+    "assertions": [
+      231,
+      239,
+      242,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::earn_credits_then_tutor_from_the_objective_and_unrevealed_guard"
+    ],
+    "digest": "d903fbc5b310be56a0a510d1",
+    "params": [
+      {
+        "job": "lab"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:216",
+    "title": "Prep funds the opening and fetches the right breaker without seeing the ice",
+    "assertions": [
+      231,
+      235,
+      239,
+      241,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::earn_credits_then_tutor_from_the_objective_and_unrevealed_guard"
+    ],
+    "digest": "d903fbc5b310be56a0a510d1",
+    "params": [
+      {
+        "job": "warehouse"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:216",
+    "title": "Prep funds the opening and fetches the right breaker without seeing the ice",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::earn_credits_then_tutor_from_the_objective_and_unrevealed_guard"
+    ],
+    "digest": "d903fbc5b310be56a0a510d1",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:217:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:217:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:217:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:217:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:246",
+    "title": "Relay intel changes which central to attack first and which breaker to tutor",
+    "assertions": [
+      270,
+      271,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::relay_intel_changes_the_first_breach_and_the_tutored_breaker"
+    ],
+    "digest": "40d110735ca4823ce61373ea",
+    "params": [
+      {
+        "ice": "barrier"
+      },
+      {
+        "ice": "sentry"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:246",
+    "title": "Relay intel changes which central to attack first and which breaker to tutor",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::relay_intel_changes_the_first_breach_and_the_tutored_breaker"
+    ],
+    "digest": "40d110735ca4823ce61373ea",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:246",
+    "title": "Relay intel changes which central to attack first and which breaker to tutor",
+    "assertions": [
+      267
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::relay_intel_changes_the_first_breach_and_the_tutored_breaker"
+    ],
+    "digest": "40d110735ca4823ce61373ea",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 0,
+        "@tests/ai/aiRunner.test.ts:265:5": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 1,
+        "@tests/ai/aiRunner.test.ts:265:5": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:246",
+    "title": "Relay intel changes which central to attack first and which breaker to tutor",
+    "assertions": [
+      267,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::relay_intel_changes_the_first_breach_and_the_tutored_breaker"
+    ],
+    "digest": "40d110735ca4823ce61373ea",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 0,
+        "@tests/ai/aiRunner.test.ts:265:5": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 0,
+        "@tests/ai/aiRunner.test.ts:265:5": {
+          "index": 2,
+          "key": "mutual_favor"
+        }
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 0,
+        "@tests/ai/aiRunner.test.ts:265:5": 3
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 1,
+        "@tests/ai/aiRunner.test.ts:265:5": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 1,
+        "@tests/ai/aiRunner.test.ts:265:5": {
+          "index": 2,
+          "key": "mutual_favor"
+        }
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:247:3": 1,
+        "@tests/ai/aiRunner.test.ts:265:5": 3
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:275",
+    "title": "The Evidence room counts an early central breach and a paid trash toward different goals",
+    "assertions": [
+      284,
+      286,
+      288,
+      290,
+      291,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::evidence_scout_and_trash_count_toward_different_goals"
+    ],
+    "digest": "dc660d406d653cc31bc1aae3"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:275",
+    "title": "The Evidence room counts an early central breach and a paid trash toward different goals",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::evidence_scout_and_trash_count_toward_different_goals"
+    ],
+    "digest": "dc660d406d653cc31bc1aae3",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:294",
+    "title": "Lie Low clears a pair of tags or refills the grip. One tag takes a basic removal",
+    "assertions": [
+      304,
+      307,
+      308,
+      309,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::clear_two_tags_or_refill_the_grip_and_keep_the_event_for_a_single_tag"
+    ],
+    "digest": "73dd0365e8fbebe5300ca6fb",
+    "params": [
+      {
+        "tags": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:294",
+    "title": "Lie Low clears a pair of tags or refills the grip. One tag takes a basic removal",
+    "assertions": [
+      305,
+      307,
+      308,
+      309,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::clear_two_tags_or_refill_the_grip_and_keep_the_event_for_a_single_tag"
+    ],
+    "digest": "73dd0365e8fbebe5300ca6fb",
+    "params": [
+      {
+        "tags": 0
+      },
+      {
+        "tags": 2
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:294",
+    "title": "Lie Low clears a pair of tags or refills the grip. One tag takes a basic removal",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::clear_two_tags_or_refill_the_grip_and_keep_the_event_for_a_single_tag"
+    ],
+    "digest": "73dd0365e8fbebe5300ca6fb",
+    "params": [
+      {
+        "@tests/ai/aiRunner.test.ts:295:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:295:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:295:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:295:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:295:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/aiRunner.test.ts:295:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:313",
+    "title": "Padma saves a counter on Coalescence and funds the R&D encounter from the next charge",
+    "assertions": [
+      323,
+      325,
+      328,
+      330,
+      331,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::reserve_a_counter_when_the_next_run_can_charge_the_account"
+    ],
+    "digest": "d269dfa1ebdb03dffd066b25"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:313",
+    "title": "Padma saves a counter on Coalescence and funds the R&D encounter from the next charge",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/heist/prep.rs::reserve_a_counter_when_the_next_run_can_charge_the_account"
+    ],
+    "digest": "d269dfa1ebdb03dffd066b25",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:432",
+    "title": "Baker stays on a known Archives agenda without spending the stealth credit to redirect",
+    "assertions": [
+      439,
+      440,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::stay_in_archives_when_the_agenda_is_known_and_preserve_stealth"
+    ],
+    "digest": "18693130d15528d2e162ab17"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:432",
+    "title": "Baker stays on a known Archives agenda without spending the stealth credit to redirect",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::stay_in_archives_when_the_agenda_is_known_and_preserve_stealth"
+    ],
+    "digest": "18693130d15528d2e162ab17",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:443",
+    "title": "Mercury redirects through Archives with stealth when the inner servers are locked",
+    "assertions": [
+      455,
+      461,
+      462,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::bypass_two_locked_lanes_via_archives_and_access_all_of_hq"
+    ],
+    "digest": "3b765df90ee187cf793900f1"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:443",
+    "title": "Mercury redirects through Archives with stealth when the inner servers are locked",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::bypass_two_locked_lanes_via_archives_and_access_all_of_hq"
+    ],
+    "digest": "3b765df90ee187cf793900f1",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:465",
+    "title": "Mercury spends one Malandragem counter before paying four credits or removing the program",
+    "assertions": [
+      475,
+      476,
+      477,
+      478,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::use_a_bypass_counter_before_paying_for_the_decoder_or_losing_the_program"
+    ],
+    "digest": "329843da5fae0fe55816bdc5"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:465",
+    "title": "Mercury spends one Malandragem counter before paying four credits or removing the program",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::use_a_bypass_counter_before_paying_for_the_decoder_or_losing_the_program"
+    ],
+    "digest": "329843da5fae0fe55816bdc5",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:547",
+    "title": "Pinhole Threading only teaches the Runner about the card actually accessed",
+    "assertions": [
+      558,
+      559,
+      560,
+      561,
+      562,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::remember_only_the_remote_card_actually_accessed_by_a_replacement"
+    ],
+    "digest": "b192f97483084f17e69698df"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:547",
+    "title": "Pinhole Threading only teaches the Runner about the card actually accessed",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::remember_only_the_remote_card_actually_accessed_by_a_replacement"
+    ],
+    "digest": "b192f97483084f17e69698df",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:334",
+    "title": "Tāo opens R&D for Conduit and keeps that route on the next score",
+    "assertions": [
+      342,
+      343,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::move_the_affordable_gate_to_rd_and_decline_reversing_on_the_next_score"
+    ],
+    "digest": "47d6a3e48ef6fe5c7682bd84",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:334",
+    "title": "Tāo opens R&D for Conduit and keeps that route on the next score",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::move_the_affordable_gate_to_rd_and_decline_reversing_on_the_next_score"
+    ],
+    "digest": "47d6a3e48ef6fe5c7682bd84",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:334",
+    "title": "Tāo opens R&D for Conduit and keeps that route on the next score",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::move_the_affordable_gate_to_rd_and_decline_reversing_on_the_next_score"
+    ],
+    "digest": "47d6a3e48ef6fe5c7682bd84"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:513",
+    "title": "After Adrian Seis limits access, Mercury can return for the still-hidden agenda",
+    "assertions": [
+      527,
+      529,
+      530,
+      531,
+      534,
+      535,
+      537,
+      539,
+      541,
+      543,
+      544,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::reserve_a_second_breach_only_for_an_unchecked_root_with_a_payable_route"
+    ],
+    "digest": "1e464d5914326c84849b089a"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:513",
+    "title": "After Adrian Seis limits access, Mercury can return for the still-hidden agenda",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::reserve_a_second_breach_only_for_an_unchecked_root_with_a_payable_route"
+    ],
+    "digest": "1e464d5914326c84849b089a",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:683",
+    "title": "Pay the Manegarm toll when breaching the empty remote secures the cache",
+    "assertions": [
+      694,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::spend_two_clicks_to_secure_the_empty_remote_cache"
+    ],
+    "digest": "a8b50f86678321296094f0e0",
+    "change": "Edition 5 offered Warehouse an extra breach after the main objective. The current board ends Warehouse then. The native pilot verifies the same two-click toll on the legacy public choice and on a live Sluice objective, where an empty remote still advances the job."
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:683",
+    "title": "Pay the Manegarm toll when breaching the empty remote secures the cache",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::spend_two_clicks_to_secure_the_empty_remote_cache"
+    ],
+    "digest": "a8b50f86678321296094f0e0",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "change": "Edition 5 offered Warehouse an extra breach after the main objective. The current board ends Warehouse then. The native pilot verifies the same two-click toll on the legacy public choice and on a live Sluice objective, where an empty remote still advances the job."
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:744",
+    "title": "Challenging a server is not a run. Overclock remembers the server it actually attacked",
+    "assertions": [
+      755,
+      757,
+      758,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::the_opening_challenge_is_not_a_run_and_only_the_paid_event_is_remembered"
+    ],
+    "digest": "020abcc14313d1576a011c63"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:744",
+    "title": "Challenging a server is not a run. Overclock remembers the server it actually attacked",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/follow.rs::the_opening_challenge_is_not_a_run_and_only_the_paid_event_is_remembered"
+    ],
+    "digest": "020abcc14313d1576a011c63",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

@@ -23,14 +23,14 @@
     "digest": "54b7b66a00c767958ea19a98",
     "reason": {
       "kind": "frontend",
-      "detail": "The browser adjusts unsent funding sliders against a supplied quote. This covers clearing and editing the local allocation before the server receives a move."
+      "detail": "The browser edits an unsent funding choice. The test exercises 52 legal allocations under three edit orders, skipping impossible pool balances."
     },
     "assertions": [
       "42:9"
     ],
     "matrix": {
-      "count": 540,
-      "digest": "874206e943c682825208d97a"
+      "count": 468,
+      "digest": "f9ac8bfceebce2b966142066"
     }
   },
   {
@@ -39,14 +39,14 @@
     "digest": "54b7b66a00c767958ea19a98",
     "reason": {
       "kind": "frontend",
-      "detail": "The browser adjusts unsent funding sliders against a supplied quote. This covers clearing and editing the local allocation before the server receives a move."
+      "detail": "The browser edits an unsent funding choice. The test exercises 52 legal allocations under three edit orders, skipping impossible pool balances."
     },
     "assertions": [
       "44:7"
     ],
     "matrix": {
-      "count": 180,
-      "digest": "b052c3e22b8b50f10fa2c56a"
+      "count": 156,
+      "digest": "79ffcfd88b6c3e7ab96f16ce"
     }
   },
   {

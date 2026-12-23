@@ -1,0 +1,611 @@
+[
+  {
+    "ts": "tests/ai/miniFactions.test.ts:11",
+    "assertions": ["17:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"481d1d6962c31eea7a1142ea"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_the_only_payoff_and_breaker_when_offering_a_facedown_install"],
+    "digest": "38c909545f8f623efa190ee7"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:11",
+    "assertions": ["19:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2494ecc5ee36eb8b89d01a86"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_the_only_payoff_and_breaker_when_offering_a_facedown_install"],
+    "digest": "38c909545f8f623efa190ee7"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:11",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0ee54f84e59190f0ad8539c0"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_the_only_payoff_and_breaker_when_offering_a_facedown_install"],
+    "digest": "38c909545f8f623efa190ee7"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:11",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a9a6ce4575e186c7636010cf"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_the_only_payoff_and_breaker_when_offering_a_facedown_install"],
+    "digest": "38c909545f8f623efa190ee7"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["30:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c49de5bf4902f5a45864dab9"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["33:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e3621a0612a58582e4c130f8"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["36:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"007850a1607e4746495b6532"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["38:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1fc6da4e8b148a1f2a89268a"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["42:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e6b6bfadfa41b9c6691ef3fe"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3aefcd4ba24270b57322b150"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["44:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d5c4e30e3a4d3a07d0c2603b"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"eb20472f4f7e13ee3101b0e5"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3ee03b584b40b580dbf62d0f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a81233ed2911a42c56e132b7"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"aa1702572ccee108fc8b4f11"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:22",
+    "assertions": ["32:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"8945fb9885eb349e024b05ad"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print"],
+    "digest": "3d77f5d0da64f5c4c8c27258"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:47",
+    "assertions": ["61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f5b135174e5f94f1b46b676e"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::finish_the_sweep_in_empty_archives_with_a_funded_payoff"],
+    "digest": "6054953823f6d0e74d65cff9"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:47",
+    "assertions": ["64:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f22093752fb912be2f38b2f2"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::finish_the_sweep_in_empty_archives_with_a_funded_payoff"],
+    "digest": "6054953823f6d0e74d65cff9"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:47",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"f5c4ffa07195ebac7366d1d0"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::finish_the_sweep_in_empty_archives_with_a_funded_payoff"],
+    "digest": "6054953823f6d0e74d65cff9"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:47",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5a545065f08dc657e77163f6"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::finish_the_sweep_in_empty_archives_with_a_funded_payoff"],
+    "digest": "6054953823f6d0e74d65cff9"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:47",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2135d2dc86c089b400b21358"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::finish_the_sweep_in_empty_archives_with_a_funded_payoff"],
+    "digest": "6054953823f6d0e74d65cff9"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["73:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a22dbf4e1e8981bb05d996fb"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["74:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3273df723d2455e752546e41"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["75:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"046d0e70a0bd85a40cf44c9f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["81:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fca07917a49e58fabdfbac2e"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"43ab3494a521a2d9b355a0cd"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"447ad394f0d7271a78ef728f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2b460086061a59d0e1444861"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e24ff44f26f85401d5cfd3d2"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:67",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"410e4d3b8829b71e3e3a1ac6"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_click_break_can_cover_one_stop_but_never_two"],
+    "digest": "717febfd45636845a858334f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["95:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d43ec60c539e219b956bab72"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["96:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"883f2fead804b9fbf11990ff"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["97:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"956171c71fe56e403b2dad9f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["98:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4801272454f4296155e8d66b"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"c84de5306aad04a8bf03d298"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"39fb9beb0cf648e9dad6b1ae"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ad08073ee0dec4c0a38fb0d5"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:86",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"0224ed83000d9eddf3690813"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::trace_bypass_accounts_for_link_trace_income_and_guard_only_once"],
+    "digest": "fd9e084bea47a01594c69448"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:101",
+    "assertions": ["111:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"628c258c05a97251b7922413"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_program_never_qualifies_as_a_program_sacrifice"],
+    "digest": "970c27e28677fa3d9e29560d"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:101",
+    "assertions": ["113:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d113d26f918e1269285ae9a7"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_program_never_qualifies_as_a_program_sacrifice"],
+    "digest": "970c27e28677fa3d9e29560d"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:101",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"366470767c3d8a104010b14c"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_program_never_qualifies_as_a_program_sacrifice"],
+    "digest": "970c27e28677fa3d9e29560d"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:101",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"99b44b8b17c045f22bdb557f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_program_never_qualifies_as_a_program_sacrifice"],
+    "digest": "970c27e28677fa3d9e29560d"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:101",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0a1d2207c463be64199d5456"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_facedown_program_never_qualifies_as_a_program_sacrifice"],
+    "digest": "970c27e28677fa3d9e29560d"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["133:16"],
+    "matrix": {"registrations":true,"count":1,"digest":"0ca7106026f1c1c06307bb53"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["136:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4d5100d7af52c3dd7a757577"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["137:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"1920587f48c728737b9c1717"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"1455fcdf08c9968602cb14f6"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"5cc7e953b9278eb910fd19ab"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"41e4053e5444f14ff66af1c9"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"771745e0de92fdec488726ff"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:117",
+    "assertions": ["134:10"],
+    "matrix": {"registrations":true,"count":1,"digest":"89b5fed3408c437dd94a02a3"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event"],
+    "digest": "17cb11bc05b5dede31ad7c93"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:141",
+    "assertions": ["150:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"632ae485cb60561721a81efb"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_clicks_when_a_second_stop_cannot_be_broken"],
+    "digest": "565af44405bd66932eb6d5ed"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:141",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3b04e4457bcd903daf517cbe"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_clicks_when_a_second_stop_cannot_be_broken"],
+    "digest": "565af44405bd66932eb6d5ed"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:141",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"84ee65461febef9759638e9a"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_clicks_when_a_second_stop_cannot_be_broken"],
+    "digest": "565af44405bd66932eb6d5ed"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:141",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1fce6ff99b5c26ff971a98a6"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_clicks_when_a_second_stop_cannot_be_broken"],
+    "digest": "565af44405bd66932eb6d5ed"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:141",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"489b302a8cced98bdc1c81d3"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_clicks_when_a_second_stop_cannot_be_broken"],
+    "digest": "565af44405bd66932eb6d5ed"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:153",
+    "assertions": ["159:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c88eb315d252dbad9419e44f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::cheaper_printed_breaks_keep_the_once_per_turn_tool_available"],
+    "digest": "9c40ef224dfb5d4574a96fb6"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:153",
+    "assertions": ["160:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c410fff9559d50af5e65b6c6"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::cheaper_printed_breaks_keep_the_once_per_turn_tool_available"],
+    "digest": "9c40ef224dfb5d4574a96fb6"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:153",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"db6952155555ee7af06a963c"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::cheaper_printed_breaks_keep_the_once_per_turn_tool_available"],
+    "digest": "9c40ef224dfb5d4574a96fb6"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:153",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dfb853021268b892b12e857d"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::cheaper_printed_breaks_keep_the_once_per_turn_tool_available"],
+    "digest": "9c40ef224dfb5d4574a96fb6"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:153",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"26ecbb9489c0d8c53f7f9329"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::cheaper_printed_breaks_keep_the_once_per_turn_tool_available"],
+    "digest": "9c40ef224dfb5d4574a96fb6"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:153",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a2ad349b7084917ac3341e51"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::cheaper_printed_breaks_keep_the_once_per_turn_tool_available"],
+    "digest": "9c40ef224dfb5d4574a96fb6"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:172",
+    "assertions": ["177:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7c9daae8c44bb644d2d0184d"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_an_empty_slot_for_an_active_end_of_turn_draw"],
+    "digest": "10a428ecdbe7916db5f5e60f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:172",
+    "assertions": ["179:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f469bd220bea59ba820ad891"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_an_empty_slot_for_an_active_end_of_turn_draw"],
+    "digest": "10a428ecdbe7916db5f5e60f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:172",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"252813ae8ea14110bbf49b5f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_an_empty_slot_for_an_active_end_of_turn_draw"],
+    "digest": "10a428ecdbe7916db5f5e60f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:172",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"796112192f1077f5af2063d0"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::keep_an_empty_slot_for_an_active_end_of_turn_draw"],
+    "digest": "10a428ecdbe7916db5f5e60f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:182",
+    "assertions": ["186:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4b4f47895659012fdcf0ea79"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::install_a_success_dependent_resource_after_a_success_only"],
+    "digest": "dd44057b30ad6a5af37234bf"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:182",
+    "assertions": ["188:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b7a564b8ec8b560937524b79"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::install_a_success_dependent_resource_after_a_success_only"],
+    "digest": "dd44057b30ad6a5af37234bf"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:182",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3dda5ff85a8517d44e96e4b6"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::install_a_success_dependent_resource_after_a_success_only"],
+    "digest": "dd44057b30ad6a5af37234bf"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:182",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bd08e82e1f16e6c6c15cf1be"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::install_a_success_dependent_resource_after_a_success_only"],
+    "digest": "dd44057b30ad6a5af37234bf"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:191",
+    "assertions": ["195:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0392d43918db8ebd81aa4b61"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_rebate_rewards_spending_clicks_only_with_a_click_breaker"],
+    "digest": "f52403f4dad35b8f9d12073f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:191",
+    "assertions": ["197:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"137b8b496c4db1f232e5b134"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_rebate_rewards_spending_clicks_only_with_a_click_breaker"],
+    "digest": "f52403f4dad35b8f9d12073f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:191",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"ec66f5cb443743228cef8d38"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_rebate_rewards_spending_clicks_only_with_a_click_breaker"],
+    "digest": "f52403f4dad35b8f9d12073f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:191",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"99ff30370a22af8e8497395d"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_rebate_rewards_spending_clicks_only_with_a_click_breaker"],
+    "digest": "f52403f4dad35b8f9d12073f"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:200",
+    "assertions": ["222:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4d38eb046663f0a2d0467bea"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::follow_a_successful_hq_run_only_when_the_rd_inspection_finds_a_winner"],
+    "digest": "f1b91808202463bdcadcf96c"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:200",
+    "assertions": ["226:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"39f33467d5f0e8acc5b93371"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::follow_a_successful_hq_run_only_when_the_rd_inspection_finds_a_winner"],
+    "digest": "f1b91808202463bdcadcf96c"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:200",
+    "assertions": ["227:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"e8cc1b4aa2dc4f7dbe9083c7"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::follow_a_successful_hq_run_only_when_the_rd_inspection_finds_a_winner"],
+    "digest": "f1b91808202463bdcadcf96c"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:200",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"121e260893d68b8cccf0134f"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::follow_a_successful_hq_run_only_when_the_rd_inspection_finds_a_winner"],
+    "digest": "f1b91808202463bdcadcf96c"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:200",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"49ea8ce2240551237e4b3f07"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::follow_a_successful_hq_run_only_when_the_rd_inspection_finds_a_winner"],
+    "digest": "f1b91808202463bdcadcf96c"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:200",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"7e5bdd26b00f5e9f5b5bd405"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::follow_a_successful_hq_run_only_when_the_rd_inspection_finds_a_winner"],
+    "digest": "f1b91808202463bdcadcf96c"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:200",
+    "assertions": ["228:12"],
+    "matrix": {"registrations":true,"count":1,"digest":"f1bc59c4dc0d271360141ac3"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::follow_a_successful_hq_run_only_when_the_rd_inspection_finds_a_winner"],
+    "digest": "f1b91808202463bdcadcf96c"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:232",
+    "assertions": ["245:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2043f4ff0899dc1115226292"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_post_run_payout_motivates_the_break_but_cannot_pay_a_steal"],
+    "digest": "17d8d8a51aaaf548f64e6280"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:232",
+    "assertions": ["246:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"85b405194702e6b1eb866a27"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_post_run_payout_motivates_the_break_but_cannot_pay_a_steal"],
+    "digest": "17d8d8a51aaaf548f64e6280"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:232",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"4afcf119fe233fa288bf94cd"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_post_run_payout_motivates_the_break_but_cannot_pay_a_steal"],
+    "digest": "17d8d8a51aaaf548f64e6280"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:232",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"356730a24068112e327eb9f7"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_post_run_payout_motivates_the_break_but_cannot_pay_a_steal"],
+    "digest": "17d8d8a51aaaf548f64e6280"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:232",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9f61853f42b3d8d6d257d713"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_post_run_payout_motivates_the_break_but_cannot_pay_a_steal"],
+    "digest": "17d8d8a51aaaf548f64e6280"
+  },
+  {
+    "ts": "tests/ai/miniFactions.test.ts:232",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"e607a194307035b42e2730f7"},
+    "rust": ["ai/src/runner/fixtures/audit/mini.rs::a_post_run_payout_motivates_the_break_but_cannot_pay_a_steal"],
+    "digest": "17d8d8a51aaaf548f64e6280"
+  }
+]

@@ -1,0 +1,330 @@
+[
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:25",
+    "title": "System Outage charges once per draw after the first and is replaced by an interdiction",
+    "assertions": [
+      32,
+      34,
+      36,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::outage_taxes_one_extra_draw_and_interdiction_lasts_only_on_the_runner_turn"
+    ],
+    "digest": "8fb8873fe22d3f0ce156bed0"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:38",
+    "title": "Null weakens ice for the run, while Sifr zeroes it for this encounter and reduces hand size",
+    "assertions": [
+      47,
+      50,
+      52,
+      53,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::null_weakens_then_sifr_sets_strength_to_zero_for_the_encounter"
+    ],
+    "digest": "7d4d44ab62cb64dfe8bb1f5e"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:55",
+    "title": "GPI Net Tap exposes approaching ice and can pay to jack out",
+    "assertions": [
+      60,
+      61,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::gpi_net_tap_trashes_to_jack_out_before_a_success"
+    ],
+    "digest": "8d369a1fe4f54eef16da968a"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:63",
+    "title": "Hernando adds one credit per subroutine when the Corp has ten credits",
+    "assertions": [
+      69,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::hernando_charges_extra_when_the_corp_has_ten_credits"
+    ],
+    "digest": "470c0d45bf78ca4e714f3ced"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:71",
+    "title": "Smoke spends a recurring credit and triggers Net Mercur, then Mirror replaces the spent credit",
+    "assertions": [
+      81,
+      83,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::smoke_funds_stealth_mercur_gains_and_mirror_refills_the_spent_identity"
+    ],
+    "digest": "eae0a3700123b7b77091c5af"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:85",
+    "title": "Another Paycheck gives credits on failed trace; Aaron pays to remove a tag and draw",
+    "assertions": [
+      92,
+      93,
+      96,
+      97,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::another_day_another_paycheck_counts_both_score_areas_and_aaron_removes_a_tag"
+    ],
+    "digest": "38c52f48e2c27409218f0a66"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:99",
+    "title": "Deuces Wild exposes ice then runs and chooses another mode",
+    "assertions": [
+      103,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::deuces_wild_runs_then_resumes_the_draw_mode"
+    ],
+    "digest": "37fece7ba7e7768219cdef5f"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:106",
+    "title": "Injection Attack boosts the chosen breaker. Khan installs a second after the first pass and the Gauntlet adds an HQ access",
+    "assertions": [
+      123,
+      124,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::injection_attack_with_khan_and_the_gauntlet_steals_both_hq_agendas"
+    ],
+    "digest": "28bebbf3c72659471006d564"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:126",
+    "title": "Credit Crash trashes an operation when the Corp declines to pay",
+    "assertions": [
+      130,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::credit_crash_trashes_the_accessed_operation_if_the_corp_declines"
+    ],
+    "digest": "55352d2c1a21ea4c573f9410"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:132",
+    "title": "Two R&D runs from Data Breach pay Temüjin twice but Obelus draws just once",
+    "assertions": [
+      138,
+      139,
+      140,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::data_breach_pays_temujin_twice_but_obelus_draws_only_once"
+    ],
+    "digest": "5a09c8c3eaa869b57d256df8"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:142",
+    "title": "NRDB 81 · Algo Trading checks its balance when interest resolves, before or after a deposit",
+    "params": [
+      {
+        "first": "fundDeposit"
+      },
+      {
+        "first": "fundInterest"
+      }
+    ],
+    "assertions": [
+      147,
+      153,
+      154,
+      156,
+      157,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::algo_trading_order_affects_interest_without_changing_the_two_deposits"
+    ],
+    "digest": "b042dee2669bea1cec556f18"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:160",
+    "title": "Beth grants an extra click at fifteen Corp credits",
+    "assertions": [
+      165,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::beth_gives_a_fifth_click_when_the_corp_has_fifteen"
+    ],
+    "digest": "daf0acd27e747cf4da7e11be"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:167",
+    "title": "NRDB 90 104 977 · Omar reaches Archives but redirects the success to R&D, where Top Hat selects position three",
+    "assertions": [
+      178,
+      180,
+      181,
+      184,
+      185,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::omar_redirects_only_at_success_and_top_hat_keeps_the_position_menu_blind"
+    ],
+    "digest": "19c24d6ebdb54052ad2027ff"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:187",
+    "title": "En Passant targets only unrezzed ice passed during the last run",
+    "assertions": [
+      195,
+      196,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::en_passant_trashes_only_ice_from_the_most_recent_run"
+    ],
+    "digest": "bee96f23cd64b07722519d56"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:198",
+    "title": "Frantic Coding installs a discounted program and trashes the rest before Blockade Runner cycles the grip",
+    "assertions": [
+      203,
+      204,
+      207,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::frantic_coding_removes_ten_from_stack_and_blockade_runner_draws_twice"
+    ],
+    "digest": "9097621f1e16beb665c56655"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:209",
+    "title": "Citadel traces at turn end, On the Lam stops three tags and Misdirection clears the remainder",
+    "assertions": [
+      215,
+      218,
+      220,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::citadel_wins_the_trace_lam_prevents_three_tags_and_misdirection_removes_two"
+    ],
+    "digest": "f448da688b26b9b07ddaaa76"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:222",
+    "title": "Cold Read requires an unpreventable program trash. Reaver draws and First Responders can pay for Corp damage",
+    "assertions": [
+      233,
+      234,
+      237,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::cold_read_trashes_the_program_used_and_reaver_and_first_responders_draw"
+    ],
+    "digest": "0f12d4ccd8c00d5505c9deeb"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:239",
+    "title": "Tracker suppresses the first resolving subroutine; Equivocation reveals and draws the top card before breach",
+    "assertions": [
+      248,
+      249,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::tracker_skips_the_wall_and_equivocation_forces_the_top_card_into_hq"
+    ],
+    "digest": "67226d7004114dfdcd986703"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:251",
+    "title": "Peace forbids running, Encore queues an extra turn and Tapwrm pays in full fives until purge",
+    "assertions": [
+      254,
+      259,
+      260,
+      265,
+      267,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::peace_blocks_further_runs_and_encore_grants_a_turn_then_tapwrm_falls_to_purge"
+    ],
+    "digest": "4666ae3d97967e9b5fc20815"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:251",
+    "title": "Peace forbids running, Encore queues an extra turn and Tapwrm pays in full fives until purge",
+    "params": [
+      {
+        "@tests/engine/flashpointRunner.test.ts:256:3": 0
+      },
+      {
+        "@tests/engine/flashpointRunner.test.ts:256:3": 1
+      },
+      {
+        "@tests/engine/flashpointRunner.test.ts:256:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::peace_blocks_further_runs_and_encore_grants_a_turn_then_tapwrm_falls_to_purge"
+    ],
+    "digest": "4666ae3d97967e9b5fc20815"
+  },
+  {
+    "ts": "tests/engine/flashpointRunner.test.ts:269",
+    "title": "Rumor Mill blanks unique non-region assets and Government Investigations removes the secret bid of two",
+    "assertions": [
+      274,
+      277,
+      278,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/flashpoint.rs::rumor_mill_blanks_jackson_before_government_investigations_limits_psi"
+    ],
+    "digest": "bef79e1ef22d664c01bce8e8"
+  }
+]

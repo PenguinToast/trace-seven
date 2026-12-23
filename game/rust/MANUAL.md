@@ -38,19 +38,31 @@ resolves references within each viewer’s stream before comparing events.
 Changing a title or an opaque handle leaves the links intact. Choosing
 a different parent must fail even if the two messages look the same.
 
+The default comparison uses the TypeScript rules to fill in two omissions
+in the old client's board. [The reference adapter](rules/reference.mjs)
+computes variable strength for visible cards with no printed number, and
+reads the spent turn marks for Quetzal and Security Nexus. It has no access
+to Rust responses. Run with `TRACE7_RAW_REFERENCE=1` to inspect these
+differences against the old presentation.
+
 The catalog sweep also has a diagnostic mode. Run
 `node --experimental-strip-types rust/rules/sweep.mjs --history` from
 `game/` to compare the journal on the same choices. Keep its results
 separate from the board comparison. In the migration sample, all 24,964
-seat views agreed on the checked board fields. Of 2,709 prints, three
-had different events and log messages across 12 seat views. The diagnostic
-still reports these differences so changes to the causal links remain visible.
+seat views agreed on the checked board fields. Of 2,709 prints, six
+had different log entries across 20 seat views. Three of those prints
+also had event differences across 12 seat views. The diagnostic reports
+these differences and exits nonzero so changes to the links remain visible.
 
 * Janaína keeps the granting ability on a new install from HQ whether
   the Corp chose the returned card or a different copy. Omitting it for
   just the original card would disclose a hidden selection.
 * Preemptive Action and Rebirth keep their original play references after
   leaving play. Rebirth also records the change of identity as a board event.
+* Architect and both printings of Psychokinesis announce the depth of a
+  card installed from R&D. The location is public under the same rule
+  applied to other installs from ordered zones. The announcement gives
+  the one-based position without revealing the face of a hidden install.
 
 Inspect the first differing fact and its parent before changing the
 projector. This diagnostic runs separately from the ordinary board check.
@@ -151,6 +163,14 @@ An explicit Corp pass that discloses a queued Runner answer has its own
 undo barrier. A pass automated within the Runner's move tells the Runner
 nothing about their own answer. The [timing policy](server/src/native/matches/timing.rs)
 still protects pauses and skips that could reveal a hidden Corp option.
+
+A [declined response](rules/src/turn_pass/response.rs) covers the same
+physical offers after the mandatory draw. A remembered start pass also
+counts as consent when it still matches. A skipped window by itself grants
+no such consent. Compare the public opportunity again when a payment,
+target, discount or threat changes. Two hidden hands with the same public
+facts must give the Runner the same chance to act.
+
 Changing [window settings](live/src/manual.rs) refreshes affected shortcuts
 from the same position used on reconnect. It consumes no passes, answers
 or randomness. The current window retains any already committed hold.
@@ -159,6 +179,12 @@ The total on a full break is a quote. [Break plans](rules/src/run/batch.rs)
 apply each ordinary pump and break in turn. Each activation pays its own
 price, records its own causal events and can suspend for funding or reactions.
 On resume, verify the remaining row identities before the next debit.
+A [reaction](cards/src/reactions.rs) may opt an inert decline into this
+one plan. Smart asks the responding seat for consent and reuses that No
+only for the same physical source and event. Hold, manual timing and an
+explicit encounter stop keep each question separate. The other seat's
+preferences never authorize a decline. These shortcuts consume ordinary
+answers and leave the legal actions unchanged.
 A suspended command also carries a [versioned commitment](rules/src/terms/offer/payment.rs)
 covering the elected command, physical copies, cost and applicable effects.
 [Live recovery](server/src/native/matches/timeline/storage.rs) checks it
@@ -172,6 +198,13 @@ and credits after the decision has closed. Access payments record whether
 the target was public at payment. A later move into Archives or a handle
 change leaves the original audience intact. Use that same recorded audience
 for the payment event, resource change and localized caption.
+
+[Decision history](server/src/native/matches/timeline.rs) gives the actor
+the selected action and the opponent a generic decision. Both use
+`labelMessage`. A visible consequence can supply an `eventMessage` from the
+same viewer's journal. The browser renders these messages in the selected
+language. [Older recordings](server/src/native/matches/legacy.rs) supply
+the same fields at the archive boundary.
 
 Run `node --experimental-strip-types rust/rules/check.mjs --all-fields --extended`
 from `game/` for the broader comparison. It uses the native test executable,
@@ -316,6 +349,14 @@ income request stops at a new question. Both paths publish a single revision.
 The [replay](server/src/native/matches/playback.rs) uses the actor's prior
 board for references, so removing a card during resolution cannot substitute
 another copy. Signed keys stay out of recordings.
+
+The [move encoder](server/src/native/matches/playback/detail/ordinary.rs)
+reads a recorded command against its parent position. A split payment
+names each account, even if the client sent the accounts in another order.
+An access in HQ or R&D can show the Runner the title without linking a
+private hand or deck slot. Only the acting seat and an authorized omniscient
+viewer receive private move details. Older recordings with a caption alone
+keep that caption without guessing a target or cost.
 
 An [authored puzzle reply](server/src/native/matches/puzzles/moments.rs)
 keeps the complete command, including ordered discards or an allocation

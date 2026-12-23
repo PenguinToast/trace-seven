@@ -1,0 +1,107 @@
+[
+  {
+    "ts": "tests/engine/activated.test.ts:7",
+    "digest": "f3afd609a5921590629df44e",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"decfe352c2c030ba2911abab"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::a_blocked_tag_mode_has_the_same_terms_after_a_tag_and_is_private"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:7",
+    "digest": "f3afd609a5921590629df44e",
+    "title": "A blocked mode explains its own requirement while the other mode stays legal",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::a_blocked_tag_mode_has_the_same_terms_after_a_tag_and_is_private"],
+    "assertions": ["13:3","15:3","16:3","17:3","18:3","20:3","21:3","22:3","tests/rulings/rigCases.ts:43:3"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:25",
+    "digest": "c60f6791310e1abde04c5d9e",
+    "assertions": ["31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d56755e77703ea32cf30ea70"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::either_side_needs_both_held_cards_and_their_own_click"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:25",
+    "digest": "c60f6791310e1abde04c5d9e",
+    "assertions": ["32:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"98c8db39662b61d314fda147"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::either_side_needs_both_held_cards_and_their_own_click"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:25",
+    "digest": "c60f6791310e1abde04c5d9e",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"96613cf68127fbb5c86b32af"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::either_side_needs_both_held_cards_and_their_own_click"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:25",
+    "digest": "c60f6791310e1abde04c5d9e",
+    "title": "Either player can use Détente with two hosted cards and a click on their own turn",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::either_side_needs_both_held_cards_and_their_own_click"],
+    "assertions": ["36:3","37:3","38:3","39:3","40:3","tests/rulings/rigCases.ts:43:3"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:43",
+    "digest": "f1b31949a92838a00a36b5d9",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"cf80862f51726d87efeff765"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::a_flip_on_the_other_identity_face_is_absent_even_when_closed"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:43",
+    "digest": "f1b31949a92838a00a36b5d9",
+    "title": "A hidden face has neither a flip action nor a blocked action on the other face",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::a_flip_on_the_other_identity_face_is_absent_even_when_closed"],
+    "assertions": ["47:3","49:3","50:3"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:53",
+    "digest": "252039e8808a67e0831eb2a9",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"f0613f375667db28cba6707e"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::a_spent_host_does_not_quote_an_inactive_install_target"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:53",
+    "digest": "252039e8808a67e0831eb2a9",
+    "title": "Madani only quotes a hosted target while the installation is legal",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::a_spent_host_does_not_quote_an_inactive_install_target"],
+    "assertions": ["59:3","62:3","63:3","64:3","tests/rulings/rigCases.ts:43:3"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:67",
+    "digest": "44a31f3f3953e3138632364c",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"994fe09b8df3cf56ddf3959c"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::payout_keeps_the_current_balance_in_live_and_blocked_quotes"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:67",
+    "digest": "44a31f3f3953e3138632364c",
+    "title": "A public payout uses the current balance in both states without changing the printed action",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::payout_keeps_the_current_balance_in_live_and_blocked_quotes"],
+    "assertions": ["75:3","76:3","77:3","tests/rulings/rigCases.ts:43:3"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:80",
+    "digest": "b8ddfd1f639c1b43ea97c458",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"8784bc8fe452ee6269be742c"},
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::empty_power_prevents_the_breach_ability_without_changing_its_terms"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:80",
+    "digest": "b8ddfd1f639c1b43ea97c458",
+    "title": "Empty Cataloguer and Nga cannot spend power or replace a breach",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::empty_power_prevents_the_breach_ability_without_changing_its_terms","rules/src/test_support/board/rig_audit/rulings/runs.rs::zero_power_neither_replaces_rd_nor_spends_the_trash_and_breach_ability"],
+    "assertions": ["87:5","88:5","91:3","93:3","95:3","98:3","100:3","101:3"]
+  },
+  {
+    "ts": "tests/engine/activated.test.ts:80",
+    "digest": "b8ddfd1f639c1b43ea97c458",
+    "title": "Empty Cataloguer and Nga cannot spend power or replace a breach",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::empty_power_prevents_the_breach_ability_without_changing_its_terms"],
+    "assertions": ["tests/rulings/rigCases.ts:43:3","tests/rulings/corpRulingsHelpers.ts:31:5"]
+  }
+]

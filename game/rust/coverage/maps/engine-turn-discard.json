@@ -1,0 +1,213 @@
+[
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:19",
+    "title": "corp turn end records exact copies, preserves discard order and rejects partial or invalid picks",
+    "digest": "d7fbd72db76136f4f6f278ab",
+    "params": [
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "24:5",
+      "31:5",
+      "32:5",
+      "33:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_hand"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:19",
+    "title": "corp turn end records exact copies, preserves discard order and rejects partial or invalid picks",
+    "digest": "d7fbd72db76136f4f6f278ab",
+    "params": [
+      {
+        "side": "corp",
+        "viewer": "corp"
+      },
+      {
+        "side": "corp",
+        "viewer": "runner"
+      },
+      {
+        "side": "corp",
+        "viewer": "spectator"
+      },
+      {
+        "side": "corp",
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      "37:7",
+      "38:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_hand"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:19",
+    "title": "corp turn end records exact copies, preserves discard order and rejects partial or invalid picks",
+    "digest": "d7fbd72db76136f4f6f278ab",
+    "params": [
+      {
+        "side": "corp",
+        "@tests/engine/turnDiscard.test.ts:26:5": 0
+      },
+      {
+        "side": "corp",
+        "@tests/engine/turnDiscard.test.ts:26:5": 1
+      },
+      {
+        "side": "corp",
+        "@tests/engine/turnDiscard.test.ts:26:5": 2
+      },
+      {
+        "side": "corp",
+        "@tests/engine/turnDiscard.test.ts:26:5": 3
+      },
+      {
+        "side": "corp",
+        "@tests/engine/turnDiscard.test.ts:26:5": 4
+      }
+    ],
+    "assertions": [
+      "27:7",
+      "28:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_hand"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:19",
+    "title": "runner turn end records exact copies, preserves discard order and rejects partial or invalid picks",
+    "digest": "d7fbd72db76136f4f6f278ab",
+    "params": [
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "24:5",
+      "31:5",
+      "32:5",
+      "33:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_hand"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:19",
+    "title": "runner turn end records exact copies, preserves discard order and rejects partial or invalid picks",
+    "digest": "d7fbd72db76136f4f6f278ab",
+    "params": [
+      {
+        "side": "runner",
+        "viewer": "corp"
+      },
+      {
+        "side": "runner",
+        "viewer": "runner"
+      },
+      {
+        "side": "runner",
+        "viewer": "spectator"
+      },
+      {
+        "side": "runner",
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      "37:7",
+      "38:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_hand"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:19",
+    "title": "runner turn end records exact copies, preserves discard order and rejects partial or invalid picks",
+    "digest": "d7fbd72db76136f4f6f278ab",
+    "params": [
+      {
+        "side": "runner",
+        "@tests/engine/turnDiscard.test.ts:26:5": 0
+      },
+      {
+        "side": "runner",
+        "@tests/engine/turnDiscard.test.ts:26:5": 1
+      },
+      {
+        "side": "runner",
+        "@tests/engine/turnDiscard.test.ts:26:5": 2
+      },
+      {
+        "side": "runner",
+        "@tests/engine/turnDiscard.test.ts:26:5": 3
+      },
+      {
+        "side": "runner",
+        "@tests/engine/turnDiscard.test.ts:26:5": 4
+      }
+    ],
+    "assertions": [
+      "27:7",
+      "28:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_hand"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:43",
+    "title": "after an action-end install, discard uses the remaining hand",
+    "digest": "e0ba994319bca2310144ee72",
+    "assertions": [
+      "47:3",
+      "48:3",
+      "53:3",
+      "55:3",
+      "56:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::a_phase_end_install_must_finish_before_the_reduced_discard_is_quoted"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:59",
+    "title": "a partially recorded discard locks earlier choices and commits together at the modified hand limit",
+    "digest": "959d2c018aea48708bd4709c",
+    "assertions": [
+      "67:3",
+      "68:3",
+      "69:3",
+      "70:3",
+      "71:3",
+      "74:3",
+      "75:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::partial_picks_are_locked_without_publishing_any_transfer_until_the_modified_limit_is_met"
+    ]
+  },
+  {
+    "ts": "tests/engine/turnDiscard.test.ts:78",
+    "title": "confirming the discards leaves the post-discard draw window open",
+    "digest": "54cd9297b59e32064d576e3e",
+    "assertions": [
+      "86:3",
+      "87:3",
+      "89:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::completing_a_discard_still_allows_a_draw_in_the_end_window"
+    ]
+  }
+]

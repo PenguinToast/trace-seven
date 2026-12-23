@@ -1,0 +1,192 @@
+[
+  {
+    "ts": "tests/ai/expert.test.ts:26",
+    "title": "Reordering the projected card counts preserves sampled deals for both seats",
+    "digest": "b0b53502ca6f38973a57c05b",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "34:5"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::registration_order_does_not_change_a_proposed_deal_on_either_seat"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:38",
+    "title": "Search stops when a challenger cannot qualify and keeps a tie at the support threshold eligible",
+    "digest": "483e925ffb23b3451665bce1",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "47:5",
+      "48:5"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::support_bound_is_strict_and_failed_branches_never_count_as_losses",
+      "sampling/src/expert/search/tests.rs::pruning_agrees_with_full_rollouts_in_choice_and_committed_memory"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:38",
+    "title": "Search stops when a challenger cannot qualify and keeps a tie at the support threshold eligible",
+    "digest": "483e925ffb23b3451665bce1",
+    "params": [
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "51:7",
+      "52:7"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::support_bound_is_strict_and_failed_branches_never_count_as_losses",
+      "sampling/src/expert/search/tests.rs::pruning_agrees_with_full_rollouts_in_choice_and_committed_memory"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:38",
+    "title": "Search stops when a challenger cannot qualify and keeps a tie at the support threshold eligible",
+    "digest": "483e925ffb23b3451665bce1",
+    "params": [
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "54:7",
+      "55:7",
+      "56:7"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::support_bound_is_strict_and_failed_branches_never_count_as_losses",
+      "sampling/src/expert/search/tests.rs::pruning_agrees_with_full_rollouts_in_choice_and_committed_memory"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:100",
+    "title": "Corp search cannot distinguish private grip and draw order swaps, in either sparring or Headquarters",
+    "digest": "ae3540c7b0c7dddaf0568416",
+    "assertions": [
+      "70:5",
+      "72:5",
+      "93:3",
+      "95:3",
+      "96:3",
+      "97:3"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::corp_search_is_invariant_to_grip_and_deck_order_in_sparring_and_headquarters"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:106",
+    "title": "Private HQ, deck order and hidden handles cannot change Runner search with or without a briefing",
+    "digest": "18d055bff5a57e52963f8d12",
+    "assertions": [
+      "70:5",
+      "72:5",
+      "90:5",
+      "93:3",
+      "95:3",
+      "96:3",
+      "97:3"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::runner_search_ignores_private_hq_draw_order_and_hidden_root_identity_with_or_without_intel"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:114",
+    "title": "Scouted guards stay on their original ice, unknown remotes have no persistent identity across replacements",
+    "digest": "509ad450a47131e80452f21b",
+    "assertions": [
+      "119:3",
+      "141:3",
+      "143:3",
+      "144:3"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::guards_bind_to_one_installation_and_replacements_start_with_no_remembered_age"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:114",
+    "title": "Scouted guards stay on their original ice, unknown remotes have no persistent identity across replacements",
+    "digest": "509ad450a47131e80452f21b",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      },
+      {
+        "i": 3
+      }
+    ],
+    "assertions": [
+      "126:5",
+      "128:5"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::guards_bind_to_one_installation_and_replacements_start_with_no_remembered_age"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:147",
+    "title": "Reconstruction preserves the negative point on a scored Nightmare Archive for both seats",
+    "digest": "206b5bca0fdd0002c0dd9703",
+    "assertions": [
+      "151:3",
+      "156:3",
+      "159:3",
+      "160:3"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::scored_negative_points_survive_sampling_and_both_seats_observe_the_same_score"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:163",
+    "title": "Missing deck hypotheses use the same action and memory as the shared pilot",
+    "digest": "dbf6f76aaada1d977a18f60a",
+    "assertions": [
+      "170:3",
+      "171:3",
+      "172:3"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::a_missing_registration_preserves_the_pilot_choice_and_next_memory"
+    ]
+  },
+  {
+    "ts": "tests/ai/expert.test.ts:175",
+    "title": "Security III hypotheses use the upgraded Overwrite deck even without a commander",
+    "digest": "8fe0c5fc2feb9632b65e2485",
+    "assertions": [
+      "180:3",
+      "183:3",
+      "184:3"
+    ],
+    "rust": [
+      "sampling/src/expert/search/tests.rs::security_three_overwrite_uses_the_upgraded_registration_without_a_commander"
+    ]
+  }
+]

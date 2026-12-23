@@ -1,0 +1,179 @@
+[
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:21",
+    "title": "Sweep reverses in-run bids; Quarantine funds the Corp before it bids and removes base link only on the first trace",
+    "assertions": [
+      "35:5",
+      "36:5",
+      "37:5",
+      "39:5",
+      "40:5",
+      "43:3",
+      "44:3",
+      "48:5",
+      "49:5",
+      "53:3",
+      "54:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::sweep_reverses_only_the_in_run_trace_and_quarantine_funds_the_response"
+    ],
+    "digest": "6c0ac6f453b93338b0409ef9"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:57",
+    "title": "NRDB 1264 · Ad Blitz installs from two piles and Spark drains once. Launch Campaign empties after three payouts",
+    "assertions": [
+      "74:3",
+      "75:3",
+      "78:3",
+      "79:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::ad_blitz_installs_from_both_piles_spark_only_charges_once_and_both_campaigns_pay"
+    ],
+    "digest": "81607a7d604d76b79de072c8"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:82",
+    "title": "Lily moves an operation to the top; Shannon draws from and tutors to the bottom",
+    "assertions": [
+      "89:3",
+      "90:3",
+      "94:3",
+      "95:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::lily_searches_to_top_shannon_draws_bottom_and_can_move_an_agenda_to_the_bottom"
+    ],
+    "digest": "6b93241590f8c054e72606d6"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:101",
+    "title": "News Team is a negative agenda and trashing Victoria under access awards two points",
+    "assertions": [
+      "105:3",
+      "107:3",
+      "110:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::news_team_counts_negative_then_trashing_victoria_scores_two_after_losing_a_click"
+    ],
+    "digest": "e4f29f9776d4bbc9c649cbbd"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:113",
+    "title": "NRDB 1265 · Reality can save resources from All-Seeing I; Keegan spends a real tag on the attacked server",
+    "assertions": [
+      "120:3",
+      "122:3",
+      "124:3",
+      "130:3",
+      "131:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::reality_funds_one_resource_rescue_and_keegan_spends_the_tag_to_trash_the_chosen_program"
+    ],
+    "digest": "4435e78fce139025a0dd132e"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:134",
+    "title": "News Cycle repeats an intrinsic score effect without triggering Sol, who plays on a real steal",
+    "assertions": [
+      "143:3",
+      "144:3",
+      "146:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::news_cycle_repeats_intrinsic_score_text_without_sol_but_a_real_steal_can_play_the_current"
+    ],
+    "digest": "d0df140b5255b1ceebc08765"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:149",
+    "title": "Media Blitz inherits a stolen agenda’s static abilities only while active",
+    "assertions": [
+      "156:3",
+      "160:3",
+      "161:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::media_blitz_copies_stolen_static_text_and_the_public_choice_expires_with_it"
+    ],
+    "digest": "6c400d8abbc053e73f34d98a"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:149",
+    "title": "Media Blitz inherits a stolen agenda’s static abilities only while active",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "158:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::media_blitz_copies_stolen_static_text_and_the_public_choice_expires_with_it"
+    ],
+    "digest": "6c400d8abbc053e73f34d98a"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:164",
+    "title": "Media Blitz resolves stolen Jumon text with its own source through a saved order and target prompt",
+    "assertions": [
+      "183:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::media_blitz_restores_the_copied_jumon_target_independently_of_the_original"
+    ],
+    "digest": "03140dfc4713d9b9fd5bc5e8"
+  },
+  {
+    "ts": "tests/engine/destinyCorp.test.ts:164",
+    "title": "Media Blitz resolves stolen Jumon text with its own source through a saved order and target prompt",
+    "params": [
+      {
+        "target": {
+          "expression": "ronin"
+        }
+      },
+      {
+        "target": {
+          "expression": "junebug"
+        }
+      }
+    ],
+    "assertions": [
+      "186:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/destiny.rs::media_blitz_restores_the_copied_jumon_target_independently_of_the_original"
+    ],
+    "digest": "03140dfc4713d9b9fd5bc5e8"
+  }
+]

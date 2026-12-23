@@ -1,0 +1,113 @@
+[
+  {
+    "ts": "tests/ai/installHorizon.test.ts:8",
+    "title": "Install on the guard before it gains a virus counter. Drawing the same card cannot remove the ice next turn",
+    "assertions": [
+      30,
+      31,
+      32,
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/intent/coverage.rs::a_virus_installed_now_grows_in_time_but_a_draw_cannot_cover_next_turn"
+    ],
+    "digest": "75bfdb385b6836713f1eefff",
+    "params": [
+      {
+        "layered": true
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/installHorizon.test.ts:8",
+    "title": "Install on the guard before it gains a virus counter. Drawing the same card cannot remove the ice next turn",
+    "assertions": [
+      30,
+      31,
+      32,
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/intent/coverage.rs::a_virus_installed_now_grows_in_time_but_a_draw_cannot_cover_next_turn"
+    ],
+    "digest": "75bfdb385b6836713f1eefff",
+    "params": [
+      {
+        "layered": false
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/installHorizon.test.ts:8",
+    "title": "Install on the guard before it gains a virus counter. Drawing the same card cannot remove the ice next turn",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/intent/coverage.rs::a_virus_installed_now_grows_in_time_but_a_draw_cannot_cover_next_turn"
+    ],
+    "digest": "75bfdb385b6836713f1eefff",
+    "params": [
+      {
+        "@tests/ai/installHorizon.test.ts:28:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/installHorizon.test.ts:28:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/installHorizon.test.ts:28:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/installHorizon.test.ts:28:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/installHorizon.test.ts:38",
+    "title": "Atman must match the ice after the install bonus expires",
+    "assertions": [
+      51,
+      52,
+      53,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/intent/coverage.rs::pay_for_the_exact_strength_after_the_temporary_install_bonus_expires"
+    ],
+    "digest": "2a11cad926b5b15c1a93397c"
+  },
+  {
+    "ts": "tests/ai/installHorizon.test.ts:38",
+    "title": "Atman must match the ice after the install bonus expires",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/intent/coverage.rs::pay_for_the_exact_strength_after_the_temporary_install_bonus_expires"
+    ],
+    "digest": "2a11cad926b5b15c1a93397c",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

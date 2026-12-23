@@ -1,0 +1,413 @@
+[
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "38:7"
+    ],
+    "matrix": {
+      "count": 10,
+      "digest": "3197e8250c1b22bca3d0fa03"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_credit_counter_exchange_reopens_with_the_same_price_and_updates_both_balances"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "40:7"
+    ],
+    "matrix": {
+      "count": 10,
+      "digest": "3197e8250c1b22bca3d0fa03"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_credit_counter_exchange_reopens_with_the_same_price_and_updates_both_balances"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "41:7"
+    ],
+    "matrix": {
+      "count": 10,
+      "digest": "3197e8250c1b22bca3d0fa03"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_credit_counter_exchange_reopens_with_the_same_price_and_updates_both_balances"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "26:5"
+    ],
+    "params": [
+      {
+        "id": "cache",
+        "type": "virus",
+        "delta": 1
+      },
+      {
+        "id": "coalescence",
+        "type": "power",
+        "delta": 2
+      },
+      {
+        "id": "study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "reboot_study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "hyperbaric",
+        "type": "power",
+        "delta": -2
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Quick taps, repeat buffering and review preferences belong to the client. The native offer tests cover their prices, targets and legal alternatives."
+    }
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "29:7",
+      "31:7"
+    ],
+    "params": [
+      {
+        "id": "cache",
+        "type": "virus",
+        "delta": 1
+      },
+      {
+        "id": "coalescence",
+        "type": "power",
+        "delta": 2
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Quick taps, repeat buffering and review preferences belong to the client. The native offer tests cover their prices, targets and legal alternatives."
+    }
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "30:7"
+    ],
+    "params": [
+      {
+        "id": "cache",
+        "type": "virus",
+        "delta": 1
+      },
+      {
+        "id": "coalescence",
+        "type": "power",
+        "delta": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_credit_counter_exchange_reopens_with_the_same_price_and_updates_both_balances"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "36:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "id": "cache",
+        "type": "virus",
+        "delta": 1
+      },
+      {
+        "id": "coalescence",
+        "type": "power",
+        "delta": 2
+      },
+      {
+        "id": "study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "reboot_study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "hyperbaric",
+        "type": "power",
+        "delta": -2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_credit_counter_exchange_reopens_with_the_same_price_and_updates_both_balances"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "33:7"
+    ],
+    "params": [
+      {
+        "id": "study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "reboot_study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "hyperbaric",
+        "type": "power",
+        "delta": -2
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Quick taps, repeat buffering and review preferences belong to the client. The native offer tests cover their prices, targets and legal alternatives."
+    }
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:15",
+    "title": "Counter exchanges quote the actual payment and keep the same offers and outcomes after restore",
+    "digest": "e11b83e347c45584c24e098d",
+    "assertions": [
+      "34:7"
+    ],
+    "params": [
+      {
+        "id": "study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "reboot_study_guide",
+        "type": "power",
+        "delta": -2
+      },
+      {
+        "id": "hyperbaric",
+        "type": "power",
+        "delta": -2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_credit_counter_exchange_reopens_with_the_same_price_and_updates_both_balances"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:46",
+    "title": "A live shared pool disables local counter shortcuts until only the named copy can pay",
+    "digest": "6c76a647e24485e95737a45d",
+    "assertions": [
+      "56:5"
+    ],
+    "params": [
+      {
+        "own": 0
+      },
+      {
+        "own": 2
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Quick taps, repeat buffering and review preferences belong to the client. The native offer tests cover their prices, targets and legal alternatives."
+    }
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:46",
+    "title": "A live shared pool disables local counter shortcuts until only the named copy can pay",
+    "digest": "6c76a647e24485e95737a45d",
+    "assertions": [
+      "57:5",
+      "63:5",
+      "64:5",
+      "65:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "own": 0
+      },
+      {
+        "own": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_shared_virus_prevents_implicit_spending_even_with_enough_local_counters"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:46",
+    "title": "A live shared pool disables local counter shortcuts until only the named copy can pay",
+    "digest": "6c76a647e24485e95737a45d",
+    "assertions": [
+      "68:10"
+    ],
+    "params": [
+      {
+        "own": 0
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::spending_the_last_shared_virus_exposes_the_empty_local_requirement"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:46",
+    "title": "A live shared pool disables local counter shortcuts until only the named copy can pay",
+    "digest": "6c76a647e24485e95737a45d",
+    "assertions": [
+      "60:7"
+    ],
+    "params": [
+      {
+        "own": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/prices.rs::a_shared_virus_prevents_implicit_spending_even_with_enough_local_counters"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:46",
+    "title": "A live shared pool disables local counter shortcuts until only the named copy can pay",
+    "digest": "6c76a647e24485e95737a45d",
+    "assertions": [
+      "67:14"
+    ],
+    "params": [
+      {
+        "own": 2
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Quick taps, repeat buffering and review preferences belong to the client. The native offer tests cover their prices, targets and legal alternatives."
+    }
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:72",
+    "title": "Granted boosts and newly unlocked breaks prevent repeating a power purchase",
+    "digest": "6fe6202a3f39384828376d64",
+    "assertions": [
+      "87:5",
+      "90:5",
+      "94:5",
+      "96:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "id": "study_guide",
+        "granted": false
+      },
+      {
+        "id": "study_guide",
+        "granted": true
+      },
+      {
+        "id": "hyperbaric",
+        "granted": false
+      },
+      {
+        "id": "hyperbaric",
+        "granted": true
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/encounters.rs::permanent_power_unlocks_row_choices_without_marking_granted_boosts_repeatable"
+    ]
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:72",
+    "title": "Granted boosts and newly unlocked breaks prevent repeating a power purchase",
+    "digest": "6fe6202a3f39384828376d64",
+    "assertions": [
+      "89:5",
+      "97:5",
+      "98:5",
+      "99:5",
+      "100:5"
+    ],
+    "params": [
+      {
+        "id": "study_guide",
+        "granted": false
+      },
+      {
+        "id": "study_guide",
+        "granted": true
+      },
+      {
+        "id": "hyperbaric",
+        "granted": false
+      },
+      {
+        "id": "hyperbaric",
+        "granted": true
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Quick taps, repeat buffering and review preferences belong to the client. The native offer tests cover their prices, targets and legal alternatives."
+    }
+  },
+  {
+    "ts": "tests/ui/counterExchanges.test.ts:72",
+    "title": "Granted boosts and newly unlocked breaks prevent repeating a power purchase",
+    "digest": "6fe6202a3f39384828376d64",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "params": [
+      {
+        "id": "study_guide",
+        "granted": true
+      },
+      {
+        "id": "hyperbaric",
+        "granted": true
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/encounters.rs::permanent_power_unlocks_row_choices_without_marking_granted_boosts_repeatable"
+    ]
+  }
+]

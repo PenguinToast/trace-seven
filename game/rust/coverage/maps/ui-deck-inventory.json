@@ -1,0 +1,111 @@
+[
+  {
+    "ts": "tests/ui/deckInventory.test.ts:34",
+    "title": "R&D counts exclude both score areas and follow set-aside cards and returns regardless of deck order",
+    "digest": "d187c60375d7ea8568e77183",
+    "assertions": [
+      "39:3",
+      "42:3",
+      "45:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/inventory.rs::both_scores_and_a_set_aside_card_are_outside_rd_until_the_card_returns"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckInventory.test.ts:34",
+    "title": "R&D counts exclude both score areas and follow set-aside cards and returns regardless of deck order",
+    "digest": "d187c60375d7ea8568e77183",
+    "assertions": [
+      "46:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes remaining deck counts and location labels from the disclosed zones. Rust checks which physical copies are present for each viewer."
+    }
+  },
+  {
+    "ts": "tests/ui/deckInventory.test.ts:49",
+    "title": "Stack counts exclude programs hosted on concealed ice and are private even with an empty grip",
+    "digest": "2ebcc8919305e6d54b5af569",
+    "assertions": [
+      "53:3",
+      "58:3",
+      "59:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/inventory.rs::a_trojan_remains_visible_on_concealed_ice_even_with_an_empty_grip"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckInventory.test.ts:49",
+    "title": "Stack counts exclude programs hosted on concealed ice and are private even with an empty grip",
+    "digest": "2ebcc8919305e6d54b5af569",
+    "assertions": [
+      "54:3",
+      "56:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes remaining deck counts and location labels from the disclosed zones. Rust checks which physical copies are present for each viewer."
+    }
+  },
+  {
+    "ts": "tests/ui/deckInventory.test.ts:62",
+    "title": "Accessing Behold! leaves it in R&D and never gives the Runner a Corp inventory",
+    "digest": "b15cf2adc61bbc1764efd872",
+    "assertions": [
+      "68:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/inventory.rs::a_trap_encountered_in_rd_stays_in_place_while_the_corp_decides"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckInventory.test.ts:62",
+    "title": "Accessing Behold! leaves it in R&D and never gives the Runner a Corp inventory",
+    "digest": "b15cf2adc61bbc1764efd872",
+    "assertions": [
+      "69:3",
+      "70:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes remaining deck counts and location labels from the disclosed zones. Rust checks which physical copies are present for each viewer."
+    }
+  },
+  {
+    "ts": "tests/ui/deckInventory.test.ts:73",
+    "title": "the opponent list locates only currently disclosed copies, across both score areas and outside the game",
+    "digest": "2941584e268fd41013b2c23e",
+    "assertions": [
+      "77:3",
+      "78:3",
+      "82:3",
+      "84:3",
+      "87:3",
+      "89:3",
+      "91:3",
+      "93:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/inventory.rs::public_locations_change_at_rez_derez_resolution_and_removal"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckInventory.test.ts:96",
+    "title": "temporary HQ disclosure expires and duplicate references do not locate another copy",
+    "digest": "8979550f3379c75a152548c9",
+    "assertions": [
+      "103:3",
+      "105:3",
+      "107:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI location index receives synthetic copies of one temporary HQ disclosure. It deduplicates the same handle and drops it when the disclosure expires."
+    }
+  }
+]

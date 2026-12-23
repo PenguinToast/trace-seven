@@ -1,0 +1,542 @@
+[
+  {
+    "ts": "tests/engine/serverInstall.test.ts:141",
+    "title": "planning an ice install trashes the same copies in one batch as manual selection, including hosted cards",
+    "assertions": [
+      "11:3",
+      "145:3",
+      "146:3",
+      "147:3",
+      "151:3",
+      "152:3",
+      "153:3",
+      "154:3",
+      "155:3",
+      "156:3",
+      "157:3",
+      "162:3",
+      "174:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::one_replacement_batch_keeps_the_same_layers_and_spends_the_click_at_install_start"
+    ],
+    "digest": "ac6fb56316078d0f99087996"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:141",
+    "title": "planning an ice install trashes the same copies in one batch as manual selection, including hosted cards",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "170:5",
+      "171:5",
+      "172:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::one_replacement_batch_keeps_the_same_layers_and_spends_the_click_at_install_start"
+    ],
+    "digest": "ac6fb56316078d0f99087996"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:177",
+    "title": "invalid or unaffordable ice plans leave the action, click, and board intact",
+    "assertions": [
+      "11:3",
+      "191:3",
+      "192:3",
+      "193:3",
+      "194:3",
+      "195:3",
+      "197:3",
+      "198:3",
+      "199:3",
+      "200:3",
+      "201:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::invalid_replacements_are_atomic_and_a_committed_install_cannot_be_repeated"
+    ],
+    "digest": "69ec7326b00cce9c027e8bd0"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:177",
+    "title": "invalid or unaffordable ice plans leave the action, click, and board intact",
+    "params": [
+      {
+        "@tests/engine/serverInstall.test.ts:189:3": 0
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:189:3": 1
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:189:3": 2
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:189:3": 3
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:189:3": 4
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:189:3": 5
+      }
+    ],
+    "assertions": [
+      "190:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::invalid_replacements_are_atomic_and_a_committed_install_cannot_be_repeated"
+    ],
+    "digest": "69ec7326b00cce9c027e8bd0"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:204",
+    "title": "keep-all includes Cybersand credits, preserves manual funding, and expires before the next installation",
+    "assertions": [
+      "11:3",
+      "216:3",
+      "219:3",
+      "221:3",
+      "222:3",
+      "224:3",
+      "226:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::keeping_every_ice_opens_manual_payment_and_does_not_answer_the_next_install"
+    ],
+    "digest": "9d818144de06ea9572d76372"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:272",
+    "title": "a region replaces only the old region and can trash other root cards in that same instruction",
+    "assertions": [
+      "11:3",
+      "281:3",
+      "282:3",
+      "291:3",
+      "292:3",
+      "293:3",
+      "294:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::a_region_replaces_the_old_region_before_any_other_selected_root"
+    ],
+    "digest": "dfa2f33b0e1bc33c399c6e3f"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:272",
+    "title": "a region replaces only the old region and can trash other root cards in that same instruction",
+    "params": [
+      {
+        "@tests/engine/serverInstall.test.ts:285:3": 0
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:285:3": 1
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:285:3": 2
+      },
+      {
+        "@tests/engine/serverInstall.test.ts:285:3": 3
+      }
+    ],
+    "assertions": [
+      "286:5",
+      "287:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::a_region_replaces_the_old_region_before_any_other_selected_root"
+    ],
+    "digest": "dfa2f33b0e1bc33c399c6e3f"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:371",
+    "title": "Even a single required sacrifice stays visible unless the install already names that ice",
+    "params": [
+      {
+        "planned": false
+      }
+    ],
+    "assertions": [
+      "11:3",
+      "379:5",
+      "382:7",
+      "384:7",
+      "385:7",
+      "386:7",
+      "389:5",
+      "390:5",
+      "391:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::a_forced_sacrifice_waits_unless_the_plan_names_that_copy"
+    ],
+    "digest": "da4fd2c78b826a3858e96923"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:371",
+    "title": "Even a single required sacrifice stays visible unless the install already names that ice",
+    "params": [
+      {
+        "planned": true
+      }
+    ],
+    "assertions": [
+      "11:3",
+      "379:5",
+      "389:5",
+      "390:5",
+      "391:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::a_forced_sacrifice_waits_unless_the_plan_names_that_copy"
+    ],
+    "digest": "da4fd2c78b826a3858e96923"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:229",
+    "title": "Secure and Protect quotes its discount on the occupied destination only",
+    "assertions": [
+      "11:3",
+      "238:3",
+      "245:3",
+      "246:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::a_search_discount_is_quoted_once_on_the_occupied_destination_even_after_restore"
+    ],
+    "digest": "d43d6777df7c3d4da4b405d9"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:229",
+    "title": "Secure and Protect quotes its discount on the occupied destination only",
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "resumed"
+        }
+      }
+    ],
+    "assertions": [
+      "248:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::a_search_discount_is_quoted_once_on_the_occupied_destination_even_after_restore"
+    ],
+    "digest": "d43d6777df7c3d4da4b405d9"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:251",
+    "title": "Reanimation Protocol still asks how to split the discount after the selected ice leaves",
+    "assertions": [
+      "11:3",
+      "261:3",
+      "264:3",
+      "266:3",
+      "268:3",
+      "269:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::reanimation_defers_the_rez_discount_split_until_the_selected_layer_leaves"
+    ],
+    "digest": "baa2fb40b1a7cbc182dc95d2"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:297",
+    "title": "A Teia offers a separate plan for the other remote, retaining its upgrade when replacing an agenda",
+    "assertions": [
+      "11:3",
+      "308:3",
+      "311:3",
+      "312:3",
+      "314:3",
+      "315:3",
+      "316:3",
+      "320:3",
+      "321:3",
+      "322:3",
+      "323:3",
+      "324:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations.rs::the_free_follow_up_is_a_separate_plan_bound_to_the_other_remote"
+    ],
+    "digest": "ce418060f2406717bb167dbf"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:27",
+    "title": "Facedown installs keep the link between HQ and the installed card private, even after a later rez",
+    "params": [
+      {
+        "zone": "hand"
+      },
+      {
+        "zone": "discard"
+      },
+      {
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      "35:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::an_ice_rez_never_exposes_the_previous_hand_slot_or_backfills_its_install"
+    ],
+    "digest": "3a6ed79753de8f8bb6509f66"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:27",
+    "title": "Facedown installs keep the link between HQ and the installed card private, even after a later rez",
+    "params": [
+      {
+        "zone": "hand",
+        "side": "corp"
+      },
+      {
+        "zone": "hand",
+        "side": "runner"
+      },
+      {
+        "zone": "hand",
+        "side": "omni"
+      },
+      {
+        "zone": "hand",
+        "side": "spectator"
+      },
+      {
+        "zone": "discard",
+        "side": "corp"
+      },
+      {
+        "zone": "discard",
+        "side": "runner"
+      },
+      {
+        "zone": "discard",
+        "side": "omni"
+      },
+      {
+        "zone": "discard",
+        "side": "spectator"
+      },
+      {
+        "zone": "deck",
+        "side": "corp"
+      },
+      {
+        "zone": "deck",
+        "side": "runner"
+      },
+      {
+        "zone": "deck",
+        "side": "omni"
+      },
+      {
+        "zone": "deck",
+        "side": "spectator"
+      }
+    ],
+    "assertions": [
+      "40:7",
+      "41:7",
+      "42:7",
+      "43:7",
+      "44:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::an_ice_rez_never_exposes_the_previous_hand_slot_or_backfills_its_install"
+    ],
+    "digest": "3a6ed79753de8f8bb6509f66"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:49",
+    "title": "Reprise returns the exact ice slot, keeping unrezzed ice and its new HQ handle private",
+    "params": [
+      {
+        "rezzed": false
+      },
+      {
+        "rezzed": true
+      }
+    ],
+    "assertions": [
+      "57:5",
+      "58:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::reprise_returns_exactly_the_old_slot_and_only_the_corp_can_follow_it_to_hq"
+    ],
+    "digest": "a266f0021abdcf68e93bc24b"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:49",
+    "title": "Reprise returns the exact ice slot, keeping unrezzed ice and its new HQ handle private",
+    "params": [
+      {
+        "rezzed": false,
+        "seat": "runner"
+      },
+      {
+        "rezzed": false,
+        "seat": "spectator"
+      },
+      {
+        "rezzed": false,
+        "seat": "corp"
+      },
+      {
+        "rezzed": false,
+        "seat": "omni"
+      },
+      {
+        "rezzed": true,
+        "seat": "runner"
+      },
+      {
+        "rezzed": true,
+        "seat": "spectator"
+      },
+      {
+        "rezzed": true,
+        "seat": "corp"
+      },
+      {
+        "rezzed": true,
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "63:7",
+      "65:7",
+      "66:7",
+      "67:7",
+      "68:7",
+      "69:7",
+      "70:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::reprise_returns_exactly_the_old_slot_and_only_the_corp_can_follow_it_to_hq"
+    ],
+    "digest": "a266f0021abdcf68e93bc24b"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:77",
+    "title": "Access remembers a facedown copy through a public move and resume, but never through HQ or a rewind",
+    "assertions": [
+      "84:3",
+      "85:3",
+      "86:3",
+      "87:3",
+      "89:3",
+      "91:3",
+      "93:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::knowledge_follows_only_the_accessed_copy_until_a_private_move"
+    ],
+    "digest": "d69445d80a035baf77281404"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:96",
+    "title": "A swap gives the Runner a new slot without identifying the incoming copy or private choice of pile",
+    "assertions": [
+      "106:3",
+      "108:3",
+      "109:3",
+      "110:3",
+      "111:3",
+      "112:3",
+      "113:3",
+      "115:3",
+      "116:3",
+      "117:3",
+      "119:3",
+      "120:3",
+      "121:3",
+      "122:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::ice_swaps_hide_the_source_pile_and_reset_both_previously_revealed_cards"
+    ],
+    "digest": "d7c12673f3770f0db662c114"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:125",
+    "title": "A Runner install keeps its origin across a host choice without linking a grip slot for the Corp",
+    "assertions": [
+      "131:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::program_host_choice_retains_only_the_runners_private_grip_link"
+    ],
+    "digest": "c3d1780fbc677a45f57ecd70"
+  },
+  {
+    "ts": "tests/engine/serverInstall.test.ts:125",
+    "title": "A Runner install keeps its origin across a host choice without linking a grip slot for the Corp",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "134:5",
+      "135:5",
+      "136:5",
+      "137:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/installations/visibility.rs::program_host_choice_retains_only_the_runners_private_grip_link"
+    ],
+    "digest": "c3d1780fbc677a45f57ecd70"
+  }
+]

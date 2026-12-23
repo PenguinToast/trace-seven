@@ -1,0 +1,1419 @@
+[
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 168,
+      "digest": "5d850b4670b315969534fac9"
+    },
+    "assertions": [
+      635
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 840,
+      "digest": "bb71659da4ef460c3788f31e"
+    },
+    "assertions": [
+      639
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 840,
+      "digest": "bb71659da4ef460c3788f31e"
+    },
+    "assertions": [
+      642
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 840,
+      "digest": "bb71659da4ef460c3788f31e"
+    },
+    "assertions": [
+      643
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 840,
+      "digest": "bb71659da4ef460c3788f31e"
+    },
+    "assertions": [
+      644
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 840,
+      "digest": "bb71659da4ef460c3788f31e"
+    },
+    "assertions": [
+      647
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 840,
+      "digest": "bb71659da4ef460c3788f31e"
+    },
+    "assertions": [
+      648
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 3660,
+      "digest": "5f5fad0e1604aaa85f927762"
+    },
+    "assertions": [
+      646
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "matrix": {
+      "count": 336,
+      "digest": "dde309219caae67fbc632480"
+    },
+    "assertions": [
+      653
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "assertions": [
+      657
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:627",
+    "title": "Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card",
+    "assertions": [
+      658
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::every_faction_refits_its_signature_mastery_and_all_five_presets_after_each_reward"
+    ],
+    "digest": "1fe1d55715d9b4c81e8cd691",
+    "change": "Unversioned and edition-four inputs now advance with the current roster. The valid six-card signature preset is accepted and excess copies are rejected."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "matrix": {
+      "count": 8,
+      "digest": "700cc97f49d11d72c3dd9f61"
+    },
+    "assertions": [
+      936
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "matrix": {
+      "count": 8,
+      "digest": "700cc97f49d11d72c3dd9f61"
+    },
+    "assertions": [
+      937
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "matrix": {
+      "count": 12,
+      "digest": "85b9ef7a656cef4ba46e61e9"
+    },
+    "assertions": [
+      943
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "matrix": {
+      "count": 12,
+      "digest": "85b9ef7a656cef4ba46e61e9"
+    },
+    "assertions": [
+      946
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "matrix": {
+      "count": 12,
+      "digest": "85b9ef7a656cef4ba46e61e9"
+    },
+    "assertions": [
+      947
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "matrix": {
+      "count": 12,
+      "digest": "85b9ef7a656cef4ba46e61e9"
+    },
+    "assertions": [
+      949
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "matrix": {
+      "count": 12,
+      "digest": "85b9ef7a656cef4ba46e61e9"
+    },
+    "assertions": [
+      950
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:933",
+    "title": "Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard",
+    "assertions": [
+      952
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::shared_kit_support_depends_on_faction_and_a_personal_engine_gets_only_one_extra_copy"
+    ],
+    "digest": "56cd51c92fbd12209b31f553"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:955",
+    "title": "Saved sideboards still fit an in-progress board and an existing collection retains its stock",
+    "matrix": {
+      "count": 48,
+      "digest": "43fcbf4ca3059f968589ecd6"
+    },
+    "assertions": [
+      962
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::existing_supply_levels_retain_unlocked_cards_and_denial_loadouts"
+    ],
+    "digest": "291297e9ab2a79fc8c4fcfeb",
+    "change": "The collection migrates its previous 2–5 kit thresholds to current 4–10 stock before validating presets. Retain equipment and sideboards when stock increases."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:955",
+    "title": "Saved sideboards still fit an in-progress board and an existing collection retains its stock",
+    "matrix": {
+      "count": 48,
+      "digest": "43fcbf4ca3059f968589ecd6"
+    },
+    "assertions": [
+      963
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::existing_supply_levels_retain_unlocked_cards_and_denial_loadouts"
+    ],
+    "digest": "291297e9ab2a79fc8c4fcfeb",
+    "change": "The collection migrates its previous 2–5 kit thresholds to current 4–10 stock before validating presets. Retain equipment and sideboards when stock increases."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:955",
+    "title": "Saved sideboards still fit an in-progress board and an existing collection retains its stock",
+    "matrix": {
+      "count": 48,
+      "digest": "43fcbf4ca3059f968589ecd6"
+    },
+    "assertions": [
+      964
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::existing_supply_levels_retain_unlocked_cards_and_denial_loadouts"
+    ],
+    "digest": "291297e9ab2a79fc8c4fcfeb",
+    "change": "The collection migrates its previous 2–5 kit thresholds to current 4–10 stock before validating presets. Retain equipment and sideboards when stock increases."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:955",
+    "title": "Saved sideboards still fit an in-progress board and an existing collection retains its stock",
+    "matrix": {
+      "count": 156,
+      "digest": "4a5e111d5c730cca7e6db163"
+    },
+    "assertions": [
+      965
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::existing_supply_levels_retain_unlocked_cards_and_denial_loadouts"
+    ],
+    "digest": "291297e9ab2a79fc8c4fcfeb",
+    "change": "The collection migrates its previous 2–5 kit thresholds to current 4–10 stock before validating presets. Retain equipment and sideboards when stock increases."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:970",
+    "title": "Mastery expands guest cards from teammates to any faction, inside the same six slots",
+    "matrix": {
+      "count": 12,
+      "digest": "0bd0c7acf5bc51d36585c82b"
+    },
+    "assertions": [
+      997
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::guests_unlock_by_team_then_across_factions_and_two_guests_can_reach_headquarters"
+    ],
+    "digest": "f98f741d906e356a192d5842"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:970",
+    "title": "Mastery expands guest cards from teammates to any faction, inside the same six slots",
+    "matrix": {
+      "count": 12,
+      "digest": "0bd0c7acf5bc51d36585c82b"
+    },
+    "assertions": [
+      998
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::guests_unlock_by_team_then_across_factions_and_two_guests_can_reach_headquarters"
+    ],
+    "digest": "f98f741d906e356a192d5842"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:970",
+    "title": "Mastery expands guest cards from teammates to any faction, inside the same six slots",
+    "matrix": {
+      "count": 85,
+      "digest": "d1df47d53873436ea4107be2"
+    },
+    "assertions": [
+      1001
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::guests_unlock_by_team_then_across_factions_and_two_guests_can_reach_headquarters"
+    ],
+    "digest": "f98f741d906e356a192d5842"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:970",
+    "title": "Mastery expands guest cards from teammates to any faction, inside the same six slots",
+    "matrix": {
+      "count": 85,
+      "digest": "d1df47d53873436ea4107be2"
+    },
+    "assertions": [
+      1003
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::guests_unlock_by_team_then_across_factions_and_two_guests_can_reach_headquarters"
+    ],
+    "digest": "f98f741d906e356a192d5842"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:970",
+    "title": "Mastery expands guest cards from teammates to any faction, inside the same six slots",
+    "assertions": [
+      976,
+      977,
+      978,
+      980,
+      981,
+      983,
+      985,
+      987,
+      988,
+      989,
+      991,
+      993,
+      994
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::guests_unlock_by_team_then_across_factions_and_two_guests_can_reach_headquarters"
+    ],
+    "digest": "f98f741d906e356a192d5842"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 480,
+      "digest": "6f9cf7b516d9d15d2d24995f"
+    },
+    "assertions": [
+      13
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 960,
+      "digest": "e4b50b2a7f77d701170df98c"
+    },
+    "assertions": [
+      16
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 960,
+      "digest": "e4b50b2a7f77d701170df98c"
+    },
+    "assertions": [
+      17
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 960,
+      "digest": "e4b50b2a7f77d701170df98c"
+    },
+    "assertions": [
+      18
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 960,
+      "digest": "e4b50b2a7f77d701170df98c"
+    },
+    "assertions": [
+      20
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 960,
+      "digest": "e4b50b2a7f77d701170df98c"
+    },
+    "assertions": [
+      22
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 960,
+      "digest": "e4b50b2a7f77d701170df98c"
+    },
+    "assertions": [
+      23
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:8",
+    "title": "Each contact preset only uses unlocked cards and preserves the deck and copy limits",
+    "matrix": {
+      "count": 960,
+      "digest": "e4b50b2a7f77d701170df98c"
+    },
+    "assertions": [
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::each_contact_recipe_needs_its_own_lender_and_all_five_deal_exactly_thirty_cards"
+    ],
+    "digest": "bc6a93e62631b5fcbc9056d7"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:29",
+    "title": "The Journalist suggests a faster opener during raids and preserves a manual pin until a refit",
+    "assertions": [
+      33,
+      34,
+      35,
+      36
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::a_journalist_opening_stays_pinned_until_the_player_changes_it"
+    ],
+    "digest": "7aea2f7197c6a6210e1f6b68"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:39",
+    "title": "Dockworker borrows an available run event at Relay and opens the finale with the console",
+    "assertions": [
+      41,
+      43,
+      44,
+      45,
+      46
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::dockworker_relay_can_pin_an_available_run_event_and_the_console_at_headquarters"
+    ],
+    "digest": "21e8b092cb00204b3d018847"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:49",
+    "title": "Losing a lender replaces only unavailable copies and keeps the selected support when possible",
+    "assertions": [
+      52,
+      56,
+      59
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets.rs::dropping_a_lender_rejects_unavailable_copies_and_keeps_other_selected_cards_legal"
+    ],
+    "digest": "73c860aac9925494c4bd36ba"
+  },
+  {
+    "ts": "tests/heist/loans.test.ts:49",
+    "title": "Losing a lender replaces only unavailable copies and keeps the selected support when possible",
+    "assertions": [
+      53,
+      55,
+      60
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "heist/kits.ts changeLender performs the client-side edit. Retain its object identity, precise replacement slots and pin assertions here. The native validator checks both resulting lists."
+    },
+    "digest": "73c860aac9925494c4bd36ba"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:106",
+    "title": "First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss",
+    "matrix": {
+      "count": 33,
+      "digest": "4d50462de8a8f7d26225a5bd"
+    },
+    "assertions": [
+      133
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_first_career_route_allows_a_pin_and_releases_the_editor_even_after_a_loss"
+    ],
+    "digest": "b900a91fce077cbee4627b3f"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:106",
+    "title": "First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss",
+    "matrix": {
+      "count": 33,
+      "digest": "4d50462de8a8f7d26225a5bd"
+    },
+    "assertions": [
+      135
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_first_career_route_allows_a_pin_and_releases_the_editor_even_after_a_loss"
+    ],
+    "digest": "b900a91fce077cbee4627b3f"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:106",
+    "title": "First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss",
+    "matrix": {
+      "count": 33,
+      "digest": "4d50462de8a8f7d26225a5bd"
+    },
+    "assertions": [
+      136
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_first_career_route_allows_a_pin_and_releases_the_editor_even_after_a_loss"
+    ],
+    "digest": "b900a91fce077cbee4627b3f"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:106",
+    "title": "First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss",
+    "matrix": {
+      "count": 33,
+      "digest": "4d50462de8a8f7d26225a5bd"
+    },
+    "assertions": [
+      137
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_first_career_route_allows_a_pin_and_releases_the_editor_even_after_a_loss"
+    ],
+    "digest": "b900a91fce077cbee4627b3f"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:106",
+    "title": "First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss",
+    "assertions": [
+      110,
+      111,
+      112,
+      114,
+      119,
+      122,
+      123,
+      124,
+      128,
+      141,
+      142,
+      143,
+      144,
+      147,
+      148,
+      149
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_first_career_route_allows_a_pin_and_releases_the_editor_even_after_a_loss"
+    ],
+    "digest": "b900a91fce077cbee4627b3f"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:106",
+    "title": "First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss",
+    "params": [
+      {
+        "@tests/heist/rules.test.ts:129:3": 0
+      },
+      {
+        "@tests/heist/rules.test.ts:129:3": 1
+      },
+      {
+        "@tests/heist/rules.test.ts:129:3": 2
+      },
+      {
+        "@tests/heist/rules.test.ts:129:3": 3
+      }
+    ],
+    "assertions": [
+      130
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_first_career_route_allows_a_pin_and_releases_the_editor_even_after_a_loss"
+    ],
+    "digest": "b900a91fce077cbee4627b3f"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:106",
+    "title": "First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss",
+    "assertions": [
+      150
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "heist/model.ts bank leaves the local collection untouched after an abandonment. Authenticated closure and replay checks belong to the separate server suite."
+    },
+    "digest": "b900a91fce077cbee4627b3f"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:153",
+    "title": "Raid gains count shared stock once and distinguish alternate breakers from loot",
+    "assertions": [
+      157,
+      158,
+      162
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::raid_rewards_unlock_only_one_new_support_and_alternate_breakers_once"
+    ],
+    "digest": "363e16864b1397d538be7b5c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      176
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      178
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      179
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      180
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      181
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      182
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      183
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      184
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      185
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 120,
+      "digest": "75d47071f7f08462124682b8"
+    },
+    "assertions": [
+      186
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 12,
+      "digest": "c65f4601b4a91b8f4e83af56"
+    },
+    "assertions": [
+      190
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 12,
+      "digest": "c65f4601b4a91b8f4e83af56"
+    },
+    "assertions": [
+      191
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:166",
+    "title": "Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics",
+    "matrix": {
+      "count": 12,
+      "digest": "c65f4601b4a91b8f4e83af56"
+    },
+    "assertions": [
+      192
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::banked_kit_thresholds_control_loadout_and_equipment_but_loans_never_open_locked_tactics"
+    ],
+    "digest": "70cb2cc8d24074da955c840c"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 12,
+      "digest": "c489a62545d6a263aa81f3cf"
+    },
+    "assertions": [
+      205
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      210
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      211
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      213
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      214
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      215
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      218
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      220
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      221
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      222
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      223
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      225
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      226
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      227
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      228
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      232
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      234
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      235
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      236
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      238
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      241
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      229
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "heist/lesson.ts missingBreaker is a browser equipment hint. Keep the existing learned-ice, gear and paid-spare variants on the client."
+    },
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      230
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "heist/lesson.ts missingBreaker is a browser equipment hint. Keep the existing learned-ice, gear and paid-spare variants on the client."
+    },
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      231
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "heist/lesson.ts missingBreaker is a browser equipment hint. Keep the existing learned-ice, gear and paid-spare variants on the client."
+    },
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:247",
+    "title": "Banking a contact after a loss adds one permanent sideboard choice on open routes, separate from loans",
+    "assertions": [
+      259,
+      260,
+      261,
+      263,
+      264,
+      265,
+      268,
+      269,
+      270,
+      271,
+      "tests/heist/finish.ts:9"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::keeping_a_contact_after_a_loss_grants_one_stock_card_instead_of_the_loan"
+    ],
+    "digest": "7bd831ee56b9e7e2fc9ac9cc"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:274",
+    "title": "A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck",
+    "matrix": {
+      "count": 12,
+      "digest": "6bc6e113de2d71dd83e20a94"
+    },
+    "assertions": [
+      285
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_third_pickup_keeps_six_sideboard_slots_and_adds_three_jeitinho"
+    ],
+    "digest": "8e5819d61202fc835483ee60"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:274",
+    "title": "A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck",
+    "matrix": {
+      "count": 12,
+      "digest": "6bc6e113de2d71dd83e20a94"
+    },
+    "assertions": [
+      286
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_third_pickup_keeps_six_sideboard_slots_and_adds_three_jeitinho"
+    ],
+    "digest": "8e5819d61202fc835483ee60"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:274",
+    "title": "A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck",
+    "matrix": {
+      "count": 12,
+      "digest": "6bc6e113de2d71dd83e20a94"
+    },
+    "assertions": [
+      287
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_third_pickup_keeps_six_sideboard_slots_and_adds_three_jeitinho"
+    ],
+    "digest": "8e5819d61202fc835483ee60"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:274",
+    "title": "A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck",
+    "matrix": {
+      "count": 12,
+      "digest": "6bc6e113de2d71dd83e20a94"
+    },
+    "assertions": [
+      288
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_third_pickup_keeps_six_sideboard_slots_and_adds_three_jeitinho"
+    ],
+    "digest": "8e5819d61202fc835483ee60"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:274",
+    "title": "A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck",
+    "matrix": {
+      "count": 12,
+      "digest": "6bc6e113de2d71dd83e20a94"
+    },
+    "assertions": [
+      290
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_third_pickup_keeps_six_sideboard_slots_and_adds_three_jeitinho"
+    ],
+    "digest": "8e5819d61202fc835483ee60"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:274",
+    "title": "A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck",
+    "matrix": {
+      "count": 12,
+      "digest": "6bc6e113de2d71dd83e20a94"
+    },
+    "assertions": [
+      291
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_third_pickup_keeps_six_sideboard_slots_and_adds_three_jeitinho"
+    ],
+    "digest": "8e5819d61202fc835483ee60"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:274",
+    "title": "A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck",
+    "matrix": {
+      "count": 108,
+      "digest": "36b49bcc5ed26aee38560b19"
+    },
+    "assertions": [
+      289
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::the_third_pickup_keeps_six_sideboard_slots_and_adds_three_jeitinho"
+    ],
+    "digest": "8e5819d61202fc835483ee60"
+  }
+]

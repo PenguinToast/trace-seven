@@ -1,0 +1,118 @@
+[
+  {
+    "ts": "tests/ui/encounterOffers.test.ts:13",
+    "title": "A hosted full break replaces only its own printed activation, on the same copy",
+    "digest": "9e0317a84f9382c40556be82",
+    "assertions": [
+      "26:3",
+      "28:3",
+      "33:3",
+      "34:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/encounters.rs::two_hosted_breakers_and_a_fracter_quote_three_different_full_breaks"
+    ]
+  },
+  {
+    "ts": "tests/ui/encounterOffers.test.ts:13",
+    "title": "A hosted full break replaces only its own printed activation, on the same copy",
+    "digest": "9e0317a84f9382c40556be82",
+    "assertions": [
+      "27:3",
+      "31:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/encounterOffers.test.ts:37",
+    "title": "The power and trash interfaces keep their positions as a breaker gains strength and runs out of counters",
+    "digest": "b3d12943f8192473e7288404",
+    "assertions": [
+      "54:3",
+      "56:3",
+      "58:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/encounters.rs::an_empty_power_mode_does_not_consume_a_trash_break",
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::power_and_trash_breaks_keep_their_own_interface_while_strength_and_counters_change"
+    ]
+  },
+  {
+    "ts": "tests/ui/encounterOffers.test.ts:37",
+    "title": "The power and trash interfaces keep their positions as a breaker gains strength and runs out of counters",
+    "digest": "b3d12943f8192473e7288404",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/encounters.rs::an_empty_power_mode_does_not_consume_a_trash_break",
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::power_and_trash_breaks_keep_their_own_interface_while_strength_and_counters_change"
+    ]
+  },
+  {
+    "ts": "tests/ui/encounterOffers.test.ts:61",
+    "title": "A damage warning uses printed costs, respects prevention and never forecasts from the other seat",
+    "digest": "cbe0642269e3b6cf663f2616",
+    "assertions": [
+      "65:3",
+      "66:3",
+      "69:3",
+      "70:3",
+      "72:3",
+      "73:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client estimates the damage risk from publicly known prevention and the local player’s grip. Server tests verify that the other seat receives no grip identities."
+    }
+  },
+  {
+    "ts": "tests/ui/encounterOffers.test.ts:61",
+    "title": "A damage warning uses printed costs, respects prevention and never forecasts from the other seat",
+    "digest": "cbe0642269e3b6cf663f2616",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/encounters.rs::a_diviner_risk_preview_can_use_only_the_owners_current_grip_and_the_printed_prices"
+    ]
+  },
+  {
+    "ts": "tests/ui/encounterOffers.test.ts:61",
+    "title": "A damage warning uses printed costs, respects prevention and never forecasts from the other seat",
+    "digest": "cbe0642269e3b6cf663f2616",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/encounters.rs::a_diviner_risk_preview_can_use_only_the_owners_current_grip_and_the_printed_prices"
+    ]
+  }
+]

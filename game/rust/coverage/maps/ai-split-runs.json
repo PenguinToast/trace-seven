@@ -1,0 +1,428 @@
+[
+  {
+    "ts": "tests/ai/splitRuns.test.ts:29",
+    "title": "A single R&D access and three HQ runs can win together without knowing either order",
+    "assertions": [
+      "32:3",
+      "33:3",
+      "34:3",
+      "36:3",
+      "37:3",
+      "39:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::repeated_hq_visits_and_one_rd_sample_can_win_in_combination"
+    ],
+    "digest": "d2c2c0d4026bf94f87dd2e0b"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:29",
+    "title": "A single R&D access and three HQ runs can win together without knowing either order",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::repeated_hq_visits_and_one_rd_sample_can_win_in_combination"
+    ],
+    "digest": "d2c2c0d4026bf94f87dd2e0b"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:42",
+    "assertions": [
+      "47:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "79e21e8f52e9cdc98a4bb047"
+    },
+    "rust": [
+      "ai/src/corp/tests/split.rs::moving_the_prize_to_a_new_remote_still_leaves_three_hq_attempts"
+    ],
+    "digest": "35f51c4c19435fb17b317278"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:42",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "a48cac311ea4722362186c7f"
+    },
+    "rust": [
+      "ai/src/corp/tests/split.rs::moving_the_prize_to_a_new_remote_still_leaves_three_hq_attempts"
+    ],
+    "digest": "35f51c4c19435fb17b317278"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:50",
+    "title": "One shared stock of power widens both breaches without duplicating counters",
+    "assertions": [
+      "55:3",
+      "57:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::shared_power_splits_across_two_breaches_once"
+    ],
+    "digest": "799fd60ff60f3d66cec7bd9d"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:50",
+    "title": "One shared stock of power widens both breaches without duplicating counters",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::shared_power_splits_across_two_breaches_once"
+    ],
+    "digest": "799fd60ff60f3d66cec7bd9d"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:60",
+    "title": "The Runner has to fund a separate fee on each steal, with one supply of hosted credits",
+    "assertions": [
+      "65:3",
+      "67:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::pay_two_steal_fees_with_a_single_refreshed_restricted_account"
+    ],
+    "digest": "404d8df45fb234691ad97b97"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:60",
+    "title": "The Runner has to fund a separate fee on each steal, with one supply of hosted credits",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::pay_two_steal_fees_with_a_single_refreshed_restricted_account"
+    ],
+    "digest": "404d8df45fb234691ad97b97"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:70",
+    "title": "The Corp only spends its rez money once and the Runner must pay every break",
+    "assertions": [
+      "77:3",
+      "79:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::rez_the_guard_once_and_break_it_each_visit"
+    ],
+    "digest": "2f7a6a030616178e09cf879d"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:70",
+    "title": "The Corp only spends its rez money once and the Runner must pay every break",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::rez_the_guard_once_and_break_it_each_visit"
+    ],
+    "digest": "2f7a6a030616178e09cf879d"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:82",
+    "title": "Baker can take either central through Archives with a refreshed stealth credit, only once",
+    "assertions": [
+      "101:3",
+      "102:3",
+      "104:3",
+      "105:3",
+      "87:3",
+      "92:3",
+      "93:3",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::one_stealth_redirect_can_open_either_central_but_never_both"
+    ],
+    "digest": "b883004ff077c33c5bfe9274"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:82",
+    "title": "Baker can take either central through Archives with a refreshed stealth credit, only once",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::one_stealth_redirect_can_open_either_central_but_never_both"
+    ],
+    "digest": "b883004ff077c33c5bfe9274"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:108",
+    "title": "A redirect can pair with ordinary runs but cannot borrow Conduit or repeat through Archives",
+    "params": [
+      {
+        "guarded": "hq"
+      },
+      {
+        "guarded": "rd"
+      }
+    ],
+    "assertions": [
+      "115:5",
+      "120:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::redirected_breach_cannot_reuse_the_other_run_initiator"
+    ],
+    "digest": "76a84c38148e0174ead0bb20"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:108",
+    "title": "A redirect can pair with ordinary runs but cannot borrow Conduit or repeat through Archives",
+    "params": [
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 0,
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 0,
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 1,
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:109:3": 1,
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::redirected_breach_cannot_reuse_the_other_run_initiator"
+    ],
+    "digest": "76a84c38148e0174ead0bb20"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:124",
+    "assertions": [
+      "129:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "98b2125478d5802cfb58550d"
+    },
+    "rust": [
+      "ai/src/corp/tests/split.rs::agenda_free_hq_and_growing_rd_compete_for_clicks"
+    ],
+    "digest": "f86e653e3222a20d7dc66fcf"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:124",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 5,
+      "digest": "f127df647234a94c6bb8f361"
+    },
+    "rust": [
+      "ai/src/corp/tests/split.rs::agenda_free_hq_and_growing_rd_compete_for_clicks"
+    ],
+    "digest": "f86e653e3222a20d7dc66fcf"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:124",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "02c63dcbc18734711027cd1f"
+    },
+    "rust": [
+      "ai/src/corp/tests/split.rs::agenda_free_hq_and_growing_rd_compete_for_clicks"
+    ],
+    "digest": "f86e653e3222a20d7dc66fcf"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:136",
+    "title": "The Twinning can split its counters without counting them again on repeat HQ breaches",
+    "assertions": [
+      "139:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::repeated_hq_breaches_cannot_respend_power"
+    ],
+    "digest": "89306847001aedbcf183fac6"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:136",
+    "title": "The Twinning can split its counters without counting them again on repeat HQ breaches",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::repeated_hq_breaches_cannot_respend_power"
+    ],
+    "digest": "89306847001aedbcf183fac6"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:146",
+    "title": "A joint sample must fund both runs and respects a cheaper Archives route",
+    "assertions": [
+      "153:3",
+      "155:3",
+      "157:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::one_combined_budget_can_benefit_from_the_archives_approach"
+    ],
+    "digest": "17bb77b16d4ab8dbf891a811"
+  },
+  {
+    "ts": "tests/ai/splitRuns.test.ts:146",
+    "title": "A joint sample must fund both runs and respects a cheaper Archives route",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 0
+      },
+      {
+        "@tests/ai/splitRuns.test.ts:15:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/split.rs::one_combined_budget_can_benefit_from_the_archives_approach"
+    ],
+    "digest": "17bb77b16d4ab8dbf891a811"
+  }
+]

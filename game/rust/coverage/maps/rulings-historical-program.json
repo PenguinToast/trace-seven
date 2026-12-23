@@ -1,0 +1,3100 @@
+[
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:9",
+    "title": "NRDB 2 3 4 567 · Femme bypasses stronger ice with Cyberfeeder but both installations must still match",
+    "params": [
+      {
+        "reinstalled": "none"
+      },
+      {
+        "reinstalled": "ice"
+      },
+      {
+        "reinstalled": "program"
+      }
+    ],
+    "assertions": [
+      21,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::femme_and_cyberfeeder_bypass_tollbooth_only_with_both_original_installations"
+    ],
+    "digest": "e9e2c3131bf5c35439a81ec7"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:9",
+    "title": "NRDB 2 3 4 567 · Femme bypasses stronger ice with Cyberfeeder but both installations must still match",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:10:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:10:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:10:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:10:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:10:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:10:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::femme_and_cyberfeeder_bypass_tollbooth_only_with_both_original_installations"
+    ],
+    "digest": "e9e2c3131bf5c35439a81ec7"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:25",
+    "title": "NRDB 6 7 583 · Tollbooth forces full payment or ends the run except on bypass",
+    "params": [
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      30,
+      31,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse"
+    ],
+    "digest": "1a38581cc062745029a113f1"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:25",
+    "title": "NRDB 6 7 583 · Tollbooth forces full payment or ends the run except on bypass",
+    "params": [
+      {
+        "n": 3
+      },
+      {
+        "n": 4
+      }
+    ],
+    "assertions": [
+      30,
+      31,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse"
+    ],
+    "digest": "1a38581cc062745029a113f1"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:25",
+    "title": "NRDB 6 7 583 · Tollbooth forces full payment or ends the run except on bypass",
+    "params": [
+      {
+        "id": "tollbooth"
+      },
+      {
+        "id": "funhouse"
+      }
+    ],
+    "assertions": [
+      37,
+      38,
+      39,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse"
+    ],
+    "digest": "1a38581cc062745029a113f1"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:25",
+    "title": "NRDB 6 7 583 · Tollbooth forces full payment or ends the run except on bypass",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:26:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:26:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:26:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:26:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:26:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:26:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:33:3": {
+          "index": 0,
+          "key": "tollbooth"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:33:3": {
+          "index": 0,
+          "key": "tollbooth"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:33:3": {
+          "index": 1,
+          "key": "funhouse"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:33:3": {
+          "index": 1,
+          "key": "funhouse"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse"
+    ],
+    "digest": "1a38581cc062745029a113f1"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:43",
+    "title": "NRDB 13 · Unrezzed Mother Goddess only has Mythic",
+    "assertions": [
+      46,
+      47,
+      49,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::mother_goddess_gains_other_ice_subtypes_only_after_rez"
+    ],
+    "digest": "095c26e91ad6ca7c1d08fe28"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:43",
+    "title": "NRDB 13 · Unrezzed Mother Goddess only has Mythic",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::mother_goddess_gains_other_ice_subtypes_only_after_rez"
+    ],
+    "digest": "095c26e91ad6ca7c1d08fe28"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:52",
+    "title": "NRDB 24 · Wormhole resolves Data Raven’s trace on Data Raven",
+    "assertions": [
+      56,
+      57,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::wormhole_puts_the_trace_counter_on_data_raven"
+    ],
+    "digest": "a69081a58dbd837f89557a4b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:52",
+    "title": "NRDB 24 · Wormhole resolves Data Raven’s trace on Data Raven",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::wormhole_puts_the_trace_counter_on_data_raven"
+    ],
+    "digest": "a69081a58dbd837f89557a4b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:60",
+    "title": "NRDB 30 967 · Eater still flips Archives and triggers Aumakua without stealing",
+    "assertions": [
+      66,
+      67,
+      68,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::eater_reveals_archives_and_charges_aumakua_without_stealing"
+    ],
+    "digest": "d320ed8033b552ed6a827977"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:60",
+    "title": "NRDB 30 967 · Eater still flips Archives and triggers Aumakua without stealing",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::eater_reveals_archives_and_charges_aumakua_without_stealing"
+    ],
+    "digest": "d320ed8033b552ed6a827977"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:71",
+    "title": "NRDB 121 · Fester taxes a successful Macrophage purge even if there are no viruses",
+    "assertions": [
+      74,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::fester_taxes_macrophage_purge_without_viruses"
+    ],
+    "digest": "6182e7d52c5037ea7d6509de"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:71",
+    "title": "NRDB 121 · Fester taxes a successful Macrophage purge even if there are no viruses",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::fester_taxes_macrophage_purge_without_viruses"
+    ],
+    "digest": "6182e7d52c5037ea7d6509de"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:77",
+    "title": "NRDB 1080 1085 1093 164 165 166 · A Deva may swap with another copy at capacity, trashing its hardware",
+    "params": [
+      {
+        "id": "sadyojata"
+      },
+      {
+        "id": "vamadeva"
+      },
+      {
+        "id": "aghora"
+      }
+    ],
+    "assertions": [
+      "83:5",
+      "83:35",
+      84,
+      85,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::each_deva_can_exchange_identical_copies_at_capacity_and_loses_personal_touch"
+    ],
+    "digest": "27b430ef625afca59fe99394"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:77",
+    "title": "NRDB 1080 1085 1093 164 165 166 · A Deva may swap with another copy at capacity, trashing its hardware",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:78:3": {
+          "index": 0,
+          "key": "sadyojata"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:78:3": {
+          "index": 0,
+          "key": "sadyojata"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:78:3": {
+          "index": 1,
+          "key": "vamadeva"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:78:3": {
+          "index": 1,
+          "key": "vamadeva"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:78:3": {
+          "index": 2,
+          "key": "aghora"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:78:3": {
+          "index": 2,
+          "key": "aghora"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::each_deva_can_exchange_identical_copies_at_capacity_and_loses_personal_touch"
+    ],
+    "digest": "27b430ef625afca59fe99394"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:89",
+    "title": "NRDB 165 164 166 · Devas count broken subs, distinct subtypes and printed rez cost",
+    "params": [
+      {
+        "id": "vamadeva",
+        "target": "tyrant",
+        "identity": "reina_roja_freedom_fighter"
+      },
+      {
+        "id": "sadyojata",
+        "target": "viper",
+        "identity": "rielle_kit_peddler_transhuman"
+      },
+      {
+        "id": "aghora",
+        "target": "bastion",
+        "identity": "reina_roja_freedom_fighter"
+      }
+    ],
+    "assertions": [
+      100,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::devas_test_live_rows_distinct_subtypes_and_printed_rez_cost"
+    ],
+    "digest": "94904de884212cf3b0c2547c"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:89",
+    "title": "NRDB 165 164 166 · Devas count broken subs, distinct subtypes and printed rez cost",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:90:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:90:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:90:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:90:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:90:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:90:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::devas_test_live_rows_distinct_subtypes_and_printed_rez_cost"
+    ],
+    "digest": "94904de884212cf3b0c2547c"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:104",
+    "title": "NRDB 154 · Harvester discards even with an empty stack and a negative hand size",
+    "assertions": [
+      109,
+      110,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::harvester_discards_a_negative_hand_limit_with_an_empty_stack"
+    ],
+    "digest": "224c6794097a86ab9179697a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:104",
+    "title": "NRDB 154 · Harvester discards even with an empty stack and a negative hand size",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::harvester_discards_a_negative_hand_limit_with_an_empty_stack"
+    ],
+    "digest": "224c6794097a86ab9179697a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:113",
+    "title": "NRDB 231 1267 · Jesminder cannot bypass Authenticator until mandatory tag avoidance is spent",
+    "assertions": [
+      117,
+      120,
+      122,
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::authenticator_cannot_use_the_tag_jesminder_must_avoid"
+    ],
+    "digest": "bc7a926aeca78ece7547c450"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:113",
+    "title": "NRDB 231 1267 · Jesminder cannot bypass Authenticator until mandatory tag avoidance is spent",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::authenticator_cannot_use_the_tag_jesminder_must_avoid"
+    ],
+    "digest": "bc7a926aeca78ece7547c450"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:126",
+    "title": "NRDB 251 · Flashbang cannot derez a stronger sentry",
+    "assertions": [
+      129,
+      131,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::flashbang_must_match_janus_strength_before_derezzing_it"
+    ],
+    "digest": "b7b9df4a8f585ae574f4fd7a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:126",
+    "title": "NRDB 251 · Flashbang cannot derez a stronger sentry",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::flashbang_must_match_janus_strength_before_derezzing_it"
+    ],
+    "digest": "b7b9df4a8f585ae574f4fd7a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:134",
+    "title": "NRDB 331 · Negative strength still must match the ice",
+    "assertions": [
+      137,
+      140,
+      142,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::negative_cradle_strength_still_must_reach_quandary"
+    ],
+    "digest": "009e4ccdf2e23dbcf2b73afc"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:134",
+    "title": "NRDB 331 · Negative strength still must match the ice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::negative_cradle_strength_still_must_reach_quandary"
+    ],
+    "digest": "009e4ccdf2e23dbcf2b73afc"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:145",
+    "title": "NRDB 203 338 · Lovegood blanks Mammon at turn end but cannot cancel Algernon’s delayed effect",
+    "params": [
+      {
+        "id": "mammon"
+      }
+    ],
+    "assertions": [
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::lovegood_blanks_mammon_but_not_algernons_delayed_trash"
+    ],
+    "digest": "2cfac1d93fab3b3ebaa31daf"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:145",
+    "title": "NRDB 203 338 · Lovegood blanks Mammon at turn end but cannot cancel Algernon’s delayed effect",
+    "params": [
+      {
+        "id": "algernon"
+      }
+    ],
+    "assertions": [
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::lovegood_blanks_mammon_but_not_algernons_delayed_trash"
+    ],
+    "digest": "2cfac1d93fab3b3ebaa31daf"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:145",
+    "title": "NRDB 203 338 · Lovegood blanks Mammon at turn end but cannot cancel Algernon’s delayed effect",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:146:3": {
+          "index": 0,
+          "key": "algernon"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:146:3": {
+          "index": 0,
+          "key": "algernon"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:146:3": {
+          "index": 1,
+          "key": "mammon"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:146:3": {
+          "index": 1,
+          "key": "mammon"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::lovegood_blanks_mammon_but_not_algernons_delayed_trash"
+    ],
+    "digest": "2cfac1d93fab3b3ebaa31daf"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:156",
+    "title": "NRDB 249 · God of War’s two counters cost an unavoidable tag",
+    "assertions": [
+      159,
+      160,
+      161,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::decoy_cannot_avoid_the_tag_for_god_of_wars_two_counters"
+    ],
+    "digest": "4b94c39961e633d8952db3ad"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:156",
+    "title": "NRDB 249 · God of War’s two counters cost an unavoidable tag",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::decoy_cannot_avoid_the_tag_for_god_of_wars_two_counters"
+    ],
+    "digest": "4b94c39961e633d8952db3ad"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:164",
+    "title": "NRDB 257 284 · Data Loop moves the only grip card, whereas Jua needs two installed cards",
+    "assertions": [
+      167,
+      169,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::data_loop_moves_one_grip_card_but_jua_needs_two_installed_targets"
+    ],
+    "digest": "b87024fd80ddb31d922c6a98"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:164",
+    "title": "NRDB 257 284 · Data Loop moves the only grip card, whereas Jua needs two installed cards",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::data_loop_moves_one_grip_card_but_jua_needs_two_installed_targets"
+    ],
+    "digest": "b87024fd80ddb31d922c6a98"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:172",
+    "title": "NRDB 274 301 · Mganga trashes itself on either bid and Sadaka does so even without HQ",
+    "params": [
+      {
+        "bid": 0
+      },
+      {
+        "bid": 1
+      }
+    ],
+    "assertions": [
+      178,
+      179,
+      182,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::mganga_trashes_after_tied_or_distinct_bids_and_sadaka_without_hq"
+    ],
+    "digest": "fa1af758b9c68dfca21de05d"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:172",
+    "title": "NRDB 274 301 · Mganga trashes itself on either bid and Sadaka does so even without HQ",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:173:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:173:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:173:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:173:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::mganga_trashes_after_tied_or_distinct_bids_and_sadaka_without_hq"
+    ],
+    "digest": "fa1af758b9c68dfca21de05d"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:186",
+    "title": "NRDB 303 317 · Oduduwa counts its new advancement. Unrezzed Masvingo adds no Cortez tax",
+    "assertions": [
+      192,
+      195,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::oduduwa_counts_its_new_advancement_and_cortez_sees_no_rows_on_unrezzed_masvingo"
+    ],
+    "digest": "5413a508f43167e287d34862"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:186",
+    "title": "NRDB 303 317 · Oduduwa counts its new advancement. Unrezzed Masvingo adds no Cortez tax",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::oduduwa_counts_its_new_advancement_and_cortez_sees_no_rows_on_unrezzed_masvingo"
+    ],
+    "digest": "5413a508f43167e287d34862"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:198",
+    "title": "NRDB 359 · Mlinzi needs the full stack payment to avoid damage",
+    "assertions": [
+      203,
+      204,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::mlinzi_cannot_take_a_partial_stack_payment"
+    ],
+    "digest": "fb74429258314b17d4e95daf"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:198",
+    "title": "NRDB 359 · Mlinzi needs the full stack payment to avoid damage",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::mlinzi_cannot_take_a_partial_stack_payment"
+    ],
+    "digest": "fb74429258314b17d4e95daf"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:207",
+    "title": "NRDB 570 942 943 · Magnet mutes Saci on rez but Saci and Egret work on unrezzed ice",
+    "assertions": [
+      212,
+      215,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::magnet_blanks_saci_on_rez_but_saci_and_egret_work_when_it_is_unrezzed"
+    ],
+    "digest": "a3805faa391e19fcbd3b3f17"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:207",
+    "title": "NRDB 570 942 943 · Magnet mutes Saci on rez but Saci and Egret work on unrezzed ice",
+    "params": [
+      {
+        "s": "sentry"
+      },
+      {
+        "s": "barrier"
+      },
+      {
+        "s": "code gate"
+      }
+    ],
+    "assertions": [
+      216
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::magnet_blanks_saci_on_rez_but_saci_and_egret_work_when_it_is_unrezzed"
+    ],
+    "digest": "a3805faa391e19fcbd3b3f17"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:207",
+    "title": "NRDB 570 942 943 · Magnet mutes Saci on rez but Saci and Egret work on unrezzed ice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/programs.rs::magnet_blanks_saci_on_rez_but_saci_and_egret_work_when_it_is_unrezzed"
+    ],
+    "digest": "a3805faa391e19fcbd3b3f17"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:219",
+    "title": "NRDB 192 1400 1401 · Parasite needs ice, still grows on a derezzed host and is muted upon moving to Magnet",
+    "assertions": [
+      223,
+      225,
+      229,
+      230,
+      232,
+      233,
+      234,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::parasite_requires_ice_grows_after_derez_and_is_suppressed_on_magnet"
+    ],
+    "digest": "83abebafb1852f2155e93b15"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:219",
+    "title": "NRDB 192 1400 1401 · Parasite needs ice, still grows on a derezzed host and is muted upon moving to Magnet",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::parasite_requires_ice_grows_after_derez_and_is_suppressed_on_magnet"
+    ],
+    "digest": "83abebafb1852f2155e93b15"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:237",
+    "title": "NRDB 464 1263 · During Archangel access Leech can weaken the ice but Datasucker needs it rezzed",
+    "assertions": [
+      246,
+      247,
+      252,
+      253,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::accessing_archangel_permits_leech_but_not_datasucker"
+    ],
+    "digest": "6f3a2720d7542a6d6ba44c07"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:237",
+    "title": "NRDB 464 1263 · During Archangel access Leech can weaken the ice but Datasucker needs it rezzed",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::accessing_archangel_permits_leech_but_not_datasucker"
+    ],
+    "digest": "6f3a2720d7542a6d6ba44c07"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:256",
+    "title": "NRDB 588 589 590 591 · Sneakdoor survives trash, checks Crisium twice and starts on Archives",
+    "params": [
+      {
+        "grid": "hq"
+      },
+      {
+        "grid": "archives"
+      },
+      {
+        "grid": "none"
+      }
+    ],
+    "assertions": [
+      263,
+      264,
+      265,
+      266,
+      267,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::sneakdoor_redirect_outlives_grim_but_crisium_stops_success_on_either_server"
+    ],
+    "digest": "e2f1946192dcf93a1911e119"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:256",
+    "title": "NRDB 588 589 590 591 · Sneakdoor survives trash, checks Crisium twice and starts on Archives",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:257:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:257:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:257:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:257:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:257:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:257:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::sneakdoor_redirect_outlives_grim_but_crisium_stops_success_on_either_server"
+    ],
+    "digest": "e2f1946192dcf93a1911e119"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:271",
+    "title": "NRDB 1404 · A second Net Shield cannot prevent a later hit in the same turn",
+    "assertions": [
+      275,
+      277,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::two_net_shields_can_only_stop_the_first_net_hit"
+    ],
+    "digest": "835972da47acef0325dc96a5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:271",
+    "title": "NRDB 1404 · A second Net Shield cannot prevent a later hit in the same turn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::two_net_shields_can_only_stop_the_first_net_hit"
+    ],
+    "digest": "835972da47acef0325dc96a5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:280",
+    "title": "NRDB 298 · Consume empties Hivemind too, then gains virus counters before Apocalypse turns it facedown",
+    "assertions": [
+      284,
+      285,
+      288,
+      289,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::consume_spends_shared_counters_then_witnesses_apocalypse_before_turning_facedown"
+    ],
+    "digest": "67386320f192a1ee838806fe"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:280",
+    "title": "NRDB 298 · Consume empties Hivemind too, then gains virus counters before Apocalypse turns it facedown",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::consume_spends_shared_counters_then_witnesses_apocalypse_before_turning_facedown"
+    ],
+    "digest": "67386320f192a1ee838806fe"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:292",
+    "title": "NRDB 270 · Puffer cannot remain on Omni-drive after increasing memory cost",
+    "assertions": [
+      294,
+      296,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::puffer_outgrows_omni_drive_and_leaves_play"
+    ],
+    "digest": "3f8c4169b65b089993fce111"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:292",
+    "title": "NRDB 270 · Puffer cannot remain on Omni-drive after increasing memory cost",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::puffer_outgrows_omni_drive_and_leaves_play"
+    ],
+    "digest": "3f8c4169b65b089993fce111"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:299",
+    "title": "NRDB 336 · Moving Ika with Flame-out credits leaves nothing there to trash at turn end",
+    "assertions": [
+      302,
+      306,
+      307,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::moving_ika_with_flame_out_credits_saves_it_at_turn_end"
+    ],
+    "digest": "547ca60248d864714efee7c9"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:299",
+    "title": "NRDB 336 · Moving Ika with Flame-out credits leaves nothing there to trash at turn end",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::moving_ika_with_flame_out_credits_saves_it_at_turn_end"
+    ],
+    "digest": "547ca60248d864714efee7c9"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:310",
+    "title": "NRDB 1121 572 1248 · Pawn alone may share a Magnet, Knight cannot step only one position inward",
+    "assertions": [
+      315,
+      318,
+      322,
+      323,
+      326,
+      329,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::pawn_can_join_a_rook_on_magnet_but_other_caissa_cannot_and_knight_skips_one"
+    ],
+    "digest": "51db0d64e525153679298b5d"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:310",
+    "title": "NRDB 1121 572 1248 · Pawn alone may share a Magnet, Knight cannot step only one position inward",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::pawn_can_join_a_rook_on_magnet_but_other_caissa_cannot_and_knight_skips_one"
+    ],
+    "digest": "51db0d64e525153679298b5d"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:332",
+    "title": "NRDB 1255 · Keyhole still replaces the breach after Grim trashes it and trashes the card faceup",
+    "assertions": [
+      336,
+      337,
+      338,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::keyhole_trashes_a_faceup_card_even_after_grim_trashes_keyhole"
+    ],
+    "digest": "c3ba6153e7dcef46fd44e01f"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:332",
+    "title": "NRDB 1255 · Keyhole still replaces the breach after Grim trashes it and trashes the card faceup",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::keyhole_trashes_a_faceup_card_even_after_grim_trashes_keyhole"
+    ],
+    "digest": "c3ba6153e7dcef46fd44e01f"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:341",
+    "title": "NRDB 1261 · Endless Hunger cannot break a conditional end-the-run",
+    "params": [
+      {
+        "id": "diviner"
+      },
+      {
+        "id": "ballista"
+      },
+      {
+        "id": "quandary"
+      }
+    ],
+    "assertions": [
+      345,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::endless_hunger_requires_an_unconditional_end_the_run"
+    ],
+    "digest": "772fbc0211e4b981078c36a1"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:341",
+    "title": "NRDB 1261 · Endless Hunger cannot break a conditional end-the-run",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:342:3": {
+          "index": 0,
+          "key": "diviner"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:342:3": {
+          "index": 0,
+          "key": "diviner"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:342:3": {
+          "index": 1,
+          "key": "ballista"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:342:3": {
+          "index": 1,
+          "key": "ballista"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:342:3": {
+          "index": 2,
+          "key": "quandary"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:342:3": {
+          "index": 2,
+          "key": "quandary"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::endless_hunger_requires_an_unconditional_end_the_run"
+    ],
+    "digest": "772fbc0211e4b981078c36a1"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:349",
+    "title": "NRDB 1284 · Sensei adds one final subroutine per piece of ice",
+    "assertions": [
+      354,
+      355,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::sensei_adds_one_final_row_to_each_spiderweb"
+    ],
+    "digest": "a34d0f4fe1873eb3b04f54eb"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:349",
+    "title": "NRDB 1284 · Sensei adds one final subroutine per piece of ice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::sensei_adds_one_final_row_to_each_spiderweb"
+    ],
+    "digest": "a34d0f4fe1873eb3b04f54eb"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:358",
+    "title": "NRDB 1393 · Chum has no target after jack out and punishes only an incompletely broken next encounter",
+    "params": [
+      {
+        "choice": "jack"
+      },
+      {
+        "choice": "stop"
+      },
+      {
+        "choice": "break"
+      }
+    ],
+    "assertions": [
+      367,
+      368,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::chum_needs_a_following_encounter_with_at_least_one_unbroken_row"
+    ],
+    "digest": "c54586bf2a7fc0d9faac0e52"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:358",
+    "title": "NRDB 1393 · Chum has no target after jack out and punishes only an incompletely broken next encounter",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:359:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:359:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:359:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:359:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:359:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:359:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::chum_needs_a_following_encounter_with_at_least_one_unbroken_row"
+    ],
+    "digest": "c54586bf2a7fc0d9faac0e52"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:372",
+    "title": "NRDB 571 · Paricia loads two recurring credits usable for trashing assets only",
+    "assertions": [
+      375,
+      376,
+      378,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::paricia_credits_pay_only_for_accessed_assets"
+    ],
+    "digest": "09e90ca0d7b72e101fadc8e5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:372",
+    "title": "NRDB 571 · Paricia loads two recurring credits usable for trashing assets only",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::paricia_credits_pay_only_for_accessed_assets"
+    ],
+    "digest": "09e90ca0d7b72e101fadc8e5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:381",
+    "title": "NRDB 287 · RNG Key pays on the first central success, not the next other central",
+    "assertions": [
+      386,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::rng_key_pays_only_on_the_first_successful_central"
+    ],
+    "digest": "f2135246e86dcd36fc9fd893"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:381",
+    "title": "NRDB 287 · RNG Key pays on the first central success, not the next other central",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::rng_key_pays_only_on_the_first_successful_central"
+    ],
+    "digest": "f2135246e86dcd36fc9fd893"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:381",
+    "title": "NRDB 287 · RNG Key pays on the first central success, not the next other central",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:385:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:385:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::rng_key_pays_only_on_the_first_successful_central"
+    ],
+    "digest": "f2135246e86dcd36fc9fd893"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:389",
+    "title": "NRDB 827 · Gatekeeper must shuffle even when drawing and returning nothing",
+    "assertions": [
+      392,
+      393,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::gatekeeper_shuffles_even_with_no_draw_or_return"
+    ],
+    "digest": "f4403da6cbd60bbbf37ddf9b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:389",
+    "title": "NRDB 827 · Gatekeeper must shuffle even when drawing and returning nothing",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::gatekeeper_shuffles_even_with_no_draw_or_return"
+    ],
+    "digest": "f4403da6cbd60bbbf37ddf9b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:396",
+    "title": "NRDB 347 467 · Zahya counts a zero-counter Otoroshi access even on a failed HQ run",
+    "assertions": [
+      402,
+      403,
+      404,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::zahya_counts_a_zero_advancement_otoroshi_access_before_a_failed_hq_run"
+    ],
+    "digest": "bd19814a7e70a6714d0ad2ee"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:396",
+    "title": "NRDB 347 467 · Zahya counts a zero-counter Otoroshi access even on a failed HQ run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::zahya_counts_a_zero_advancement_otoroshi_access_before_a_failed_hq_run"
+    ],
+    "digest": "bd19814a7e70a6714d0ad2ee"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:407",
+    "title": "NRDB 290 931 · Bypassed Anansi does encounter-end damage unless Capybara derezzes it first",
+    "params": [
+      {
+        "cap": false
+      },
+      {
+        "cap": true
+      }
+    ],
+    "assertions": [
+      414,
+      415,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::capybara_can_derez_bypassed_anansi_before_encounter_end_damage"
+    ],
+    "digest": "ee0e80ce84b07f1a2eba6e72"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:407",
+    "title": "NRDB 290 931 · Bypassed Anansi does encounter-end damage unless Capybara derezzes it first",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:408:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:408:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:408:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:408:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/hosts.rs::capybara_can_derez_bypassed_anansi_before_encounter_end_damage"
+    ],
+    "digest": "ee0e80ce84b07f1a2eba6e72"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:419",
+    "title": "NRDB 241 · Loki freezes copied subroutines before becoming NEXT and cannot copy a separate definition of X",
+    "params": [
+      {
+        "id": "next_gold"
+      }
+    ],
+    "assertions": [
+      424,
+      427,
+      428,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::loki_freezes_next_rows_and_does_not_copy_a_separate_definition_of_x"
+    ],
+    "digest": "8e271f44f52859b51adc9126"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:419",
+    "title": "NRDB 241 · Loki freezes copied subroutines before becoming NEXT and cannot copy a separate definition of X",
+    "params": [
+      {
+        "id": "next_silver"
+      },
+      {
+        "id": "next_opal"
+      }
+    ],
+    "assertions": [
+      424,
+      430,
+      431,
+      433,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::loki_freezes_next_rows_and_does_not_copy_a_separate_definition_of_x"
+    ],
+    "digest": "8e271f44f52859b51adc9126"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:419",
+    "title": "NRDB 241 · Loki freezes copied subroutines before becoming NEXT and cannot copy a separate definition of X",
+    "params": [
+      {
+        "stack": 1
+      }
+    ],
+    "assertions": [
+      440,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::loki_freezes_next_rows_and_does_not_copy_a_separate_definition_of_x"
+    ],
+    "digest": "8e271f44f52859b51adc9126"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:419",
+    "title": "NRDB 241 · Loki freezes copied subroutines before becoming NEXT and cannot copy a separate definition of X",
+    "params": [
+      {
+        "stack": 2
+      }
+    ],
+    "assertions": [
+      440,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::loki_freezes_next_rows_and_does_not_copy_a_separate_definition_of_x"
+    ],
+    "digest": "8e271f44f52859b51adc9126"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:419",
+    "title": "NRDB 241 · Loki freezes copied subroutines before becoming NEXT and cannot copy a separate definition of X",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:420:3": {
+          "index": 0,
+          "key": "next_gold"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:420:3": {
+          "index": 0,
+          "key": "next_gold"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:420:3": {
+          "index": 1,
+          "key": "next_silver"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:420:3": {
+          "index": 1,
+          "key": "next_silver"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:420:3": {
+          "index": 2,
+          "key": "next_opal"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:420:3": {
+          "index": 2,
+          "key": "next_opal"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:436:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:436:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:436:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:436:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::loki_freezes_next_rows_and_does_not_copy_a_separate_definition_of_x"
+    ],
+    "digest": "8e271f44f52859b51adc9126"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:444",
+    "title": "NRDB 320 · Copied Mausolus tests Loki’s own advancement",
+    "params": [
+      {
+        "n": 0
+      },
+      {
+        "n": 3
+      }
+    ],
+    "assertions": [
+      451,
+      452,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::copied_mausolus_uses_lokis_advancement"
+    ],
+    "digest": "62bcc533813a23e0cba168b0"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:444",
+    "title": "NRDB 320 · Copied Mausolus tests Loki’s own advancement",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:445:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:445:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:445:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:445:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::copied_mausolus_uses_lokis_advancement"
+    ],
+    "digest": "62bcc533813a23e0cba168b0"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:456",
+    "title": "NRDB 342 594 · Wormhole resolves Meridian but Loki copies it, changing which ice scores",
+    "params": [
+      {
+        "id": "wormhole"
+      },
+      {
+        "id": "loki"
+      }
+    ],
+    "assertions": [
+      462,
+      463,
+      464,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::meridian_scores_the_original_with_wormhole_or_the_copy_with_loki"
+    ],
+    "digest": "2aefe827ae955b116c4b4e49"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:456",
+    "title": "NRDB 342 594 · Wormhole resolves Meridian but Loki copies it, changing which ice scores",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:457:3": {
+          "index": 0,
+          "key": "wormhole"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:457:3": {
+          "index": 0,
+          "key": "wormhole"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:457:3": {
+          "index": 1,
+          "key": "loki"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:457:3": {
+          "index": 1,
+          "key": "loki"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::meridian_scores_the_original_with_wormhole_or_the_copy_with_loki"
+    ],
+    "digest": "2aefe827ae955b116c4b4e49"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:468",
+    "title": "NRDB 860 866 · Banner allows declining a subroutine cost while leaving the other effects intact",
+    "params": [
+      {
+        "id": "meridian"
+      },
+      {
+        "id": "endless_eula"
+      }
+    ],
+    "assertions": [
+      474,
+      475,
+      476,
+      477,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::banner_can_decline_costs_without_losing_the_remaining_subroutine_effects"
+    ],
+    "digest": "a708167e346db4e1c30ee024"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:468",
+    "title": "NRDB 860 866 · Banner allows declining a subroutine cost while leaving the other effects intact",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 0,
+          "key": "meridian"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 0,
+          "key": "meridian"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::banner_can_decline_costs_without_losing_the_remaining_subroutine_effects"
+    ],
+    "digest": "a708167e346db4e1c30ee024"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:468",
+    "title": "NRDB 860 866 · Banner allows declining a subroutine cost while leaving the other effects intact",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 0,
+          "key": "meridian"
+        },
+        "@tests/rulings/historicalProgramRulings.test.ts:473:5": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/historicalProgramRulings.test.ts:473:5": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/historicalProgramRulings.test.ts:473:5": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/historicalProgramRulings.test.ts:473:5": 2
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/historicalProgramRulings.test.ts:473:5": 3
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/historicalProgramRulings.test.ts:473:5": 4
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:469:3": {
+          "index": 1,
+          "key": "endless_eula"
+        },
+        "@tests/rulings/historicalProgramRulings.test.ts:473:5": 5
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::banner_can_decline_costs_without_losing_the_remaining_subroutine_effects"
+    ],
+    "digest": "a708167e346db4e1c30ee024"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:481",
+    "title": "NRDB 49 · Wormhole installs inward of Bloom on Bloom’s server",
+    "assertions": [
+      485,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::wormhole_installs_inward_of_bloom_on_blooms_own_server"
+    ],
+    "digest": "638e8ec67cc0711db103cf2d"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:481",
+    "title": "NRDB 49 · Wormhole installs inward of Bloom on Bloom’s server",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::wormhole_installs_inward_of_bloom_on_blooms_own_server"
+    ],
+    "digest": "638e8ec67cc0711db103cf2d"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:488",
+    "title": "NRDB 113 970 · Wormhole’s Mind Game can move to Mind Game’s server and permits a paid jack out",
+    "assertions": [
+      492,
+      493,
+      494,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::wormhole_redirects_to_mind_games_server_and_allows_a_paid_jack_out"
+    ],
+    "digest": "dab7c00f852ec3cea4f8fc05"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:488",
+    "title": "NRDB 113 970 · Wormhole’s Mind Game can move to Mind Game’s server and permits a paid jack out",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::wormhole_redirects_to_mind_games_server_and_allows_a_paid_jack_out"
+    ],
+    "digest": "dab7c00f852ec3cea4f8fc05"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:497",
+    "title": "NRDB 256 972 · Metamorph cannot swap Bamboo Dome out of R&D",
+    "assertions": [
+      501,
+      502,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::metamorph_cannot_swap_bamboo_dome_out_of_rd"
+    ],
+    "digest": "042f46ca72fb1b94475085ce"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:497",
+    "title": "NRDB 256 972 · Metamorph cannot swap Bamboo Dome out of R&D",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::metamorph_cannot_swap_bamboo_dome_out_of_rd"
+    ],
+    "digest": "042f46ca72fb1b94475085ce"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:505",
+    "title": "NRDB 243 · Declining Mirāju’s draw still shuffles one HQ card",
+    "assertions": [
+      508,
+      509,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::declining_mirajus_draw_still_shuffles_an_hq_card"
+    ],
+    "digest": "90699e0c7e77740c9b64c5e2"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:505",
+    "title": "NRDB 243 · Declining Mirāju’s draw still shuffles one HQ card",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::declining_mirajus_draw_still_shuffles_an_hq_card"
+    ],
+    "digest": "90699e0c7e77740c9b64c5e2"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:512",
+    "title": "NRDB 307 938 · Laamb paints stronger ice too late to trigger Curupira or Paperclip",
+    "assertions": [
+      517,
+      518,
+      519,
+      520,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::laamb_changes_lotus_field_too_late_for_curupira_or_paperclip"
+    ],
+    "digest": "d3f1a47236aa6cc59329ba4b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:512",
+    "title": "NRDB 307 938 · Laamb paints stronger ice too late to trigger Curupira or Paperclip",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::laamb_changes_lotus_field_too_late_for_curupira_or_paperclip"
+    ],
+    "digest": "d3f1a47236aa6cc59329ba4b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:523",
+    "title": "NRDB 1257 · Paintbrush expires when a new turn begins even without a run",
+    "assertions": [
+      526,
+      528,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::paintbrush_expires_at_turn_change_without_a_run"
+    ],
+    "digest": "c13a2bfbb11c3a814ff10137"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:523",
+    "title": "NRDB 1257 · Paintbrush expires when a new turn begins even without a run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::paintbrush_expires_at_turn_change_without_a_run"
+    ],
+    "digest": "c13a2bfbb11c3a814ff10137"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:531",
+    "title": "NRDB 1391 549 577 · Archer keeps Braintrust’s discount when forfeiting it. Send a Message ignores all costs",
+    "assertions": [
+      535,
+      536,
+      539,
+      540,
+      541,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::archer_keeps_braintrust_discount_and_send_a_message_waives_the_forfeit"
+    ],
+    "digest": "302a251129a3f59bb8994282"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:531",
+    "title": "NRDB 1391 549 577 · Archer keeps Braintrust’s discount when forfeiting it. Send a Message ignores all costs",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::archer_keeps_braintrust_discount_and_send_a_message_waives_the_forfeit"
+    ],
+    "digest": "302a251129a3f59bb8994282"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:544",
+    "title": "NRDB 925 · Forfeiting an agenda on Archer rez drops the threat below S-Dobrado’s threshold",
+    "assertions": [
+      552,
+      553,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::forfeiting_for_archer_drops_threat_before_s_dobrado_checks_it"
+    ],
+    "digest": "d25a24536e98ef8b566769d4"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:544",
+    "title": "NRDB 925 · Forfeiting an agenda on Archer rez drops the threat below S-Dobrado’s threshold",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::forfeiting_for_archer_drops_threat_before_s_dobrado_checks_it"
+    ],
+    "digest": "d25a24536e98ef8b566769d4"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:556",
+    "title": "NRDB 1388 · TMI can be rezzed again in the same approach after a tied trace",
+    "assertions": [
+      564,
+      565,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::tmi_allows_a_second_rez_after_a_tied_trace_in_one_approach"
+    ],
+    "digest": "8b16a4ec364711bee7317f22"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:556",
+    "title": "NRDB 1388 · TMI can be rezzed again in the same approach after a tied trace",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/copied.rs::tmi_allows_a_second_rez_after_a_tied_trace_in_one_approach"
+    ],
+    "digest": "8b16a4ec364711bee7317f22"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:568",
+    "title": "NRDB 145 · Panchatantra offers real subtypes but excludes sentry, code gate and barrier",
+    "assertions": [
+      573,
+      576,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::panchatantra_offers_only_real_secondary_subtypes"
+    ],
+    "digest": "9d9ccf24989b9724f70e6e32"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:568",
+    "title": "NRDB 145 · Panchatantra offers real subtypes but excludes sentry, code gate and barrier",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::panchatantra_offers_only_real_secondary_subtypes"
+    ],
+    "digest": "9d9ccf24989b9724f70e6e32"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:579",
+    "title": "NRDB 475 · With Hivemind sharing one virus, ordering Cookbook first derezzes Tranquilizer’s host",
+    "params": [
+      {
+        "first": "cookbook"
+      },
+      {
+        "first": "tranquilizer"
+      }
+    ],
+    "assertions": [
+      586,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::hivemind_and_cookbook_only_derez_when_cookbook_precedes_tranquilizer"
+    ],
+    "digest": "e64068ede5395275486adc0b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:579",
+    "title": "NRDB 475 · With Hivemind sharing one virus, ordering Cookbook first derezzes Tranquilizer’s host",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:580:3": {
+          "index": 0,
+          "key": "cookbook"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:580:3": {
+          "index": 0,
+          "key": "cookbook"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:580:3": {
+          "index": 1,
+          "key": "tranquilizer"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:580:3": {
+          "index": 1,
+          "key": "tranquilizer"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::hivemind_and_cookbook_only_derez_when_cookbook_precedes_tranquilizer"
+    ],
+    "digest": "e64068ede5395275486adc0b"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:590",
+    "title": "NRDB 173 · Brahman can save Faerie at encounter end when both broke subroutines",
+    "assertions": [
+      595,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::brahman_can_save_faerie_when_both_broke_cobra_rows"
+    ],
+    "digest": "b0bbb162200841bd375b6d8f"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:590",
+    "title": "NRDB 173 · Brahman can save Faerie at encounter end when both broke subroutines",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::brahman_can_save_faerie_when_both_broke_cobra_rows"
+    ],
+    "digest": "b0bbb162200841bd375b6d8f"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:598",
+    "title": "NRDB 222 · Persephone mills one stack card for two R&D cards after two subroutines fire",
+    "assertions": [
+      603,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::persephone_mills_one_stack_card_for_two_fired_zed_rows"
+    ],
+    "digest": "7bd64413aebf641d1b6b1145"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:598",
+    "title": "NRDB 222 · Persephone mills one stack card for two R&D cards after two subroutines fire",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::persephone_mills_one_stack_card_for_two_fired_zed_rows"
+    ],
+    "digest": "7bd64413aebf641d1b6b1145"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:606",
+    "title": "NRDB 239 · Breaking one of three suppressed Janus subroutines leaves the fourth live",
+    "assertions": [
+      615,
+      616,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::a_broken_suppressed_janus_row_does_not_suppress_a_fourth"
+    ],
+    "digest": "ac4ebe0b2f972a9e4540fdc9"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:606",
+    "title": "NRDB 239 · Breaking one of three suppressed Janus subroutines leaves the fourth live",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::a_broken_suppressed_janus_row_does_not_suppress_a_fourth"
+    ],
+    "digest": "ac4ebe0b2f972a9e4540fdc9"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:619",
+    "title": "NRDB 354 · Passing one Formicary creates another approach for a second Formicary",
+    "assertions": [
+      623,
+      624,
+      625,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::passing_formicary_reopens_server_approach_for_the_second_copy"
+    ],
+    "digest": "b1cf6e6d61a5d20a40a11db2"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:619",
+    "title": "NRDB 354 · Passing one Formicary creates another approach for a second Formicary",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::passing_formicary_reopens_server_approach_for_the_second_copy"
+    ],
+    "digest": "b1cf6e6d61a5d20a40a11db2"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:628",
+    "title": "NRDB 976 · Information Sifting replaces the breach, so SYNC BRE cannot omit the chosen pile’s last access",
+    "assertions": [
+      633,
+      634,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::sync_bre_does_not_omit_information_siftings_last_chosen_access"
+    ],
+    "digest": "007efb915cf0cb1f0ef2a8a6"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:628",
+    "title": "NRDB 976 · Information Sifting replaces the breach, so SYNC BRE cannot omit the chosen pile’s last access",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::sync_bre_does_not_omit_information_siftings_last_chosen_access"
+    ],
+    "digest": "007efb915cf0cb1f0ef2a8a6"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:637",
+    "title": "NRDB 217 · Holmegaard only prevents the attacked breach and its replacement on a successful trace",
+    "params": [
+      {
+        "tied": false
+      },
+      {
+        "tied": true
+      }
+    ],
+    "assertions": [
+      641,
+      642,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::holmegaard_stops_breach_and_its_replacement_only_when_the_trace_succeeds"
+    ],
+    "digest": "6e2e521880ffa80fecba6c9a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:637",
+    "title": "NRDB 217 · Holmegaard only prevents the attacked breach and its replacement on a successful trace",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:638:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:638:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:638:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:638:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::holmegaard_stops_breach_and_its_replacement_only_when_the_trace_succeeds"
+    ],
+    "digest": "6e2e521880ffa80fecba6c9a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:646",
+    "title": "NRDB 1128 · Afterimage bypass still passes the sentry and permits Copycat’s redirect",
+    "assertions": [
+      650,
+      651,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::afterimage_bypass_allows_copycat_redirect_after_passing_cobra"
+    ],
+    "digest": "77019c4b10a3cf39c097e12a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:646",
+    "title": "NRDB 1128 · Afterimage bypass still passes the sentry and permits Copycat’s redirect",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::afterimage_bypass_allows_copycat_redirect_after_passing_cobra"
+    ],
+    "digest": "77019c4b10a3cf39c097e12a"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:654",
+    "title": "NRDB 1278 · Snitch can jack out at the outer ice even after Zaibatsu prevents the expose",
+    "assertions": [
+      658,
+      659,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::snitch_can_jack_out_even_after_zaibatsu_prevents_the_expose"
+    ],
+    "digest": "f114c470df043456db6f5cbf"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:654",
+    "title": "NRDB 1278 · Snitch can jack out at the outer ice even after Zaibatsu prevents the expose",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::snitch_can_jack_out_even_after_zaibatsu_prevents_the_expose"
+    ],
+    "digest": "f114c470df043456db6f5cbf"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:662",
+    "title": "NRDB 356 348 828 964 965 · Only the original ice triggers pass abilities even when swapped away",
+    "params": [
+      {
+        "id": "thimblerig"
+      },
+      {
+        "id": "quandary"
+      }
+    ],
+    "assertions": [
+      670,
+      673,
+      674,
+      675,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::only_the_original_passed_ice_triggers_after_inversificator_moves_it"
+    ],
+    "digest": "5240db8adf10d3c3e18bae75"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:662",
+    "title": "NRDB 356 348 828 964 965 · Only the original ice triggers pass abilities even when swapped away",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:663:3": {
+          "index": 0,
+          "key": "thimblerig"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:663:3": {
+          "index": 0,
+          "key": "thimblerig"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:663:3": {
+          "index": 1,
+          "key": "quandary"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:663:3": {
+          "index": 1,
+          "key": "quandary"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::only_the_original_passed_ice_triggers_after_inversificator_moves_it"
+    ],
+    "digest": "5240db8adf10d3c3e18bae75"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:679",
+    "title": "NRDB 559 · Clot present before the final advancements blocks a newly installed agenda",
+    "params": [
+      {
+        "withClot": false
+      },
+      {
+        "withClot": true
+      }
+    ],
+    "assertions": [
+      686,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::clot_checks_new_agenda_at_score_time_after_its_final_advancements"
+    ],
+    "digest": "463daf6c946fb3e3894bd25c"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:679",
+    "title": "NRDB 559 · Clot present before the final advancements blocks a newly installed agenda",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:680:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:680:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:680:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:680:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::clot_checks_new_agenda_at_score_time_after_its_final_advancements"
+    ],
+    "digest": "463daf6c946fb3e3894bd25c"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:690",
+    "title": "NRDB 221 · Berserker counts Galahad before or after it gains subroutines according to turn order",
+    "params": [
+      {
+        "active": "runner"
+      },
+      {
+        "active": "corp"
+      }
+    ],
+    "assertions": [
+      701,
+      702,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::berserker_counts_galahad_rows_in_active_player_order"
+    ],
+    "digest": "616a669b12941e293bef3ea5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:690",
+    "title": "NRDB 221 · Berserker counts Galahad before or after it gains subroutines according to turn order",
+    "params": [
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:691:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:691:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:691:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalProgramRulings.test.ts:691:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::berserker_counts_galahad_rows_in_active_player_order"
+    ],
+    "digest": "616a669b12941e293bef3ea5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:706",
+    "title": "NRDB 259 · Rezzing Tithonium trashes hosted Pawn, but Oversight AI can stay as a condition",
+    "assertions": [
+      709,
+      713,
+      714,
+      715,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::tithonium_trashes_pawn_but_keeps_oversight_as_a_condition"
+    ],
+    "digest": "4a4da61ec0ecb8f57ef3c8c5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:706",
+    "title": "NRDB 259 · Rezzing Tithonium trashes hosted Pawn, but Oversight AI can stay as a condition",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::tithonium_trashes_pawn_but_keeps_oversight_as_a_condition"
+    ],
+    "digest": "4a4da61ec0ecb8f57ef3c8c5"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:718",
+    "title": "NRDB 75 · Cloak cannot install Paperclip and a small boost alone breaks nothing",
+    "assertions": [
+      723,
+      726,
+      729,
+      730,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::cloak_cannot_install_paperclip_but_pays_for_a_short_pump_with_no_breaks"
+    ],
+    "digest": "fae7326994b219750599c494"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:718",
+    "title": "NRDB 75 · Cloak cannot install Paperclip and a small boost alone breaks nothing",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::cloak_cannot_install_paperclip_but_pays_for_a_short_pump_with_no_breaks"
+    ],
+    "digest": "fae7326994b219750599c494"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:745",
+    "title": "NRDB 75 · Paperclip trashed by Null was not in the heap when the encounter began",
+    "assertions": [
+      749,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::null_cannot_reinstall_paperclip_trashed_during_the_same_encounter"
+    ],
+    "digest": "db665289c6870f8179ba9fa8"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:745",
+    "title": "NRDB 75 · Paperclip trashed by Null was not in the heap when the encounter began",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/encounters.rs::null_cannot_reinstall_paperclip_trashed_during_the_same_encounter"
+    ],
+    "digest": "db665289c6870f8179ba9fa8"
+  }
+]

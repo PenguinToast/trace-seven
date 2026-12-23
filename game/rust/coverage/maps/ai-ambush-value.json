@@ -1,0 +1,38 @@
+[
+  {
+    "ts": "tests/ai/ambushValue.test.ts:23",
+    "title": "A survivable hit on a known ambush is a cost, even without a lethal threat",
+    "assertions": [
+      28,
+      29,
+      30,
+      32,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::known_ambush_damage_is_a_cost_but_the_point_and_run_event_still_matter"
+    ],
+    "digest": "f2b0944a15572e462204bbb6"
+  },
+  {
+    "ts": "tests/ai/ambushValue.test.ts:23",
+    "title": "A survivable hit on a known ambush is a cost, even without a lethal threat",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/access.rs::known_ambush_damage_is_a_cost_but_the_point_and_run_event_still_matter"
+    ],
+    "digest": "f2b0944a15572e462204bbb6",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

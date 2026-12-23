@@ -1,0 +1,198 @@
+[
+  {
+    "ts": "tests/engine/priceDetails.test.ts:15",
+    "title": "A hidden increase and reduction disclose only their combined effect after the public rez tax",
+    "digest": "e3e38aad07ba992cdf2e464e",
+    "params": [
+      {
+        "base": 4,
+        "paid": 2,
+        "hidden": -3
+      },
+      {
+        "base": 1,
+        "paid": 0,
+        "hidden": -2
+      }
+    ],
+    "assertions": [
+      "28:5",
+      "32:5",
+      "33:5",
+      "34:5",
+      "35:5"
+    ],
+    "rust": [
+      "rules/src/terms/price.rs::hidden_price_adjustments_are_combined_before_clipping_and_never_identify_the_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:15",
+    "title": "A hidden increase and reduction disclose only their combined effect after the public rez tax",
+    "digest": "e3e38aad07ba992cdf2e464e",
+    "params": [
+      {
+        "base": 4,
+        "paid": 2,
+        "hidden": -3
+      },
+      {
+        "base": 1,
+        "paid": 0,
+        "hidden": -2
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/terms/price.rs::hidden_price_adjustments_are_combined_before_clipping_and_never_identify_the_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:15",
+    "title": "A hidden increase and reduction disclose only their combined effect after the public rez tax",
+    "digest": "e3e38aad07ba992cdf2e464e",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/terms/price.rs::hidden_price_adjustments_are_combined_before_clipping_and_never_identify_the_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:42",
+    "title": "A missing modifier fails even when both the true and incomplete prices would be zero",
+    "digest": "820091d87d1dbc8f2ba4adb9",
+    "assertions": [
+      "45:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/terms/price.rs::missing_discounts_are_detected_even_when_the_price_is_already_zero"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:42",
+    "title": "A missing modifier fails even when both the true and incomplete prices would be zero",
+    "digest": "820091d87d1dbc8f2ba4adb9",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/terms/price.rs::missing_discounts_are_detected_even_when_the_price_is_already_zero"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:51",
+    "title": "Topan and Hackerspace each discount the same install once",
+    "digest": "2ee90a315e8d8d63ef971fbf",
+    "assertions": [
+      "57:3",
+      "60:3",
+      "61:3",
+      "62:3",
+      "63:3",
+      "64:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::topan_and_hackerspace_each_reduce_the_install_once_and_link_the_actual_installation"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:51",
+    "title": "Topan and Hackerspace each discount the same install once",
+    "digest": "2ee90a315e8d8d63ef971fbf",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::topan_and_hackerspace_each_reduce_the_install_once_and_link_the_actual_installation"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:70",
+    "title": "Two rez taxes offset by Ozetti keep their full amounts in offers, shortfalls and payment",
+    "digest": "224711644bd1337a9decf5d5",
+    "assertions": [
+      "77:3",
+      "79:3",
+      "80:3",
+      "83:3",
+      "85:3",
+      "86:3",
+      "90:3",
+      "92:3",
+      "93:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::both_rez_taxes_keep_their_sources_after_a_local_reduction_and_the_same_shortfall"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:70",
+    "title": "Two rez taxes offset by Ozetti keep their full amounts in offers, shortfalls and payment",
+    "digest": "224711644bd1337a9decf5d5",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::both_rez_taxes_keep_their_sources_after_a_local_reduction_and_the_same_shortfall"
+    ]
+  },
+  {
+    "ts": "tests/engine/priceDetails.test.ts:96",
+    "title": "Subsidized Defense offsets Ward and clips at zero in both the rez offer and receipt",
+    "digest": "2938592c7913e59c366a8950",
+    "assertions": [
+      "102:3",
+      "103:3",
+      "108:3",
+      "109:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::a_heist_discount_and_a_tax_cancel_at_zero_in_the_quote_and_the_payment"
+    ],
+    "change": "The legacy Subsidized Defense rule is retired. Current live Heists use Reserve Cell. Its discount and the Ward tax cancel at zero in the offer and recorded payment."
+  }
+]

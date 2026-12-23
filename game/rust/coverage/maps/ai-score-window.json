@@ -1,0 +1,219 @@
+[
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:8",
+    "title": "A blind scoring estimate counts plausible agendas, advanceable alternatives and only the winning share",
+    "assertions": [
+      "19:3",
+      "20:3",
+      "21:3",
+      "22:3",
+      "24:3",
+      "25:3",
+      "27:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::a_blind_estimate_counts_only_private_agendas_and_the_winning_share"
+    ],
+    "digest": "4c273ba6e1d7143e3e8ed4c0"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:8",
+    "title": "A blind scoring estimate counts plausible agendas, advanceable alternatives and only the winning share",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::a_blind_estimate_counts_only_private_agendas_and_the_winning_share"
+    ],
+    "digest": "4c273ba6e1d7143e3e8ed4c0"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:30",
+    "title": "A visible discount and campaign payout can fund a next-turn score, but only in that server",
+    "assertions": [
+      "39:3",
+      "40:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::campaign_credits_can_pay_for_an_advance_but_only_one_room_has_a_grid"
+    ],
+    "digest": "20f5b2c07c78bb21d5a344dc"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:30",
+    "title": "A visible discount and campaign payout can fund a next-turn score, but only in that server",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::campaign_credits_can_pay_for_an_advance_but_only_one_room_has_a_grid"
+    ],
+    "digest": "20f5b2c07c78bb21d5a344dc"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:43",
+    "title": "An identified facedown asset is no agenda and stays unrezzed in the Runner forecast",
+    "assertions": [
+      "52:3",
+      "53:3",
+      "54:3",
+      "55:3",
+      "56:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::identifying_one_facedown_asset_eliminates_only_that_room"
+    ],
+    "digest": "9954431ddbb473bda401812e"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:43",
+    "title": "An identified facedown asset is no agenda and stays unrezzed in the Runner forecast",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::identifying_one_facedown_asset_eliminates_only_that_room"
+    ],
+    "digest": "9954431ddbb473bda401812e"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:59",
+    "title": "A possible accelerator must be payable and more credible in the next draw than below it",
+    "assertions": [
+      "68:3",
+      "69:3",
+      "70:3",
+      "71:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::only_a_known_mandatory_draw_and_paid_clicks_can_accelerate_the_score"
+    ],
+    "digest": "d1c9b8b7767f15c7e1ff84a6"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:59",
+    "title": "A possible accelerator must be payable and more credible in the next draw than below it",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::only_a_known_mandatory_draw_and_paid_clicks_can_accelerate_the_score"
+    ],
+    "digest": "d1c9b8b7767f15c7e1ff84a6"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:74",
+    "title": "A successful run denies a Tennin counter. A funded sequence of repeat advances remains live",
+    "assertions": [
+      "82:3",
+      "83:3",
+      "85:3",
+      "86:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::successful_runs_cancel_tennin_and_the_third_advance_must_be_funded"
+    ],
+    "digest": "818134f5511cd36d5f3ffeeb"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:74",
+    "title": "A successful run denies a Tennin counter. A funded sequence of repeat advances remains live",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::successful_runs_cancel_tennin_and_the_third_advance_must_be_funded"
+    ],
+    "digest": "818134f5511cd36d5f3ffeeb"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:89",
+    "title": "An agenda in a central needs an install click and cannot also supply its own acceleration",
+    "assertions": [
+      "101:3",
+      "104:3",
+      "107:3",
+      "97:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::a_blind_central_score_reserves_one_slot_for_the_agenda_and_one_click_to_install"
+    ],
+    "digest": "4affb33c08118acd413e1306"
+  },
+  {
+    "ts": "tests/ai/scoreWindow.test.ts:89",
+    "title": "An agenda in a central needs an install click and cannot also supply its own acceleration",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::a_blind_central_score_reserves_one_slot_for_the_agenda_and_one_click_to_install"
+    ],
+    "digest": "4affb33c08118acd413e1306"
+  }
+]

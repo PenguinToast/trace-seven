@@ -1,0 +1,198 @@
+[
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:18",
+    "title": "A stranded Runner draws for events only while enough remain and tag removal is out of reach",
+    "assertions": [
+      "32:3",
+      "34:3",
+      "37:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::a_stranded_tagged_runner_digs_only_when_an_out_remains_and_removal_cannot_be_funded"
+    ],
+    "digest": "47d812210354aad658c1790b"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:18",
+    "title": "A stranded Runner draws for events only while enough remain and tag removal is out of reach",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runnerDraw.test.ts:25:3": {
+          "index": 0,
+          "key": "jailbreak"
+        }
+      },
+      {
+        "@tests/ai/runnerDraw.test.ts:25:3": {
+          "index": 1,
+          "key": "cleaver"
+        }
+      },
+      {
+        "@tests/ai/runnerDraw.test.ts:25:3": {
+          "index": 2,
+          "key": "mayfly"
+        }
+      },
+      {
+        "@tests/ai/runnerDraw.test.ts:25:3": {
+          "index": 3,
+          "key": "marjanah"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::a_stranded_tagged_runner_digs_only_when_an_out_remains_and_removal_cannot_be_funded"
+    ],
+    "digest": "47d812210354aad658c1790b"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:40",
+    "title": "A run event can use the last safe card unless it draws before access",
+    "assertions": [
+      "47:3",
+      "48:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::a_draw_before_access_can_replace_the_run_event_spent_from_grip"
+    ],
+    "digest": "e03eab15c473d837f1cd1b13"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:40",
+    "title": "A run event can use the last safe card unless it draws before access",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::a_draw_before_access_can_replace_the_run_event_spent_from_grip"
+    ],
+    "digest": "e03eab15c473d837f1cd1b13"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:51",
+    "title": "Drawing closes a grip-dependent score from HQ only while the Corp can afford it",
+    "assertions": [
+      "58:3",
+      "60:3",
+      "62:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::raising_a_grip_based_score_cost_depends_on_funding_and_unseen_copies"
+    ],
+    "digest": "1eec1c7a31ad28473c92ec9a"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:51",
+    "title": "Drawing closes a grip-dependent score from HQ only while the Corp can afford it",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::raising_a_grip_based_score_cost_depends_on_funding_and_unseen_copies"
+    ],
+    "digest": "1eec1c7a31ad28473c92ec9a"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:65",
+    "title": "A thin grip can challenge a trap-free remote, accounting for damage on nonwinning steals",
+    "assertions": [
+      "76:3",
+      "77:3",
+      "78:3",
+      "79:3",
+      "82:3",
+      "83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::a_winning_steal_prevents_retaliation_after_access_but_never_an_ambush"
+    ],
+    "digest": "983b701f8104fea848e6608a"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:65",
+    "title": "A thin grip can challenge a trap-free remote, accounting for damage on nonwinning steals",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::a_winning_steal_prevents_retaliation_after_access_but_never_an_ambush"
+    ],
+    "digest": "983b701f8104fea848e6608a"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:86",
+    "title": "The first paid basic draw earns a credit once in real and projected turns",
+    "assertions": [
+      "98:3",
+      "99:3",
+      "101:3",
+      "102:3",
+      "103:3",
+      "105:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::the_first_paid_draw_rebate_is_spent_once_in_real_and_projected_turns"
+    ],
+    "digest": "fc829227c5165e352c933aba"
+  },
+  {
+    "ts": "tests/ai/runnerDraw.test.ts:86",
+    "title": "The first paid basic draw earns a credit once in real and projected turns",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/draw.rs::the_first_paid_draw_rebate_is_spent_once_in_real_and_projected_turns"
+    ],
+    "digest": "fc829227c5165e352c933aba"
+  }
+]

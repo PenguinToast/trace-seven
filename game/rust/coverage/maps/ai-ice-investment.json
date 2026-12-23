@@ -1,0 +1,126 @@
+[
+  {
+    "ts": "tests/ai/iceInvestment.test.ts:8",
+    "title": "Let a lone Skunkworks tax a funded fracter, but protect assets and stop access to other servers",
+    "assertions": [
+      "25:3",
+      "26:3",
+      "28:3",
+      "30:3",
+      "33:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/investments.rs::leave_a_funded_fracter_to_pay_the_toll_but_protect_assets_and_other_servers"
+    ],
+    "digest": "c6f71eb649c96e1dd99a5f26"
+  },
+  {
+    "ts": "tests/ai/iceInvestment.test.ts:8",
+    "title": "Let a lone Skunkworks tax a funded fracter, but protect assets and stop access to other servers",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/investments.rs::leave_a_funded_fracter_to_pay_the_toll_but_protect_assets_and_other_servers"
+    ],
+    "digest": "c6f71eb649c96e1dd99a5f26"
+  },
+  {
+    "ts": "tests/ai/iceInvestment.test.ts:36",
+    "title": "Keep a paid Palisade against Gauss, but lock the last click against a decoder-only rig",
+    "params": [
+      {
+        "fracter": false
+      },
+      {
+        "fracter": true
+      }
+    ],
+    "assertions": [
+      "53:5",
+      "54:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/investments.rs::keep_a_paid_palisade_unless_the_lock_stops_the_last_click"
+    ],
+    "digest": "9ff4e617d2d0a96e60fb8e96"
+  },
+  {
+    "ts": "tests/ai/iceInvestment.test.ts:36",
+    "title": "Keep a paid Palisade against Gauss, but lock the last click against a decoder-only rig",
+    "params": [
+      {
+        "@tests/ai/iceInvestment.test.ts:37:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/iceInvestment.test.ts:37:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/iceInvestment.test.ts:37:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/iceInvestment.test.ts:37:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/investments.rs::keep_a_paid_palisade_unless_the_lock_stops_the_last_click"
+    ],
+    "digest": "9ff4e617d2d0a96e60fb8e96"
+  },
+  {
+    "ts": "tests/ai/iceInvestment.test.ts:58",
+    "title": "Lock a bioroid guarding a second server when the Runner has time to switch targets",
+    "assertions": [
+      "69:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/investments.rs::lock_a_second_bioroid_when_there_is_time_to_pivot_to_the_scoring_room"
+    ],
+    "digest": "ea3eee6d79d4bee7547b3e00"
+  },
+  {
+    "ts": "tests/ai/iceInvestment.test.ts:58",
+    "title": "Lock a bioroid guarding a second server when the Runner has time to switch targets",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/investments.rs::lock_a_second_bioroid_when_there_is_time_to_pivot_to_the_scoring_room"
+    ],
+    "digest": "ea3eee6d79d4bee7547b3e00"
+  }
+]

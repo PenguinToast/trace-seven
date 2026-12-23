@@ -1,0 +1,62 @@
+[
+  {
+    "ts": "tests/engine/iceNestedRecovery.test.ts:19",
+    "title": "Otoroshi resumes a direct remote access at both the Gagarin fee and the Bellona steal cost",
+    "assertions": [
+      "15:3",
+      "30:3",
+      "34:3",
+      "35:3",
+      "36:3",
+      "40:3",
+      "41:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/nested.rs::separate_access_and_steal_costs_resume_at_each_nested_decision"
+    ],
+    "digest": "0384898aaa02a23348ede3cb"
+  },
+  {
+    "ts": "tests/engine/iceNestedRecovery.test.ts:19",
+    "title": "Otoroshi resumes a direct remote access at both the Gagarin fee and the Bellona steal cost",
+    "params": [
+      {
+        "steal": false
+      },
+      {
+        "steal": true
+      }
+    ],
+    "assertions": [
+      "15:3",
+      "45:5",
+      "46:5",
+      "47:5",
+      "48:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/nested.rs::separate_access_and_steal_costs_resume_at_each_nested_decision"
+    ],
+    "digest": "0384898aaa02a23348ede3cb"
+  },
+  {
+    "ts": "tests/engine/iceNestedRecovery.test.ts:52",
+    "title": "Mycoweb with Chromatophores resumes each nested sentry choice and cannot target itself as another code gate",
+    "assertions": [
+      "15:3",
+      "72:3",
+      "73:3",
+      "74:3",
+      "75:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/nested.rs::mycoweb_can_recurse_as_a_sentry_but_not_as_its_own_code_gate"
+    ],
+    "digest": "557bd065d7e1262b8ea9262c"
+  }
+]

@@ -1,0 +1,100 @@
+[
+  {
+    "ts": "tests/ai/drawCount.test.ts:20",
+    "assertions": ["31:10"],
+    "matrix": {"registrations":true,"count":1,"digest":"1d379d585b34566d7bfddf16"},
+    "rust": ["ai/src/tests/draw_count.rs::score_a_winning_bonus_from_hand_or_draw_past_a_full_hq_only_if_still_available"],
+    "digest": "a2bc8a12a94fac8d2181d3b1"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:20",
+    "assertions": ["34:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c96037a5b1b3efb464b3a8ab"},
+    "rust": ["ai/src/tests/draw_count.rs::score_a_winning_bonus_from_hand_or_draw_past_a_full_hq_only_if_still_available"],
+    "digest": "a2bc8a12a94fac8d2181d3b1"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:20",
+    "assertions": ["35:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8d6af2b68e7bc68b4fd11ba2"},
+    "rust": ["ai/src/tests/draw_count.rs::score_a_winning_bonus_from_hand_or_draw_past_a_full_hq_only_if_still_available"],
+    "digest": "a2bc8a12a94fac8d2181d3b1"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:20",
+    "assertions": ["36:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"184f6e2083668d2cc4c30b38"},
+    "rust": ["ai/src/tests/draw_count.rs::score_a_winning_bonus_from_hand_or_draw_past_a_full_hq_only_if_still_available"],
+    "digest": "a2bc8a12a94fac8d2181d3b1"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:20",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"4af1c2817deb97e8f4fbc3e4"},
+    "rust": ["ai/src/tests/draw_count.rs::score_a_winning_bonus_from_hand_or_draw_past_a_full_hq_only_if_still_available"],
+    "digest": "a2bc8a12a94fac8d2181d3b1"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:20",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"596d44bae47fefd0dc3fdd7f"},
+    "rust": ["ai/src/tests/draw_count.rs::score_a_winning_bonus_from_hand_or_draw_past_a_full_hq_only_if_still_available"],
+    "digest": "a2bc8a12a94fac8d2181d3b1"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a69e821d1163623d52a794ad"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["51:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e25dea07a75b8e90f5312d12"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["52:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"26d5221a0ae6cf1a28333184"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["53:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4385e1f8daa83aefe3646e9d"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"05e1b27e70207a88f14df81c"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2c91e37a3700def1d7f43bae"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8a6091d5cffb094e9121e3c6"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  },
+  {
+    "ts": "tests/ai/drawCount.test.ts:39",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"23a97078e3be9654934f30c2"},
+    "rust": ["ai/src/tests/draw_count.rs::dilute_an_agenda_before_an_hq_breach_without_risking_the_mandatory_draw"],
+    "digest": "db48846f5b4ca45dba02299f"
+  }
+]

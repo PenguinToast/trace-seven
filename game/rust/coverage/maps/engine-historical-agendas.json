@@ -1,0 +1,711 @@
+[
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:43",
+    "title": "The pet project installs from both piles into one new server and ignores the second ice cost",
+    "digest": "fb064a95d950d8ea8d5e92a5",
+    "assertions": [
+      48,
+      49,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::the_pet_project_combines_hq_and_archives_without_paying_for_the_second_ice"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:52",
+    "title": "Committee purchases extra clicks but forbids advancing, while placement still works",
+    "digest": "fabf8ccd1a595d5e5f79f600",
+    "assertions": [
+      57,
+      58,
+      60,
+      62,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::buying_clicks_blocks_the_basic_advance_action_but_not_counter_placement"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:65",
+    "title": "Wotan appends an end to the approached bioroid and Predictions locks only the chosen subtype",
+    "digest": "e5d654d28083f9aa2094a2d9",
+    "assertions": [
+      69,
+      76,
+      78,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::a_temporary_end_the_run_and_a_class_restriction_have_separate_lifetimes"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:81",
+    "title": "Cleaners amplifies Corp meat damage. Sentinel responds once per core damage batch",
+    "digest": "f0c863cdecd015c21a62da00",
+    "assertions": [
+      88,
+      90,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::a_core_batch_draws_one_retaliation_and_a_meat_batch_one_bonus"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:93",
+    "title": "Profits, retirement and the NAPD advancement requirement follow actual publicity",
+    "digest": "084ba3688223192b15a2cd2e",
+    "assertions": [
+      97,
+      98,
+      100,
+      103,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::publicity_gained_and_removed_changes_advancement_but_never_the_steal_fee"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:107",
+    "title": "Scored economy actions pay clicks and counters, with bad publicity only on fracking",
+    "digest": "fc456fe8680e234083d1dd03",
+    "assertions": [
+      113,
+      114,
+      115,
+      116,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::economy_activations_spend_three_clicks_and_one_counter_with_publicity_for_fracking"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:119",
+    "title": "Access tags make Market Research worth another point",
+    "digest": "5200a9854dfdb76affaf2ed4",
+    "assertions": [
+      123,
+      127,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::an_access_tag_increases_the_next_tag_dependent_score"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:130",
+    "title": "Ares removes excess targets and Character Assassination trashes a resource without a tag",
+    "digest": "1c6787855eae4604c68d3a0b",
+    "assertions": [
+      135,
+      136,
+      138,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::one_excess_advance_trashes_a_target_then_assassination_needs_no_tag"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:141",
+    "title": "Pet Project keeps the new server while the Corp resolves the ice install",
+    "digest": "cbb35d84efce9317489b2b77",
+    "assertions": [
+      156,
+      157,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::the_new_server_survives_the_restored_ice_install_without_a_root"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:160",
+    "title": "Medical advances both sides of the race, Philotic counts stolen agendas, and Knives refreshes each run",
+    "digest": "ac6da62b10cc248b5e9ebe72",
+    "assertions": [
+      163,
+      165,
+      171,
+      177,
+      178,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {}
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::both_score_areas_count_for_the_discount_and_the_damage_refreshes_each_run"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:160",
+    "title": "Medical advances both sides of the race, Philotic counts stolen agendas, and Knives refreshes each run",
+    "digest": "ac6da62b10cc248b5e9ebe72",
+    "assertions": [
+      175,
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::both_score_areas_count_for_the_discount_and_the_damage_refreshes_each_run"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:181",
+    "title": "The Future Perfect replays psi on each central access but not when installed",
+    "digest": "8bdb02006a42f13adf61028b",
+    "assertions": [
+      185,
+      187,
+      189,
+      190,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::each_central_access_starts_a_new_psi_game_while_an_installed_copy_does_not"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:193",
+    "title": "Fragments change only the first ice fee, the bottom of R&D and the actual advancement tax",
+    "digest": "0129576894c717fd2c53ffa0",
+    "assertions": [
+      201,
+      203,
+      204,
+      207,
+      210,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::fragments_change_the_first_install_bottom_position_and_actual_steal_surcharge"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:213",
+    "title": "The barrier and gate bonuses count only rezzed ice for payout and update strength",
+    "digest": "f9393f534e3727423740d94d",
+    "assertions": [
+      219,
+      220,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {
+        "id": "superior_cyberwalls",
+        "ice": "ice_wall"
+      },
+      {
+        "id": "encrypted_portals",
+        "ice": "tollbooth"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::barrier_and_code_gate_payouts_count_only_rezzed_ice_and_keep_the_strength_bonus"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:224",
+    "title": "Helium cannot replenish scored Labyrinthine Servers, which locks further jack outs for one counter",
+    "digest": "be10af83812873ffb588a2b7",
+    "assertions": [
+      229,
+      232,
+      233,
+      236,
+      238,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::installed_power_excludes_scored_agendas_and_preventing_a_jack_out_locks_the_run"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:241",
+    "title": "Bifrost repeats Chronos without rescoring it, and License installs and rezzes from Archives",
+    "digest": "ed79cf012c54fe251e980a5a",
+    "assertions": [
+      244,
+      247,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::copying_a_score_never_scores_again_and_an_archives_asset_installs_rezzed"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:250",
+    "title": "Domestic Sleepers and Order and Chaos agenda actions pay their actual costs",
+    "digest": "f4191783f2fd30e7c537a29b",
+    "assertions": [
+      255,
+      256,
+      259,
+      260,
+      262,
+      265,
+      266,
+      272,
+      273,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::score_area_click_powers_charge_their_actual_costs_and_return_hidden_hq_copies"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:276",
+    "title": "Each faceup renovation distinguishes advancing it from placing counters, with thresholds after the advance",
+    "digest": "b53324014b66d30b8eee08a7",
+    "assertions": [
+      280,
+      283,
+      285,
+      289,
+      292,
+      293,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::faceup_renovations_check_the_count_after_advancement_and_ignore_placements"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:296",
+    "title": "Grant can score an unadvanced copy, and Gene replenishes a different scored agenda",
+    "digest": "3928fe572a711e70969ded40",
+    "assertions": [
+      299,
+      302,
+      305,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::grant_scores_an_unadvanced_copy_gene_refills_another_copy_and_an_rd_search_makes_hq"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:308",
+    "title": "Revealed access effects advance, pay, or move a tagged access into the Corp score area",
+    "digest": "c62bb9aa75958b942506466a",
+    "assertions": [
+      311,
+      314,
+      318,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::central_access_places_advancements_gains_credits_and_moves_a_tagged_agenda_to_corp"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:321",
+    "title": "Points, trace strength, subtypes and hand limits respond to the current score area",
+    "digest": "5496f407e7d469132a44b10e",
+    "assertions": [
+      326,
+      329,
+      331,
+      333,
+      335,
+      336,
+      337,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::current_score_modifiers_apply_only_to_matching_subtypes_and_trace_rows"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:340",
+    "title": "Ancestral Imager responds to an actual jack out, including after declining prevention",
+    "digest": "26260263671203f7fa35486d",
+    "assertions": [
+      345,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::an_actual_jack_out_after_prevention_is_declined_deals_damage"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:348",
+    "title": "Biotech privately chooses one of three sites after redraw and reveals it only on activation",
+    "digest": "e9d797961f514a61f7cddaf0",
+    "assertions": [
+      355,
+      357,
+      358,
+      366,
+      367,
+      368,
+      369,
+      370,
+      371,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "params": [
+      {
+        "choice": 0
+      },
+      {
+        "choice": 1
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::biotech_keeps_the_facility_secret_until_flipped_and_resolves_its_effect"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:348",
+    "title": "Biotech privately chooses one of three sites after redraw and reveals it only on activation",
+    "digest": "e9d797961f514a61f7cddaf0",
+    "assertions": [
+      355,
+      357,
+      358,
+      366,
+      367,
+      368,
+      369,
+      370,
+      371,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "choice": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::biotech_keeps_the_facility_secret_until_flipped_and_resolves_its_effect"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:375",
+    "title": "Alliance influence uses copies in the deck and the four printed exceptions",
+    "digest": "1874c837d1a9ee8d957c7228",
+    "assertions": [
+      377,
+      378,
+      379,
+      380,
+      381,
+      382,
+      383,
+      384
+    ],
+    "rust": [
+      "formats/src/construction.rs::alliance_counts_only_other_non_alliance_copies_in_faction",
+      "formats/src/construction.rs::alliance_deck_size_and_ice_thresholds_count_copies",
+      "formats/src/construction.rs::alliance_named_copy_and_asset_thresholds_are_independent"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:387",
+    "title": "SYNC prices only basic actions. The back offers both prices even under Wireless Net Pavilion",
+    "digest": "8fe3077a5d303ecce46cb22b",
+    "assertions": [
+      393,
+      394,
+      397,
+      402,
+      403,
+      405,
+      407,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::a_discount_is_optional_and_applies_after_additional_trash_costs"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:410",
+    "title": "NRDB 187 · Corp selection after the Neural Net psi game uses a distinct HQ card for each access",
+    "digest": "6ab07eff57e65d369d058848",
+    "assertions": [
+      415,
+      422,
+      423,
+      429,
+      430,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::neural_net_selects_distinct_hq_cards_after_an_unequal_bid"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:433",
+    "title": "NRDB 156 · New Construction builds a remote on advancement and only pays for a rez at the threshold",
+    "digest": "8830a7ed201bc14784f07d13",
+    "assertions": [
+      439,
+      442,
+      443,
+      444,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "n": 4
+      },
+      {
+        "n": 5
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::new_construction_uses_a_fresh_remote_and_only_rezzes_at_five"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:433",
+    "title": "NRDB 156 · New Construction builds a remote on advancement and only pays for a rez at the threshold",
+    "digest": "8830a7ed201bc14784f07d13",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      448
+    ],
+    "params": [
+      {}
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::new_construction_uses_a_fresh_remote_and_only_rezzes_at_five"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:451",
+    "title": "The first run offers income. Voting Machine spends finite counters, and Sales Team pays on both turns",
+    "digest": "f43579dd517fc202ddceb759",
+    "assertions": [
+      457,
+      458,
+      462,
+      466,
+      467,
+      468,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::hopper_pays_only_on_the_first_run_and_both_turn_starts_collect_sales"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:471",
+    "title": "Kusanagi adds the last subroutine, and a Sensor Net bioroid derezzes at turn end",
+    "digest": "92e6dec6a707f64b5d9551f4",
+    "assertions": [
+      476,
+      479,
+      481,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::a_temporarily_rezzed_bioroid_can_gain_a_row_and_derezzes_at_turn_end"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:484",
+    "title": "Personality Profiles distinguishes a stack search and a heap install from ordinary shuffles",
+    "digest": "b9ab6c309c9708703944eba6",
+    "assertions": [
+      490,
+      492,
+      495,
+      500,
+      501,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::profiles_discriminates_between_a_shuffle_stack_search_and_heap_install"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:504",
+    "title": "NRDB 53 · Two copies of Personality Profiles resolve before Hostage adds the connection",
+    "digest": "9920fd6ea2c4e376aabdf982",
+    "assertions": [
+      515,
+      516,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::both_grip_losses_resolve_before_a_hostage_adds_the_connection"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:519",
+    "title": "Vanity Project gives four points on steal while a scored Data Farm adds hand capacity only for the Corp",
+    "digest": "5969214d7ce2630bddf49849",
+    "assertions": [
+      523,
+      524,
+      525,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::a_vanity_steal_saves_four_points_and_data_farm_expands_only_hq"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:528",
+    "title": "Improved Protein Source rewards the Runner regardless of who claims it",
+    "digest": "d9aa7f74e3ffcec524ef9515",
+    "assertions": [
+      531,
+      533,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::protein_source_rewards_the_runner_on_either_claim"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:536",
+    "title": "Fly on the Wall activates Crisis Management on the next Corp turn, while Show of Force damages immediately",
+    "digest": "a7d52fdfc81a950583be111f",
+    "assertions": [
+      540,
+      542,
+      544,
+      546,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::crisis_management_needs_a_tag_at_turn_start_but_show_of_force_is_immediate"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:549",
+    "title": "Elective Upgrade refunds two clicks for one counter and one click once per turn",
+    "digest": "e19a1992a4bc819a647e40a5",
+    "assertions": [
+      554,
+      555,
+      556,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::an_elective_upgrade_spends_one_click_and_one_counter_only_once_per_turn"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:559",
+    "title": "AR-Enhanced Security tags the first Runner trash, and Escalate Vitriol pays once per tag",
+    "digest": "eec6afbaf1ffc8a75b4c5ccd",
+    "assertions": [
+      565,
+      569,
+      570,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::a_single_trash_batch_gives_one_additional_tag_and_vitriol_pays_for_both"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:573",
+    "title": "Water Monopoly excludes virtual resources and CFC counts only rezzed bioroids",
+    "digest": "3bdd69f8b96b020de1912e8e",
+    "assertions": [
+      576,
+      577,
+      583,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::monopoly_exempts_virtual_resources_and_the_contract_counts_only_rezzed_bioroids"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:586",
+    "title": "City Works Project is public and damages on access only when installed",
+    "digest": "6e549c9f1dae331b54786bf9",
+    "assertions": [
+      591,
+      595,
+      596,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "remote": true
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::only_installed_city_works_deals_damage_on_the_way_to_three_points"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:586",
+    "title": "City Works Project is public and damages on access only when installed",
+    "digest": "6e549c9f1dae331b54786bf9",
+    "assertions": [
+      595,
+      596,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "remote": false
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/historical.rs::only_installed_city_works_deals_damage_on_the_way_to_three_points"
+    ]
+  }
+]

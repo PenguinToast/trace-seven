@@ -1,0 +1,42 @@
+[
+  {
+    "ts": "tests/rulings/corpRulingsAgendas.test.ts:527",
+    "title": "NRDB 1330 1328 1329 · installing Word on the Street during Azef costs cannot add a new cost",
+    "params": [
+      {
+        "fresh": false
+      }
+    ],
+    "assertions": [
+      539,
+      540,
+      541,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::a_resource_installed_during_the_score_cost_can_react_only_to_an_older_agenda"
+    ],
+    "digest": "926475b3b71dc7bf1f7fa765"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAgendas.test.ts:527",
+    "title": "NRDB 1330 1328 1329 · installing Word on the Street during Azef costs cannot add a new cost",
+    "params": [
+      {
+        "fresh": true
+      }
+    ],
+    "assertions": [
+      539,
+      540,
+      541,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::a_resource_installed_during_the_score_cost_can_react_only_to_an_older_agenda"
+    ],
+    "digest": "926475b3b71dc7bf1f7fa765"
+  }
+]

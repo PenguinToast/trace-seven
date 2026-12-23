@@ -1,0 +1,71 @@
+[
+  {
+    "ts": "tests/engine/playbackBoard.test.ts:13",
+    "title": "immutable replay projections strip live controls and stay local to one reader",
+    "assertions": [
+      "23:3",
+      "24:3",
+      "25:3",
+      "31:3",
+      "32:3"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/tape/tests.rs::live_actions_and_host_selection_do_not_survive_or_cross_replay_readers"
+    ],
+    "digest": "04bf9bd5abfbde4a0d430a02"
+  },
+  {
+    "ts": "tests/engine/playbackBoard.test.ts:13",
+    "title": "immutable replay projections strip live controls and stay local to one reader",
+    "assertions": [
+      "26:3",
+      "27:3",
+      "28:3"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/tape/tests.rs::live_actions_and_host_selection_do_not_survive_or_cross_replay_readers"
+    ],
+    "change": "Native playback owns its output. Verify that unchanged fields are omitted from deltas and a later reveal cannot mutate the previous board or another reader, replacing JavaScript object reference comparisons.",
+    "digest": "04bf9bd5abfbde4a0d430a02"
+  },
+  {
+    "ts": "tests/engine/playbackBoard.test.ts:35",
+    "title": "expanded replay size matches UTF-8 JSON across shared and changed fields",
+    "params": [
+      {
+        "@tests/engine/playbackBoard.test.ts:40:3": 0
+      },
+      {
+        "@tests/engine/playbackBoard.test.ts:40:3": 1
+      },
+      {
+        "@tests/engine/playbackBoard.test.ts:40:3": 2
+      },
+      {
+        "@tests/engine/playbackBoard.test.ts:40:3": 3
+      }
+    ],
+    "assertions": [
+      "42:5"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/tape/tests.rs::expansion_budget_counts_multibyte_cards_actions_and_escaped_messages"
+    ],
+    "change": "Count the exact bytes of browser-facing JSON in UTF-8 after omission of undefined fields, normalization of array holes and replacement of actions.",
+    "digest": "bed54daa652b9f98e4305a61"
+  },
+  {
+    "ts": "tests/engine/playbackBoard.test.ts:45",
+    "title": "archive writer enforces separate limits on expanded boards and encoded moves",
+    "assertions": [
+      "57:3",
+      "58:3",
+      "67:3",
+      "69:3"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/tape/tests.rs::replay_rejects_large_reconstruction_and_oversized_moves_independently"
+    ],
+    "digest": "b90f157375d6cfd98f3af10a"
+  }
+]

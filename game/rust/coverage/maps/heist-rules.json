@@ -1,0 +1,1209 @@
+[
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      47
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      53
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      65
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      66
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      67
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      68
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      70
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      46
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      55
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      56
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      57
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      61
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 8,
+      "digest": "156f99c895111c5c509a6de4"
+    },
+    "assertions": [
+      62
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 16,
+      "digest": "235775ac0d9c6916857ab272"
+    },
+    "assertions": [
+      50
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 16,
+      "digest": "235775ac0d9c6916857ab272"
+    },
+    "assertions": [
+      51
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:39",
+    "title": "Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters",
+    "matrix": {
+      "count": 16,
+      "digest": "463e19f8c8d53d9063c4f778"
+    },
+    "assertions": [
+      59
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::every_signature_keeps_the_scouted_list_and_public_pins_until_headquarters"
+    ],
+    "digest": "74517855b6847aa0d10a45dc",
+    "change": "Use the current physical raid kit and starting credits across the same signatures. Equipment must be selected explicitly for the finale."
+  },
+  {
+    "ts": "tests/heist/corp.test.ts:324",
+    "title": "Edition two reveals only its original central defenses and starts with no remote",
+    "assertions": [
+      328,
+      330
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::older_central_reports_still_identify_the_guards_but_the_finale_has_a_real_scoring_remote"
+    ],
+    "digest": "085b5a298e028e6a6e65501b",
+    "change": "The old pre-finale guard report still describes each central, but the current finale also installs a real scoring remote."
+  },
+  {
+    "ts": "tests/heist/corp.test.ts:336",
+    "title": "An earlier heist retains the scouted Corp deck and original equipment through headquarters",
+    "assertions": [
+      342,
+      343,
+      344,
+      345,
+      346,
+      347
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::previously_chosen_equipment_must_still_be_legal_for_the_same_scouted_deck"
+    ],
+    "digest": "21726e3985695299b9978501",
+    "change": "Opening equipment must still be legal in the final roster. Use the equivalent current slots and reject obsolete gear."
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:10",
+    "title": "Trials open after two debriefs, expand in stages and do not repeat a passed offer",
+    "params": [
+      {
+        "@tests/heist/drafts.test.ts:12:3": 1
+      }
+    ],
+    "assertions": [
+      13
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::a_third_debrief_opens_current_trials_even_on_a_resumed_route"
+    ],
+    "digest": "3f44084285457f5d7831be82",
+    "change": "A trial after the third successful raid is available on a resumed route regardless of its creation date."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:198",
+    "title": "A new breaker fits its own ice class after raid one, with one paid spare and two free installs",
+    "matrix": {
+      "count": 18,
+      "digest": "2e274eea3cc5efbacf350a38"
+    },
+    "assertions": [
+      242
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/stock.rs::alternate_breakers_use_their_own_class_and_the_probe_follows_the_patched_copy"
+    ],
+    "digest": "7f8701c0fca4cb4ce545c19b"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:361",
+    "title": "A sweep tracks empty centrals privately and saves the last click for the winning Jeitinho",
+    "assertions": [
+      369,
+      370,
+      378,
+      379,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::a_central_sweep_is_private_and_the_last_click_can_complete_three_assassination_agendas"
+    ],
+    "digest": "dab01a4d9bcf5b7a65006de3"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:361",
+    "title": "A sweep tracks empty centrals privately and saves the last click for the winning Jeitinho",
+    "assertions": [
+      372,
+      374,
+      376
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Suggest control in ui/table/useTableControls.ts calls recommend locally with the seat view. The native case resolves the same full sequence, including score, disclosure and the turn boundary."
+    },
+    "digest": "dab01a4d9bcf5b7a65006de3"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:382",
+    "title": "Deep Dive can take a chosen agenda after a sweep while Jeitinho scores at turn end",
+    "assertions": [
+      398,
+      399,
+      400,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::an_installed_jeitinho_scores_at_turn_end_after_a_deep_dive_steal"
+    ],
+    "digest": "c2ee28034cfbb655636a2726"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:382",
+    "title": "Deep Dive can take a chosen agenda after a sweep while Jeitinho scores at turn end",
+    "assertions": [
+      391,
+      393,
+      395
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Suggest control in ui/table/useTableControls.ts calls recommend locally with the seat view. The native case resolves the same full sequence, including score, disclosure and the turn boundary."
+    },
+    "digest": "c2ee28034cfbb655636a2726"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:598",
+    "title": "Subsidy discounts only the first ice per turn, and only at fortified headquarters",
+    "params": [
+      {
+        "@tests/heist/rules.test.ts:600:3": 0
+      },
+      {
+        "@tests/heist/rules.test.ts:600:3": 1
+      },
+      {
+        "@tests/heist/rules.test.ts:600:3": 2
+      }
+    ],
+    "assertions": [
+      607,
+      610,
+      612
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::ice_discounts_require_a_live_finale_upgrade_and_apply_to_both_installs",
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::reserve_cell_records_the_one_credit_ice_discount_at_rez"
+    ],
+    "digest": "af5c12b084a8c33cef3788ff",
+    "change": "The active Reserve Cell upgrade now replaces the old first-rez subsidy. Exercise its printed price on both rezzes and attribute the credit to the physical upgrade."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:598",
+    "title": "Subsidy discounts only the first ice per turn, and only at fortified headquarters",
+    "params": [
+      {
+        "@tests/heist/rules.test.ts:600:3": 1
+      },
+      {
+        "@tests/heist/rules.test.ts:600:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::ice_discounts_require_a_live_finale_upgrade_and_apply_to_both_installs",
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::reserve_cell_records_the_one_credit_ice_discount_at_rez"
+    ],
+    "digest": "af5c12b084a8c33cef3788ff",
+    "change": "The active Reserve Cell upgrade now replaces the old first-rez subsidy. Exercise its printed price on both rezzes and attribute the credit to the physical upgrade."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:616",
+    "title": "Surveillance checks for a successful run at the end of each Runner turn",
+    "params": [
+      {
+        "breach": false,
+        "@tests/heist/rules.test.ts:618:3": 0
+      },
+      {
+        "breach": true
+      },
+      {
+        "breach": false,
+        "@tests/heist/rules.test.ts:618:3": 2
+      }
+    ],
+    "assertions": [
+      623
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::the_success_check_repeats_each_turn_under_control_of_the_finale_upgrade"
+    ],
+    "digest": "7c8166ad1752e75e493281be",
+    "change": "Use the current physical upgrade and repeat its successful-run check from each turn's start, including after resume."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:616",
+    "title": "Surveillance checks for a successful run at the end of each Runner turn",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/current.rs::the_success_check_repeats_each_turn_under_control_of_the_finale_upgrade"
+    ],
+    "digest": "7c8166ad1752e75e493281be",
+    "change": "Use the current physical upgrade and repeat its successful-run check from each turn's start, including after resume."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:403",
+    "title": "Warehouse requires Archives before HQ and offers a safe exit after the run resolves",
+    "assertions": [
+      406,
+      408,
+      410,
+      411,
+      413,
+      414
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::warehouse_closes_after_archives_then_hq_and_does_not_grant_an_unstolen_prize"
+    ],
+    "digest": "1a319f3ebd63b6399d731fcf",
+    "change": "The objective closes automatically. A successful Warehouse job without taking the system is a safe extraction."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:417",
+    "title": "Any completed HQ or R&D breach scouts the finale, even out of order or off the job route",
+    "assertions": [
+      419,
+      423,
+      424
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::repeated_and_out_of_order_scouts_reveal_each_guard_only_once"
+    ],
+    "digest": "9361e4ae30a99161ccaf17d3",
+    "change": "Preserve each guard report in the order actually earned, without an optional exit decision."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:417",
+    "title": "Any completed HQ or R&D breach scouts the finale, even out of order or off the job route",
+    "params": [
+      {
+        "@tests/heist/rules.test.ts:425:3": 0
+      },
+      {
+        "@tests/heist/rules.test.ts:425:3": 1
+      }
+    ],
+    "assertions": [
+      426
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::repeated_and_out_of_order_scouts_reveal_each_guard_only_once"
+    ],
+    "digest": "9361e4ae30a99161ccaf17d3",
+    "change": "Preserve each guard report in the order actually earned, without an optional exit decision."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:429",
+    "title": "Alarm Clock can complete a Warehouse at turn start without spending another click",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      438
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::an_alarm_clock_success_can_close_the_raid_before_the_first_click"
+    ],
+    "digest": "dc5f33b0f15488ebd4e8b192",
+    "change": "A successful automatic run closes the completed job immediately, including before the first click."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:429",
+    "title": "Alarm Clock can complete a Warehouse at turn start without spending another click",
+    "assertions": [
+      442,
+      444,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::an_alarm_clock_success_can_close_the_raid_before_the_first_click"
+    ],
+    "digest": "dc5f33b0f15488ebd4e8b192",
+    "change": "A successful automatic run closes the completed job immediately, including before the first click."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:447",
+    "title": "Lab requires different turns, records only revealed ice, and gives first-timers an automatic exit",
+    "assertions": [
+      451,
+      452,
+      453,
+      454,
+      458
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_repeat_rd_breach_only_counts_on_a_new_lab_turn_and_seen_ice_is_private"
+    ],
+    "digest": "9d54e927c91c39cd27bc2dc3"
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:461",
+    "title": "Relay keeps the scouting report but resets a partial pair of breaches between turns",
+    "assertions": [
+      463,
+      466,
+      467,
+      470,
+      471,
+      473,
+      476,
+      478,
+      481,
+      482,
+      "tests/heist/finish.ts:9"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::relay_resets_only_its_partial_pair_and_expires_after_the_third_runner_turn"
+    ],
+    "digest": "961247e32307a01c639e94c5",
+    "change": "Relay still resets incomplete pairs and expires at the same deadline. A complete pair closes automatically."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:661",
+    "title": "Only earned plan information reaches the Runner pilot at headquarters",
+    "assertions": [
+      665,
+      667,
+      668
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_prior_plan_never_reaches_corp_and_requires_an_actual_report"
+    ],
+    "digest": "8c0c03b247d5d1645f00b709",
+    "change": "The previous plan is private until a real scout produces another report."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:671",
+    "title": "A live breach reveals just its own report before the risk choice, including after a restart",
+    "assertions": [
+      673,
+      675,
+      678,
+      679,
+      682,
+      683,
+      684,
+      685,
+      686,
+      690,
+      693
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_report_persists_across_restart_but_rebuilding_the_opening_only_shows_previously_earned_intel"
+    ],
+    "digest": "e0c20a48ef2f6d732aa7ffff",
+    "change": "Current rules close the job immediately and retain the report on restore. Rewinding to the opening shows only previously earned intel."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:696",
+    "title": "Only edition 9 Headquarters locks down. A final-click steal counts before the deadline",
+    "params": [
+      {
+        "scenario": "late steal"
+      },
+      {
+        "scenario": "lockdown"
+      },
+      {
+        "scenario": "legacy"
+      },
+      {
+        "scenario": "current"
+      }
+    ],
+    "assertions": [
+      701,
+      704,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::headquarters_is_untimed_and_final_click_steals_count_both_on_and_after_turn_nine"
+    ],
+    "digest": "58f32c068a4ef12febc01968",
+    "change": "The current finale has no deadline. Cover both turn nine and a later turn, including the last-click points steal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:696",
+    "title": "Only edition 9 Headquarters locks down. A final-click steal counts before the deadline",
+    "params": [
+      {
+        "scenario": "late steal"
+      },
+      {
+        "scenario": "legacy"
+      },
+      {
+        "scenario": "current"
+      }
+    ],
+    "assertions": [
+      720,
+      721,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::headquarters_is_untimed_and_final_click_steals_count_both_on_and_after_turn_nine"
+    ],
+    "digest": "58f32c068a4ef12febc01968",
+    "change": "The current finale has no deadline. Cover both turn nine and a later turn, including the last-click points steal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:696",
+    "title": "Only edition 9 Headquarters locks down. A final-click steal counts before the deadline",
+    "params": [
+      {
+        "scenario": "lockdown"
+      }
+    ],
+    "assertions": [
+      707,
+      708
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::headquarters_is_untimed_and_final_click_steals_count_both_on_and_after_turn_nine"
+    ],
+    "digest": "58f32c068a4ef12febc01968",
+    "change": "The current finale has no deadline. Cover both turn nine and a later turn, including the last-click points steal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:696",
+    "title": "Only edition 9 Headquarters locks down. A final-click steal counts before the deadline",
+    "params": [
+      {
+        "scenario": "legacy"
+      },
+      {
+        "scenario": "current"
+      }
+    ],
+    "assertions": [
+      714,
+      715
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::headquarters_is_untimed_and_final_click_steals_count_both_on_and_after_turn_nine"
+    ],
+    "digest": "58f32c068a4ef12febc01968",
+    "change": "The current finale has no deadline. Cover both turn nine and a later turn, including the last-click points steal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:577",
+    "title": "Lockdown loses the job even after committing to the bonus, but a last-click primary is safe",
+    "params": [
+      {
+        "push": false
+      },
+      {
+        "push": true
+      }
+    ],
+    "assertions": [
+      594
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::taking_a_prize_does_not_create_a_deadline_and_a_last_click_job_is_safe"
+    ],
+    "digest": "14cccf1213870b6fe127b2c6",
+    "change": "Securing the prize no longer sets a deadline. The last click can still meet the objective."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:577",
+    "title": "Lockdown loses the job even after committing to the bonus, but a last-click primary is safe",
+    "params": [
+      {
+        "push": false
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::taking_a_prize_does_not_create_a_deadline_and_a_last_click_job_is_safe"
+    ],
+    "digest": "14cccf1213870b6fe127b2c6",
+    "change": "Securing the prize no longer sets a deadline. The last click can still meet the objective."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:725",
+    "title": "Take time to set up, then push from the last click. Only that commitment starts the clock",
+    "params": [
+      {
+        "outcome": "finish"
+      },
+      {
+        "outcome": "expire"
+      },
+      {
+        "outcome": "corp scores"
+      },
+      {
+        "outcome": "leave"
+      }
+    ],
+    "assertions": [
+      735,
+      736,
+      739,
+      740,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::the_runner_may_wait_to_secure_a_lab_prize_but_the_corp_can_win_the_race"
+    ],
+    "digest": "f261b6fe37620f4ce829ce96",
+    "change": "Current Lab play permits waiting to claim the prize without a push clock, while the Corp can still win on points."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:725",
+    "title": "Take time to set up, then push from the last click. Only that commitment starts the clock",
+    "params": [
+      {
+        "outcome": "finish"
+      },
+      {
+        "outcome": "expire"
+      },
+      {
+        "outcome": "corp scores"
+      }
+    ],
+    "assertions": [
+      748,
+      749
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::the_runner_may_wait_to_secure_a_lab_prize_but_the_corp_can_win_the_race"
+    ],
+    "digest": "f261b6fe37620f4ce829ce96",
+    "change": "Current Lab play permits waiting to claim the prize without a push clock, while the Corp can still win on points."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:725",
+    "title": "Take time to set up, then push from the last click. Only that commitment starts the clock",
+    "params": [
+      {
+        "outcome": "finish"
+      },
+      {
+        "outcome": "expire"
+      }
+    ],
+    "assertions": [
+      759,
+      763,
+      764
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::the_runner_may_wait_to_secure_a_lab_prize_but_the_corp_can_win_the_race"
+    ],
+    "digest": "f261b6fe37620f4ce829ce96",
+    "change": "Current Lab play permits waiting to claim the prize without a push clock, while the Corp can still win on points."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:725",
+    "title": "Take time to set up, then push from the last click. Only that commitment starts the clock",
+    "params": [
+      {
+        "outcome": "corp scores"
+      }
+    ],
+    "assertions": [
+      754,
+      755
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::the_runner_may_wait_to_secure_a_lab_prize_but_the_corp_can_win_the_race"
+    ],
+    "digest": "f261b6fe37620f4ce829ce96",
+    "change": "Current Lab play permits waiting to claim the prize without a push clock, while the Corp can still win on points."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:725",
+    "title": "Take time to set up, then push from the last click. Only that commitment starts the clock",
+    "params": [
+      {
+        "outcome": "leave"
+      }
+    ],
+    "assertions": [
+      743,
+      744
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::the_runner_may_wait_to_secure_a_lab_prize_but_the_corp_can_win_the_race"
+    ],
+    "digest": "f261b6fe37620f4ce829ce96",
+    "change": "Current Lab play permits waiting to claim the prize without a push clock, while the Corp can still win on points."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "matrix": {
+      "count": 10,
+      "digest": "53cbedd72f170d12d2f4630b"
+    },
+    "assertions": [
+      "tests/heist/finish.ts:9"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "matrix": {
+      "count": 10,
+      "digest": "53cbedd72f170d12d2f4630b"
+    },
+    "assertions": [
+      773
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "matrix": {
+      "count": 10,
+      "digest": "53cbedd72f170d12d2f4630b"
+    },
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "matrix": {
+      "count": 10,
+      "digest": "53cbedd72f170d12d2f4630b"
+    },
+    "assertions": [
+      783
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "matrix": {
+      "count": 10,
+      "digest": "53cbedd72f170d12d2f4630b"
+    },
+    "assertions": [
+      786
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "matrix": {
+      "count": 20,
+      "digest": "2304ac56d641a38543aeb01c"
+    },
+    "assertions": [
+      778
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "matrix": {
+      "count": 20,
+      "digest": "2304ac56d641a38543aeb01c"
+    },
+    "assertions": [
+      779
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:768",
+    "title": "Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits",
+    "params": [
+      {
+        "@tests/heist/rules.test.ts:769:3": 0,
+        "@tests/heist/rules.test.ts:771:5": 1
+      },
+      {
+        "@tests/heist/rules.test.ts:769:3": 1,
+        "@tests/heist/rules.test.ts:771:5": 1
+      },
+      {
+        "@tests/heist/rules.test.ts:769:3": 3,
+        "@tests/heist/rules.test.ts:771:5": 1
+      },
+      {
+        "@tests/heist/rules.test.ts:769:3": 4,
+        "@tests/heist/rules.test.ts:771:5": 0
+      },
+      {
+        "@tests/heist/rules.test.ts:769:3": 5,
+        "@tests/heist/rules.test.ts:771:5": 0
+      }
+    ],
+    "assertions": [
+      787
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::a_reopened_ordinary_job_still_races_to_four_while_relay_needs_seven"
+    ],
+    "digest": "a5f41c285686adb70622a9ba",
+    "change": "All reopened ordinary raids now race to four, while Relay retains the seven-point goal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:792",
+    "title": "The first Warehouse offers a real choice. Earlier deals award the bonus automatically",
+    "params": [
+      {
+        "mode": "push"
+      },
+      {
+        "mode": "extract"
+      }
+    ],
+    "assertions": [
+      800
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::an_opening_warehouse_cash_or_cache_depends_on_taking_the_printed_prize"
+    ],
+    "digest": "2451ce2710933630d066b9f6",
+    "change": "The physical Warehouse prize determines cash or cache at automatic job closure."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:792",
+    "title": "The first Warehouse offers a real choice. Earlier deals award the bonus automatically",
+    "params": [
+      {
+        "mode": "push"
+      },
+      {
+        "mode": "extract"
+      },
+      {
+        "mode": "legacy"
+      }
+    ],
+    "assertions": [
+      804,
+      806,
+      807
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/timing.rs::an_opening_warehouse_cash_or_cache_depends_on_taking_the_printed_prize"
+    ],
+    "digest": "2451ce2710933630d066b9f6",
+    "change": "The physical Warehouse prize determines cash or cache at automatic job closure."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:485",
+    "title": "Evidence counts Runner trashes and steals, then requires local breaches even with prior reports",
+    "assertions": [
+      491,
+      493,
+      496,
+      498,
+      500,
+      501,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/evidence.rs::old_reports_and_personal_discards_do_not_advance_evidence_but_runner_trash_and_steal_do"
+    ],
+    "digest": "b7635480e5ed17a1bbfe1e9e",
+    "change": "Actual Runner trash and theft count. Meeting the objective closes Evidence immediately."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:504",
+    "title": "Both Evidence breaches give a payout choice unless a winning steal or an old deal already awarded the bonus",
+    "params": [
+      {
+        "mode": "extract"
+      },
+      {
+        "mode": "theft"
+      }
+    ],
+    "assertions": [
+      518
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/evidence.rs::two_reports_do_not_substitute_for_a_physical_prize_and_winning_steals_do_not_reopen_the_job"
+    ],
+    "digest": "fa2d7916148875828a2c9850",
+    "change": "Steal the physical prize before the last Evidence card. No theft after the goal or push decision is legal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:504",
+    "title": "Both Evidence breaches give a payout choice unless a winning steal or an old deal already awarded the bonus",
+    "params": [
+      {
+        "mode": "extract"
+      },
+      {
+        "mode": "theft"
+      },
+      {
+        "mode": "winning"
+      },
+      {
+        "mode": "legacy"
+      }
+    ],
+    "assertions": [
+      521,
+      522,
+      523,
+      524,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/evidence.rs::two_reports_do_not_substitute_for_a_physical_prize_and_winning_steals_do_not_reopen_the_job"
+    ],
+    "digest": "fa2d7916148875828a2c9850",
+    "change": "Steal the physical prize before the last Evidence card. No theft after the goal or push decision is legal."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:528",
+    "title": "Edition 9 Evidence expires on turn three and still pays out on a last-click steal",
+    "params": [
+      {
+        "steal": false
+      },
+      {
+        "steal": true
+      }
+    ],
+    "assertions": [
+      541,
+      542,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/evidence.rs::a_third_turn_last_click_steal_completes_evidence_but_taking_more_time_is_legal"
+    ],
+    "digest": "a69b709db847a27aa746696e",
+    "change": "There is no current push deadline. A final click can complete the goal safely."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:528",
+    "title": "Edition 9 Evidence expires on turn three and still pays out on a last-click steal",
+    "params": [
+      {
+        "steal": true
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/evidence.rs::a_third_turn_last_click_steal_completes_evidence_but_taking_more_time_is_legal"
+    ],
+    "digest": "a69b709db847a27aa746696e",
+    "change": "There is no current push deadline. A final click can complete the goal safely."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:560",
+    "title": "A winning steal grants the bonus only when it came from the committed server",
+    "params": [
+      {
+        "server": "remote1"
+      },
+      {
+        "server": "rd"
+      }
+    ],
+    "assertions": [
+      570,
+      571,
+      573,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/evidence.rs::a_central_points_win_and_a_prize_points_win_differ_even_when_both_interrupt_access"
+    ],
+    "digest": "49996a8cacae3b25b21178fd",
+    "change": "Preserve the first central report and distinguish instant job completion from interrupted access."
+  },
+  {
+    "ts": "tests/heist/rules.test.ts:546",
+    "title": "An extra reward requires surviving the breach after committing to the remote",
+    "params": [
+      {
+        "lethal": true
+      },
+      {
+        "lethal": false
+      }
+    ],
+    "assertions": [
+      552,
+      555,
+      556
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/evidence.rs::even_a_stolen_prize_is_lost_if_the_runner_flatlines_before_extraction"
+    ],
+    "digest": "8b7fab4c60bbbe9a302b887d",
+    "change": "A prize stolen in a current raid can still be lost to flatline before the actual job closes."
+  }
+]

@@ -1,0 +1,611 @@
+[
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["33:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"afc1607bc9962704f30ce773"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["34:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d6d98cef34171769de96311d"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["36:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0ea812875545b40b0474ed11"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["40:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"467e592b4c2380bb19aad1cc"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"36d26ac5a09b13caab3214aa"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"7d3303eb113baa9b218b22d7"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7eec4fcd37abcbb0f796547b"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:30",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f29b68f8f63c00c8ab611f9e"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_last_click_install_requires_an_expensive_nonwinning_reply"],
+    "digest": "133a1ccb8cdbfa492f26ca94"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["52:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4e00de66c6915fdb640eb72c"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["56:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e890d326d2829e76f159dffe"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["59:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"994aa83e8fd36342d5d92649"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["60:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0b0cad22aa130de227a99349"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c741bdf52d4c19c441eee044"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"ed3d77f17b8285952cc8262b"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a7663585ed0d735cf0edee39"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bcb11b6d8e6149de3d7ac746"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:46",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"f2e7fe6a4bc1ff5d2813efdf"},
+    "rust": ["ai/src/corp/tests/contest.rs::contests_must_leave_money_for_the_next_score_and_no_two_steal_win"],
+    "digest": "17b128771b68f595959ebf7b"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:65",
+    "assertions": ["78:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"86f0bc8fa935429b826d9d84"},
+    "rust": ["ai/src/corp/tests/contest.rs::leave_the_fewest_hq_winners_after_a_remote_steal"],
+    "digest": "e0d287813bf12346f6cda7ba"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:65",
+    "assertions": ["79:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4cee34b771077546fe7ab169"},
+    "rust": ["ai/src/corp/tests/contest.rs::leave_the_fewest_hq_winners_after_a_remote_steal"],
+    "digest": "e0d287813bf12346f6cda7ba"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:65",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"ec2864b116529060bbe26928"},
+    "rust": ["ai/src/corp/tests/contest.rs::leave_the_fewest_hq_winners_after_a_remote_steal"],
+    "digest": "e0d287813bf12346f6cda7ba"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:65",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2a426266ee64997d887fdd45"},
+    "rust": ["ai/src/corp/tests/contest.rs::leave_the_fewest_hq_winners_after_a_remote_steal"],
+    "digest": "e0d287813bf12346f6cda7ba"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:65",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"28eaafae80a2d5bb3783bf7e"},
+    "rust": ["ai/src/corp/tests/contest.rs::leave_the_fewest_hq_winners_after_a_remote_steal"],
+    "digest": "e0d287813bf12346f6cda7ba"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:65",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"25facd601e2f3ddff2c7b0bd"},
+    "rust": ["ai/src/corp/tests/contest.rs::leave_the_fewest_hq_winners_after_a_remote_steal"],
+    "digest": "e0d287813bf12346f6cda7ba"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["103:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7b683d9221e1c170104b5eb7"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["104:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6696cd0d2897e81806a9485f"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["106:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d411cdfeedf5bf36fa43b550"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["107:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fb469b08168ae3fe8b43317d"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["109:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"457085c7c367cfea372500af"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0e15b8c654e3ca9570347e68"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e1188db505fce9b1f46ff884"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c3a9c6d0ac78461dd40ba9c9"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:101",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"3359a9963a0811d392f98570"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_marked_tool_opens_just_one_layer_and_a_live_breaker_opens_both"],
+    "digest": "1434465510c170ac845f0c08"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:112",
+    "assertions": ["119:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"629a0251cabb172ab5d5fc65"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_trojan_arms_the_existing_bypass_and_opens_a_second_layer"],
+    "digest": "3c2770c28cc550131a8cfc29"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:112",
+    "assertions": ["120:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bcd4bc5d0b6a6d08706f397d"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_trojan_arms_the_existing_bypass_and_opens_a_second_layer"],
+    "digest": "3c2770c28cc550131a8cfc29"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:112",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"49926f0cd0336beec41c8ca8"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_trojan_arms_the_existing_bypass_and_opens_a_second_layer"],
+    "digest": "3c2770c28cc550131a8cfc29"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:112",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c28756d0b29b4d1e29a4f545"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_trojan_arms_the_existing_bypass_and_opens_a_second_layer"],
+    "digest": "3c2770c28cc550131a8cfc29"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:112",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"056f9a4c572593742210ef30"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_trojan_arms_the_existing_bypass_and_opens_a_second_layer"],
+    "digest": "3c2770c28cc550131a8cfc29"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:112",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"31f27a5045ef30ec6f5e6e1e"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_trojan_arms_the_existing_bypass_and_opens_a_second_layer"],
+    "digest": "3c2770c28cc550131a8cfc29"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:123",
+    "assertions": ["126:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"40a9252d542605ab1ee62989"},
+    "rust": ["ai/src/corp/tests/contest.rs::charge_income_before_a_breach_and_count_only_an_affordable_play"],
+    "digest": "d55392be77f30c7496eca738"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:123",
+    "assertions": ["127:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"93c3cdd754d48ae67824229b"},
+    "rust": ["ai/src/corp/tests/contest.rs::charge_income_before_a_breach_and_count_only_an_affordable_play"],
+    "digest": "d55392be77f30c7496eca738"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:123",
+    "assertions": ["128:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6d68dab2f6831d08feb40b4e"},
+    "rust": ["ai/src/corp/tests/contest.rs::charge_income_before_a_breach_and_count_only_an_affordable_play"],
+    "digest": "d55392be77f30c7496eca738"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:123",
+    "assertions": ["130:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cd4d3bd56293a1c31cf1e128"},
+    "rust": ["ai/src/corp/tests/contest.rs::charge_income_before_a_breach_and_count_only_an_affordable_play"],
+    "digest": "d55392be77f30c7496eca738"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:123",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"20a1ec125035e097fb5f93a9"},
+    "rust": ["ai/src/corp/tests/contest.rs::charge_income_before_a_breach_and_count_only_an_affordable_play"],
+    "digest": "d55392be77f30c7496eca738"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:123",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9aba577b15d73b31f812f7f5"},
+    "rust": ["ai/src/corp/tests/contest.rs::charge_income_before_a_breach_and_count_only_an_affordable_play"],
+    "digest": "d55392be77f30c7496eca738"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:123",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3b8c90972c6a23c04c7f92bd"},
+    "rust": ["ai/src/corp/tests/contest.rs::charge_income_before_a_breach_and_count_only_an_affordable_play"],
+    "digest": "d55392be77f30c7496eca738"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:133",
+    "assertions": ["136:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"270d3ead83939a6e23f87c56"},
+    "rust": ["ai/src/corp/tests/contest.rs::one_more_credit_funds_a_winning_steal_after_survivable_program_loss"],
+    "digest": "aff3f8f3f4d60b263b75398f"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:133",
+    "assertions": ["138:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"caa6e50c644d92525fec7043"},
+    "rust": ["ai/src/corp/tests/contest.rs::one_more_credit_funds_a_winning_steal_after_survivable_program_loss"],
+    "digest": "aff3f8f3f4d60b263b75398f"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:133",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"472903411d01a6ffb2bcfef3"},
+    "rust": ["ai/src/corp/tests/contest.rs::one_more_credit_funds_a_winning_steal_after_survivable_program_loss"],
+    "digest": "aff3f8f3f4d60b263b75398f"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:133",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"9d2de451d808b7261f060247"},
+    "rust": ["ai/src/corp/tests/contest.rs::one_more_credit_funds_a_winning_steal_after_survivable_program_loss"],
+    "digest": "aff3f8f3f4d60b263b75398f"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:133",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"9b4423aa62aa55fb335f6d5d"},
+    "rust": ["ai/src/corp/tests/contest.rs::one_more_credit_funds_a_winning_steal_after_survivable_program_loss"],
+    "digest": "aff3f8f3f4d60b263b75398f"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:133",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"1a99b9ed7f8b42278b6044de"},
+    "rust": ["ai/src/corp/tests/contest.rs::one_more_credit_funds_a_winning_steal_after_survivable_program_loss"],
+    "digest": "aff3f8f3f4d60b263b75398f"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:141",
+    "assertions": ["147:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"08497f373f1de54a51f515e3"},
+    "rust": ["ai/src/corp/tests/contest.rs::remove_the_more_dangerous_hq_target_when_both_score_the_same"],
+    "digest": "ae290537cd7e838ad0a4c9f6"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:141",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"b755a080a9737533dd6622d0"},
+    "rust": ["ai/src/corp/tests/contest.rs::remove_the_more_dangerous_hq_target_when_both_score_the_same"],
+    "digest": "ae290537cd7e838ad0a4c9f6"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:141",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"366a6faf8e93fb6652925f3b"},
+    "rust": ["ai/src/corp/tests/contest.rs::remove_the_more_dangerous_hq_target_when_both_score_the_same"],
+    "digest": "ae290537cd7e838ad0a4c9f6"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:141",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"19d1dec281e1c48848bdb339"},
+    "rust": ["ai/src/corp/tests/contest.rs::remove_the_more_dangerous_hq_target_when_both_score_the_same"],
+    "digest": "ae290537cd7e838ad0a4c9f6"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:151",
+    "assertions": ["167:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b7b5cab5f8155ef3d1495cfb"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_steal_tax_protects_a_funded_score_only_against_an_unsubsidized_run"],
+    "digest": "10c4ad65cb32914b3573ccff"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:151",
+    "assertions": ["168:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ea8e660429e9c7e626d2a5f4"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_steal_tax_protects_a_funded_score_only_against_an_unsubsidized_run"],
+    "digest": "10c4ad65cb32914b3573ccff"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:151",
+    "assertions": ["170:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6d8e80af84de34cf07c66e81"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_steal_tax_protects_a_funded_score_only_against_an_unsubsidized_run"],
+    "digest": "10c4ad65cb32914b3573ccff"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:151",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0ede70fba500ee80e3416585"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_steal_tax_protects_a_funded_score_only_against_an_unsubsidized_run"],
+    "digest": "10c4ad65cb32914b3573ccff"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:151",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c65c1893bbe8d1eba323f84f"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_steal_tax_protects_a_funded_score_only_against_an_unsubsidized_run"],
+    "digest": "10c4ad65cb32914b3573ccff"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:151",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"de7979ab75d20ebcad3b8216"},
+    "rust": ["ai/src/corp/tests/contest.rs::a_steal_tax_protects_a_funded_score_only_against_an_unsubsidized_run"],
+    "digest": "10c4ad65cb32914b3573ccff"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:173",
+    "assertions": ["188:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bf9c074901ef9c13721b7d99"},
+    "rust": ["ai/src/corp/tests/contest.rs::repeated_rd_access_can_justify_a_concealed_last_click_install"],
+    "digest": "757b9d62c5f4b7961638dc00"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:173",
+    "assertions": ["190:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1636d4e8becda618c5672fe8"},
+    "rust": ["ai/src/corp/tests/contest.rs::repeated_rd_access_can_justify_a_concealed_last_click_install"],
+    "digest": "757b9d62c5f4b7961638dc00"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:173",
+    "assertions": ["191:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"52e71a8d5a653c59c0bf55e7"},
+    "rust": ["ai/src/corp/tests/contest.rs::repeated_rd_access_can_justify_a_concealed_last_click_install"],
+    "digest": "757b9d62c5f4b7961638dc00"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:173",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"d69b09d7b543224e391b0d06"},
+    "rust": ["ai/src/corp/tests/contest.rs::repeated_rd_access_can_justify_a_concealed_last_click_install"],
+    "digest": "757b9d62c5f4b7961638dc00"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:173",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b492b060fd143ee2f11a19ae"},
+    "rust": ["ai/src/corp/tests/contest.rs::repeated_rd_access_can_justify_a_concealed_last_click_install"],
+    "digest": "757b9d62c5f4b7961638dc00"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:173",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"950db5b74dcc5e48e7a6b39b"},
+    "rust": ["ai/src/corp/tests/contest.rs::repeated_rd_access_can_justify_a_concealed_last_click_install"],
+    "digest": "757b9d62c5f4b7961638dc00"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:194",
+    "assertions": ["217:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"df55cd39de38446430523152"},
+    "rust": ["ai/src/corp/tests/contest.rs::only_price_a_spare_layer_for_a_live_rd_prize_and_no_winning_hq_steal"],
+    "digest": "14343877248a8e3b84a96236"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:194",
+    "assertions": ["219:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fc21130bf54f912b92e2a411"},
+    "rust": ["ai/src/corp/tests/contest.rs::only_price_a_spare_layer_for_a_live_rd_prize_and_no_winning_hq_steal"],
+    "digest": "14343877248a8e3b84a96236"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:194",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"6735fce872e2ad8b99dfd986"},
+    "rust": ["ai/src/corp/tests/contest.rs::only_price_a_spare_layer_for_a_live_rd_prize_and_no_winning_hq_steal"],
+    "digest": "14343877248a8e3b84a96236"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:194",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3877b1ca5bde7f8cbde01d42"},
+    "rust": ["ai/src/corp/tests/contest.rs::only_price_a_spare_layer_for_a_live_rd_prize_and_no_winning_hq_steal"],
+    "digest": "14343877248a8e3b84a96236"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:194",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"db5b20d67b360bba058fdf84"},
+    "rust": ["ai/src/corp/tests/contest.rs::only_price_a_spare_layer_for_a_live_rd_prize_and_no_winning_hq_steal"],
+    "digest": "14343877248a8e3b84a96236"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["233:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3d53afb035b715c132f2e0d1"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["234:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9b3df9508d6773223494d4bf"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["235:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4b4c52177e8bf7eb37155194"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["237:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f474a9107fe9765aa119fbd6"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["238:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c5fb6ddab196670b3f9fe2d2"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["241:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e9068c9a9d9ba1aa4351698e"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0a820ae6e6b0539ba7afb4c0"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:222",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4c3e2def728cc9ef2c91bb57"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threatened"],
+    "digest": "e4f75a4e9a80b2a11232b1ab"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:244",
+    "assertions": ["262:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cd9ab743c70d813e4b0bb6ea"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::preserve_the_last_four_credits_until_the_single_hq_prize_is_likely"],
+    "digest": "c11fe004d7e19ab0b2c55c50"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:244",
+    "assertions": ["265:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6986d639cb0f705eefcd998e"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::preserve_the_last_four_credits_until_the_single_hq_prize_is_likely"],
+    "digest": "c11fe004d7e19ab0b2c55c50"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:244",
+    "assertions": ["272:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"edad70798e882df197557f93"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::preserve_the_last_four_credits_until_the_single_hq_prize_is_likely"],
+    "digest": "c11fe004d7e19ab0b2c55c50"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:244",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9169ef0dbda7a5c729e86113"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::preserve_the_last_four_credits_until_the_single_hq_prize_is_likely"],
+    "digest": "c11fe004d7e19ab0b2c55c50"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:244",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"41f476be6c7a264cb68570a3"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::preserve_the_last_four_credits_until_the_single_hq_prize_is_likely"],
+    "digest": "c11fe004d7e19ab0b2c55c50"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:244",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"34e11e38b737c7fe7dcd2fb9"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::preserve_the_last_four_credits_until_the_single_hq_prize_is_likely"],
+    "digest": "c11fe004d7e19ab0b2c55c50"
+  },
+  {
+    "ts": "tests/ai/contest.test.ts:244",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"e3be3557bbba656aeb53d507"},
+    "rust": ["ai/src/runner/fixtures/contest.rs::preserve_the_last_four_credits_until_the_single_hq_prize_is_likely"],
+    "digest": "c11fe004d7e19ab0b2c55c50"
+  }
+]

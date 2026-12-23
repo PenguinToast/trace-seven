@@ -1,0 +1,215 @@
+[
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:283",
+    "title": "Recurring credit markers follow the visible bank, including variable and borrowed abilities",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "294:29"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::recurring_credit_belongs_to_active_banks_including_fenris_and_hosted_net_police"
+    ],
+    "digest": "8cdaea57b183a81d8f7e32fd"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:283",
+    "title": "Recurring credit markers follow the visible bank, including variable and borrowed abilities",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "298:5",
+      "299:5",
+      "300:5",
+      "302:5",
+      "303:5",
+      "304:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::recurring_credit_belongs_to_active_banks_including_fenris_and_hosted_net_police"
+    ],
+    "digest": "8cdaea57b183a81d8f7e32fd"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:283",
+    "title": "Recurring credit markers follow the visible bank, including variable and borrowed abilities",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::recurring_credit_belongs_to_active_banks_including_fenris_and_hosted_net_police"
+    ],
+    "digest": "8cdaea57b183a81d8f7e32fd"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:309",
+    "title": "Whitespace only reports credits actually lost, separately from unused run credits expiring",
+    "assertions": [
+      "316:3",
+      "321:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "30:7",
+      "32:7",
+      "33:25",
+      "22:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::whitespace_loses_only_available_pool_credits_and_the_run_owns_the_expiry"
+    ],
+    "digest": "8efe584c509e829394efdc6c"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:358",
+    "title": "A tag prevention payment keeps its source and only surviving tags count",
+    "assertions": [
+      "372:3",
+      "373:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "22:3",
+      "30:7",
+      "32:7",
+      "33:25"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::two_prevention_payments_are_distinct_and_only_the_surviving_tag_has_a_receipt"
+    ],
+    "digest": "db3e672833bf8e46dd52b3ea"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:380",
+    "title": "The last Telework Contract withdrawal survives the card leaving the rig",
+    "assertions": [
+      "395:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::both_balances_restore_from_the_exact_final_telework_payout"
+    ],
+    "digest": "b862db53157af52e9c36adbf"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:402",
+    "title": "A private source cannot gain a public payout link by becoming visible during its effect",
+    "params": [
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "413:5",
+      "414:5",
+      "417:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::revealing_during_an_ability_cannot_retroactively_identify_its_private_source"
+    ],
+    "digest": "edc7eb6d187399e4b6b76ef1"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:402",
+    "title": "A private source cannot gain a public payout link by becoming visible during its effect",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::revealing_during_an_ability_cannot_retroactively_identify_its_private_source"
+    ],
+    "digest": "edc7eb6d187399e4b6b76ef1"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:421",
+    "title": "The install fee for a second ice does not identify it, even when it came from faceup Archives",
+    "assertions": [
+      "427:3",
+      "435:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "30:7",
+      "32:7",
+      "22:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::a_second_ice_install_from_public_archives_keeps_the_fee_anonymous"
+    ],
+    "digest": "6aefba1b98b2e2ca9b749efb"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:421",
+    "title": "The install fee for a second ice does not identify it, even when it came from faceup Archives",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "430:5",
+      "30:7",
+      "32:7",
+      "22:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/resources.rs::a_second_ice_install_from_public_archives_keeps_the_fee_anonymous"
+    ],
+    "digest": "6aefba1b98b2e2ca9b749efb"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:540",
+    "title": "An advance records the account the Corp actually chose, without naming the target",
+    "assertions": [
+      "550:5",
+      "555:3",
+      "556:3",
+      "557:3",
+      "558:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::advance_reports_only_the_selected_bank_after_payment"
+    ],
+    "digest": "9426d6902c7815f3ee87f95d"
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:580",
+    "title": "Hearts and Minds distinguishes a hidden donor from its own bonus placement",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::moving_advancement_names_the_ability_without_exposing_its_hidden_donor"
+    ],
+    "digest": "494ce709bee045924e12db6f"
+  }
+]

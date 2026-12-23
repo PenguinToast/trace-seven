@@ -1,0 +1,197 @@
+[
+  {
+    "ts": "tests/engine/corpTiming.test.ts:29",
+    "title": "Smart offers Spin Doctor to rescue Archives before breach, without interrupting unrelated runs",
+    "assertions": [
+      "35:3",
+      "36:3",
+      "44:3",
+      "45:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::an_archives_rescue_stops_only_before_the_relevant_breach"
+    ],
+    "digest": "cf1bc0165372c5672f5336d2"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:48",
+    "title": "Smart never signals Rime or a cross-server rez through the number of Corp windows",
+    "params": [
+      {
+        "ice": "rime"
+      },
+      {
+        "ice": "palisade"
+      }
+    ],
+    "assertions": [
+      "54:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::cross_server_rezzes_do_not_disclose_the_inner_ice"
+    ],
+    "digest": "c4b738197424daf428ec3224"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:58",
+    "title": "Smart holds Mavirus when there is nothing to purge, including spent Cyberdex Sandbox",
+    "assertions": [
+      "63:3",
+      "66:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::only_an_unspent_purge_triggers_a_cross_server_income_stop"
+    ],
+    "digest": "e52d25f7281ae442e5f79df2"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:69",
+    "title": "An empty basic purge is legal and spends three clicks, even with a zero-counter virus installed",
+    "assertions": [
+      "75:3",
+      "77:3",
+      "78:3",
+      "82:3",
+      "83:3",
+      "86:3",
+      "87:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/purge.rs::an_empty_purge_spends_three_clicks_and_consumes_the_first_purge_trigger"
+    ],
+    "digest": "8c27c59ae41768a4391fbc42"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:90",
+    "title": "A basic purge clears counters on either side, including unrezzed ice",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "97:5",
+      "99:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/purge.rs::purges_report_actual_virus_removal_even_on_unrezzed_ice"
+    ],
+    "digest": "aebc4fe5db01cef57c70cfa0"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:90",
+    "title": "A basic purge clears counters on either side, including unrezzed ice",
+    "params": [
+      {
+        "side": "corp",
+        "seat": "corp"
+      },
+      {
+        "side": "corp",
+        "seat": "runner"
+      },
+      {
+        "side": "runner",
+        "seat": "corp"
+      },
+      {
+        "side": "runner",
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "102:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/purge.rs::purges_report_actual_virus_removal_even_on_unrezzed_ice"
+    ],
+    "digest": "aebc4fe5db01cef57c70cfa0"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:107",
+    "title": "Zero-counter purges still pay Sandbox and trash a hosted Physarum Entangler",
+    "params": [
+      {
+        "id": "cyberdex_sandbox"
+      }
+    ],
+    "assertions": [
+      "115:5",
+      "117:36",
+      "119:5",
+      "120:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/purge.rs::the_virus_count_and_the_purge_effect_are_separate"
+    ],
+    "digest": "b3cc91ccd0803a607266444d"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:107",
+    "title": "Zero-counter purges still pay Sandbox and trash a hosted Physarum Entangler",
+    "params": [
+      {
+        "id": "physarum_entangler"
+      }
+    ],
+    "assertions": [
+      "115:5",
+      "118:10",
+      "119:5",
+      "120:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/purge.rs::the_virus_count_and_the_purge_effect_are_separate"
+    ],
+    "digest": "b3cc91ccd0803a607266444d"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:124",
+    "title": "Declining B-1001 waits for a new tag or the last chance to end the run",
+    "assertions": [
+      "131:3",
+      "139:3",
+      "140:3",
+      "141:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::declining_a_tag_cost_is_remembered_until_a_new_tag_or_server_approach"
+    ],
+    "digest": "4b76cba0592e0e45cf7cabfe"
+  },
+  {
+    "ts": "tests/engine/corpTiming.test.ts:144",
+    "title": "Declining False Lead at turn start still offers the chance to take the last two clicks",
+    "assertions": [
+      "153:3",
+      "157:3",
+      "159:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::declining_a_start_forfeit_does_not_waive_the_last_two_clicks"
+    ],
+    "digest": "a7cda11f9156ae3719501799"
+  }
+]

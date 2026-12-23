@@ -1,0 +1,189 @@
+[
+  {
+    "ts": "tests/ai/runRetries.test.ts:16",
+    "title": "A toll unknown to the planner cannot lure the Runner back with the same bank next turn",
+    "assertions": [
+      "32:3",
+      "34:3",
+      "41:3",
+      "45:3",
+      "46:3",
+      "49:3",
+      "50:3",
+      "53:3",
+      "56:3",
+      "58:3",
+      "60:3",
+      "65:3",
+      "67:3",
+      "69:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runs/tests/retries.rs::a_costly_unknown_stop_survives_restore_and_an_unrelated_success"
+    ],
+    "digest": "2a310bbbe0cc10bba59a8577"
+  },
+  {
+    "ts": "tests/ai/runRetries.test.ts:16",
+    "title": "A toll unknown to the planner cannot lure the Runner back with the same bank next turn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runs/tests/retries.rs::a_costly_unknown_stop_survives_restore_and_an_unrelated_success"
+    ],
+    "digest": "2a310bbbe0cc10bba59a8577"
+  },
+  {
+    "ts": "tests/ai/runRetries.test.ts:72",
+    "title": "After running out of money at ice, extra clicks reopen a route that accepts click breaks",
+    "params": [
+      {
+        "id": "palisade"
+      },
+      {
+        "id": "bran_1_0"
+      }
+    ],
+    "assertions": [
+      "85:5",
+      "89:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runs/tests/retries.rs::an_empty_pool_only_retries_the_clickable_ice_next_turn"
+    ],
+    "digest": "110cba9a54af6492121b4f73"
+  },
+  {
+    "ts": "tests/ai/runRetries.test.ts:72",
+    "title": "After running out of money at ice, extra clicks reopen a route that accepts click breaks",
+    "params": [
+      {
+        "@tests/ai/runRetries.test.ts:73:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/runRetries.test.ts:73:3": {
+          "index": 0,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runRetries.test.ts:73:3": {
+          "index": 1,
+          "key": "bran_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/runRetries.test.ts:73:3": {
+          "index": 1,
+          "key": "bran_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runs/tests/retries.rs::an_empty_pool_only_retries_the_clickable_ice_next_turn"
+    ],
+    "digest": "110cba9a54af6492121b4f73"
+  },
+  {
+    "ts": "tests/ai/runRetries.test.ts:93",
+    "title": "Losing a psi game does not teach the Runner to avoid a viable server",
+    "assertions": [
+      "101:3",
+      "103:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/boundary.rs::losing_a_psi_bid_does_not_teach_a_failed_route"
+    ],
+    "digest": "ae638e360588c7bc0556cd17"
+  },
+  {
+    "ts": "tests/ai/runRetries.test.ts:93",
+    "title": "Losing a psi game does not teach the Runner to avoid a viable server",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/boundary.rs::losing_a_psi_bid_does_not_teach_a_failed_route"
+    ],
+    "digest": "ae638e360588c7bc0556cd17"
+  },
+  {
+    "ts": "tests/ai/runRetries.test.ts:106",
+    "title": "Automatic Archives success spends Security Testing but can leave hidden points or another payout",
+    "assertions": [
+      "121:3",
+      "122:3",
+      "123:3",
+      "124:3",
+      "127:3",
+      "128:3",
+      "130:3",
+      "133:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/boundary.rs::an_automatic_replacement_consumes_only_the_first_success_and_leaves_hidden_prizes"
+    ],
+    "digest": "03aff392e4dcba7686da4fd0"
+  },
+  {
+    "ts": "tests/ai/runRetries.test.ts:106",
+    "title": "Automatic Archives success spends Security Testing but can leave hidden points or another payout",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/boundary.rs::an_automatic_replacement_consumes_only_the_first_success_and_leaves_hidden_prizes"
+    ],
+    "digest": "03aff392e4dcba7686da4fd0"
+  }
+]

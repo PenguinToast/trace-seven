@@ -1,0 +1,547 @@
+[
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:31",
+    "title": "Paywall builds a scoring remote while keeping Magistrate protected in Server 1",
+    "assertions": [
+      "42:3",
+      "44:3",
+      "45:3",
+      "46:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::paywall_protects_magistrate_and_builds_another_server_for_the_agenda"
+    ],
+    "digest": "cf8fb8861e99a56502c13c81"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:31",
+    "title": "Paywall builds a scoring remote while keeping Magistrate protected in Server 1",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::paywall_protects_magistrate_and_builds_another_server_for_the_agenda"
+    ],
+    "digest": "cf8fb8861e99a56502c13c81"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:31",
+    "title": "Paywall builds a scoring remote while keeping Magistrate protected in Server 1",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:36:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:36:3": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:36:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::paywall_protects_magistrate_and_builds_another_server_for_the_agenda"
+    ],
+    "digest": "cf8fb8861e99a56502c13c81"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:49",
+    "title": "An untimed raid needs a scoring server even if an income asset is already protected",
+    "params": [
+      {
+        "horizontal": false
+      },
+      {
+        "horizontal": true
+      }
+    ],
+    "assertions": [
+      "64:5",
+      "65:5",
+      "67:5",
+      "68:5",
+      "69:5",
+      "70:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::a_lab_raid_needs_a_scoring_server_despite_a_protected_campaign"
+    ],
+    "digest": "283c5c920e51a559e347ff0e"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:49",
+    "title": "An untimed raid needs a scoring server even if an income asset is already protected",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::a_lab_raid_needs_a_scoring_server_despite_a_protected_campaign"
+    ],
+    "digest": "283c5c920e51a559e347ff0e"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:49",
+    "title": "An untimed raid needs a scoring server even if an income asset is already protected",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 0,
+        "@tests/ai/corpPolicy.test.ts:55:5": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 0,
+        "@tests/ai/corpPolicy.test.ts:55:5": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 0,
+        "@tests/ai/corpPolicy.test.ts:55:5": 2
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 1,
+        "@tests/ai/corpPolicy.test.ts:55:5": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 1,
+        "@tests/ai/corpPolicy.test.ts:55:5": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:50:3": 1,
+        "@tests/ai/corpPolicy.test.ts:55:5": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::a_lab_raid_needs_a_scoring_server_despite_a_protected_campaign"
+    ],
+    "digest": "283c5c920e51a559e347ff0e"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:74",
+    "title": "NBN risks a taxed remote sooner in a finale when R&D is short of cards",
+    "assertions": [
+      "81:3",
+      "85:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::short_rd_moves_nbns_scoring_attempt_forward_during_the_finale"
+    ],
+    "digest": "2544de9af88f404f092ca3e9"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:74",
+    "title": "NBN risks a taxed remote sooner in a finale when R&D is short of cards",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::short_rd_moves_nbns_scoring_attempt_forward_during_the_finale"
+    ],
+    "digest": "2544de9af88f404f092ca3e9"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:469",
+    "title": "Heist Corp can build a scoring server while Phật occupies its only guarded remote",
+    "assertions": [
+      "481:3",
+      "482:3",
+      "483:3",
+      "485:3",
+      "486:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::save_phat_and_build_a_second_remote_for_the_score"
+    ],
+    "digest": "ff1a9103b106bc8a8bb888d5"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:469",
+    "title": "Heist Corp can build a scoring server while Phật occupies its only guarded remote",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::save_phat_and_build_a_second_remote_for_the_score"
+    ],
+    "digest": "ff1a9103b106bc8a8bb888d5"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:469",
+    "title": "Heist Corp can build a scoring server while Phật occupies its only guarded remote",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:475:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:475:3": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:475:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::save_phat_and_build_a_second_remote_for_the_score"
+    ],
+    "digest": "ff1a9103b106bc8a8bb888d5"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:489",
+    "title": "A threatening Conduit draws a payable R&D guard first and a purge before more economy",
+    "assertions": [
+      "500:3",
+      "502:3",
+      "503:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::a_funded_guard_and_then_a_purge_precede_economy_against_conduit"
+    ],
+    "digest": "2a3a9d2bf4cfdf6c0156bd8a"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:489",
+    "title": "A threatening Conduit draws a payable R&D guard first and a purge before more economy",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::a_funded_guard_and_then_a_purge_precede_economy_against_conduit"
+    ],
+    "digest": "2a3a9d2bf4cfdf6c0156bd8a"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:518",
+    "title": "A funded Corp can trade an income asset for a defended score in Skirmish and heists",
+    "params": [
+      {
+        "mode": "skirmish"
+      },
+      {
+        "mode": "heist"
+      }
+    ],
+    "assertions": [
+      "527:5",
+      "528:5",
+      "529:5",
+      "531:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::a_funded_corp_trades_a_campaign_for_a_safe_score_in_both_modes"
+    ],
+    "digest": "b32b8c62a6cd54ff93ec8336"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:518",
+    "title": "A funded Corp can trade an income asset for a defended score in Skirmish and heists",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:519:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:519:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:519:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:519:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::a_funded_corp_trades_a_campaign_for_a_safe_score_in_both_modes"
+    ],
+    "digest": "b32b8c62a6cd54ff93ec8336"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:535",
+    "title": "A free defended scoring server beats giving up income, and a steal tax stays online",
+    "params": [
+      {
+        "vacant": false
+      }
+    ],
+    "assertions": [
+      "543:5",
+      "545:10",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::prefer_a_vacant_remote_to_a_campaign_and_keep_the_steal_tax"
+    ],
+    "digest": "34a3ea508afb2ef330323a9f"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:535",
+    "title": "A free defended scoring server beats giving up income, and a steal tax stays online",
+    "params": [
+      {
+        "vacant": true
+      }
+    ],
+    "assertions": [
+      "543:5",
+      "544:17",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::prefer_a_vacant_remote_to_a_campaign_and_keep_the_steal_tax"
+    ],
+    "digest": "34a3ea508afb2ef330323a9f"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:535",
+    "title": "A free defended scoring server beats giving up income, and a steal tax stays online",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:536:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:536:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:536:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:536:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::prefer_a_vacant_remote_to_a_campaign_and_keep_the_steal_tax"
+    ],
+    "digest": "34a3ea508afb2ef330323a9f"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:549",
+    "title": "Three funded protected remotes justify drawing for agendas ahead of another economy asset",
+    "params": [
+      {
+        "mode": "skirmish"
+      },
+      {
+        "mode": "heist"
+      }
+    ],
+    "assertions": [
+      "559:5",
+      "560:5",
+      "562:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::draw_for_agendas_before_a_fourth_economic_asset"
+    ],
+    "digest": "385e19ef310bbd1f54788bda"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:549",
+    "title": "Three funded protected remotes justify drawing for agendas ahead of another economy asset",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:550:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:550:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:550:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:550:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::draw_for_agendas_before_a_fourth_economic_asset"
+    ],
+    "digest": "385e19ef310bbd1f54788bda"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:566",
+    "title": "A payable first guard closes HQ after R&D has two layers, even with no agenda in hand",
+    "params": [
+      {
+        "mode": "skirmish"
+      },
+      {
+        "mode": "heist"
+      }
+    ],
+    "assertions": [
+      "575:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::close_empty_hq_after_rd_has_two_layers"
+    ],
+    "digest": "4bb99a7da78ffe2b7750ee0d"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:566",
+    "title": "A payable first guard closes HQ after R&D has two layers, even with no agenda in hand",
+    "params": [
+      {
+        "@tests/ai/corpPolicy.test.ts:567:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:567:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:567:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPolicy.test.ts:567:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::close_empty_hq_after_rd_has_two_layers"
+    ],
+    "digest": "4bb99a7da78ffe2b7750ee0d"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:579",
+    "title": "Fully Operational can still fill a protected remote before setting aside a scoring lane",
+    "assertions": [
+      "586:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::fully_operational_fills_the_protected_remote_before_reserving_one"
+    ],
+    "digest": "c74263601bfb8099a526d179"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:579",
+    "title": "Fully Operational can still fill a protected remote before setting aside a scoring lane",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/raids.rs::fully_operational_fills_the_protected_remote_before_reserving_one"
+    ],
+    "digest": "c74263601bfb8099a526d179"
+  }
+]

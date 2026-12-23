@@ -18,7 +18,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, translated effects, both sides of the tap target and the exposed copy in a stack. Include wrapped double-digit counters and keyboard focus on Inspect in every locale. |
 | Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
-| Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
+| Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm run test:assets` for native delivery and integrity checks against the generated release, then `npm test` for the reference suite on disposable PostgreSQL schemas. |
 | Card rule or legal choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Select the affected ruling files and [save and resume scenarios](CARD_AUDIT.md#live-match-tests). Use `npm run check:cards` or `npm run check:matches` for changes spanning those suites. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
 | Recovery or replay | Compare uninterrupted play with a [restored decision](REPLAY.md#resuming-a-live-match). For example, run `CHECK_CONTINUATIONS=1 REORDER_MENU=1 node --experimental-strip-types fuzz.ts 1 555531`. A signed answer must still pick the same action after the restored menu is reversed. Check rewind and playback from both seats. |
 | Language or card names | Use [the translation guide](README.md#card-translations). Switch languages mid-decision. Compare the card, linked log entry, hint and accessible name. Check both faces, duplicate translated titles, hidden cards and a blocked action. Run `npm run audit:log` for log changes. |
@@ -81,6 +81,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Private rewind requests · December 23, 2026
+
+[The rewind walkthrough](tests/audit/rewindMessages.mjs) passed on 45 Chromium and 35 WebKit profiles with the native Rust server. The run rotated through English and all 12 translations, including short landscape and iPhone Duo layouts. It checked the structured payloads for both seats, the requesting player's translated draw label, the opponent's visible result and acceptance on a new branch. The layouts and mixed input were emulated. No physical device was tested.
+
+After building the browser and server, run `TRACE7_SERVER=$PWD/rust/target/debug/trace7-server ./postgres run node --experimental-strip-types --test tests/audit/rewindMessages.mjs` from `game/` with the Playwright environment described above.
 
 ### Rust live messages · December 22, 2026
 

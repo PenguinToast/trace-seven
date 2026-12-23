@@ -1,0 +1,928 @@
+[
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:24",
+    "title": "NRDB 384 385 · Calvin and Nanoetching pay only from an active installed copy",
+    "params": [
+      {
+        "id": "calvin_b4l3y",
+        "zone": "hq"
+      }
+    ],
+    "assertions": [
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed"
+    ],
+    "digest": "e33bf32d782f867621013712"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:24",
+    "title": "NRDB 384 385 · Calvin and Nanoetching pay only from an active installed copy",
+    "params": [
+      {
+        "id": "calvin_b4l3y",
+        "zone": "down"
+      }
+    ],
+    "assertions": [
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed"
+    ],
+    "digest": "e33bf32d782f867621013712"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:24",
+    "title": "NRDB 384 385 · Calvin and Nanoetching pay only from an active installed copy",
+    "params": [
+      {
+        "id": "calvin_b4l3y",
+        "zone": "up"
+      }
+    ],
+    "assertions": [
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed"
+    ],
+    "digest": "e33bf32d782f867621013712"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:24",
+    "title": "NRDB 384 385 · Calvin and Nanoetching pay only from an active installed copy",
+    "params": [
+      {
+        "id": "nanoetching_matrix",
+        "zone": "hq"
+      }
+    ],
+    "assertions": [
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed"
+    ],
+    "digest": "e33bf32d782f867621013712"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:24",
+    "title": "NRDB 384 385 · Calvin and Nanoetching pay only from an active installed copy",
+    "params": [
+      {
+        "id": "nanoetching_matrix",
+        "zone": "down"
+      }
+    ],
+    "assertions": [
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed"
+    ],
+    "digest": "e33bf32d782f867621013712"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:24",
+    "title": "NRDB 384 385 · Calvin and Nanoetching pay only from an active installed copy",
+    "params": [
+      {
+        "id": "nanoetching_matrix",
+        "zone": "up"
+      }
+    ],
+    "assertions": [
+      33,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed"
+    ],
+    "digest": "e33bf32d782f867621013712"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:49",
+    "title": "NRDB 426 · Vaporframe can overwrite itself by click but its trash trigger cannot replace itself",
+    "params": [
+      {
+        "byClick": true
+      }
+    ],
+    "assertions": [
+      59,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::vaporframe_can_replace_itself_by_click_but_cannot_target_its_origin_after_trash"
+    ],
+    "digest": "fff3c38949295d9bcd7d5a2b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:49",
+    "title": "NRDB 426 · Vaporframe can overwrite itself by click but its trash trigger cannot replace itself",
+    "params": [
+      {
+        "byClick": false
+      }
+    ],
+    "assertions": [
+      59,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::vaporframe_can_replace_itself_by_click_but_cannot_target_its_origin_after_trash"
+    ],
+    "digest": "fff3c38949295d9bcd7d5a2b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:63",
+    "title": "NRDB 432 · active player prevents first and an irrelevant net prevention does not trigger (fixture)",
+    "params": [
+      {
+        "active": "corp"
+      }
+    ],
+    "assertions": [
+      72,
+      75,
+      76,
+      77,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::the_active_player_prevents_first_and_a_fully_prevented_hit_closes_prevention"
+    ],
+    "digest": "ef3a5facf4bcbc1da8db66ee"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:63",
+    "title": "NRDB 432 · active player prevents first and an irrelevant net prevention does not trigger (fixture)",
+    "params": [
+      {
+        "active": "runner"
+      }
+    ],
+    "assertions": [
+      72,
+      75,
+      76,
+      77,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::the_active_player_prevents_first_and_a_fully_prevented_hit_closes_prevention"
+    ],
+    "digest": "ef3a5facf4bcbc1da8db66ee"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:80",
+    "title": "NRDB 446 · Wall to Wall chooses distinct modes sequentially and keeps resolving in HQ",
+    "assertions": [
+      89,
+      90,
+      92,
+      93,
+      96,
+      97,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::wall_to_wall_resolves_the_remaining_distinct_modes_after_returning_to_hq"
+    ],
+    "digest": "603b6a697be1acdfd491780b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:99",
+    "title": "NRDB 672 673 674 675 · Trieste binds one ice through derez and subtype loss, blocking identity breaks (fixture)",
+    "assertions": [
+      112,
+      114,
+      116,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::trieste_keeps_the_chosen_ice_through_subtype_loss_until_the_asset_derezzes"
+    ],
+    "digest": "8a0c1e9a1255e82f371cfbc3"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:134",
+    "title": "NRDB 686 687 · each Bladderwort checks the pool after its own gain",
+    "assertions": [
+      140,
+      141,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::each_bladderwort_checks_the_pool_after_its_own_gain"
+    ],
+    "digest": "83cb40d8b5cbc3053a7d92a1"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:143",
+    "title": "NRDB 785 786 · Nightmare Archive leaves HQ before sabotage and its damage can be prevented (fixture)",
+    "assertions": [
+      151,
+      152,
+      156,
+      157,
+      170,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::nightmare_archive_leaves_hq_before_sabotage_and_its_core_hit_is_preventable"
+    ],
+    "digest": "11a4e6924c8d4b38fd40022b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:175",
+    "title": "NRDB 796 797 · Dr. Keeling stacks with core damage and retains counters across derez",
+    "assertions": [
+      179,
+      182,
+      184,
+      185,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::keeling_stacks_with_core_damage_and_keeps_power_through_derez"
+    ],
+    "digest": "2898b9d6211b6ad2275aa7b1"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:187",
+    "title": "NRDB 807 · Vera and Azef allow either scoring order",
+    "params": [
+      {
+        "veraFirst": true
+      }
+    ],
+    "assertions": [
+      198,
+      203,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::vera_can_resolve_before_or_after_azef_damage"
+    ],
+    "digest": "dd0a591f171a6a1a0cad2049"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:187",
+    "title": "NRDB 807 · Vera and Azef allow either scoring order",
+    "params": [
+      {
+        "veraFirst": false
+      }
+    ],
+    "assertions": [
+      198,
+      203,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::vera_can_resolve_before_or_after_azef_damage"
+    ],
+    "digest": "dd0a591f171a6a1a0cad2049"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:206",
+    "title": "NRDB 810 811 · Superdeep Borehole counters are neither spendable nor part of the run fund",
+    "assertions": [
+      210,
+      213,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::borehole_counters_cannot_be_removed_from_the_corp_or_used_on_runs"
+    ],
+    "digest": "9b12b4cf1e4362c8005033cd"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:217",
+    "title": "NRDB 718 723 · Ob rezzing another turn-start card during Excavator cannot join the pending window (fixture)",
+    "assertions": [
+      225,
+      226,
+      227,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::the_start_window_ignores_the_new_campaign_installed_by_ob"
+    ],
+    "digest": "3c42b1e00dc1915f24200f0a"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:229",
+    "title": "NRDB 1073 · moving a card to Archives after the turn begins cannot enable a same-window return (fixture)",
+    "assertions": [
+      243,
+      245,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::moving_subliminal_to_archives_during_turn_start_waits_for_the_next_turn"
+    ],
+    "digest": "3e3b5109f43f67ffa2e0d9a3"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:247",
+    "title": "NRDB 878 879 880 881 · Wage Workers counts action completions before rez and only the third per action",
+    "assertions": [
+      255,
+      257,
+      259,
+      261,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::wage_workers_counts_actions_before_rez_but_only_rewards_the_third_of_each"
+    ],
+    "digest": "44c6ccad26e06c9fad3d6e32"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:263",
+    "title": "NRDB 882 883 884 · three copies and a three-click purge never count as three identical actions",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      270,
+      272,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::different_activated_copies_and_a_multi_click_purge_are_never_three_of_one_action"
+    ],
+    "digest": "342c3a7a2d4ce2d0daba2c38"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:263",
+    "title": "NRDB 882 883 884 · three copies and a three-click purge never count as three identical actions",
+    "params": [
+      {
+        "@tests/rulings/corpRulingsAssets.test.ts:269:3": {
+          "index": 0,
+          "key": "nanoetching_matrix"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::different_activated_copies_and_a_multi_click_purge_are_never_three_of_one_action"
+    ],
+    "digest": "342c3a7a2d4ce2d0daba2c38"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:263",
+    "title": "NRDB 882 883 884 · three copies and a three-click purge never count as three identical actions",
+    "params": [
+      {
+        "@tests/rulings/corpRulingsAssets.test.ts:269:3": {
+          "index": 1,
+          "key": "nanoetching_matrix"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::different_activated_copies_and_a_multi_click_purge_are_never_three_of_one_action"
+    ],
+    "digest": "342c3a7a2d4ce2d0daba2c38"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:263",
+    "title": "NRDB 882 883 884 · three copies and a three-click purge never count as three identical actions",
+    "params": [
+      {
+        "@tests/rulings/corpRulingsAssets.test.ts:269:3": {
+          "index": 2,
+          "key": "nanoetching_matrix"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::different_activated_copies_and_a_multi_click_purge_are_never_three_of_one_action"
+    ],
+    "digest": "342c3a7a2d4ce2d0daba2c38"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:274",
+    "title": "NRDB 1238 1237 · playing Petty Cash from Archives is distinct from playing an operation",
+    "assertions": [
+      283,
+      284,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::playing_from_archives_and_playing_an_operation_are_different_click_actions"
+    ],
+    "digest": "313b5d4292b5e5e889a6e9c5"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:286",
+    "title": "NRDB 888 891 · Ping leaves priority with Corp, Funhouse opens a new Runner-first window",
+    "params": [
+      {
+        "which": "ping"
+      }
+    ],
+    "assertions": [
+      299,
+      306,
+      307,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::rez_tags_leave_corp_priority_but_encounter_tags_open_a_new_runner_window"
+    ],
+    "digest": "465e8e1b52d51a9c575c1724"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:286",
+    "title": "NRDB 888 891 · Ping leaves priority with Corp, Funhouse opens a new Runner-first window",
+    "params": [
+      {
+        "which": "funhouse"
+      }
+    ],
+    "assertions": [
+      299,
+      306,
+      307,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::rez_tags_leave_corp_priority_but_encounter_tags_open_a_new_runner_window"
+    ],
+    "digest": "465e8e1b52d51a9c575c1724"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:310",
+    "title": "NRDB 895 1057 · abilities resolve with no credits on Harvester or no resources for Working Prototype",
+    "assertions": [
+      315,
+      319,
+      320,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::harvester_and_prototype_resolve_without_a_credit_counter_or_resource_target"
+    ],
+    "digest": "6248121676f6ef7f6fe8277b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:322",
+    "title": "NRDB 919 915 917 · Reality Plus draws away Behold or earlier cards during multi-access",
+    "params": [
+      {
+        "n": 0
+      }
+    ],
+    "assertions": [
+      337,
+      338,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::reality_plus_drawing_the_current_or_earlier_cards_preserves_remaining_accesses"
+    ],
+    "digest": "b70721fe639c114814d2738a"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:322",
+    "title": "NRDB 919 915 917 · Reality Plus draws away Behold or earlier cards during multi-access",
+    "params": [
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      337,
+      338,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::reality_plus_drawing_the_current_or_earlier_cards_preserves_remaining_accesses"
+    ],
+    "digest": "b70721fe639c114814d2738a"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:341",
+    "title": "NRDB 949 · Front Company stops initial declarations only (fixture)",
+    "assertions": [
+      345,
+      355,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::front_company_restricts_declarations_without_stopping_an_existing_run_redirect"
+    ],
+    "digest": "cef87f2e0ac40c71ac658ca8"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:374",
+    "title": "NRDB 1046 · Hearts and Minds targets only advanceable cards (fixture)",
+    "assertions": [
+      380,
+      383,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::hearts_and_minds_only_offers_an_advanceable_target"
+    ],
+    "digest": "de26b574051b8e7b63d7b5f4"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:402",
+    "title": "NRDB 1072 · Charlotte can spend a counter added by La Costa in the same window",
+    "assertions": [
+      409,
+      410,
+      411,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::charlotte_can_spend_the_counter_added_by_la_costa_in_the_same_window"
+    ],
+    "digest": "1d580ba0badfb39e094a49cf"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:413",
+    "title": "NRDB 1164 1165 · Humanoid Resources can install the Tranquility draw and play first-action Petty Cash",
+    "assertions": [
+      428,
+      429,
+      430,
+      431,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::humanoid_can_install_a_newly_drawn_card_and_still_play_a_first_action_operation"
+    ],
+    "digest": "fd79322d400e839d0c8fffe2"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:433",
+    "title": "NRDB 1176 1177 · Phật cannot decline the base damage even if no power is removed",
+    "params": [
+      {
+        "n": 1
+      }
+    ],
+    "assertions": [
+      442,
+      445,
+      446,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::phat_deals_base_damage_even_when_no_extra_power_is_spent"
+    ],
+    "digest": "3f2dbd9841d1c6c1972de938"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:433",
+    "title": "NRDB 1176 1177 · Phật cannot decline the base damage even if no power is removed",
+    "params": [
+      {
+        "n": 0
+      }
+    ],
+    "assertions": [
+      445,
+      446,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::phat_deals_base_damage_even_when_no_extra_power_is_spent"
+    ],
+    "digest": "3f2dbd9841d1c6c1972de938"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:449",
+    "title": "NRDB 1220 1221 1222 · Plutus reveals its cost and plays a transaction directly into removal",
+    "assertions": [
+      454,
+      455,
+      456,
+      461,
+      462,
+      463,
+      464,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::plutus_exposes_the_rez_cost_and_removes_the_transaction_directly"
+    ],
+    "digest": "328d7306703442899db69553"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:466",
+    "title": "NRDB 1332 · Synchrocyclotron allows the first double with one click left",
+    "assertions": [
+      474,
+      475,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::synchrocyclotron_allows_a_first_double_with_a_single_click_left"
+    ],
+    "digest": "83227386badee93d162bfcda"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:477",
+    "title": "NRDB 1351 · Esca resolves from Archives",
+    "assertions": [
+      482,
+      483,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::a_tagged_runner_accessing_esca_in_archives_loses_a_credit_and_a_card"
+    ],
+    "digest": "e124a8bd1d4ccfbd169fa7d7"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:496",
+    "title": "NRDB 1359 1360 1365 1366 1368 1369 · Luana releases bad publicity only when active, including uniqueness",
+    "params": [
+      {
+        "mode": "return"
+      }
+    ],
+    "assertions": [
+      503,
+      524,
+      525,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_an_active_luana_releases_bad_publicity_when_leaving_play"
+    ],
+    "digest": "3f289ce47ce55d7af686d2ea"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:496",
+    "title": "NRDB 1359 1360 1365 1366 1368 1369 · Luana releases bad publicity only when active, including uniqueness",
+    "params": [
+      {
+        "mode": "derezzed"
+      }
+    ],
+    "assertions": [
+      503,
+      507,
+      524,
+      525,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_an_active_luana_releases_bad_publicity_when_leaving_play"
+    ],
+    "digest": "3f289ce47ce55d7af686d2ea"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:496",
+    "title": "NRDB 1359 1360 1365 1366 1368 1369 · Luana releases bad publicity only when active, including uniqueness",
+    "params": [
+      {
+        "mode": "blank"
+      }
+    ],
+    "assertions": [
+      503,
+      524,
+      525,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_an_active_luana_releases_bad_publicity_when_leaving_play"
+    ],
+    "digest": "3f289ce47ce55d7af686d2ea"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:496",
+    "title": "NRDB 1359 1360 1365 1366 1368 1369 · Luana releases bad publicity only when active, including uniqueness",
+    "params": [
+      {
+        "mode": "duplicate"
+      }
+    ],
+    "assertions": [
+      503,
+      524,
+      525,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::only_an_active_luana_releases_bad_publicity_when_leaving_play"
+    ],
+    "digest": "3f289ce47ce55d7af686d2ea"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:528",
+    "title": "NRDB 795 · rezzing Dr. Keeling after the last action still changes the forced discard",
+    "assertions": [
+      550,
+      554,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::rezzing_keeling_after_the_last_action_changes_the_forced_discard"
+    ],
+    "digest": "0d4dcd878e7258981937c988"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:584",
+    "title": "NRDB 432 · preventing the first damage cannot move a first-damage interrupt to Prāna’s later damage (fixture)",
+    "assertions": [
+      593,
+      601,
+      602,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_assets.rs::preventing_the_first_damage_does_not_allow_net_shield_to_prevent_the_next_hit"
+    ],
+    "digest": "20b4936ccbb7ac1aadfd821c"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:119",
+    "title": "NRDB 684 685 · Moon Pool removes itself and shuffles zero cards without spoiling Regenesis",
+    "assertions": [
+      125,
+      126,
+      127,
+      132,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_agendas.rs::regenesis_distinguishes_a_played_operation_from_moon_pool_removal"
+    ],
+    "digest": "5c7ff1f36897a1c0c823742f"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:385",
+    "title": "NRDB 1056 · Warm Reception derezzes only after the installation choice",
+    "assertions": [
+      392,
+      397,
+      398,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::warm_reception_derezzes_after_install_and_owns_only_the_second_derez_caption"
+    ],
+    "digest": "28d7cdc00015f9b91a644323"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:485",
+    "title": "NRDB 1361 · no agenda reveal for Magistrate Revontulet on declined or unaffordable R&D theft",
+    "params": [
+      {
+        "credits": 2
+      }
+    ],
+    "assertions": [
+      492,
+      493,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::magistrate_hides_the_declined_or_unaffordable_agenda_from_the_corp_and_spectators"
+    ],
+    "digest": "138ea78dc1c44a396b023a90"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:485",
+    "title": "NRDB 1361 · no agenda reveal for Magistrate Revontulet on declined or unaffordable R&D theft",
+    "params": [
+      {
+        "credits": 4
+      }
+    ],
+    "assertions": [
+      492,
+      493,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::magistrate_hides_the_declined_or_unaffordable_agenda_from_the_corp_and_spectators"
+    ],
+    "digest": "138ea78dc1c44a396b023a90"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:556",
+    "title": "NRDB 872 1096 · Spin Doctor leaves time for SMC and a vanished server costs Hannah no tag",
+    "params": [
+      {
+        "event": true
+      }
+    ],
+    "assertions": [
+      566,
+      567,
+      576,
+      577,
+      579,
+      580,
+      581,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/run/tests/movement.rs::vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run"
+    ],
+    "digest": "f8a2459083172925f0c2a1ea"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:556",
+    "title": "NRDB 872 1096 · Spin Doctor leaves time for SMC and a vanished server costs Hannah no tag",
+    "params": [
+      {
+        "event": false
+      }
+    ],
+    "assertions": [
+      579,
+      580,
+      581,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/run/tests/movement.rs::vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run"
+    ],
+    "digest": "f8a2459083172925f0c2a1ea"
+  }
+]

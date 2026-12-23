@@ -1,0 +1,767 @@
+[
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:14",
+    "title": "A discounted basic trash can be unaffordable while the access tool remains legal and owes the same grip tax",
+    "digest": "b5bd537193f8e5a4d86f782d",
+    "assertions": [
+      "21:3",
+      "23:3",
+      "24:3",
+      "25:3",
+      "26:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::alternate_access_keeps_the_same_grip_tax_as_the_unaffordable_discounted_basic_trash"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:29",
+    "title": "Petty Cash explains its actual price and first-action restriction privately, in HQ and Archives after restore",
+    "digest": "865c9364883f6e89883b2da3",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "50:5",
+      "51:5",
+      "52:5",
+      "55:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_first_action_cost_is_private_to_each_origin_and_expires_before_a_new_credit_can_fund_it"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:29",
+    "title": "Petty Cash explains its actual price and first-action restriction privately, in HQ and Archives after restore",
+    "digest": "865c9364883f6e89883b2da3",
+    "params": [
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 0,
+        "@tests/engine/unavailableActions.test.ts:41:5": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 0,
+        "@tests/engine/unavailableActions.test.ts:41:5": {
+          "index": 1,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 1,
+        "@tests/engine/unavailableActions.test.ts:41:5": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 1,
+        "@tests/engine/unavailableActions.test.ts:41:5": {
+          "index": 1,
+          "key": "petty_cash"
+        }
+      }
+    ],
+    "assertions": [
+      "42:7",
+      "44:7",
+      "45:7",
+      "46:7",
+      "47:7",
+      "48:7"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_first_action_cost_is_private_to_each_origin_and_expires_before_a_new_credit_can_fund_it"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:29",
+    "title": "Petty Cash explains its actual price and first-action restriction privately, in HQ and Archives after restore",
+    "digest": "865c9364883f6e89883b2da3",
+    "params": [
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 0,
+        "@tests/engine/unavailableActions.test.ts:56:5": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 0,
+        "@tests/engine/unavailableActions.test.ts:56:5": {
+          "index": 1,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 1,
+        "@tests/engine/unavailableActions.test.ts:56:5": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:38:3": 1,
+        "@tests/engine/unavailableActions.test.ts:56:5": {
+          "index": 1,
+          "key": "petty_cash"
+        }
+      }
+    ],
+    "assertions": [
+      "57:7",
+      "58:7"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_first_action_cost_is_private_to_each_origin_and_expires_before_a_new_credit_can_fund_it"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:29",
+    "title": "Petty Cash explains its actual price and first-action restriction privately, in HQ and Archives after restore",
+    "digest": "865c9364883f6e89883b2da3",
+    "params": [
+      {
+        "@tests/engine/unavailableActions.test.ts:63:3": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:63:3": {
+          "index": 1,
+          "key": "petty_cash"
+        }
+      }
+    ],
+    "assertions": [
+      "64:5",
+      "65:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_first_action_cost_is_private_to_each_origin_and_expires_before_a_new_credit_can_fund_it"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:69",
+    "title": "HQ trash costs stack but only Sebastião’s share is an external surcharge",
+    "digest": "ce9a2cee9865f5cc3c060695",
+    "assertions": [
+      "110:39"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "c4d8b006590b427ca3ed8975"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::a_resource_payment_discloses_each_hq_surcharge_but_no_private_payment_card"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:69",
+    "title": "HQ trash costs stack but only Sebastião’s share is an external surcharge",
+    "digest": "ce9a2cee9865f5cc3c060695",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "82:5",
+      "85:5",
+      "87:5",
+      "88:5",
+      "91:5",
+      "92:5",
+      "93:5",
+      "94:5",
+      "115:5",
+      "116:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::a_resource_payment_discloses_each_hq_surcharge_but_no_private_payment_card"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:69",
+    "title": "HQ trash costs stack but only Sebastião’s share is an external surcharge",
+    "digest": "ce9a2cee9865f5cc3c060695",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "corp"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "spectator"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "corp"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "101:7",
+      "102:7",
+      "103:7",
+      "104:7",
+      "105:7",
+      "106:7",
+      "107:7",
+      "108:7",
+      "109:7",
+      "111:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::a_resource_payment_discloses_each_hq_surcharge_but_no_private_payment_card"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:69",
+    "title": "HQ trash costs stack but only Sebastião’s share is an external surcharge",
+    "digest": "ce9a2cee9865f5cc3c060695",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "spectator"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "120:7",
+      "121:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::a_resource_payment_discloses_each_hq_surcharge_but_no_private_payment_card"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:126",
+    "title": "A breaker can explain its blocked interface while retaining a legal pump",
+    "digest": "031d7cf479410176f93042ea",
+    "assertions": [
+      "136:3",
+      "137:3",
+      "138:3",
+      "140:3",
+      "141:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_strength_shortfall_keeps_the_pump_and_clears_after_it_resolves"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:144",
+    "title": "Spending the last virus unlocks a matching breaker and explains the exhausted tool on the same ice",
+    "digest": "0da70faef54f14bd1a1c061f",
+    "assertions": [
+      "155:3",
+      "156:3",
+      "157:3",
+      "158:3",
+      "159:3",
+      "160:3",
+      "163:3",
+      "164:3",
+      "165:3",
+      "167:3",
+      "168:3",
+      "169:3",
+      "170:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::spending_the_last_virus_unlocks_the_matching_breaker_and_only_marks_the_exhausted_tool"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:173",
+    "title": "Only strength and payment failures keep matching interfaces in the encounter",
+    "digest": "aa7a9496bf615af6b6677f6f",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::closed_priority_and_lasting_break_locks_never_highlight_nonpayable_interfaces"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:173",
+    "title": "Only strength and payment failures keep matching interfaces in the encounter",
+    "digest": "aa7a9496bf615af6b6677f6f",
+    "params": [
+      {
+        "@tests/engine/unavailableActions.test.ts:180:3": {
+          "index": 0,
+          "key": "atman"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:180:3": {
+          "index": 1,
+          "key": "wyrm"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:180:3": {
+          "index": 2,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "181:5",
+      "182:5",
+      "183:5",
+      "185:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::closed_priority_and_lasting_break_locks_never_highlight_nonpayable_interfaces"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:189",
+    "title": "Funding during an encounter can unlock two modes without suggesting abilities for a different ice subtype",
+    "digest": "4092361498b22ae92090d7f0",
+    "assertions": [
+      "199:3",
+      "200:3",
+      "201:3",
+      "204:3",
+      "205:3",
+      "206:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::mid_encounter_funding_unlocks_both_modes_without_highlighting_an_unrelated_subtype"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:209",
+    "title": "After the other seat plays and passes, the final combined menu still explains paid plays as open",
+    "digest": "c924715ba0ff3a979229164b",
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "219:5",
+      "220:5",
+      "221:5",
+      "222:5",
+      "223:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::the_combined_menu_keeps_paid_plays_open_after_an_opposing_response"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:209",
+    "title": "After the other seat plays and passes, the final combined menu still explains paid plays as open",
+    "digest": "c924715ba0ff3a979229164b",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::the_combined_menu_keeps_paid_plays_open_after_an_opposing_response"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:227",
+    "title": "A suppressed ability names the visible attachment without revealing the unrezzed host to the other seat",
+    "digest": "e177ae1a7d0a57c7777e9a40",
+    "assertions": [
+      "231:3",
+      "235:3",
+      "236:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_visible_suppression_explains_an_ability_without_naming_the_hidden_host_to_the_runner"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:239",
+    "title": "A prepared response preserves the other mode and copy while the Corp holds priority",
+    "digest": "00ec67596a2e3d058b4a3534",
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "249:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::preparation_keeps_both_modes_and_both_copies_while_the_opponent_has_priority"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:239",
+    "title": "A prepared response preserves the other mode and copy while the Corp holds priority",
+    "digest": "00ec67596a2e3d058b4a3534",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::preparation_keeps_both_modes_and_both_copies_while_the_opponent_has_priority"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:239",
+    "title": "A prepared response preserves the other mode and copy while the Corp holds priority",
+    "digest": "00ec67596a2e3d058b4a3534",
+    "params": [
+      {
+        "@tests/engine/unavailableActions.test.ts:247:3": 0,
+        "@tests/engine/unavailableActions.test.ts:250:5": {
+          "index": 0,
+          "key": "no_free_lunch"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:247:3": 0,
+        "@tests/engine/unavailableActions.test.ts:250:5": {
+          "index": 1,
+          "key": "no_free_lunch"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:247:3": 1,
+        "@tests/engine/unavailableActions.test.ts:250:5": {
+          "index": 0,
+          "key": "no_free_lunch"
+        }
+      },
+      {
+        "@tests/engine/unavailableActions.test.ts:247:3": 1,
+        "@tests/engine/unavailableActions.test.ts:250:5": {
+          "index": 1,
+          "key": "no_free_lunch"
+        }
+      }
+    ],
+    "assertions": [
+      "251:7"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::preparation_keeps_both_modes_and_both_copies_while_the_opponent_has_priority"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:258",
+    "title": "While the Runner has priority, only the approached ice is waiting to rez, including after restore",
+    "digest": "c303848dfbcf1ca0d071e16c",
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "267:5",
+      "269:5",
+      "270:5",
+      "271:5",
+      "273:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::the_approached_copy_waits_for_priority_and_the_other_copy_waits_for_approach"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:258",
+    "title": "While the Runner has priority, only the approached ice is waiting to rez, including after restore",
+    "digest": "c303848dfbcf1ca0d071e16c",
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::the_approached_copy_waits_for_priority_and_the_other_copy_waits_for_approach"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:258",
+    "title": "While the Runner has priority, only the approached ice is waiting to rez, including after restore",
+    "digest": "c303848dfbcf1ca0d071e16c",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::the_approached_copy_waits_for_priority_and_the_other_copy_waits_for_approach"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:277",
+    "title": "In a scoring window, a ready agenda needs priority and an unfinished one still needs advancement",
+    "digest": "c74be8c5d20444c4669267de",
+    "assertions": [
+      "286:3",
+      "288:3",
+      "289:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_score_shortfall_takes_precedence_over_a_priority_shortfall"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:292",
+    "title": "After the ice leaves play, its recorded encounter window uses movement rules for each mode",
+    "digest": "bff5f479f5326e2076c5c26b",
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "307:5",
+      "308:5",
+      "309:5",
+      "310:5",
+      "311:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::trashing_the_encountered_ice_closes_its_abilities_even_before_the_window_closes"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:292",
+    "title": "After the ice leaves play, its recorded encounter window uses movement rules for each mode",
+    "digest": "bff5f479f5326e2076c5c26b",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::trashing_the_encountered_ice_closes_its_abilities_even_before_the_window_closes"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:315",
+    "title": "An install with a host discount keeps the choice of destination instead of promising the lowest price",
+    "digest": "a5d876ffaf781d822b3edc18",
+    "assertions": [
+      "321:3",
+      "322:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_discounted_host_means_selecting_a_destination_before_committing_an_install_price"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:325",
+    "title": "MirrorMorph disables only the mode on the copy used earlier this turn, including after restore",
+    "digest": "140f63fa04193818df0a95ff",
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "339:5",
+      "340:5",
+      "342:5",
+      "343:5",
+      "344:5",
+      "345:5",
+      "346:5",
+      "348:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::an_extra_action_cannot_repeat_the_same_mode_on_the_same_copy"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:325",
+    "title": "MirrorMorph disables only the mode on the copy used earlier this turn, including after restore",
+    "digest": "140f63fa04193818df0a95ff",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::an_extra_action_cannot_repeat_the_same_mode_on_the_same_copy"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:352",
+    "title": "A lasting score lock names the scored agenda and survives restore without exposing the target",
+    "digest": "d6972f9a949febf7a2752c4f",
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "360:5",
+      "362:5",
+      "363:5",
+      "364:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_score_lock_names_its_declaration_only_to_the_owner_of_the_target"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:352",
+    "title": "A lasting score lock names the scored agenda and survives restore without exposing the target",
+    "digest": "d6972f9a949febf7a2752c4f",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/unavailable.rs::a_score_lock_names_its_declaration_only_to_the_owner_of_the_target"
+    ]
+  },
+  {
+    "ts": "tests/engine/unavailableActions.test.ts:368",
+    "title": "The same external rez increase explains an available action and a failed credit check",
+    "digest": "b0b3fb2d65fd8743c7f41d5d",
+    "assertions": [
+      "379:3",
+      "380:3",
+      "381:3",
+      "383:3",
+      "385:3",
+      "386:3",
+      "388:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/price_details.rs::the_same_approach_rez_tax_appears_on_the_action_and_the_insufficient_funds_hint"
+    ]
+  }
+]

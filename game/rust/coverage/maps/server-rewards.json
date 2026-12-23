@@ -1,0 +1,315 @@
+[
+  {
+    "ts": "tests/server/rewards.test.ts:39",
+    "title": "Only a win on a qualifying branch grants a reward, privately to the winning seat.",
+    "assertions": [
+      60,
+      61,
+      62,
+      63,
+      65,
+      67,
+      69,
+      74,
+      78,
+      80,
+      83,
+      88,
+      89,
+      90,
+      91,
+      92,
+      94,
+      96
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::qualifying_progress_is_private_and_only_a_committed_win_unlocks_bull_run"
+    ],
+    "digest": "b9619f68f63af8f2732a4e9a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:99",
+    "title": "Rock bottom unlocks for the Corp only when Superdeep Borehole itself wins the game",
+    "params": [
+      {
+        "concede": true
+      },
+      {
+        "concede": false
+      }
+    ],
+    "assertions": [
+      113,
+      120,
+      124,
+      125,
+      126,
+      127,
+      128
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::rock_bottom_needs_the_borehole_win_and_not_a_concession"
+    ],
+    "digest": "d0aacf7da3c3b44b9810c333",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:132",
+    "title": "Burn after reading needs a failed draw on the sabotage branch, not an empty deck or a concession",
+    "matrix": {
+      "count": 15,
+      "digest": "6fea9c3dc7e8d1cf58bc592b"
+    },
+    "assertions": [
+      150
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::a_sabotage_needs_a_failed_draw_after_the_same_branch_is_committed"
+    ],
+    "digest": "25d1336ef802bbba9bb83b7a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:132",
+    "title": "Burn after reading needs a failed draw on the sabotage branch, not an empty deck or a concession",
+    "assertions": [
+      157,
+      158,
+      160,
+      161,
+      163,
+      165,
+      166,
+      168,
+      169
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::a_sabotage_needs_a_failed_draw_after_the_same_branch_is_committed"
+    ],
+    "digest": "25d1336ef802bbba9bb83b7a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:172",
+    "title": "No refunds requires resolved payment on the lethal branch and survives a cold reload",
+    "matrix": {
+      "count": 8,
+      "digest": "0372b793a73af628436c44e1"
+    },
+    "assertions": [
+      221
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::measured_response_needs_the_paid_and_lethal_branch_across_a_restart"
+    ],
+    "digest": "ec9eb403d27cca42643eefa2",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:172",
+    "title": "No refunds requires resolved payment on the lethal branch and survives a cold reload",
+    "assertions": [
+      192,
+      199,
+      204,
+      205,
+      208,
+      214,
+      225,
+      226,
+      229,
+      230,
+      232,
+      233
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::measured_response_needs_the_paid_and_lethal_branch_across_a_restart"
+    ],
+    "digest": "ec9eb403d27cca42643eefa2",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:236",
+    "title": "Double dip counts steals by one Deep Dive across rewinds and a cold reload in the second access",
+    "matrix": {
+      "count": 38,
+      "digest": "b7b1ed2626c026e79e138393"
+    },
+    "assertions": [
+      258
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::deep_dive_needs_two_steals_on_one_activation_across_cold_branches"
+    ],
+    "digest": "7ff5e854d46bbe81d6343be6",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:236",
+    "title": "Double dip counts steals by one Deep Dive across rewinds and a cold reload in the second access",
+    "params": [
+      {
+        "moves": [
+          "offworld_office",
+          "steal",
+          "decline",
+          "rd",
+          "continue"
+        ]
+      },
+      {
+        "moves": [
+          "palisade",
+          "leave",
+          "send_a_message"
+        ]
+      }
+    ],
+    "assertions": [
+      273,
+      274,
+      276
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::deep_dive_needs_two_steals_on_one_activation_across_cold_branches"
+    ],
+    "digest": "7ff5e854d46bbe81d6343be6",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:236",
+    "title": "Double dip counts steals by one Deep Dive across rewinds and a cold reload in the second access",
+    "assertions": [
+      281,
+      282,
+      286,
+      290,
+      292,
+      293,
+      295,
+      296,
+      297,
+      298
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::deep_dive_needs_two_steals_on_one_activation_across_cold_branches"
+    ],
+    "digest": "7ff5e854d46bbe81d6343be6",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:236",
+    "title": "Double dip counts steals by one Deep Dive across rewinds and a cold reload in the second access",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      303,
+      304,
+      305,
+      306,
+      307
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::deep_dive_needs_two_steals_on_one_activation_across_cold_branches"
+    ],
+    "digest": "7ff5e854d46bbe81d6343be6",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:317",
+    "title": "A guest keeps rewards after expiry but can personalize new deals only after signup",
+    "assertions": [
+      325,
+      333,
+      338,
+      342,
+      344,
+      345,
+      361,
+      362,
+      367,
+      368,
+      371,
+      374,
+      375,
+      377,
+      378,
+      379,
+      380
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::a_guest_keeps_an_earned_animation_after_expiry_but_needs_signup_to_use_it"
+    ],
+    "digest": "9bae089ee609445e45af2c93",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:317",
+    "title": "A guest keeps rewards after expiry but can personalize new deals only after signup",
+    "params": [
+      {
+        "@tests/server/rewards.test.ts:354:3": {
+          "expression": "{}"
+        }
+      },
+      {
+        "@tests/server/rewards.test.ts:354:3": {
+          "expression": "options"
+        }
+      }
+    ],
+    "assertions": [
+      357,
+      358
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/rewards.rs::a_guest_keeps_an_earned_animation_after_expiry_but_needs_signup_to_use_it"
+    ],
+    "digest": "9bae089ee609445e45af2c93",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:236",
+    "title": "Double dip counts steals by one Deep Dive across rewinds and a cold reload in the second access",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      310,
+      313
+    ],
+    "rust": [
+      "server/src/native/matches/rewards/tests.rs::double_dip_needs_two_steals_from_the_same_resolving_play"
+    ],
+    "digest": "7ff5e854d46bbe81d6343be6"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:383",
+    "title": "Security IV Headquarters wins grant permanent Overdrive from live and retained results",
+    "assertions": [
+      390,
+      395,
+      396,
+      406,
+      407,
+      410
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/overdrive.rs::a_security_four_hq_win_grants_the_same_print_once_for_legacy_and_live"
+    ],
+    "digest": "20c149b04e6819582d34b797",
+    "lane": "postgres"
+  }
+]

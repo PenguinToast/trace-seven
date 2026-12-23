@@ -1,0 +1,279 @@
+[
+  {
+    "ts": "tests/ai/exhaustion.test.ts:22",
+    "title": "A draw-two operation must leave time to score, including when offered as a free play",
+    "assertions": [
+      "25:3",
+      "28:3",
+      "29:3",
+      "30:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::a_free_operation_is_still_unsafe_if_its_draws_exhaust_rd"
+    ],
+    "digest": "a895fa675b1eae19aac52aa0"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:22",
+    "title": "A draw-two operation must leave time to score, including when offered as a free play",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::a_free_operation_is_still_unsafe_if_its_draws_exhaust_rd"
+    ],
+    "digest": "a895fa675b1eae19aac52aa0"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:33",
+    "title": "A winning Midnight-3 Arcology scores before the draw, an earlier one needs three cards",
+    "assertions": [
+      "37:3",
+      "41:3",
+      "42:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::winning_midnight_scores_before_the_compulsory_draw"
+    ],
+    "digest": "6db806ab559491297526c231"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:33",
+    "title": "A winning Midnight-3 Arcology scores before the draw, an earlier one needs three cards",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::winning_midnight_scores_before_the_compulsory_draw"
+    ],
+    "digest": "6db806ab559491297526c231"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:45",
+    "title": "Score a second agenda in time to win, including when it makes a ready Midnight-3 safe",
+    "params": [
+      {
+        "pair": false
+      },
+      {
+        "pair": true
+      }
+    ],
+    "assertions": [
+      "64:5",
+      "65:5",
+      "66:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::score_the_small_agenda_first_to_make_midnight_safe"
+    ],
+    "digest": "4c682eb81a96a8a0e74fb2fb"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:45",
+    "title": "Score a second agenda in time to win, including when it makes a ready Midnight-3 safe",
+    "params": [
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::score_the_small_agenda_first_to_make_midnight_safe"
+    ],
+    "digest": "4c682eb81a96a8a0e74fb2fb"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:45",
+    "title": "Score a second agenda in time to win, including when it makes a ready Midnight-3 safe",
+    "params": [
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 0,
+        "@tests/ai/exhaustion.test.ts:59:5": 0
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 0,
+        "@tests/ai/exhaustion.test.ts:59:5": 1
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 0,
+        "@tests/ai/exhaustion.test.ts:59:5": 2
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 0,
+        "@tests/ai/exhaustion.test.ts:59:5": 3
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 1,
+        "@tests/ai/exhaustion.test.ts:59:5": 0
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 1,
+        "@tests/ai/exhaustion.test.ts:59:5": 1
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 1,
+        "@tests/ai/exhaustion.test.ts:59:5": 2
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 1,
+        "@tests/ai/exhaustion.test.ts:59:5": 3
+      },
+      {
+        "@tests/ai/exhaustion.test.ts:46:3": 1,
+        "@tests/ai/exhaustion.test.ts:59:5": 4
+      }
+    ],
+    "assertions": [
+      "60:7"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::score_the_small_agenda_first_to_make_midnight_safe"
+    ],
+    "digest": "4c682eb81a96a8a0e74fb2fb"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:70",
+    "title": "Humanoid Resources leaves time for multiple scores when HQ already holds the points",
+    "assertions": [
+      "74:3",
+      "76:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::humanoid_resources_reserves_enough_draws_for_the_points_in_hq"
+    ],
+    "digest": "db36d9551c1db2b0fea9e89a"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:70",
+    "title": "Humanoid Resources leaves time for multiple scores when HQ already holds the points",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::humanoid_resources_reserves_enough_draws_for_the_points_in_hq"
+    ],
+    "digest": "db36d9551c1db2b0fea9e89a"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:79",
+    "title": "Mindscaping can damage a tagged Runner when the draw would lose before returning a card",
+    "assertions": [
+      "82:3",
+      "85:3",
+      "87:3",
+      "88:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::mindscaping_keeps_the_damage_mode_when_the_draw_would_lose"
+    ],
+    "digest": "3603e17a9956ab1db7bc960d"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:79",
+    "title": "Mindscaping can damage a tagged Runner when the draw would lose before returning a card",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::mindscaping_keeps_the_damage_mode_when_the_draw_would_lose"
+    ],
+    "digest": "3603e17a9956ab1db7bc960d"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:91",
+    "title": "Start the pair of three-point scores in time even when the Runner can contest either",
+    "assertions": [
+      "111:3",
+      "113:3",
+      "114:3",
+      "115:3",
+      "119:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::start_two_three_point_scores_only_when_time_and_funding_require_it"
+    ],
+    "digest": "850833211d0a9f9c67bbeca6"
+  },
+  {
+    "ts": "tests/ai/exhaustion.test.ts:91",
+    "title": "Start the pair of three-point scores in time even when the Runner can contest either",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/exhaustion.rs::start_two_three_point_scores_only_when_time_and_funding_require_it"
+    ],
+    "digest": "850833211d0a9f9c67bbeca6"
+  }
+]

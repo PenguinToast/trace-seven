@@ -1,0 +1,219 @@
+[
+  {
+    "ts": "tests/engine/historicalActions.test.ts:7",
+    "title": "reviewed historical action owners recover exact labels, prices and catalog targets",
+    "params": [
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 0
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 1
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 2
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 3
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 4
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 5
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 6
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 7
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 8
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 9
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 10
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 11
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 12
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 13
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 14
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 15
+      }
+    ],
+    "assertions": [
+      "32:5"
+    ],
+    "digest": "53f71fac678c952160dbc737",
+    "reason": {
+      "kind": "frontend",
+      "detail": "Browser import in ui/table/importReplay.ts delegates recognition of historical English phrases to engine/replayPhraseMap.ts. The Rust server keeps the supplied message, verifies its English spelling and preserves private targets."
+    }
+  },
+  {
+    "ts": "tests/engine/historicalActions.test.ts:7",
+    "title": "reviewed historical action owners recover exact labels, prices and catalog targets",
+    "params": [
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 0
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 1
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 2
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 3
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 4
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 5
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 6
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 7
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 8
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 9
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 10
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 11
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 12
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 13
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 14
+      },
+      {
+        "@tests/engine/historicalActions.test.ts:29:3": 15
+      }
+    ],
+    "assertions": [
+      "33:5",
+      "34:5"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/historical_actions.rs::replay_action_prices_targets_and_nested_captions_keep_their_recorded_spelling"
+    ],
+    "digest": "53f71fac678c952160dbc737"
+  },
+  {
+    "ts": "tests/engine/historicalActions.test.ts:38",
+    "assertions": [
+      "43:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "e39f663c1c0eda45daa69de8"
+    },
+    "rust": [
+      "server/src/native/matches/playback/historical_actions.rs::unknown_prices_private_targets_and_literal_slots_never_become_move_arguments"
+    ],
+    "digest": "f431287b0fce3f3a8dc31a50"
+  },
+  {
+    "ts": "tests/engine/historicalActions.test.ts:38",
+    "assertions": [
+      "46:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "8615b26a667e13b77b85aff2"
+    },
+    "rust": [
+      "server/src/native/matches/playback/historical_actions.rs::unknown_prices_private_targets_and_literal_slots_never_become_move_arguments"
+    ],
+    "digest": "f431287b0fce3f3a8dc31a50"
+  },
+  {
+    "ts": "tests/engine/historicalActions.test.ts:38",
+    "assertions": [
+      "48:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "c492cfef0c5eaefc86c2fb7b"
+    },
+    "rust": [
+      "server/src/native/matches/playback/historical_actions.rs::unknown_prices_private_targets_and_literal_slots_never_become_move_arguments"
+    ],
+    "digest": "f431287b0fce3f3a8dc31a50"
+  },
+  {
+    "ts": "tests/engine/historicalActions.test.ts:51",
+    "title": "older breaker prices and partially promoted prices resolve to the same complete caption",
+    "params": [
+      {
+        "old": {
+          "expression": "legacyMessage(label)"
+        }
+      },
+      {
+        "old": {
+          "expression": "partial"
+        }
+      }
+    ],
+    "assertions": [
+      "58:5"
+    ],
+    "digest": "f06f2067334bc2b5f2259ad3",
+    "reason": {
+      "kind": "frontend",
+      "detail": "Browser import in ui/table/importReplay.ts delegates recognition of historical English phrases to engine/replayPhraseMap.ts. The Rust server keeps the supplied message, verifies its English spelling and preserves private targets."
+    }
+  },
+  {
+    "ts": "tests/engine/historicalActions.test.ts:51",
+    "title": "older breaker prices and partially promoted prices resolve to the same complete caption",
+    "params": [
+      {
+        "old": {
+          "expression": "legacyMessage(label)"
+        }
+      },
+      {
+        "old": {
+          "expression": "partial"
+        }
+      }
+    ],
+    "assertions": [
+      "59:5",
+      "60:5"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/historical_actions.rs::older_partial_and_promoted_breaker_prices_render_the_same_without_changing_the_payload"
+    ],
+    "digest": "f06f2067334bc2b5f2259ad3"
+  }
+]

@@ -1,0 +1,594 @@
+[
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:45",
+    "title": "Save Endurance’s only two-subroutine break for Ivik instead of Maskirovka",
+    "assertions": [
+      53,
+      54,
+      55,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_the_last_multirow_activation_for_the_costlier_inner_layer"
+    ],
+    "digest": "6022a3ae7e4503c35f338a36"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:45",
+    "title": "Save Endurance’s only two-subroutine break for Ivik instead of Maskirovka",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_the_last_multirow_activation_for_the_costlier_inner_layer"
+    ],
+    "digest": "6022a3ae7e4503c35f338a36",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "ivik"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:45",
+    "title": "Save Endurance’s only two-subroutine break for Ivik instead of Maskirovka",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_the_last_multirow_activation_for_the_costlier_inner_layer"
+    ],
+    "digest": "6022a3ae7e4503c35f338a36",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 1,
+          "key": "maskirovka"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:45",
+    "title": "Save Endurance’s only two-subroutine break for Ivik instead of Maskirovka",
+    "assertions": [
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_the_last_multirow_activation_for_the_costlier_inner_layer"
+    ],
+    "digest": "6022a3ae7e4503c35f338a36",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:58",
+    "title": "Poison Vial cannot break the first subroutine of Logjam",
+    "assertions": [
+      63,
+      64,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_followup_break_cannot_open_an_encounter"
+    ],
+    "digest": "a8e2932c99cce2a39aaa75d9"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:58",
+    "title": "Poison Vial cannot break the first subroutine of Logjam",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_followup_break_cannot_open_an_encounter"
+    ],
+    "digest": "a8e2932c99cce2a39aaa75d9",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "logjam"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:58",
+    "title": "Poison Vial cannot break the first subroutine of Logjam",
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_followup_break_cannot_open_an_encounter"
+    ],
+    "digest": "a8e2932c99cce2a39aaa75d9",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:67",
+    "title": "Botulus opens Logjam for Poison Vial with no icebreaker or credits",
+    "assertions": [
+      74,
+      75,
+      76,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_hosted_opener_unblocks_a_conditional_followup_without_credits"
+    ],
+    "digest": "0442f277fabc1460eb474880"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:67",
+    "title": "Botulus opens Logjam for Poison Vial with no icebreaker or credits",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_hosted_opener_unblocks_a_conditional_followup_without_credits"
+    ],
+    "digest": "0442f277fabc1460eb474880",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "logjam"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:67",
+    "title": "Botulus opens Logjam for Poison Vial with no icebreaker or credits",
+    "assertions": [
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_hosted_opener_unblocks_a_conditional_followup_without_credits"
+    ],
+    "digest": "0442f277fabc1460eb474880",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:79",
+    "title": "Magnet stops Botulus until Hush disables its host text",
+    "assertions": [
+      85,
+      86,
+      91,
+      92,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::suppress_the_host_before_using_its_inactive_attachment"
+    ],
+    "digest": "6f759cafbda358842bc15b17"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:79",
+    "title": "Magnet stops Botulus until Hush disables its host text",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::suppress_the_host_before_using_its_inactive_attachment"
+    ],
+    "digest": "6f759cafbda358842bc15b17",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "magnet"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:79",
+    "title": "Magnet stops Botulus until Hush disables its host text",
+    "assertions": [
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::suppress_the_host_before_using_its_inactive_attachment"
+    ],
+    "digest": "6f759cafbda358842bc15b17",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:95",
+    "title": "Pay for one Gauss break, then use Poison Vial even when all three paid breaks are affordable",
+    "assertions": [
+      102,
+      103,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::buy_one_break_to_unlock_a_counter_instead_of_paying_for_all_rows"
+    ],
+    "digest": "018248295b2f206c0cee7dd7"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:95",
+    "title": "Pay for one Gauss break, then use Poison Vial even when all three paid breaks are affordable",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::buy_one_break_to_unlock_a_counter_instead_of_paying_for_all_rows"
+    ],
+    "digest": "018248295b2f206c0cee7dd7",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "logjam"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:95",
+    "title": "Pay for one Gauss break, then use Poison Vial even when all three paid breaks are affordable",
+    "assertions": [
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::buy_one_break_to_unlock_a_counter_instead_of_paying_for_all_rows"
+    ],
+    "digest": "018248295b2f206c0cee7dd7",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:107",
+    "title": "Save Devil Charm for Buzzsaw’s three-credit pump over Carmen’s two-credit pump",
+    "assertions": [
+      115,
+      116,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_a_one_shot_reduction_for_the_more_expensive_decoder_pump"
+    ],
+    "digest": "b20af410a77793f7cd033a39"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:107",
+    "title": "Save Devil Charm for Buzzsaw’s three-credit pump over Carmen’s two-credit pump",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_a_one_shot_reduction_for_the_more_expensive_decoder_pump"
+    ],
+    "digest": "b20af410a77793f7cd033a39",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "sleipnir"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:107",
+    "title": "Save Devil Charm for Buzzsaw’s three-credit pump over Carmen’s two-credit pump",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_a_one_shot_reduction_for_the_more_expensive_decoder_pump"
+    ],
+    "digest": "b20af410a77793f7cd033a39",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 1,
+          "key": "ballista"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:107",
+    "title": "Save Devil Charm for Buzzsaw’s three-credit pump over Carmen’s two-credit pump",
+    "assertions": [
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::save_a_one_shot_reduction_for_the_more_expensive_decoder_pump"
+    ],
+    "digest": "b20af410a77793f7cd033a39",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:120",
+    "title": "One Botulus counter discounts only its host among two copies of Logjam",
+    "assertions": [
+      127,
+      128,
+      129,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_hosted_break_discounts_only_its_own_copy_of_the_same_ice"
+    ],
+    "digest": "2b03d932a8954170ec45d671"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:120",
+    "title": "One Botulus counter discounts only its host among two copies of Logjam",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_hosted_break_discounts_only_its_own_copy_of_the_same_ice"
+    ],
+    "digest": "2b03d932a8954170ec45d671",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "logjam"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:120",
+    "title": "One Botulus counter discounts only its host among two copies of Logjam",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_hosted_break_discounts_only_its_own_copy_of_the_same_ice"
+    ],
+    "digest": "2b03d932a8954170ec45d671",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 1,
+          "key": "logjam"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:120",
+    "title": "One Botulus counter discounts only its host among two copies of Logjam",
+    "assertions": [
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_hosted_break_discounts_only_its_own_copy_of_the_same_ice"
+    ],
+    "digest": "2b03d932a8954170ec45d671",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:132",
+    "title": "Both seats can see which Logjam Boomerang marked without remembering the install",
+    "assertions": [
+      142,
+      143,
+      144,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_marked_break_uses_the_recorded_target_even_without_install_memory"
+    ],
+    "digest": "a960944fa123b986f86e7c1a"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:132",
+    "title": "Both seats can see which Logjam Boomerang marked without remembering the install",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_marked_break_uses_the_recorded_target_even_without_install_memory"
+    ],
+    "digest": "a960944fa123b986f86e7c1a",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "logjam"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:132",
+    "title": "Both seats can see which Logjam Boomerang marked without remembering the install",
+    "assertions": [
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::a_marked_break_uses_the_recorded_target_even_without_install_memory"
+    ],
+    "digest": "a960944fa123b986f86e7c1a",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 0
+      },
+      {
+        "@tests/ai/breakDiscounts.test.ts:24:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:147",
+    "title": "Use Endurance on the outer stop when even the cheaper paid break is out of reach",
+    "assertions": [
+      155,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      42
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::an_unpayable_first_encounter_uses_the_last_counter_now"
+    ],
+    "digest": "e3c07057ea997c47a0d3d380"
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:147",
+    "title": "Use Endurance on the outer stop when even the cheaper paid break is out of reach",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::an_unpayable_first_encounter_uses_the_last_counter_now"
+    ],
+    "digest": "e3c07057ea997c47a0d3d380",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 0,
+          "key": "ivik"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/breakDiscounts.test.ts:147",
+    "title": "Use Endurance on the outer stop when even the cheaper paid break is out of reach",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::an_unpayable_first_encounter_uses_the_last_counter_now"
+    ],
+    "digest": "e3c07057ea997c47a0d3d380",
+    "params": [
+      {
+        "@tests/ai/breakDiscounts.test.ts:16:3": {
+          "index": 1,
+          "key": "maskirovka"
+        }
+      }
+    ]
+  }
+]

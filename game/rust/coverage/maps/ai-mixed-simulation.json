@@ -1,0 +1,254 @@
+[
+  {
+    "ts": "tests/ai/simulation.test.ts:28",
+    "assertions": ["32:5"],
+    "matrix": {"registrations":true,"count":12,"digest":"d3a2e7e6afb4e2b64a39efd2"},
+    "rust": ["sampling/src/priors/tests.rs::a_division_identity_and_both_reports_determine_one_public_registration"],
+    "digest": "6deb305fe8ff156a5bf74d56"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:28",
+    "assertions": ["33:5"],
+    "matrix": {"registrations":true,"count":12,"digest":"16097d3d37f252c0f392f7bb"},
+    "rust": ["sampling/src/priors/tests.rs::a_division_identity_and_both_reports_determine_one_public_registration"],
+    "digest": "6deb305fe8ff156a5bf74d56"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:28",
+    "assertions": ["35:5"],
+    "matrix": {"registrations":true,"count":12,"digest":"f69dac08bb7d1461584e2cf0"},
+    "rust": ["sampling/src/priors/tests.rs::a_division_identity_and_both_reports_determine_one_public_registration"],
+    "digest": "6deb305fe8ff156a5bf74d56"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:28",
+    "assertions": ["37:5"],
+    "matrix": {"registrations":true,"count":12,"digest":"fc39d4836df41ac43b93b0e9"},
+    "rust": ["sampling/src/priors/tests.rs::a_division_identity_and_both_reports_determine_one_public_registration"],
+    "digest": "6deb305fe8ff156a5bf74d56"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:28",
+    "assertions": ["38:5"],
+    "matrix": {"registrations":true,"count":12,"digest":"498518e0e865a82001bfc430"},
+    "rust": ["sampling/src/priors/tests.rs::a_division_identity_and_both_reports_determine_one_public_registration"],
+    "digest": "6deb305fe8ff156a5bf74d56"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:42",
+    "assertions": ["52:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"107e2b1a8e7429204461219a"},
+    "rust": ["sampling/src/priors/tests.rs::bangun_separates_physical_faceup_agendas_from_plausible_remembered_roots"],
+    "digest": "d717409a34aa6f0bf0729587"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:42",
+    "assertions": ["53:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4c822549a0de221119fce06b"},
+    "rust": ["sampling/src/priors/tests.rs::bangun_separates_physical_faceup_agendas_from_plausible_remembered_roots"],
+    "digest": "d717409a34aa6f0bf0729587"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:42",
+    "assertions": ["54:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"7b571a000246852ae5bb1ee5"},
+    "rust": ["sampling/src/priors/tests.rs::bangun_separates_physical_faceup_agendas_from_plausible_remembered_roots"],
+    "digest": "d717409a34aa6f0bf0729587"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:42",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"264122d1b1b86e388c4674df"},
+    "rust": ["sampling/src/priors/tests.rs::bangun_separates_physical_faceup_agendas_from_plausible_remembered_roots"],
+    "digest": "d717409a34aa6f0bf0729587"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:58",
+    "assertions": ["61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cabde8dc7744025c51fa7655"},
+    "rust": ["sampling/src/priors/tests.rs::only_a_public_disclosure_resolves_the_commanders_ambiguous_division"],
+    "digest": "6b1727ab556cd6520cd4f79e"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:58",
+    "assertions": ["63:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"437823af232638b24a692fd6"},
+    "rust": ["sampling/src/priors/tests.rs::only_a_public_disclosure_resolves_the_commanders_ambiguous_division"],
+    "digest": "6b1727ab556cd6520cd4f79e"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:58",
+    "assertions": ["64:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"894cf2d94f218505c313ac61"},
+    "rust": ["sampling/src/priors/tests.rs::only_a_public_disclosure_resolves_the_commanders_ambiguous_division"],
+    "digest": "6b1727ab556cd6520cd4f79e"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:58",
+    "assertions": ["65:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7eeed92b4f7a66dc1a2ce041"},
+    "rust": ["sampling/src/priors/tests.rs::only_a_public_disclosure_resolves_the_commanders_ambiguous_division"],
+    "digest": "6b1727ab556cd6520cd4f79e"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:58",
+    "assertions": ["69:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"025285c434529bc16874a583"},
+    "rust": ["sampling/src/priors/tests.rs::only_a_public_disclosure_resolves_the_commanders_ambiguous_division"],
+    "digest": "6b1727ab556cd6520cd4f79e"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:58",
+    "assertions": ["70:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0d9ace6cd7b4281f6e9f7a97"},
+    "rust": ["sampling/src/priors/tests.rs::only_a_public_disclosure_resolves_the_commanders_ambiguous_division"],
+    "digest": "6b1727ab556cd6520cd4f79e"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["78:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"60f2b96c996bb52c17d9c024"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["81:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"295ff81ee0fef474c0740b2a"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["82:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"b77fda98d4a9748f6bd735b1"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["83:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"72df20f0f1cb3c8b985d070a"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["84:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"e435a799a6199432187bd92d"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["85:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"9bb782937430bb7244ab1e26"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["88:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"77d678ff37d162f6f8fb4755"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["89:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"c7b12a533362cd194674b444"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["95:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"91ea96e974a2ceeb5cfd6969"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["96:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"b39f330d9e16cd3e8c014345"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["97:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"6080be466c76c1b527bcde60"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["98:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"5f9abe293fb33ab1d6a7be16"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["99:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"a674f9a73745ef4cd69b1800"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:73",
+    "assertions": ["100:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"22439a055beecd09d27cab2c"},
+    "rust": ["sampling/src/priors/tests.rs::commander_branches_are_independent_and_carry_exact_scores_and_turns"],
+    "digest": "0b57062b23a5220884faadf2"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:104",
+    "assertions": ["108:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d93db3e453acc0b76e80310b"},
+    "rust": ["sampling/src/priors/tests.rs::a_hosted_program_and_runner_owned_scored_card_retain_origin_and_state"],
+    "digest": "bf879c805985acab75686dd3"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:104",
+    "assertions": ["118:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8d1bf1929c31cd2163396441"},
+    "rust": ["sampling/src/priors/tests.rs::a_hosted_program_and_runner_owned_scored_card_retain_origin_and_state"],
+    "digest": "bf879c805985acab75686dd3"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:104",
+    "assertions": ["119:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"109dd09a39ecce7a14307ec6"},
+    "rust": ["sampling/src/priors/tests.rs::a_hosted_program_and_runner_owned_scored_card_retain_origin_and_state"],
+    "digest": "bf879c805985acab75686dd3"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:104",
+    "assertions": ["121:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1d24afc4173bb0564a999896"},
+    "rust": ["sampling/src/priors/tests.rs::a_hosted_program_and_runner_owned_scored_card_retain_origin_and_state"],
+    "digest": "bf879c805985acab75686dd3"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:104",
+    "assertions": ["129:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"98c4a92d0d1b3b1002d07a85"},
+    "rust": ["sampling/src/priors/tests.rs::a_hosted_program_and_runner_owned_scored_card_retain_origin_and_state"],
+    "digest": "bf879c805985acab75686dd3"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:104",
+    "assertions": ["130:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b2d46a39b74e0713a8fdd49b"},
+    "rust": ["sampling/src/priors/tests.rs::a_hosted_program_and_runner_owned_scored_card_retain_origin_and_state"],
+    "digest": "bf879c805985acab75686dd3"
+  },
+  {
+    "ts": "tests/ai/simulation.test.ts:104",
+    "assertions": ["131:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2f51e3b546b9510cde8bd42f"},
+    "rust": ["sampling/src/priors/tests.rs::a_hosted_program_and_runner_owned_scored_card_retain_origin_and_state"],
+    "digest": "bf879c805985acab75686dd3"
+  }
+]

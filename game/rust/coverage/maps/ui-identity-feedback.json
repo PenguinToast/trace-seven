@@ -1,0 +1,518 @@
+[
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:19",
+    "title": "Only an actual Built to Last payout links the identity to the pool, even on a facedown advance",
+    "digest": "5733b485e8b1c9e5b5d6c807",
+    "assertions": [
+      "31:5",
+      "35:5"
+    ],
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::the_first_advance_pays_the_identity_and_keeps_the_target_facedown"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:19",
+    "title": "Only an actual Built to Last payout links the identity to the pool, even on a facedown advance",
+    "digest": "5733b485e8b1c9e5b5d6c807",
+    "assertions": [
+      "37:5"
+    ],
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "A browser replay of an older receipt without the identity discriminator must not synthesize an animation from prose."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:19",
+    "title": "Only an actual Built to Last payout links the identity to the pool, even on a facedown advance",
+    "digest": "5733b485e8b1c9e5b5d6c807",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::the_first_advance_pays_the_identity_and_keeps_the_target_facedown"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:41",
+    "title": "Vic identifies the actual draw and tag removal without relabeling the cost as an effect",
+    "digest": "18c5e7f6e8727362c714592c",
+    "assertions": [
+      "54:7",
+      "55:7",
+      "56:7",
+      "57:7"
+    ],
+    "params": [
+      {
+        "tags": 0,
+        "side": "corp"
+      },
+      {
+        "tags": 0,
+        "side": "runner"
+      },
+      {
+        "tags": 1,
+        "side": "corp"
+      },
+      {
+        "tags": 1,
+        "side": "runner"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::vic_attributes_a_draw_and_only_actual_tag_removal_separately_from_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:41",
+    "title": "Vic identifies the actual draw and tag removal without relabeling the cost as an effect",
+    "digest": "18c5e7f6e8727362c714592c",
+    "assertions": [
+      "60:7",
+      "61:7"
+    ],
+    "params": [
+      {
+        "tags": 0,
+        "side": "corp"
+      },
+      {
+        "tags": 0,
+        "side": "runner"
+      },
+      {
+        "tags": 1,
+        "side": "corp"
+      },
+      {
+        "tags": 1,
+        "side": "runner"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Traditional Chinese language pack renders the localized change label and status."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:41",
+    "title": "Vic identifies the actual draw and tag removal without relabeling the cost as an effect",
+    "digest": "18c5e7f6e8727362c714592c",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "@tests/ui/identityFeedback.test.ts:43:3": 0
+      },
+      {
+        "@tests/ui/identityFeedback.test.ts:43:3": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::vic_attributes_a_draw_and_only_actual_tag_removal_separately_from_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "86:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "f51a7b1bc32cc8fcd76bc720"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "94:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "96:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser translates recovery captions and draws a single Archives to HQ animation without embedding either private slot."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "100:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "101:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "102:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "103:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "105:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser translates recovery captions and draws a single Archives to HQ animation without embedding either private slot."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "107:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser translates recovery captions and draws a single Archives to HQ animation without embedding either private slot."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "108:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser translates recovery captions and draws a single Archives to HQ animation without embedding either private slot."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "109:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "1518898432613cd49ec44572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser translates recovery captions and draws a single Archives to HQ animation without embedding either private slot."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "88:9"
+    ],
+    "params": [
+      {
+        "choice": "decline",
+        "seat": "corp"
+      },
+      {
+        "choice": "decline",
+        "seat": "runner"
+      },
+      {
+        "choice": "decline",
+        "seat": "spectator"
+      },
+      {
+        "choice": "decline",
+        "seat": "omni"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser translates recovery captions and draws a single Archives to HQ animation without embedding either private slot."
+    }
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "89:9"
+    ],
+    "params": [
+      {
+        "choice": "decline",
+        "seat": "corp"
+      },
+      {
+        "choice": "decline",
+        "seat": "runner"
+      },
+      {
+        "choice": "decline",
+        "seat": "spectator"
+      },
+      {
+        "choice": "decline",
+        "seat": "omni"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:66",
+    "title": "Precision Design logs only an accepted return and uses the Archives visibility at that moment",
+    "digest": "fcd2a83f9beb315b5bece88a",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "@tests/ui/identityFeedback.test.ts:68:3": 0
+      },
+      {
+        "@tests/ui/identityFeedback.test.ts:68:3": 1
+      },
+      {
+        "@tests/ui/identityFeedback.test.ts:68:3": 2
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:114",
+    "title": "Editorial Division follows the selected card to HQ without linking a private slot or repeating the shuffle",
+    "digest": "3c2f43f59f1d4aa1f7b693a7",
+    "assertions": [
+      "124:7"
+    ],
+    "params": [
+      {
+        "search": true,
+        "seat": "corp"
+      },
+      {
+        "search": true,
+        "seat": "runner"
+      },
+      {
+        "search": true,
+        "seat": "spectator"
+      },
+      {
+        "search": false,
+        "seat": "corp"
+      },
+      {
+        "search": false,
+        "seat": "runner"
+      },
+      {
+        "search": false,
+        "seat": "spectator"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::editorial_search_links_the_piles_without_a_private_slot_and_has_a_distinct_decline"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:114",
+    "title": "Editorial Division follows the selected card to HQ without linking a private slot or repeating the shuffle",
+    "digest": "3c2f43f59f1d4aa1f7b693a7",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/identityFeedback.test.ts:115:3": 0
+      },
+      {
+        "@tests/ui/identityFeedback.test.ts:115:3": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::editorial_search_links_the_piles_without_a_private_slot_and_has_a_distinct_decline"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:131",
+    "title": "Esa’s sabotage still points to Archives after the draw and Corp decision",
+    "digest": "bc2c77eb0df11b6bb8398a53",
+    "assertions": [
+      "144:5"
+    ],
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::esa_owns_the_sabotage_after_drawing_and_waiting_for_the_corp"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:131",
+    "title": "Esa’s sabotage still points to Archives after the draw and Corp decision",
+    "digest": "bc2c77eb0df11b6bb8398a53",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::esa_owns_the_sabotage_after_drawing_and_waiting_for_the_corp"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:150",
+    "title": "Flipping Earth Station marks its portrait. A run tax only links to the Corp when it alone imposed the fee",
+    "digest": "7380833013eed02c4889085e",
+    "assertions": [
+      "158:3",
+      "162:3",
+      "163:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::flipping_earth_station_attributes_the_six_credit_toll_to_the_corp_identity",
+      "server/src/native/matches/transcript/tests/transactions/toll.rs::hq_tax_names_both_sources_and_ignores_unrelated_tolls"
+    ]
+  },
+  {
+    "ts": "tests/ui/identityFeedback.test.ts:166",
+    "title": "A nested install keeps the identity as its public source and leaves a new facedown slot anonymous",
+    "digest": "cda8813cd95e52adb2d21adf",
+    "assertions": [
+      "174:3",
+      "175:3",
+      "176:3",
+      "181:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::a_nested_install_names_the_public_identity_and_a_new_hidden_slot_only_once"
+    ]
+  }
+]

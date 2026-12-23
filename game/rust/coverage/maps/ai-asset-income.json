@@ -1,0 +1,173 @@
+[
+  {
+    "ts": "tests/ai/assetIncome.test.ts:29",
+    "title": "A funded third advance refunds the fourth click instead of cashing out an asset",
+    "assertions": [
+      "31:3",
+      "32:3",
+      "33:3",
+      "34:3",
+      "35:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/assets.rs::fund_the_repeated_advance_before_spending_a_click_on_income"
+    ],
+    "digest": "48c01967debaa6a987688cf5"
+  },
+  {
+    "ts": "tests/ai/assetIncome.test.ts:29",
+    "title": "A funded third advance refunds the fourth click instead of cashing out an asset",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/assets.rs::fund_the_repeated_advance_before_spending_a_click_on_income"
+    ],
+    "digest": "48c01967debaa6a987688cf5"
+  },
+  {
+    "ts": "tests/ai/assetIncome.test.ts:38",
+    "title": "Optional start draws share the space left in HQ after reserving the mandatory draw",
+    "params": [
+      {
+        "level": "easy"
+      },
+      {
+        "level": "medium"
+      },
+      {
+        "level": "hard"
+      }
+    ],
+    "assertions": [
+      "54:5",
+      "55:5",
+      "56:5",
+      "57:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/assets.rs::optional_draws_share_space_and_reserve_the_mandatory_draw_at_every_level"
+    ],
+    "digest": "712ddb8570b58f74683db11a"
+  },
+  {
+    "ts": "tests/ai/assetIncome.test.ts:38",
+    "title": "Optional start draws share the space left in HQ after reserving the mandatory draw",
+    "params": [
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": {
+          "index": 1,
+          "key": "medium"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": {
+          "index": 1,
+          "key": "medium"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/assets.rs::optional_draws_share_space_and_reserve_the_mandatory_draw_at_every_level"
+    ],
+    "digest": "712ddb8570b58f74683db11a"
+  },
+  {
+    "ts": "tests/ai/assetIncome.test.ts:38",
+    "title": "Optional start draws share the space left in HQ after reserving the mandatory draw",
+    "params": [
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 0,
+        "@tests/ai/assetIncome.test.ts:43:5": {
+          "index": 0,
+          "key": "federal_fundraising"
+        }
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 0,
+        "@tests/ai/assetIncome.test.ts:43:5": {
+          "index": 1,
+          "key": "csr_campaign"
+        }
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": {
+          "index": 1,
+          "key": "medium"
+        },
+        "@tests/ai/assetIncome.test.ts:43:5": {
+          "index": 0,
+          "key": "federal_fundraising"
+        }
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": {
+          "index": 1,
+          "key": "medium"
+        },
+        "@tests/ai/assetIncome.test.ts:43:5": {
+          "index": 1,
+          "key": "csr_campaign"
+        }
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 2,
+        "@tests/ai/assetIncome.test.ts:43:5": {
+          "index": 0,
+          "key": "federal_fundraising"
+        }
+      },
+      {
+        "@tests/ai/assetIncome.test.ts:53:3": 2,
+        "@tests/ai/assetIncome.test.ts:43:5": {
+          "index": 1,
+          "key": "csr_campaign"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/assets.rs::optional_draws_share_space_and_reserve_the_mandatory_draw_at_every_level"
+    ],
+    "digest": "712ddb8570b58f74683db11a"
+  }
+]

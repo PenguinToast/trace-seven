@@ -48,6 +48,7 @@ const traversals = new Map([
   ['tests/server/playback.test.ts:88:3', 'for (let i = 0; ; i++)'],
   ['tests/server/playback.test.ts:183:5', 'for (const { move, board } of steps)'],
   ['tests/server/playback.test.ts:191:5', 'for (const [i, view] of views.entries())'],
+  ['tests/server/preparedResponses.test.ts:142:5', 'for (const view of tape.views)'],
   ['tests/server/playback.test.ts:399:3', 'for (const step of rows)'],
   ['tests/server/playback.test.ts:615:5', 'for (const { step, board: patch } of page.steps)'],
   ['tests/server/spectating.test.ts:228:3', 'for (const step of page.steps)'],

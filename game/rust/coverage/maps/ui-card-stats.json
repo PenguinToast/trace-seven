@@ -1,0 +1,138 @@
+[
+  {
+    "ts": "tests/ui/cardStats.test.ts:7",
+    "title": "Both seats can see placed advancement without revealing the agenda or its requirement",
+    "digest": "d0bafda5ef21283d9e5609d8",
+    "assertions": [
+      "13:3",
+      "14:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::public_counters_and_faceup_agendas_do_not_grant_an_unrelated_hidden_requirement"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:7",
+    "title": "Both seats can see placed advancement without revealing the agenda or its requirement",
+    "digest": "d0bafda5ef21283d9e5609d8",
+    "assertions": [
+      "15:3",
+      "19:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser formats public counters and remaining charges as localized copy labels."
+    }
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:24",
+    "title": "An installed faceup agenda is public without being rezzed",
+    "digest": "19147ac79e35639ede7aea90",
+    "assertions": [
+      "29:5",
+      "30:5"
+    ],
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::public_counters_and_faceup_agendas_do_not_grant_an_unrelated_hidden_requirement"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:24",
+    "title": "An installed faceup agenda is public without being rezzed",
+    "digest": "19147ac79e35639ede7aea90",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::public_counters_and_faceup_agendas_do_not_grant_an_unrelated_hidden_requirement"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:34",
+    "title": "The Corp can distinguish two copies in Archives without identifying the facedown one to the Runner",
+    "digest": "0b128df363f9a88bd166e579",
+    "assertions": [
+      "39:3",
+      "40:3",
+      "42:3",
+      "43:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::a_breach_turns_only_the_unrevealed_archive_copy_face_up"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:46",
+    "title": "Derezzing Echo hides its strength and leaves its counters and hosted card visible",
+    "digest": "3456669e23e641e631c34f48",
+    "assertions": [
+      "57:3",
+      "60:3",
+      "62:3",
+      "64:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser formats public counters and remaining charges as localized copy labels."
+    }
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:46",
+    "title": "Derezzing Echo hides its strength and leaves its counters and hosted card visible",
+    "digest": "3456669e23e641e631c34f48",
+    "assertions": [
+      "58:3",
+      "63:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::a_derezzed_copy_hides_its_strength_but_keeps_the_public_hosted_counters_and_previous_face"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:67",
+    "title": "Scored and hosted counters retain their meanings and empty counters disappear",
+    "digest": "8106374c9dcf31a7ce3b1291",
+    "assertions": [
+      "70:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser formats public counters and remaining charges as localized copy labels."
+    }
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:76",
+    "title": "Duplicate rig choices use remaining counters to identify the right copy",
+    "digest": "9ecb37a85b6347ef8d634214",
+    "assertions": [
+      "84:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser formats public counters and remaining charges as localized copy labels."
+    }
+  },
+  {
+    "ts": "tests/ui/cardStats.test.ts:76",
+    "title": "Duplicate rig choices use remaining counters to identify the right copy",
+    "digest": "9ecb37a85b6347ef8d634214",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::matching_copies_keep_their_own_remote_slot_credits_and_rig_counters"
+    ]
+  }
+]

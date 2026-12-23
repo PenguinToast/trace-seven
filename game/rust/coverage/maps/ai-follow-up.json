@@ -1,0 +1,166 @@
+[
+  {
+    "ts": "tests/ai/followUp.test.ts:13",
+    "title": "Force a marked Boomerang before a funded second score, but respect a reusable breaker",
+    "digest": "3402bf972f0154bbae147b96",
+    "assertions": [
+      "22:3",
+      "24:3",
+      "25:3",
+      "29:3",
+      "34:3",
+      "36:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::a_disposable_break_makes_the_second_score_safe_only_with_funding_and_no_repeat_or_hq_win"
+    ]
+  },
+  {
+    "ts": "tests/ai/followUp.test.ts:13",
+    "title": "Force a marked Boomerang before a funded second score, but respect a reusable breaker",
+    "digest": "3402bf972f0154bbae147b96",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::a_disposable_break_makes_the_second_score_safe_only_with_funding_and_no_repeat_or_hq_win"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/followUp.test.ts:39",
+    "title": "Offer the smaller winning agenda first when the bank covers only one breach",
+    "digest": "f6c2732a7eb4426d30881072",
+    "assertions": [
+      "50:3",
+      "52:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::protect_the_higher_prize_when_repeat_tolls_exhaust_the_attack_budget"
+    ]
+  },
+  {
+    "ts": "tests/ai/followUp.test.ts:39",
+    "title": "Offer the smaller winning agenda first when the bank covers only one breach",
+    "digest": "f6c2732a7eb4426d30881072",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::protect_the_higher_prize_when_repeat_tolls_exhaust_the_attack_budget"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/followUp.test.ts:55",
+    "title": "A spent break cannot secure a second score if the ice expires or the break comes back",
+    "digest": "9bad606a658943130398fa14",
+    "assertions": [
+      "66:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::expiring_ice_and_renewing_viruses_never_secure_a_second_agenda"
+    ],
+    "params": [
+      {
+        "expendable": true
+      },
+      {
+        "expendable": false
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/followUp.test.ts:55",
+    "title": "A spent break cannot secure a second score if the ice expires or the break comes back",
+    "digest": "9bad606a658943130398fa14",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::expiring_ice_and_renewing_viruses_never_secure_a_second_agenda"
+    ],
+    "params": [
+      {
+        "@tests/ai/followUp.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/followUp.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/followUp.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/followUp.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/followUp.test.ts:70",
+    "title": "Audrey can draw strength for a winning steal if the stack and remaining clicks cover every layer",
+    "digest": "fa804fde744ae561063579cd",
+    "assertions": [
+      "79:3",
+      "81:3",
+      "86:3",
+      "88:3",
+      "90:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::winning_steal_charges_every_layer_the_steal_click_and_each_draw_of_grip"
+    ]
+  },
+  {
+    "ts": "tests/ai/followUp.test.ts:70",
+    "title": "Audrey can draw strength for a winning steal if the stack and remaining clicks cover every layer",
+    "digest": "fa804fde744ae561063579cd",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/follow_up.rs::winning_steal_charges_every_layer_the_steal_click_and_each_draw_of_grip"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

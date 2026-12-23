@@ -1,0 +1,112 @@
+[
+  {
+    "ts": "tests/ai/corpScouting.test.ts:8",
+    "title": "A seen Finality adds a limited premium only to a vulnerable, valuable R&D",
+    "assertions": [
+      "21:3",
+      "24:3",
+      "28:3",
+      "29:3",
+      "30:3",
+      "31:3",
+      "33:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/scouting.rs::finality_scouting_adds_a_bounded_premium_only_to_a_vulnerable_valuable_rd"
+    ],
+    "digest": "7e793314d275a27a4cb48476"
+  },
+  {
+    "ts": "tests/ai/corpScouting.test.ts:8",
+    "title": "A seen Finality adds a limited premium only to a vulnerable, valuable R&D",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/scouting.rs::finality_scouting_adds_a_bounded_premium_only_to_a_vulnerable_valuable_rd"
+    ],
+    "digest": "7e793314d275a27a4cb48476"
+  },
+  {
+    "ts": "tests/ai/corpScouting.test.ts:36",
+    "title": "A possible HQ run accounts for the discount on Tailgate and the tag restriction on Eye for an Eye",
+    "assertions": [
+      "41:3",
+      "43:3",
+      "44:3",
+      "46:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/scouting.rs::hq_scouting_checks_the_ice_discount_and_current_tags"
+    ],
+    "digest": "bb6918a398ccaff0818f86c5"
+  },
+  {
+    "ts": "tests/ai/corpScouting.test.ts:36",
+    "title": "A possible HQ run accounts for the discount on Tailgate and the tag restriction on Eye for an Eye",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/scouting.rs::hq_scouting_checks_the_ice_discount_and_current_tags"
+    ],
+    "digest": "bb6918a398ccaff0818f86c5"
+  },
+  {
+    "ts": "tests/ai/corpScouting.test.ts:49",
+    "title": "Only a rich R&D pulls the next ice away from a scoring remote after a Finality reveal",
+    "assertions": [
+      "66:3",
+      "67:3",
+      "68:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/scouting.rs::only_a_rich_rd_pulls_the_next_layer_away_from_a_scoring_server_after_a_sighting"
+    ],
+    "digest": "8e1cd25b39fce5d0753e5afa"
+  },
+  {
+    "ts": "tests/ai/corpScouting.test.ts:49",
+    "title": "Only a rich R&D pulls the next ice away from a scoring remote after a Finality reveal",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/scouting.rs::only_a_rich_rd_pulls_the_next_layer_away_from_a_scoring_server_after_a_sighting"
+    ],
+    "digest": "8e1cd25b39fce5d0753e5afa"
+  }
+]

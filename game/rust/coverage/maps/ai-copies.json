@@ -1,0 +1,143 @@
+[
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:268",
+    "title": "The Corp takes an exit from mutually copying Wormholes on both ice and row menus",
+    "assertions": [
+      "276:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::wormholes_take_orions_exit_on_both_mandatory_menus"
+    ],
+    "digest": "90aa5121f3bc1c2efb524423"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:268",
+    "title": "The Corp takes an exit from mutually copying Wormholes on both ice and row menus",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::wormholes_take_orions_exit_on_both_mandatory_menus"
+    ],
+    "digest": "90aa5121f3bc1c2efb524423"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:279",
+    "title": "A closed Wormhole loop finishes and a granted stop reopens the choice",
+    "assertions": [
+      "286:22",
+      "287:3",
+      "291:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::closed_wormholes_open_only_when_a_granted_stop_becomes_available"
+    ],
+    "digest": "2f7d24c7b6c8cfe2472a30a7"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:279",
+    "title": "A closed Wormhole loop finishes and a granted stop reopens the choice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::closed_wormholes_open_only_when_a_granted_stop_becomes_available"
+    ],
+    "digest": "2f7d24c7b6c8cfe2472a30a7"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:294",
+    "title": "The Corp skips doubled copy subroutines granted to another ice even without their captions",
+    "assertions": [
+      "307:5",
+      "315:7",
+      "316:7",
+      "320:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::a_doubled_copy_prefix_keeps_the_two_printed_stops_recognizable"
+    ],
+    "digest": "c7c911752486bb4f16d4deb5"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:294",
+    "title": "The Corp skips doubled copy subroutines granted to another ice even without their captions",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::a_doubled_copy_prefix_keeps_the_two_printed_stops_recognizable"
+    ],
+    "digest": "c7c911752486bb4f16d4deb5"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:334",
+    "title": "Ravana can leave an otherwise recursive Wormhole pair",
+    "assertions": [
+      "343:41",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::ravana_narrows_the_next_search_and_escapes_the_wormhole_pair"
+    ],
+    "digest": "4f1aab75f315d847ea0e9b18"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:334",
+    "title": "Ravana can leave an otherwise recursive Wormhole pair",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/copies.rs::ravana_narrows_the_next_search_and_escapes_the_wormhole_pair"
+    ],
+    "digest": "4f1aab75f315d847ea0e9b18"
+  }
+]

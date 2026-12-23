@@ -1,0 +1,4450 @@
+[
+  {
+    "ts": "tests/ui/logReceipts.test.ts:32",
+    "title": "A public install keeps its click through a replacement choice without revealing the card",
+    "digest": "e868a706745f18ef4aaf5423",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "45:5",
+      "46:5",
+      "47:5",
+      "49:5",
+      "50:5",
+      "26:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:32",
+    "title": "A public install keeps its click through a replacement choice without revealing the card",
+    "digest": "e868a706745f18ef4aaf5423",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:54",
+    "title": "A refunded click and a run toll stay distinct from the original action",
+    "digest": "c43ee3e61f9719a027725115",
+    "assertions": [
+      "62:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::the_first_operation_refunds_its_click_and_unpaid_variable_costs_keep_the_title_private"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:54",
+    "title": "A refunded click and a run toll stay distinct from the original action",
+    "digest": "c43ee3e61f9719a027725115",
+    "assertions": [
+      "64:3",
+      "65:3",
+      "66:3",
+      "74:3",
+      "26:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:78",
+    "title": "A Double shows its whole cost and a variable-cost play waits for its public caption",
+    "digest": "d7f0e1fb28c8045c067fd400",
+    "assertions": [
+      "85:3",
+      "94:3",
+      "97:3",
+      "26:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:78",
+    "title": "A Double shows its whole cost and a variable-cost play waits for its public caption",
+    "digest": "d7f0e1fb28c8045c067fd400",
+    "assertions": [
+      "95:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::the_first_operation_refunds_its_click_and_unpaid_variable_costs_keep_the_title_private"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:100",
+    "title": "Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw",
+    "digest": "ecfad27f8062c65575224657",
+    "assertions": [
+      "118:9"
+    ],
+    "matrix": {
+      "count": 18,
+      "digest": "ff23e9dc875355ddf6c8b8de"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:100",
+    "title": "Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw",
+    "digest": "ecfad27f8062c65575224657",
+    "assertions": [
+      "119:9"
+    ],
+    "matrix": {
+      "count": 18,
+      "digest": "ff23e9dc875355ddf6c8b8de"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:100",
+    "title": "Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw",
+    "digest": "ecfad27f8062c65575224657",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "111:5",
+      "112:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:100",
+    "title": "Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw",
+    "digest": "ecfad27f8062c65575224657",
+    "params": [
+      {
+        "seat": "corp",
+        "mode": "live"
+      },
+      {
+        "seat": "corp",
+        "mode": "replay"
+      }
+    ],
+    "assertions": [
+      "124:9"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:100",
+    "title": "Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw",
+    "digest": "ecfad27f8062c65575224657",
+    "params": [
+      {
+        "seat": "corp",
+        "mode": "history"
+      },
+      {
+        "seat": "runner",
+        "mode": "live"
+      },
+      {
+        "seat": "runner",
+        "mode": "replay"
+      },
+      {
+        "seat": "runner",
+        "mode": "history"
+      },
+      {
+        "seat": "spectator",
+        "mode": "live"
+      },
+      {
+        "seat": "spectator",
+        "mode": "replay"
+      },
+      {
+        "seat": "spectator",
+        "mode": "history"
+      }
+    ],
+    "assertions": [
+      "125:14"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:100",
+    "title": "Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw",
+    "digest": "ecfad27f8062c65575224657",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:174:5"
+    ],
+    "matrix": {
+      "count": 13,
+      "digest": "4758ca358401a7a287063413"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:94:5"
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "afc4655f7492b0247b92dd36"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:103:5"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "d4c9100d571777a058d35681"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:85:5"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "b23823602f35477764353a5c"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:86:5"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "b23823602f35477764353a5c"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:77:10"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "d4c9100d571777a058d35681"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:108:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "d4c9100d571777a058d35681"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "139:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {},
+      {
+        "first": {
+          "expression": "a"
+        }
+      },
+      {
+        "first": {
+          "expression": "b"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:169:3",
+      "tests/audit/receiptChecks.ts:171:3",
+      "tests/audit/receiptChecks.ts:172:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:294:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "first": {
+          "expression": "a"
+        }
+      },
+      {
+        "first": {
+          "expression": "b"
+        }
+      }
+    ],
+    "assertions": [
+      "147:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:179:3": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 0,
+        "@tests/audit/receiptChecks.ts:179:3": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 1,
+        "@tests/audit/receiptChecks.ts:179:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:182:55"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:112:3": 1
+      },
+      {
+        "@tests/audit/creditAudit.ts:112:3": 3
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 0,
+        "@tests/audit/creditAudit.ts:112:3": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 0,
+        "@tests/audit/creditAudit.ts:112:3": 3
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 1,
+        "@tests/audit/creditAudit.ts:112:3": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 1,
+        "@tests/audit/creditAudit.ts:112:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:119:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:112:3": 1
+      },
+      {
+        "@tests/audit/creditAudit.ts:112:3": 3
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 0,
+        "@tests/audit/creditAudit.ts:112:3": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:143:3": 1,
+        "@tests/audit/creditAudit.ts:112:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:120:5",
+      "tests/audit/creditAudit.ts:127:5",
+      "tests/audit/creditAudit.ts:128:5",
+      "tests/audit/creditAudit.ts:140:7",
+      "tests/audit/creditAudit.ts:141:7",
+      "tests/audit/creditAudit.ts:144:9",
+      "tests/audit/creditAudit.ts:145:9",
+      "tests/audit/creditAudit.ts:146:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:166:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:180:24"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:166:3": 0
+      },
+      {
+        "@tests/audit/creditAudit.ts:166:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:187:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:239:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 3
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:271:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0,
+        "@tests/audit/receiptChecks.ts:279:10": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 1,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 1,
+        "@tests/audit/receiptChecks.ts:279:10": 1
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:291:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 3
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:274:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 3
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:275:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:102:3": 9
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:117:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:130",
+    "title": "The audit rejects swapped or combined ownership even for two identical campaign payouts",
+    "digest": "7cff68b421786c731cf50d33",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:27:3",
+      "tests/audit/receiptChecks.ts:33:3",
+      "tests/audit/receiptChecks.ts:124:7",
+      "tests/audit/receiptChecks.ts:53:3",
+      "tests/audit/receiptChecks.ts:55:3",
+      "tests/audit/receiptChecks.ts:58:5",
+      "tests/audit/receiptChecks.ts:59:5",
+      "tests/audit/receiptChecks.ts:126:26"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:151",
+    "title": "Seeking preserves campaign payouts and private draw details only within their visible window",
+    "digest": "5ee627926e261ff7491e6265",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "assertions": [
+      "164:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:151",
+    "title": "Seeking preserves campaign payouts and private draw details only within their visible window",
+    "digest": "5ee627926e261ff7491e6265",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "assertions": [
+      "177:5",
+      "178:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:151",
+    "title": "Seeking preserves campaign payouts and private draw details only within their visible window",
+    "digest": "5ee627926e261ff7491e6265",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:151",
+    "title": "Seeking preserves campaign payouts and private draw details only within their visible window",
+    "digest": "5ee627926e261ff7491e6265",
+    "params": [
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 0,
+        "@tests/ui/logReceipts.test.ts:170:5": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 0,
+        "@tests/ui/logReceipts.test.ts:170:5": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 1,
+        "@tests/ui/logReceipts.test.ts:170:5": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 1,
+        "@tests/ui/logReceipts.test.ts:170:5": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 2,
+        "@tests/ui/logReceipts.test.ts:170:5": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 2,
+        "@tests/ui/logReceipts.test.ts:170:5": 1
+      }
+    ],
+    "assertions": [
+      "172:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:151",
+    "title": "Seeking preserves campaign payouts and private draw details only within their visible window",
+    "digest": "5ee627926e261ff7491e6265",
+    "params": [
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 0,
+        "@tests/ui/logReceipts.test.ts:170:5": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 0,
+        "@tests/ui/logReceipts.test.ts:170:5": 1
+      }
+    ],
+    "assertions": [
+      "174:28"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:151",
+    "title": "Seeking preserves campaign payouts and private draw details only within their visible window",
+    "digest": "5ee627926e261ff7491e6265",
+    "params": [
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 1,
+        "@tests/ui/logReceipts.test.ts:170:5": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 1,
+        "@tests/ui/logReceipts.test.ts:170:5": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 2,
+        "@tests/ui/logReceipts.test.ts:170:5": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:160:3": 2,
+        "@tests/ui/logReceipts.test.ts:170:5": 1
+      }
+    ],
+    "assertions": [
+      "175:12"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:182",
+    "title": "A split payment stays on the payment line when a different effect follows",
+    "digest": "2622679b71a2d12310893ce6",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "201:5",
+      "202:5",
+      "204:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:182",
+    "title": "A split payment stays on the payment line when a different effect follows",
+    "digest": "2622679b71a2d12310893ce6",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "203:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::three_accounts_share_the_funhouse_receipt_but_not_the_gamenet_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:182",
+    "title": "A split payment stays on the payment line when a different effect follows",
+    "digest": "2622679b71a2d12310893ce6",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::three_accounts_share_the_funhouse_receipt_but_not_the_gamenet_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:208",
+    "title": "A discounted play counts the pool payment once and still shows the card moving to the heap",
+    "digest": "0012e84a01d0b473420bb5e8",
+    "assertions": [
+      "220:3",
+      "221:3",
+      "223:3",
+      "224:3",
+      "225:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:208",
+    "title": "A discounted play counts the pool payment once and still shows the card moving to the heap",
+    "digest": "0012e84a01d0b473420bb5e8",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:228",
+    "title": "Pool losses and emptied banks follow the matching source and the exact trashed copy",
+    "digest": "202ed32a8f73e168223b6bff",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "242:5",
+      "243:5",
+      "244:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:228",
+    "title": "Pool losses and emptied banks follow the matching source and the exact trashed copy",
+    "digest": "202ed32a8f73e168223b6bff",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:248",
+    "title": "Play costs and destinations stay with the play when the same card pays out",
+    "digest": "45cbb04bf2b05bc530af9556",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "259:5",
+      "260:5",
+      "268:5",
+      "270:5",
+      "274:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:248",
+    "title": "Play costs and destinations stay with the play when the same card pays out",
+    "digest": "45cbb04bf2b05bc530af9556",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:278",
+    "title": "Fully Operational annotates each viewer’s play only after the first effect and keeps both payouts separate",
+    "digest": "410caf46ae91d38c78403903",
+    "assertions": [
+      "301:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "8da84434a2efe77e82fa4656"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:278",
+    "title": "Fully Operational annotates each viewer’s play only after the first effect and keeps both payouts separate",
+    "digest": "410caf46ae91d38c78403903",
+    "assertions": [
+      "291:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::successive_operation_effects_retain_their_own_play_reference_after_a_private_prefix"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:278",
+    "title": "Fully Operational annotates each viewer’s play only after the first effect and keeps both payouts separate",
+    "digest": "410caf46ae91d38c78403903",
+    "params": [
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 0,
+        "@tests/ui/logReceipts.test.ts:296:5": 2
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 0,
+        "@tests/ui/logReceipts.test.ts:296:5": 3
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 1,
+        "@tests/ui/logReceipts.test.ts:296:5": 2
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 1,
+        "@tests/ui/logReceipts.test.ts:296:5": 3
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 2,
+        "@tests/ui/logReceipts.test.ts:296:5": 2
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 2,
+        "@tests/ui/logReceipts.test.ts:296:5": 3
+      }
+    ],
+    "assertions": [
+      "303:7",
+      "304:7",
+      "306:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:278",
+    "title": "Fully Operational annotates each viewer’s play only after the first effect and keeps both payouts separate",
+    "digest": "410caf46ae91d38c78403903",
+    "params": [
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 0,
+        "@tests/ui/logReceipts.test.ts:296:5": 3
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 1,
+        "@tests/ui/logReceipts.test.ts:296:5": 3
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:292:3": 2,
+        "@tests/ui/logReceipts.test.ts:296:5": 3
+      }
+    ],
+    "assertions": [
+      "307:20"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:313",
+    "title": "A granted play keeps its own repeat count alongside the granting operation",
+    "digest": "f96853b7be315b9c7e8c3429",
+    "assertions": [
+      "321:3",
+      "327:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:313",
+    "title": "A granted play keeps its own repeat count alongside the granting operation",
+    "digest": "f96853b7be315b9c7e8c3429",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:331",
+    "title": "Tag removal and a refund stay separate, as do repeated gains from the same source",
+    "digest": "6040d850957bed2861fd8ba9",
+    "assertions": [
+      "342:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:331",
+    "title": "Tag removal and a refund stay separate, as do repeated gains from the same source",
+    "digest": "6040d850957bed2861fd8ba9",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:347",
+    "title": "Combined run taxes and private access payments match the caption received by each seat",
+    "digest": "22b1b9c294799b3d749d9c19",
+    "assertions": [
+      "357:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:347",
+    "title": "Combined run taxes and private access payments match the caption received by each seat",
+    "digest": "22b1b9c294799b3d749d9c19",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::interrupted_steal_keeps_the_aggregate_payment_private_after_restore"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:347",
+    "title": "Combined run taxes and private access payments match the caption received by each seat",
+    "digest": "22b1b9c294799b3d749d9c19",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "368:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::interrupted_steal_keeps_the_aggregate_payment_private_after_restore"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:347",
+    "title": "Combined run taxes and private access payments match the caption received by each seat",
+    "digest": "22b1b9c294799b3d749d9c19",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "370:5",
+      "371:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:375",
+    "title": "Secret installs and public rez costs stay on their own lines before later draws",
+    "digest": "fce86c6f5a55ec6adddd8a2a",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "388:5",
+      "389:5",
+      "390:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:375",
+    "title": "Secret installs and public rez costs stay on their own lines before later draws",
+    "digest": "fce86c6f5a55ec6adddd8a2a",
+    "assertions": [
+      "398:3",
+      "399:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:375",
+    "title": "Secret installs and public rez costs stay on their own lines before later draws",
+    "digest": "fce86c6f5a55ec6adddd8a2a",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:94:5"
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "afc4655f7492b0247b92dd36"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:103:5"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "f672d80169c7027bed273313"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:85:5"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "c004dfa74faa389f9bca98c1"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:86:5"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "c004dfa74faa389f9bca98c1"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:77:10"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "4d5eb7902cd8e94905b3b690"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:108:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "f672d80169c7027bed273313"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "412:3",
+      "414:3",
+      "415:3",
+      "419:3",
+      "420:3",
+      "422:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/audit/receiptChecks.ts:169:3",
+      "tests/audit/receiptChecks.ts:171:3",
+      "tests/audit/receiptChecks.ts:172:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:294:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:179:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:182:55"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:112:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:119:5",
+      "tests/audit/creditAudit.ts:120:5",
+      "tests/audit/creditAudit.ts:127:5",
+      "tests/audit/creditAudit.ts:128:5",
+      "tests/audit/creditAudit.ts:140:7",
+      "tests/audit/creditAudit.ts:141:7",
+      "tests/audit/creditAudit.ts:144:9",
+      "tests/audit/creditAudit.ts:145:9",
+      "tests/audit/creditAudit.ts:146:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:112:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:254:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:174:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:239:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:254:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:255:5",
+      "tests/audit/receiptChecks.ts:256:5",
+      "tests/audit/receiptChecks.ts:258:15",
+      "tests/audit/receiptChecks.ts:260:16",
+      "tests/audit/receiptChecks.ts:263:7",
+      "tests/audit/receiptChecks.ts:264:23"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:254:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:102:3": 8
+      },
+      {
+        "@tests/audit/receiptChecks.ts:102:3": 10
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:53:3",
+      "tests/audit/receiptChecks.ts:27:3",
+      "tests/audit/receiptChecks.ts:33:3",
+      "tests/audit/receiptChecks.ts:55:3",
+      "tests/audit/receiptChecks.ts:58:5",
+      "tests/audit/receiptChecks.ts:59:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:271:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:291:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:92:3": 10
+      },
+      {
+        "@tests/audit/receiptChecks.ts:92:3": 11
+      },
+      {
+        "@tests/audit/receiptChecks.ts:92:3": 13
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:99:33"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:102:3": 8
+      },
+      {
+        "@tests/audit/receiptChecks.ts:102:3": 10
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:66:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:102:3": 8
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:117:7",
+      "tests/audit/receiptChecks.ts:118:52"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:402",
+    "title": "A cascade follows its last fired instruction, even when its final gain is the only line still visible",
+    "digest": "0d9b46cc59590a968a90c80b",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:124:7",
+      "tests/audit/receiptChecks.ts:126:26"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:425",
+    "title": "Identical instructions on different ice own distinct receipts after a private selection",
+    "digest": "1093b6e2154c444d67a2e185",
+    "assertions": [
+      "446:9"
+    ],
+    "matrix": {
+      "count": 24,
+      "digest": "507967897dc98339ec89de68"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:425",
+    "title": "Identical instructions on different ice own distinct receipts after a private selection",
+    "digest": "1093b6e2154c444d67a2e185",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:425",
+    "title": "Identical instructions on different ice own distinct receipts after a private selection",
+    "digest": "1093b6e2154c444d67a2e185",
+    "params": [
+      {
+        "@tests/ui/logReceipts.test.ts:433:3": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:433:3": 1
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:433:3": 2
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:433:3": 3
+      }
+    ],
+    "assertions": [
+      "436:5",
+      "437:5",
+      "441:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:452",
+    "title": "Manual boost and bank-only payments remain attached before choosing the subroutine",
+    "digest": "b6aad8ffed2ab1f58c2ca2ae",
+    "params": [
+      {
+        "label": "+1 strength",
+        "@tests/ui/logReceipts.test.ts:462:3": 0
+      },
+      {
+        "label": "+1 strength",
+        "@tests/ui/logReceipts.test.ts:462:3": 1
+      },
+      {
+        "label": "Break 1"
+      }
+    ],
+    "assertions": [
+      "468:5",
+      "469:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:452",
+    "title": "Manual boost and bank-only payments remain attached before choosing the subroutine",
+    "digest": "b6aad8ffed2ab1f58c2ca2ae",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:473",
+    "title": "Interleaved break payments keep equal totals with their own funding, even across reactions",
+    "digest": "2705a039273f1b0c69b2c908",
+    "assertions": [
+      "483:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::interleaved_auto_break_pauses_to_confirm_the_open_funding_account"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:473",
+    "title": "Interleaved break payments keep equal totals with their own funding, even across reactions",
+    "digest": "2705a039273f1b0c69b2c908",
+    "assertions": [
+      "486:3",
+      "490:3",
+      "491:3",
+      "492:3",
+      "493:3",
+      "494:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:473",
+    "title": "Interleaved break payments keep equal totals with their own funding, even across reactions",
+    "digest": "2705a039273f1b0c69b2c908",
+    "params": [
+      {},
+      {
+        "@tests/ui/logReceipts.test.ts:477:3": {
+          "index": 0,
+          "key": "echelon"
+        }
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:477:3": {
+          "index": 1,
+          "key": "cleaver"
+        }
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:477:3": {
+          "index": 2,
+          "key": "marjanah"
+        }
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:477:3": {
+          "index": 3,
+          "key": "trickster_taka"
+        }
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:477:3": {
+          "index": 4,
+          "key": "keiko"
+        }
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:477:3": {
+          "index": 5,
+          "key": "the_twinning"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::interleaved_auto_break_pauses_to_confirm_the_open_funding_account"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:497",
+    "title": "A silent break cannot reuse a prior boost on join. The final manual break leaves a separate refund",
+    "digest": "19febfbabc660737f27b8af0",
+    "assertions": [
+      "510:3",
+      "517:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::manual_break_pays_silently_then_announces_only_the_actual_refund"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:497",
+    "title": "A silent break cannot reuse a prior boost on join. The final manual break leaves a separate refund",
+    "digest": "19febfbabc660737f27b8af0",
+    "assertions": [
+      "511:3",
+      "518:3",
+      "522:3",
+      "523:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:526",
+    "title": "A hidden source keeps the amount in the receipt without disclosing its identity",
+    "digest": "ac0c99797b8a59e2893f48e4",
+    "assertions": [
+      "533:3",
+      "534:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:526",
+    "title": "A hidden source keeps the amount in the receipt without disclosing its identity",
+    "digest": "ac0c99797b8a59e2893f48e4",
+    "assertions": [
+      "535:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::hidden_income_preserves_the_amount_without_ever_disclosing_the_unrezzed_copy"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:526",
+    "title": "A hidden source keeps the amount in the receipt without disclosing its identity",
+    "digest": "ac0c99797b8a59e2893f48e4",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:53:3"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "3326685c3f77640451efb5ea"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:27:3"
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "065aef23811f0a38bb6716d4"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:33:3"
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "065aef23811f0a38bb6716d4"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:55:3"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "3326685c3f77640451efb5ea"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:58:5"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "3326685c3f77640451efb5ea"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:59:5"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "3326685c3f77640451efb5ea"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:174:5"
+    ],
+    "matrix": {
+      "count": 27,
+      "digest": "7f8ab127c734d9f8fbd8c7ed"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:94:5"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "efa884b4d6309da4c2ef3cac"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:103:5"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "7b4fabec7f253cd0d4bc0f0a"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:85:5"
+    ],
+    "matrix": {
+      "count": 22,
+      "digest": "48cea52ba0fa6ef273190307"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:86:5"
+    ],
+    "matrix": {
+      "count": 22,
+      "digest": "48cea52ba0fa6ef273190307"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:77:10"
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "b0bd492750782b92302abbb4"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:108:7"
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "b0bd492750782b92302abbb4"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "548:3",
+      "555:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "549:3",
+      "556:3",
+      "561:3",
+      "562:3",
+      "564:3",
+      "569:3",
+      "571:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {},
+      {
+        "amount": 1,
+        "source": "Bukhgalter"
+      },
+      {
+        "amount": 2,
+        "source": "Makler"
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:169:3",
+      "tests/audit/receiptChecks.ts:171:3",
+      "tests/audit/receiptChecks.ts:172:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "assertions": [
+      "tests/audit/receiptChecks.ts:294:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "amount": 1,
+        "source": "Bukhgalter"
+      },
+      {
+        "amount": 2,
+        "source": "Makler"
+      }
+    ],
+    "assertions": [
+      "576:5",
+      "577:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:179:3": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:573:3": 0,
+        "@tests/audit/receiptChecks.ts:179:3": 0
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:573:3": 1,
+        "@tests/audit/receiptChecks.ts:179:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:182:55"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:112:3": 4
+      },
+      {
+        "@tests/audit/creditAudit.ts:112:3": 5
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:573:3": 0,
+        "@tests/audit/creditAudit.ts:112:3": 4
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:573:3": 1,
+        "@tests/audit/creditAudit.ts:112:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:119:5",
+      "tests/audit/creditAudit.ts:120:5",
+      "tests/audit/creditAudit.ts:127:5",
+      "tests/audit/creditAudit.ts:128:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:112:3": 4
+      },
+      {
+        "@tests/audit/creditAudit.ts:112:3": 5
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:573:3": 1,
+        "@tests/audit/creditAudit.ts:112:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:140:7",
+      "tests/audit/creditAudit.ts:141:7",
+      "tests/audit/creditAudit.ts:144:9",
+      "tests/audit/creditAudit.ts:145:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/creditAudit.ts:112:3": 4
+      },
+      {
+        "@tests/audit/creditAudit.ts:112:3": 5
+      }
+    ],
+    "assertions": [
+      "tests/audit/creditAudit.ts:146:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 3
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 4
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 5
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:239:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:244:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:246:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:227:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:229:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:253:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:253:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:253:43"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 3
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 4
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 5
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 6
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:271:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 0,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 1,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 2,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 3,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 4,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 5,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:291:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser audit validates summarized rows and captions including standalone and intentionally missing rows. Native causal events are checked at the source, before the browser groups them."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 4,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:267:3": 5,
+        "@tests/audit/receiptChecks.ts:279:10": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:281:9",
+      "tests/audit/receiptChecks.ts:284:11",
+      "tests/audit/receiptChecks.ts:285:11",
+      "tests/audit/receiptChecks.ts:286:11",
+      "tests/audit/receiptChecks.ts:287:11",
+      "tests/audit/receiptChecks.ts:288:11"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 3
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 4
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 5
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:124:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:538",
+    "title": "An identical gain by the same breaker keeps its detail after the refund, even in a clipped window",
+    "digest": "c7ba11058ff3fced5340ba51",
+    "params": [
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 0
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 1
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 2
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 3
+      },
+      {
+        "@tests/audit/receiptChecks.ts:121:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/audit/receiptChecks.ts:126:26"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:581",
+    "title": "Run expiry and the exact event leaving play belong to jack out, without guessing from nearby gains",
+    "digest": "b9b637c0a58b6a28b6c51dab",
+    "assertions": [
+      "596:3",
+      "597:3",
+      "598:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:581",
+    "title": "Run expiry and the exact event leaving play belong to jack out, without guessing from nearby gains",
+    "digest": "b9b637c0a58b6a28b6c51dab",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:601",
+    "title": "A full break owns its gross costs and the first-break gain stays visible after it",
+    "digest": "5454c4430978f6ad157f67db",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "617:5",
+      "629:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:601",
+    "title": "A full break owns its gross costs and the first-break gain stays visible after it",
+    "digest": "5454c4430978f6ad157f67db",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "618:5",
+      "622:5",
+      "623:5",
+      "625:5",
+      "627:5",
+      "628:5",
+      "630:5",
+      "631:5",
+      "632:5",
+      "634:5",
+      "635:5",
+      "636:5",
+      "638:5",
+      "639:5",
+      "643:5",
+      "644:5",
+      "645:5",
+      "646:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:601",
+    "title": "A full break owns its gross costs and the first-break gain stays visible after it",
+    "digest": "5454c4430978f6ad157f67db",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:650",
+    "title": "Loading a bank and withdrawing from it in one decision keeps each side of the transfer together",
+    "digest": "de1a01c127a7c2863f210231",
+    "params": [
+      {
+        "id": "anthill_excavation_contract",
+        "seat": "corp"
+      },
+      {
+        "id": "anthill_excavation_contract",
+        "seat": "runner"
+      },
+      {
+        "id": "anthill_excavation_contract",
+        "seat": "spectator"
+      },
+      {
+        "id": "pennyshaver",
+        "seat": "corp"
+      },
+      {
+        "id": "pennyshaver",
+        "seat": "runner"
+      },
+      {
+        "id": "pennyshaver",
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "670:7",
+      "671:7",
+      "672:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:650",
+    "title": "Loading a bank and withdrawing from it in one decision keeps each side of the transfer together",
+    "digest": "de1a01c127a7c2863f210231",
+    "params": [
+      {
+        "@tests/ui/logReceipts.test.ts:651:3": {
+          "index": 0,
+          "key": "anthill_excavation_contract"
+        }
+      },
+      {
+        "@tests/ui/logReceipts.test.ts:651:3": {
+          "index": 1,
+          "key": "pennyshaver"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Rulings fixture verifies that the browser test constructed a recognized print and advanced to its chosen display state before testing local receipt grouping."
+    }
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:677",
+    "title": "A paused operation can finish on a named effect without moving the destination to a later draw",
+    "digest": "8275b53903c67aa6399c915f",
+    "assertions": [
+      "686:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::successive_operation_effects_retain_their_own_play_reference_after_a_private_prefix"
+    ]
+  },
+  {
+    "ts": "tests/ui/logReceipts.test.ts:677",
+    "title": "A paused operation can finish on a named effect without moving the destination to a later draw",
+    "digest": "8275b53903c67aa6399c915f",
+    "assertions": [
+      "687:3",
+      "688:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups click and ledger rows under receipt captions and reconstructs visible tails including legacy or incomplete data. The grouped rows, summaries and assertions over synthetic edits are calculated by the client."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:12",
+    "title": "An Archives breach identifies newly public copies even if the run ends in the same decision",
+    "digest": "58f3249b347cd26ef1f9b6e4",
+    "assertions": [
+      "29:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "3d2c8cb734ef1eccb99a25ca"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::archives_discloses_exactly_the_two_new_copies_and_one_combined_caption"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:12",
+    "title": "An Archives breach identifies newly public copies even if the run ends in the same decision",
+    "digest": "58f3249b347cd26ef1f9b6e4",
+    "assertions": [
+      "30:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "3d2c8cb734ef1eccb99a25ca"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:12",
+    "title": "An Archives breach identifies newly public copies even if the run ends in the same decision",
+    "digest": "58f3249b347cd26ef1f9b6e4",
+    "assertions": [
+      "32:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "3d2c8cb734ef1eccb99a25ca"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:12",
+    "title": "An Archives breach identifies newly public copies even if the run ends in the same decision",
+    "digest": "58f3249b347cd26ef1f9b6e4",
+    "assertions": [
+      "33:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "3d2c8cb734ef1eccb99a25ca"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:12",
+    "title": "An Archives breach identifies newly public copies even if the run ends in the same decision",
+    "digest": "58f3249b347cd26ef1f9b6e4",
+    "assertions": [
+      "34:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "3d2c8cb734ef1eccb99a25ca"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::archives_discloses_exactly_the_two_new_copies_and_one_combined_caption"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:12",
+    "title": "An Archives breach identifies newly public copies even if the run ends in the same decision",
+    "digest": "58f3249b347cd26ef1f9b6e4",
+    "assertions": [
+      "38:3",
+      "39:3",
+      "41:3",
+      "42:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:12",
+    "title": "An Archives breach identifies newly public copies even if the run ends in the same decision",
+    "digest": "58f3249b347cd26ef1f9b6e4",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::archives_discloses_exactly_the_two_new_copies_and_one_combined_caption"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:68",
+    "title": "The Price shows the original four copies even across a nested trigger and an immediate install",
+    "digest": "719c670f094fad97bdedc476",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 24,
+      "digest": "7c494a9c3da234d138af0f5e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:68",
+    "title": "The Price shows the original four copies even across a nested trigger and an immediate install",
+    "digest": "719c670f094fad97bdedc476",
+    "assertions": [
+      "63:9"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "b6c9abe31fcb2dbbbd0ebfc4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:68",
+    "title": "The Price shows the original four copies even across a nested trigger and an immediate install",
+    "digest": "719c670f094fad97bdedc476",
+    "assertions": [
+      "77:3",
+      "81:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::the_price_keeps_all_four_trashes_in_order_across_strike_fund_and_a_duplicate_install"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:68",
+    "title": "The Price shows the original four copies even across a nested trigger and an immediate install",
+    "digest": "719c670f094fad97bdedc476",
+    "params": [
+      {},
+      {
+        "@tests/ui/publicPileBatches.test.ts:72:3": {
+          "index": 0,
+          "key": "strike_fund"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:72:3": {
+          "index": 1,
+          "key": "overclock"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:72:3": {
+          "index": 2,
+          "key": "overclock"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::the_price_keeps_all_four_trashes_in_order_across_strike_fund_and_a_duplicate_install"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:88",
+    "title": "A short Gachapon pile remains readable after every card has returned to a hidden stack",
+    "digest": "69f8265cb1068e0feb258350",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 24,
+      "digest": "19207cbd20016a94f92f789f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:88",
+    "title": "A short Gachapon pile remains readable after every card has returned to a hidden stack",
+    "digest": "69f8265cb1068e0feb258350",
+    "assertions": [
+      "63:9"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "c34f7c4917442e1d7190153a"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:88",
+    "title": "A short Gachapon pile remains readable after every card has returned to a hidden stack",
+    "digest": "69f8265cb1068e0feb258350",
+    "assertions": [
+      "98:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::gachapon_announces_the_prefix_once_then_removes_only_the_unselected_remainder"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:88",
+    "title": "A short Gachapon pile remains readable after every card has returned to a hidden stack",
+    "digest": "69f8265cb1068e0feb258350",
+    "params": [
+      {},
+      {
+        "@tests/ui/publicPileBatches.test.ts:91:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:91:3": {
+          "index": 1,
+          "key": "overclock"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:91:3": {
+          "index": 2,
+          "key": "overclock"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::gachapon_announces_the_prefix_once_then_removes_only_the_unselected_remainder"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:106",
+    "title": "Deep Dive names only its own public list, even with a complete deck order available",
+    "digest": "3e7cec00f12ed42d8824e0ba",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "400269e2afaca5ab49648a40"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:106",
+    "title": "Deep Dive names only its own public list, even with a complete deck order available",
+    "digest": "3e7cec00f12ed42d8824e0ba",
+    "assertions": [
+      "63:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "5cbbde95e78d152d32d44670"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:106",
+    "title": "Deep Dive names only its own public list, even with a complete deck order available",
+    "digest": "3e7cec00f12ed42d8824e0ba",
+    "assertions": [
+      "117:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::deep_dive_announces_exactly_eight_without_the_hidden_ninth_card"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:106",
+    "title": "Deep Dive names only its own public list, even with a complete deck order available",
+    "digest": "3e7cec00f12ed42d8824e0ba",
+    "assertions": [
+      "122:3",
+      "123:3",
+      "125:3",
+      "126:3",
+      "127:3",
+      "129:3",
+      "133:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:136",
+    "title": "private notes cannot divide one public pile or merge consecutive plays of the same copy",
+    "digest": "bc05dfffcf48d342180d5c5e",
+    "assertions": [
+      "144:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:147",
+    "title": "Gachapon shows only the committed remainder as removed, preserving duplicate copies",
+    "digest": "6aefa38d62b611c2e976057a",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "400269e2afaca5ab49648a40"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:147",
+    "title": "Gachapon shows only the committed remainder as removed, preserving duplicate copies",
+    "digest": "6aefa38d62b611c2e976057a",
+    "assertions": [
+      "63:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "5cbbde95e78d152d32d44670"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:147",
+    "title": "Gachapon shows only the committed remainder as removed, preserving duplicate copies",
+    "digest": "6aefa38d62b611c2e976057a",
+    "params": [
+      {},
+      {
+        "@tests/ui/publicPileBatches.test.ts:150:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:150:3": {
+          "index": 1,
+          "key": "overclock"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:150:3": {
+          "index": 2,
+          "key": "overclock"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:150:3": {
+          "index": 3,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:150:3": {
+          "index": 4,
+          "key": "overclock"
+        }
+      },
+      {
+        "@tests/ui/publicPileBatches.test.ts:150:3": {
+          "index": 5,
+          "key": "overclock"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::gachapon_announces_the_prefix_once_then_removes_only_the_unselected_remainder"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:147",
+    "title": "Gachapon shows only the committed remainder as removed, preserving duplicate copies",
+    "digest": "6aefa38d62b611c2e976057a",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::gachapon_announces_the_prefix_once_then_removes_only_the_unselected_remainder"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:162",
+    "title": "Adjacent removals keep their own projected source, including anonymous and shared effects",
+    "digest": "48271d49faec14342b638512",
+    "assertions": [
+      "174:3",
+      "180:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:183",
+    "title": "Ashen Epilogue shows the five public removals while the draw stays private",
+    "digest": "bde2f512ca4cf6b93bc36926",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "400269e2afaca5ab49648a40"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:183",
+    "title": "Ashen Epilogue shows the five public removals while the draw stays private",
+    "digest": "bde2f512ca4cf6b93bc36926",
+    "assertions": [
+      "63:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "5cbbde95e78d152d32d44670"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:183",
+    "title": "Ashen Epilogue shows the five public removals while the draw stays private",
+    "digest": "bde2f512ca4cf6b93bc36926",
+    "assertions": [
+      "190:3",
+      "191:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::ashen_epilogue_removes_five_public_cards_without_exposing_its_draw"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:195",
+    "title": "Private R&D looks never become public reveals, including in open recordings",
+    "digest": "a4746f1876a2dc2f5e6483f7",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "400269e2afaca5ab49648a40"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:195",
+    "title": "Private R&D looks never become public reveals, including in open recordings",
+    "digest": "a4746f1876a2dc2f5e6483f7",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "206:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::a_declined_bonus_preserves_the_private_look_in_omni_but_never_as_a_reveal"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:195",
+    "title": "Private R&D looks never become public reveals, including in open recordings",
+    "digest": "a4746f1876a2dc2f5e6483f7",
+    "assertions": [
+      "208:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::a_declined_bonus_preserves_the_private_look_in_omni_but_never_as_a_reveal"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:212",
+    "title": "Revealing three Stack cards leaves the choice entering Grip anonymous and a later single reveal linked",
+    "digest": "d9247cef34113fd8775ea703",
+    "assertions": [
+      "58:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "400269e2afaca5ab49648a40"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:212",
+    "title": "Revealing three Stack cards leaves the choice entering Grip anonymous and a later single reveal linked",
+    "digest": "d9247cef34113fd8775ea703",
+    "assertions": [
+      "63:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "5cbbde95e78d152d32d44670"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table assembles zone animations from public event batches. This checks client grouping and ambiguity handling including synthetic legacy tails, separately from the emitted zone and reveal facts."
+    }
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:212",
+    "title": "Revealing three Stack cards leaves the choice entering Grip anonymous and a later single reveal linked",
+    "digest": "d9247cef34113fd8775ea703",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "227:5",
+      "228:5",
+      "229:5",
+      "230:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::two_distinct_stack_reveals_with_same_title_keep_the_hand_handles_private"
+    ]
+  },
+  {
+    "ts": "tests/ui/publicPileBatches.test.ts:212",
+    "title": "Revealing three Stack cards leaves the choice entering Grip anonymous and a later single reveal linked",
+    "digest": "d9247cef34113fd8775ea703",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/piles.rs::two_distinct_stack_reveals_with_same_title_keep_the_hand_handles_private"
+    ]
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:28",
+    "title": "A missed move stays undated until the log supplies each repeated action’s own time",
+    "digest": "56f4192b8b02e393f0ed9b4c",
+    "assertions": [
+      "38:3",
+      "41:3",
+      "42:3",
+      "43:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:46",
+    "title": "Rejoining after a later move restores campaign balances and only the visible draw faces",
+    "digest": "0c9cbf38649e93696852d0a8",
+    "assertions": [
+      "59:5"
+    ],
+    "matrix": {
+      "count": 6,
+      "digest": "7671d067ff0ff6dcc04fd63d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:46",
+    "title": "Rejoining after a later move restores campaign balances and only the visible draw faces",
+    "digest": "0c9cbf38649e93696852d0a8",
+    "assertions": [
+      "62:5"
+    ],
+    "matrix": {
+      "count": 6,
+      "digest": "7671d067ff0ff6dcc04fd63d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:46",
+    "title": "Rejoining after a later move restores campaign balances and only the visible draw faces",
+    "digest": "0c9cbf38649e93696852d0a8",
+    "assertions": [
+      "64:64"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "56d17bd256d6d5b89efd6b51"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:46",
+    "title": "Rejoining after a later move restores campaign balances and only the visible draw faces",
+    "digest": "0c9cbf38649e93696852d0a8",
+    "assertions": [
+      "65:10"
+    ],
+    "matrix": {
+      "count": 4,
+      "digest": "2c346680100de968f378b7a4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:46",
+    "title": "Rejoining after a later move restores campaign balances and only the visible draw faces",
+    "digest": "0c9cbf38649e93696852d0a8",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:46",
+    "title": "Rejoining after a later move restores campaign balances and only the visible draw faces",
+    "digest": "0c9cbf38649e93696852d0a8",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:69",
+    "title": "Seeking past a draw and flipping the omniscient replay preserve the selected seat’s draw details",
+    "digest": "7a8fb9c793f9a7eddedf5a8b",
+    "params": [
+      {
+        "near": "runner",
+        "@tests/ui/rejoinLog.test.ts:78:3": 0
+      },
+      {
+        "near": "corp"
+      },
+      {
+        "near": "runner",
+        "@tests/ui/rejoinLog.test.ts:78:3": 2
+      }
+    ],
+    "assertions": [
+      "81:5",
+      "83:5",
+      "84:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:69",
+    "title": "Seeking past a draw and flipping the omniscient replay preserve the selected seat’s draw details",
+    "digest": "7a8fb9c793f9a7eddedf5a8b",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:88",
+    "title": "A break at the page boundary stays grouped with a separate refund after rejoining",
+    "digest": "4a543739e2550d881085f3bf",
+    "assertions": [
+      "101:3",
+      "102:3",
+      "105:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:88",
+    "title": "A break at the page boundary stays grouped with a separate refund after rejoining",
+    "digest": "4a543739e2550d881085f3bf",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:88",
+    "title": "A break at the page boundary stays grouped with a separate refund after rejoining",
+    "digest": "4a543739e2550d881085f3bf",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "108:5",
+      "110:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:88",
+    "title": "A break at the page boundary stays grouped with a separate refund after rejoining",
+    "digest": "4a543739e2550d881085f3bf",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "109:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::full_break_pays_each_account_before_the_first_break_refund_without_marking_an_identical_gain"
+    ]
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:114",
+    "title": "Each separate deposit precedes its payout with automatic or manual trigger order",
+    "digest": "985fe0a7af9cfc47fe3b3290",
+    "params": [
+      {
+        "manual": false
+      },
+      {
+        "manual": true
+      }
+    ],
+    "assertions": [
+      "123:5",
+      "133:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::paired_deposits_preserve_each_bank_before_its_payout_in_both_timing_modes"
+    ]
+  },
+  {
+    "ts": "tests/ui/rejoinLog.test.ts:137",
+    "title": "Interleaved silent deposits stay independent and preserve ledger order on rejoin",
+    "digest": "9cb9405fb5f26b94015246fe",
+    "assertions": [
+      "154:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client joins batches to historic or live lines, handling page boundaries, local arrival time, changing replay perspective and standalone rows. The underlying campaign, draw, payment and deposit receipts are tested on the native timeline."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:30",
+    "title": "Live breaks bind the chosen row copies, including grip payments and forced encounters",
+    "digest": "a5e73479fea466e548b4d6ea",
+    "assertions": [
+      "36:3",
+      "43:3",
+      "44:3",
+      "45:3",
+      "47:3",
+      "52:3",
+      "57:3",
+      "58:3",
+      "60:3",
+      "61:3",
+      "64:3",
+      "66:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:30",
+    "title": "Live breaks bind the chosen row copies, including grip payments and forced encounters",
+    "digest": "a5e73479fea466e548b4d6ea",
+    "params": [
+      {
+        "subs": [
+          0
+        ]
+      },
+      {
+        "subs": [
+          1,
+          1
+        ]
+      },
+      {
+        "subs": [
+          3
+        ]
+      },
+      {
+        "subs": []
+      }
+    ],
+    "assertions": [
+      "54:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:85",
+    "title": "A saved Marjanah shortcut separates strength from the discounted break using its actual debits",
+    "digest": "65dd725c657eb02c5f43aed5",
+    "assertions": [
+      "87:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "81:3"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::an_earlier_archives_run_changes_the_quoted_marjanah_price_even_after_seek"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:85",
+    "title": "A saved Marjanah shortcut separates strength from the discounted break using its actual debits",
+    "digest": "65dd725c657eb02c5f43aed5",
+    "assertions": [
+      "89:3",
+      "90:3",
+      "91:3",
+      "94:3",
+      "95:3",
+      "96:3",
+      "97:3",
+      "98:3",
+      "99:3",
+      "100:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:103",
+    "title": "Break payments follow the same event through replay and motion, even without a caption",
+    "digest": "031af3f7f9f1a9f120c69e62",
+    "assertions": [
+      "115:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "d827049039f82a8b65a9b0f5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:103",
+    "title": "Break payments follow the same event through replay and motion, even without a caption",
+    "digest": "031af3f7f9f1a9f120c69e62",
+    "assertions": [
+      "116:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "d827049039f82a8b65a9b0f5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:103",
+    "title": "Break payments follow the same event through replay and motion, even without a caption",
+    "digest": "031af3f7f9f1a9f120c69e62",
+    "assertions": [
+      "119:7"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:103",
+    "title": "Break payments follow the same event through replay and motion, even without a caption",
+    "digest": "031af3f7f9f1a9f120c69e62",
+    "assertions": [
+      "124:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "d827049039f82a8b65a9b0f5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:103",
+    "title": "Break payments follow the same event through replay and motion, even without a caption",
+    "digest": "031af3f7f9f1a9f120c69e62",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::an_earlier_archives_run_changes_the_quoted_marjanah_price_even_after_seek",
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::every_selected_row_and_secondary_fee_survives_resumption"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:103",
+    "title": "Break payments follow the same event through replay and motion, even without a caption",
+    "digest": "031af3f7f9f1a9f120c69e62",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::an_earlier_archives_run_changes_the_quoted_marjanah_price_even_after_seek",
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::every_selected_row_and_secondary_fee_survives_resumption"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:103",
+    "title": "Break payments follow the same event through replay and motion, even without a caption",
+    "digest": "031af3f7f9f1a9f120c69e62",
+    "assertions": [
+      "81:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::an_earlier_archives_run_changes_the_quoted_marjanah_price_even_after_seek",
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::every_selected_row_and_secondary_fee_survives_resumption"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:128",
+    "title": "Matryoshka reports only a copy that actually flipped on the same host",
+    "digest": "500a332f8d3136cb60dda617",
+    "assertions": [
+      "130:3",
+      "131:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:128",
+    "title": "Matryoshka reports only a copy that actually flipped on the same host",
+    "digest": "500a332f8d3136cb60dda617",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "81:3"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::every_selected_row_and_secondary_fee_survives_resumption"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:134",
+    "title": "Selective breaks keep the selected rows and distinguish counters for strength from counters for breaking",
+    "digest": "9c2d2d7b531131c7104884ef",
+    "assertions": [
+      "137:3",
+      "138:3",
+      "139:3",
+      "140:3",
+      "141:3",
+      "144:3",
+      "145:3",
+      "146:3",
+      "147:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:134",
+    "title": "Selective breaks keep the selected rows and distinguish counters for strength from counters for breaking",
+    "digest": "9c2d2d7b531131c7104884ef",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "81:3"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::every_selected_row_and_secondary_fee_survives_resumption"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:150",
+    "title": "Selected-row recordings recover a trash or extra counter cost from the same breaker",
+    "digest": "79313b06ce0fd1ce8921106e",
+    "assertions": [
+      "154:3",
+      "156:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client reconciles selected rows, live handles, captions and quoted payments with restored board receipts. These local choices, legacy files, mutated copies and missing-data fallbacks are independent from the native move exporter."
+    }
+  },
+  {
+    "ts": "tests/ui/replayBreak.test.ts:150",
+    "title": "Selected-row recordings recover a trash or extra counter cost from the same breaker",
+    "digest": "79313b06ce0fd1ce8921106e",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "81:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/playback/detail/tests/table_breaks.rs::every_selected_row_and_secondary_fee_survives_resumption"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:20:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "f9ff573e5c08dde29c485aa4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:22:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "f9ff573e5c08dde29c485aa4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:71:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "f9ff573e5c08dde29c485aa4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:114:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "f9ff573e5c08dde29c485aa4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:52:5"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "e09b5083f6eb442c2b500386"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:53:5"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "e09b5083f6eb442c2b500386"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:55:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "e09b5083f6eb442c2b500386"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/audit/boardAudit.ts:56:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "e09b5083f6eb442c2b500386"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "52:5",
+      "54:5",
+      "55:5",
+      "56:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table combines the price and linked children into one entry, including the client handling of older unlinked trash movements. The server emits separate receipts and role links and never computes the collapsed row."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "58:26"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table combines the price and linked children into one entry, including the client handling of older unlinked trash movements. The server emits separate receipts and role links and never computes the collapsed row."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:47",
+    "title": "A resource trash preserves both HQ charges and only the payer sees the discarded cards",
+    "digest": "34985f76ecc6295966bfd351",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:20:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "cfb70382f737e42696d58699"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:22:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "cfb70382f737e42696d58699"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:71:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "cfb70382f737e42696d58699"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:114:3"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "cfb70382f737e42696d58699"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:52:5"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "b6ecfa05f48fabb548af9a2e"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:53:5"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "b6ecfa05f48fabb548af9a2e"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:55:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "b6ecfa05f48fabb548af9a2e"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/audit/boardAudit.ts:56:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "b6ecfa05f48fabb548af9a2e"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "67:5",
+      "68:5",
+      "73:5",
+      "74:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table combines the price and linked children into one entry, including the client handling of older unlinked trash movements. The server emits separate receipts and role links and never computes the collapsed row."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "69:5",
+      "70:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:62",
+    "title": "Only owned costs and results fold, even when Au Co triggers between trashes",
+    "digest": "b1ee9e0bac5842b8247213f4",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:78",
+    "title": "Matching captions without recorded ownership remain separate",
+    "digest": "45ea945baa23ad67c756c05f",
+    "assertions": [
+      "80:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table combines the price and linked children into one entry, including the client handling of older unlinked trash movements. The server emits separate receipts and role links and never computes the collapsed row."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:78",
+    "title": "Matching captions without recorded ownership remain separate",
+    "digest": "45ea945baa23ad67c756c05f",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:78",
+    "title": "Matching captions without recorded ownership remain separate",
+    "digest": "45ea945baa23ad67c756c05f",
+    "params": [
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 0
+      },
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 1
+      },
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 2
+      }
+    ],
+    "assertions": [
+      "tests/audit/boardAudit.ts:20:3",
+      "tests/audit/boardAudit.ts:22:3",
+      "tests/audit/boardAudit.ts:71:3",
+      "tests/audit/boardAudit.ts:114:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:78",
+    "title": "Matching captions without recorded ownership remain separate",
+    "digest": "45ea945baa23ad67c756c05f",
+    "params": [
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 1,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 2,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 2,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 1,
+          "key": "manuel_lattes_de_moura"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/audit/boardAudit.ts:52:5",
+      "tests/audit/boardAudit.ts:53:5",
+      "tests/audit/boardAudit.ts:55:7",
+      "tests/audit/boardAudit.ts:56:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::each_private_hq_cost_and_result_follow_the_original_payment"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:83",
+    "title": "Without an HQ cost only a confirmed pool debit disappears from the expanded receipt",
+    "digest": "5ad1079075cefa4163b52de4",
+    "assertions": [
+      "86:3",
+      "87:3",
+      "90:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table combines the price and linked children into one entry, including the client handling of older unlinked trash movements. The server emits separate receipts and role links and never computes the collapsed row."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:83",
+    "title": "Without an HQ cost only a confirmed pool debit disappears from the expanded receipt",
+    "digest": "5ad1079075cefa4163b52de4",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::only_the_selected_resource_is_the_result_when_its_child_is_trashed"
+    ]
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:83",
+    "title": "Without an HQ cost only a confirmed pool debit disappears from the expanded receipt",
+    "digest": "5ad1079075cefa4163b52de4",
+    "params": [
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/boardAudit.ts:20:3",
+      "tests/audit/boardAudit.ts:22:3",
+      "tests/audit/boardAudit.ts:71:3",
+      "tests/audit/boardAudit.ts:114:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser-only board audit compares assembled change rows, transferred faces and animation details against supplied events. Its input includes a deliberately stripped, legacy resource-trash record."
+    }
+  },
+  {
+    "ts": "tests/ui/resourceTrashLog.test.ts:83",
+    "title": "Without an HQ cost only a confirmed pool debit disappears from the expanded receipt",
+    "digest": "5ad1079075cefa4163b52de4",
+    "params": [
+      {
+        "@tests/ui/resourceTrashLog.test.ts:40:5": 0,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 1,
+          "key": "telework_contract"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/audit/boardAudit.ts:52:5",
+      "tests/audit/boardAudit.ts:53:5",
+      "tests/audit/boardAudit.ts:55:7",
+      "tests/audit/boardAudit.ts:56:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ledger.rs::only_the_selected_resource_is_the_result_when_its_child_is_trashed"
+    ]
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 37–48",
+    "params": [
+      {
+        "index": 523
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::stop_when_the_final_target_or_remaining_cost_is_gone"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 97–108",
+    "params": [
+      {
+        "index": 579
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::stop_when_the_final_target_or_remaining_cost_is_gone"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 157–168",
+    "params": [
+      {
+        "index": 1034
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::stop_when_the_final_target_or_remaining_cost_is_gone"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 349–360",
+    "params": [
+      {
+        "index": 1680
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::stop_when_the_final_target_or_remaining_cost_is_gone"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 373–384",
+    "params": [
+      {
+        "index": 1699
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::stop_when_the_final_target_or_remaining_cost_is_gone"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 385–396",
+    "params": [
+      {
+        "index": 1805
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::stop_when_the_final_target_or_remaining_cost_is_gone"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

@@ -1,0 +1,323 @@
+[
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "21:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "2003b4dd7797499025e47e9e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "22:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "2003b4dd7797499025e47e9e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "23:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "2003b4dd7797499025e47e9e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:20:3"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "08386e7996268c8539987d9e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:22:3"
+    ],
+    "matrix": {
+      "count": 16,
+      "digest": "08386e7996268c8539987d9e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:25:5"
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "09abc99ac0b5d54776c1a067"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:26:5"
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "09abc99ac0b5d54776c1a067"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:27:5"
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "09abc99ac0b5d54776c1a067"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:31:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "421a263bd743618b348fdbea"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:32:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "421a263bd743618b348fdbea"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:38:5"
+    ],
+    "matrix": {
+      "count": 20,
+      "digest": "c1f57f78ccb9b77b53ace8c0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:39:23"
+    ],
+    "matrix": {
+      "count": 10,
+      "digest": "a77662e9543462181119aa9c"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:52:5"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "e620c0a27c3c17b3f527dcb4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "26:5",
+      "28:5",
+      "tests/audit/boardAudit.ts:71:3",
+      "tests/audit/boardAudit.ts:114:3"
+    ],
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::the_final_payout_identifies_the_trash_and_its_draw_separately_from_the_turn_draw"
+    ]
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:7",
+    "title": "A final payout must keep the trash and each draw with its own visible copies",
+    "digest": "8b315b2ffaae6987b5305e5b",
+    "assertions": [
+      "tests/audit/boardAudit.ts:53:5",
+      "tests/audit/boardAudit.ts:55:7",
+      "tests/audit/boardAudit.ts:56:7"
+    ],
+    "params": [
+      {
+        "@tests/ui/boardAudit.test.ts:13:3": 0,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 2,
+          "key": "nico_campaign"
+        }
+      },
+      {
+        "@tests/ui/boardAudit.test.ts:13:3": 1,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 2,
+          "key": "nico_campaign"
+        }
+      },
+      {
+        "@tests/ui/boardAudit.test.ts:13:3": 2,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 2,
+          "key": "nico_campaign"
+        }
+      },
+      {
+        "@tests/ui/boardAudit.test.ts:13:3": 3,
+        "@tests/audit/boardAudit.ts:45:3": {
+          "index": 2,
+          "key": "nico_campaign"
+        }
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:32",
+    "title": "A paid event keeps its destination on the play even when it pays out",
+    "digest": "9f96206af3af5ee3dce6caf9",
+    "assertions": [
+      "42:3",
+      "tests/audit/boardAudit.ts:20:3",
+      "tests/audit/boardAudit.ts:22:3",
+      "tests/audit/boardAudit.ts:71:3",
+      "tests/audit/boardAudit.ts:114:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI audit deliberately drops, duplicates, redirects and mislabels derived summary rows to test the client consistency checker. Rust checks the actual event identities and per-viewer disclosure before summarization."
+    }
+  },
+  {
+    "ts": "tests/ui/boardAudit.test.ts:32",
+    "title": "A paid event keeps its destination on the play even when it pays out",
+    "digest": "9f96206af3af5ee3dce6caf9",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::spending_then_gaining_under_one_event_keeps_the_destination_on_the_correct_copy"
+    ]
+  }
+]

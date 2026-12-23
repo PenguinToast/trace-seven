@@ -1,0 +1,394 @@
+[
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:28",
+    "title": "Mitra can be interrupted before the first ice and used at the next, without exposing the swap early",
+    "assertions": [
+      "18:3",
+      "40:3",
+      "44:3",
+      "46:3",
+      "47:3",
+      "48:3",
+      "49:3",
+      "52:3",
+      "54:3",
+      "57:3",
+      "58:3",
+      "59:3",
+      "60:3",
+      "61:3",
+      "63:3",
+      "64:3",
+      "65:3",
+      "67:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::an_interrupted_first_swap_still_allows_a_private_swap_at_the_inner_ice"
+    ],
+    "digest": "a16d7f045ade750a1181f05c"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:70",
+    "title": "Manegarm quotes newly affordable costs and keeps each answer private until both pass, including after reload",
+    "assertions": [
+      "100:3",
+      "18:3",
+      "77:3",
+      "78:3",
+      "79:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::newly_affordable_payment_and_end_run_are_private_until_priority_closes"
+    ],
+    "digest": "411d034cf871b815b95c416f"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:70",
+    "title": "Manegarm quotes newly affordable costs and keeps each answer private until both pass, including after reload",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "88:5",
+      "89:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::newly_affordable_payment_and_end_run_are_private_until_priority_closes"
+    ],
+    "digest": "411d034cf871b815b95c416f"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:70",
+    "title": "Manegarm quotes newly affordable costs and keeps each answer private until both pass, including after reload",
+    "params": [
+      {
+        "game": {
+          "expression": "pay"
+        }
+      },
+      {
+        "game": {
+          "expression": "reopen(pay)"
+        }
+      }
+    ],
+    "assertions": [
+      "93:5",
+      "94:5",
+      "95:5",
+      "96:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::newly_affordable_payment_and_end_run_are_private_until_priority_closes"
+    ],
+    "digest": "411d034cf871b815b95c416f"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:70",
+    "title": "Manegarm quotes newly affordable costs and keeps each answer private until both pass, including after reload",
+    "params": [
+      {
+        "@tests/engine/earlyChoice.test.ts:82:3": 0
+      },
+      {
+        "@tests/engine/earlyChoice.test.ts:82:3": 1
+      }
+    ],
+    "assertions": [
+      "18:3",
+      "83:5",
+      "84:5",
+      "85:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::newly_affordable_payment_and_end_run_are_private_until_priority_closes"
+    ],
+    "digest": "411d034cf871b815b95c416f"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:103",
+    "title": "A prepared rez cancels the answer before the trigger and shows the revealed card",
+    "assertions": [
+      "111:3",
+      "18:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::a_prepared_rez_interrupts_the_toll_before_spending"
+    ],
+    "digest": "6afe6431a749ca268daeb48b"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:103",
+    "title": "A prepared rez cancels the answer before the trigger and shows the revealed card",
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "113:5",
+      "115:5",
+      "116:5",
+      "118:5",
+      "119:5",
+      "18:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::a_prepared_rez_interrupts_the_toll_before_spending"
+    ],
+    "digest": "6afe6431a749ca268daeb48b"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:123",
+    "title": "Anoetic Void can refill HQ before answering and pays only after the Runner declines to act again",
+    "assertions": [
+      "134:3",
+      "135:3",
+      "137:3",
+      "139:3",
+      "18:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::refilling_hq_adds_the_affirmative_answer_and_payment_waits_for_passes"
+    ],
+    "digest": "f71a1ca239ddc8e63fa44756"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:123",
+    "title": "Anoetic Void can refill HQ before answering and pays only after the Runner declines to act again",
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "144:5",
+      "145:5",
+      "146:5",
+      "148:5",
+      "149:5",
+      "151:5",
+      "152:5",
+      "18:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::refilling_hq_adds_the_affirmative_answer_and_payment_waits_for_passes"
+    ],
+    "digest": "f71a1ca239ddc8e63fa44756"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:156",
+    "title": "Approach & pass and explicit stops leave the actual toll unanswered",
+    "params": [
+      {
+        "mode": "always"
+      },
+      {
+        "mode": "able"
+      }
+    ],
+    "assertions": [
+      "165:7",
+      "166:7",
+      "170:5",
+      "171:5",
+      "172:5",
+      "18:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::passing_the_preview_never_consents_to_the_toll_itself"
+    ],
+    "digest": "ed3d76cc59ba22cd3fc9bbda"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:156",
+    "title": "Approach & pass and explicit stops leave the actual toll unanswered",
+    "params": [
+      {
+        "mode": "smart"
+      },
+      {
+        "mode": "pass"
+      }
+    ],
+    "assertions": [
+      "170:5",
+      "171:5",
+      "172:5",
+      "18:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::passing_the_preview_never_consents_to_the_toll_itself"
+    ],
+    "digest": "ed3d76cc59ba22cd3fc9bbda"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:176",
+    "title": "No added stop for an unusable Anoetic Void or a preview across competing public approach triggers",
+    "assertions": [
+      "181:3",
+      "186:3",
+      "187:3",
+      "18:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::previews_require_a_live_question_without_competing_public_triggers"
+    ],
+    "digest": "25de33e442e038b117d64cd9"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:190",
+    "title": "A facedown defense and a bluff give the Runner the same Manegarm question and waiting view",
+    "assertions": [
+      "18:3",
+      "197:5",
+      "198:5",
+      "201:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::a_facedown_defense_and_a_bluff_show_identical_questions_and_waiting_views"
+    ],
+    "digest": "f975ae0ac855b925de4ed1b3"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:204",
+    "title": "Baker redirects only after the Corp passes and before the destination’s defenses trigger",
+    "assertions": [
+      "18:3",
+      "214:3",
+      "215:3",
+      "216:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::a_redirect_commits_before_the_destination_defenses_but_after_the_opponent_pass"
+    ],
+    "digest": "ee1e89154228d7eb51ecda7e"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:204",
+    "title": "Baker redirects only after the Corp passes and before the destination’s defenses trigger",
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "220:5",
+      "221:5",
+      "222:5",
+      "223:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::a_redirect_commits_before_the_destination_defenses_but_after_the_opponent_pass"
+    ],
+    "digest": "ee1e89154228d7eb51ecda7e"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:227",
+    "title": "Cayambe preserves the quoted toll when Yagi-Uda replaces advanced ice and asks at the new price",
+    "assertions": [
+      "18:3",
+      "237:3",
+      "245:3",
+      "246:3",
+      "248:3",
+      "249:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::a_changed_price_displays_the_old_quote_and_requires_a_new_answer"
+    ],
+    "digest": "4ae30aeff4d821ad3a39cc21"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:252",
+    "title": "An unaffordable Cayambe toll without a Smart stop ends the run without asking for payment",
+    "assertions": [
+      "18:3",
+      "259:3",
+      "260:3",
+      "261:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::a_mandatory_unaffordable_toll_ends_the_run_without_debit"
+    ],
+    "digest": "911063b54b69844caeac096e"
+  },
+  {
+    "ts": "tests/engine/earlyChoice.test.ts:264",
+    "title": "An older save with a pending movement or card answer restores with the same reply and costs",
+    "assertions": [
+      "18:3",
+      "271:3",
+      "276:3",
+      "281:3",
+      "286:3",
+      "289:3",
+      "290:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/movement/early.rs::private_movement_and_cost_answers_resume_with_their_original_terms"
+    ],
+    "digest": "c39ae9c8c7580c1ba5c93271",
+    "change": "Exercise authenticated native restoration of each quoted answer. The transient TypeScript priority-intent serialization is retired."
+  }
+]

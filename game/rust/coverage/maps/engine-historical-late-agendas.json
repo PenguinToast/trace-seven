@@ -1,0 +1,315 @@
+[
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:19",
+    "title": "NRDB 219 · Armored Servers stacks per subroutine and bars an unaffordable jack out",
+    "digest": "538ee5356a824c6bc8417841",
+    "assertions": [
+      30,
+      31,
+      33,
+      36,
+      37,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::stacked_armored_servers_charges_twice_per_row_and_twice_to_jack_out"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:40",
+    "title": "Obokata needs four cards to steal and damage as a cost cannot be prevented",
+    "digest": "07e10ef39f92c468045e9c30",
+    "assertions": [
+      46,
+      49,
+      50,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::obokata_requires_four_grip_and_the_damage_cost_cannot_be_prevented"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:53",
+    "title": "Brain Rewiring randomizes the bottom before drawing. Reeducation leaves a smaller grip alone",
+    "digest": "41c57e1ea9ec1c206e5110fd",
+    "assertions": [
+      60,
+      61,
+      62,
+      66,
+      67,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::rewiring_at_two_draws_one_then_reeducation_leaves_the_smaller_grip_alone"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:70",
+    "title": "NRDB 255 · Field Test repeats free installs. Mandatory Seed Replacement swaps occupied slots without new installs",
+    "digest": "159f20beb973408cebd67b2c",
+    "assertions": [
+      84,
+      85,
+      86,
+      91,
+      92,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::free_field_test_installs_allow_a_slot_preserving_seed_swap"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:95",
+    "title": "Illicit Sales calculates from final publicity. Graft retrieves up to three cards",
+    "digest": "b6e32670f471545aaf4efb57",
+    "assertions": [
+      101,
+      105,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::illicit_sales_uses_final_bad_publicity_and_graft_moves_three_copies_to_hq"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:108",
+    "title": "Standoff repeats after both pay and awards credits only when the Runner stops",
+    "digest": "aefaf7a21a143f6f1a8de434",
+    "assertions": [
+      115,
+      116,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::a_standoff_repeats_after_both_pay_until_only_the_corp_remains"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:120",
+    "title": "NEXT Wave needs active NEXT ice. Meteor Mining requires two tags to offer damage",
+    "digest": "d036a00df5071a497a8194b5",
+    "assertions": [
+      124,
+      128,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {}
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::next_wave_checks_rezzed_ice_and_meteor_mining_checks_the_second_tag"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:120",
+    "title": "NEXT Wave needs active NEXT ice. Meteor Mining requires two tags to offer damage",
+    "digest": "d036a00df5071a497a8194b5",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      133
+    ],
+    "params": [
+      {
+        "tags": 1
+      },
+      {
+        "tags": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::next_wave_checks_rezzed_ice_and_meteor_mining_checks_the_second_tag"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:139",
+    "title": "Paper Trail trashes jobs and connections with a successful trace and preserves unrelated resources",
+    "digest": "463fffbe1c5be31119459474",
+    "assertions": [
+      145,
+      146,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::paper_trail_winning_trace_trashes_only_jobs_and_connections"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:149",
+    "title": "Bacterial Programming splits a private seven on theft, then orders only the cards left behind",
+    "digest": "032f0c2b8be4086fe014b802",
+    "assertions": [
+      160,
+      161,
+      162,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::bacterial_theft_splits_seven_then_reverses_only_the_remaining_five"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:165",
+    "title": "Ikawah charges a click and two credits. Degree Mill needs two installed cards",
+    "digest": "82a31292c42aeb38bf592ae9",
+    "assertions": [
+      172,
+      173,
+      174,
+      178,
+      181,
+      182,
+      183,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::ikawah_spends_the_last_click_and_degree_mill_returns_two_chosen_installs"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:186",
+    "title": "SSL pays the Corp after theft. Armed Intimidation lets the Runner choose tags",
+    "digest": "69f1d27b3b563f8f47002875",
+    "assertions": [
+      190,
+      194,
+      195,
+      198,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::an_ssl_stolen_payout_goes_to_the_corp_and_the_runner_can_choose_intimidation_tags"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:201",
+    "title": "NRDB 312 · Remote Enforcement can leave Archer unrezzed. Timely Public Release inserts inside existing ice",
+    "digest": "96bb7b7a194a24a2f1f1b3d0",
+    "assertions": [
+      211,
+      212,
+      227,
+      228,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::enforcement_leaves_archer_unrezzed_then_release_inserts_an_innermost_ice_for_free"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:231",
+    "title": "Better Citizen tags once across two installs. Jumon advances remote roots regardless of advanceability",
+    "digest": "f4a2e14199af8f082db1da1e",
+    "assertions": [
+      235,
+      240,
+      244,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {}
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::citizen_tags_once_jumon_places_without_advancing_and_daylight_uses_final_publicity"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:231",
+    "title": "Better Citizen tags once across two installs. Jumon advances remote roots regardless of advanceability",
+    "digest": "f4a2e14199af8f082db1da1e",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "params": [
+      {
+        "@tests/engine/historicalLateAgendas.test.ts:234:3": {
+          "index": 0,
+          "key": "corroder"
+        }
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::citizen_tags_once_jumon_places_without_advancing_and_daylight_uses_final_publicity"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:231",
+    "title": "Better Citizen tags once across two installs. Jumon advances remote roots regardless of advanceability",
+    "digest": "f4a2e14199af8f082db1da1e",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {
+        "@tests/engine/historicalLateAgendas.test.ts:234:3": {
+          "index": 1,
+          "key": "mimic"
+        }
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::citizen_tags_once_jumon_places_without_advancing_and_daylight_uses_final_publicity"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:247",
+    "title": "Successful Field Test resumes the free install sequence after choosing a destination",
+    "digest": "a009490487d3e7abea6c0317",
+    "assertions": [
+      260,
+      261,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::field_test_can_resume_a_legal_score_and_install_destination"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:264",
+    "title": "NRDB 314 · Viral Weaponization trashes I’ve Had Worse while it is still the Corp turn",
+    "digest": "28b7f570eadb2c0ca7ea73dd",
+    "assertions": [
+      272,
+      274,
+      275,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::viral_weaponization_empties_the_grip_and_draws_three_while_still_the_corp_turn"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalLateAgendas.test.ts:278",
+    "title": "NRDB 341 · Bifrost Array repeats Hyperloop Extension without scoring it again",
+    "digest": "562f8e5f49e3c054fa5b6ea1",
+    "assertions": [
+      283,
+      284,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/late.rs::bifrost_repeats_hyperloop_without_scoring_a_second_copy"
+    ]
+  }
+]

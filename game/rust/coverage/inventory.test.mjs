@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inventory } from './inventory.mjs'
+import { cargoResults } from './native.mjs'
 import { registrationSignature, review, rustTest, signature } from './review.mjs'
 
 function scenarios(file, line) {
@@ -63,6 +64,33 @@ test('isolated database coverage requires the matching test lane', () => {
   assert(!rustTest(assets))
   assert(!rustTest(assets, 'postgres'))
   assert(!rustTest(database, 'browser'))
+})
+
+test('a passing ruling cannot certify a namesake in another module or crate', () => {
+  const name = 'baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice'
+  const a = 'rules/src/test_support/board/rig_audit/rulings/elevation.rs::' + name
+  const b = 'rules/src/test_support/board/rulings/corp_identities/priority.rs::' + name
+  const first = 'test test_support::board::rig_audit::rulings::elevation::' + name + ' ... ok'
+  const second = 'test test_support::board::rulings::corp_identities::priority::' + name + ' ... ok'
+  const both = cargoResults(first + '\n' + second)
+  assert.equal(both(a).result, 'ok')
+  assert.equal(both(b).result, 'ok')
+  assert(!cargoResults(first)(b))
+  assert(!cargoResults('test unrelated::' + name + ' ... ok')(a))
+  assert(!cargoResults('Running unittests src/lib.rs (target/debug/deps/trace7_ai-a123)\n' + first)(a))
+  assert(!cargoResults(first + '\n' + first)(a))
+})
+
+test('the isolated run must pass even when the workspace skips the same path-aliased test', () => {
+  const name = 'writable_startup_discards_starting_and_standby_sessions'
+  const target = 'database/src/native/schema_test.rs::' + name
+  const header = 'Running unittests src/lib.rs (target/debug/deps/trace7_database-1a22)\n'
+  const line = 'test native::schema::tests::' + name + ' ... '
+  const skipped = header + line + 'ignored, requires checkout-local PostgreSQL\n'
+  assert(!cargoResults(skipped)(target, 'postgres'))
+  assert.equal(cargoResults(skipped + header + line + 'ok')(target, 'postgres').result, 'ok')
+  assert.equal(cargoResults(skipped + line + 'FAILED')(target, 'postgres').result, 'FAILED')
+  assert(!cargoResults(skipped + line + 'FAILED\n' + line + 'ok')(target, 'postgres'))
 })
 
 test('dynamic matrices pin each title and every choice on its path', () => {

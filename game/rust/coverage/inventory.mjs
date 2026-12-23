@@ -17,7 +17,7 @@ export const mapFiles = readdirSync(maps).filter(f => f.endsWith('.json')).sort(
 export const isolated = ['engine', 'rulings', 'matches', 'ai', 'heist', 'story', 'puzzles', 'ui']
 // Suite paths are explicit because server and media tests own local sockets.
 const standalone = new Set(['formatHistory', 'formats', 'historyLegality', 'rebootLegality',
-  'server/puzzleTurnHistory', 'server/historicalPrints', 'server/obligations', 'server/legacyFlags']
+  'server/puzzleTurnHistory', 'server/fundingRecovery', 'server/historicalPrints', 'server/obligations', 'server/legacyFlags']
   .map(name => 'tests/' + name + '.test.ts'))
 export const safeSuite = file => standalone.has(file) || isolated.some(dir => file.startsWith('tests/' + dir + '/'))
 export function mappedSuites() {
@@ -26,40 +26,6 @@ export function mappedSuites() {
 }
 export const files = readdirSync(root + 'tests', { recursive: true })
   .filter(name => name.endsWith('.ts')).sort().map(name => 'tests/' + name)
-
-// Keep the individual suites here until their whole family is migrated.
-const requiredEngine = new Set([
-  'achievements',
-  'approachPass',
-  'archivesPlan',
-  'archivesPrivacy',
-  'affordableCorpInstalls',
-  'cardPool',
-  'cardStats',
-  'cascades',
-  'choices',
-  'conditionOrder',
-  'corpOrder',
-  'counterBreakFees',
-  'groupPick',
-  'movementChoice',
-  'playerStats',
-  'rewind',
-  'runnerOrder',
-  'programInstall',
-])
-
-// Choose suites from reference sources, independent of their mappings.
-// A newly added registration in any of these families must fail closed.
-export function required(file) {
-  if (!file.endsWith('.test.ts')) return false
-  if (file.split('/').length === 2) return true
-  if (file.startsWith('tests/matches/')) return true
-  if (!file.startsWith('tests/engine/')) return false
-  const name = file.slice('tests/engine/'.length, -'.test.ts'.length)
-  return /^(audit|outcomes|amount)/.test(name) ||
-    /(Audit|CardOutcomes|Amounts)$/.test(name) || requiredEngine.has(name)
-}
 
 export function inventory({ prepare, select, observed }) {
   const exports = new Map(), hashes = new Map(), checks = new Map()
@@ -73,7 +39,9 @@ export function inventory({ prepare, select, observed }) {
     if (suite && !prepare && !select(file)) continue
     const code = readFileSync(root + file, 'utf8')
     const result = source(file, code, exports)
-    if (file === recovery) registrations(code, result.sites, JSON.parse(readFileSync(root + 'tests/recovery/cases.json')))
+    if (file === recovery) registrations(code, result.sites,
+      JSON.parse(readFileSync(root + 'tests/recovery/cases.json')),
+      JSON.parse(readFileSync(root + 'tests/recovery/coverage.json')))
     else if (suite && (file.startsWith('tests/server/') || file === 'tests/media/files.test.ts') && !safeSuite(file))
       serverCases(file, code, result.sites)
     hashes.set(file, result.plan.hash)

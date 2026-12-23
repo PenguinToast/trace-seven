@@ -1,0 +1,262 @@
+[
+  {
+    "ts": "tests/story/lessonRunner.test.ts:65",
+    "digest": "59870915564c14168aac9e9d",
+    "assertions": ["72:5"],
+    "matrix": {"registrations":true,"count":10,"digest":"42f6bd35da8dc81ce90fac9c"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::undefended_hq_steal_costs_one_click_and_no_credits"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:65",
+    "digest": "59870915564c14168aac9e9d",
+    "assertions": ["73:5"],
+    "matrix": {"registrations":true,"count":10,"digest":"4356ad17dc8cc5372e2febe2"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::undefended_hq_steal_costs_one_click_and_no_credits"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:65",
+    "digest": "59870915564c14168aac9e9d",
+    "title": "One unguarded HQ run earns the first points without playing a card or spending credits",
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::undefended_hq_steal_costs_one_click_and_no_credits"],
+    "assertions": ["67:3","81:3","82:3","83:3","84:3","85:3","86:3","87:3"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:65",
+    "digest": "59870915564c14168aac9e9d",
+    "title": "One unguarded HQ run earns the first points without playing a card or spending credits",
+    "params": [{"@tests/story/lessonRunner.test.ts:69:3":7}],
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::undefended_hq_steal_costs_one_click_and_no_credits"],
+    "assertions": ["75:7","76:7"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "assertions": ["16:5"],
+    "matrix": {"registrations":true,"count":26,"digest":"9ae05d2dd8ebea0a4c9f0938"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "assertions": ["22:5"],
+    "matrix": {"registrations":true,"count":26,"digest":"ba65724091e0b9283b8c0d3e"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "assertions": ["24:7"],
+    "matrix": {"registrations":true,"count":12,"digest":"91015f4055248047f5aa0cdb"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "assertions": ["25:7"],
+    "matrix": {"registrations":true,"count":12,"digest":"14095d895c9f706e15da5a4c"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "assertions": ["35:7"],
+    "matrix": {"registrations":true,"count":14,"digest":"8f5911e6382b6f7ea7f1d9b9"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "assertions": ["27:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"d5de7c0dde78fe7387cac68b"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "assertions": ["28:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"e2d5f3c9438f2d18dd64add1"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "title": "Palisade stops the first run before Cleaver breaks a barrier at each central to steal two agendas",
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"],
+    "assertions": ["96:3","98:3","99:3","100:3","101:3","103:3","104:3","105:3"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "title": "Palisade stops the first run before Cleaver breaks a barrier at each central to steal two agendas",
+    "params": [{"@tests/story/lessonRunner.test.ts:15:3":10}],
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"],
+    "assertions": ["37:9","60:7"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "title": "Palisade stops the first run before Cleaver breaks a barrier at each central to steal two agendas",
+    "params": [{"@tests/story/lessonRunner.test.ts:15:3":10}],
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."},
+    "assertions": ["38:9","39:9","40:9"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "title": "Palisade stops the first run before Cleaver breaks a barrier at each central to steal two agendas",
+    "params": [{"@tests/story/lessonRunner.test.ts:15:3":11}],
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"],
+    "assertions": ["44:9","45:9","46:9","47:9","48:9"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "title": "Palisade stops the first run before Cleaver breaks a barrier at each central to steal two agendas",
+    "params": [{"@tests/story/lessonRunner.test.ts:15:3":11}],
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."},
+    "assertions": ["52:9"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:90",
+    "digest": "3fb8855b45691f9b8f0e9cb4",
+    "title": "Palisade stops the first run before Cleaver breaks a barrier at each central to steal two agendas",
+    "params": [{"@tests/story/lessonRunner.test.ts:15:3":17}],
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice"],
+    "assertions": ["30:11","31:11"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "assertions": ["16:5"],
+    "matrix": {"registrations":true,"count":20,"digest":"a05a7a625cbedb8d66207f14"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::funding_conduit_adds_an_access_each_round_until_the_third_breach"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "assertions": ["22:5"],
+    "matrix": {"registrations":true,"count":20,"digest":"f922e25628a44a942b2cc106"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::funding_conduit_adds_an_access_each_round_until_the_third_breach"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "assertions": ["24:7"],
+    "matrix": {"registrations":true,"count":10,"digest":"18273f4ef2fb0866c90ed7e1"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::funding_conduit_adds_an_access_each_round_until_the_third_breach"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "assertions": ["25:7"],
+    "matrix": {"registrations":true,"count":10,"digest":"c1308791926c012ebd924108"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::funding_conduit_adds_an_access_each_round_until_the_third_breach"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "assertions": ["35:7"],
+    "matrix": {"registrations":true,"count":10,"digest":"d39969a2f3bdf6238127dd74"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::funding_conduit_adds_an_access_each_round_until_the_third_breach"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "title": "The R&D lesson leaves a full turn to fund a second visit and run with Conduit",
+    "assertions": ["52:9"],
+    "matrix": {"count":2,"digest":"790e78ace97d921ee2acdc26"},
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."}
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "title": "The R&D lesson leaves a full turn to fund a second visit and run with Conduit",
+    "assertions": ["135:40"],
+    "matrix": {"count":2,"digest":"ebefda5b490c372c177033a9"},
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."}
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "title": "The R&D lesson leaves a full turn to fund a second visit and run with Conduit",
+    "assertions": ["136:66"],
+    "matrix": {"count":2,"digest":"82a964d83a23b1848803001b"},
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."}
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "title": "The R&D lesson leaves a full turn to fund a second visit and run with Conduit",
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::funding_conduit_adds_an_access_each_round_until_the_third_breach"],
+    "assertions": ["115:3","116:3","117:3","118:3","119:3","120:3","122:3","123:3","124:3","147:3","148:3","149:3","150:3"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "title": "The R&D lesson leaves a full turn to fund a second visit and run with Conduit",
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."},
+    "assertions": ["121:3"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:108",
+    "digest": "1ecc9e11d4d7ba35994798ac",
+    "title": "The R&D lesson leaves a full turn to fund a second visit and run with Conduit",
+    "params": [{"@tests/story/lessonRunner.test.ts:15:3":13}],
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::funding_conduit_adds_an_access_each_round_until_the_third_breach"],
+    "assertions": ["111:5"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:153",
+    "digest": "a25b63cddabc1be4a1db81eb",
+    "title": "Running with an empty Conduit and declining its counter still lets the Runner follow hints to a second breach",
+    "assertions": ["174:5"],
+    "matrix": {"count":8,"digest":"655a7465a5529363007751c7"},
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."}
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:153",
+    "digest": "a25b63cddabc1be4a1db81eb",
+    "assertions": ["165:5"],
+    "matrix": {"registrations":true,"count":20,"digest":"fc8a84771b846c72fbc9dda3"},
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::declining_the_counter_leaves_one_access_on_the_next_basic_rd_run"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:153",
+    "digest": "a25b63cddabc1be4a1db81eb",
+    "title": "Running with an empty Conduit and declining its counter still lets the Runner follow hints to a second breach",
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::declining_the_counter_leaves_one_access_on_the_next_basic_rd_run"],
+    "assertions": ["168:3","169:3","187:3"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:153",
+    "digest": "a25b63cddabc1be4a1db81eb",
+    "title": "Running with an empty Conduit and declining its counter still lets the Runner follow hints to a second breach",
+    "params": [{"i":2}],
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."},
+    "assertions": ["182:7","183:7"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:153",
+    "digest": "a25b63cddabc1be4a1db81eb",
+    "title": "Running with an empty Conduit and declining its counter still lets the Runner follow hints to a second breach",
+    "params": [{"i":7}],
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::declining_the_counter_leaves_one_access_on_the_next_basic_rd_run"],
+    "assertions": ["177:7"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:153",
+    "digest": "a25b63cddabc1be4a1db81eb",
+    "title": "Running with an empty Conduit and declining its counter still lets the Runner follow hints to a second breach",
+    "params": [{"i":7}],
+    "reason": {"kind":"frontend","detail":"The browser renders coaching text and hint overrides in story/coach.ts. Keep these checks there. The native lesson tests exercise the underlying seat-limited offers, access history and available resources."},
+    "assertions": ["178:7"]
+  },
+  {
+    "ts": "tests/story/lessonRunner.test.ts:153",
+    "digest": "a25b63cddabc1be4a1db81eb",
+    "title": "Running with an empty Conduit and declining its counter still lets the Runner follow hints to a second breach",
+    "params": [{"@tests/story/lessonRunner.test.ts:157:3":13}],
+    "rust": ["server/src/native/matches/lessons/tests/runner.rs::declining_the_counter_leaves_one_access_on_the_next_basic_rd_run"],
+    "assertions": ["160:7"]
+  }
+]

@@ -1,0 +1,352 @@
+[
+  {
+    "ts": "tests/heist/systemRewards.test.ts:42",
+    "title": "Crosslink spends the first run click for Pichação, which returns to grip on the next gain",
+    "assertions": [
+      53,
+      55,
+      56,
+      57,
+      59,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/rewards.rs::a_crosslink_click_spends_the_first_run_bonus_so_pichacao_returns_on_the_next_gain"
+    ],
+    "digest": "bcdad29b7244413a2267b866"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:63",
+    "title": "Tailwind pays after starting a run event, once per turn, even when ice stops the run",
+    "assertions": [
+      66,
+      70,
+      73,
+      74,
+      75,
+      77,
+      80,
+      83,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/rewards.rs::tailwind_cannot_fund_the_event_itself_and_recharges_after_a_stopped_run"
+    ],
+    "digest": "5923d21d1db2795bd8ebf60a"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:86",
+    "title": "Workbench ignores non-programs and pays after the first program is installed",
+    "assertions": [
+      89,
+      94,
+      95,
+      96,
+      97,
+      99,
+      100,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/rewards.rs::workbench_ignores_non_programs_and_pays_once_after_a_program_is_installed"
+    ],
+    "digest": "4c5a4b031ee2f584d069c861"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:151",
+    "title": "Corp Workbench charges on any Runner install, while a successful run cancels Tailwind’s end payment",
+    "assertions": [
+      157,
+      158,
+      161,
+      162,
+      163,
+      164,
+      166,
+      167,
+      174,
+      176,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/rewards.rs::the_corp_workbench_counts_any_runner_install_and_tailwind_requires_no_successful_run"
+    ],
+    "digest": "20c184f519bb0b27e8396e9b"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:179",
+    "title": "Reinstalling hardware cannot reclaim a missed first program or first central breach",
+    "params": [
+      {
+        "key": "switchboard",
+        "server": "hq"
+      },
+      {
+        "key": "index",
+        "server": "rd"
+      }
+    ],
+    "assertions": [
+      183,
+      187,
+      189,
+      190,
+      198,
+      199,
+      200,
+      202,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/rewards.rs::offline_hardware_cannot_claim_a_missed_first_program_or_first_breach"
+    ],
+    "digest": "9cca9a28809fac7a115fb4c6"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:206",
+    "title": "Runner Echo Loop can still take its one repeat on R&D after missing the second HQ breach",
+    "assertions": [
+      214,
+      217,
+      218,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/rewards.rs::a_missed_second_hq_breach_leaves_the_echo_loop_repeat_available_for_rd"
+    ],
+    "digest": "630c2c7e908e1e745e58d102"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:221",
+    "title": "Rezzing Ghost Probe and Workbench after the first qualifying events cannot recover those refunds",
+    "assertions": [
+      231,
+      236,
+      238,
+      242,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/rewards.rs::rezzing_probe_or_workbench_late_cannot_recover_the_first_qualifying_refund"
+    ],
+    "digest": "63fdf05c7eb258f8c4bcffa4"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:103",
+    "title": "Defending against Backup preserves the source of the hit across a restore",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "side": "corp"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "side": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "side": "corp"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      117,
+      118
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::preventing_the_entire_hit_after_restore_still_identifies_the_backup_copy"
+    ],
+    "digest": "822e8a4a6fb710e44951f431"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:103",
+    "title": "Defending against Backup preserves the source of the hit across a restore",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::preventing_the_entire_hit_after_restore_still_identifies_the_backup_copy"
+    ],
+    "digest": "822e8a4a6fb710e44951f431"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:124",
+    "title": "Workbench owns its delayed draw across a private Class Act selection and a restore",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "side": "corp"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "side": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "side": "corp"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      139,
+      140,
+      141,
+      144,
+      145,
+      146
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::workbench_owns_the_draw_after_the_class_act_but_only_the_runner_sees_the_selection"
+    ],
+    "digest": "1c6ae534f7b1779a61471981"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:124",
+    "title": "Workbench owns its delayed draw across a private Class Act selection and a restore",
+    "params": [
+      {},
+      {
+        "@tests/heist/systemRewards.test.ts:132:3": 0
+      },
+      {
+        "@tests/heist/systemRewards.test.ts:132:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::workbench_owns_the_draw_after_the_class_act_but_only_the_runner_sees_the_selection"
+    ],
+    "digest": "1c6ae534f7b1779a61471981"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:124",
+    "title": "Workbench owns its delayed draw across a private Class Act selection and a restore",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::workbench_owns_the_draw_after_the_class_act_but_only_the_runner_sees_the_selection"
+    ],
+    "digest": "1c6ae534f7b1779a61471981"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:245",
+    "title": "The Corp’s Echo Loop stays distinct from the Runner program in public logs and recordings",
+    "assertions": [
+      250,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::the_corp_upgrade_and_runner_program_keep_distinct_names_after_compaction"
+    ],
+    "digest": "103097f545674e9419717e6b"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:245",
+    "title": "The Corp’s Echo Loop stays distinct from the Runner program in public logs and recordings",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      253,
+      254,
+      256,
+      257
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::the_corp_upgrade_and_runner_program_keep_distinct_names_after_compaction"
+    ],
+    "digest": "103097f545674e9419717e6b"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:263",
+    "title": "Eye for an Eye identifies the same public upgrade during access and payment",
+    "assertions": [
+      270,
+      271,
+      276,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/heist.rs::eye_for_an_eye_names_the_same_upgrade_at_access_and_at_grip_payment"
+    ],
+    "digest": "68cfaddf9a82c321fe50ef13"
+  },
+  {
+    "ts": "tests/heist/systemRewards.test.ts:245",
+    "title": "The Corp’s Echo Loop stays distinct from the Runner program in public logs and recordings",
+    "params": [
+      {
+        "ref": {
+          "id": "hedge_fund"
+        }
+      },
+      {
+        "ref": {
+          "id": "afterimage",
+          "face": 1
+        }
+      },
+      {
+        "ref": {
+          "id": "afterimage",
+          "uid": "copy"
+        }
+      }
+    ],
+    "assertions": [
+      260
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Malformed @card argument combinations are rejected by the browser message validator. Native history tests check the serialized upgrade and program separately and verify compaction round trips."
+    },
+    "digest": "103097f545674e9419717e6b"
+  }
+]

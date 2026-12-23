@@ -1,0 +1,429 @@
+[
+  {
+    "ts": "tests/ai/psiAccess.test.ts:9",
+    "assertions": ["20:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ad18ab033cf46b4ae21f37c9"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_vanished_remote_still_resolves_archive_recovery"],
+    "digest": "df49d892ba44db06092c581b"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:9",
+    "assertions": ["21:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6a6c446f57518e30766d0274"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_vanished_remote_still_resolves_archive_recovery"],
+    "digest": "df49d892ba44db06092c581b"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:9",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2d715df3473fb66afe8e14f8"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_vanished_remote_still_resolves_archive_recovery"],
+    "digest": "df49d892ba44db06092c581b"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:9",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0395cb5ce9e1780ca1f9dc11"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_vanished_remote_still_resolves_archive_recovery"],
+    "digest": "df49d892ba44db06092c581b"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:9",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"10218c376716ab9763775e9d"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_vanished_remote_still_resolves_archive_recovery"],
+    "digest": "df49d892ba44db06092c581b"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:9",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"b518b600ebadbeb7ab1a33be"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_vanished_remote_still_resolves_archive_recovery"],
+    "digest": "df49d892ba44db06092c581b"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["43:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"c00fd68c5dc2831bfb78d364"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["45:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"6568aff019a8ae9e37afb107"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3d883481b0d97b1289a778bd"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"caf2d7c0c480151722fcc6eb"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["51:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6ec14f2aafac1c31d434c148"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2b9e411fce5c89a4269f5e3f"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"38e2b7a96fd1774222a59cf8"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a6f4296b710dc4c8ec2dda89"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:24",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"47df8ec8d8238f733014950b"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_forced_encounter_can_pass_after_the_original_remote_disappears"],
+    "digest": "4ea16e3e3445376dc76e8082"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:83",
+    "assertions": ["87:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"09de9f02775958e052b0b782"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preventable_access_damage_can_precede_the_winning_steal"],
+    "digest": "aa7ce4aa0785cd27a992ae62"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:83",
+    "assertions": ["88:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d7461ee5dd7d922433990813"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preventable_access_damage_can_precede_the_winning_steal"],
+    "digest": "aa7ce4aa0785cd27a992ae62"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:83",
+    "assertions": ["89:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"442ae42ff927c718dfaed0f4"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preventable_access_damage_can_precede_the_winning_steal"],
+    "digest": "aa7ce4aa0785cd27a992ae62"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:83",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"961cb9d890886392e69341d8"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preventable_access_damage_can_precede_the_winning_steal"],
+    "digest": "aa7ce4aa0785cd27a992ae62"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:83",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c5cfdaa22aa760c118765dc0"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preventable_access_damage_can_precede_the_winning_steal"],
+    "digest": "aa7ce4aa0785cd27a992ae62"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:83",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f7a673d78493728845a637bb"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preventable_access_damage_can_precede_the_winning_steal"],
+    "digest": "aa7ce4aa0785cd27a992ae62"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:83",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"4869cf60f8e6dea0f6f26b9f"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preventable_access_damage_can_precede_the_winning_steal"],
+    "digest": "aa7ce4aa0785cd27a992ae62"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:93",
+    "assertions": ["96:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"018e0e09f0749585838fad4f"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::choose_between_forcing_lethal_access_and_denying_a_winning_steal"],
+    "digest": "e70cbeb9efce1487312e511e"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:93",
+    "assertions": ["97:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4800cea4313ac07bb443e898"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::choose_between_forcing_lethal_access_and_denying_a_winning_steal"],
+    "digest": "e70cbeb9efce1487312e511e"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:93",
+    "assertions": ["98:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b0128735314a197667f49a71"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::choose_between_forcing_lethal_access_and_denying_a_winning_steal"],
+    "digest": "e70cbeb9efce1487312e511e"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:93",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"2e6c294cf3cd92c447afb415"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::choose_between_forcing_lethal_access_and_denying_a_winning_steal"],
+    "digest": "e70cbeb9efce1487312e511e"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:93",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"d221d6c57e225fa4f26e861f"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::choose_between_forcing_lethal_access_and_denying_a_winning_steal"],
+    "digest": "e70cbeb9efce1487312e511e"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:93",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"9844910d89abcc7935488021"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::choose_between_forcing_lethal_access_and_denying_a_winning_steal"],
+    "digest": "e70cbeb9efce1487312e511e"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:93",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"3ec5be1aa12e9dc19319b50c"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::choose_between_forcing_lethal_access_and_denying_a_winning_steal"],
+    "digest": "e70cbeb9efce1487312e511e"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["104:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2429f305275d0258e7324fb2"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["105:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7985a59e2fba064bbbf3da28"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["107:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"99a9b984f385745e07b84916"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["108:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3e7df36d63eeea670b6056fb"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2d62cafc17c3b843bffdb47f"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"530493b37cc2826a9c2dc070"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"1c2ca8a67a84b0c89a0c0eaa"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:102",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"73ab04952606140d6ea80459"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::spend_only_above_the_required_trash_price"],
+    "digest": "b701d408fc079b48d55e792a"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["130:11"],
+    "matrix": {"registrations":true,"count":2,"digest":"15657795222d38e869a776b7"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["134:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"4f8b9c5e95568bb37628ce11"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["149:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"311f5eda23b2f00ad80e5aad"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"97bc8ff98033d193f9fc9ae9"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"bad4ff3d38c05065fa55576e"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c97e8740164bfa4e0ab3b326"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"824351d4ca3d11c4566eb4a7"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["146:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"bf7d02c57e95cd45322e3c82"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:111",
+    "assertions": ["147:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"b64be89e427354079f31f326"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::force_a_later_lethal_row_and_cover_the_survivable_bids"],
+    "digest": "d023b9e226b815579a91a593"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:153",
+    "assertions": ["168:19"],
+    "matrix": {"registrations":true,"count":1,"digest":"923987783d51f0246999f681"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preserve_exact_break_and_pump_budget_against_an_unmatched_bid"],
+    "digest": "7e8b41b08e73a2d670e5de55"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:153",
+    "assertions": ["172:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dfec8023c86fe07c0be8ad97"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preserve_exact_break_and_pump_budget_against_an_unmatched_bid"],
+    "digest": "7e8b41b08e73a2d670e5de55"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:153",
+    "assertions": ["173:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f0b337487c2a21ddd36bdae2"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preserve_exact_break_and_pump_budget_against_an_unmatched_bid"],
+    "digest": "7e8b41b08e73a2d670e5de55"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:153",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"64d14555674d2a94c9b6bf5b"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preserve_exact_break_and_pump_budget_against_an_unmatched_bid"],
+    "digest": "7e8b41b08e73a2d670e5de55"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:153",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"312f693c29c158f29c15f4e5"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preserve_exact_break_and_pump_budget_against_an_unmatched_bid"],
+    "digest": "7e8b41b08e73a2d670e5de55"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:153",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"503ce61738a2b3c713dae79b"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preserve_exact_break_and_pump_budget_against_an_unmatched_bid"],
+    "digest": "7e8b41b08e73a2d670e5de55"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:153",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb62634f60e5bcd64f30dea6"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::preserve_exact_break_and_pump_budget_against_an_unmatched_bid"],
+    "digest": "7e8b41b08e73a2d670e5de55"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["203:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"5898ebc19449a868077295d0"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["212:9"],
+    "matrix": {"registrations":true,"count":3,"digest":"15408fda238424c57714e812"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["219:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"01b9f78988333e2ac7cfbf5c"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"24b54fe030b5d67d1f7d4582"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9f016edfb3930fec0ec5ecda"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"646e7af0fe0a052770000e59"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"08a63d08ea9eba0fcc77bd83"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  },
+  {
+    "ts": "tests/ai/psiAccess.test.ts:176",
+    "assertions": ["218:10"],
+    "matrix": {"registrations":true,"count":2,"digest":"3967b8c2ed37e3ef0a7ad90a"},
+    "rust": ["ai/src/psi/tests/decisions/access.rs::a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice"],
+    "digest": "b2d666bfa7e6414d2da626a3"
+  }
+]

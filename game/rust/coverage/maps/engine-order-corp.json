@@ -1,0 +1,131 @@
+[
+  {
+    "ts": "tests/engine/orderCorp.test.ts:5",
+    "title": "NRDB 21 · Gagarin charges before revealing a remote, but never for a central card",
+    "assertions": [
+      "11:3",
+      "13:3",
+      "16:3",
+      "18:3",
+      "19:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::the_remote_access_charge_precedes_the_reveal_and_excludes_hq"
+    ],
+    "digest": "5ade160eae9d4bcfabdc856a"
+  },
+  {
+    "ts": "tests/engine/orderCorp.test.ts:22",
+    "title": "Argus tags on a steal and The Board reduces each agenda until trashed during access",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      "29:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::two_tagged_steals_enable_damage_then_trashing_the_board_restores_both_points"
+    ],
+    "digest": "befcb86ba60b59121d2b5d5d"
+  },
+  {
+    "ts": "tests/engine/orderCorp.test.ts:22",
+    "title": "Argus tags on a steal and The Board reduces each agenda until trashed during access",
+    "assertions": [
+      "32:3",
+      "35:3",
+      "37:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::two_tagged_steals_enable_damage_then_trashing_the_board_restores_both_points"
+    ],
+    "digest": "befcb86ba60b59121d2b5d5d"
+  },
+  {
+    "ts": "tests/engine/orderCorp.test.ts:40",
+    "title": "Titan adds an agenda counter even to Hostile Takeover, which Yale can spend",
+    "assertions": [
+      "47:3",
+      "49:3",
+      "50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::yale_can_spend_the_identity_counter_on_an_agenda_without_printed_counters"
+    ],
+    "digest": "9e0a6dae924195c34164c2b1"
+  },
+  {
+    "ts": "tests/engine/orderCorp.test.ts:53",
+    "title": "Space Camp works in Archives, then Constellation moves a real counter between ice",
+    "assertions": [
+      "60:3",
+      "61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::archives_places_an_advancement_that_can_move_between_two_defenders"
+    ],
+    "digest": "baff1f9a12784ffc6cfaa143"
+  },
+  {
+    "ts": "tests/engine/orderCorp.test.ts:64",
+    "title": "Local technicians fund new ice and Patch and Sub Boost modify only their host",
+    "assertions": [
+      "71:3",
+      "72:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::installing_a_second_layer_can_use_local_recurring_credits_and_keep_the_first"
+    ],
+    "digest": "2b8658dde3c067a6248d4369"
+  },
+  {
+    "ts": "tests/engine/orderCorp.test.ts:84",
+    "title": "The Twins consume a matching HQ copy to encounter the ice again",
+    "assertions": [
+      "92:3",
+      "93:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::the_twins_pay_a_matching_hq_copy_to_repeat_the_broken_wall"
+    ],
+    "digest": "54c387e569cd7603fb994a1d"
+  },
+  {
+    "ts": "tests/engine/orderCorp.test.ts:96",
+    "title": "Housekeeping fires once per turn and Cyberdex purges on access or paid self-trash",
+    "assertions": [
+      "103:3",
+      "105:3",
+      "109:3",
+      "112:3",
+      "113:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::housekeeping_discards_once_and_both_cyberdex_windows_purge"
+    ],
+    "digest": "a79ccf7f996e780e46f34c10"
+  }
+]

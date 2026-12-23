@@ -1,0 +1,194 @@
+[
+  {
+    "ts": "tests/ui/deckPeek.test.ts:9",
+    "title": "a private look at the other deck preserves duplicate positions only in the looking seat",
+    "digest": "0c3427201aa0a819985e2dc9",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "params": [
+      {
+        "@tests/ui/deckPeek.test.ts:13:3": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      },
+      {
+        "@tests/ui/deckPeek.test.ts:13:3": {
+          "index": 1,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ui/deckPeek.test.ts:13:3": {
+          "index": 2,
+          "key": "hedge_fund"
+        }
+      },
+      {}
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/looks.rs::the_looking_seat_receives_two_distinct_positions_for_duplicate_prints"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:9",
+    "title": "a private look at the other deck preserves duplicate positions only in the looking seat",
+    "digest": "0c3427201aa0a819985e2dc9",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/looks.rs::the_looking_seat_receives_two_distinct_positions_for_duplicate_prints"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:9",
+    "title": "a private look at the other deck preserves duplicate positions only in the looking seat",
+    "digest": "0c3427201aa0a819985e2dc9",
+    "assertions": [
+      "20:5",
+      "21:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/deckPeek.test.ts:17:3": 0
+      },
+      {
+        "@tests/ui/deckPeek.test.ts:17:3": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/looks.rs::the_looking_seat_receives_two_distinct_positions_for_duplicate_prints"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:9",
+    "title": "a private look at the other deck preserves duplicate positions only in the looking seat",
+    "digest": "0c3427201aa0a819985e2dc9",
+    "assertions": [
+      "22:5",
+      "23:5",
+      "24:5",
+      "25:5",
+      "26:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/deckPeek.test.ts:17:3": 0
+      },
+      {
+        "@tests/ui/deckPeek.test.ts:17:3": 1
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser checks imported replay payloads and suppresses the fan when a shuffle, viewer change or shared perspective makes that display inappropriate."
+    }
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:9",
+    "title": "a private look at the other deck preserves duplicate positions only in the looking seat",
+    "digest": "0c3427201aa0a819985e2dc9",
+    "assertions": [
+      "31:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/deckPeek.test.ts:28:3": 0
+      },
+      {
+        "@tests/ui/deckPeek.test.ts:28:3": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/looks.rs::the_looking_seat_receives_two_distinct_positions_for_duplicate_prints"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:9",
+    "title": "a private look at the other deck preserves duplicate positions only in the looking seat",
+    "digest": "0c3427201aa0a819985e2dc9",
+    "assertions": [
+      "32:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/deckPeek.test.ts:28:3": 0
+      },
+      {
+        "@tests/ui/deckPeek.test.ts:28:3": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/looks.rs::the_looking_seat_receives_two_distinct_positions_for_duplicate_prints"
+    ],
+    "change": "Causal event and action identifiers are public metadata on a count-only peek. The opponent receives the correct count without card IDs."
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:9",
+    "title": "a private look at the other deck preserves duplicate positions only in the looking seat",
+    "digest": "0c3427201aa0a819985e2dc9",
+    "assertions": [
+      "33:5",
+      "34:5",
+      "35:5",
+      "36:5",
+      "38:5",
+      "39:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/deckPeek.test.ts:28:3": 0
+      },
+      {
+        "@tests/ui/deckPeek.test.ts:28:3": 1
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser checks imported replay payloads and suppresses the fan when a shuffle, viewer change or shared perspective makes that display inappropriate."
+    }
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:43",
+    "title": "a public Q-Loop trigger keeps both possible answers indistinguishable to the Corp",
+    "digest": "3182623309ff8f69c313d053",
+    "assertions": [
+      "53:5",
+      "55:5",
+      "58:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/looks.rs::declining_or_accepting_a_private_look_yields_the_same_opponent_events"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:61",
+    "title": "a Stack picker already shows the looked-at cards",
+    "digest": "c459371ba0b78245d5a75960",
+    "assertions": [
+      "73:3",
+      "77:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/looks.rs::the_stack_picker_and_the_opponent_receive_different_authorized_look_data"
+    ]
+  },
+  {
+    "ts": "tests/ui/deckPeek.test.ts:61",
+    "title": "a Stack picker already shows the looked-at cards",
+    "digest": "c459371ba0b78245d5a75960",
+    "assertions": [
+      "74:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser hides the redundant deck fan while an active card picker shows the same cards."
+    }
+  }
+]
