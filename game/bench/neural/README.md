@@ -1290,6 +1290,7 @@ support a matched comparison.
 - E1518 plans through the intervening Corp turn. `two_round_choice.py` retains one plan per opening and searches eight next-turn continuations. `two_round_score.py` holds the complete first turn fixed when measuring follow-through.
 - E1519 lets `pooled_growth.py` verify the shared starting checkpoints for Advance and Voyage. An explicit recovery directory still covers every age.
 - E1520 checks whether a combination of later choices succeeds when each change looks unhelpful alone. `plan_complements.py 1` uses E1517. Stage 2 decomposes the effect of revising the opening turn in E1518.
+- E1521 checks 35 ordinary evaluations per learner. Advance midpoint reached 61.11% Corp and 45.49% Runner against Hard. `scaling_path.py` separates training from shuffles at identical weights and shows the uncertainty in the recent trend.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

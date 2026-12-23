@@ -63574,3 +63574,83 @@ Separate Medium and Guarded pooled from Hard. Pair both grids
 on each of 144 registrations. Use 10,000 registration and crossed
 family resamples. These are diagnostics on development data.
 Positive preview differences are expected after selection.
+
+### E1521. How much progress is visible above changes in the deals?
+
+Advance reached its midpoint on both grids. Each of four unchanged
+Scratch learners played 51,840 more training games. Run
+`pooled_growth.py --advance --through 120 --midpoint PIN`
+and `scaling_path.py --advance PIN` in the E1519 CPU environment.
+The pin is the completed through-120 SHA-256. This reads the
+existing controls, checks policy fingerprints at each handoff
+and requires the ten-course E1358 analysis to reproduce first.
+
+#### Matched midpoint
+
+Each row uses the same deals before and after training. There
+are 576 neural games per seat against each opponent, with one
+Hard control shared between the two siblings on each of 288
+openings. Transfer pools the three non-Hard opponents. Changes
+in percentage points use 8,000 paired registration draws. The
+registration pair stays together over learners, rivals and
+training ages. No caps and no confirmation games.
+
+| Seat | Rival | Start | Mid | Hard in same seat | Change [95% paired] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 335 | 352 | 178 | +2.95 [−1.74, +7.64] |
+| Corp | Medium | 441 | 451 | 238 | +1.74 [−2.26, +5.90] |
+| Corp | Guarded | 525 | 526 | 261 | +0.17 [−2.95, +3.30] |
+| Corp | Past | 472 | 461 | 223 | −1.91 [−5.73, +1.91] |
+| Corp | Transfer | 1,438 | 1,438 | 722 | 0.00 [−2.20, +2.20] |
+| Runner | Hard | 256 | 262 | 110 | +1.04 [−4.17, +6.25] |
+| Runner | Medium | 363 | 349 | 158 | −2.43 [−7.64, +2.95] |
+| Runner | Guarded | 398 | 405 | 208 | +1.22 [−2.95, +5.38] |
+| Runner | Past | 464 | 447 | 229 | −2.95 [−6.94, +1.22] |
+| Runner | Transfer | 1,225 | 1,201 | 595 | −1.39 [−3.94, +1.22] |
+
+Against Hard the current scores are **61.11% as Corp and 45.49%
+as Runner**. Subtracting same-seat Hard gives −0.69 and +7.29
+points. Intervals over the two deck family axes are [−10.94,
++9.90] and [−4.34, +19.10]. Neither seat has met the 70% target.
+
+#### Repeated checkpoints
+
+Fit a straight line across 35 evaluations per learner, retaining
+both assessments of identical weights at the same age. Report
+the fitted change over each span, with 95% intervals independently
+resampling Corp and Runner families. The full span runs from the
+start of Relay through the Advance midpoint (1,192,320 additional
+games per learner). The recent span begins at Grow, after six full
+courses (570,240 games in the recent span). These describe four
+specific learners. The windows overlap.
+
+| Seat and field | Full span [95%] | Recent [95%] | Full pp per 100k games |
+| --- | ---: | ---: | ---: |
+| Corp vs Hard | +6.41 [1.04, 11.79] | +3.81 [−2.82, 9.94] | +0.54 |
+| Runner vs Hard | +8.26 [2.61, 13.76] | +1.90 [−3.57, 7.59] | +0.69 |
+| Corp vs transfer | +5.05 [2.26, 8.31] | +1.58 [−1.66, 5.33] | +0.42 |
+| Runner vs transfer | +6.40 [3.00, 9.97] | +0.20 [−3.17, 3.70] | +0.54 |
+
+Using just Medium and Guarded, the full-span fits are +5.63
+and +7.50 points. After subtracting the same-seat Hard controls
+the full trends against Hard are +6.88 [−3.49, 16.86] and +7.79
+[−2.42, 17.88]. The training signal over the long interval is
+visible in absolute win rates. Recent gains remain unresolved.
+The window estimates do not establish a plateau or a date for
+reaching the target.
+
+On Hard, the median absolute score change over eleven reshuffles
+at unchanged weights was 1.04 points as Corp and 2.08 as Runner.
+Over the eleven complete courses on paired deals, the corresponding
+medians were both 1.39 points. Absolute movement includes noise in
+both directions. Check the sum of within-course changes plus every
+redraw against the direct endpoint difference at every registration
+and learner. Keep the ordinary continuation as the comparator for
+the explicit one- and two-turn planning studies.
+
+* Advance midpoint PIN
+  `df1933070d978575078b4418f3e48704f87205b266808398324b8407ad050f3e`
+* Sorted midpoint comparison SHA-256 without newline
+  `57b22f5d2ee6c2fab15291924eb6aaafa13353075fdaa4228d1737e4bb313505`
+* Sorted learning-curve SHA-256 without newline
+  `9526b2929457a6604019c34ad59e039f0e51d63452d2b3935476315b05d7998b`
