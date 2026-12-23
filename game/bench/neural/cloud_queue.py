@@ -218,7 +218,7 @@ _COURSE_JOBS = CIRCUIT + RELAY + STRIDE + CREDIT_JOBS
 _SPAN_HARNESSES = ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py', 'queue_stride.py',
                    'queue_credit_stage.py', 'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py',
                    'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py',
-                   'queue_traverse.py', 'queue_advance.py', 'queue_voyage.py', 'queue_fork.py')
+                   'queue_traverse.py', 'queue_advance.py', 'queue_voyage.py', 'queue_fork.py', 'queue_line.py')
 
 
 def window_loader(job=None):
@@ -461,6 +461,8 @@ def harness_for(job):
         if name in ADVANCE:
             return 'queue_advance.py'
         if name in VOYAGE:
+            if args[-1] == '.neural/progress-e1534':
+                return 'queue_line.py'
             return 'queue_voyage.py'
         if name in SUMMIT:
             return 'queue_summit.py'
@@ -859,6 +861,7 @@ def plan_inputs(root):
         'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e869'),
         'cloud-grow-e1201': ('queue_grow.py', GROW, '.neural/progress-e1147'),
         'cloud-voyage-e1505': ('queue_voyage.py', VOYAGE, '.neural/progress-e1505'),
+        'cloud-line-e1534': ('queue_line.py', VOYAGE, '.neural/progress-e1534'),
         'cloud-advance-e1442': ('queue_advance.py', ADVANCE, '.neural/progress-e1442'),
         'cloud-traverse-e1343': ('queue_traverse.py', TRAVERSE, '.neural/progress-e1147'),
         'cloud-forkfirst-e1367': ('queue_fork.py', TRAVERSE, '.neural/progress-e1366a'),
@@ -903,6 +906,8 @@ def plan_inputs(root):
         if pair == ADVANCE:
             payload.extend(here / name for name in ADVANCE_WORKERS)
         if pair == VOYAGE:
+            if runner == 'queue_line.py':
+                payload.extend(here / name for name in ('queue_line.py', 'line_gate.py'))
             payload.extend(here / name for name in VOYAGE_WORKERS)
         if pair == TRAVERSE:
             if runner == 'queue_fork.py':

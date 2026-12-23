@@ -64306,3 +64306,43 @@ Keep confirmation sealed. If this comparison warrants it,
 run the opening-only control from the same four starts to
 isolate the contribution from later decisions. Do not
 attribute a line versus ordinary gain to the suffix alone.
+
+### E1534. Match the four ordinary Voyage streams with two-turn credit
+
+Freeze a separate Line package at the Advance origins. Keep
+the Voyage worker, Rust simulator, two independent referee
+paths, opponent, full 240-update schedules and 16-step
+recurrent learner. Retain both PPO passes. Use the E1533 line
+arm for all four learners. Preserve seeds 2089 and 2113 at
+3e−6 and 2099 and 2111 at 6e−6. Each learner still gets
+103,680 games. This adds one 414,720-game treatment course.
+The ordinary control is already training. No extra openings
+or teacher actions enter the rollouts.
+
+The training adapter requires the independent verifier's
+completed window before relabeling. Compare every staged
+actor column with the source advantages first. Check the
+live column against the line digest, record the ordinary and
+opening-only digests and inspect the entire block order on
+each pass. At the first full update require exact equality to
+Voyage on the voluntary count, rollout hash and behavior hash.
+On later updates keep the deals and schedule fixed while each
+policy generates its own trajectories. Verify the same evidence
+on publication, restart and readback.
+
+On the operator, `line_plan.py --preview --deals` checked all
+assignments before sealing. `line_plan.py` reproduced the
+preview with 1,183 files and 205,163,133 bytes of inputs.
+Use `line_plan.py --check` to verify the existing package.
+
+* Plan `dd7c7d2a9a18c38fdc9ae50708055617ab9cb12541c554e3fa5e44d782a6cad1`
+* Launch `7fc963978649356e4642fec9996766599f5206cf28536b57ac0aadc0d134af16`
+* Origins `d19e365d1e90412f13b92e8541eab3e507124b52bf447c45d54ea64cb369185d`
+
+Run `line_duplex.py` in the E1342 CPU environment. Both pairs
+reproduced the uninterrupted trajectories, optimizer age,
+sparse omissions and label proofs after restoring from five
+alternating saves. Of 32 short games, 30 reached their sampled
+opportunity. Line changed 236 labels, including 117 decisions
+in the following turn. The rehearsal uses the pinned Windows
+smoke binary. Full-size GPU checks are still pending.

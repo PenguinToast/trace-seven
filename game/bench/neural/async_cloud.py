@@ -194,7 +194,12 @@ def freeze_bound(job):
             import advance_plan as plan
             names = cloud_queue.ADVANCE
         elif job.name in cloud_queue.VOYAGE:
-            import voyage_plan as plan
+            # Line replays Voyage's streams. The executable selects the
+            # contract, then the run, launch and exact job must all agree.
+            if cloud_queue.harness_for(job.spec) == 'queue_line.py':
+                import line_plan as plan
+            else:
+                import voyage_plan as plan
             names = cloud_queue.VOYAGE
             if (type(job.slot) is not int or type(job.index) is not int
                     or job.slot != names.index(job.name) or job.index != job.slot
