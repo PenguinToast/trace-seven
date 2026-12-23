@@ -1,6 +1,7 @@
 use crate::{Deck, Game, Kind, Phase, Side::Runner, Uid, id};
 
 mod board;
+mod legacy_flags;
 mod rig;
 
 const SEED: &str = "production-rules";

@@ -11,6 +11,7 @@ const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub(super) struct Pair {
     pub frame: Frame,
     pub parent: Option<Frame>,
+    pub progress: Option<super::Progress>,
 }
 
 struct Entry {
@@ -34,38 +35,118 @@ impl Entry {
     }
 }
 
-static CACHE: Mutex<VecDeque<Entry>> = Mutex::new(VecDeque::new());
+type Cache = Mutex<VecDeque<Entry>>;
+static CACHE: Cache = Mutex::new(VecDeque::new());
+
+#[cfg(test)]
+tokio::task_local! {
+    static ISOLATED: Cache;
+}
+
+fn with_cache<T>(read: impl FnOnce(&Cache) -> T) -> T {
+    #[cfg(test)]
+    if ISOLATED.try_with(|_| ()).is_ok() {
+        return ISOLATED.with(read);
+    }
+    read(&CACHE)
+}
+
+#[cfg(test)]
+impl Match {
+    /// Isolate a warm-cache scenario from unrelated test databases. Both
+    /// peers in its task still share the ordinary LRU limits, authentication,
+    /// eviction and synchronization. Background tasks and concurrent replica
+    /// tests retain the normal process-wide cache.
+    pub(in crate::native) async fn isolated_heads(test: impl Future<Output = ()>) {
+        ISOLATED.scope(Cache::default(), test).await
+    }
+
+    /// A fresh replica has neither the verified heads nor their accumulated
+    /// statistics. Evict only the scenario's match to test that recovery path.
+    pub(in crate::native) fn forget_cached_heads(id: &str) {
+        with_cache(|cache| {
+            cache
+                .lock()
+                .unwrap()
+                .retain(|entry| entry.id.as_ref() != id)
+        });
+    }
+}
 
 /// It's safe to populate this immediately after INSERT, before commit.
 /// Reuse requires both rows to be visible with their exact MACs and links
 /// in the reader's own transaction, even if a rolled-back revision is reused.
-pub(super) fn remember(m: &Match, frame: &Frame, parent: Option<&Frame>) {
+pub(super) fn remember(
+    m: &Match,
+    frame: &Frame,
+    parent: Option<&Frame>,
+    progress: Option<super::Progress>,
+) {
     let entry = Entry {
         id: m.id.as_str().into(),
         branch: m.branch,
         pair: Pair {
             frame: frame.clone(),
             parent: parent.cloned(),
+            progress,
         },
     };
-    let Ok(mut cache) = CACHE.lock() else { return };
-    let rev = frame.step() as i32;
-    cache.retain(|old| !old.matches(m, rev));
-    cache.push_back(entry);
-    let mut bytes = cache.iter().map(Entry::bytes).sum::<usize>();
-    while cache.len() > MAX_ENTRIES || bytes > MAX_BYTES {
-        let Some(old) = cache.pop_front() else { break };
-        bytes -= old.bytes();
+    with_cache(|cache| {
+        let Ok(mut cache) = cache.lock() else { return };
+        let rev = frame.step() as i32;
+        cache.retain(|old| !old.matches(m, rev));
+        cache.push_back(entry);
+        let mut bytes = cache.iter().map(Entry::bytes).sum::<usize>();
+        while cache.len() > MAX_ENTRIES || bytes > MAX_BYTES {
+            let Some(old) = cache.pop_front() else { break };
+            bytes -= old.bytes();
+        }
+    });
+}
+
+/// Rewinds reuse an immutable prefix but invalidate the old branch cache.
+/// After a *fresh* authenticated read of the target, its running totals can
+/// follow that exact revision. A reused revision number after a rollback
+/// does not qualify unless its payload and ancestry are identical.
+pub(super) fn inherited_progress(
+    m: &Match,
+    rev: i32,
+    row: &tokio_postgres::Row,
+) -> Option<super::Progress> {
+    if m.branch == 0 {
+        return None;
     }
+    let previous = with_cache(|cache| {
+        cache
+            .lock()
+            .ok()?
+            .iter()
+            .rev()
+            .find(|e| {
+                e.id.as_ref() == m.id
+                    && e.branch < m.branch
+                    && e.pair.frame.step() as i32 == rev
+                    && e.pair.progress.is_some()
+            })
+            .map(|e| e.pair.clone())
+    })?;
+    if previous.frame.parent().map_or(-1, |p| p as i32) != row.get::<_, i32>(1)
+        || !previous.frame.matches_wire(&m.binding(rev), row.get(2))
+    {
+        return None;
+    }
+    previous.progress
 }
 
 fn candidate(m: &Match, rev: i32) -> Option<Pair> {
-    let mut cache = CACHE.lock().ok()?;
-    let index = cache.iter().rposition(|entry| entry.matches(m, rev))?;
-    let entry = cache.remove(index)?;
-    let pair = entry.pair.clone();
-    cache.push_back(entry);
-    Some(pair)
+    with_cache(|cache| {
+        let mut cache = cache.lock().ok()?;
+        let index = cache.iter().rposition(|entry| entry.matches(m, rev))?;
+        let entry = cache.remove(index)?;
+        let pair = entry.pair.clone();
+        cache.push_back(entry);
+        Some(pair)
+    })
 }
 
 /// Only deeper, immutable ancestry is trusted from the earlier verification.

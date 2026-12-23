@@ -36,7 +36,7 @@ pub enum MovementChoice {
 
 impl Game {
     pub fn movement_choice(&self, seat: Side) -> Option<MovementChoice> {
-        if seat != Side::Runner || self.winner.is_some() {
+        if seat != Side::Runner || self.is_finished() {
             return None;
         }
         let r = self.run.as_ref()?;

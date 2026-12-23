@@ -47,7 +47,9 @@ impl Game {
     pub fn requirement_met(&self, source: &Piece, requirement: Requirement) -> bool {
         match requirement {
             Requirement::AllCentrals => self.all_centrals(),
-            Requirement::OwnRun => self.active == source.id.card().side && self.run.is_some(),
+            Requirement::OwnRun => {
+                self.active == source.id.card().side && self.active_run().is_some()
+            }
             Requirement::OwnTagged => self.active == source.id.card().side && self.is_tagged(),
             Requirement::OwnTurn => self.active == source.id.card().side,
             Requirement::ProgramInGrip(filter) => {
@@ -76,10 +78,12 @@ impl Game {
                     crate::Kind::Program | crate::Kind::Hardware
                 )
             }),
-            Requirement::ReadyHostedProgram => crate::runner::installable_hosted(self, source.uid)
-                .next()
-                .is_some(),
-            Requirement::HostedEquipment | Requirement::HostedPile => {
+            Requirement::InstallHeld { affordable: true } => {
+                crate::runner::holding::install_offers(self, source, 0)
+                    .next()
+                    .is_some()
+            }
+            Requirement::InstallHeld { affordable: false } | Requirement::HostedPile => {
                 self.hosted.iter().any(|p| p.host == Some(source.uid))
             }
             Requirement::InstallHostedProgram => {
@@ -117,14 +121,22 @@ impl Game {
             Requirement::SufferedMeat => self.runner_state.suffered_meat == Some(self.serial),
             Requirement::AfterDamage => self.runner_state.damage_window,
             Requirement::DamagedByCorp => self.runner_state.damaged_by_corp == Some(self.serial),
-            Requirement::DuringRun => self.run.is_some(),
+            Requirement::DuringRun => self.active_run().is_some(),
+            Requirement::AvailableMode(_) => corp_extra::orders::modes::menu(self, source.uid)
+                .is_some_and(|menu| {
+                    menu.rows
+                        .iter()
+                        .any(|(_, benefit)| corp_extra::orders::modes::visible(self, *benefit))
+                }),
             Requirement::RevealFromHqDuringRun(n) => {
-                self.run.is_some() && source.power >= i16::from(n) && !self.corp.hand.is_empty()
+                self.active_run().is_some()
+                    && source.power >= i16::from(n)
+                    && !self.corp.hand.is_empty()
             }
             Requirement::DuringRunOn(server) => {
-                self.run.as_ref().is_some_and(|r| r.server == server)
+                self.active_run().is_some_and(|r| r.server == server)
             }
-            Requirement::OutsideRun => self.run.is_none(),
+            Requirement::OutsideRun => self.active_run().is_none(),
             Requirement::MinimumInstalledIce(minimum, _) => {
                 self.servers.iter().map(|s| s.ice.len()).sum::<usize>() >= usize::from(minimum)
             }
@@ -147,7 +159,11 @@ impl Game {
                 self.runner.tags > 0 && self.requirement_met(source, Requirement::DuringLocalRun)
             }
             Requirement::AfterOperation => {
-                self.operation_window && (self.phase == crate::Phase::Response || self.combined)
+                // A terminal proceeds directly to discard. Its first paid window
+                // is the end window, without intervening action priority.
+                self.operation_window
+                    && (matches!(self.phase, crate::Phase::Response | crate::Phase::End)
+                        || self.combined)
             }
             Requirement::RecoverFaction => crate::effects::pile::recoverable_faction(self),
             Requirement::ForfeitToReplay => {
@@ -174,18 +190,19 @@ impl Game {
                 .as_ref()
                 .is_some_and(|r| r.subs.iter().any(|s| s.broken)),
             Requirement::DuringOtherRun => {
-                self.run.is_some() && !self.requirement_met(source, Requirement::DuringLocalRun)
+                self.active_run().is_some()
+                    && !self.requirement_met(source, Requirement::DuringLocalRun)
             }
             Requirement::DuringLocalRun => self
-                .run
-                .as_ref()
+                .active_run()
                 .and_then(|r| self.server(&r.server))
                 .is_some_and(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == source.uid)),
             Requirement::InstalledTarget(_) => {
                 crate::corp_extra::selection::has_target(self, source)
             }
             Requirement::RunTarget(_) => {
-                self.run.is_some() && crate::corp_extra::selection::has_target(self, source)
+                self.active_run().is_some()
+                    && crate::corp_extra::selection::has_target(self, source)
             }
             Requirement::MoveUpgrade => corp_extra::orders::movable_upgrades(self).next().is_some(),
             Requirement::InstalledIce => self
@@ -270,10 +287,12 @@ impl Game {
                 .iter()
                 .flat_map(|s| &s.ice)
                 .any(|p| p.uid != source.uid),
-            Requirement::CanSwap => corp_extra::selection::swappable(self).next().is_some(),
+            Requirement::CanSwap => {
+                self.active_run().is_some()
+                    && corp_extra::selection::swappable(self).next().is_some()
+            }
             Requirement::OtherServer => self
-                .run
-                .as_ref()
+                .active_run()
                 .and_then(|run| self.server(&run.server))
                 .is_some_and(|site| {
                     !site
@@ -297,9 +316,6 @@ impl Game {
                 Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::ExchangeStorage)) => {
                     !self.corp.hand.is_empty()
                         || self.hosted.iter().any(|p| p.host == Some(source.uid))
-                }
-                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::RevealGripOrStack)) => {
-                    !self.runner.hand.is_empty() || !self.runner.deck.is_empty()
                 }
                 Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::Orders(
                     trace7_cards::Orders::InstallFrom(trace7_cards::Origin::Hand),

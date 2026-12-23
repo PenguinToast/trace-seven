@@ -2,7 +2,7 @@ use super::*;
 use crate::prevention::{Inspection, Pending};
 use trace7_cards::{
     behavior::Damage,
-    prevention::{Choice, Cost},
+    prevention::{Choice, Cost, TrashPart},
 };
 
 pub(super) fn incoming(g: &Game, seat: Side, batch: &Pending) -> Value {
@@ -151,7 +151,14 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
     let cost = match offer.cost {
         Cost::Power => number("{0} power", n),
         Cost::Trash | Cost::TrashAndMill => msg("Trash this card"),
-        Cost::TrashAndGrip => msg("Trash this card").join(" · ", msg("Trash your grip")),
+        Cost::TrashBatch(parts) => parts
+            .iter()
+            .map(|part| match part {
+                TrashPart::Source => msg("Trash this card"),
+                TrashPart::Grip => msg("Trash your grip"),
+            })
+            .reduce(|cost, next| cost.join(" · ", next))
+            .expect("a printed trash payment is nonempty"),
         Cost::TrashProgram => msg("Trash 1 program"),
         Cost::TrashInstalled => number("Trash {0} installed cards", 1),
         Cost::Credits(price) => number("{0}₡", n * i64::from(price)),

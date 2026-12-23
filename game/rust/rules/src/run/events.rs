@@ -55,6 +55,22 @@ impl DelayedTrash {
 }
 
 impl Run {
+    /// Public commitments that mark another installed program for
+    /// removal. A self-trash is already described by its own ability.
+    pub fn deferred_programs<'a>(
+        &'a self,
+        g: &'a Game,
+    ) -> impl Iterator<Item = (&'a crate::Piece, &'a crate::Piece)> + 'a {
+        self.trash_on_end.iter().filter_map(move |t| {
+            if t.source == t.target {
+                return None;
+            }
+            let source = g.public_piece(t.source)?;
+            let target = g.rig.iter().find(|p| p.uid == t.target && p.faceup)?;
+            (target.id.card().kind == crate::Kind::Program).then_some((source, target))
+        })
+    }
+
     pub(crate) fn defer_trash(&mut self, source: Uid, target: Uid, origin: Option<crate::Origin>) {
         if !self.trash_on_end.iter().any(|t| t.target == target) {
             self.trash_on_end.push(DelayedTrash {
@@ -90,7 +106,7 @@ impl Run {
         !self.reached_server() && g.server(&self.server).is_some()
     }
 
-    fn follows(&self, g: &Game) -> bool {
+    pub(super) fn follows(&self, g: &Game) -> bool {
         match self.spec.follow_up {
             Some(trace7_cards::FollowUp::RepeatRd { .. }) => self.successful && self.server == "rd",
             Some(trace7_cards::FollowUp::RetryWithBypass) => self.unsuccessful(g),
@@ -122,9 +138,22 @@ impl Run {
     }
 
     /// A redirected run does not grant a reward for the original server.
-    pub(super) fn success_target(&self) -> bool {
+    pub(super) fn success_target(&self, g: &Game) -> bool {
         use trace7_cards::Target::*;
         match self.spec.target {
+            // The declaration is already recorded, and redirects do not
+            // add a second visit. Earlier declarations alone determine
+            // which destinations were unvisited at the start of this run.
+            UnrunCentral => {
+                central(&self.server)
+                    && !g
+                        .ran
+                        .servers()
+                        .iter()
+                        .rev()
+                        .skip(1)
+                        .any(|s| s == &self.server)
+            }
             Rd => self.server == "rd",
             Hq => self.server == "hq",
             Archives => self.server == "archives",
@@ -224,6 +253,15 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         // Reaching a server still starts a normal breach. Neither side
         // receives its successful-run reactions or rewards. Preserve this
         // outcome if the blocking upgrade is trashed during the breach.
+        let server = run.server.clone();
+        let source = run.suppressor;
+        if source.is_none()
+            && let Some(p) = run.root_modifier(g, trace7_cards::Modifier::SuppressSuccess)
+        {
+            g.start_source(p.uid, crate::Cause::CardOnly);
+        }
+        g.remind_from(crate::Occurrence::RunSuccessSuppressed(server), source);
+        g.start_rule(crate::Rule::Run);
         let run = current(g)?;
         run.prevent_success = true;
         run.open(Window::Success);
@@ -231,6 +269,14 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         return Ok(());
     }
     let mut pending = Vec::new();
+    if let Some(uid) = g.claim_identity_occurrence(Side::Runner, Event::FirstMatchingSuccess, None)
+    {
+        pending.push(Trigger::new(
+            uid,
+            RunEvent::Emit(Event::FirstMatchingSuccess),
+        ));
+    }
+    let run = active(g)?;
     let identity = &g.runner.identity;
     let first_mark =
         !g.runner_state.mark_success && g.runner_state.mark.as_deref() == Some(run.server.as_str());
@@ -290,14 +336,14 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         if (run.spec.draw_on_success > 0
             || run.spec.take_on_success > 0
             || run.spec.store_on_success > 0)
-            && run.success_target()
+            && run.success_target(g)
             && run.source == Some(p.uid)
         {
             pending.push(Trigger::new(p.uid, RunEvent::Source));
         }
     }
     if let Some(source) = run.source.and_then(|uid| g.piece(uid))
-        && run.success_target()
+        && run.success_target(g)
         && g.matches_trigger(source, Event::OwnTargetSuccessful)
     {
         pending.push(Trigger::new(
@@ -324,8 +370,10 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let server = run.server.clone();
     g.runner_state.mark_success |= first_mark;
     let success = g.record_run_event(crate::Occurrence::SuccessfulRun(server.clone()));
+    let grip = super::replacement::installed::grip_candidates(g, &server);
     g.successful.push(server);
     let run = current(g)?;
+    run.grip_replacements = grip;
     run.successful = true;
     run.trigger_parent = success;
     run.open(Window::Success);
@@ -371,6 +419,15 @@ enum End {
 }
 
 fn finish_run(g: &mut Game, end: End) -> Result<()> {
+    // Outside a run an end-the-run instruction ends only the forced
+    // encounter. Resume the interrupted access with its remaining quota.
+    let run = active(g)?;
+    if run.off_run() && !run.forced.is_empty() {
+        current(g)?.open(Window::LeaveEncounter);
+        super::cascade::leave(g);
+        super::delayed::end_encounter(g)?;
+        return crate::runner::after_break(g);
+    }
     current(g)?.active_breach = None;
     // A vanished server is an outcome of the run. An explicit end-the-run
     // instruction belongs to its source even if that source is private.
@@ -394,7 +451,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         return Ok(());
     }
     g.runner_state.painted.clear();
-    if g.winner.is_some() {
+    if g.is_finished() {
         return Ok(());
     }
     let run = active(g)?;
@@ -426,7 +483,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             RunEvent::Emit(Event::SuccessfulCentralEnded),
         ));
     }
-    if run.index > 0
+    if run.actual_accesses > 0
         && matches!(run.server.as_str(), "hq" | "rd")
         && identity.used != Some(g.serial)
         && g.matches_trigger(identity, Event::CentralAccessEnded)
@@ -626,11 +683,13 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
                 .map(|p| Trigger::new(p.uid, RunEvent::Emit(event))),
         );
     }
-    if run.index > 0 {
-        g.accessed_turn = Some(g.serial);
-    }
     // Even a failed run consumes the first occurrence. Redirected breaches
     // still refer to the server the Runner attacked.
+    g.runner_state.run_responses = if run.successful {
+        crate::runner::targets::responses(g, &run.server)
+    } else {
+        Vec::new()
+    };
     g.runner_state.mark_run_ended |= first_mark_end;
     let first_failure = unsuccessful && g.failed_run.replace(g.serial) != Some(g.serial);
     // A follow-up can suspend this run while resolving its end abilities.
@@ -646,9 +705,13 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     });
     g.resolved_by_run(ended);
     g.during_event(ended, crate::heist::systems::run_end)?;
+    // A forced encounter can end the entire run. Keep its actual cause
+    // above, then unwind suspended ice without passing any of them.
+    while !active(g)?.forced.is_empty() {
+        super::forced::resume(g)?;
+    }
     let run = current(g)?;
     run.trigger_parent = ended;
-    run.forced.clear();
     run.external.clear();
     run.corp_end = corp_end;
     replace_pending(g, pending)?;
@@ -667,13 +730,17 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
 pub(crate) fn open_run_end(g: &mut Game) -> Result<()> {
     let run = current(g)?;
     run.open(Window::RunEnd);
-    run.credits = 0;
+    let expired = std::mem::take(&mut run.credits);
+    let ended = run.trigger_parent;
     run.boosts.clear();
     run.breaks.encounter_bonus.clear();
     run.added_types.clear();
     run.card_types.clear();
     run.weakened = 0;
     run.zero_intrinsic = false;
+    if expired > 0 {
+        g.record_child(ended, crate::Occurrence::RunCreditsExpired(expired));
+    }
     Ok(())
 }
 
@@ -718,6 +785,7 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         g.start_card_from(uid, outcome);
     }
     match effect {
+        RunEvent::RunBypass | RunEvent::EncounterPrefix => Err("Expected an encounter reaction"),
         RunEvent::Emit(event) => g.during_event(outcome, |g| g.trigger(uid, event)),
         RunEvent::BuyAccess(n) => {
             if crate::pay::stealth(g, uid) >= n {

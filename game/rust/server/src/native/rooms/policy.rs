@@ -50,8 +50,14 @@ impl Policy {
         };
         let full = flag(frame, "fullInfo", false)?;
         let public_full = flag(frame, "publicFullInfo", false)?;
-        if full && audience == "off" || public_full && (!full || audience != "public") {
+        if full && audience == "off" {
             return Err(invalid.into());
+        }
+        if public_full && (!full || audience != "public") {
+            return Err(
+                "Public full-information viewing requires public spectators and full information."
+                    .into(),
+            );
         }
         let live = flag(frame, "livePointers", false)?;
         Ok(Self {

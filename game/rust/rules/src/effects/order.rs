@@ -71,7 +71,7 @@ pub(super) fn select(g: &mut Game, source: Uid, side: Side, count: u8, uid: Uid)
     next(g, source, side, count)
 }
 
-fn arrange(cards: &mut [Piece], selected: &[Uid]) -> Result<()> {
+pub(crate) fn arrange(cards: &mut [Piece], selected: &[Uid]) -> Result<()> {
     for (i, uid) in selected.iter().enumerate() {
         let rest = &mut cards[i..];
         let n = rest
@@ -162,6 +162,7 @@ pub(super) fn order_stack(
         .get_mut(..usize::from(count))
         .ok_or("Missing stack cards")?;
     arrange(cards, &g.selected)?;
+    g.runner_state.stack.changed();
     if g.selected.len() + 1 < cards.len() {
         g.ask(owner, owner, source, Effect::OrderStack(count))
     } else {

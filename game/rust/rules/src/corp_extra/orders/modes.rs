@@ -1,7 +1,7 @@
 //! Resolve one benefit at a time. A suspended draw, install, damage
 //! prevention or payment must finish before computing the next menu.
 use super::*;
-use cards::orders::modes::{Benefit, Count, Menu, ModeId, Progress};
+use cards::orders::modes::{Benefit, Count, Menu, ModeId, Progress, RevealSource};
 
 pub fn menu(g: &Game, source: Uid) -> Option<&'static Menu> {
     match printed(g, source)? {
@@ -39,7 +39,18 @@ pub fn reinstallation_targets(g: &Game) -> impl Iterator<Item = Uid> + '_ {
 }
 
 pub fn visible(g: &Game, benefit: Benefit) -> bool {
-    !matches!(benefit, Benefit::AdvanceIce(_)) || g.servers.iter().any(|s| !s.ice.is_empty())
+    match benefit {
+        Benefit::AdvanceIce(_) => g.servers.iter().any(|s| !s.ice.is_empty()),
+        Benefit::Reveal {
+            from: RevealSource::RandomHand(owner),
+            ..
+        } => !g.player(owner).hand.is_empty(),
+        Benefit::Reveal {
+            from: RevealSource::TopOfDeck(owner),
+            ..
+        } => !g.player(owner).deck.is_empty(),
+        _ => true,
+    }
 }
 pub(super) fn options(g: &Game, source: Uid, progress: Progress, out: &mut Vec<Action>) {
     if let Some(menu) = menu(g, source) {
@@ -106,7 +117,7 @@ pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, id: ModeId) 
             }
             (taken.len() < usize::from(total)).then_some(Progress::Different { taken, total })
         }
-        (Count::One, Progress::First)
+        (Count::One(_), Progress::First)
         | (Count::TwoDifferent | Count::SecondAtThreat(_), Progress::AfterFirst(_)) => None,
         (_, Progress::First) => Some(Progress::AfterFirst(id)),
         (Count::RepeatPerDefendedRemote(_), Progress::Repeating { mut taken, total }) => {
@@ -121,6 +132,21 @@ pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, id: ModeId) 
     }
     use Benefit::*;
     match benefit {
+        Reveal { from, .. } => {
+            // The selected mode and its pile were revalidated above.
+            match from {
+                RevealSource::RandomHand(owner) => {
+                    let index = g.random(g.player(owner).hand.len());
+                    let print = g.player(owner).hand[index].id;
+                    g.corp_reveal(print, Some(crate::Location::Hand));
+                }
+                RevealSource::TopOfDeck(owner) => {
+                    g.reveal_top_cards(Corp, owner, 1, false);
+                    g.first_corp_reveal();
+                }
+            }
+            Ok(())
+        }
         Targeted { effect, .. } => g.effects(Corp, source, &[effect]),
         Labeled(_, effects) => g.effects(Corp, source, effects),
         ReturnSource => g.return_to_hand(source).map(|_| ()),

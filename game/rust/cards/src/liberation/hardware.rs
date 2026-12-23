@@ -6,6 +6,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cataloguer",
         &Definition {
+            order_rule: Some(&crate::orders::Rule::DeferredOrder),
             triggers:&[
                             on(Event::Installed,Effect::Runner(RunnerEffect::Power(2))),
                             on(Event::Emptied,Effect::TrashSelf),
@@ -23,15 +24,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "capybara",
         &Definition {
             triggers: &[when(Event::BypassedRezzedIce,|g| {
-                let Some((_,id))=g.encountered else{return Decision::Done};
+                let Some((ice,id))=g.encountered else{return Decision::Done};
                 Decision::Choose(Choice {
                     side:Side::Runner,
                     prompt: Prompt::CardAndSource("Remove {1} from the game to derez {0}?",id),
-                    yes: Branch::new(Answer::Answer,|g| {
-                        let (ice,_) = g.context().encountered.ok_or("Missing bypassed ice")?;
-                        g.remove_from_game(crate::Removal::Cleanup)?;
-                        g.queue(&[Effect::DerezTarget(ice)])
-                    }),
+                    yes: Branch::resolved_steps(Answer::Answer,[
+                        Effect::RemoveFromRig,
+                        Effect::DerezTarget(ice),
+                    ]),
                     no: Branch::new(Answer::Answer, |_|Ok(())),
                 })
             })],
@@ -45,7 +45,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 side: Side::Corp,
                 filter: |p| !p.rezzed && !p.faceup,
                 action: crate::selection::BoardAction::ReturnToHq,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 prompt: "Add an unrezzed card to HQ",
                 unavailable: "No eligible installed card",
             }),
@@ -60,7 +60,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "solidarity_badge",
         &Definition {
-            ai: &[crate::ai::Hint::TrashPayoff],
+            ai: &[crate::ai::Hint::TrashPayoff, crate::ai::Hint::ClearTagAtStart],
             timing: crate::eligibility::Timing {
                 reads_stack: Some(|w| w.name == "start-window" && w.active == Side::Runner && w.power > 0),
                 ..crate::eligibility::Timing::DEFAULT
@@ -70,14 +70,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: Some("Spend 1 power counter?"),
                 options: &[
                     crate::selection::Reward::decline(Some("decline")),
-                    crate::selection::Reward::power("draw", Key("Draw 1"), Effect::Draw(1)),
-                    crate::selection::Reward::power("untag", Key("Remove 1 tag"), Effect::RemoveTags(1)).if_tagged(),
+                    crate::selection::Reward::power(crate::modes::Key::Draw, "draw", Key("Draw 1"), Effect::Draw(1)),
+                    crate::selection::Reward::power(crate::modes::Key::RemoveTags, "untag", Key("Remove 1 tag"), Effect::RemoveTags(1)).if_tagged(),
                 ],
             }),
             reactions: &[Reaction::when(Event::TurnStarted, |g| g.power() > 0)],
             triggers: &[
                 on(Event::FirstCorpCardTrashedByRunner, Effect::Runner(RunnerEffect::Power(1))),
-                on(Event::TurnStarted, Effect::Runner(RunnerEffect::Reward)),
+                crate::Trigger::question_effect(Event::TurnStarted, Effect::Runner(RunnerEffect::Reward)),
             ],
             ..Definition::EMPTY
         },
@@ -108,7 +108,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ],
             triggers: &[
                 on(Event::BypassFromHeap, Effect::Runner(RunnerEffect::OfferHeapInstall)),
-                when(Event::DiscardEnded, |_| Decision::Choose(Choice {
+                crate::Trigger::preview(Event::DiscardEnded, crate::TurnQuestion::ScoreAsAssassination, |_| Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Source("Score {0} as an assassination agenda?")),
                     yes: Branch::new(Answer::Answer, |g| {
@@ -127,6 +127,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "airbladex_jsrf_ed",
         &Definition {
+            ai: &[crate::ai::Hint::PreventRunNet],
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
                 on(Event::BeforeEncounterAbility, Effect::PreventEncounter(1)),
@@ -156,7 +157,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }],
                 ..crate::RunNotes::CHOOSE
             },
-            triggers: &[on(Event::TurnStarted, Effect::Runner(RunnerEffect::OptionalRun(Target::Hq)))],
+            triggers: &[crate::Trigger::question_effect(Event::TurnStarted, Effect::Runner(RunnerEffect::OptionalRun(Target::Hq)))],
             ..Definition::EMPTY
         },
     ),

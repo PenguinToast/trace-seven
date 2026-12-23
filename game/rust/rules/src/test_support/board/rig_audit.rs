@@ -3,6 +3,7 @@
 //! after restore. Setup grants no free actions during the decision itself.
 use super::{
     Board,
+    driver::chooser,
     identity::{copy, discard, exact, hand, opening, top},
     roots::{has, install, installed, live, piece},
 };
@@ -22,7 +23,9 @@ mod runs;
 mod search;
 mod servers;
 mod targets;
+mod trade;
 mod triggers;
+mod turn_limits;
 
 fn table() -> Board {
     let mut b = opening();
@@ -59,29 +62,6 @@ fn rig(b: &mut Board, print: &str) -> Uid {
     finish(b);
     assert!(installed(b, uid), "{print}");
     uid
-}
-
-fn chooser(b: &Board) -> Option<usize> {
-    let menu = b.game.actions();
-    menu.iter()
-        .position(|a| {
-            matches!(
-                a,
-                Action::Answer(false)
-                    | Action::Prevent(0)
-                    | Action::Runner(
-                        runner::Choice::Decline
-                            | runner::Choice::Amount(-1)
-                            | runner::Choice::Pass
-                            | runner::Choice::Confirm(false)
-                    )
-            )
-        })
-        .or_else(|| {
-            b.offers().iter().position(|a| {
-                a["answer"] == false || a["mode"] == "decline" || a["defaultDecline"] == true
-            })
-        })
 }
 
 #[track_caller]
@@ -254,3 +234,4 @@ fn yes(b: &mut Board) {
 fn strength(b: &Board, uid: Uid) -> i16 {
     run::strength(&b.game, uid).unwrap()
 }
+mod rulings;

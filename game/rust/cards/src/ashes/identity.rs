@@ -1,3 +1,4 @@
+use crate::orders::modes::{Benefit, Count, Menu, ModeId, Progress, RevealSource};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -10,9 +11,32 @@ pub(crate) const CARDS: crate::Definitions = &[
                 "Reveal bonus",
                 crate::limits::Usage::CorpReveal,
             )],
+            order_rule: Some(&crate::orders::Rule::Modes(Menu {
+                count: Count::One(Some("Reveal from")),
+                rows: &[
+                    (
+                        ModeId::Grip,
+                        Benefit::Reveal {
+                            from: RevealSource::RandomHand(Side::Runner),
+                            effect: "Grip",
+                            detail: "1 random card",
+                        },
+                    ),
+                    (
+                        ModeId::Stack,
+                        Benefit::Reveal {
+                            from: RevealSource::TopOfDeck(Side::Runner),
+                            effect: "Stack",
+                            detail: "Top card",
+                        },
+                    ),
+                ],
+                public_trigger: None,
+                install: None,
+            })),
             abilities: &[action(
                 Cost::Click(1),
-                &[Effect::Corp(CorpEffect::RevealGripOrStack)],
+                &[order(Orders::Modes(Progress::First))],
                 |_| Offer {
                     label: Label::Brief,
                     badge: Badge::Hidden,
@@ -20,7 +44,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Reveal 1 card from the grip at random or the top card of the stack",
                     ))
                 },
-            )],
+            )
+            .requires(Requirement::AvailableMode("The grip and stack are empty."))],
             ..Definition::EMPTY
         },
     ),
@@ -132,7 +157,19 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lat_ethical_freelancer",
         &Definition {
-            triggers: &[on(Event::TurnEndsWithEqualHands, Effect::OptionalDraw(1))],
+            triggers: &[crate::Trigger::preview(
+                Event::DiscardEnded,
+                crate::TurnQuestion::EqualHandsDraw(1),
+                |ctx| {
+                    if ctx.stats.grip == ctx.stats.hq {
+                        crate::behavior::Decision::Apply(|g| g.queue(&[Effect::OptionalDraw(1)]))
+                    } else {
+                        crate::behavior::Decision::Done
+                    }
+                },
+            )],
+            reactions: &[Reaction::new(Event::DiscardEnded, |_| None)
+                .only_if(|g| g.grip_size() == g.hq_size())],
             ..Definition::EMPTY
         },
     ),

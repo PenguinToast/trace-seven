@@ -1,7 +1,36 @@
 //! A selected break uses the same paid activations and subroutine choices
 //! as manual play. Preserve remaining targets across a payment prompt.
 use super::*;
-use trace7_cards::ability::Encounter as Interaction;
+use crate::terms::{BreakRate, BreakTerms};
+
+pub(crate) fn click_break_count(g: &Game) -> Option<u8> {
+    Some(encounter::ice(g).ok()?.1.break_count)
+}
+
+pub(crate) fn granted_break_terms(
+    g: &Game,
+    run: &Run,
+    uid: Uid,
+    from: Uid,
+    cost: i16,
+    count: u8,
+) -> Option<BreakTerms> {
+    let p = g.piece(uid)?;
+    let b = breaker(g, g.piece(from)?.id)?;
+    let plan = breakers::Target::new(g, run)?.plan(g, p, b, 0, crate::pay::ability(g, uid))?;
+    if (plan.price, plan.per) != (cost, count) {
+        return None;
+    }
+    let mut q = g.break_terms(run, uid, plan.max.min(usize::from(count)));
+    q.rate = BreakRate {
+        per: count,
+        credits: cost,
+        payment: plan.payment,
+        fixed_batch: b.fixed_batch,
+        ..Default::default()
+    };
+    Some(q)
+}
 
 const INVALID: &str = "Invalid subroutine selection";
 
@@ -44,7 +73,14 @@ pub(crate) struct Batch {
     base: usize,
     // Each card can be declined for this plan independently.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    declined: Option<Vec<Uid>>,
+    declined: Option<Vec<BreakDecline>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+struct BreakDecline {
+    seat: Side,
+    source: Uid,
+    event: Event,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -74,37 +110,80 @@ fn has_reactions(g: &Game) -> bool {
 }
 
 impl Game {
-    fn planned_break(&self) -> Option<&[Uid]> {
+    fn planned_break(&self) -> Option<&[BreakDecline]> {
         let ice = self.run.as_ref()?.ice?;
-        self.queue.iter().rev().find_map(|task| match task {
-            crate::effects::Task::ResumeBreak(plan) if plan.0.ice == ice => {
-                plan.0.declined.as_deref()
-            }
-            _ => None,
+        self.queue.iter().rev().find_map(|task| {
+            let plan = match task {
+                crate::effects::Task::ResumeBreak(plan) => &plan.0,
+                crate::effects::Task::PaidActivation(paid) => paid.plan.as_ref()?,
+                _ => return None,
+            };
+            (plan.ice == ice)
+                .then_some(plan.declined.as_deref())
+                .flatten()
+        })
+    }
+
+    pub fn set_encounter_smart(&mut self, smart: [bool; 2]) {
+        self.encounter_smart = Some(smart);
+    }
+
+    /// Read the responding seat's policy before restoring priority. The
+    /// plan owner and the owner of a payment reaction can differ.
+    fn break_decline(&self) -> Option<BreakDecline> {
+        let prompt = self.prompt?;
+        let event = prompt.event?;
+        let seat = self.side;
+        if !self.automation().smart(seat)
+            || self
+                .encounter_smart
+                .is_some_and(|smart| !smart[seat as usize])
+        {
+            return None;
+        }
+        let card = self.piece(prompt.source)?;
+        let reaction = crate::definition(self.ability_print(card))?.reaction(event)?;
+        reaction.decline_for_break.then_some(BreakDecline {
+            seat,
+            source: prompt.source,
+            event,
         })
     }
 
     pub fn group_break_declines(&self) -> bool {
-        self.automation().smart(Side::Runner) && self.planned_break().is_some()
+        self.break_decline().is_some() && self.planned_break().is_some()
     }
 
-    pub(super) fn declined_extra_break(&self, source: Uid) -> bool {
-        self.planned_break()
-            .is_some_and(|group| group.contains(&source))
+    pub(super) fn declined_break_reaction(&self) -> bool {
+        self.break_decline().is_some_and(|answer| {
+            self.planned_break()
+                .is_some_and(|group| group.contains(&answer))
+        })
     }
 
-    pub(crate) fn decline_extra_break(&mut self, source: Uid) {
-        if !self.group_break_declines() {
+    /// A plain No must never authorize automatic answers later, even if
+    /// Smart is enabled while this same plan remains suspended.
+    pub(crate) fn remember_break_decline(&mut self) {
+        let Some(answer) = self.break_decline() else {
             return;
-        }
+        };
         let ice = self.run.as_ref().and_then(|r| r.ice);
         for task in self.queue.iter_mut().rev() {
-            if let crate::effects::Task::ResumeBreak(plan) = task
-                && Some(plan.0.ice) == ice
-                && let Some(group) = &mut plan.0.declined
+            let plan = match task {
+                crate::effects::Task::ResumeBreak(plan) => &mut plan.0,
+                crate::effects::Task::PaidActivation(paid) => {
+                    let Some(batch) = paid.plan.as_mut() else {
+                        continue;
+                    };
+                    batch
+                }
+                _ => continue,
+            };
+            if Some(plan.ice) == ice
+                && let Some(group) = &mut plan.declined
             {
-                if !group.contains(&source) {
-                    group.push(source);
+                if !group.contains(&answer) {
+                    group.push(answer);
                 }
                 break;
             }
@@ -121,18 +200,10 @@ fn activation(g: &Game, uid: Uid, cost: i16, count: u8) -> Result<Choice> {
     })
 }
 
-/// The one-row offer belongs to the answer being paid for. A funding
-/// question or another interrupt ends the row shortcut; it cannot authorize
-/// a later activation, even from the same card.
-pub struct ExtraBreak {
-    pub source: Uid,
-    pub ice: Uid,
-    pub price: i16,
-    pub eligible: Vec<usize>,
-}
-
 impl Game {
-    pub(crate) fn extra_break(&self, source: Uid, price: i16) -> Option<ExtraBreak> {
+    /// The one-row shortcut belongs to this decision, including its price,
+    /// physical source and active encounter. The answer is never repeatable.
+    pub(crate) fn extra_break(&self, source: Uid, price: i16) -> Option<BreakTerms> {
         let r = self.run.as_ref()?;
         let ice = r.ice?;
         if !self.piece(ice)?.rezzed
@@ -143,19 +214,13 @@ impl Game {
         {
             return None;
         }
-        let limits = self.break_limits(source);
-        let eligible: Vec<_> = r
-            .subs
-            .iter()
-            .enumerate()
-            .filter_map(|(i, row)| limits.eligible(row).then_some(i))
-            .collect();
-        (!eligible.is_empty()).then_some(ExtraBreak {
-            source,
-            ice,
-            price,
-            eligible,
-        })
+        let mut q = self.break_terms(r, source, 1);
+        q.rate = BreakRate {
+            credits: price,
+            per: 1,
+            ..Default::default()
+        };
+        (q.max > 0).then_some(q)
     }
 
     pub(crate) fn breaks_by(&self, source: Uid) -> usize {
@@ -167,7 +232,7 @@ impl Game {
         })
     }
 
-    pub fn offered_break(&self) -> Option<ExtraBreak> {
+    pub fn offered_break(&self) -> Option<BreakTerms> {
         let prompt = self.prompt?;
         let crate::Effect::OfferExtraBreak(price) = prompt.effect else {
             return None;
@@ -184,203 +249,104 @@ fn reacts(g: &Game, ice: Uid) -> bool {
 
 /// A full break authorizes a sequence of ordinary activations. Each pump
 /// and break has its own cost, funding decision, invocation and reactions.
-pub(super) fn full_break(g: &mut Game, uid: Uid) -> Result<()> {
-    let r = active(g)?;
-    let ice = r.ice.ok_or(INVALID)?;
-    let p = g.piece(uid).ok_or(INVALID)?;
-    let action = if let Some((index, _)) = breakers::tool_activation(g, p) {
-        Action::Ability { uid, index }
-    } else {
-        let b = g
-            .preferred_break(p)
-            .or_else(|| breaker(g, p.id))
-            .ok_or(INVALID)?;
-        let plan = break_plan(g, uid).ok_or(INVALID)?;
-        Action::Encounter(if plan.times > 0 {
-            Choice::Pump {
-                uid,
-                cost: b.pump_cost,
-                amount: breakers::amount(g, b.pump),
-            }
-        } else {
-            activation(g, uid, plan.price, plan.per)?
-        })
+pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
+    let q = g.action_terms(action).full_break.ok_or(INVALID)?;
+    let batch = Batch {
+        source: q.source,
+        ice: q.ice,
+        activation: q.activation.clone(),
+        pumps: q.pump.map(|(remaining, _, price, per)| Pumps {
+            remaining,
+            price,
+            per,
+        }),
+        rows: q.rows.into_iter().rev().collect(),
+        base: g.queue.len(),
+        declined: has_reactions(g).then(Vec::new),
     };
-    let rows = r
-        .subs
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| breakers::live(s).then_some(i))
-        .collect();
-    let batch = Batch::new(g, &action, &g.uid(ice), rows)?;
-    apply(g, action)?;
+    apply(g, q.activation)?;
     batch.finish(g)
+}
+
+impl Game {
+    pub(crate) fn full_break_terms(&self, uid: Uid) -> Option<crate::terms::FullBreakTerms> {
+        let run = active(self).ok()?;
+        let ice = run.ice?;
+        let p = self.piece(uid)?;
+        let action = if let Some((index, _)) = breakers::tool_activation(self, p) {
+            Action::Ability { uid, index }
+        } else {
+            let b = self.preferred_break(p).or_else(|| breaker(self, p.id))?;
+            let plan = break_plan(self, uid)?;
+            Action::Encounter(if plan.times > 0 {
+                Choice::Pump {
+                    uid,
+                    cost: b.pump_cost,
+                    amount: breakers::amount(self, b.pump),
+                }
+            } else {
+                activation(self, uid, plan.price, plan.per).ok()?
+            })
+        };
+        let quote = self.action_terms(&action).breaks?;
+        if quote.ice != Some(ice)
+            || quote.eligible.len() != run.subs.iter().filter(|s| breakers::live(s)).count()
+        {
+            return None;
+        }
+        let cost = quote.cost(&quote.eligible)?;
+        Some(crate::terms::FullBreakTerms {
+            source: uid,
+            ice,
+            rows: quote.rows,
+            cost,
+            activation: action,
+            pump: quote.pump,
+        })
+    }
 }
 
 impl Batch {
     pub(crate) fn new(g: &Game, action: &Action, target: &str, rows: Vec<usize>) -> Result<Self> {
         let run = active(g)?;
         let ice = run.ice.ok_or(INVALID)?;
-        if *action == Action::Answer(true) && g.side == Side::Runner {
-            let quote = g.offered_break().ok_or(INVALID)?;
-            if g.uid(ice) != target || rows.len() != 1 || !quote.eligible.contains(&rows[0]) {
-                return Err(INVALID);
-            }
-            return Ok(Self {
-                ice,
-                source: quote.source,
-                activation: action.clone(),
-                pumps: None,
-                rows: vec![run.row_id(rows[0]).ok_or(INVALID)?],
-                base: g.queue.len(),
-                declined: None,
-            });
-        }
+        // A paid answer interrupts the ordinary encounter window. Its own
+        // offer still binds the source, the row and the active ice.
+        let expected = if matches!(action, Action::Answer(true)) {
+            Phase::Choice
+        } else {
+            Phase::Run
+        };
         if g.side != Side::Runner
-            || g.phase != Phase::Run
+            || g.phase != expected
             || run.phase != Window::EncounterIce
             || g.uid(ice) != target
-            || rows.is_empty()
-            || rows.windows(2).any(|pair| pair[0] >= pair[1])
-            || rows
-                .iter()
-                .any(|&i| !run.subs.get(i).is_some_and(breakers::live))
         {
             return Err(INVALID);
         }
-        let mut pumps = None;
-        let (source, max) = match *action {
-            Action::Encounter(Choice::Pump { uid, .. }) => {
-                let plan = break_plan(g, uid).filter(|p| p.times > 0).ok_or(INVALID)?;
-                pumps = Some(Pumps {
-                    remaining: plan.times,
-                    price: plan.price,
-                    per: plan.per,
-                });
-                (uid, plan.max)
-            }
-            Action::Encounter(Choice::Break { uid, .. }) => {
-                let p = g.piece(uid).ok_or(INVALID)?;
-                if g.preferred_break(p).is_some() {
-                    return Err(INVALID);
-                }
-                let plan = break_plan(g, uid).filter(|p| p.times == 0).ok_or(INVALID)?;
-                if breaker(g, p.id).is_some_and(|b| b.fixed_batch)
-                    && rows.len() != plan.max
-                    && !rows.len().is_multiple_of(usize::from(plan.per))
-                {
-                    return Err(INVALID);
-                }
-                (uid, plan.max)
-            }
-            Action::Encounter(Choice::Alternate { uid, cost }) => {
-                // Both primary and alternate may match a dual-subtype ice.
-                // The alternate always buys a single row at its own price.
-                let available = crate::pay::ability(g, uid);
-                (
-                    uid,
-                    available
-                        .checked_div(cost)
-                        .map_or(usize::MAX, |n| n as usize),
-                )
-            }
-            Action::Encounter(
-                Choice::PerRow { uid, count, .. }
-                | Choice::Granted {
-                    uid,
-                    grant: Grant::PerRow { count, .. },
-                    ..
-                },
-            ) => {
-                if rows.len() != usize::from(count) {
-                    return Err(INVALID);
-                }
-                (uid, rows.len())
-            }
-            Action::Encounter(Choice::Granted {
-                uid,
-                from,
-                grant: Grant::Break { cost, count },
-            }) => {
-                let p = g.piece(uid).ok_or(INVALID)?;
-                let b = breaker(g, g.piece(from).ok_or(INVALID)?.id).ok_or(INVALID)?;
-                let plan = breakers::Target::new(g, run)
-                    .and_then(|target| target.plan(g, p, b, 0, crate::pay::ability(g, uid)))
-                    .ok_or(INVALID)?;
-                if (plan.price, plan.per) != (cost, count)
-                    || rows.len() > usize::from(count)
-                    || (b.fixed_batch
-                        && rows.len() != plan.max
-                        && !rows.len().is_multiple_of(usize::from(count)))
-                {
-                    return Err(INVALID);
-                }
-                (uid, plan.max)
-            }
-            Action::Encounter(
-                Choice::Interface(uid)
-                | Choice::Granted {
-                    uid,
-                    grant: Grant::Interface,
-                    ..
-                },
-            ) => {
-                let from = match *action {
-                    Action::Encounter(Choice::Granted { from, .. }) => from,
-                    _ => uid,
-                };
-                let printed = g.manual_interface(from, false).ok_or(INVALID)?;
-                if !matches!(printed.cost, trace7_cards::ice::InterfaceCost::TrashGrip(_)) {
-                    return Err(INVALID);
-                }
-                (uid, usize::from(printed.amount))
-            }
-            Action::Encounter(Choice::CreditBreak(cost)) => (
-                ice,
-                available(g)
-                    .checked_div(cost)
-                    .map_or(usize::MAX, |n| n as usize),
-            ),
-            // One grip card pays for one row. Never let a single selection
-            // commit the Runner to a second, unspecified trash cost.
-            Action::Encounter(Choice::GripBreak) => (ice, 1),
-            Action::Encounter(Choice::ClickBreak(cost)) => (
-                ice,
-                usize::from(g.runner.clicks.checked_div(cost).ok_or(INVALID)?)
-                    * usize::from(encounter::ice(g)?.1.break_count),
-            ),
-            Action::Ability { uid, index }
-            | Action::Encounter(Choice::Granted {
-                uid,
-                grant: Grant::Ability(index),
-                ..
-            }) => {
-                let from = match *action {
-                    Action::Encounter(Choice::Granted { from, .. }) => from,
-                    _ => uid,
-                };
-                let a = granted::ability(g, uid, from, index).ok_or(INVALID)?;
-                let Some(
-                    Interaction::BreakType { count, .. }
-                    | Interaction::Break { count, .. }
-                    | Interaction::Interface(count),
-                ) = a.encounter()
-                else {
-                    return Err(INVALID);
-                };
-                let max = breakers::tool_plan(g, g.piece(uid).ok_or(INVALID)?, a)
-                    .map_or(usize::from(count), |plan| plan.max);
-                (uid, max)
-            }
-            _ => return Err(INVALID),
-        };
-        if rows.len() > max || !g.break_limits(source).permits(run, &rows) {
+        let quote = g.action_terms(action).breaks.ok_or(INVALID)?;
+        if quote.pump.is_some_and(|(n, ..)| n <= 0)
+            || quote.ice != Some(ice)
+            || !quote.accepts(&rows)
+        {
             return Err(INVALID);
         }
+        let source = quote.source;
+        let pumps = quote.pump.map(|(remaining, _, price, per)| Pumps {
+            remaining,
+            price,
+            per,
+        });
         let rows = rows
             .into_iter()
             .rev()
-            .map(|i| run.row_id(i).ok_or(INVALID))
+            .map(|i| {
+                quote
+                    .eligible
+                    .binary_search(&i)
+                    .map(|at| quote.rows[at])
+                    .map_err(|_| INVALID)
+            })
             .collect::<Result<_>>()?;
         Ok(Self {
             ice,
@@ -389,7 +355,9 @@ impl Batch {
             pumps,
             rows,
             base: g.queue.len(),
-            declined: has_reactions(g).then(Vec::new),
+            // A payment interrupt uses its enclosing plan's decline set.
+            // A new set here would hide the decision from the outer plan.
+            declined: (expected == Phase::Run && has_reactions(g)).then(Vec::new),
         })
     }
 
@@ -543,13 +511,12 @@ impl Batch {
                     return Err(INVALID);
                 }
             }
-            // A payment can trigger a decision before the next pump,
-            // even if no row has been selected yet. Preserve the remaining
-            // plan below the reaction just as for an extra break.
-            if self.declined.is_some() && (self.pumps.is_none() || g.queue.len() > self.base) {
-                let depth = self.base.min(g.queue.len());
+            // Payment, the break itself and hosted cards can all open a
+            // decision before the next activation. Never let a later break
+            // change the eligible targets of that decision.
+            if g.queue.len() > self.base && (!self.rows.is_empty() || self.declined.is_some()) {
                 g.queue.insert(
-                    depth,
+                    self.base,
                     crate::effects::Task::ResumeBreak(Box::new(ResumeBreak(self))),
                 );
                 return Ok(());

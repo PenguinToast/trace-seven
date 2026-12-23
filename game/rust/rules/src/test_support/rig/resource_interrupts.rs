@@ -28,7 +28,11 @@ fn ambush(resource: &str, trap: &str) -> Board {
 #[test]
 fn a_threat_reward_can_be_declined_taken_as_cash_or_used_to_clear_the_tag() {
     let print = "valentina_ferreira_carvalho";
-    for (choice, left, tagged) in [(2, 18, true), (0, 20, true), (1, 19, false)] {
+    for (choice, left, tagged) in [
+        (crate::runner::Mode::Decline, 18, true),
+        (crate::runner::Mode::Gain, 20, true),
+        (crate::runner::Mode::RemoveTags, 19, false),
+    ] {
         let mut b = deal(
             &[],
             &[print, "jarogniew_mercs"],

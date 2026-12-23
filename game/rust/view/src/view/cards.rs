@@ -151,7 +151,14 @@ impl<'a> Board<'a> {
         for (name, kind) in [
             ("advancement", crate::CounterKind::Advancement),
             ("agenda", crate::CounterKind::Agenda),
-            ("badPub", crate::CounterKind::BadPublicity),
+            (
+                if p.hosts_bad_publicity() {
+                    "hostedBadPub"
+                } else {
+                    "badPub"
+                },
+                crate::CounterKind::BadPublicity,
+            ),
             ("credit", crate::CounterKind::Credits),
             ("power", crate::CounterKind::Power),
             ("virus", crate::CounterKind::Virus),
@@ -182,6 +189,9 @@ impl<'a> Board<'a> {
                 // A facedown hosted card has the same visibility grant as
                 // a card in its owner's hand, even if the host is public.
                 let mut held = self.face(q, Zone::Hand);
+                if !q.faceup {
+                    held["facedown"] = true.into();
+                }
                 held["hostedState"] = "held".into();
                 held
             }));
@@ -265,7 +275,7 @@ impl<'a> Board<'a> {
         }
         if installed
             && p.faceup
-            && let Some(r) = &g.run
+            && let Some(r) = g.active_run()
             && let Some(label) = definition(p.id).and_then(|d| d.run_notes.first_encounter)
         {
             f["runLimits"] = json!([{"label":label, "used":r.encounters > 0}]);
@@ -307,10 +317,7 @@ impl<'a> Board<'a> {
             f["turnLimits"] = limits;
         }
         if active
-            && let Some(r) = g
-                .run
-                .as_ref()
-                .filter(|r| !r.single_access && r.phase != run::Window::RunEnd)
+            && let Some(r) = g.active_run()
             && let Some(d) = definition(p.id)
         {
             if let Some(label) = d.run_notes.first_approach
@@ -337,10 +344,10 @@ impl<'a> Board<'a> {
         if own && g.serial > 0 && p.installed == g.serial {
             f["installedThisTurn"] = true.into();
         }
-        if c.strength.is_some() {
+        {
             use run::StrengthSource::*;
             let mut sources = Vec::new();
-            let total = run::with_sources(g, p, |source, amount| {
+            let collect = |source: run::StrengthSource<'_>, amount| {
                 let label = match source {
                     Printed => printed(p.id),
                     Card(id) => printed(id),
@@ -356,10 +363,12 @@ impl<'a> Board<'a> {
                     row["until"] = "run".into();
                 }
                 sources.push(row);
-            });
-            f["strength"] = total.or(c.strength).into();
-            if !sources.is_empty() {
-                f["strengthSources"] = Value::Array(sources);
+            };
+            if let Some(total) = self.visibility().strength(p, zone, collect, None) {
+                f["strength"] = total.into();
+                if !sources.is_empty() {
+                    f["strengthSources"] = Value::Array(sources);
+                }
             }
         }
         if definition(p.id).and_then(|d| d.ice).is_none() {
@@ -505,10 +514,7 @@ impl<'a> Board<'a> {
             {
                 out["playedRunEvent"] = true.into();
             }
-            if self.seat == owner
-                && g.active == owner
-                && g.runner_state.trashable_access == Some(g.serial)
-            {
+            if g.trashable_access_visible_to(self.seat) {
                 out["trashableAccess"] = true.into();
             }
             out["tags"] = p.tags.into();

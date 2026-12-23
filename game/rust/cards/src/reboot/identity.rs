@@ -50,6 +50,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_the_horde_defiant_disenfrancistos",
         &Definition {
+            ai: &[crate::ai::Hint::SelfDamageAtCentralPower(2)],
             triggers: &[on(
                 Event::FirstHqOrRdSuccess,
                 Effect::Runner(crate::RunnerEffect::ChooseModes),

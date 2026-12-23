@@ -1,0 +1,161 @@
+//! Payments, credit transfers and the optional breach all draw on the
+//! balances remaining at the end of an encounter.
+use super::*;
+use trace7_rules::cards::selection::Instead;
+
+#[derive(Clone, Copy)]
+pub(super) enum Drain {
+    Take { cap: i64, gain: i64, tags: i64 },
+    Match,
+}
+
+impl Drain {
+    pub(super) fn from_source(source: Option<PrintId>) -> Option<Self> {
+        match definition(source?)?.run_notes.instead? {
+            Instead::PayToDrain => Some(Self::Match),
+            Instead::Transfer {
+                limit,
+                multiplier,
+                tags,
+            } => Some(Self::Take {
+                cap: limit.into(),
+                gain: multiplier.into(),
+                tags: tags.into(),
+            }),
+            _ => None,
+        }
+    }
+
+    fn amount(self, bank: i64) -> i64 {
+        match self {
+            Self::Match => bank,
+            Self::Take { cap, .. } => bank.min(cap),
+        }
+    }
+
+    pub(super) fn quoted(self, amount: i64) -> Self {
+        match self {
+            Self::Take { cap, gain, tags } => Self::Take {
+                cap: cap.min(amount),
+                gain,
+                tags,
+            },
+            Self::Match => self,
+        }
+    }
+
+    pub(super) fn value(
+        self,
+        seat: &Seat<'_>,
+        site: &Server,
+        bank: i64,
+        cash: i64,
+        clicks: i64,
+        grip: i64,
+    ) -> i64 {
+        let amount = self.amount(bank);
+        if amount <= 0 {
+            return 0;
+        }
+        if site.id == "hq"
+            && seat.memory.knowledge.known_hq().any(|id| {
+                seat.future_steal(site, id)
+                    .is_some_and(|(fee, actions, lost)| {
+                        fee <= cash && actions <= clicks && lost <= grip
+                    })
+            })
+        {
+            return 0;
+        }
+        match self {
+            Self::Take { gain, tags, .. } => {
+                let tags = if seat
+                    .rig()
+                    .filter_map(rules)
+                    .flat_map(|d| d.modifiers)
+                    .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)))
+                {
+                    0
+                } else {
+                    tags
+                };
+                if clicks < tags && (seat.opponent.is_none() || seat.tag_damage(tags) > grip) {
+                    return 0;
+                }
+                let income = gain * amount;
+                let delay = seat
+                    .delayed_score(bank, bank - amount)
+                    .map_or(0, |(_, value)| value);
+                // Costs and rewards are in hundredths of a click.
+                (amount * 110 + income.min(3) * 70 + income * 65 + delay
+                    - tags * if clicks >= tags { 250 } else { 350 })
+                .max(0)
+            }
+            Self::Match => {
+                // Keep a click to clear the tag, a follow-up run and cash
+                // for both. A derezzed route must open outside HQ.
+                let opens = seat.view.servers.iter().any(|s| {
+                    (s.id == "rd"
+                        || !matches!(s.id.as_str(), "hq" | "archives") && !s.root.is_empty())
+                        && s.ice.iter().any(|p| !p.rezzed)
+                });
+                if amount >= 3 && clicks >= 2 && cash >= amount + 5 && opens {
+                    500
+                } else {
+                    0
+                }
+            }
+        }
+    }
+}
+
+impl Seat<'_> {
+    pub(super) fn drain_choice(&self) -> Option<usize> {
+        let actions = &self.view.offers;
+        let run = self.view.run.as_ref()?;
+        if let Some(ice) = run.ice.as_ref()
+            && ice.rezzed
+            && printed(ice)
+                .and_then(|f| f.cost)
+                .is_some_and(|fee| fee >= 4)
+        {
+            // Derez only once a full break has unlocked the ability.
+            if let Some(index) = actions.iter().position(|a| {
+                a.kind == "ability"
+                    && !a.secondary
+                    && matches!(
+                        a.interaction,
+                        Some(trace7_rules::observation::Interaction::Derez { effective: true })
+                    )
+            }) {
+                return Some(index);
+            }
+        }
+        let drain = Drain::from_source(run.source)?;
+        let offered = actions
+            .iter()
+            .filter(|a| a.pick_purpose == Some("replace"))
+            .filter_map(|a| a.amount)
+            .max()?;
+        let drain = drain.quoted(offered);
+        let bank = self.view.corp.credits;
+        if drain.value(
+            self,
+            self.server(&run.server),
+            bank,
+            self.credits,
+            self.clicks,
+            self.hand.len() as i64,
+        ) > 0
+            && let Some(index) = actions.iter().position(|a| {
+                a.pick_purpose == Some("replace") && a.amount == Some(drain.amount(bank))
+            })
+        {
+            return Some(index);
+        }
+        actions.iter().position(|a| {
+            a.pick_purpose == Some("replace")
+                && (a.answer == Some(false) || a.mode.as_deref() == Some("decline"))
+        })
+    }
+}

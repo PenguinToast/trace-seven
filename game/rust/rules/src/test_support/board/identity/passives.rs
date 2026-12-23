@@ -621,9 +621,10 @@ fn light_the_fire_trashing_two_cards_opens_a_single_ctm_trace() {
 fn hyoubu_rewards_only_the_first_of_the_stack_and_grip_reveals() {
     let mut b = board("hyoubu_institute_absolute_clarity", json!({}), &[], &[]);
     ready(&mut b, Corp);
-    for grip in [false, true] {
+    use trace7_cards::orders::modes::ModeId::{Grip, Stack};
+    for pile in [Stack, Grip] {
         activate_identity(&mut b);
-        exact(&mut b, Action::CorpChoice(Choice::RevealGrip(grip)));
+        exact(&mut b, Action::CorpChoice(Choice::Mode(pile)));
         assert_eq!(b.game.corp.credits, 6);
     }
 }

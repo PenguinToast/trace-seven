@@ -251,8 +251,7 @@ pub(super) fn answer(g: &Game, rule: Instead, yes: bool) -> Value {
     }
 }
 
-pub(super) fn card_type(kind: Option<Kind>) -> Value {
-    let Some(kind) = kind else { return Value::Null };
+pub(super) fn card_type(kind: Kind) -> Value {
     msg(super::super::kind_label(kind)).action("choice")
 }
 
@@ -326,7 +325,6 @@ pub(super) fn amount(g: &Game, rule: Instead, n: i16) -> Value {
                 preview,
             )
         }
-        RevealAndTrash { .. } => return card_type(run::replacement::named(n)),
         RemoveAdvancement { .. } => {
             let mut row = number("Remove {0}", n).action("choice");
             row["mode"] = n.into();

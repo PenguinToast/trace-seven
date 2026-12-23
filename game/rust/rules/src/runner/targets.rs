@@ -5,16 +5,32 @@ use super::{
     interrupt,
 };
 use crate::{Kind, Piece, Side, pay, run};
-use trace7_cards::selection::{BoardAction as Mode, BoardCard, BoardTarget};
+use trace7_cards::selection::{BoardAction as Mode, BoardCard, BoardTarget, BoardTiming};
 
 pub fn rule(g: &Game, source: Uid) -> Option<&'static BoardTarget> {
     definition(g.piece(source)?.id)?.board_target
 }
 
+/// Only installed, active sources can respond to the run that just ended.
+/// A later install cannot open a retroactive response.
+pub(crate) fn responses(g: &Game, server: &str) -> Vec<Uid> {
+    super::active(g)
+        .filter(|p| matches!(definition(p.id).and_then(|d| d.board_target).map(|r| r.timing), Some(BoardTiming::Response(site)) if site == server))
+        .map(|p| p.uid)
+        .collect()
+}
+
 fn matches(g: &Game, source: Uid, rule: &BoardTarget, p: &Piece) -> bool {
-    if p.id.card().side != rule.side
-        || rule.after_hq && (g.run.is_some() || !g.successful.servers().iter().any(|s| s == "hq"))
-    {
+    let timely = match rule.timing {
+        BoardTiming::Any => true,
+        BoardTiming::ThisTurn(server) => {
+            g.run.is_none() && g.successful.servers().iter().any(|s| s == server)
+        }
+        BoardTiming::Response(_) => {
+            g.run.is_none() && g.runner_state.run_responses.contains(&source)
+        }
+    };
+    if p.id.card().side != rule.side || !timely {
         return false;
     }
     if matches!(rule.action, Mode::RehostNonAi { .. })
@@ -64,7 +80,7 @@ pub(crate) fn can_attach(g: &Game, source: &Piece, host: &Piece) -> bool {
         && source.faceup
         && host.faceup
         && source.uid != host.uid
-        && (super::program_hosts::destinations(g, source).any(|(p, _)| p.uid == host.uid)
+        && (super::program_hosts::placement(g, source, host).is_some()
             || definition(source.id)
                 .and_then(|d| d.board_target)
                 .is_some_and(|r| {
@@ -148,11 +164,7 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
         Mode::Blank => g.runner_state.muted.push((uid, g.serial)),
         Mode::TaxRez(n) => g.runner_state.extra_rez.push((uid, g.serial, n)),
         Mode::ReturnToHq => {
-            let mut p = g.detach(uid)?;
-            p.faceup = false;
-            p.rezzed = false;
-            g.rotate(&mut p);
-            g.corp.hand.push(p);
+            g.return_to_hand(uid)?;
         }
         Mode::Trash => g.trash_by(Runner, uid)?,
         Mode::Derez => g.derez_by(Runner, uid)?,

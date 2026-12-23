@@ -166,16 +166,16 @@ fn declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_res
         "daily_casts",
         "diesel",
     ];
-    for (index, kind, count) in [
-        (0, CardKind::Hardware, 5),
-        (1, CardKind::Program, 4),
-        (2, CardKind::Resource, 6),
+    for (kind, count) in [
+        (CardKind::Hardware, 5),
+        (CardKind::Program, 4),
+        (CardKind::Resource, 6),
     ] {
         for take in [true, false] {
             let (b, events) = record(
                 "the_wizards_chest",
                 json!({"stack":stack,"flags":{"success:hq":1,"success:archives":1,"success:rd":1}}),
-                &[Use("the_wizards_chest"), Count(index), Take(take)],
+                &[Use("the_wizards_chest"), Type(kind), Take(take)],
             );
             assert_eq!(
                 b.game
@@ -236,7 +236,7 @@ fn a_faceup_search_exposes_only_the_checked_prefix_and_keeps_duplicate_copies_di
         .game
         .actions()
         .iter()
-        .position(|a| *a == crate::Action::Runner(runner::Choice::Amount(1)))
+        .position(|a| *a == crate::Action::Runner(runner::Choice::Type(crate::Kind::Program)))
         .unwrap();
     b.choose_index(index, None);
     let mut b = b.reopen();

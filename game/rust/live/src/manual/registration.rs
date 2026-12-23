@@ -50,8 +50,14 @@ pub struct RegisteredDeck(Deck);
 
 impl RegisteredDeck {
     pub fn checked(value: &Value, side: Side) -> Result<Self, String> {
-        let deck = Registration::deserialize(value)
-            .map_err(|_| "Choose a legal deck for this side and format.")?;
+        // serde also accepts struct fields as a positional sequence.
+        // A network registration must always be an explicit object.
+        if !value.is_object() {
+            return Err(trace7_formats::Rejection::Invalid.to_string());
+        }
+        let list = trace7_formats::Deck::deserialize(value)
+            .map_err(|_| trace7_formats::Rejection::Invalid.to_string())?;
+        let deck = Registration::check(list).map_err(|e| e.to_string())?;
         register(deck.into_deck(), side).map(Self)
     }
 

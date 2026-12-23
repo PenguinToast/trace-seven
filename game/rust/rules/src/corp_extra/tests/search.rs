@@ -30,6 +30,94 @@ fn launch(g: &mut Game, name: &str) {
     step(g, Action::Play { uid, cost });
 }
 
+fn copies_in_archives(g: &mut Game, count: usize) -> Vec<Uid> {
+    (0..count)
+        .map(|_| {
+            let mut p = g.corp.deck.pop().unwrap();
+            p.id = id("ice_wall").unwrap();
+            p.faceup = true;
+            let uid = p.uid;
+            g.corp.discard.push(p);
+            uid
+        })
+        .collect()
+}
+
+fn required_pick(g: &mut Game, uid: Uid) {
+    assert!(!g.actions().contains(&Action::Answer(false)));
+    assert!(restore(g).apply(Action::Answer(false)).is_err());
+    step(g, Action::Select(uid));
+}
+
+#[test]
+fn mandatory_archives_shuffle_cannot_end_early_with_copies_left() {
+    for count in 0..=3 {
+        let mut g = corp();
+        let copies = copies_in_archives(&mut g, count);
+        let source = install(&mut g, "reboot_acheron");
+        g.trigger(source, crate::Event::Rezzed).unwrap();
+        g.settle().unwrap();
+        for &uid in copies.iter().rev().take(2) {
+            required_pick(&mut g, uid);
+            assert!(!g.actions().contains(&Action::Select(uid)));
+        }
+        assert_eq!(g.corp.discard.len(), count.saturating_sub(2));
+        if count == 3 {
+            assert_eq!(g.corp.discard[0].uid, copies[0]);
+        }
+        assert!(
+            copies
+                .iter()
+                .rev()
+                .take(2)
+                .all(|&uid| g.corp.deck.iter().any(|p| p.uid == uid))
+        );
+        assert!(g.prompt.is_none());
+    }
+}
+
+#[test]
+fn mandatory_flip_recycles_only_chosen_copies_then_places_the_endpoints() {
+    for count in 0..=5 {
+        let mut g = corp();
+        let copies = copies_in_archives(&mut g, count);
+        let uid = agenda(&mut g, "reboot_uncanny_compulsion");
+        g.phase = Phase::Response;
+        step(&mut g, Action::Score(uid));
+        let flipped: Vec<_> = copies.iter().rev().take(4).copied().collect();
+        for &uid in &flipped {
+            required_pick(&mut g, uid);
+        }
+        assert_eq!(g.flipped_archives, flipped);
+        for &uid in flipped.iter().take(2) {
+            assert_eq!(
+                g.actions(),
+                flipped
+                    .iter()
+                    .filter(|u| !g.selected.contains(u))
+                    .copied()
+                    .map(Action::Select)
+                    .collect::<Vec<_>>(),
+            );
+            required_pick(&mut g, uid);
+        }
+        if let Some(&top) = flipped.get(2) {
+            required_pick(&mut g, top);
+            assert_eq!(g.corp.deck[0].uid, top);
+        }
+        if let Some(&bottom) = flipped.get(3) {
+            assert_eq!(g.corp.deck.last().unwrap().uid, bottom);
+        }
+        assert!(g.prompt.is_none());
+        assert!(g.flipped_archives.is_empty());
+        assert_eq!(g.corp.discard.len(), count.saturating_sub(4));
+        if count == 5 {
+            assert_eq!(g.corp.discard[0].uid, copies[0]);
+            assert!(g.corp.discard[0].faceup);
+        }
+    }
+}
+
 fn install_ice(g: &mut Game, target: Uid, site: &str) {
     let install = g.actions().into_iter().find(|a| {
         matches!(a, Action::Install { uid, server: Some(s), .. } if *uid == target && s == site)

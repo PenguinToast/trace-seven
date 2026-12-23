@@ -167,32 +167,36 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
     };
     if let Some(id) = destination {
         row["server"] = id.into();
-        let terms = g.server_placement(p, id, cost);
-        if let Some(server) = terms.server {
-            row["serverInstall"] = json!({
-                "server":id, "zone":if server.ice {"ice"} else {"root"}, "minimum":server.minimum
-            });
-            if let Some(price) = server.price {
-                row["serverInstall"]["cost"] = price.into();
-            }
-            if let Some(price) = server.empty_price {
-                row["serverInstall"]["emptyCost"] = price.into();
-            }
-            if !terms.replaces.is_empty() {
-                row["serverInstall"]["required"] = json!(
-                    terms
-                        .replaces
-                        .iter()
-                        .map(|&uid| g.uid(uid))
-                        .collect::<Vec<_>>()
-                );
-                replacements(g, &terms.replaces, &mut row);
-            }
-        }
+        server_review(g, p, id, cost, &mut row);
     } else {
         install_runner(g, p, &mut row, true);
     }
     row
+}
+
+pub(super) fn server_review(g: &Game, p: &Piece, id: &str, cost: i16, row: &mut Value) {
+    let terms = g.server_placement(p, id, cost);
+    if let Some(server) = terms.server {
+        row["serverInstall"] = json!({
+            "server":id, "zone":if server.ice {"ice"} else {"root"}, "minimum":server.minimum
+        });
+        if let Some(price) = server.price {
+            row["serverInstall"]["cost"] = price.into();
+        }
+        if let Some(price) = server.empty_price {
+            row["serverInstall"]["emptyCost"] = price.into();
+        }
+        if !terms.replaces.is_empty() {
+            row["serverInstall"]["required"] = json!(
+                terms
+                    .replaces
+                    .iter()
+                    .map(|&uid| g.uid(uid))
+                    .collect::<Vec<_>>()
+            );
+            replacements(g, &terms.replaces, row);
+        }
+    }
 }
 
 fn replacements(g: &Game, ids: &[Uid], row: &mut Value) {
@@ -404,14 +408,25 @@ fn offer(g: &Game, a: &Action) -> Value {
         Install { uid, server, cost } => g
             .piece(*uid)
             .map_or(Value::Null, |p| install(g, p, server.as_deref(), *cost)),
-        Rez { uid, cost } => targeted(g, *uid, "rez", "Rez {0}", Some(*cost)),
+        Rez { uid, cost } => {
+            let mut row = targeted(g, *uid, "rez", "Rez {0}", Some(*cost));
+            if let Some(quote) = g.action_terms(a).price
+                && let Some(explanation) = price_explanation(&quote, *uid, None)
+            {
+                row["costExplanation"] = explanation;
+            }
+            row
+        }
         Advance(uid) => targeted(g, *uid, "advance", "Advance {0}", Some(1)),
         Score(uid) => targeted(g, *uid, "score", "Score {0}", None),
-        Trash(uid) => {
+        Trash { uid, .. } => {
             let quote = g.action_terms(a);
             let mut row = targeted(g, *uid, "trash-resource", "Trash {0}", quote.credits);
-            if let Some(count) = quote.trash_from_hq {
-                row["trashFromHQ"] = count.into();
+            if let Some(hq) = quote.hq_cost {
+                row["trashFromHQ"] = hq.count().into();
+                if let Some(detail) = hq_explanation(&hq, *uid, None) {
+                    row["costExplanation"] = detail;
+                }
             }
             row
         }
@@ -427,11 +442,15 @@ fn offer(g: &Game, a: &Action) -> Value {
             };
             let warning = g.ability_warning(p, ability);
             let single = d.abilities.len() == 1 && ability.mode.is_none() && warning.is_none();
-            let mut row = link(g, p, abilities::offer(g, ability, p, single));
+            let mut row = link(
+                g,
+                p,
+                abilities::offer(g, ability, p, single, g.action_terms(a).breaks.as_ref()),
+            );
             if let Some(warning) = warning {
                 play_warning(&mut row, &msg(warning));
             }
-            if matches!(ability.cost, trace7_cards::Cost::Expend { .. }) {
+            if ability.is_expend() {
                 row["kind"] = "expend".into();
             }
             quote_targets(g, &mut row, a);

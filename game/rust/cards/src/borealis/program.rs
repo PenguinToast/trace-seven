@@ -23,6 +23,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "matryoshka",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                faceup: None,
+                accepts: |host, child| child == host,
+                ..crate::selection::Storage::RUNNER
+            }),
             breaker: Some(fixed(Class::Any, 0, 0, 1, 1)),
             modifiers: &[Modifier::PumpWithHostedCopy],
             triggers: &[on(
@@ -113,6 +118,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "flux_capacitor",
         &Definition {
             modifiers: &[Modifier::HostIce],
+            reactions: &[Reaction::optional(Event::FirstHostBreak, |g| {
+                g.can_charge()
+            })],
             triggers: &[on(
                 Event::FirstHostBreak,
                 Effect::Runner(RunnerEffect::Charge { optional: true }),
@@ -190,6 +198,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     stores: Some("power"),
                     label: Label::Custom(Key("Pay 2 credits to place 1 power counter")),
                     pump: Some(crate::ability::PumpOffer::Stored),
+                    blocked_at_ice: Some(crate::ability::QuickTarget::PumpToBreak),
                     ..Offer::new(Key("Add 1 power counter"))
                 },
             )],

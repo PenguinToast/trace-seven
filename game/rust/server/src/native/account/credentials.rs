@@ -12,8 +12,14 @@ const DENIED: Failure = Failure(401, "Account or password is incorrect.");
 const BAD_CODE: Failure = Failure(401, "Account or recovery key is incorrect.");
 
 pub(super) async fn limit(db: &mut Client, key: &str, max: i32) -> Result<()> {
+    #[cfg(feature = "native-metrics")]
+    let rate = crate::native::metrics::capture::step("auth.rate_limit");
+    #[cfg(feature = "native-metrics")]
+    let transaction = rate.child("db.transaction");
     let tx = db.transaction().await?;
     let allowed = attempt(&tx, key, max, false).await?;
+    #[cfg(feature = "native-metrics")]
+    let _commit = transaction.child("db.commit");
     tx.commit().await?;
     if !allowed {
         return Err(Failure(429, "Too many attempts. Try again in ten minutes."));
@@ -560,6 +566,8 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
                 _ => return Err(Failure(400, "Unknown verification purpose.")),
             };
             limit(db, &format!("verify-ip:{address}"), 60).await?;
+            #[cfg(feature = "native-metrics")]
+            let _proof = crate::native::metrics::capture::step("db.email_proof");
             return Ok(reply(
                 200,
                 json!({"email": proof(db,p,verification,false).await?}),

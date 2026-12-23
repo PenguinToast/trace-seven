@@ -14,7 +14,7 @@ fn play_event(g: &mut Game, name: &str) -> Uid {
 
 #[test]
 fn a_turn_install_tracks_the_instance_and_does_not_charge_twice_when_restored() {
-    use runner::Choice::{Amount, Pick};
+    use runner::Choice::{Area, Pick};
     for heap in [true, false] {
         let mut g = table();
         let mut card = g.runner.deck.pop().unwrap();
@@ -28,7 +28,12 @@ fn a_turn_install_tracks_the_instance_and_does_not_charge_twice_when_restored() 
         }
         play_event(&mut g, "test_run");
         let balance = g.runner.credits;
-        g.apply(Action::Runner(Amount(i16::from(heap)))).unwrap();
+        g.apply(Action::Runner(Area(if heap {
+            trace7_cards::selection::ProgramArea::Heap
+        } else {
+            trace7_cards::selection::ProgramArea::Stack
+        })))
+        .unwrap();
         let mut game = restore(&g);
         game.apply(Action::Runner(Pick(target))).unwrap();
         assert_eq!(game.runner.credits, balance);
@@ -48,7 +53,7 @@ fn a_turn_install_tracks_the_instance_and_does_not_charge_twice_when_restored() 
 
 #[test]
 fn a_first_encounter_loan_can_decline_the_heap_or_return_the_copy_to_the_stack() {
-    use runner::Choice::{Amount, Pass, Pick, Run};
+    use runner::Choice::{Area, Pass, Pick, Run};
     let mut g = table();
     install(&mut g, "enigma");
     let mut card = g.runner.deck.pop().unwrap();
@@ -64,7 +69,10 @@ fn a_first_encounter_loan_can_decline_the_heap_or_return_the_copy_to_the_stack()
         }
         g.apply(Continue).unwrap();
     }
-    g.apply(Action::Runner(Amount(1))).unwrap();
+    g.apply(Action::Runner(Area(
+        trace7_cards::selection::ProgramArea::Heap,
+    )))
+    .unwrap();
     let mut g = restore(&g);
     assert!(g.actions().contains(&Action::Runner(Pass)));
     g.apply(Action::Runner(Pick(program))).unwrap();

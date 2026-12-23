@@ -73,6 +73,11 @@ fn tutor_brings_the_expected_breaker_to_grip_unless_rezzed_ice_changes_the_need(
             (id("palisade").unwrap(), walls),
             (id("whitespace").unwrap(), gates),
         ]);
+        if exposed {
+            let layer = &g.server("rd").unwrap().ice[0];
+            assert_eq!(layer.id.name(), "palisade");
+            assert!(layer.rezzed);
+        }
         let uid = g.runner.hand[0].uid;
         let event = g
             .actions()
@@ -110,6 +115,8 @@ fn belief_about_hidden_ice_tracks_rez_money_and_faceup_archives_only() {
             "hand":["sure_gamble","sure_gamble","sure_gamble","sure_gamble"]},
         "rig":["cleaver"], "servers":[{"id":"rd","ice":[{"id":"palisade","rezzed":false}]}]
     }));
+    assert_eq!(g.rig[0].id.name(), "cleaver");
+    assert_eq!(g.server("rd").unwrap().ice[0].id.name(), "palisade");
     let score = |g: &Game, wall, count, name| {
         let v = g.observe(Runner, &g.actions()).unwrap();
         let list = List::from([(id("palisade").unwrap(), wall), (id(name).unwrap(), count)]);
@@ -141,6 +148,7 @@ fn the_last_two_clicks_clear_both_tags_before_drawing() {
             "hand":["vrcation"],"deck":["cleaver","corroder","leech","mayfly"]},
         "rig":["unity"]
     }));
+    assert_eq!(g.rig[0].id.name(), "unity");
     let mut memory = Memory::default();
     for remaining in [1, 0] {
         // Pass the paid windows between actions, retaining the bot's memory.
@@ -327,6 +335,7 @@ fn the_second_conduit_run_reaches_past_the_card_already_seen() {
             "hand":["rising_tide","rising_tide","rising_tide"]},
         "rig":["conduit"]
     }));
+    assert_eq!(g.rig[0].id.name(), "conduit");
     let source = g.rig[0].uid;
     let mut memory = Memory::default();
     let mut launches = 0;

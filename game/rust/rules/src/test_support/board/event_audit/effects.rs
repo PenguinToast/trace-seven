@@ -102,9 +102,9 @@ fn diversion_transfers_the_three_remaining_credits_and_replaces_hq() {
 #[test]
 fn embezzle_pays_only_for_the_matching_hq_type_and_never_steals() {
     for (n, print, other) in [
-        (1, "ice_wall", "crisium_grid"),
-        (2, "hedge_fund", "project_atlas"),
-        (3, "crisium_grid", "ice_wall"),
+        (crate::Kind::Ice, "ice_wall", "crisium_grid"),
+        (crate::Kind::Operation, "hedge_fund", "project_atlas"),
+        (crate::Kind::Upgrade, "crisium_grid", "ice_wall"),
     ] {
         let mut b = runner();
         let hit = hand(&mut b, print);
@@ -114,9 +114,9 @@ fn embezzle_pays_only_for_the_matching_hq_type_and_never_steals() {
             b.offers()
                 .iter()
                 .enumerate()
-                .any(|(i, a)| Number(n).offered(b, a, i))
+                .any(|(i, a)| CardType(n).offered(b, a, i))
         });
-        answer(&mut b, Number(n));
+        answer(&mut b, CardType(n));
         let seen = reveals(&b);
         assert_eq!(seen.len(), 2);
         assert!(seen.contains(&id(print).unwrap()) && seen.contains(&id(other).unwrap()));
@@ -191,7 +191,11 @@ fn compile_installs_from_the_heap_free_and_returns_the_exact_copy_to_the_bottom(
     live(&mut b, "ice_wall", "hq");
     start(&mut b, Runner);
     launch(&mut b, "compile");
-    b.finish_script("compile", &[Site("hq"), Number(1)], &[Card(breaker)]);
+    b.finish_script(
+        "compile",
+        &[Site("hq"), Area(trace7_cards::selection::ProgramArea::Heap)],
+        &[Card(breaker)],
+    );
     assert!(b.installs.contains(&breaker));
     assert_eq!(b.game.runner.deck.last().unwrap().uid, breaker);
     assert_eq!(b.game.runner.credits, 30 - cost("compile"));

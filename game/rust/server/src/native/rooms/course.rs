@@ -54,3 +54,6 @@ pub fn completed(b: &Value) -> Option<&'static str> {
                 )))
     .then_some(id)
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,380 @@
+//! Plan a new installation before a temporary program returns to the
+//! stack or after an installed breaker runs out of counters.
+use super::*;
+
+fn repeatable(id: PrintId) -> bool {
+    definition(id).is_some_and(|d| {
+        d.abilities.iter().any(|a| {
+            matches!(a.cost, Cost::Click(1))
+                && !a.once
+                && a.requirement.is_none()
+                && matches!(a.effects(), [Effect::Gain(2..)])
+        })
+    })
+}
+
+fn recycle(card: &Seen) -> bool {
+    card.returns_to_stack
+        || card.counters.power == 0
+            && rules(card)
+                .and_then(|d| d.breaker)
+                .is_some_and(|b| matches!(b.payment, BreakPayment::Power(_)))
+}
+
+fn temporary(d: &Definition) -> bool {
+    matches!(
+        d.play,
+        [Effect::Runner(RunnerEffect::SearchTemporaryProgram)]
+    )
+}
+fn reinstall(d: &Definition) -> bool {
+    d.ai.iter().any(|h| matches!(h, Hint::ReinstallProgram))
+}
+
+impl Seat<'_> {
+    pub(super) fn rig_decision(&self) -> Option<usize> {
+        let menu = &self.view.offers;
+        let focus = self.view.focus.as_ref().and_then(rules);
+        if let Some(run) = &self.view.run {
+            if run.rezzed_on_approach
+                && run.phase == "approach-ice"
+                && self
+                    .view
+                    .runner
+                    .active_identity
+                    .and_then(definition)
+                    .is_some_and(|d| {
+                        d.triggers
+                            .iter()
+                            .any(|t| t.on == trace7_rules::cards::Event::EncounterAfterRez)
+                    })
+            {
+                return menu.iter().position(|o| {
+                    use trace7_rules::cards::selection::{RunnerPile, StorageStep};
+                    o.kind == "ability"
+                        && o.direct_ability().is_some_and(|a| {
+                            matches!(a.cost, Cost::Pay(_))
+                                && matches!(
+                                    a.effects(),
+                                    [Effect::RunnerPile(RunnerPile::Storage(
+                                        StorageStep::SpendPower
+                                    ))]
+                                )
+                        })
+                });
+            }
+            return None;
+        }
+        if self.clicks > 0
+            && !self.view.active.is_corp()
+            && self.view.phase == "response"
+            && !self.rig().any(|p| p.id.is_some_and(repeatable))
+            && let Some((index, offer)) = menu.iter().enumerate().find(|(_, o)| {
+                o.kind == "ability"
+                    && o.direct_ability().is_some_and(|a| {
+                        matches!(a.cost, Cost::TrashAndPay(_))
+                            && matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)])
+                    })
+            })
+            && let Some(id) = self.remaining_stack().and_then(|cards| {
+                cards
+                    .into_iter()
+                    .find(|&(id, n)| n > 0 && repeatable(id))
+                    .map(|p| p.0)
+            })
+            && self.credits >= cost(offer) + i64::from(id.card().cost.unwrap_or_default())
+        {
+            return Some(index);
+        }
+        // The setup click already paid for the installation. If a program
+        // must leave, prefer a redundant search to a live source of income.
+        let release = || {
+            menu.iter().enumerate().filter(|(_, a)| {
+                a.kind == "select"
+                    && a.pick_purpose == Some("replace")
+                    && a.id.is_some_and(|id| id.card().kind == Kind::Program)
+            })
+        };
+        if self
+            .view
+            .focus
+            .as_ref()
+            .and_then(printed)
+            .is_some_and(|p| p.kind == Kind::Program)
+            && release().any(|(_, o)| o.id.is_some_and(repeatable))
+        {
+            return release()
+                .find(|(_, o)| {
+                    rules(*o).is_some_and(|d| {
+                        d.abilities.iter().any(|a| {
+                            matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)])
+                        })
+                    })
+                })
+                .map(|(i, _)| i);
+        }
+        if focus.is_some_and(|d| {
+            matches!(
+                d.play,
+                [Effect::ToGrip(
+                    trace7_rules::cards::selection::ToGrip::Heap { .. }
+                )]
+            )
+        }) {
+            return menu.iter().position(|o| {
+                o.kind == "select" && o.id.is_some_and(|id| id.card().has_subtype("virus"))
+            });
+        }
+        if focus.is_some_and(temporary) {
+            let heap = self
+                .view
+                .runner
+                .discard
+                .iter()
+                .any(|p| p.id.is_some_and(repeatable));
+            if let Some(i) = menu
+                .iter()
+                .position(|a| a.mode.as_deref() == Some(if heap { "heap" } else { "stack" }))
+            {
+                return Some(i);
+            }
+        }
+        if focus.is_some_and(reinstall) {
+            if let Some(i) = menu.iter().position(|o| {
+                o.kind == "select"
+                    && o.card
+                        .as_ref()
+                        .is_some_and(|uid| self.rig().any(|p| p.uid == *uid && recycle(p)))
+            }) {
+                return Some(i);
+            }
+            if let Some(i) = menu.iter().position(|o| {
+                o.kind == "select"
+                    && rules(o)
+                        .and_then(|d| d.breaker)
+                        .is_some_and(|b| matches!(b.payment, BreakPayment::Power(_)))
+            }) {
+                return Some(i);
+            }
+        }
+        if focus.is_some_and(|d| {
+            temporary(d)
+                || reinstall(d)
+                || d.abilities
+                    .iter()
+                    .any(|a| matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)]))
+        }) {
+            return menu
+                .iter()
+                .position(|o| o.kind == "select" && o.id.is_some_and(repeatable));
+        }
+        // Optional install during another install. An offered program can
+        // be legal via replacement yet still cost more than the saved click.
+        if self.view.phase == "choice"
+            && !self.view.active.is_corp()
+            && self.view.runner.active_identity.is_some_and(|id| {
+                self.rig().filter_map(|p| p.id).any(|p| {
+                    trace7_rules::cards::effects_on(
+                        id,
+                        trace7_rules::cards::Event::FirstRunnerInstall,
+                        None,
+                        Some(p),
+                    )
+                    .any(|e| {
+                        matches!(
+                            e,
+                            Effect::Runner(RunnerEffect::DiscountInstall {
+                                cards: trace7_rules::cards::selection::GripInstall::SameType(_),
+                                ..
+                            })
+                        )
+                    })
+                })
+            })
+            && menu.iter().any(|a| a.mode.as_deref() == Some("decline"))
+        {
+            return menu.iter().position(|o| {
+                o.pick_purpose == Some("install")
+                    && o.kind == "select"
+                    && !o.play_warning
+                    && o.id.is_some_and(|id| {
+                        id.card().kind == Kind::Program
+                            && i64::from(id.card().memory.unwrap_or_default())
+                                + self.view.runner.memory
+                                <= self.view.runner.max_memory
+                    })
+            });
+        }
+        None
+    }
+
+    pub(super) fn develop_engine(&self) -> Option<usize> {
+        let menu = &self.view.offers;
+        let plays = || {
+            menu.iter().enumerate().filter(|(_, a)| {
+                a.kind == "play" && !a.secondary && !a.early_answer && !a.play_warning
+            })
+        };
+        if let Some(mill) = menu.iter().position(|a| {
+            a.kind == "ability"
+                && a.direct_ability()
+                    .is_some_and(|a| matches!(a.effects(), [Effect::TrashTopRd]))
+        }) {
+            if self.view.corp.deck <= self.clicks {
+                return Some(mill);
+            }
+            if let Some((i, _)) = plays().find(|(_, a)| {
+                rules(*a).is_some_and(|d| {
+                    d.modifiers
+                        .iter()
+                        .any(|m| matches!(m, Modifier::ResourceTrashCredits(_)))
+                })
+            }) {
+                return Some(i);
+            }
+        }
+        let keep = plays()
+            .find(|(_, a)| rules(*a).is_some_and(reinstall))
+            .map(|(i, _)| i);
+        if keep.is_some() && self.rig().any(recycle) {
+            return keep;
+        }
+        if self.clicks >= 2
+            && (self.clicks >= 4 || keep.is_some())
+            && !self.rig().any(|p| p.id.is_some_and(repeatable))
+            && let Some((i, _)) = plays().find(|(_, o)| rules(*o).is_some_and(temporary))
+            && (self
+                .view
+                .runner
+                .discard
+                .iter()
+                .any(|p| p.id.is_some_and(repeatable))
+                || self
+                    .remaining_stack()
+                    .is_some_and(|cards| cards.iter().any(|(&id, &n)| n > 0 && repeatable(id))))
+        {
+            return Some(i);
+        }
+        if self.clicks >= 2
+            && self.view.runner.deck > self.view.runner.limit
+            && self.hand.len() < self.view.runner.limit as usize
+            && let Some((i, _)) = plays().find(|(_, o)| {
+                rules(*o).is_some_and(|d| {
+                    d.abilities.iter().any(|a| {
+                        Self::income_draw(a, 0)
+                            .is_some_and(|p| p.draw > 0 && p.credits > 0 && p.clicks == 1)
+                    })
+                }) && o.id.is_some_and(|id| !self.installed(&id.card().id))
+            })
+        {
+            return Some(i);
+        }
+        None
+    }
+}
+
+impl Seat<'_> {
+    pub(super) fn first_subtype(&self, ice: &Seen, class: Class) -> bool {
+        !self.view.runner.encountered
+            && self
+                .view
+                .runner
+                .active_identity
+                .and_then(definition)
+                .is_some_and(|d| {
+                    d.modifiers
+                        .contains(&Modifier::FirstEncounterSubtype(class))
+                })
+            && self.view.servers.iter().any(|site| {
+                site.ice
+                    .iter()
+                    .rev()
+                    .find(|p| p.rezzed || p.uid == ice.uid)
+                    .is_some_and(|p| p.uid == ice.uid)
+            })
+    }
+
+    pub(super) fn extra_break_price(&self) -> Option<i64> {
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .flat_map(|id| {
+                trace7_rules::cards::effects(id, trace7_rules::cards::Event::PartialBreak)
+            })
+            .filter_map(|e| match e {
+                Effect::OfferExtraBreak(n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .min()
+    }
+}
+
+impl Seat<'_> {
+    /// A discard to break one row is not damage protection if that row
+    /// would have dealt one damage and the Corp still has a paid hit.
+    pub(super) fn exhausts_grip(&self, site: &Server, budget: i64, grip: i64) -> bool {
+        let finishing_hit = self.view.corp.scored.iter().any(|card| {
+            !card.suppressed
+                && rules(card).is_some_and(|d| {
+                    d.abilities.iter().enumerate().any(|(i, a)| {
+                        matches!(a.cost,Cost::Agenda(n) if i64::from(n)<=card.counters.agenda)
+                            && card.used.get(i) != Some(&true)
+                            && matches!(a.effects(), [Effect::Damage(_, 1..)])
+                    })
+                })
+        });
+        if !finishing_hit {
+            return false;
+        }
+        let threat = |id| {
+            definition(id).is_some_and(|d| {
+                d.ai.iter().any(|h| matches!(h, Hint::RowsPerGrip))
+                    && d.granted.is_some_and(|row| {
+                        matches!(
+                            row.instruction,
+                            trace7_rules::cards::ice::Subroutine::Damage(_)
+                        )
+                    })
+            })
+        };
+        for layer in site.ice.iter().filter(|p| !p.suppressed) {
+            let stranded = |id: PrintId| {
+                let possible = horizon::possible_layer(layer, id, &site.id);
+                let Some(strength) = possible.strength else {
+                    return false;
+                };
+                !self.rig().any(|piece| {
+                    self.break_cost_with_grip(
+                        piece,
+                        &possible,
+                        strength,
+                        grip.max(0) as usize,
+                        EarlierBreaks::default(),
+                        grip,
+                    )
+                    .is_some_and(|price| {
+                        price.grip < grip
+                            && price.credits <= budget
+                            && price.power <= piece.counters.power
+                            && price.virus <= piece.counters.virus
+                    })
+                })
+            };
+            if let Some(id) = layer.print() {
+                if threat(id) && stranded(id) {
+                    return true;
+                }
+            } else if self.opponent.is_some_and(|list| {
+                list.keys().copied().any(|id| {
+                    threat(id)
+                        && self.memory.knowledge.copies(Some(list), id) > 0
+                        && i64::from(id.card().cost.unwrap_or_default()) <= self.view.corp.credits
+                        && stranded(id)
+                })
+            }) {
+                return true;
+            }
+        }
+        false
+    }
+}

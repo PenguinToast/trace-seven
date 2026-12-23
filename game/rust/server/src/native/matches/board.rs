@@ -17,8 +17,20 @@ pub(super) fn view(game: &ManualMatch, side: Side) -> Value {
     manual::view::recorded(game.trusted_game(), side)
 }
 
+/// Project knowledge of a central card without publishing its pile
+/// position or handle. This never changes the authenticated action keys.
+pub(super) fn mask_access(view: &mut Value) {
+    trace7_archive::mask_central_access(view, |_, print| {
+        manual::id(print).is_ok_and(|p| p.card().side == Side::Runner)
+    });
+}
+
 pub(super) fn caption(a: &Value) -> String {
-    match a["kind"].as_str().unwrap_or_default() {
+    default_caption(a["kind"].as_str().unwrap_or_default())
+}
+
+pub(super) fn default_caption(kind: &str) -> String {
+    match kind {
         "keep" => "Keep hand",
         "mulligan" => "Take a mulligan",
         "credit" => "Gain 1 credit",

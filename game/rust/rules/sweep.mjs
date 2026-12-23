@@ -5,6 +5,7 @@ import { native } from './driver.mjs'
 import { difference } from './structured.mjs'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { referenceView } from './reference.mjs'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { coverage, history, projection, sides } from './projection.mjs'
 import { historyStep } from './history.mjs'
@@ -104,7 +105,7 @@ function observe(id, rich, mode = 0) {
   const streams = sides.map(() => eventStream())
   let previous
   function capture() {
-    const pair = sides.map(side => g.project(side,false))
+    const pair = sides.map(side => referenceView(g, side, false))
     const reference = pair.map((view, seat) => streams[seat](view, puzzle.id + '/' + sides[seat]))
     const views = reference.map(expectedView)
     const journals = compareHistory ? reference.map((v, i) => historyStep(v, previous?.[i])) : undefined

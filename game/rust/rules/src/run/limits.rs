@@ -1,14 +1,32 @@
 //! The ice can limit printed rows without affecting granted rows. These
 //! limits depend on both physical sources and are rechecked between payments.
 use super::{Game, Piece, Run, Sub, Uid, breakers::live, definition};
+use crate::Source;
 use trace7_cards::Modifier;
+
+/// A resolved prohibition survives the source leaving play. It expires
+/// when the target leaves play, even on a same-turn reinstall.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub struct BreakLock {
+    pub source: Source,
+    pub target: Source,
+}
+
+impl Run {
+    pub fn break_lock(&self, uid: Uid) -> Option<Source> {
+        self.break_locks
+            .iter()
+            .find(|lock| lock.target.uid == uid)
+            .map(|lock| lock.source)
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct BreakLimits {
     pub printed: usize,
     pub total: usize,
     pub reason: Option<&'static str>,
-    pub cite_ice: bool,
+    pub source: Option<Source>,
 }
 
 impl BreakLimits {
@@ -16,25 +34,20 @@ impl BreakLimits {
         printed: usize::MAX,
         total: usize::MAX,
         reason: None,
-        cite_ice: false,
+        source: None,
     };
 
-    const fn blocked(reason: &'static str, cite_ice: bool) -> Self {
+    const fn blocked(reason: &'static str, source: Option<Source>) -> Self {
         Self {
             printed: 0,
             total: 0,
             reason: Some(reason),
-            cite_ice,
+            source,
         }
     }
 
     pub(crate) fn eligible(self, sub: &Sub) -> bool {
         self.total > 0 && live(sub) && (sub.granted || self.printed > 0)
-    }
-
-    pub(crate) fn permits(self, run: &Run, rows: &[usize]) -> bool {
-        rows.len() <= self.total
-            && rows.iter().filter(|&&i| !run.subs[i].granted).count() <= self.printed
     }
 }
 
@@ -48,6 +61,11 @@ impl Game {
             })
     }
 
+    pub fn break_guard(&self, ice: Uid) -> Option<Source> {
+        self.marker(ice, Modifier::PreventBreakMarked)
+            .map(Into::into)
+    }
+
     pub fn break_limits(&self, uid: Uid) -> BreakLimits {
         let Some(run) = &self.run else {
             return BreakLimits::OPEN;
@@ -55,22 +73,33 @@ impl Game {
         let Some(ice) = run.ice.and_then(|uid| self.piece(uid)) else {
             return BreakLimits::OPEN;
         };
-        if self
-            .lockdown()
-            .and_then(|p| definition(p.id))
-            .is_some_and(|d| d.modifiers.contains(&Modifier::IcebreakersOnly))
+        if let Some(source) = run.break_lock(uid) {
+            return BreakLimits::blocked(
+                "This card can’t break subroutines this run.",
+                Some(source),
+            );
+        }
+        if uid != ice.uid
+            && let Some(source) = self.break_guard(ice.uid)
+        {
+            return BreakLimits::blocked(
+                "Runner cards can’t break subroutines on this ice.",
+                Some(source),
+            );
+        }
+        if let Some(lockdown) = self.lockdown()
+            && definition(lockdown.id)
+                .is_some_and(|d| d.modifiers.contains(&Modifier::IcebreakersOnly))
             && !self
                 .piece(uid)
                 .is_some_and(|p| p.id.card().has_subtype("icebreaker"))
         {
-            return BreakLimits::blocked("Only icebreakers can break subroutines.", false);
-        }
-        if run.cannot_break.contains(&uid) {
-            return BreakLimits::blocked("This card can’t break subroutines this run.", false);
+            return BreakLimits::blocked(
+                "Only icebreakers can break subroutines.",
+                Some(lockdown.into()),
+            );
         }
         if run.breaks.blocked
-            || (uid != ice.uid
-                && self.marked_by(ice.uid, trace7_cards::Modifier::PreventBreakMarked))
             // A conditional ability can pay to break a row without being a
             // paid ability. Check paid locks when offering the activation.
             || self.piece(uid).is_some_and(|p| self.source_disabled(p))
@@ -79,7 +108,7 @@ impl Game {
                 .iter()
                 .any(|class| class.subtype().is_some_and(|s| self.ice_has_type(ice, s)))
         {
-            return BreakLimits::blocked("Breaking is prevented.", false);
+            return BreakLimits::blocked("Breaking is prevented.", None);
         }
         let Some(text) = definition(ice.id) else {
             return BreakLimits::OPEN;
@@ -104,7 +133,7 @@ impl Game {
         for modifier in restrictions {
             let limit = match *modifier {
                 Modifier::BreakWhileUntagged if ice.uid == uid && self.is_tagged() => {
-                    return BreakLimits::blocked("The Runner must be untagged.", false);
+                    return BreakLimits::blocked("The Runner must be untagged.", None);
                 }
                 Modifier::BreakRequiresInstalled(subtype)
                     if !self
@@ -112,18 +141,13 @@ impl Game {
                         .iter()
                         .any(|p| p.faceup && p.id.card().has_subtype(subtype)) =>
                 {
-                    return BreakLimits::blocked("Breaking is prevented.", true);
+                    return BreakLimits::blocked("Breaking is prevented.", Some(ice.into()));
                 }
-                Modifier::OnlyFracter if !is(self.piece(uid), "fracter") => {
-                    return BreakLimits::blocked(
-                        "This card can’t break the remaining printed subroutines.",
-                        true,
-                    );
-                }
+                Modifier::OnlyFracter if !is(self.piece(uid), "fracter") => 0,
                 Modifier::NoAiBreak(n)
                     if self.advancement(ice) >= n.into() && is(self.piece(uid), "ai") =>
                 {
-                    return BreakLimits::blocked("AI programs cannot break this ice.", false);
+                    return BreakLimits::blocked("AI programs cannot break this ice.", None);
                 }
                 Modifier::LimitHqBreaks(n) if run.server == "hq" => usize::from(n),
                 Modifier::LimitPrintedBreaks { limit, advancement }
@@ -165,7 +189,7 @@ impl Game {
         BreakLimits {
             printed,
             total: total.min(budget),
-            cite_ice: true,
+            source: Some(ice.into()),
             reason: (total == 0)
                 .then_some("This card can’t break the remaining printed subroutines."),
         }

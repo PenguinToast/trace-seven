@@ -95,6 +95,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_foundry_refining_the_process",
         &Definition {
+            ai: &[crate::ai::Hint::SearchRezzedCopy],
             triggers: &[crate::on_subject(Event::FirstIceRezzed, |uid| {
                 Effect::Corp(CorpEffect::SearchRezzed(uid))
             })],
@@ -123,10 +124,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nasir_meidan_cyber_explorer",
         &Definition {
-            triggers: &[on(
-                Event::EncounterAfterRez,
-                Effect::Runner(RunnerEffect::ReplacePoolWithRezCost),
-            )],
+            triggers: &[when(Event::EncounterAfterRez, |_| {
+                Decision::Apply(|g| {
+                    g.lose_credits(Side::Runner, g.context().stats.runner_credits);
+                    g.gain(
+                        Side::Runner,
+                        g.count(crate::behavior::Count::EncounteredRezCost),
+                    )
+                })
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -200,6 +206,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ayla_bios_rahim_simulant_specialist",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                faceup: Some(false),
+                limit: 6,
+                ..crate::selection::Storage::RUNNER
+            }),
             triggers: &[on(
                 Event::OpeningStack,
                 Effect::HostOpening {
@@ -255,10 +266,24 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::when(Event::ServerReached, |f| {
                 !f.used() && f.ice_in_hq()
             })],
-            triggers: &[on(
-                Event::ServerReached,
-                Effect::Corp(CorpEffect::GuardServer),
-            )],
+            triggers: &[when(Event::ServerReached, |_| Decision::FromHand {
+                prompt: "Install",
+                eligible: |card| {
+                    card.print.card().kind == trace7_catalog::Kind::Ice
+                        && card.can_install_at_attacked_server
+                },
+                optional: true,
+                then: |g, target| {
+                    g.mark_used()?;
+                    // Resolve the install and its interrupts before approaching
+                    // the new innermost ice. No jack-out on a naked server.
+                    g.queue(&[Effect::ApproachIce {
+                        target,
+                        offer_jack_out: g.approached_ice(),
+                    }])?;
+                    g.install_on_attacked_server(target, 0)
+                },
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -515,6 +540,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tennin_institute_the_secrets_within",
         &Definition {
+            ai: &[Hint::AdvanceIfNoSuccess(1)],
             reactions: &[Reaction::when(Event::TurnStarted, |g| {
                 !g.successful_last_turn()
             })],
@@ -789,6 +815,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "argus_security_protection_guaranteed",
         &Definition {
+            ai: &[crate::ai::Hint::OnStealTagOrDamage(2)],
             triggers: &[when(Event::Stolen, |_| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
@@ -829,6 +856,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "jesminder_sareen_girl_behind_the_curtain",
         &Definition {
             modifiers: &[Modifier::PreventFirstTagEachRun],
+            reactions: &[Reaction::when(Event::BeforeTag, |g| {
+                g.first_tag_in_run() && g.incoming_tags() > 0
+            })],
+            triggers: &[on(Event::BeforeTag, Effect::AvoidTags(1))],
             ..Definition::EMPTY
         },
     ),
@@ -853,6 +884,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "quetzal_free_spirit",
         &Definition {
+            turn_limits: &[TurnLimit::new("Break 1", Usage::Source)],
             abilities: &[encounter(
                 Cost::Pay(0),
                 Encounter::ManualBreak(|ice, _| ice.has_subtype("barrier")),

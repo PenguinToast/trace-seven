@@ -1,9 +1,23 @@
 use crate::behavior::{
-    Branch, Choice, Count, Damage, Decision, Label as Answer, Price, Prompt, when,
+    Branch, Choice, Count, Damage, Decision, Label as Answer, Price, Prompt, RevealBy, when,
 };
 use crate::selection::RunInstruction as Instruction;
+use crate::selection::batch::{GripCards, Movement};
 use crate::selection::{GripInstall, Instead, RunnerPile, ToGrip};
 use crate::shared::prelude::*;
+
+pub(crate) const fn coding_contract<const BASE: i16>() -> Definition {
+    Definition {
+        ai: &[Hint::SellPrograms],
+        play: const { &[Movement::TrashGrip(GripCards::Programs).select(Some(5))] },
+        after_runner_batch: Some(|batch| {
+            let count = i16::try_from(batch.moved).map_err(|_| "Too many programs")?;
+            let gain = BASE + 2 * count;
+            Ok((gain > 0).then_some(Effect::Gain(gain)))
+        }),
+        ..Definition::EMPTY
+    }
+}
 
 pub(crate) const fn discounted_stack_run(discount_per_ice: i16) -> Definition {
     Definition {
@@ -175,7 +189,18 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "emergent_creativity",
         &Definition {
-            play: &[Effect::RunnerPile(RunnerPile::ScrapEquipment)],
+            play: &[Movement::TrashGrip(GripCards::Equipment).select(None)],
+            after_runner_batch: Some(|batch| {
+                let discount = batch
+                    .targets
+                    .iter()
+                    .filter_map(|p| p.id.card().cost)
+                    .try_fold(0i16, i16::checked_add)
+                    .ok_or("Install discount overflow")?;
+                Ok(Some(Effect::Runner(RunnerEffect::SearchStack(
+                    crate::selection::StackChoice::Equipment(discount),
+                ))))
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -523,12 +548,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             pay_extra: &[Effect::RunnerPile(RunnerPile::TrashForPrice(
                 trace7_catalog::Kind::Hardware,
             ))],
-            play: &[
-                Effect::Runner(RunnerEffect::GainHalfPrice),
-                Effect::Runner(RunnerEffect::SearchStack(
-                    crate::selection::StackChoice::Hardware,
-                )),
-            ],
+            after_payment: Some(crate::payment::AfterPayment::Amount(
+                crate::payment::Value::HalfTrashedPrice,
+                Effect::Gain,
+            )),
+            play: &[Effect::Runner(RunnerEffect::SearchStack(
+                crate::selection::StackChoice::Hardware,
+            ))],
             ..Definition::EMPTY
         },
     ),
@@ -542,7 +568,17 @@ pub(crate) const CARDS: crate::Definitions = &[
             pay_extra: &[Effect::RunnerPile(RunnerPile::TrashForPrice(
                 trace7_catalog::Kind::Program,
             ))],
-            play: &[Effect::Runner(RunnerEffect::ReinstallProgram)],
+            ai: &[crate::ai::Hint::ReinstallProgram],
+            after_payment: Some(crate::payment::AfterPayment::Amount(
+                crate::payment::Value::TrashedPrice,
+                |amount| {
+                    Effect::Runner(RunnerEffect::DiscountInstall {
+                        review_target: false,
+                        cards: crate::selection::GripInstall::ReinstallProgram,
+                        amount,
+                    })
+                },
+            )),
             ..Definition::EMPTY
         },
     ),
@@ -558,7 +594,21 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "eureka",
         &Definition {
-            play: &[Effect::Runner(RunnerEffect::InstallTopOrTrash(10))],
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    let Some((uid, _)) = g.reveal_top(Side::Runner, RevealBy::Card) else {
+                        return Ok(());
+                    };
+                    g.queue(&[Effect::Runner(RunnerEffect::DiscountInstall {
+                        cards: GripInstall::RevealedTop {
+                            uid,
+                            trash_if_uninstalled: true,
+                        },
+                        amount: 10,
+                        review_target: false,
+                    })])
+                })
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -785,10 +835,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "independent_thinking",
         &Definition {
-            play: &[Effect::RunnerPile(RunnerPile::TrashForDraw {
-                limit: 5,
-                double_for: crate::selection::DoubleFor::Directive,
-            })],
+            play: &[Movement::TrashInstalled.select(Some(5))],
+            after_runner_batch: Some(|batch| {
+                let directive = batch
+                    .targets
+                    .iter()
+                    .any(|p| p.faceup && p.id.card().has_subtype("directive"));
+                let count = u8::try_from(batch.moved * if directive { 2 } else { 1 })
+                    .map_err(|_| "Draw limit")?;
+                Ok((count > 0).then_some(Effect::Draw(count)))
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -1358,17 +1414,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "freelance_coding_contract",
-        &Definition {
-            play: &[Effect::RunnerPile(RunnerPile::TrashPrograms {
-                limit: 5,
-                base: 0,
-                per_program: 2,
-            })],
-            ..Definition::EMPTY
-        },
-    ),
+    ("freelance_coding_contract", &coding_contract::<0>()),
     (
         "frame_job",
         &Definition {
@@ -1771,6 +1817,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "networking",
         &Definition {
+            ai: &[crate::ai::Hint::ReturnToClearTags],
             triggers: &[
                 on(
                     Event::Played,

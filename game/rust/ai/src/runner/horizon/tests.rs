@@ -24,7 +24,14 @@ fn guarded(tutor: bool, hidden: &str) -> (Game, List) {
     for name in grip.into_iter().chain(stack) {
         *own.entry(id(name).unwrap()).or_default() += 1;
     }
-    (opening(position), own)
+    let game = opening(position);
+    for (site, expected) in [("rd", hidden), ("hq", "enigma")] {
+        let ice = &game.server(site).unwrap().ice;
+        assert_eq!(ice.len(), 1);
+        assert_eq!(ice[0].id.name(), expected);
+        assert!(!ice[0].rezzed);
+    }
+    (game, own)
 }
 
 fn mix(walls: u16, gates: u16) -> List {
@@ -75,6 +82,12 @@ fn keep_the_clicks_for_an_empty_toll_remote_but_spend_them_to_reach_a_prize() {
             }))
             .unwrap(),
         );
+        let installed = &g.server("remote1").unwrap().root;
+        assert_eq!(installed[0].id.name(), "manegarm_skunkworks");
+        assert!(installed[0].rezzed);
+        if prize {
+            assert_eq!(installed[1].id.name(), "project_ingatan");
+        }
         let mut memory = Memory::default();
         g.apply(Action::Run("remote1".into())).unwrap();
         assert_eq!(g.runner.clicks, 2);
@@ -112,6 +125,12 @@ fn take_a_central_payout_on_open_archives_when_the_other_routes_are_blocked() {
         .unwrap(),
     );
     let mut memory = Memory::default();
+    assert_eq!(g.rig[0].id.name(), "red_team");
+    for central in ["hq", "rd"] {
+        let guard = &g.server(central).unwrap().ice[0];
+        assert_eq!(guard.id.name(), "palisade");
+        assert!(guard.rezzed);
+    }
     let team = g.rig[0].uid;
     for step in 0..24 {
         let action = next(&g, &mut memory);
@@ -190,6 +209,11 @@ fn a_dig_budgets_the_install_and_break_across_two_turn_boundaries() {
     assert_eq!(
         v.offers[decide(&v, &Memory::default(), ctx).unwrap().index].kind,
         "draw"
+    );
+    assert!(
+        Seat::new(&v, &Memory::default(), ctx)
+            .winning_dig()
+            .is_none()
     );
     assert_eq!(p.turn, 2);
     assert_eq!(p.tools[0].unwrap().name(), "gordian_blade");
@@ -348,4 +372,71 @@ fn capped_breaker_search_prefers_the_grip_refill_over_a_basic_draw() {
     }
     v.offers.truncate(1);
     assert_eq!(plan(&v).score, 750);
+}
+
+#[test]
+fn registered_and_extra_directives_move_independently_through_the_heap_and_grip() {
+    use trace7_rules::{Deck, Phase};
+    for name in ["adam_compulsive_hacker", "reboot_adam_compulsive_hacker"] {
+        let print = |name| id(name).unwrap();
+        let deck = |who, card| Deck {
+            identity: print(who),
+            format: "unlimited".into(),
+            copies: vec![print(card); 8],
+        };
+        let mut runner = deck(name, "sure_gamble");
+        let extra = print("always_be_running");
+        runner.copies.push(extra);
+        let mut g = Game::new(
+            "rig-extras",
+            [
+                deck("the_syndicate_profit_over_principle", "hedge_fund"),
+                runner,
+            ],
+        )
+        .unwrap();
+        for _ in 0..10 {
+            if g.rig.len() == 3 {
+                break;
+            }
+            let menu = g.actions();
+            let choice = if menu.contains(&Action::Keep) {
+                Action::Keep
+            } else {
+                Action::Name(print("find_the_truth"))
+            };
+            assert!(menu.contains(&choice), "{name} {menu:?}");
+            g.apply(choice).unwrap();
+        }
+        assert_eq!(g.rig.len(), 3);
+        let uid = g.rig.iter().find(|q| q.id == extra).unwrap().uid;
+        g.runner.deck.append(&mut g.runner.hand);
+        let registered = g.runner.deck.iter().position(|p| p.id == extra).unwrap();
+        g.runner.deck.swap(registered, 0);
+        g.turn = 1;
+        g.serial = 2;
+        g.side = Runner;
+        g.active = Runner;
+        g.phase = Phase::Action;
+        let own = List::from([(extra, 1), (print("sure_gamble"), 8)]);
+        let other = List::from([(print("ice_wall"), 3)]);
+        let mut memory = Memory::default();
+        let mut count = |g: &Game| {
+            let v = g.observe(Runner, &[]).unwrap();
+            memory = memory.observed(&v);
+            assert_eq!(own[&extra], 1);
+            Seat::new(&v, &memory, open(&own, &other))
+                .remaining_stack()
+                .unwrap()[&extra]
+        };
+        assert_eq!(count(&g), 1);
+        g.turn += 1;
+        g.trash(uid).unwrap();
+        assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+        assert_eq!(count(&g), 1);
+        g.draw(Runner, 1).unwrap();
+        assert_eq!(g.runner.hand[0].id, extra);
+        assert_ne!(g.runner.hand[0].uid, uid);
+        assert_eq!(count(&g), 0);
+    }
 }

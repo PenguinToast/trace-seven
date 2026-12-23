@@ -10,6 +10,7 @@ use tokio_postgres::{IsolationLevel, Transaction};
 #[derive(Debug)]
 pub(super) enum Error {
     Message(String),
+    Unavailable,
     Expired,
 }
 pub(super) type Result<T> = std::result::Result<T, Error>;
@@ -19,9 +20,20 @@ impl Error {
         Self::Message("Could not apply this decision. Reopen the saved board.".into())
     }
 }
+impl From<account::Unavailable> for Error {
+    fn from(_: account::Unavailable) -> Self {
+        Self::Unavailable
+    }
+}
 impl From<tokio_postgres::Error> for Error {
-    fn from(_: tokio_postgres::Error) -> Self {
-        Self::internal()
+    fn from(error: tokio_postgres::Error) -> Self {
+        #[cfg(feature = "native-metrics")]
+        super::metrics::observe::database_failure(&error);
+        if trace7_database::native::connection_lost(&error) {
+            Self::Unavailable
+        } else {
+            Self::internal()
+        }
     }
 }
 impl From<&str> for Error {
@@ -121,22 +133,47 @@ pub(super) async fn read_snapshot(
     op: &str,
     p: &Value,
 ) -> Result<Update> {
-    let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
-    let tx = db
-        .build_transaction()
-        .read_only(true)
-        .isolation_level(IsolationLevel::RepeatableRead)
-        .start()
-        .await?;
-    if !account::valid(&tx, client.identity).await {
-        return Err(Error::Expired);
-    }
-    let mut update = handle(&tx, client, op, p, false).await?;
-    tx.commit().await?;
+    let mut db = state
+        .games
+        .acquire()
+        .await
+        .map_err(|_| Error::Unavailable)?;
+    let read = async {
+        let tx = db
+            .build_transaction()
+            .read_only(true)
+            .isolation_level(IsolationLevel::RepeatableRead)
+            .start()
+            .await?;
+        if !account::valid(&tx, client.identity).await? {
+            return Err(Error::Expired);
+        }
+        let dispatch = handle(&tx, client, op, p, false);
+        #[cfg(feature = "native-metrics")]
+        let dispatch = super::metrics::observe::read_span("ws.dispatch", dispatch);
+        let update = dispatch.await?;
+        tx.commit().await?;
+        Ok(update)
+    };
+    #[cfg(feature = "native-metrics")]
+    let read = super::metrics::observe::read_span("db.transaction", read);
+    let mut update = read.await?;
     // A profile edit may have committed after the repeatable-read snapshot.
     state.portraits.attach(&*db, &mut update).await?;
-    if !account::valid(&*db, client.identity).await {
+    if !account::valid(&*db, client.identity).await? {
         return Err(Error::Expired);
+    }
+    if op == "matchTotals" {
+        // A repeatable-read snapshot protects the scan. Backfill the complete
+        // aggregate outside it using a branch-guarded update.
+        let id = p["match"].as_str().ok_or_else(Error::internal)?;
+        let branch = p["branch"]
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .ok_or_else(Error::internal)?;
+        matches::retention::backfill_totals(&db, id, branch, &update.value)
+            .await
+            .map_err(Error::Message)?;
     }
     if op == "adminDirectory" || admin::reads_board(op) || op == "adminUpdate" {
         reports::require_admin(&*db, client.identity).await?;
@@ -144,7 +181,20 @@ pub(super) async fn read_snapshot(
     Ok(update)
 }
 
-async fn handle(
+// A live match command can hold two reconstructed positions and a pending
+// database read across an await. Keep that future out of every idle peer,
+// event handler and retry arm. Only the active command needs its storage.
+fn handle(
+    tx: &Transaction<'_>,
+    client: &Client<'_>,
+    op: &str,
+    p: &Value,
+    recovering: bool,
+) -> impl Future<Output = Result<Update>> {
+    Box::pin(execute(tx, client, op, p, recovering))
+}
+
+async fn execute(
     tx: &Transaction<'_>,
     client: &Client<'_>,
     op: &str,
@@ -224,7 +274,7 @@ async fn handle(
 
 async fn authorize_write(tx: &Transaction<'_>, who: &Identity) -> Result<()> {
     tx.query_one("SELECT pg_advisory_xact_lock_shared(hashtextextended(current_schema() || ':account:' || $1,0))",&[&who.owner]).await?;
-    if !account::valid(tx, who).await {
+    if !account::valid(tx, who).await? {
         return Err(Error::Expired);
     }
     Ok(())
@@ -254,14 +304,18 @@ async fn prepare_opponent(
         return Err(Error::Expired);
     }
     let offer = {
-        let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
+        let mut db = state
+            .games
+            .acquire()
+            .await
+            .map_err(|_| Error::Unavailable)?;
         let tx = db
             .build_transaction()
             .read_only(true)
             .isolation_level(IsolationLevel::RepeatableRead)
             .start()
             .await?;
-        if !account::valid(&tx, client.identity).await {
+        if !account::valid(&tx, client.identity).await? {
             return Err(Error::Expired);
         }
         let offer = Offer::read(&tx, client.identity, id, revision, mode)
@@ -297,7 +351,11 @@ pub(super) async fn opponent(
         else {
             return Ok(None);
         };
-        let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
+        let mut db = state
+            .games
+            .acquire()
+            .await
+            .map_err(|_| Error::Unavailable)?;
         let tx = db.transaction().await?;
         authorize_write(&tx, client.identity).await?;
         if client.disconnected.load(Ordering::Acquire) {
@@ -312,7 +370,7 @@ pub(super) async fn opponent(
             continue;
         };
         if client.disconnected.load(Ordering::Acquire)
-            || !account::valid(&tx, client.identity).await
+            || !account::valid(&tx, client.identity).await?
         {
             return Err(Error::Expired);
         }
@@ -417,8 +475,14 @@ pub(super) async fn dispatch(
     } else {
         None
     };
-    let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
+    let mut db = state
+        .games
+        .acquire()
+        .await
+        .map_err(|_| Error::Unavailable)?;
     let tx = db.transaction().await?;
+    #[cfg(feature = "native-metrics")]
+    super::metrics::observe::write_started();
     authorize_write(&tx, who).await?;
     if op == "adminCloseReport" {
         reports::require_admin(&tx, who).await?;
@@ -426,8 +490,6 @@ pub(super) async fn dispatch(
     let hash = format!("{:x}", Sha256::digest(data));
     let draft = matches!(op, "savePuzzleDraft" | "publishPuzzle");
     if let Some(value) = receipts::previous(&tx, who, id, &hash).await? {
-        #[cfg(feature = "native-metrics")]
-        super::metrics::observe::replayed();
         let value = if op == "setJoinPush" {
             handle(&tx, &client, "joinPushStatus", p, false)
                 .await?
@@ -445,10 +507,12 @@ pub(super) async fn dispatch(
         } else {
             value
         };
-        if !account::valid(&tx, who).await {
+        if !account::valid(&tx, who).await? {
             return Err(Error::Expired);
         }
         tx.commit().await?;
+        #[cfg(feature = "native-metrics")]
+        super::metrics::observe::replayed();
         return Ok(Update {
             value,
             ..Default::default()
@@ -463,6 +527,10 @@ pub(super) async fn dispatch(
             || !(start || matches!(op, "move" | "opponentNext" | "rewind" | "answer")))
     {
         return Err(receipts::MISSING.into());
+    }
+    #[cfg(feature = "native-metrics")]
+    if recovering {
+        super::metrics::observe::retry();
     }
     if !start && client.disconnected.load(Ordering::Acquire) {
         return Err(Error::Expired);
@@ -510,7 +578,7 @@ pub(super) async fn dispatch(
         }
     }
     let guest = if who.user.is_none() {
-        if start && state.public {
+        if result.new_deal && state.public {
             account::guest_start(&tx, client.network)
                 .await
                 .map_err(Error::Message)?;
@@ -542,7 +610,7 @@ pub(super) async fn dispatch(
     }
     state.portraits.attach(&tx, &mut result).await?;
     if (!start && op != "move" && client.disconnected.load(Ordering::Acquire))
-        || !account::valid(&tx, who).await
+        || !account::valid(&tx, who).await?
     {
         return Err(Error::Expired);
     }

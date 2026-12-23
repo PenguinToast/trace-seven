@@ -46,7 +46,9 @@ impl Network {
         Ok(config)
     }
 
-    fn parse(host: &str, primary: &str, aliases: &str) -> Result<Self, String> {
+    /// Parse an explicit origin policy without reading process state.
+    /// Listener startup uses `from_env` to also check process privileges.
+    pub fn parse(host: &str, primary: &str, aliases: &str) -> Result<Self, String> {
         let host = match host {
             "" | "127.0.0.1" => IpAddr::V4(Ipv4Addr::LOCALHOST),
             "::1" => IpAddr::V6(Ipv6Addr::LOCALHOST),

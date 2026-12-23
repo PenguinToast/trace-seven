@@ -1,0 +1,304 @@
+[
+  {
+    "corp": "starter-corp",
+    "runner": "starter-runner",
+    "formats": [
+      "starter"
+    ]
+  },
+  {
+    "corp": "boosted-corp",
+    "runner": "boosted-runner",
+    "formats": [
+      "boosted"
+    ]
+  },
+  {
+    "corp": "spar-hb",
+    "runner": "spar-anarch",
+    "formats": [
+      "open",
+      "standard",
+      "history:standard-vantage_point:standard_ban_list_26_05",
+      "history:standard-vantage_point:standard_ban_list_26_03",
+      "history:standard-elevation:",
+      "history:standard-elevation:standard_ban_list_25_12",
+      "history:standard-elevation:standard_ban_list_25_10",
+      "history:startup-vantage_point:",
+      "startup",
+      "history:startup-vantage_point:startup_balance_update_26_05",
+      "history:startup-vantage_point:startup_balance_update_26_03",
+      "history:startup-elevation:",
+      "history:startup-elevation:startup_balance_update_25_11",
+      "history:startup-elevation:startup_balance_update_25_04",
+      "own"
+    ]
+  },
+  {
+    "corp": "spar-hb",
+    "runner": "docklands",
+    "formats": [
+      "history:standard-elevation:standard_ban_list_25_08",
+      "history:standard-elevation:standard_ban_list_25_04"
+    ]
+  },
+  {
+    "corp": "built",
+    "runner": "docklands",
+    "formats": [
+      "history:standard-rebellion_without_rehearsal:",
+      "history:standard-rebellion_without_rehearsal:standard_ban_list_24_12",
+      "history:standard-rebellion_without_rehearsal:standard_ban_list_24_09",
+      "history:standard-rebellion_without_rehearsal:standard_ban_list_24_05",
+      "history:standard-rebellion_without_rehearsal:standard_ban_list_24_03",
+      "history:standard-the_automata_initiative:",
+      "history:standard-the_automata_initiative:sunset_ban_list_24_01",
+      "history:standard-the_automata_initiative:standard_ban_list_23_09",
+      "history:standard-the_automata_initiative:standard_ban_list_23_08",
+      "history:standard-parhelion:",
+      "history:standard-parhelion:standard_ban_list_23_03",
+      "history:standard-parhelion:standard_ban_list_22_09",
+      "history:standard-midnight_sun:",
+      "history:standard-midnight_sun:standard_ban_list_22_09",
+      "history:standard-midnight_sun:standard_ban_list_22_08",
+      "history:standard-midnight_sun_booster_pack:",
+      "history:standard-midnight_sun_booster_pack:standard_ban_list_21_10",
+      "history:standard-system_gateway:",
+      "history:standard-system_gateway:standard_ban_list_21_10",
+      "history:standard-system_gateway:standard_ban_list_21_06",
+      "history:standard-system_gateway:standard_ban_list_21_05",
+      "history:standard-system_gateway:standard_ban_list_21_04",
+      "history:startup-rebellion_without_rehearsal:",
+      "history:startup-the_automata_initiative:",
+      "history:startup-the_automata_initiative:startup_ban_list_24_01",
+      "history:startup-parhelion:",
+      "history:startup-midnight_sun:",
+      "history:startup-midnight_sun_booster_pack:",
+      "history:startup-system_gateway:"
+    ]
+  },
+  {
+    "corp": "nrdbe8c1d85b-137c-49ac-a512-79007e99a7d0",
+    "runner": "nrdb1f69c1b3-a9eb-4af9-b41c-97b3087b96ee",
+    "formats": [
+      "history:standard-salvaged_memories:",
+      "history:standard-salvaged_memories:standard_ban_list_20_09",
+      "history:standard-uprising:",
+      "history:standard-uprising:standard_ban_list_20_09",
+      "history:standard-uprising:standard_ban_list_20_06"
+    ]
+  },
+  {
+    "corp": "nrdb2c4797ea-f22e-4729-95d7-21c6dff8727f",
+    "runner": "nrdb9680cbe2-bb19-4733-87d2-ecfc5e0a3f5d",
+    "formats": [
+      "history:standard-uprising:standard_mwl_3_4_b",
+      "history:standard-uprising:standard_mwl_3_4"
+    ]
+  },
+  {
+    "corp": "nrdb5bf3eb4c-87e0-4800-abe7-f6b475d9cf5a",
+    "runner": "nrdb2260285e-7a0d-434e-933b-a2c87dd0037f",
+    "formats": [
+      "history:standard-uprising_booster_pack:",
+      "history:standard-uprising_booster_pack:standard_mwl_3_4"
+    ]
+  },
+  {
+    "corp": "nrdb84103d58-eb11-4302-80dd-9a9b256241d0",
+    "runner": "nrdbaf260ec8-b82c-46d3-ab37-ee033a58488e",
+    "formats": [
+      "history:standard-magnum_opus_reprint:",
+      "history:standard-magnum_opus_reprint:standard_mwl_3_3",
+      "history:standard-downfall:",
+      "history:standard-downfall:standard_mwl_3_3",
+      "history:standard-downfall:standard_mwl_3_2",
+      "history:standard-downfall:standard_mwl_3_1"
+    ]
+  },
+  {
+    "corp": "nrdb72c48286-91df-4a28-ac51-d9a2ba5ef34f",
+    "runner": "nrdb7911fe42-a147-471f-8347-157c1665c90c",
+    "formats": [
+      "history:standard-system_core_2019:",
+      "history:standard-system_core_2019:standard_mwl_3_1",
+      "history:standard-system_core_2019:standard_mwl_3_0"
+    ]
+  },
+  {
+    "corp": "nrdb27b844d9-9efb-4e3c-b875-7c905446e657",
+    "runner": "nrdb9aebe754-16bd-4cd2-93ac-a5183712e615",
+    "formats": [
+      "history:standard-reign_and_reverie:",
+      "history:standard-reign_and_reverie:napd_mwl_2_2",
+      "history:standard-reign_and_reverie:napd_mwl_2_1"
+    ]
+  },
+  {
+    "corp": "nrdbbfa403e3-d4a9-42ff-970c-d45e87cdb014",
+    "runner": "nrdb0d0a9427-da76-4755-81d1-9f687ad938d1",
+    "formats": [
+      "history:standard-kampala_ascendent:",
+      "history:standard-kampala_ascendent:napd_mwl_2_1",
+      "history:standard-whispers_in_nalubaale:",
+      "history:standard-whispers_in_nalubaale:napd_mwl_2_1"
+    ]
+  },
+  {
+    "corp": "nrdb538cf6e1-1828-40f0-a39f-00117392a005",
+    "runner": "nrdbbacfab60-09dc-4227-ad5b-fac11bb6f3d4",
+    "formats": [
+      "history:standard-the_devil_and_the_dragon:",
+      "history:standard-the_devil_and_the_dragon:napd_mwl_2_1",
+      "history:standard-council_of_the_crest:",
+      "history:standard-council_of_the_crest:napd_mwl_2_1",
+      "history:standard-down_the_white_nile:",
+      "history:standard-down_the_white_nile:napd_mwl_2_1",
+      "history:standard-down_the_white_nile:napd_mwl_2_0"
+    ]
+  },
+  {
+    "corp": "nrdb7c54fc80-5de7-4372-8f15-cd94d3035123",
+    "runner": "nrdb7a533a74-68c0-4d74-8a53-0e424123e7c0",
+    "formats": [
+      "history:standard-sovereign_sight:",
+      "history:standard-sovereign_sight:napd_mwl_2_0",
+      "history:standard-revised_core_set:",
+      "history:standard-revised_core_set:napd_mwl_2_0"
+    ]
+  },
+  {
+    "corp": "original-haas-bioroid",
+    "runner": "original-anarch",
+    "formats": [
+      "history:standard-crimson_dust:",
+      "history:standard-crimson_dust:napd_mwl_1_2",
+      "history:standard-free_mars:",
+      "history:standard-free_mars:napd_mwl_1_2",
+      "history:standard-blood_and_water:",
+      "history:standard-blood_and_water:napd_mwl_1_2",
+      "history:standard-earths_scion:",
+      "history:standard-earths_scion:napd_mwl_1_2",
+      "history:standard-terminal_directive_cards:",
+      "history:standard-terminal_directive_cards:napd_mwl_1_2",
+      "history:standard-station_one:",
+      "history:standard-station_one:napd_mwl_1_2",
+      "history:standard-station_one:napd_mwl_1_1",
+      "history:standard-daedalus_complex:",
+      "history:standard-daedalus_complex:napd_mwl_1_1",
+      "history:standard-quorum:",
+      "history:standard-quorum:napd_mwl_1_1",
+      "history:standard-martial_law:",
+      "history:standard-martial_law:napd_mwl_1_1",
+      "history:standard-intervention:",
+      "history:standard-intervention:napd_mwl_1_1",
+      "history:standard-escalation:",
+      "history:standard-escalation:napd_mwl_1_1",
+      "history:standard-blood_money:",
+      "history:standard-blood_money:napd_mwl_1_1",
+      "history:standard-23_seconds:",
+      "history:standard-23_seconds:napd_mwl_1_1",
+      "history:standard-23_seconds:napd_mwl_1_0",
+      "history:standard-fear_the_masses:",
+      "history:standard-fear_the_masses:napd_mwl_1_0",
+      "history:standard-the_liberated_mind:",
+      "history:standard-the_liberated_mind:napd_mwl_1_0",
+      "history:standard-salsette_island:",
+      "history:standard-salsette_island:napd_mwl_1_0",
+      "history:standard-democracy_and_dogma:",
+      "history:standard-democracy_and_dogma:napd_mwl_1_0",
+      "history:standard-business_first:",
+      "history:standard-business_first:napd_mwl_1_0",
+      "history:standard-kala_ghoda:",
+      "history:standard-kala_ghoda:napd_mwl_1_0",
+      "history:standard-data_and_destiny:",
+      "history:standard-the_universe_of_tomorrow:",
+      "history:standard-old_hollywood:",
+      "history:standard-the_underway:",
+      "history:standard-chrome_city:",
+      "history:standard-breaker_bay:",
+      "history:standard-the_valley:",
+      "history:standard-order_and_chaos:",
+      "history:standard-the_source:",
+      "history:standard-all_that_remains:",
+      "history:standard-up_and_over:",
+      "history:standard-first_contact:",
+      "history:standard-the_spaces_between:",
+      "history:standard-upstalk:",
+      "history:standard-honor_and_profit:",
+      "history:standard-double_time:",
+      "history:standard-fear_and_loathing:",
+      "history:standard-true_colors:",
+      "history:standard-mala_tempora:",
+      "history:standard-second_thoughts:",
+      "history:standard-opening_moves:",
+      "history:standard-creation_and_control:",
+      "history:standard-future_proof:",
+      "history:standard-humanitys_shadow:",
+      "history:standard-a_study_in_static:",
+      "history:standard-cyber_exodus:",
+      "history:standard-trace_amount:",
+      "history:standard-what_lies_ahead:",
+      "history:standard-core_set:"
+    ]
+  },
+  {
+    "corp": "mirror",
+    "runner": "docklands",
+    "formats": [
+      "history:startup-rebellion_without_rehearsal:startup_ban_list_24_09"
+    ]
+  },
+  {
+    "corp": "nrdb3a3e98b7-9aeb-4b86-b82c-58d255e4e443",
+    "runner": "nrdb4050bcea-d383-4aaa-aa5c-0317a1c5076c",
+    "formats": [
+      "unlimited",
+      "history:eternal-vantage_point:eternal_points_list_26_03",
+      "history:eternal-elevation:",
+      "history:eternal-elevation:eternal_points_list_25_07",
+      "history:eternal-elevation:eternal_points_list_25_04",
+      "history:eternal-rebellion_without_rehearsal:",
+      "history:eternal-rebellion_without_rehearsal:eternal_points_list_25_04",
+      "history:eternal-rebellion_without_rehearsal:eternal_points_list_23_11",
+      "history:eternal-the_automata_initiative:",
+      "history:eternal-the_automata_initiative:eternal_points_list_23_11",
+      "history:eternal-the_automata_initiative:eternal_points_list_23_03",
+      "history:eternal-parhelion:",
+      "history:eternal-parhelion:eternal_points_list_23_03",
+      "history:eternal-parhelion:eternal_points_list_22_09",
+      "history:eternal-midnight_sun:",
+      "history:eternal-midnight_sun:eternal_points_list_22_09",
+      "history:eternal-midnight_sun:eternal_points_list_21_11",
+      "history:eternal-midnight_sun_booster_pack:",
+      "history:eternal-midnight_sun_booster_pack:eternal_points_list_21_11",
+      "history:eternal-system_gateway:",
+      "history:eternal-system_gateway:eternal_points_list_21_11",
+      "history:eternal-system_gateway:eternal_points_list_1_0",
+      "history:eternal-system_gateway:eternal_mwl_1_2",
+      "history:eternal-salvaged_memories:",
+      "history:eternal-salvaged_memories:eternal_mwl_1_2",
+      "history:eternal-uprising:",
+      "history:eternal-uprising:eternal_mwl_1_2",
+      "history:eternal-uprising_booster_pack:",
+      "history:eternal-uprising_booster_pack:eternal_mwl_1_2",
+      "history:eternal-magnum_opus_reprint:",
+      "history:eternal-magnum_opus_reprint:eternal_mwl_1_2",
+      "history:eternal-downfall:",
+      "history:eternal-downfall:eternal_mwl_1_2",
+      "history:eternal-downfall:eternal_mwl_1_1",
+      "history:eternal-system_core_2019:",
+      "history:eternal-system_core_2019:eternal_mwl_1_1",
+      "history:eternal-system_core_2019:eternal_mwl_1_0",
+      "history:eternal-magnum_opus:",
+      "history:eternal-magnum_opus:eternal_mwl_1_0"
+    ]
+  },
+  {
+    "corp": "reboot-precon-15",
+    "runner": "reboot-precon-11",
+    "formats": [
+      "history:reboot-new_normal:"
+    ]
+  }
+]

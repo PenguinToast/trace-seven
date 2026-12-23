@@ -247,12 +247,8 @@ fn falsified_credentials_reveals_the_unrezzed_card_and_rewards_only_the_matching
             "new",
         );
         start(&mut b, Runner);
-        let n = crate::effects::pile::PREDICTIONS
-            .iter()
-            .position(|&k| k == kind)
-            .unwrap();
         launch(&mut b, "falsified_credentials");
-        b.finish_script("falsified_credentials", &[Number(n as i16)], &[Card(card)]);
+        b.finish_script("falsified_credentials", &[CardType(kind)], &[Card(card)]);
         let p = piece(&b, card);
         assert_eq!(
             b.game.runner.credits,

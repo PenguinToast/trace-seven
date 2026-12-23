@@ -270,17 +270,34 @@ fn an_installed_strength_bonus_only_applies_to_the_chosen_breaker() {
 // hardwarePayments:211
 #[test]
 fn patchwork_payment_must_leave_enough_cards_for_the_additional_trash_cost() {
-    for accept in [false, true] {
+    for (accept, pay_first) in [(false, false), (false, true), (true, false)] {
         let mut t = Table::new("patchwork");
-        let event = t.add("moshing");
-        let s = t.add("steelskin_scarring");
         let a = t.add("diesel");
+        let s = t.add("steelskin_scarring");
+        let event = t.add("moshing");
+        if pay_first {
+            let grip = &mut t.b.game.runner.hand;
+            let first = grip.iter().position(|p| p.uid == event).unwrap();
+            let second = grip.iter().position(|p| p.uid == s).unwrap();
+            grip.swap(first, second);
+        }
         let top = t.b.game.runner.deck[0].uid;
         t.play();
+        assert_eq!(
+            t.copies(),
+            if pay_first {
+                [s, event, a]
+            } else {
+                [event, s, a]
+            }
+        );
         if accept {
             t.play_card(event, &[Answer(true), Card(a), Card(top)]);
         } else {
             t.play_card(event, &[Answer(false)]);
+            // A sacrifice can remove an earlier copy while the event is
+            // reserved. Losing a different card to damage is observable.
+            assert_eq!(t.copies(), [event, a]);
         }
         assert!(t.discarded(s));
         assert_eq!(t.discarded(event), accept);

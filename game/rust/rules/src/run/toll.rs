@@ -46,9 +46,9 @@ fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
     let run = g.run.as_ref()?;
     if g.phase != Phase::Run
         || run.phase != Window::ApproachServer
-        || run.early.is_some()
+        || run.early_queued()
         || run.manual
-        || routes::redirect(g, run).is_some()
+        || routes::approach_redirect(g, run).is_some()
         // Previews are public. Do not reveal whether HQ has a legal target.
         || definition(g.corp.identity.id)
             .is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::ServerReached))
@@ -68,7 +68,6 @@ fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
     let (uid, offer) = matches.next()?;
     (matches.next().is_none()
         && g.side == offer.payer()
-        && offer.available(g.corp.credits, g.corp.hand.len())
         && !matches!(offer, ApproachOffer::AdvancedIce(rate) if advanced_price(g, rate) > available(g)))
     .then_some((uid, offer))
 }
@@ -104,7 +103,7 @@ pub fn ice_preview(g: &Game) -> Option<Uid> {
         || g.side != Side::Corp
         || !matches!(r.phase, Window::Initiation | Window::Inward)
         || r.manual
-        || r.early.is_some()
+        || r.early_queued()
     {
         return None;
     }
@@ -125,10 +124,11 @@ pub(super) fn approach_ice(g: &mut Game) -> Result<()> {
     if !sources.is_empty() {
         current(g)?.approach_pass = None;
     }
-    if let Some((source, Answer::Optional(yes))) = current(g)?.early.take()
+    if let Some((source, Answer::Optional(yes))) = g.take_approach_answer()
         && sources == [source]
         && g.public_question(source, Event::ApproachIce)
     {
+        g.commit_approach_answer();
         return g.resolve_card(
             Side::Corp,
             source,
@@ -137,6 +137,81 @@ pub(super) fn approach_ice(g: &mut Game) -> Result<()> {
         );
     }
     g.order_triggers(Event::ApproachIce, sources, Vec::new())
+}
+
+/// A private, conditional answer to a public question. The original price
+/// remains visible to its owner after a response changes the live offer.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct ApproachAnswer {
+    pub source: crate::Source,
+    seat: Side,
+    window: Window,
+    answer: Answer,
+    pub interrupted: bool,
+    pub intervened: Option<crate::Source>,
+}
+
+impl ApproachAnswer {
+    pub(super) fn new(g: &Game, source: Uid, answer: Answer) -> Result<Self> {
+        Ok(Self {
+            source: g.piece(source).ok_or("Missing approach source")?.into(),
+            seat: g.side,
+            window: active(g)?.phase,
+            answer,
+            interrupted: false,
+            intervened: None,
+        })
+    }
+
+    pub fn action(self) -> Action {
+        match self.answer {
+            Answer::Spend(choice) => Action::Encounter(choice),
+            Answer::Optional(yes) => Action::Answer(yes),
+        }
+    }
+
+    fn same_installation(self, game: &Game) -> bool {
+        game.piece(self.source.uid)
+            .is_some_and(|p| crate::Source::from(p) == self.source)
+    }
+}
+
+impl Run {
+    pub(super) fn cost_cards_remaining(&self) -> Option<usize> {
+        let toll = self.toll.as_ref().filter(|p| !p.selected.is_empty())?;
+        usize::from(toll.cards).checked_sub(toll.selected.len())
+    }
+
+    pub(super) fn early_queued(&self) -> bool {
+        self.early.is_some_and(|a| !a.interrupted)
+    }
+}
+
+impl Game {
+    /// A returned copy can have the same internal UID as the original.
+    /// Consent is scoped to the prior installation and question only.
+    pub(super) fn take_approach_answer(&mut self) -> Option<(Uid, Answer)> {
+        let selection = self.run.as_mut()?.early.take()?;
+        (!selection.interrupted && selection.same_installation(self))
+            .then_some((selection.source.uid, selection.answer))
+    }
+
+    /// Resolving a private choice previously offered to the opponent
+    /// crosses the same undo boundary as a direct answer.
+    pub(super) fn commit_approach_answer(&mut self) {
+        self.disclose();
+        self.queue.answer_committed = true;
+    }
+
+    pub fn approach_answer(&self, seat: Side) -> Option<ApproachAnswer> {
+        let run = self.run.as_ref()?;
+        let answer = run.early?;
+        (answer.seat == seat
+            && run.phase == answer.window
+            && !self.is_finished()
+            && answer.same_installation(self))
+        .then_some(answer)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -181,8 +256,13 @@ pub(super) fn previews(g: &Game, out: &mut Vec<Action>) {
         Some(ApproachOffer::Runner { credits, clicks }) => {
             out.extend(costs(g, credits, clicks).map(Action::Encounter))
         }
-        Some(ApproachOffer::Corp { .. }) => {
-            out.extend([Action::Answer(true), Action::Answer(false)])
+        Some(offer @ ApproachOffer::Corp { .. }) => {
+            // Keep the decline available while an intervening ability
+            // refills HQ. Consent to payment requires a legal payment.
+            if offer.available(g.corp.credits, g.corp.hand.len()) {
+                out.push(Action::Answer(true));
+            }
+            out.push(Action::Answer(false));
         }
         None => {}
     }
@@ -218,7 +298,7 @@ pub(crate) fn next(g: &mut Game) -> Result<()> {
         [] if active(g)?.redirecting.is_some() => Ok(()),
         [] => {
             g.side = Side::Runner;
-            success(g)
+            routes::after_approach(g)
         }
         [trigger] => resolve(g, trigger.order()),
         _ => {
@@ -248,17 +328,19 @@ fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         .ok_or("Missing approach instruction")?;
     g.start_card(uid);
     offer(g, uid, instruction)?;
-    let Some(r) = &mut g.run else { return Ok(()) };
-    if let Some((source, answer)) = r.early.take()
+    if let Some((source, answer)) = g.take_approach_answer()
         && source == uid
     {
+        let r = active(g)?;
         match answer {
             Answer::Spend(choice)
                 if r.phase == Window::ApproachCost && r.choices.contains(&choice) =>
             {
+                g.commit_approach_answer();
                 return super::apply(g, Action::Encounter(choice));
             }
             Answer::Optional(yes) if r.phase == Window::CorpToll => {
+                g.commit_approach_answer();
                 return apply(g, Action::Answer(yes));
             }
             _ => {}
@@ -315,7 +397,11 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         Encounter(choice @ (Choice::Order(_) | Choice::OrderPart(..))) => {
             return resolve(g, choice);
         }
-        Encounter(Choice::Pay(n)) => crate::pay::demand(g, n)?,
+        Encounter(Choice::Pay(n)) => {
+            let uid = active(g)?.focus.ok_or("Missing approach source")?;
+            let source = g.piece(uid).ok_or("Missing approach source")?.into();
+            crate::pay::pay_receipt(g, n, crate::PaymentReason::ApproachToll(source))?;
+        }
         Encounter(Choice::Spend(n)) => g.spend_toll(n)?,
         Encounter(Choice::EndRun) => {
             let uid = active(g)?.focus.ok_or("Missing approach source")?;
@@ -338,12 +424,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             }
             let source = r.focus.ok_or("Missing approach source")?;
             let batch = r.toll.take().ok_or("Missing payment")?;
-            for uid in batch.selected {
-                let mut card = g.take(uid)?;
-                g.rotate(&mut card);
-                card.faceup = false;
-                g.discard_card(card);
-            }
+            g.trash_hq_group(batch.selected, crate::state::HqTrash::Cost)?;
             return stop(g, source);
         }
         _ => return Err("Invalid approach action"),

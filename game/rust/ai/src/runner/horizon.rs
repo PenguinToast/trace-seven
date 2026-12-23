@@ -52,10 +52,10 @@ struct Gap {
     turn: i64,
 }
 
-struct Tool {
-    id: PrintId,
-    held: Option<usize>,
-    price: i64,
+pub(super) struct Tool {
+    pub(super) id: PrintId,
+    pub(super) held: Option<usize>,
+    pub(super) price: i64,
     count: u16,
     gaps: Vec<Gap>,
 }
@@ -91,7 +91,7 @@ pub(super) struct Plan {
     reach: Option<f64>,
 }
 
-fn tutor(a: &Offer) -> bool {
+pub(super) fn tutor(a: &Offer) -> bool {
     a.kind == "play"
         && rules(a).is_some_and(|d| {
             d.ai.iter()
@@ -142,7 +142,7 @@ fn impact(p: &Seen) -> f64 {
     risk
 }
 
-pub(super) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
+pub(crate) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
     let mut p = Seen {
         strength: projected_strength(id, server, layer.suppressed),
         uid: layer.uid.clone(),
@@ -159,6 +159,7 @@ pub(super) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
             .iter()
             .enumerate()
             .map(|(i, &instruction)| Row {
+                loses_clicks: matches!(instruction, trace7_rules::cards::Subroutine::LoseClicks(_)),
                 effect: consequence(
                     id,
                     ice::Row {
@@ -197,7 +198,7 @@ impl Seat<'_> {
         guards
     }
 
-    fn tools(&self) -> Vec<Tool> {
+    pub(super) fn tools(&self) -> Vec<Tool> {
         let r = &self.view.runner;
         let stack = self.remaining_stack().unwrap_or_default();
         // Price a held answer first, including tools we cannot yet afford.
@@ -263,17 +264,7 @@ impl Seat<'_> {
             } else {
                 0.
             };
-            let tax: i64 = site
-                .root
-                .iter()
-                .filter(|p| p.rezzed && !p.suppressed)
-                .filter_map(rules)
-                .flat_map(|d| d.modifiers)
-                .filter_map(|m| match *m {
-                    Modifier::StealCreditsHere(n) => Some(i64::from(n)),
-                    _ => None,
-                })
-                .sum();
+            let tax = prizes::SiteTax::active(site).credits;
             let mut consider = |p: &Seen, probability: f64| {
                 let Some(card) = printed(p) else { return };
                 let fee = if p.rezzed {
@@ -395,6 +386,17 @@ impl Seat<'_> {
     pub(crate) fn breaker_tutor(&self, a: &Offer) -> Option<PrintId> {
         if !tutor(a) {
             return None;
+        }
+        if let Some(plan) = self.install_pair()
+            && self.view.offers[plan.action].card == a.card
+            && plan.search.is_some()
+        {
+            return plan.search;
+        }
+        if let Some((index, id)) = self.program_for_steal()
+            && self.view.offers[index].card == a.card
+        {
+            return Some(id);
         }
         let p = self.prepare_breakers()?;
         if self.view.offers[p.action].card != a.card {

@@ -13,7 +13,7 @@ mod resource;
 mod upgrade;
 
 use crate::{Definition, Definitions, Effect, ai::Hint};
-use trace7_catalog::{Kind, id};
+use trace7_catalog::{Kind, PrintId, id};
 
 pub(super) const TYPES: &[(Kind, Definitions)] = &[
     (Kind::Agenda, agenda::CARDS),
@@ -50,6 +50,26 @@ pub fn rule_print(print: trace7_catalog::PrintId) -> trace7_catalog::PrintId {
         .map_or(print, |i| id(rows[i].1).expect("registered base design"))
 }
 
+/// The registered card behind a visible piece. Flips still consume the front,
+/// and an identity's extra installation never consumes a copy from its deck.
+pub fn deck_print(print: PrintId) -> Option<PrintId> {
+    if print.card().kind == Kind::Upgrade
+        && identity::CARDS
+            .iter()
+            .any(|(_, d)| d.starting_upgrade == Some(print.name()))
+    {
+        return None;
+    }
+    if let Some(d) = crate::definition(print) {
+        for modifier in d.modifiers {
+            if let crate::Modifier::FrontPrint(front) = modifier {
+                return Some(id(front).expect("registered front print"));
+            }
+        }
+    }
+    Some(print)
+}
+
 /// Bind once, after all explicit definitions have been validated. A missing
 /// base leaves the new print unavailable. Subroutines are immutable here:
 /// the run holds the current copy and each subroutine's resolution state.
@@ -71,6 +91,37 @@ mod tests {
     use crate::definition;
     use std::ptr;
     use trace7_catalog::count;
+
+    #[test]
+    fn all_flip_fronts_are_registered_and_extra_upgrades_have_no_front() {
+        use trace7_catalog::{CURRENT_CARD_POOL, Scope, prints};
+        let pool = Scope::new(CURRENT_CARD_POOL, Some("history:reboot-new_normal:")).unwrap();
+        let mut counts = [0, 0];
+        for print in prints() {
+            let Some(d) = definition(print) else { continue };
+            let extra = identity::CARDS
+                .iter()
+                .any(|(_, d)| d.starting_upgrade == Some(print.name()));
+            for modifier in d.modifiers {
+                if let crate::Modifier::FrontPrint(front) = modifier {
+                    let front = id(front).unwrap();
+                    assert!(
+                        !pool.has(print) && !extra && pool.has(front),
+                        "{}",
+                        print.name()
+                    );
+                    assert_eq!(deck_print(print), Some(front));
+                    counts[0] += 1;
+                }
+            }
+            if extra {
+                assert!(!pool.has(print));
+                assert_eq!(deck_print(print), None);
+                counts[1] += 1;
+            }
+        }
+        assert!(counts.iter().all(|&n| n > 0));
+    }
 
     #[test]
     fn only_inherit_available_rules_without_an_override() {

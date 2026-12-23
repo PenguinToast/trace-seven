@@ -4,6 +4,7 @@ use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 const CASTS_PAYOUT: i16 = 2;
+const RECYCLE_PER_POWER: u16 = 2;
 const DREAMNET_DRAW: u8 = 1;
 const COMPANION_UPKEEP: i16 = 3;
 
@@ -76,6 +77,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_back",
         &Definition {
+            modifiers: &[Modifier::RunHardwareSpendReward],
             turn_limits: &[TurnLimit::new("Power gain", Usage::HardwareDuringRun)],
             triggers: &[
                 on(Event::FirstRunHardwareUse, Effect::MarkUsed),
@@ -83,10 +85,21 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Event::FirstRunHardwareUse,
                     Effect::Runner(RunnerEffect::Power(1)),
                 ),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| {
+                        let power = g.context().power.max(0) as u16;
+                        g.queue(&[
+                            Effect::RemoveFromRig,
+                            Effect::RunnerPile(crate::selection::RunnerPile::RecycleTrash(
+                                power.saturating_mul(RECYCLE_PER_POWER),
+                            )),
+                        ])
+                    })
+                }),
             ],
             abilities: &[action(
                 Cost::Click(1),
-                &[Effect::Runner(RunnerEffect::RecycleTrashPerPower(2))],
+                &[Effect::Resolve(Event::Activated)],
                 |_| Offer {
                     cost: Some(Key("Remove from game")),
                     cue: Some("remove"),
@@ -94,7 +107,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     dynamic: Some("resource-action"),
                     detail: Some(Number(
                         "Up to {0} with a trash ability per power counter.",
-                        2,
+                        i32::from(RECYCLE_PER_POWER),
                     )),
                     ..Offer::new(Key("Shuffle heap cards into your stack"))
                 },
@@ -105,12 +118,35 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "paules_cafe",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                choices: &[crate::selection::StorageChoice {
+                    purpose: "host",
+                    focus: false,
+                    hint: Some(Key("It stays uninstalled until you pay to install it.")),
+                    ..crate::selection::StorageChoice::host(crate::ability::Text::Source(
+                        "Host equipment on {0}",
+                    ))
+                }],
+                install: Some(crate::selection::StorageInstall {
+                    prompt: Key("Install a hosted card"),
+                    mark_used: true,
+                    discount: |g| {
+                        if !g.own_turn || g.used {
+                            return 0;
+                        }
+                        g.rig
+                            .filter(|p| p.card().unique && p.card().has_subtype("connection"))
+                            .count() as i16
+                    },
+                }),
+                ..crate::selection::Storage::EQUIPMENT
+            }),
             turn_limits: &[TurnLimit::new("Install discount", Usage::Source).on_owner_turn()],
             abilities: &[
                 click(
-                    &[Effect::RunnerPile(
-                        crate::selection::RunnerPile::HostEquipment,
-                    )],
+                    &[Effect::RunnerPile(crate::selection::RunnerPile::Storage(
+                        crate::selection::StorageStep::Host,
+                    ))],
                     |_| Offer {
                         label: crate::ability::Label::Custom(Key(
                             "Spend 1 click to host equipment",
@@ -127,7 +163,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 .identified(0),
                 action(
                     Cost::Pay(1),
-                    &[Effect::Runner(RunnerEffect::OfferConnectionInstall)],
+                    &[Effect::Runner(RunnerEffect::InstallHeld)],
                     |_| Offer {
                         cue: Some("install"),
                         badge: Badge::Hidden,
@@ -135,8 +171,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(Key("Install a hosted card"))
                     },
                 )
-                .requires(Requirement::HostedEquipment)
+                .requires(Requirement::InstallHeld { affordable: false })
                 .mode("install", 1)
+                .keep_pass(crate::ability::PassCoverage::HostedInstall)
                 .identified(1),
             ],
             ..Definition::EMPTY
@@ -155,7 +192,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     hint: crate::behavior::Naming::Agenda,
                     historical: false,
                     then: |g, id| {
-                        g.waive_next_steal(id)?;
+                        // Trash and resolve reactions before the waiver takes effect.
+                        g.queue(&[Effect::WaiveNextSteal(id)])?;
                         g.trash_source()
                     },
                 }),
@@ -177,24 +215,31 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             triggers: &[
                 on(Event::FirstVirusInstalled, Effect::AddVirus(2)),
-                when(Event::TurnStarted, |g| {
-                    if !g.available {
-                        return Decision::Done;
-                    }
-                    Decision::Choose(Choice {
-                        side: Side::Runner,
-                        prompt: Prompt::Message(Key(
-                            "Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.",
-                        )),
-                        yes: Branch::new(Label::AnswerWith(Key("Spend 2 counters")), |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::PayInstalledVirusesForDraw {
-                                cost: 2,
-                                requested: 2,
-                            })])
-                        }),
-                        no: Branch::new(Label::AnswerWith(Key("Keep counters")), |_| Ok(())),
-                    })
-                }),
+                crate::Trigger::preview_if(
+                    Event::TurnStarted,
+                    crate::TurnQuestion::SpendVirusForContestedDraw(2, 2),
+                    |g| g.available,
+                    |g| {
+                        if !g.available {
+                            return Decision::Done;
+                        }
+                        Decision::Choose(Choice {
+                            side: Side::Runner,
+                            prompt: Prompt::Message(Key(
+                                "Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.",
+                            )),
+                            yes: Branch::new(Label::AnswerWith(Key("Spend 2 counters")), |g| {
+                                g.queue(&[Effect::Runner(
+                                    RunnerEffect::PayInstalledVirusesForDraw {
+                                        cost: 2,
+                                        requested: 2,
+                                    },
+                                )])
+                            }),
+                            no: Branch::new(Label::AnswerWith(Key("Keep counters")), |_| Ok(())),
+                        })
+                    },
+                ),
                 when(Event::PaidInstalledViruses, |g| {
                     if g.rd_size == 0 {
                         return Decision::Apply(|g| g.queue(&[Effect::Draw(2)]));
@@ -335,7 +380,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::TurnStarted, Effect::Load(1)),
                 on(Event::Stolen, Effect::Load(1)),
-                on(Event::DiscardEnded, Effect::CompanionUpkeep),
+                crate::Trigger::question_effect(Event::DiscardEnded, Effect::CompanionUpkeep),
             ],
             ..COMPANION
         },
@@ -348,7 +393,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::TurnStarted, Effect::Load(1)),
                 on(Event::Stolen, Effect::Load(1)),
-                on(
+                crate::Trigger::question_effect(
                     Event::DiscardEnded,
                     Effect::Runner(RunnerEffect::TrashInstalled),
                 ),
@@ -364,19 +409,24 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::TurnStarted, Effect::Load(1)),
                 on(Event::Stolen, Effect::Load(1)),
-                when(Event::DiscardEnded, |ctx| {
-                    if ctx.stats.grip == 0 {
-                        return Decision::Apply(|g| g.trash_source());
-                    }
-                    Decision::Choose(Choice {
-                        side: Side::Runner,
-                        prompt: Prompt::Message(crate::ability::Text::Source(
-                            "Trash a random grip card to keep {0}?",
-                        )),
-                        yes: Branch::new(Label::Optional, |g| g.trash_random_grip()),
-                        no: Branch::new(Label::Optional, |g| g.trash_source()),
-                    })
-                }),
+                crate::Trigger::preview_if(
+                    Event::DiscardEnded,
+                    crate::TurnQuestion::RandomTrashToKeep,
+                    |g| g.stats.grip > 0,
+                    |ctx| {
+                        if ctx.stats.grip == 0 {
+                            return Decision::Apply(|g| g.trash_source());
+                        }
+                        Decision::Choose(Choice {
+                            side: Side::Runner,
+                            prompt: Prompt::Message(crate::ability::Text::Source(
+                                "Trash a random grip card to keep {0}?",
+                            )),
+                            yes: Branch::new(Label::Optional, |g| g.trash_random_grip()),
+                            no: Branch::new(Label::Optional, |g| g.trash_source()),
+                        })
+                    },
+                ),
             ],
             ..COMPANION
         },
@@ -388,17 +438,22 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::TurnStarted, Effect::Load(1)),
                 on(Event::Stolen, Effect::Load(1)),
-                when(Event::DiscardEnded, |ctx| {
-                    if ctx.stats.runner_credits < 1 {
-                        return Decision::Apply(|g| g.trash_source());
-                    }
-                    Decision::Choose(Choice {
-                        side: Side::Runner,
-                        prompt: Prompt::NumberAndSource("Pay {0} credit to keep {1}?", 1),
-                        yes: Branch::new(Label::Optional, |_| Ok(())).paying(Price::credits(1)),
-                        no: Branch::new(Label::Optional, |g| g.trash_source()),
-                    })
-                }),
+                crate::Trigger::preview_if(
+                    Event::DiscardEnded,
+                    crate::TurnQuestion::PayToKeep(1),
+                    |g| g.stats.runner_credits >= 1,
+                    |ctx| {
+                        if ctx.stats.runner_credits < 1 {
+                            return Decision::Apply(|g| g.trash_source());
+                        }
+                        Decision::Choose(Choice {
+                            side: Side::Runner,
+                            prompt: Prompt::NumberAndSource("Pay {0} credit to keep {1}?", 1),
+                            yes: Branch::new(Label::Optional, |_| Ok(())).paying(Price::credits(1)),
+                            no: Branch::new(Label::Optional, |g| g.trash_source()),
+                        })
+                    },
+                ),
             ],
             ..COMPANION
         },

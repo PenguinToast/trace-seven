@@ -45,7 +45,7 @@ fn a_discounted_anvil_fires_its_first_arrow_without_a_second_encounter() {
         g.activity()
             .events
             .iter()
-            .filter(|e| matches!(e.fact, Occurrence::Encountered(_)))
+            .filter(|e| matches!(e.fact, Occurrence::Encountered { .. }))
             .count(),
         1
     );

@@ -18,9 +18,9 @@ fn oracle_predictions_use_the_full_menu_after_a_restore() {
         ("sure_gamble", Upgrade),
         ("sure_gamble", Identity),
     ];
-    let pick = |i| Action::Runner(runner::Choice::Amount(i));
+    let pick = |kind| Action::Runner(runner::Choice::Type(kind));
     for pool in [5, crate::CURRENT_CARD_POOL] {
-        for (index, (name, prediction)) in cases.into_iter().enumerate() {
+        for (name, prediction) in cases {
             let mut g = table();
             g.pool_version = pool;
             g.runner.credits = 30;
@@ -38,8 +38,9 @@ fn oracle_predictions_use_the_full_menu_after_a_restore() {
                 panic!("expected Oracle May's prediction");
             };
             assert_eq!(kinds, cases.map(|(_, kind)| kind));
-            assert_eq!(g.actions(), (0..10).map(pick).collect::<Vec<_>>());
-            g.apply(pick(index as i16)).unwrap();
+            assert_eq!(g.actions(), cases.map(|(_, kind)| pick(kind)));
+            assert!(g.apply(Action::Runner(runner::Choice::Amount(0))).is_err());
+            g.apply(pick(prediction)).unwrap();
             let correct = print.card().kind == prediction;
             assert_eq!(g.revealed, [print]);
             assert_eq!(g.runner.hand.iter().any(|p| p.uid == top), correct);

@@ -1,0 +1,171 @@
+//! Payoff timing for active Runner tools. End-of-run income is valuable
+//! when choosing to break ice but is never added to the breach budget.
+use super::*;
+use trace7_rules::cards::{Event, ability::Encounter, effects, ice::InterfaceCost};
+use trace7_rules::observation::Orientation;
+
+fn click_break(d: &Definition) -> bool {
+    d.abilities.iter().any(|a| {
+        a.once
+            && matches!(a.cost, Cost::Click(n) if n>0)
+            && matches!(a.encounter(), Some(Encounter::Break { .. }))
+    })
+}
+fn sacrifice(d: &Definition) -> bool {
+    d.modifiers.iter().any(|m| {
+        matches!(m,Modifier::ManualBreak(interface)
+        if interface.cost==InterfaceCost::TrashInstalled)
+    })
+}
+
+impl Seat<'_> {
+    fn click_break_value(
+        &self,
+        run: &trace7_rules::observation::Run,
+        ice: &Seen,
+        price: i64,
+    ) -> bool {
+        let site = self.server(&run.server);
+        let Some(i) = site.ice.iter().position(|p| p.uid == ice.uid) else {
+            return false;
+        };
+        if site.ice[..i].iter().any(|guard| {
+            guard.rezzed
+                && self.breaks_needed(guard) > 0
+                && self.route_price(guard).is_none()
+                && printed_break(guard).is_none()
+        }) {
+            return false;
+        }
+        if site.id != "hq"
+            || self.view.corp.hand_size == 0
+            || price <= 1
+            || self.access_width(false, Access::None, None) > 1
+            || self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .any(|d| {
+                    d.ai.iter()
+                        .any(|h| matches!(h, Hint::ReimburseClicksOnSuccess))
+                })
+        {
+            return true;
+        }
+        let Some(list) = self.opponent else {
+            return true;
+        };
+        let cash = self.current_break_budget().unwrap_or(0)
+            + self.successful_run_income()
+            + self.designated_income("hq");
+        let mut payable = 0u32;
+        let mut total = 0u32;
+        for &id in list.keys() {
+            let Some((cost, clicks, cards)) = self.future_steal(site, id) else {
+                continue;
+            };
+            let copies = u32::from(self.memory.knowledge.copies(Some(list), id));
+            total += copies;
+            if cost <= cash && clicks <= self.clicks - price && cards <= self.hand.len() as i64 {
+                payable += copies;
+            }
+        }
+        total == 0 || 2 * payable > total || near_win(&self.view.runner, 3)
+    }
+
+    pub(super) fn encounter_tools(&self) -> Option<usize> {
+        let v = self.view;
+        let run = v.run.as_ref()?;
+        let ice = run.ice.as_ref()?;
+        if v.focus.as_ref().and_then(rules).is_some_and(sacrifice) {
+            return v.offers.iter().position(|a| {
+                a.kind == "select"
+                    && v.rig.iter().any(|p| {
+                        p.orientation == Some(Orientation::Facedown)
+                            && a.card.as_ref() == Some(&p.uid)
+                    })
+            });
+        }
+        if let Some(trace) = v.focus.as_ref().and_then(rules).and_then(|d| d.trace)
+            && matches!(trace.failure, [Effect::BypassEncounter])
+            && v.offers.iter().any(|a| a.answer.is_some())
+        {
+            let floor = self.trace_floor(i64::from(trace.base));
+            let use_bypass = !bypass_blocked(ice, self.server(&run.server))
+                && floor + v.corp.credits <= self.current_break_budget()?
+                && self
+                    .route_price(ice)
+                    .is_none_or(|price| price > floor.max(0));
+            return v.offers.iter().position(|a| a.answer == Some(use_bypass));
+        }
+        let offer = v.offers.iter().find(|a| {
+            a.kind == "ability" && a.click_cost > 0 && rules(a).is_some_and(click_break)
+        })?;
+        if !self.click_break_value(run, ice, offer.click_cost)
+            && self.route_price(ice).is_none()
+            && printed_break(ice).is_none()
+        {
+            return v.offers.iter().position(|a| a.kind == "continue");
+        }
+        None
+    }
+
+    pub(super) fn collect_income(&self) -> Option<usize> {
+        let v = self.view;
+        if v.phase != "action" || v.run.is_some() || v.active.is_corp() {
+            return None;
+        }
+        let ready = || self.rig().filter(|p| !p.suppressed);
+        let find = |hint: fn(&Hint) -> bool| {
+            v.offers
+                .iter()
+                .position(|a| a.kind == "play" && rules(a).is_some_and(|d| d.ai.iter().any(hint)))
+        };
+        if self.clicks == 1 {
+            if let Some(i) = find(|h| matches!(h, Hint::IncomeAfterSuccessfulRun)) {
+                if v.runner.successful_run {
+                    return Some(i);
+                }
+                return v.offers.iter().position(|a| a.kind == "credit");
+            }
+            if ready().filter_map(rules).any(click_break)
+                && self.hand.len() > 1
+                && let Some(i) = find(|h| matches!(h, Hint::ReimburseClicksOnSuccess))
+            {
+                return Some(i);
+            }
+            let grip = self.hand.len() as i64;
+            if grip + 1 == v.runner.limit
+                && v.runner.deck > 0
+                && ready().filter_map(|p| p.id).any(|id| {
+                    effects(id, Event::DiscardEnded).any(|e| matches!(e, Effect::Draw(1)))
+                })
+            {
+                return v.offers.iter().position(|a| a.kind == "credit");
+            }
+        }
+        // A free double access also reveals the other central's top. When
+        // HQ holds one card the second access is capped, but the reveal is
+        // still available to guide the next click.
+        if self.clicks >= 2
+            && !v.runner.successful_run
+            && v.corp.hand_size > 0
+            && v.corp.deck > 0
+            && self.memory.knowledge.top().is_none()
+            && self.opponent.is_some()
+            && ready()
+                .filter_map(rules)
+                .any(|d| d.ai.iter().any(|h| matches!(h, Hint::FirstSuccessLook)))
+            && self.installed_multiaccess(false, true) > 0
+            && ["rd", "hq"]
+                .iter()
+                .all(|name| self.server(name).ice.is_empty() && self.server(name).root.is_empty())
+        {
+            return v
+                .offers
+                .iter()
+                .position(|a| a.kind == "run" && a.server.as_deref() == Some("hq"));
+        }
+        None
+    }
+}

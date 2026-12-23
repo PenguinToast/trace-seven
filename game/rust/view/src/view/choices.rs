@@ -134,14 +134,9 @@ fn runner_cards(g: &Game, choices: &mut Vec<Value>) {
             let effect = "Choose ice subtypes";
             choices.push(json!({"source":g.handle(p),"id":p.id,"effectMessage":msg(effect).fields,"valueMessage":msg(kind).fields}));
         }
-        if let Some((_, site, _)) = g
-            .runner_state
-            .chosen_breach
-            .iter()
-            .find(|(source, _, turn)| *source == p.uid && *turn == g.serial)
+        if let Some(site) = g.chosen_breach_server(p)
             && let Some(trace7_cards::AlternativeBreach::GainFirstChosen(amount)) =
                 definition(p.id).and_then(|d| d.alternative_breach)
-            && g.server(site).is_some()
         {
             let gain = number("Gain {0}₡", amount);
             choices.push(
@@ -167,8 +162,9 @@ fn runner_cards(g: &Game, choices: &mut Vec<Value>) {
             });
             let label = match effect {
                 Some(_)
-                    if g.break_limits(p.uid).total == 0
-                        && g.run.as_ref().and_then(|r| r.ice) == Some(uid) =>
+                    if g.break_guard(uid).is_some()
+                        || (g.break_limits(p.uid).total == 0
+                            && g.run.as_ref().and_then(|r| r.ice) == Some(uid)) =>
                 {
                     nested(
                         "Still linked. {0} can’t break subroutines right now.",
@@ -186,6 +182,33 @@ fn runner_cards(g: &Game, choices: &mut Vec<Value>) {
 
 fn run_declarations(g: &Game, choices: &mut Vec<Value>) {
     if let Some(run) = &g.run {
+        for lock in &run.break_locks {
+            if let Some(target) = g
+                .public_piece(lock.target.uid)
+                .filter(|p| p.handle == lock.target.handle)
+            {
+                let effect = msg("Can’t break subroutines this run");
+                choices.push(
+                    json!({"source":g.journal_handle(lock.source),"id":lock.source.print,
+                    "card":g.handle(target),"effectMessage":effect.fields}),
+                );
+            }
+        }
+        if let Some((source, target)) = run.subroutine_end_prevention()
+            && let Some(ice) = g.public_piece(target)
+        {
+            let effect = msg("This ice’s subroutines can’t end the run this encounter.");
+            choices.push(json!({"source":g.journal_handle(source),"id":source.print,
+                "card":g.handle(ice),"effectMessage":effect.fields}));
+        }
+        for (source, target, name) in &run.added_types {
+            if let Some(ice) = g.public_piece(*target) {
+                let value = msg(name);
+                let effect = nested("This ice gains {0} for this encounter.", value.clone());
+                choices.push(json!({"source":g.journal_handle(*source),"id":source.print,
+                    "card":g.handle(ice),"valueMessage":value.fields,"effectMessage":effect.fields}));
+            }
+        }
         for (source, id, target, amount) in &run.ice_boosts {
             if let Some(ice) = g.piece(*target) {
                 let reminder = msg(&format!(
@@ -260,20 +283,22 @@ fn chosen_type(g: &Game, choices: &mut Vec<Value>) {
 }
 
 fn temporary_effects(g: &Game, choices: &mut Vec<Value>) {
-    for &(source, target, until, turn) in &g.runner_state.temporary_blanks {
-        if g.serial <= until
-            && let Some(p) = g.piece(source.uid).filter(|p| p.handle == source.handle)
-            && let Some(card) = g.rig.iter().find(|p| p.uid == target && p.faceup)
-        {
-            let effect = number(
-                "This resource has no abilities through the end of Corp turn {0}.",
-                turn,
-            );
-            choices.push(
-                json!({"source":g.handle(p), "id":source.print, "card":g.handle(card),
-                    "effectMessage":effect.fields}),
-            );
-        }
+    for (source, card, _, turn) in g.declared_suppressions() {
+        let effect = number(
+            "This resource has no abilities through the end of Corp turn {0}.",
+            turn,
+        );
+        choices.push(
+            json!({"source":g.public_handle(source.handle), "id":source.print, "card":g.handle(card),
+                "effectMessage":effect.fields}),
+        );
+    }
+    for (source, card) in g.run.iter().flat_map(|run| run.deferred_programs(g)) {
+        let effect = msg("Trash this program when the run ends.");
+        choices.push(
+            json!({"source":g.handle(source), "id":source.id, "card":g.handle(card),
+                "leavesAtRunEnd":true,"effectMessage":effect.fields}),
+        );
     }
     for &(source, uid) in &g.runner_state.return_programs {
         if let Some(p) = g.piece(source)
@@ -399,22 +424,20 @@ fn corp_cards(g: &Game, seat: Side, choices: &mut Vec<Value>) {
     }
 }
 
+pub fn score_lock_key(lock: &crate::ScoreLock) -> &'static str {
+    match (lock.scope, lock.target) {
+        (_, None) => "The Corp can’t score agendas this turn.",
+        (crate::ScoreScope::Score, Some(_)) => "The Corp can’t score this card this turn.",
+        _ => "The Corp can’t score or rez this card this turn.",
+    }
+}
+
 fn score_locks(g: &Game, choices: &mut Vec<Value>) {
-    for lock in &g.score_locks {
-        let Some(source) = lock.declaration else {
-            continue;
-        };
-        let effect = msg(match (lock.scope, lock.target) {
-            (_, None) => "The Corp can’t score agendas this turn.",
-            (crate::ScoreScope::Score, Some(_)) => "The Corp can’t score this card this turn.",
-            _ => "The Corp can’t score or rez this card this turn.",
-        });
+    for (lock, source, target) in g.declared_score_locks() {
+        let effect = msg(score_lock_key(lock));
         let mut choice = json!({"source":g.public_handle(source.handle),"id":source.print,
             "effectMessage":effect.fields});
-        if let Some(target) = lock.target {
-            let Some(card) = g.installed().find(|p| p.uid == target) else {
-                continue;
-            };
+        if let Some(card) = target {
             choice["card"] = json!(g.handle(card));
         }
         choices.push(choice);

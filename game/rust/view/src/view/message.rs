@@ -48,6 +48,15 @@ pub fn printed_title(id: PrintId) -> Value {
     printed(id).fields
 }
 
+/// An identity can have an active face distinct from its registration.
+pub fn identity_title(id: PrintId, face: u8) -> Value {
+    let title = usize::from(face)
+        .checked_sub(1)
+        .and_then(|i| id.card().faces.get(i))
+        .map_or(&id.card().title, |f| &f.title);
+    self::title(title).fields
+}
+
 pub(super) fn printed(id: PrintId) -> Message {
     let mut message = title(&card(id).title);
     if id.requires_card_id() {
@@ -168,6 +177,12 @@ impl Message {
                 let a = Self::from_text(*a, source);
                 Message {
                     fields: json!({"key":key,"args":{"0":a.fields,"1":n}}),
+                }
+            }
+            Text::NumberAndSource(key, n) => {
+                let name = source.map_or_else(|| msg("this card"), printed);
+                Message {
+                    fields: json!({"key":key,"args":{"0":n,"1":name.fields}}),
                 }
             }
             Text::Numbers(key, a, b) => Message {

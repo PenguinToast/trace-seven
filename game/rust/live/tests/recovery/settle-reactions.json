@@ -1,0 +1,13 @@
+[
+  {"index":518,"owner":"arissana_rocha_nahu_street_artist","resume":{"step":"TrashAtRunEnd"},"receipt":"w3k2Ma9yZCbCkNqNzecW6j","initial":"OCRUcLcgDYPC-Nykovmq7B_OZTfYLG6uRmjHYiDQJBs","delta":{},"settlement":{"DelayedTrash":{"source":"44fVJsUxV_9uKB","target":"test132"}}},
+  {"index":534,"owner":"descent","resume":{"ability":0,"completed":1,"forcedDecline":true},"receipt":"gh_Oy-lx5AXIsN15kLAuaf","initial":"1Fyrwuc4xiQB3ffXWQzifsWiByGwVvqt2SPaDrZDiig","delta":{},"settlement":"NoAgenda"},
+  {"index":552,"owner":"a_teia_ip_recovery","resume":{"step":"PreventScore"},"receipt":"InqUIwyYLYVNWSRkhSZ9cB","initial":"pXxbI7F3w5gPIblIPsZqRMgQEQMTHE4cIeOBNmLVxfo","delta":{},"settlement":{"ScoreLock":{"target":"555l18xD9fFvsq"}}},
+  {"index":553,"owner":"anvil","resume":{"step":"CommittedProtection"},"receipt":"N9EwjVu8baJqMaVpoDAzLo","initial":"aa8H1FpucrUxtLIG2GGD2JLXeOybB7DFu-hd19npfJw","delta":{},"settlement":{"ProtectedRows":{"ice":"V1cMJh7fNcqEko"}}},
+  {"index":1054,"owner":"hades_shard","resume":{"ability":0,"completed":0,"emptyBreach":true},"receipt":"vOSig144-kPL7Gu_f7kO9m","initial":"ltPE_HfsveVanvGCWFJXVfZVxrDceajJ3bss7AduGg8","delta":{},"settlement":"ArchivesRevealed"},
+  {"index":1594,"owner":"spy_camera","resume":{"ability":1,"completed":0},"receipt":"dxX6qer9jaJO3gyVHBlE5W","initial":"CO20Hwrr1cY5Pegn4-4ralgRDVCbcp0MskKiLF2PNkA","delta":{},"settlement":{"Look":{"print":"hedge_fund"}}},
+  {"index":1595,"owner":"apocalypse","resume":{"play":true,"completed":1},"receipt":"cR2rmgFKkJ3K6i6QJUKQYv","initial":"oo8qbahiGbyzKqe_oiO0tuUbB46ACSjWXz_d3eksOSY","delta":{},"settlement":{"Facedown":["EG4-kQpBkNxhOd","iuFKYV9Aneqc6r"]}},
+  {"index":1614,"owner":"dianas_hunt","resume":{"step":"TrashAtRunEnd"},"receipt":"HhLPpoWC5FUyhRdw1dImgR","initial":"vCcTs6drUJfM9SKo6MZKPBs69ohRv0ruydEKTn6MYag","delta":{},"settlement":{"DelayedTrash":{"source":"iuFKYV9Aneqc6r","target":"EG4-kQpBkNxhOd"}}},
+  {"index":1637,"owner":"reeducation","resume":{"step":"RedrawIfAble"},"receipt":"WdiOcAhtwk24ICA9onzaeh","initial":"HfWmruq2zezuEMcU1uBGqOrUDxU8il02RgwI4I4WMpw","delta":{},"settlement":{"TooFew":5}},
+  {"index":1660,"owner":"rogue_trading","resume":{"ability":0,"completed":2},"receipt":"iV5aUyqIwcvcUjAw-oe04w","initial":"3NJPXclNL-Zu-5ZIJva3xZ-qHN9TBVhKfa3QH8Cwjvg","delta":{},"settlement":{"Remaining":{"source":"86UT8AlWwvFZes","count":12}}},
+  {"index":1808,"owner":"reboot_echo_memvaults_reality_reimagined","resume":{"committed":{"Pending":[{"SetFace":1}]}},"receipt":"tq0K_Rl8fgeVmOBV90IXng","initial":"3B_nAvJtWTDRNqrzZgs_vRULZzDzvLTJ6hVCzqKiyVE","delta":{},"settlement":{"Flipped":{"source":"86UT8AlWwvFZes"}}}
+]

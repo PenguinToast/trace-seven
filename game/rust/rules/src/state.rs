@@ -13,13 +13,22 @@ enum TrashCause {
     HostLost,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum HqTrash {
+    Private,
+    Revealed,
+    Cost,
+    Random(Side),
+}
+
 #[derive(Default)]
 struct ReactionGroup {
+    hq_loss: bool,
     corp: Vec<crate::triggers::CorpInstruction>,
     runner: Vec<runner::Trigger>,
     /// A local observer that sees its own removal still sees the other
     /// qualifying cards leaving in this simultaneous instruction (CR 9.1.8g).
-    retained: Vec<crate::triggers::LocalObserver>,
+    retained: Vec<crate::triggers::BatchObserver>,
 }
 
 impl ReactionGroup {
@@ -44,10 +53,24 @@ impl ReactionGroup {
     }
 }
 
+/// Printed action cost before any discount from the current board.
+pub fn printed_play_clicks(id: PrintId) -> u8 {
+    let c = id.card();
+    if !matches!(c.kind, Kind::Event | Kind::Operation) {
+        1
+    } else if c.has_subtype("double") {
+        2
+    } else if c.has_subtype("triple") {
+        3
+    } else {
+        1 + definition(id).map_or(0, |d| d.extra_play_clicks)
+    }
+}
+
 impl Game {
     /// A separate access borrows the run machinery. Neither it nor effects
     /// resolving after a run ends qualify as spending during the run.
-    pub(crate) fn active_run(&self) -> Option<&run::Run> {
+    pub fn active_run(&self) -> Option<&run::Run> {
         self.run
             .as_ref()
             .filter(|r| !r.off_run() && r.phase != run::Window::RunEnd)
@@ -77,13 +100,19 @@ impl Game {
 }
 
 impl Piece {
+    pub fn hosts_bad_publicity(&self) -> bool {
+        self.publicity != 0
+            && definition(self.id)
+                .is_some_and(|d| d.modifiers.contains(&cards::Modifier::HostsBadPublicity))
+    }
+
     /// Distinguish a depleted reserve from a counter the card never had.
     pub fn counter(&self, kind: CounterKind) -> Option<i16> {
         use CounterKind::*;
         let (amount, empty) = match kind {
             Advancement => (self.advancement, self.empty.advancement),
-            Agenda => (self.agenda, false),
-            BadPublicity => (self.publicity, false),
+            Agenda => (self.agenda, self.empty.agenda),
+            BadPublicity => (self.publicity, self.empty.publicity),
             Credits => (self.credits, self.credit_spent > 0 || self.empty.credits),
             Power => (self.power, self.empty.power),
             Virus => (self.virus, self.empty.virus),
@@ -257,6 +286,13 @@ impl Server {
     }
 }
 
+enum ClickPayment {
+    Action,
+    Replay,
+    Encounter,
+    Run(Vec<(crate::Source, u8)>),
+}
+
 impl Game {
     /// Record discard entry separately from trash. Discards and resolving
     /// operations can enter Archives without a trash event. A later move
@@ -304,9 +340,7 @@ impl Game {
 
     pub fn play_clicks(&self, id: PrintId) -> u8 {
         let c = id.card();
-        if !matches!(c.kind, Kind::Event | Kind::Operation) {
-            return 1;
-        }
+        let printed = printed_play_clicks(id);
         if c.has_subtype("double") {
             if c.kind == Kind::Event
                 && runner::bonuses(self).any(|m| m == cards::Modifier::DoubleEventDiscount)
@@ -323,15 +357,10 @@ impl Game {
                         })
                 })
             {
-                1
-            } else {
-                2
+                return 1;
             }
-        } else if c.has_subtype("triple") {
-            3
-        } else {
-            1 + definition(id).map_or(0, |d| d.extra_play_clicks)
         }
+        printed
     }
     /// Printed play restrictions apply before payment on either side.
     pub(crate) fn can_play(&self, id: PrintId) -> bool {
@@ -422,7 +451,7 @@ impl Game {
                 .accessed_turn
                 .is_some_and(|turn| turn.checked_add(1) == Some(self.serial)),
             Condition::StoleLastTurn(_) => self.stolen_last_turn,
-            Condition::FirstAction => !self.acted,
+            Condition::FirstAction => !self.acted || self.first_action_open,
             Condition::AllCentrals | Condition::EachCentral => self.all_centrals(),
             Condition::OtherCardInHq => self.corp.hand.len() >= 2,
             Condition::OtherCardsInHq(n, _) => self.corp.hand.len() > usize::from(n),
@@ -538,13 +567,13 @@ impl Game {
         let g = &mut self;
         if let Some((mission, setup)) = scenario {
             g.mission = Some(mission);
-            setup.deal(g)?;
+            setup.enqueue(g);
         } else {
             g.queue
                 .push(crate::effects::Task::OpeningDeck(Side::Runner));
             g.queue.push(crate::effects::Task::OpeningDeck(Side::Corp));
-            g.settle()?;
         }
+        g.settle()?;
         Ok(self)
     }
 
@@ -568,14 +597,22 @@ impl Game {
             operation_window: false,
             power_boosts: Vec::new(),
             revealed_access: None,
-            different_action: false,
+            distinct_action_from: None,
             secret_server: None,
             secret_face: None,
+            repeat_spend: Vec::new(),
             repeats: corp
                 .copies
                 .iter()
                 .chain(std::iter::once(&corp.identity))
-                .any(|id| cards::effects(*id, Event::CorpAction).next().is_some())
+                .any(|id| {
+                    cards::effects(*id, Event::CorpAction).next().is_some()
+                        || definition(*id).is_some_and(|d| {
+                            d.modifiers
+                                .iter()
+                                .any(|m| matches!(m, cards::Modifier::RepeatActionRefund { .. }))
+                        })
+                })
                 .then(Vec::new),
             installed_hq: false,
             installed_roots: Vec::new(),
@@ -652,6 +689,7 @@ impl Game {
             ran_last_turn: false,
             stolen_last_turn: false,
             acted: false,
+            first_action_open: false,
             traced: false,
             failed_run: None,
             advancement_blocked: None,
@@ -683,8 +721,10 @@ impl Game {
             passed: false,
             turn_passes: Default::default(),
             response_pass: None,
+            corp_response_pass: None,
             start_interrupted: false,
             start_smart: None,
+            encounter_smart: None,
             start_answer: None,
             combined: false,
             selected: Vec::new(),
@@ -700,7 +740,8 @@ impl Game {
 
     /// Only after validating the authenticated game, revision, and scope.
     pub fn bind_recording(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
-        if self.formats != formats
+        if !self.valid_result()
+            || self.formats != formats
             || self.random_index > 9_007_199_254_740_991
             || self.pool_scope().is_err()
         {
@@ -716,10 +757,39 @@ impl Game {
     pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
         self.bind_recording(seed, formats)?;
         crate::pay::validate_pending(self)?;
+        self.refresh_prevention()?;
+        self.validate_pending_instructions()?;
         self.validate_start_answer()?;
         self.validate_interface_payment()?;
+        self.validate_trash_choice()?;
+        if self
+            .run
+            .as_ref()
+            .and_then(|r| r.last_encountered)
+            .is_some_and(|uid| self.piece(uid).is_none())
+        {
+            return Err("Missing prior encounter");
+        }
+        for task in self.queue.iter() {
+            match task {
+                crate::effects::Task::Apply {
+                    source,
+                    effect: Effect::Corp(cards::CorpEffect::Orders(order)),
+                    ..
+                } => corp_extra::orders::install::validate(self, *source, *order)?,
+                crate::effects::Task::RevealBids { result, .. } => {
+                    result.validate(self)?;
+                }
+                crate::effects::Task::TraceBids { source, bid } => {
+                    crate::trace::validate(self, *source, *bid, false)?;
+                }
+                _ => {}
+            }
+        }
         if let Some(prompt) = self.prompt {
             match prompt.effect {
+                Effect::Psi(corp) => crate::psi::validate(self, prompt.source, corp)?,
+                Effect::Trace(bid) => crate::trace::validate(self, prompt.source, bid, true)?,
                 Effect::Resolve(event) => {
                     self.decision_for(prompt.source, event)?;
                 }
@@ -731,6 +801,9 @@ impl Game {
                         != Some((self.side, prompt.owner)) =>
                 {
                     return Err("Invalid amount decision");
+                }
+                Effect::Corp(cards::CorpEffect::Orders(order)) => {
+                    corp_extra::orders::install::validate(self, prompt.source, order)?;
                 }
                 Effect::Order(_) if self.order_occurrences().nth(1).is_none() => {
                     return Err("Missing simultaneous abilities");
@@ -757,6 +830,22 @@ impl Game {
             Side::Runner => &mut self.runner,
         }
     }
+    /// The server of a hosted card follows the entire host chain. This
+    /// does not imply that a hosted piece of ice protects that server.
+    pub(crate) fn installed_site(&self, mut uid: Uid) -> Option<&Server> {
+        for _ in 0..=self.hosted.len() {
+            if let Some(site) = self
+                .servers
+                .iter()
+                .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
+            {
+                return Some(site);
+            }
+            uid = self.piece(uid)?.host?;
+        }
+        None
+    }
+
     pub fn server(&self, id: &str) -> Option<&Server> {
         self.servers.iter().find(|s| s.id == id)
     }
@@ -823,7 +912,7 @@ impl Game {
         self.handle(card)
     }
     pub(crate) fn spend_power(&mut self, uid: Uid, count: u8) -> Result<()> {
-        self.spend_power_for(uid, count, None)
+        self.spend_power_for(uid, count, None).map(drop)
     }
 
     pub(crate) fn spend_power_for(
@@ -831,18 +920,17 @@ impl Game {
         uid: Uid,
         count: u8,
         purpose: Option<CounterPurpose>,
-    ) -> Result<()> {
+    ) -> Result<Option<crate::EventRef>> {
         let p = self.piece_mut(uid).ok_or("Missing power target")?;
         p.spend_power(count)?;
         let (card, remaining) = (Source::from(&*p), p.power);
-        self.record_counter_for(
+        Ok(self.record_counter_for(
             card,
             CounterKind::Power,
             -i16::from(count),
             remaining,
             purpose,
-        );
-        Ok(())
+        ))
     }
 
     pub fn handle(&self, card: &Piece) -> String {
@@ -890,6 +978,35 @@ impl Game {
         self.random_index = rng.counter();
         result
     }
+    /// Commit a single move in a shuffle batch. The remaining selections
+    /// see the new piles immediately, while the shuffle reports the batch.
+    pub(crate) fn return_for_shuffle(&mut self, p: Piece) {
+        self.place_in_deck(p, false);
+    }
+
+    /// The Runner may select a created event along with ordinary cards
+    /// from the grip. Its removal is public even when the rest of the
+    /// batch reports only a count or a shuffle.
+    pub(crate) fn place_from_hand(&mut self, p: Piece, bottom: bool) -> bool {
+        if p.created {
+            self.place_removed(p, Location::Hand, crate::cards::Removal::Cleanup);
+            return false;
+        }
+        self.place_in_deck(p, bottom);
+        true
+    }
+
+    fn place_in_deck(&mut self, mut p: Piece, bottom: bool) {
+        self.rotate(&mut p);
+        p.faceup = false;
+        let deck = self.edit_deck(p.id.card().side);
+        if bottom {
+            deck.push(p);
+        } else {
+            deck.insert(0, p);
+        }
+    }
+
     /// Shuffles are public, but neither the new order nor the origins of
     /// any private cards moved into the deck may be inferred here.
     pub fn shuffle(&mut self, seat: Side) {
@@ -909,13 +1026,22 @@ impl Game {
     }
 
     /// Scenario setup and mulligans have separate announcements.
+    /// Use at the point of mutation. A return followed by a draw can
+    /// leave the deck the same size and still change the Runner's offer.
+    pub(crate) fn edit_deck(&mut self, seat: Side) -> &mut Vec<Piece> {
+        if seat == Side::Runner {
+            self.runner_state.stack.changed();
+        }
+        &mut self.player_mut(seat).deck
+    }
+
     pub(crate) fn shuffle_deck(&mut self, seat: Side) {
         // Both seats learn that R&D was shuffled, never its new order or
         // which private card caused it. Opening deals are not public events.
         if seat == Side::Corp && self.phase != Phase::Mulligan {
             self.observed.corp_shuffles = self.observed.corp_shuffles.saturating_add(1);
         }
-        let mut deck = std::mem::take(&mut self.player_mut(seat).deck);
+        let mut deck = std::mem::take(self.edit_deck(seat));
         let rng = self.chance.as_mut().expect("bound position");
         rng.shuffle(&mut deck);
         self.random_index = rng.counter();
@@ -961,6 +1087,10 @@ impl Game {
     pub(crate) fn open_stack(&mut self, seat: Side) -> Result<()> {
         self.return_hand(seat, self.kept_opening(seat));
         self.shuffle_deck(seat);
+        self.opening_triggers(seat)
+    }
+
+    pub(crate) fn opening_triggers(&mut self, seat: Side) -> Result<()> {
         let player = self.player(seat);
         let identity = player.identity.uid;
         let mut observers = Vec::new();
@@ -989,7 +1119,10 @@ impl Game {
                 Side::Corp,
                 uid,
                 Effect::Corp(trace7_cards::CorpEffect::Orders(
-                    trace7_cards::Orders::DestinationFor { source: identity },
+                    trace7_cards::Orders::DestinationFor {
+                        source: identity,
+                        except_root: None,
+                    },
                 )),
             );
         }
@@ -1005,9 +1138,13 @@ impl Game {
     }
 
     pub(crate) fn trash_hand(&mut self, seat: Side) -> Result<()> {
-        let hand = std::mem::take(&mut self.player_mut(seat).hand);
-        self.runner_state.check_grip |= seat == Side::Runner && !hand.is_empty();
-        self.trash_hand_batch(seat, hand)
+        if seat.is_corp() {
+            let cards = self.corp.hand.iter().map(|p| p.uid).collect();
+            return self.trash_hq_group(cards, HqTrash::Private);
+        }
+        let hand = std::mem::take(&mut self.runner.hand);
+        self.runner_state.check_grip |= !hand.is_empty();
+        self.trash_grip_batch(hand)
     }
 
     /// These effects move a group to the heap atomically. Record one
@@ -1034,49 +1171,33 @@ impl Game {
         runner::trash_reactions(self, start, runner::TrashBatch::Cards(Some(by), &movements))
     }
 
-    pub(crate) fn trash_hand_batch(&mut self, seat: Side, mut hand: Vec<Piece>) -> Result<()> {
+    pub(crate) fn trash_grip_batch(&mut self, hand: Vec<Piece>) -> Result<()> {
         let mut movements = Vec::new();
         for p in &hand {
             let movement = self.record_occurrence(Occurrence::Trash {
                 from: crate::Location::Hand,
                 card: Source::from(p),
-                by: Some(seat),
-                faceup: seat == Side::Runner,
+                by: Some(Side::Runner),
+                faceup: true,
                 prevented_draw: false,
             });
             self.resolved_by(movement);
-            if seat == Side::Runner
-                && let Some(event) = movement
-            {
+            if let Some(event) = movement {
                 movements.push((p.uid, event));
             }
         }
-        if seat.is_corp() {
-            for p in &mut hand {
-                p.faceup = false;
-                self.rotate(p);
-            }
-            if !hand.is_empty() {
-                self.trigger(self.corp.identity.uid, Event::CorpTrashedFromHq)?;
-            }
-            self.corp.discard.append(&mut hand);
-            Ok(())
-        } else {
-            // Simultaneous trash effects resolve only after the entire grip
-            // has reached the heap, in its original order.
-            let start = self.runner.discard.len();
-            for p in &mut hand {
-                p.faceup = true;
-            }
-            for card in hand {
-                self.discard_card(card);
-            }
-            runner::trash_reactions(
-                self,
-                start,
-                runner::TrashBatch::Cards(Some(seat), &movements),
-            )
+        // Simultaneous trash effects resolve only after the entire grip
+        // has reached the heap, in its original order.
+        let start = self.runner.discard.len();
+        for mut card in hand {
+            card.faceup = true;
+            self.discard_card(card);
         }
+        runner::trash_reactions(
+            self,
+            start,
+            runner::TrashBatch::Cards(Some(Side::Runner), &movements),
+        )
     }
     pub fn draw(&mut self, seat: Side, count: usize) -> Result<()> {
         self.prepare_draw(seat, count, false)
@@ -1189,6 +1310,19 @@ impl Game {
     }
 
     pub(crate) fn draw_into_hand(&mut self, seat: Side, count: usize) -> Result<()> {
+        self.draw_batch_into_hand(seat, count, None)
+    }
+
+    pub(crate) fn basic_corp_draw(&mut self) -> Result<()> {
+        self.draw_batch_into_hand(Side::Corp, 1, Some(Event::BasicCorpCardDrawn))
+    }
+
+    fn draw_batch_into_hand(
+        &mut self,
+        seat: Side,
+        count: usize,
+        reason: Option<Event>,
+    ) -> Result<()> {
         let extra = if seat.is_corp() {
             self.first_draw_bonus(count)
         } else {
@@ -1211,6 +1345,9 @@ impl Game {
         }
         let next = self.next_handle;
         self.next_handle += n as u64;
+        if seat == Side::Runner && n > 0 {
+            self.runner_state.stack.drew(n);
+        }
         // Capture the actual draw after filters and draw limits, before
         // any reaction can draw another card or move one of this batch.
         let p = self.player_mut(seat);
@@ -1220,6 +1357,17 @@ impl Game {
         }
         if n > 0 {
             self.disclose();
+        }
+        // An access reaction can draw the card being accessed out of R&D.
+        // Close only that access, after its draw observers resolve. Cards
+        // drawn from earlier positions must not consume another access.
+        if seat == Side::Corp
+            && let Some(uid) = self.accessed_card()
+            && self.corp.hand[self.corp.hand.len() - n..]
+                .iter()
+                .any(|p| p.uid == uid)
+        {
+            self.defer_access_end(uid);
         }
         let draw = if n > 0 && self.activity.is_some() {
             let hand = &self.player(seat).hand;
@@ -1232,7 +1380,9 @@ impl Game {
             None
         };
         self.resolved_by(draw);
-        self.during_event(draw, |g| g.draw_reactions(seat, n, next, extra, draw))
+        self.during_event(draw, |g| {
+            g.draw_reactions(seat, n, next, extra, draw, reason)
+        })
     }
 
     fn draw_reactions(
@@ -1242,6 +1392,7 @@ impl Game {
         next: u64,
         extra: usize,
         draw: Option<EventRef>,
+        reason: Option<Event>,
     ) -> Result<()> {
         if seat == Side::Runner
             && let Some(source) = self.runner_state.bottom_after_draw.take()
@@ -1256,9 +1407,6 @@ impl Game {
         if extra > 0 {
             self.draw_replacements.clear();
             self.draw_batch = Some(next..self.next_handle);
-            if self.active != Side::Corp {
-                self.trigger_rezzed_roots(Event::FirstCorpDraw)?;
-            }
         }
         if n > 0 && self.serial > 0 {
             let event = if seat == Side::Corp {
@@ -1273,6 +1421,16 @@ impl Game {
             let hand = &self.player(seat).hand;
             let drawn = &hand[hand.len() - n..];
             let mut group = ReactionGroup::default();
+            // Choosing cards to put back is simultaneous with individual
+            // draw triggers. Already installed cards leave the drawn batch.
+            if extra > 0 {
+                group.corp.extend(
+                    self.rezzed_root_observers(Event::FirstCorpDraw)
+                        .map(|root| {
+                            crate::triggers::CorpInstruction::new(root.uid, Event::FirstCorpDraw)
+                        }),
+                );
+            }
             for root in self.rezzed_root_observers(event) {
                 for card in drawn {
                     if cards::effects_on(root.id, event, Some(card.uid), Some(card.id))
@@ -1286,22 +1444,19 @@ impl Game {
                     }
                 }
             }
-            for source in runner::active(self).filter(|p| self.matches_trigger(p, event)) {
-                for card in drawn {
-                    if let Some(mut observer) =
-                        runner::Trigger::new(self, source, event, Some(card.uid))
-                    {
-                        observer.parent = draw;
-                        group.runner.push(observer);
+            for event in std::iter::once(event).chain(reason) {
+                for source in runner::active(self).filter(|p| self.matches_trigger(p, event)) {
+                    for card in drawn {
+                        if let Some(mut observer) =
+                            runner::Trigger::new(self, source, event, Some(card.uid))
+                        {
+                            observer.parent = draw;
+                            group.runner.push(observer);
+                        }
                     }
                 }
             }
             group.queue(self, event)?;
-        }
-        // The active side reacts first. In particular, a card returned
-        // from HQ to R&D no longer permits a reveal by a later observer.
-        if extra > 0 && self.active == Side::Corp {
-            self.trigger_rezzed_roots(Event::FirstCorpDraw)?;
         }
         if n > 0 && self.serial > 0 {
             match seat {
@@ -1347,7 +1502,18 @@ impl Game {
         amount: i16,
         pool: Pool,
     ) -> Result<Option<crate::EventRef>> {
-        let receipt = self.income(side, amount, pool)?;
+        self.card_income_for(source, side, amount, pool, None)
+    }
+
+    pub(crate) fn card_income_for(
+        &mut self,
+        source: Uid,
+        side: Side,
+        amount: i16,
+        pool: Pool,
+        purpose: Option<crate::PaymentReason>,
+    ) -> Result<Option<crate::EventRef>> {
+        let receipt = self.income(side, amount, pool, purpose)?;
         if side == Side::Corp && amount > 0 {
             self.during_event(receipt, |g| g.after_card_income(source))?;
         }
@@ -1388,17 +1554,23 @@ impl Game {
     }
 
     pub(crate) fn gain(&mut self, side: Side, amount: i16) -> Result<()> {
-        self.income(side, amount, Pool::Credits).map(|_| ())
+        self.income(side, amount, Pool::Credits, None).map(|_| ())
     }
 
-    fn income(&mut self, side: Side, amount: i16, pool: Pool) -> Result<Option<crate::EventRef>> {
+    fn income(
+        &mut self,
+        side: Side,
+        amount: i16,
+        pool: Pool,
+        purpose: Option<crate::PaymentReason>,
+    ) -> Result<Option<crate::EventRef>> {
         if amount < 0 {
             self.lose_credits(side, amount.saturating_neg());
             return Ok(None);
         }
         let credits = &mut self.player_mut(side).credits;
         *credits = credits.checked_add(amount).ok_or("Credit limit")?;
-        Ok(self.record_income(side, pool, amount))
+        Ok(self.record_income_for(side, pool, amount, purpose))
     }
 
     /// Loss, unlike payment, is limited to the credits on hand.
@@ -1497,24 +1669,19 @@ impl Game {
         let credits = &mut self.player_mut(side).credits;
         let lost = amount.clamp(0, *credits);
         *credits -= lost;
-        self.record_gain(side, -lost);
+        let loss = self.record_income(side, Pool::Credits, -lost);
         if side == Side::Runner && lost > 0 && self.runner.credits == 0 {
-            runner::emptied_pool(self);
+            self.during_event(loss, runner::emptied_pool);
         }
         // A loss is a single occurrence even when all credits are lost.
         // Normal payments never pass through this path.
         if side == Side::Corp && lost > 0 {
-            let reward: i16 = runner::bonuses(self)
-                .filter_map(|m| match m {
+            self.during_event(loss, |g| {
+                runner::reward_modifiers(g, |m| match m {
                     cards::Modifier::CorpLossReward(n) => Some(n),
                     _ => None,
-                })
-                .sum();
-            if reward > 0 {
-                let received = reward.min(i16::MAX - self.runner.credits);
-                self.runner.credits += received;
-                self.record_gain(Side::Runner, received);
-            }
+                });
+            });
         }
         lost
     }
@@ -1534,56 +1701,64 @@ impl Game {
         p.credits -= cost;
         let payment = self.record_payment(side, Pool::Credits, cost);
         if side == Side::Runner && cost > 0 && self.runner.credits == 0 {
-            runner::emptied_pool(self);
+            self.during_event(payment, runner::emptied_pool);
         }
         Ok(payment)
     }
     pub fn spend(&mut self, side: Side, clicks: u8) -> Result<()> {
-        self.spend_from(side, clicks, None)
+        self.debit_clicks(side, clicks, ClickPayment::Action)
+    }
+
+    /// A click to activate a play from a public discard pile has its
+    /// own receipt before the play, even if a later effect refunds it.
+    pub(crate) fn spend_replay(&mut self, side: Side, clicks: u8) -> Result<()> {
+        self.debit_clicks(side, clicks, ClickPayment::Replay)
     }
 
     /// A paid toll has an independent cost receipt, even when the runner
     /// chooses it while resolving a Corp instruction.
     pub(crate) fn spend_toll(&mut self, clicks: u8) -> Result<()> {
-        self.debit_clicks(Side::Runner, clicks, None, true)
+        self.debit_clicks(Side::Runner, clicks, ClickPayment::Encounter)
     }
 
-    pub(crate) fn spend_from(
+    pub(crate) fn spend_run_clicks(
         &mut self,
-        side: Side,
         clicks: u8,
-        source: Option<crate::Source>,
+        sources: Vec<(crate::Source, u8)>,
     ) -> Result<()> {
-        self.debit_clicks(side, clicks, source, false)
+        self.debit_clicks(Side::Runner, clicks, ClickPayment::Run(sources))
     }
 
-    fn debit_clicks(
-        &mut self,
-        side: Side,
-        clicks: u8,
-        source: Option<crate::Source>,
-        toll: bool,
-    ) -> Result<()> {
+    fn debit_clicks(&mut self, side: Side, clicks: u8, cost: ClickPayment) -> Result<()> {
         let old = self.player(side).clicks;
         self.player_mut(side).clicks = old.checked_sub(clicks).ok_or("Insufficient clicks")?;
+        let source = match &cost {
+            ClickPayment::Run(sources) if sources.len() == 1 => Some(sources[0].0),
+            _ => None,
+        };
         self.record_clicks(side, old, source);
         if self.activity.is_some()
             && clicks > 0
-            && (toll || source.is_none() && self.queue.activation_paid(side, clicks))
+            && (!matches!(cost, ClickPayment::Action) || self.queue.activation_paid(side, clicks))
         {
             let payment = self.record_occurrence(crate::Occurrence::Clicks {
                 side,
                 amount: -i16::from(clicks),
                 spent: true,
             });
-            if !toll && let Some(payment) = payment {
-                self.queue.anchor_activation(payment);
+            match cost {
+                ClickPayment::Action | ClickPayment::Replay => {
+                    if let Some(payment) = payment {
+                        self.queue.anchor_activation(payment)
+                    }
+                }
+                ClickPayment::Run(sources) => {
+                    self.record_child(payment, crate::Occurrence::RunToll { sources });
+                }
+                ClickPayment::Encounter => {}
             }
         }
         if side == Side::Runner && clicks > 0 {
-            if self.phase == Phase::Action && self.active == side && !self.acted {
-                self.runner_state.first_action_open = true;
-            }
             self.after_run_click_loss(clicks)?;
             if self.runner_state.first_click_spent.replace(self.serial) != Some(self.serial) {
                 let income: Vec<_> = self
@@ -1606,6 +1781,9 @@ impl Game {
         // Paying a click before the action phase also precludes Priority
         // cards. A lost click is not a payment and does not enter here.
         if self.active == side && clicks > 0 {
+            if self.phase == Phase::Action && !self.acted {
+                self.first_action_open = true;
+            }
             self.acted = true;
         }
         Ok(())
@@ -1707,16 +1885,25 @@ impl Game {
     }
 
     pub(crate) fn finish(&mut self, side: Side, reason: &str, mut outcome: Box<Outcome>) {
-        if self.winner.is_some() {
+        if self.is_finished() {
             return;
         }
+        // Check the two final totals together. Exchanges can cross both
+        // thresholds in a single effect, with no decisive agenda award.
+        let draw = matches!(reason, "points" | "puzzleSolved")
+            && self.has_winning_score(Side::Corp)
+            && self.has_winning_score(Side::Runner);
         let (side, reason) = match self.objective.as_ref() {
+            _ if draw => {
+                outcome = self.result_of(Finish::Other, None);
+                (self.active, "simultaneousPoints")
+            }
             Some(target) if target.solver == side && !target.accepts(reason) => {
                 (side.other(), "wrongGoal")
             }
             _ => (side, reason),
         };
-        if self.heist.is_some() && side == Side::Runner {
+        if !draw && self.heist.is_some() && side == Side::Runner {
             self.winning_raid_breach();
         }
         if reason != "points" && matches!(outcome.detail, Finish::Agenda { .. }) {
@@ -1725,7 +1912,7 @@ impl Game {
         self.outcome = Some(outcome);
         self.crossings = [None, None];
         self.side = side;
-        self.winner = Some(side);
+        self.winner = (!draw).then_some(side);
         self.reason = Some(reason.to_string());
         if let Some(log) = &mut self.queue.cascades {
             log.finish_all(reason == "concession");
@@ -1743,7 +1930,7 @@ impl Game {
 
     #[cfg(test)]
     pub(crate) fn suffer_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
-        self.suffer_damage_with(amount, kind, &[], None)
+        self.suffer_damage_with(amount, kind, &[], None, Side::Corp)
             .map(|(report, _)| report)
     }
 
@@ -1753,6 +1940,7 @@ impl Game {
         kind: Damage,
         selected: &[Uid],
         formula: Option<crate::cards::behavior::DamageFormula>,
+        actor: Side,
     ) -> Result<(DamageReport, Option<EventRef>)> {
         let core = kind == Damage::Core;
         let installed_source = self.activity.is_some()
@@ -1838,7 +2026,15 @@ impl Game {
             None
         };
         if amount > 0 {
-            runner::trash_reactions(self, start, runner::TrashBatch::Damage(kind, hit))?;
+            // Both sides observe one damage batch. Queue the active player's
+            // reactions last so they resolve first even through a decision.
+            if self.active == Side::Runner {
+                self.during_event(hit, |g| g.after_damage(kind))?;
+            }
+            runner::trash_reactions(self, start, runner::TrashBatch::Damage(kind, actor, hit))?;
+            if self.active == Side::Corp {
+                self.during_event(hit, |g| g.after_damage(kind))?;
+            }
         }
         Ok((report, hit))
     }
@@ -1906,6 +2102,9 @@ impl Game {
             })
             .ok_or("Missing physical copy")?;
         let from_deck = matches!(from, Deck);
+        if from_deck && p.id.card().side == Side::Runner {
+            self.runner_state.stack.changed();
+        }
         let in_play = matches!(from, Installed(_) | Hosted)
             || self.current.is_some_and(|active| active.source == uid);
         if in_play
@@ -1971,6 +2170,7 @@ impl Game {
     /// trash hosted cards, but only trashing sends the card to discard.
     pub(crate) fn detach(&mut self, uid: Uid) -> Result<Piece> {
         // A later install of this copy is not the one leased until turn end.
+        self.runner_state.delayed.retain(|d| d.program != Some(uid));
         self.runner_state
             .return_programs
             .retain(|&(_, target)| target != uid);
@@ -1980,6 +2180,22 @@ impl Game {
         {
             run.advanced_before_removal = Some(uid);
         }
+        // Capture the active host before the move clears its counters and
+        // severs its location. A release bypasses the prevention window but
+        // uses the same gain, attribution and listeners as other publicity.
+        if let Some(p) = self.piece(uid)
+            && p.hosts_bad_publicity()
+            && p.rezzed
+            && !self.suppressed(uid)
+        {
+            let n = u8::try_from(p.publicity).map_err(|_| "Bad publicity limit")?;
+            let host = self.activation(Cause::Card(Source::from(p)));
+            self.queue.extend_card(
+                Some(host),
+                false,
+                std::iter::once(effects::Task::GainBadPublicity(n)),
+            );
+        }
         let mut p = self.take(uid)?;
         self.trash_hosted(uid)?;
         p.runner_seen = false;
@@ -1988,6 +2204,9 @@ impl Game {
         }
         // A vanished target leaves a consumed choice. Reinstalling the same
         // piece does not restore the link to its prior instance.
+        self.runner_state
+            .assignments
+            .retain(|assignment| assignment.source != uid);
         self.runner_state
             .designated
             .retain(|(source, _)| *source != uid);
@@ -2037,7 +2256,7 @@ impl Game {
             .retain(|&(target, _)| target != uid);
         self.runner_state.equipped.retain(|&source| source != uid);
         if let Some(run) = self.run.as_mut() {
-            run.retained_boosts.retain(|&(p, _)| p != uid);
+            run.forget_installation(uid);
         }
         if let Some(host) = p.host {
             self.expire_pump(host);
@@ -2075,6 +2294,9 @@ impl Game {
         uid: Uid,
         reason: crate::cards::Removal,
     ) -> Result<()> {
+        if self.piece(uid).is_some_and(Piece::fixed_installation) {
+            return Ok(());
+        }
         let from = self.location_before_move(uid);
         if self.accessed_card() == Some(uid) {
             crate::run::finish_access(self, uid)?;
@@ -2110,13 +2332,17 @@ impl Game {
     }
 
     pub(crate) fn leave_play(&mut self, uid: Uid) -> Result<Option<Piece>> {
-        if self.uninstall_replaced(uid)? {
+        if self.piece(uid).is_some_and(Piece::fixed_installation) {
+            return Ok(None);
+        }
+        if self.remove_on_uninstall(uid)? {
+            self.remove_from_game(uid)?;
             return Ok(None);
         }
         self.detach(uid).map(Some)
     }
 
-    fn uninstall_replaced(&mut self, uid: Uid) -> Result<bool> {
+    fn remove_on_uninstall(&mut self, uid: Uid) -> Result<bool> {
         if self
             .rig
             .iter()
@@ -2126,6 +2352,9 @@ impl Game {
         }
         self.power_boosts.retain(|&(target, _)| target != uid);
         self.runner_state
+            .run_responses
+            .retain(|&source| source != uid);
+        self.runner_state
             .turn_strength
             .retain(|&(target, _)| target != uid);
         let remove = self.rig.iter().any(|p| {
@@ -2134,9 +2363,6 @@ impl Game {
                 && definition(p.id)
                     .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoveOnUninstall))
         });
-        if remove {
-            self.remove_from_game(uid)?;
-        }
         Ok(remove)
     }
 
@@ -2179,9 +2405,9 @@ impl Game {
             piece.rezzed = false;
             piece.host = None;
             if bottom {
-                self.runner.deck.push(piece);
+                self.edit_deck(crate::Side::Runner).push(piece);
             } else {
-                self.runner.deck.insert(0, piece);
+                self.edit_deck(crate::Side::Runner).insert(0, piece);
             }
             Ok(true)
         } else {
@@ -2192,21 +2418,47 @@ impl Game {
     /// The placement itself carries a private link to the old hand copy.
     /// A shuffle instead owns the whole batch and suppresses these links.
     pub(crate) fn place_hand_on_deck(&mut self, uid: Uid) -> Result<()> {
-        self.hand_to_deck(uid, false)
+        self.hand_to_deck(uid, false).map(|_| ())
     }
 
-    pub(crate) fn hand_to_deck(&mut self, uid: Uid, bottom: bool) -> Result<()> {
-        let mut piece = self.take(uid)?;
+    pub(crate) fn hand_to_deck(&mut self, uid: Uid, bottom: bool) -> Result<bool> {
+        let piece = self.take(uid)?;
         let card = Source::from(&piece);
-        self.rotate(&mut piece);
-        piece.faceup = false;
-        let deck = &mut self.player_mut(card.print.card().side).deck;
-        if bottom {
-            deck.push(piece);
-        } else {
-            deck.insert(0, piece);
+        let placed = self.place_from_hand(piece, bottom);
+        if placed {
+            self.record_occurrence(Occurrence::HandToDeck(card));
         }
-        self.record_occurrence(Occurrence::HandToDeck(card));
+        Ok(placed)
+    }
+
+    /// Announce a deliberate recovery using the card's visibility in its
+    /// original pile, before the deck rotates its handle and turns it down.
+    pub(crate) fn place_discard_on_deck(
+        &mut self,
+        side: Side,
+        uid: Uid,
+        bottom: bool,
+    ) -> Result<()> {
+        if !self.player(side).discard.iter().any(|p| p.uid == uid) {
+            return Err("Missing discarded card");
+        }
+        let mut card = self.take(uid)?;
+        let public = (side == Side::Runner || card.faceup).then_some(card.id);
+        card.faceup = false;
+        self.rotate(&mut card);
+        if side == Side::Corp
+            && let Some(run) = &mut self.run
+        {
+            run.returned_to_rd(std::slice::from_ref(&card));
+        }
+        let deck = self.edit_deck(side);
+        if bottom {
+            deck.push(card);
+        } else {
+            deck.insert(0, card);
+        }
+        self.record_occurrence(Occurrence::DiscardToDeck(side));
+        self.ordered_placement(side, side, bottom, public);
         Ok(())
     }
 
@@ -2316,27 +2568,42 @@ impl Game {
             .collect::<Result<_>>()?;
         self.reveal_group(Side::Corp, ids, Some(crate::Location::Hand), false);
         self.first_corp_reveal();
-        for uid in chosen {
-            self.trash_by(Side::Corp, uid)?;
-        }
-        Ok(())
+        self.trash_hq_group(chosen, HqTrash::Revealed)
     }
 
     pub(crate) fn trash_random_hq(&mut self, by: Side, count: u16) -> Result<()> {
+        let chosen = self.sample_hq(count);
+        self.trash_hq_group(chosen, HqTrash::Random(by))
+    }
+
+    /// A single instruction can trash multiple HQ cards. Each copy has
+    /// its own movement and disclosure, but they share one reaction window.
+    pub(crate) fn trash_hq_group(&mut self, chosen: Vec<Uid>, mode: HqTrash) -> Result<()> {
+        if chosen.is_empty() {
+            return Ok(());
+        }
+        if !chosen
+            .iter()
+            .all(|uid| self.corp.hand.iter().any(|p| p.uid == *uid))
+        {
+            return Err("Missing card in HQ");
+        }
         let mut group = ReactionGroup::default();
-        for uid in self.sample_hq(count) {
-            // A public access in progress is the only disclosure of an HQ loss.
-            let revealed = self.accessed_card() == Some(uid);
-            if let Some(p) = self.corp.hand.iter_mut().find(|card| card.uid == uid) {
-                p.faceup = revealed;
-            }
-            self.move_trashed(
-                Some(by),
-                uid,
-                revealed,
-                TrashCause::Direct,
-                Some(&mut group),
-            )?;
+        for uid in chosen {
+            let (owner, reveal, cause) = match mode {
+                HqTrash::Private => (Side::Corp, false, TrashCause::Direct),
+                HqTrash::Revealed => (Side::Corp, true, TrashCause::Direct),
+                HqTrash::Cost => (Side::Corp, false, TrashCause::Cost),
+                HqTrash::Random(by) => {
+                    // Public access in progress is the only disclosure of a random loss.
+                    let revealed = self.accessed_card() == Some(uid);
+                    if let Some(p) = self.corp.hand.iter_mut().find(|card| card.uid == uid) {
+                        p.faceup = revealed;
+                    }
+                    (by, revealed, TrashCause::Direct)
+                }
+            };
+            self.move_trashed(Some(owner), uid, reveal, cause, Some(&mut group))?;
         }
         group.queue(self, Event::CorpCardTrashedByRunner)
     }
@@ -2346,7 +2613,9 @@ impl Game {
         self.trash_card(Some(Side::Corp), uid, false, TrashCause::PreventDraw)
     }
 
-    pub(crate) fn trash_from_hq(&mut self, uid: Uid) -> Result<()> {
+    /// An inspected card in HQ or R&D moves to Archives without revealing
+    /// the Corp's choice to the Runner.
+    pub(crate) fn trash_private_card(&mut self, uid: Uid) -> Result<()> {
         self.trash_card(Some(Side::Corp), uid, false, TrashCause::Direct)
     }
 
@@ -2370,7 +2639,9 @@ impl Game {
             if usize::from(n) > self.runner.hand.len() {
                 return Ok(false);
             }
-            self.return_random_grip(n)?;
+            if n > 0 {
+                self.pay_grip_cost(n, vec![p.into()])?;
+            }
         }
         Ok(true)
     }
@@ -2465,10 +2736,27 @@ impl Game {
     pub(crate) fn trash_corp_group(
         &mut self,
         actor: Side,
-        targets: Vec<Uid>,
+        mut targets: Vec<Uid>,
         reveal: bool,
     ) -> Result<()> {
         let mut group = ReactionGroup::default();
+        // A directly targeted attachment must leave through the instruction,
+        // not as a collateral consequence of its host leaving first. Process
+        // descendants before their host, preserving the order of peers.
+        if targets.len() > 1 {
+            let limit = targets.len();
+            targets.sort_by_key(|&uid| {
+                let mut depth = 0;
+                let mut card = self.piece(uid);
+                while let Some(host) = card.and_then(|p| p.host)
+                    && depth < limit
+                {
+                    depth += 1;
+                    card = self.piece(host);
+                }
+                std::cmp::Reverse(depth)
+            });
+        }
         for uid in targets {
             if self
                 .servers
@@ -2546,6 +2834,15 @@ impl Game {
         Ok(())
     }
 
+    /// R&D losses count when the Corp chooses them, including cards supplied
+    /// instead of selecting enough HQ cards to resolve sabotage.
+    pub(crate) fn corp_trashed_from_rd(&mut self, uid: Uid) -> Result<()> {
+        if self.active == Side::Corp {
+            self.first_identity_trigger(Event::FirstOwnRdTrash, Some(uid))?;
+        }
+        Ok(())
+    }
+
     fn move_trashed(
         &mut self,
         actor: Option<Side>,
@@ -2554,7 +2851,10 @@ impl Game {
         cause: TrashCause,
         mut local_group: Option<&mut ReactionGroup>,
     ) -> Result<Option<EventRef>> {
-        if actor.is_some() && self.piece(uid).is_some_and(Piece::immune_to_trash) {
+        if self
+            .piece(uid)
+            .is_some_and(|p| p.fixed_installation() || (actor.is_some() && p.immune_to_trash()))
+        {
             return Ok(None);
         }
         if let TrashCause::Subroutine(source) = cause
@@ -2563,14 +2863,23 @@ impl Game {
         {
             return Ok(None);
         }
-        let objective = actor.and_then(|side| self.trash_target(side, uid));
-        if actor == Some(Side::Corp)
-            && self.active == Side::Corp
-            && self.corp.deck.iter().any(|p| p.uid == uid)
-        {
-            self.first_identity_trigger(Event::FirstOwnRdTrash, Some(uid))?;
+        // A reaction may trash the copy that is still being accessed.
+        // Close that access after its trash reactions, before a queued
+        // encounter suspends the breach. Normal access payments have
+        // already closed it, and a prevented trash never reaches here.
+        if self.accessed_card() == Some(uid) {
+            self.defer_access_end(uid);
         }
-        if actor == Some(Side::Corp) && self.corp.hand.iter().any(|p| p.uid == uid) {
+        let objective = actor.and_then(|side| self.trash_target(side, uid));
+        if actor == Some(Side::Corp) && self.corp.deck.iter().any(|p| p.uid == uid) {
+            self.corp_trashed_from_rd(uid)?;
+        }
+        if actor == Some(Side::Corp)
+            && self.corp.hand.iter().any(|p| p.uid == uid)
+            && local_group
+                .as_deref_mut()
+                .is_none_or(|batch| !std::mem::replace(&mut batch.hq_loss, true))
+        {
             self.trigger(self.corp.identity.uid, Event::CorpTrashedFromHq)?;
         }
         if self.rig.iter().any(|p| p.uid == uid && p.faceup) {
@@ -2626,9 +2935,11 @@ impl Game {
         } else {
             None
         };
-        if self.uninstall_replaced(uid)? {
-            return Ok(None);
-        }
+        // Removal on uninstall replaces the destination, not the trash.
+        // Keep the original trash event and all its observers.
+        let remove_from = self
+            .remove_on_uninstall(uid)?
+            .then(|| self.location_before_move(uid));
         // Replacements and game-rule removals have no player actor.
         let mut observers = Vec::new();
         let mut first_corp = false;
@@ -2681,14 +2992,23 @@ impl Game {
             && matches!(p.id.card().kind, Kind::Hardware | Kind::Program)
             && self.runner_state.equipment_trashed.replace(self.serial) != Some(self.serial);
         let print = p.id;
-        if let Some((index, host)) = retain {
+        let was_removed = remove_from.is_some();
+        if let Some(from) = remove_from {
+            self.during_event(movement, |g| {
+                g.place_removed(p, from, crate::cards::Removal::Cleanup)
+            });
+        } else if let Some((index, host)) = retain {
             p.faceup = false;
             p.host = host;
             self.rig.insert(index.min(self.rig.len()), p);
         } else {
             self.discard_from(p, tracked);
         }
-        if !grip_or_stack && print.card().side == Side::Runner && self.can_replace_heap() {
+        if !was_removed
+            && !grip_or_stack
+            && print.card().side == Side::Runner
+            && self.can_replace_heap()
+        {
             self.runner_state.heap_targets.push(uid);
         }
         if print.card().side == Side::Runner {
@@ -2705,11 +3025,32 @@ impl Game {
                 Event::InstalledTrashedByRunner,
             ));
         }
+        if rezzed
+            && actor == Some(Side::Corp)
+            && corp_installed
+            && cause != TrashCause::HostLost
+            && self.matches_trigger(&self.corp.identity, Event::TrashedOwnRezzed)
+        {
+            observers.push(crate::triggers::CorpInstruction::new(
+                self.corp.identity.uid,
+                Event::TrashedOwnRezzed,
+            ));
+        }
         for t in &mut observers {
             t.target = Some(crate::triggers::TriggerTarget { uid, movement });
         }
         if let Some(group) = local_group.as_deref_mut() {
-            group.corp.extend(observers);
+            for observer in observers {
+                if observer.event == Event::RunnerTrashBatchHere
+                    && group
+                        .corp
+                        .iter()
+                        .any(|t| t.source == observer.source && t.event == observer.event)
+                {
+                    continue;
+                }
+                group.corp.push(observer);
+            }
         } else {
             self.queue_instructions(Event::CorpCardTrashedByRunner, None, observers);
         }
@@ -2718,14 +3059,6 @@ impl Game {
         }
         if rezzed {
             self.trigger(uid, Event::TrashedRezzed)?;
-            if actor == Some(Side::Corp)
-                && corp_installed
-                && cause != TrashCause::HostLost
-                && self.corp.identity.used != Some(self.serial)
-                && self.matches_trigger(&self.corp.identity, Event::TrashedOwnRezzed)
-            {
-                self.trigger_on(self.corp.identity.uid, Event::TrashedOwnRezzed, Some(uid))?;
-            }
         }
         let central_trash = self
             .run
@@ -2781,4 +3114,13 @@ impl Game {
 const TEMPORARY: u64 = 1 << 63;
 pub(crate) fn encounter_handle(turn: u32, index: u16) -> u64 {
     TEMPORARY | (u64::from(turn) << 16) | u64::from(index)
+}
+
+impl Source {
+    /// An accessed ice's public encounter copy can be named even if it
+    /// entered and left play between two checkpoints. The physical card
+    /// in the central server never receives this handle.
+    pub fn is_encounter_copy(self) -> bool {
+        self.handle & TEMPORARY != 0
+    }
 }

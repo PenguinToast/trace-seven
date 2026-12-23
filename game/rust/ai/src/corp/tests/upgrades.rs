@@ -1,0 +1,309 @@
+//! Windows are driven through Corp decisions. Non-acting Runner choices
+//! advance the run unless this scenario asks to exercise a jack out.
+use super::{
+    office::Office,
+    rez_assets::{actions, window},
+    turn_assets::start,
+};
+use trace7_rules::{
+    Action, Phase,
+    Side::{Corp, Runner},
+    Uid,
+};
+
+pub(super) fn finish_run(
+    t: &mut Office,
+    jack: bool,
+    mut watch: impl FnMut(&Office, &crate::Offer),
+) {
+    for _ in 0..80 {
+        if t.game.winner.is_some() || t.game.phase == Phase::Action && t.game.run.is_none() {
+            return;
+        }
+        if t.game.side == Corp {
+            let offer = t.pick();
+            watch(t, &offer);
+            t.step();
+        } else {
+            let v = t.observe();
+            let choose = |kind| v.offers.iter().position(|a| a.kind == kind);
+            let i = if jack { choose("jack-out") } else { None }
+                .or_else(|| choose("continue"))
+                .unwrap_or_default();
+            let action = t.game.actions()[i].clone();
+            t.apply(action);
+        }
+    }
+    panic!("run not resolved {:?}", t.game.actions());
+}
+
+fn raid(t: &mut Office, uid: Uid, jack: bool, watch: impl FnMut(&Office, &crate::Offer)) {
+    let site = t.site(uid);
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.phase = Phase::Action;
+    // makeRun on the reference never charged a click.
+    t.game.runner.clicks += 1;
+    t.memory = Default::default();
+    t.apply(Action::Run(site));
+    finish_run(t, jack, watch);
+}
+
+fn setup(t: &mut Office, phase: Phase) {
+    if t.game.combined() {
+        let active = t.game.active;
+        t.game.side = active;
+        t.game
+            .reopen_response(if active == Runner { Corp } else { Runner })
+            .unwrap();
+    }
+    t.game.phase = phase;
+    t.game.side = Corp;
+    t.memory = Default::default();
+    let serial = t.game.serial;
+    for _ in 0..30 {
+        if t.game.phase == Phase::Action || t.game.serial != serial || t.game.winner.is_some() {
+            return;
+        }
+        if t.game.side == Corp {
+            t.step();
+        } else {
+            t.pass();
+        }
+    }
+    panic!("window not settled {:?}", t.game.actions());
+}
+
+#[test]
+fn delay_a_terminal_toll_until_after_jack_out_then_save_the_second_stop() {
+    for level in [0, 1, 2] {
+        let mut t = Office::new();
+        t.level = level;
+        let gate = t.put("manegarm_skunkworks", "new");
+        let room = t.site(gate);
+        let spare = t.put("anoetic_void", &room);
+        t.put("off_the_books", &room);
+        t.add("hedge_fund");
+        t.add("hedge_fund");
+        t.game.runner.clicks = 1;
+        t.game.runner.credits = 4;
+        raid(&mut t, gate, true, |_, _| {});
+        assert!(!t.piece(gate).rezzed);
+        raid(&mut t, gate, false, |_, _| {});
+        assert!(t.piece(gate).rezzed, "level {level}");
+        assert!(!t.piece(spare).rezzed);
+        assert!(t.game.successful.is_empty());
+    }
+}
+
+#[test]
+fn require_two_expendable_cards_and_the_activation_budget_before_revealing_the_gate() {
+    for (spare, bank) in [(false, 30), (true, 1), (true, 2)] {
+        let mut t = Office::new();
+        let gate = t.put("anoetic_void", "new");
+        let room = t.site(gate);
+        let target = t.put("off_the_books", &room);
+        let keep = t.add("send_a_message");
+        t.add("hedge_fund");
+        t.game.corp.credits = bank;
+        if spare {
+            t.add("palisade");
+        }
+        if !spare || bank < 2 {
+            window(&mut t, &room, "approach-server");
+            assert!(!t.piece(gate).rezzed);
+        } else {
+            raid(&mut t, gate, false, |_, _| {});
+            assert!(t.piece(gate).rezzed);
+            assert_eq!(t.game.corp.credits, 0);
+            assert_eq!(
+                t.game.corp.hand.iter().map(|p| p.uid).collect::<Vec<_>>(),
+                [keep]
+            );
+            assert_eq!(t.site(target), room);
+        }
+    }
+}
+
+#[test]
+fn wait_for_an_iced_start_then_spread_the_toll_over_the_two_layers() {
+    let mut t = Office::new();
+    let gate = t.put("cayambe_grid", "new");
+    let room = t.site(gate);
+    start(&mut t);
+    assert!(!t.piece(gate).rezzed);
+    let a = t.put("palisade", &room);
+    let b = t.put("palisade", &room);
+    setup(&mut t, Phase::Response);
+    assert!(!t.piece(gate).rezzed);
+    t.game.phase = Phase::Response;
+    t.game.combine().unwrap();
+    start(&mut t);
+    assert!(t.piece(gate).rezzed);
+    t.next_turn();
+    start(&mut t);
+    assert_eq!(t.piece(a).advancement, 1);
+    assert_eq!(t.piece(b).advancement, 1);
+}
+
+#[test]
+fn fund_the_wall_before_the_approach_trigger_with_an_empty_pool() {
+    let mut t = Office::new();
+    let gate = t.put("mitra_aman", "new");
+    let room = t.site(gate);
+    let wall = t.put("palisade", &room);
+    t.put("off_the_books", &room);
+    t.game.corp.credits = 0;
+    raid(&mut t, gate, false, |_, _| {});
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == gate));
+    assert!(t.piece(wall).rezzed);
+    assert!(t.game.successful.is_empty());
+}
+
+#[test]
+fn include_the_local_discount_when_the_wall_would_be_out_of_reach() {
+    for bank in [2, 3] {
+        let mut t = Office::new();
+        let gate = t.put("vovo_ozetti", "new");
+        let room = t.site(gate);
+        let wall = t.put("palisade", &room);
+        t.put("off_the_books", &room);
+        t.game.corp.credits = bank;
+        raid(&mut t, gate, false, |_, _| {});
+        assert!(t.piece(gate).rezzed && t.piece(wall).rezzed);
+        assert_eq!(t.game.corp.credits, bank - 2);
+    }
+}
+
+#[test]
+fn spend_the_matching_hq_title_to_defend_a_remote() {
+    let mut t = Office::new();
+    let gate = t.put("perfect_recall", "hq");
+    let target = t.put("off_the_books", "new");
+    let room = t.site(target);
+    t.add("off_the_books");
+    t.add("send_a_message");
+    raid(&mut t, target, false, |_, _| {});
+    assert!(t.piece(gate).rezzed);
+    assert_eq!(t.piece(gate).power, 0);
+    assert_eq!(t.site(target), room);
+}
+
+#[test]
+fn distinguish_a_facedown_ambush_from_damage_requiring_a_rez() {
+    for (name, expected) in [("mr_hendrik", false), ("angelique_garza_correa", true)] {
+        let mut t = Office::new();
+        let card = t.put(name, "new");
+        t.add("sure_gamble");
+        t.add("sure_gamble");
+        t.game.runner.clicks = 0;
+        t.game.corp.credits = 2;
+        let mut shown = false;
+        raid(&mut t, card, false, |t, _| {
+            shown |= t.game.piece(card).is_some_and(|p| p.rezzed)
+        });
+        assert_eq!(shown, expected);
+        assert_eq!(t.game.corp.credits, 0);
+        assert_eq!(t.game.runner.hand.len(), usize::from(!shown));
+    }
+}
+
+#[test]
+fn trash_the_already_rezzed_breakable_wall_to_end_the_run() {
+    for constructed in [false, true] {
+        let mut t = Office::new();
+        if constructed {
+            t.identity("haas_bioroid_precision_design");
+        }
+        t.game.goal = 7;
+        let gate = t.put("zato_city_grid", "new");
+        let room = t.site(gate);
+        let wall = t.live("palisade", &room);
+        t.rig("cleaver");
+        t.put("off_the_books", &room);
+        raid(&mut t, gate, false, |t, offer| {
+            if constructed && offer.kind == "rez" && offer.card == t.handle(gate) {
+                let v = t.observe();
+                assert_eq!(v.window, Some("initiation"));
+                assert!(trace7_rules::priority::smart_stop(
+                    &t.game,
+                    Corp,
+                    "initiation",
+                    &t.game.actions()
+                ));
+            }
+        });
+        assert!(t.piece(gate).rezzed);
+        assert!(t.game.corp.discard.iter().any(|p| p.uid == wall));
+        assert!(t.game.successful.is_empty());
+    }
+}
+
+#[test]
+fn keep_the_wall_budget_after_buying_two_run_tolls() {
+    let mut t = Office::new();
+    let gate = t.put("reduced_service", "new");
+    let room = t.site(gate);
+    t.put("off_the_books", &room);
+    let wall = t.put("palisade", &room);
+    t.game.corp.credits = 5;
+    setup(&mut t, Phase::End);
+    assert_eq!(t.piece(gate).power, 2);
+    let bank = t.game.runner.credits;
+    raid(&mut t, gate, false, |_, _| {});
+    assert_eq!(t.game.runner.credits, bank - 4);
+    assert!(t.piece(wall).rezzed && t.game.successful.is_empty());
+}
+
+#[test]
+fn bank_a_counter_on_score_and_spend_only_at_the_server_approach() {
+    let mut t = Office::new();
+    let gate = t.put("the_red_room", "hq");
+    let first = t.put("off_the_books", "new");
+    setup(&mut t, Phase::Response);
+    assert!(!t.piece(gate).rezzed);
+    t.game.piece_mut(first).unwrap().advancement = 3;
+    setup(&mut t, Phase::Response);
+    assert_eq!(t.piece(gate).power, 1);
+    let second = t.put("off_the_books", "new");
+    let mut spent = None;
+    raid(&mut t, second, false, |t, a| {
+        if a.card == t.handle(gate) {
+            spent = t.observe().window;
+        }
+    });
+    assert_eq!(spent, Some("approach-server"));
+    assert_eq!(t.piece(gate).power, 0);
+    assert!(t.game.successful.is_empty());
+}
+
+#[test]
+fn bank_the_temporary_discount_after_a_steal_elsewhere() {
+    let mut t = Office::new();
+    let machine = t.put("hype_machine", "new");
+    let target = t.put("off_the_books", "new");
+    t.game.active = Runner;
+    setup(&mut t, Phase::End);
+    assert!(!t.piece(machine).rezzed);
+    raid(&mut t, target, false, |_, _| {});
+    assert!(t.game.runner.scored.iter().any(|p| p.uid == target));
+    t.game.corp.credits = 0;
+    setup(&mut t, Phase::End);
+    assert!(t.piece(machine).rezzed);
+}
+
+#[test]
+fn prepare_only_the_grid_in_the_room_that_will_be_filled() {
+    let mut t = Office::new();
+    let grid = t.put("tranquility_home_grid", "new");
+    let room = t.site(grid);
+    let spare = t.put("tranquility_home_grid", "new");
+    t.live("palisade", &room);
+    t.next_turn();
+    t.game.corp.credits = 5;
+    let target = t.add("off_the_books");
+    actions(&mut t, 1);
+    assert_eq!(t.site(target), room);
+    assert!(t.piece(grid).rezzed && !t.piece(spare).rezzed);
+    assert_eq!(t.game.corp.credits, 6);
+}

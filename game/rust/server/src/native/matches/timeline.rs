@@ -3,9 +3,12 @@
 mod observers;
 #[cfg(test)]
 mod reference;
+mod review;
 mod storage;
 #[cfg(test)]
 pub(super) use observers::{Tracks, test_tracks, test_views};
+pub(super) use review::Review;
+pub(crate) use storage::preflight;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +24,13 @@ use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 use trace7_live::manual::{Action, Frame, Phase, RunChoice, TriggerPlan};
 
+/// A read-only cursor authorized against the current match or a stored report.
+/// The caller supplies presentation metadata separately from the sealed frames.
+pub(super) struct Recording<'a> {
+    pub head: i32,
+    pub brief: &'a Value,
+}
+
 pub(super) enum Input<'a> {
     Move(super::plan::Choice),
     Respond(
@@ -34,12 +44,15 @@ pub(super) enum Input<'a> {
 
 /// Transaction-local materialization. Never serialize a board or a menu.
 pub(super) struct Point {
+    pub(super) progress: Option<storage::Progress>,
+    pub review: Option<Box<Review>>,
     pub memory: Option<Box<trace7_ai::Memory>>,
+    pub cursors: [super::receipts::Cursor; 2],
     pub anchors: [super::receipts::Anchors; 2],
     pub frame: Frame,
     pub timing: Timing,
     pub parent: i32,
-    pub at: u64,
+    pub at: Option<u64>,
     pub decision: Option<Decision>,
     pub views: [Value; 2],
     /// Transient metadata. Never stored in a replay or a seat's board.
@@ -91,46 +104,13 @@ enum Chosen {
 }
 
 impl Chosen {
-    fn single(selected: &super::plan::Selected, early: bool, mut row: Value) -> Self {
-        // Optional presentation data never authorizes an action. Basic
-        // actions keep their meaning even when the view lacks a caption.
-        let kind = match &selected.action {
-            Action::Keep => "keep",
-            Action::Mulligan => "mulligan",
-            Action::Credit => "credit",
-            Action::Draw => "draw",
-            Action::EndTurn => "end-turn",
-            Action::Continue => "continue",
-            Action::Play { .. } => "play",
-            Action::Rez { .. } => "rez",
-            Action::Advance(_) => "advance",
-            Action::Score(_) => "score",
-            Action::Run(_) => "run",
-            Action::Trash(_) => "trash-resource",
-            Action::Discard(_) => "select",
-            Action::Purge => "purge",
-            Action::RemoveTag => "remove-tag",
-            Action::Encounter(RunChoice::JackOut) => "jack-out",
-            // These families have several actor-facing wire forms. Preserve
-            // those forms without ever promoting a prompt to a public move.
-            Action::Install { .. }
-            | Action::Ability { .. }
-            | Action::Encounter(_)
-            | Action::Runner(_)
-            | Action::CorpChoice(_)
-            | Action::Prevent(_)
-            | Action::Select(_) => match row["kind"].as_str() {
-                Some("ability") => "ability",
-                Some("runner-ability") => "runner-ability",
-                Some("dynamic-ability") => "dynamic-ability",
-                Some("expend") => "expend",
-                Some("select") => "select",
-                Some("play") => "play",
-                Some("run") => "run",
-                _ => "choice",
-            },
-            _ => "choice",
-        };
+    fn single(
+        state: &trace7_live::manual::Game,
+        selected: &super::plan::Selected,
+        early: bool,
+        mut row: Value,
+    ) -> Self {
+        let kind = state.action_kind(&selected.action);
         let mut message = row
             .get_mut("labelMessage")
             .filter(|v| v["key"].is_string())
@@ -140,7 +120,7 @@ impl Chosen {
                     .as_str()
                     .filter(|s| !s.is_empty())
                     .map(playback::literal)
-                    .unwrap_or_else(|| json!({"key":board::caption(&json!({"kind":kind}))}))
+                    .unwrap_or_else(|| json!({"key":board::default_caption(kind)}))
             });
         if selected.pass_on_approach() {
             message = json!({"key":"@join","args":{
@@ -216,11 +196,24 @@ impl Command {
             }
             Self::Move(selected) => match playback::Detail::capture(before, selected, prior) {
                 Some(detail) => Chosen::Detail(Box::new(detail)),
-                None => Chosen::single(
-                    selected,
-                    matches!(resolution, Resolution::Live) && state.early_answer(&selected.action),
-                    render(&selected.action),
-                ),
+                None => {
+                    let choice = Chosen::single(
+                        state,
+                        selected,
+                        matches!(resolution, Resolution::Live)
+                            && state.early_answer(&selected.action),
+                        render(&selected.presentation(state)),
+                    );
+                    if let Chosen::Move { kind, message, .. } = &choice
+                        && matches!(resolution, Resolution::RecordedMove)
+                        && let Some(detail) =
+                            playback::Detail::ordinary(state, by, selected, kind, message)
+                    {
+                        Chosen::Detail(Box::new(detail))
+                    } else {
+                        choice
+                    }
+                }
             },
             Self::Picks(picks) => {
                 let offers = picks.iter().map(|&uid| render(&Action::Select(uid)));
@@ -237,6 +230,8 @@ impl Command {
                     Some(Action::Encounter(RunChoice::SkipFaceup(_)))
                 ) {
                     Batch::SkipFaceup
+                } else if matches!(actions.first(), Some(Action::Name(_))) {
+                    Batch::Select
                 } else {
                     Batch::Collect
                 };
@@ -290,8 +285,8 @@ impl PendingLog {
         events.bind_slots(&self.prior);
         for viewer in SIDES {
             let i = viewer as usize;
-            let lines = super::transcript::lines(game, viewer, by, kind, &events);
-            logs[i].extend(lines.into_iter().map(|line| json!({"key":line})));
+            let report = super::transcript::render(game, viewer, by, kind, &events);
+            logs[i].extend(report.into_captions());
         }
     }
 }
@@ -303,9 +298,8 @@ impl Decision {
         let state = game.trusted_game();
         if let Command::Move(selected) = &self.command
             && let Chosen::Move { early, .. } = &self.choice
-            && (self.phase == Phase::Start.name()
-                && (selected.action == Action::Continue
-                    || (*early && state.queued_start().is_some()))
+            && (*early && state.has_queued_answer()
+                || self.phase == Phase::Start.name() && selected.action == Action::Continue
                 || self.phase == "movement"
                     && self.by == Side::Runner
                     && matches!(
@@ -372,7 +366,7 @@ impl Decision {
                 Chosen::Concede => "Concede".into(),
                 Chosen::CancelOrder => "Stop planned order".into(),
                 Chosen::Preference => "Timing preferences".into(),
-                Chosen::Imported(kind) => board::caption(&json!({"kind":kind})),
+                Chosen::Imported(kind) => board::default_caption(kind),
                 Chosen::Pass => "Pass priority".into(),
             };
         }
@@ -401,19 +395,20 @@ impl Decision {
     }
 
     fn info(&self, parent: i32, viewer: Side) -> DecisionPoint {
-        let label = self.caption(viewer);
-        let message = (viewer == self.by)
-            .then(|| self.actor_message())
-            .flatten()
-            .unwrap_or_else(|| json!({"key":label}));
+        // A rewind point identifies the seat, not the other player's
+        // command. Public consequences belong to the seat's own event.
+        let label_message = if viewer == self.by {
+            self.actor_message()
+                .unwrap_or_else(|| json!({"key":self.caption(viewer)}))
+        } else {
+            json!({"key":if self.by.is_corp() { "Corp decision" } else { "Runner decision" }})
+        };
         DecisionPoint {
             rev: parent,
             turn: i64::from(self.turn),
             phase: self.phase.clone(),
             side: self.by,
-            label,
-            label_message: message,
-            event: None,
+            label_message,
             event_message: None,
             free: false,
         }
@@ -442,7 +437,7 @@ impl Point {
             .as_array()
             .and_then(|rows| rows.first())
         {
-            info.event_message = Some(line.clone());
+            info.event_message = Some(super::wire::history_event(line.clone()));
         }
         info
     }
@@ -487,7 +482,8 @@ impl Match {
                 timing.configure(game);
                 timing.before_choice(game, choice.index)?;
                 timing.plan_approach(game, choice.index, choice.pass_on_approach())?;
-                choice.apply(game, side).map_err(|_| INVALID)?;
+                let failure = choice.invalid_selection();
+                choice.apply(game, side).map_err(|_| failure.message())?;
                 if timing.settle_move(game, Some(side))? {
                     self.next_action = None;
                 }
@@ -505,7 +501,7 @@ impl Match {
                 if self.option("lesson").is_string() {
                     self.leave_guide();
                 }
-                timing.reconfigure(game, key);
+                timing.reconfigure(game, side, key)?;
             }
         }
         decision.finish(game, disclosure);
@@ -548,6 +544,11 @@ impl Match {
         if !preference {
             crate::native::metrics::game::moved(self, game, self.at, side, choice);
         }
+        if self.winner.is_some()
+            && let Some(progress) = next.progress
+        {
+            self.record_totals(progress.finish());
+        }
         self.record_rewards(tx, game, before_rewards).await?;
         self.pace(side, preference, previous, &next);
         Ok(next)
@@ -566,8 +567,13 @@ impl Match {
         // commits the new memory. A failed or stale choice drops it.
         point.memory = plan.memory;
         let side = game.trusted_game().side;
-        self.advance(tx, game, &point, side, Input::Move(plan.choice))
-            .await
+        use super::puzzles::{Control, Reply};
+        let input = match plan.choice {
+            Reply::Move(choice) => Input::Move(choice),
+            Reply::Control(Control::Preference { ref key, .. }) => Input::Preference(key),
+            Reply::Control(Control::CancelOrder) => Input::CancelOrder,
+        };
+        self.advance(tx, game, &point, side, input).await
     }
 
     pub(super) fn can_take_back(&self, point: &Point, side: Side) -> bool {
@@ -596,7 +602,7 @@ impl Match {
         if self.granted_view.is_some() || self.replay_revealed {
             return Err("Rewind is closed because a private replay view was shared.".into());
         }
-        if self.reopen_expires_at.is_some_and(|t| t <= now()) {
+        if self.reopen_deadline().is_some_and(|t| t <= now()) {
             return Err(
                 "Rewind is closed. You can reopen a match for 30 minutes after it ends.".into(),
             );
@@ -635,9 +641,14 @@ impl Match {
         let mut metadata =
             json!({"branch":self.branch,"revision":self.revision,"winner":self.winner,"side":side});
         if op == "replay" {
+            self.designs(&mut metadata);
             metadata["deckFormats"] = json!({"corp":self.deck(Side::Corp).format,"runner":self.deck(Side::Runner).format});
         }
-        let result = self.read_steps(tx, side, op, p, view, &metadata).await?;
+        let recording = Recording {
+            head: self.head,
+            brief: &metadata,
+        };
+        let result = self.read_steps(tx, side, op, p, view, recording).await?;
         // A long recording may cross its deadline while loading the branch.
         self.check_recording()?;
         if op == "history" {
@@ -671,12 +682,12 @@ impl Match {
         op: &str,
         p: &Value,
         view: View,
-        brief: &Value,
+        Recording { head, brief }: Recording<'_>,
     ) -> Result<Value> {
         #[cfg(feature = "native-metrics")]
         let started = crate::native::metrics::observe::start();
         let perspective = view.name();
-        let path = self.branch(tx).await?;
+        let path = self.branch_at(tx, head).await?;
         let page = playback::projection_range(op, p, brief, &path)?;
         let mut history = Vec::new();
         let mut first_free = 0;
@@ -695,6 +706,11 @@ impl Match {
                 )
             })
             .transpose()?;
+        if let Some(writer) = stream.as_mut() {
+            writer.prints = super::perspective::RecordingPrints::new(
+                SIDES.map(|s| self.seats[s].style.printings.as_ref()),
+            );
+        }
         let mut puzzle_turn = None;
         let mut last = None;
         self.visit_branch(tx, &path, |index, frame, parent| {
@@ -807,8 +823,8 @@ impl Match {
         p: &Value,
         head: &Point,
     ) -> Result<Option<i32>> {
+        self.check_rewind()?;
         let (to, by, approved) = if op == "answer" {
-            self.rewind_private = None;
             let vote = self
                 .rewind
                 .take()
@@ -829,7 +845,6 @@ impl Match {
             (p["to"].as_i64(), side, false)
         };
         let heist = self.is_heist();
-        self.check_rewind()?;
         let to = to
             .and_then(|n| i32::try_from(n).ok())
             .filter(|n| *n >= 0)
@@ -866,15 +881,12 @@ impl Match {
         self.next_action = None;
         self.bump()?;
         if !approved && !self.option("room").is_null() && !free {
-            let point = self.historical_point(tx, path[index].0).await?;
-            let decision = point.decision.as_ref().ok_or(ARCHIVE)?;
-            self.rewind_private = Some(point.info(decision, decision.by));
             self.rewind = Some(Proposal {
                 to,
                 by: side,
                 count,
                 proposal: random::<18>()?,
-                point: decision.info(to, decision.by.other()),
+                first: path[index].0,
             });
             return Ok(None);
         }
@@ -882,11 +894,27 @@ impl Match {
             self.admit(tx, Some(self.owner(side)), super::quota::Admission::Reopen)
                 .await?;
         }
+        self.fork_timeline(by, to, count, approved)?;
+        self.puzzle_branch(to, p["restart"] == true)?;
+        Ok(Some(to))
+    }
+
+    /// Undo and approved rewinds both move off the prior branch. Expire
+    /// pending rewards and grants with their old branch and tell both seats
+    /// who rewound, even for a single reversible move.
+    pub(super) fn fork_timeline(
+        &mut self,
+        by: Side,
+        to: i32,
+        count: usize,
+        approved: bool,
+    ) -> Result<()> {
         FreeRewind::fork(&mut self.free_rewind, by, to, approved);
         self.shares = Default::default();
         self.votes = Default::default();
         self.swap_sides = None;
         self.settings.remove("replayLinks");
+        self.settings.remove("scorecard");
         self.last_rewind = Some(LastRewind {
             by,
             count,
@@ -894,7 +922,6 @@ impl Match {
             turn: None,
         });
         self.reward_progress.rewind(to);
-        self.puzzle_branch(to, p["restart"] == true)?;
-        Ok(Some(to))
+        Ok(())
     }
 }

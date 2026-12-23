@@ -99,8 +99,7 @@ fn finish(g: &mut Game) -> Result<()> {
             let mut p = g.corp.resolving.remove(i);
             p.faceup = false;
             p.runner_seen = false;
-            g.rotate(&mut p);
-            g.corp.deck.push(p);
+            g.return_for_shuffle(p);
             returned = true;
         }
     }
@@ -209,12 +208,7 @@ pub(crate) fn respond(g: &mut Game, source: Uid, step: Aside, a: Action) -> Resu
                 source,
                 &[Effect::Aside(Aside::Access), Effect::Aside(next)],
             )?;
-            start_access(g, uid)?;
-            if g.accessed_card() != Some(uid) {
-                return Ok(());
-            }
-            g.trigger(uid, Event::AccessedOutsideArchives)?;
-            crate::runner::agenda_accessed(g, uid)
+            start_access(g, uid, None)
         }
         (Aside::Pick, Action::Answer(false)) if g.aside_second() => finish(g),
         (Aside::Access, Action::Encounter(choice)) => apply(g, choice),

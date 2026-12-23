@@ -24,12 +24,16 @@ pub(crate) use depths::{heap_programs, install_from_discard, install_from_trash}
 mod power;
 mod reactions;
 mod temporary;
+mod trade;
 pub use temporary::ProgramPrompt;
+pub(crate) use temporary::return_program;
 pub(crate) mod virus;
-pub(crate) use reactions::{access_left, access_trash, derezzed, enforce_hosts, passed_ice};
+pub(crate) use reactions::{
+    access_left, access_trash, check_host_costs, derezzed, enforce_hosts, passed_ice,
+};
 mod returns;
 pub(crate) use reactions::{
-    TrashBatch, after_break, interrupt, notify_host, notify_on, trash_reactions,
+    TrashBatch, after_break, interrupt, notify_encounter, notify_host, notify_on, trash_reactions,
 };
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{
@@ -64,9 +68,21 @@ fn one_counter() -> u8 {
 
 const INVALID: &str = "That action is unavailable";
 
+/// Capture the opportunity when a batch is offered. A competing interrupt
+/// may reduce it to zero, or offer another batch before this one resolves.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct TagWindow {
+    pub offered: u8,
+    pub remaining: u8,
+    #[serde(default)]
+    pub first_in_run: bool,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
+    #[serde(skip_serializing_if = "crate::is_default")]
+    pub(crate) stack: stack::Knowledge,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) access_from_heap: Vec<Uid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -77,10 +93,10 @@ pub struct State {
     pub(crate) memory_loss: Option<memory::Penalty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) omitted_start: Option<crate::PrintId>,
-    /// Capture printed cost before the physical card leaves the rig. On-trash
-    /// triggers may resolve a different event before this one is played.
+    /// Copies actually issued outside the deck registration at setup,
+    /// independent of where they move after installation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) scrap: Vec<(Uid, i16)>,
+    pub(crate) opening_extras: Vec<crate::PrintId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) damaged_by_corp: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,11 +126,11 @@ pub struct State {
     /// A nested response can cause another batch of tags before the first settles.
     /// Entries hold the original amount and the number still incoming.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tag_windows: Vec<(u8, u8)>,
+    pub tag_windows: Vec<TagWindow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) tag_shield: Option<(u32, u8)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) delayed: Vec<Uid>,
+    pub(crate) delayed: Vec<reactions::Delayed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub return_programs: Vec<(Uid, Uid)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -189,8 +205,6 @@ pub struct State {
     pub first_faction_trash: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) first_click_spent: Option<u32>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) first_action_open: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) action_income: Vec<Uid>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -199,6 +213,8 @@ pub struct State {
     pub(crate) damage_points: u16,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) damage_window: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) run_responses: Vec<Uid>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) damage_attempts: u8,
     #[serde(default)]
@@ -417,8 +433,9 @@ pub enum Pending {
         #[serde(default)]
         price: Option<i16>,
     },
-    Promote {
+    InstallOtherProgram {
         source: Uid,
+        filter: trace7_cards::selection::Program,
     },
     DeclareClass {
         source: Uid,
@@ -613,10 +630,7 @@ pub enum Pending {
         source: Uid,
         filter: trace7_cards::selection::Program,
     },
-    HoldFromGrip {
-        source: Uid,
-    },
-    HoldPrograms {
+    SelectForStorage {
         source: Uid,
         candidates: Vec<Uid>,
         picked: Vec<Uid>,
@@ -678,6 +692,8 @@ pub enum Choice {
     Assign(Option<String>),
     Subtype(std::borrow::Cow<'static, str>),
     Mode(Mode),
+    Type(Kind),
+    Area(trace7_cards::selection::ProgramArea),
     Amount(i16),
     Order(Uid),
     OrderPart(Uid, crate::InstructionId),
@@ -707,29 +723,46 @@ pub(crate) fn ask(g: &mut Game, pending: Pending) -> Result<()> {
 }
 
 impl Game {
+    /// The pending mode and the matching public preview use one contract.
+    /// The queued branch is for rendering the controller's private answer.
+    pub fn reward_source(&self) -> Option<Uid> {
+        if let Some(pending) = &self.runner_pending {
+            return match pending {
+                Pending::Reward { source } => Some(*source),
+                _ => None,
+            };
+        }
+        let q = self
+            .legal_start_question()
+            .or_else(|| self.start_answer().map(|a| a.question))?;
+        match q.runner_pending() {
+            Some(Pending::Reward { source }) => Some(source),
+            _ => None,
+        }
+    }
+
     pub fn rewards(&self, source: Uid) -> Option<trace7_cards::selection::Rewards> {
         definition(self.piece(source)?.id)?.rewards
     }
 
-    fn reward(&self, source: Uid, index: i16) -> Option<trace7_cards::selection::Reward> {
-        let reward = *self
-            .rewards(source)?
-            .options
-            .get(usize::try_from(index).ok()?)?;
-        reward
-            .available(self.piece(source)?.power, self.runner.tags)
-            .then_some(reward)
+    pub(crate) fn available_rewards(
+        &self,
+        source: Uid,
+    ) -> impl Iterator<Item = &'static trace7_cards::selection::Reward> + '_ {
+        let power = self.piece(source).map_or(0, |piece| piece.power);
+        self.rewards(source)
+            .into_iter()
+            .flat_map(|menu| menu.options)
+            .filter(move |reward| reward.available(power, self.runner.tags))
     }
 
-    pub fn rig_trade(&self, uid: Uid) -> Option<trace7_cards::selection::RigTrade> {
-        definition(self.piece(uid)?.id)?.rig_trade
-    }
-
-    pub(crate) fn rig_trade_targets(&self, uid: Uid) -> impl Iterator<Item = &Piece> {
-        let trade = self.rig_trade(uid);
-        self.rig
-            .iter()
-            .filter(move |p| p.uid != uid && trade.is_some_and(|t| t.exchange.accepts(p.id)))
+    pub fn reward(
+        &self,
+        source: Uid,
+        key: Mode,
+    ) -> Option<&'static trace7_cards::selection::Reward> {
+        self.available_rewards(source)
+            .find(|option| option.key == key)
     }
 }
 
@@ -797,13 +830,16 @@ pub(crate) fn installable_hosted(g: &Game, host: Uid) -> impl Iterator<Item = &P
         .filter(move |p| p.host == Some(host) && p.faceup && install::eligible(g, p))
 }
 
-pub(crate) fn install_revealed_top(g: &mut Game, uid: Uid) -> Result<()> {
-    if g.runner_state.return_to.is_some()
-        || g.runner
+pub(crate) fn can_install_revealed_top(g: &Game, uid: Uid) -> bool {
+    g.runner_state.return_to.is_none()
+        && g.runner
             .deck
             .first()
-            .is_none_or(|p| p.uid != uid || !install::eligible(g, p))
-    {
+            .is_some_and(|p| p.uid == uid && install::eligible(g, p))
+}
+
+pub(crate) fn install_revealed_top(g: &mut Game, uid: Uid) -> Result<()> {
+    if !can_install_revealed_top(g, uid) {
         return Err(INVALID);
     }
     let mut card = g.take(uid)?;
@@ -842,9 +878,6 @@ fn install_free_from(g: &mut Game, uid: Uid, heap: bool) -> Result<()> {
     {
         return Err(INVALID);
     }
-    if heap {
-        g.runner_state.heap_install = Some(uid);
-    }
     let mut p = g.take(uid)?;
     p.faceup = true;
     g.runner_state.return_to = Some((g.phase, g.side));
@@ -861,12 +894,17 @@ fn install_free_from(g: &mut Game, uid: Uid, heap: bool) -> Result<()> {
 }
 
 /// Installation can suspend the enclosing choice for hosting or memory.
+/// Current quotes for a possible installation from the heap. Selecting
+/// a particular program remains a later decision after paying the cost.
+pub(crate) fn recovery_quote(g: &Game, p: &Piece, discount: i16) -> Option<i16> {
+    install::eligible_with(g, p, discount).then(|| install::price(g, p).discounted(discount))
+}
+
 pub(crate) fn install_heap_program(g: &mut Game, uid: Uid) -> Result<()> {
     if g.runner_state.return_to.is_some() || !heap_programs(g).any(|p| p.uid == uid) {
         return Err(INVALID);
     }
     g.runner_state.return_to = Some((g.phase, g.side));
-    g.runner_state.heap_install = Some(uid);
     let mut piece = g.take(uid)?;
     piece.faceup = true;
     install::begin(g, piece, crate::Location::Discard)
@@ -882,16 +920,19 @@ fn action_sources(g: &Game) -> impl Iterator<Item = &Piece> {
 }
 
 impl Game {
-    /// Mark the use once. A payment collects this occurrence alongside the
-    /// other accounts it debited instead of opening a separate window.
-    pub(crate) fn note_first_run_hardware_use(&mut self, uid: Uid) -> bool {
-        if self.active_run().is_some()
+    pub(crate) fn first_run_hardware_use(&self, uid: Uid) -> bool {
+        self.active_run().is_some()
             && self.runner_state.hardware_during_run != Some(self.serial)
             && self
                 .rig
                 .iter()
                 .any(|p| p.uid == uid && p.faceup && p.id.card().kind == Kind::Hardware)
-        {
+    }
+
+    /// Mark the use once. A payment collects this occurrence alongside the
+    /// other accounts it debited instead of opening a separate window.
+    pub(crate) fn note_first_run_hardware_use(&mut self, uid: Uid) -> bool {
+        if self.first_run_hardware_use(uid) {
             self.runner_state.hardware_during_run = Some(self.serial);
             true
         } else {
@@ -993,25 +1034,16 @@ pub fn grip_limit(g: &Game) -> i16 {
         .saturating_sub(g.runner_state.next_turn_hand_penalty)
 }
 
-fn reverse_identity(g: &Game) -> Option<(i16, &'static [&'static str])> {
-    let id = &g.runner.identity;
-    if id.face == 0 {
-        return None;
-    }
-    crate::definition(id.id)?.bonuses.reverse_identity
-}
-
 pub fn link(g: &Game) -> i16 {
-    let printed =
-        reverse_identity(g).map_or_else(|| g.runner.identity.id.card().link, |(link, _)| link);
+    let identity = &g.runner.identity;
+    let printed = identity
+        .reverse_identity()
+        .map_or_else(|| identity.id.card().link, |(link, _)| link);
     printed + g.runner_bonuses().map(|b| b.link).sum::<i16>()
 }
 
 pub fn identity_has_subtype(g: &Game, subtype: &str) -> bool {
-    reverse_identity(g).map_or_else(
-        || g.runner.identity.id.card().has_subtype(subtype),
-        |(_, subtypes)| subtypes.contains(&subtype),
-    )
+    g.runner.identity.identity_has_subtype(subtype)
 }
 
 fn first_full_break(g: &mut Game) -> bool {
@@ -1028,19 +1060,27 @@ pub fn first_draw_bonus(g: &Game) -> u8 {
         .sum()
 }
 
+/// Each active copy earns a distinct reward under the payment or loss that
+/// caused it. Snapshot the payees before changing the pool.
+pub(crate) fn reward_modifiers(g: &mut Game, income: impl Fn(Modifier) -> Option<i16>) {
+    let rewards: Vec<_> = active(g)
+        .filter_map(|p| {
+            let amount = modifiers(p).iter().copied().find_map(&income)?;
+            Some((crate::Source::from(p), amount))
+        })
+        .collect();
+    for (source, amount) in rewards {
+        g.modifier_income(source, amount);
+    }
+}
+
 pub(crate) fn emptied_pool(g: &mut Game) {
     reactions::on_payment(g, Event::RunnerPoolEmptied);
     if g.runner_state.empty_pool.replace(g.serial) != Some(g.serial) {
-        let rewards = bonuses(g)
-            .filter_map(|m| match m {
-                Modifier::PoolEmptyReward(n) => Some(n),
-                _ => None,
-            })
-            .sum::<i16>();
-        if rewards > 0 {
-            g.runner.credits = rewards;
-            g.record_gain(Runner, rewards);
-        }
+        reward_modifiers(g, |m| match m {
+            Modifier::PoolEmptyReward(n) => Some(n),
+            _ => None,
+        });
     }
 }
 
@@ -1048,16 +1088,43 @@ pub(crate) fn genetics(g: &Game, count: u8) -> bool {
     count == 1 || (count == 2 && bonuses(g).any(|m| m == Modifier::RepeatGenetics))
 }
 
-pub fn basic_draw(g: &mut Game) -> Result<usize> {
-    let n = 1 + usize::from(first_draw_bonus(g));
-    let count = if g.runner_state.drew == Some(g.serial) {
+fn next_basic_draw(g: &Game) -> u8 {
+    if g.runner_state.drew == Some(g.serial) {
         g.runner_state.basic_draws.max(1).saturating_add(1)
     } else {
         1
-    };
-    if genetics(g, count) {
-        let reward = g.runner_bonuses().map(|b| b.basic_draw_reward).sum::<i16>();
-        g.gain(Runner, reward)?;
+    }
+}
+
+fn draw_rewards(g: &Game, count: u8) -> impl Iterator<Item = (crate::Source, i16)> {
+    genetics(g, count)
+        .then(|| g.runner_sources(g.runner.hand.len()))
+        .into_iter()
+        .flatten()
+        .filter(|(_, b)| b.basic_draw_reward > 0)
+        .map(|(p, b)| (crate::Source::from(p), b.basic_draw_reward))
+}
+
+/// Only the first basic draw, or the second with a repeated genetics
+/// effect, can pay a reward. Do not spend the first-use marker to quote it.
+pub(crate) fn basic_draw_rewards(g: &Game) -> [i64; 2] {
+    let next = next_basic_draw(g);
+    [next, next.saturating_add(1)].map(|n| {
+        draw_rewards(g, n)
+            .map(|(_, amount)| i64::from(amount))
+            .sum()
+    })
+}
+
+pub fn basic_draw(g: &mut Game) -> Result<usize> {
+    let n = 1 + usize::from(first_draw_bonus(g));
+    let count = next_basic_draw(g);
+    let rewards: Vec<_> = draw_rewards(g, count).collect();
+    for (source, amount) in rewards {
+        if amount > i16::MAX - g.runner.credits {
+            return Err("Credit limit");
+        }
+        g.modifier_income(source, amount);
     }
     g.runner_state.basic_draws = count;
     g.runner_state.drew = Some(g.serial);
@@ -1084,26 +1151,37 @@ fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
             .is_none_or(|target| g.has_run_target(target))
 }
 
+pub(crate) fn type_choices(kinds: &[Kind]) -> impl Iterator<Item = Action> + '_ {
+    kinds
+        .iter()
+        .copied()
+        .map(|kind| Action::Runner(Choice::Type(kind)))
+}
+
 pub(crate) fn subtype_choice(name: &'static str) -> Action {
     Action::Runner(Choice::Subtype(name.into()))
 }
 
 fn grant_encounter_subtype(g: &mut Game, source: Uid, ice: Uid, name: &'static str) -> Result<()> {
+    let grantor = crate::Source::from(g.piece(source).ok_or(INVALID)?);
     let run = g
         .run
         .as_mut()
         .filter(|r| r.ice == Some(ice))
         .ok_or(INVALID)?;
-    run.added_types.push((source, ice, name.into()));
+    run.added_types.push((grantor, ice, name.into()));
     g.record_type_grant(ice, source, Some(name));
     Ok(())
 }
 
-fn class_choices(types: &[trace7_cards::Class]) -> impl Iterator<Item = Action> + '_ {
+pub(crate) fn class_choices(types: &[trace7_cards::Class]) -> impl Iterator<Item = Action> + '_ {
     types.iter().filter_map(|c| c.subtype()).map(subtype_choice)
 }
 
-fn chosen_class(types: &[trace7_cards::Class], choice: &Choice) -> Result<trace7_cards::Class> {
+pub(crate) fn chosen_class(
+    types: &[trace7_cards::Class],
+    choice: &Choice,
+) -> Result<trace7_cards::Class> {
     let Choice::Subtype(name) = choice else {
         return Err(INVALID);
     };
@@ -1127,212 +1205,214 @@ fn paint_targets(g: &Game) -> impl Iterator<Item = &Piece> {
         .filter(|p| p.rezzed)
 }
 
+pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
+    match pending {
+        Pending::Protection(offer) => offer.options(g, out),
+        Pending::BoardTarget { source } => targets::options(g, *source, out),
+        Pending::Temporary { source, prompt } => temporary::options(g, *source, *prompt, out),
+        Pending::RevealedStack(offer) => offer.options(g, out),
+        Pending::Stack {
+            source,
+            search,
+            offer,
+        } => stack::options(g, *source, *search, *offer, out),
+        Pending::Replenish { .. } => {
+            out.extend(
+                g.refill_targets()
+                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
+            );
+            out.push(Action::Runner(Choice::Pass));
+        }
+        Pending::ChooseInstallType { .. } | Pending::ChooseSetAside { .. } => {
+            set_aside::options(g, pending, out)
+        }
+        Pending::PaintIce { ice: None, .. } => {
+            out.extend(paint_targets(g).map(|p| Action::Runner(Choice::Pick(p.uid))))
+        }
+        Pending::PaintIce { ice: Some(_), .. } => out.extend(class_choices(&PAINT_TYPES)),
+        Pending::ChooseSubtype { .. } => {
+            out.extend(g.ice_subtypes().iter().copied().map(subtype_choice))
+        }
+        Pending::TrashGrip { .. } => out.extend(
+            g.runner
+                .hand
+                .iter()
+                .map(|card| Action::Runner(Choice::Pick(card.uid))),
+        ),
+        Pending::Reward { source } => out.extend(
+            g.available_rewards(*source)
+                .map(|reward| Action::Runner(Choice::Mode(reward.key))),
+        ),
+        Pending::RemoveFromHeap { .. } => {
+            if !g.heap_locked() {
+                out.extend(
+                    g.runner
+                        .discard
+                        .iter()
+                        .map(|p| Action::Runner(Choice::Pick(p.uid))),
+                );
+            }
+            out.push(Action::Runner(Choice::Pass));
+        }
+        Pending::RunBoost {
+            boost, selected, ..
+        } => {
+            out.extend(boost_choices(g, selected).map(|p| Action::Runner(Choice::Pick(p.uid))));
+            if matches!(boost, trace7_cards::selection::RunBoost::Link(_)) {
+                out.push(Action::Runner(Choice::Pass));
+            }
+        }
+        Pending::TradeRig { source } => {
+            out.extend(
+                g.trade_targets(*source)
+                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
+            );
+            if g.trade(*source).is_some_and(|trade| trade.optional) {
+                out.push(Action::Runner(Choice::Pass));
+            }
+        }
+        Pending::TrashInstalled { .. } => out.extend(
+            g.rig
+                .iter()
+                .map(|card| Action::Runner(Choice::Pick(card.uid))),
+        ),
+        Pending::MoveHost { .. } | Pending::InstallOtherProgram { .. } => {
+            hosting::options(g, pending, out)
+        }
+        Pending::DeclareClass { types, .. } => out.extend(class_choices(types)),
+        Pending::RunTarget { .. } => {
+            out.push(Action::Runner(Choice::Assign(None)));
+            out.extend(
+                g.servers
+                    .iter()
+                    .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
+            );
+        }
+        Pending::CentralAccess { .. } => {
+            out.extend(["hq", "rd"].map(|id| Action::Runner(Choice::Assign(Some(id.to_owned())))))
+        }
+        Pending::ChooseBreachServer { skip_first, .. } => {
+            let decline = Action::Runner(Choice::Assign(None));
+            if *skip_first {
+                out.push(decline.clone());
+            }
+            out.extend(
+                g.servers
+                    .iter()
+                    .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
+            );
+            if !*skip_first {
+                out.push(decline);
+            }
+        }
+        Pending::ChallengeServer { .. } => out.extend(
+            g.servers
+                .iter()
+                .filter(|s| !s.ice.is_empty())
+                .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
+        ),
+        Pending::ServerIceTrash { .. } | Pending::DesignateServer { .. } => out.extend(
+            g.servers
+                .iter()
+                .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
+        ),
+        Pending::BoostBreaker { allow_ai, .. } => out.extend(
+            g.boost_targets(*allow_ai)
+                .map(|p| Action::Runner(Choice::Pick(p.uid))),
+        ),
+        Pending::AdjustPower { source } => {
+            out.push(Action::Runner(Choice::Amount(1)));
+            if g.piece(*source).is_some_and(|p| p.power > 0) {
+                out.push(Action::Runner(Choice::Amount(-1)));
+            }
+        }
+        Pending::PlaceVirus { source, kind } => {
+            out.extend(
+                virus::targets(g, *source, *kind).map(|p| Action::Runner(Choice::Pick(p.uid))),
+            );
+            if matches!(
+                kind,
+                trace7_cards::selection::VirusGrant::Program
+                    | trace7_cards::selection::VirusGrant::Transfer
+            ) {
+                out.push(Action::Runner(Choice::Pass));
+            }
+        }
+        Pending::TransferViruses { .. } => {
+            out.extend(virus::programs(g).map(|p| Action::Runner(Choice::Pick(p.uid))))
+        }
+        Pending::InterfaceCost(payment) => payment.options(g, out),
+        Pending::SpendVirus(payment) => payment.options(g, out),
+        Pending::AccessVirus { source } => {
+            if let Some(p) = g.piece(*source) {
+                out.extend((0..g.viruses(p)).map(|n| Action::Runner(Choice::Amount(n))));
+            }
+        }
+        Pending::CombinedPump { source, fee, .. } => {
+            let max = crate::pay::ability(g, *source).saturating_sub(*fee);
+            out.extend((1..=max).map(|n| Action::Runner(Choice::Amount(n))));
+        }
+        Pending::VariablePump { source, .. } => {
+            out.extend(
+                (1..=crate::pay::ability(g, *source)).map(|n| Action::Runner(Choice::Amount(n))),
+            );
+        }
+        Pending::BuyPower { source } => power::options(g, *source, out),
+        Pending::SelectForStorage { .. } | Pending::InstallHeld { .. } => {
+            holding::options(g, pending, out)
+        }
+        Pending::HostFromPile { source, area } => {
+            program_hosts::search_options(g, *source, *area, out)
+        }
+        Pending::MoveProgram {
+            filter, swap_cost, ..
+        } => {
+            out.extend(
+                program_hosts::targets(g, *filter, swap_cost.is_some())
+                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
+            );
+        }
+        Pending::Resource(p) => resource::options(g, p, out),
+        Pending::Host { .. } | Pending::Memory { .. } | Pending::OverMemory { .. } => {
+            install::options(g, pending, out)
+        }
+        Pending::DiscountCost(offer) => offer.options(g, out),
+        Pending::VariableInstall { price, .. } => {
+            out.extend((0..=price.maximum).map(|n| Action::Runner(Choice::Amount(n))))
+        }
+        Pending::Return { .. } | Pending::OptionalRun { .. } | Pending::Discount { .. } => {
+            returns::options(g, pending, out)
+        }
+        Pending::Mark { .. }
+        | Pending::CounterRewards { .. }
+        | Pending::TrashReward { .. }
+        | Pending::AccessCredits { .. }
+        | Pending::Order { .. }
+        | Pending::Virus { .. }
+        | Pending::Grip { .. }
+        | Pending::MarkIce { .. }
+        | Pending::SwapPassed { .. }
+        | Pending::SwapAdjacent { .. }
+        | Pending::Swap { .. } => reactions::options(g, pending, out),
+        Pending::ShuffleCopy { .. }
+        | Pending::TradeProgram { .. }
+        | Pending::InstallFromHeap { .. }
+        | Pending::HeapProgram { .. }
+        | Pending::HeapBatch { .. }
+        | Pending::RecycleInstalled { .. }
+        | Pending::StackInstall { .. }
+        | Pending::Charge { .. }
+        | Pending::ChargeInstalled { .. }
+        | Pending::DerezPower { .. }
+        | Pending::AccessPower { .. }
+        | Pending::Modes(_) => depths::options(g, pending, out),
+        _ => routes::options(g, pending, out),
+    }
+}
+
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if let Some(pending) = &g.runner_pending {
-        match pending {
-            Pending::Protection(offer) => offer.options(g, out),
-            Pending::BoardTarget { source } => targets::options(g, *source, out),
-            Pending::Temporary { source, prompt } => temporary::options(g, *source, *prompt, out),
-            Pending::RevealedStack(offer) => offer.options(g, out),
-            Pending::Stack {
-                source,
-                search,
-                offer,
-            } => stack::options(g, *source, *search, *offer, out),
-            Pending::Replenish { .. } => {
-                out.extend(
-                    g.refill_targets()
-                        .map(|p| Action::Runner(Choice::Pick(p.uid))),
-                );
-                out.push(Action::Runner(Choice::Pass));
-            }
-            Pending::ChooseInstallType { .. } | Pending::ChooseSetAside { .. } => {
-                set_aside::options(g, pending, out)
-            }
-            Pending::PaintIce { ice: None, .. } => {
-                out.extend(paint_targets(g).map(|p| Action::Runner(Choice::Pick(p.uid))))
-            }
-            Pending::PaintIce { ice: Some(_), .. } => out.extend(class_choices(&PAINT_TYPES)),
-            Pending::ChooseSubtype { .. } => {
-                out.extend(g.ice_subtypes().iter().copied().map(subtype_choice))
-            }
-            Pending::TrashGrip { .. } => out.extend(
-                g.runner
-                    .hand
-                    .iter()
-                    .map(|card| Action::Runner(Choice::Pick(card.uid))),
-            ),
-            Pending::Reward { source } => {
-                if let Some(menu) = g.rewards(*source) {
-                    out.extend(
-                        (0..menu.options.len() as i16)
-                            .filter(|&index| g.reward(*source, index).is_some())
-                            .map(|index| Action::Runner(Choice::Amount(index))),
-                    );
-                }
-            }
-            Pending::RemoveFromHeap { .. } => {
-                if !g.heap_locked() {
-                    out.extend(
-                        g.runner
-                            .discard
-                            .iter()
-                            .map(|p| Action::Runner(Choice::Pick(p.uid))),
-                    );
-                }
-                out.push(Action::Runner(Choice::Pass));
-            }
-            Pending::RunBoost {
-                boost, selected, ..
-            } => {
-                out.extend(boost_choices(g, selected).map(|p| Action::Runner(Choice::Pick(p.uid))));
-                if matches!(boost, trace7_cards::selection::RunBoost::Link(_)) {
-                    out.push(Action::Runner(Choice::Pass));
-                }
-            }
-            Pending::TradeRig { source } => {
-                out.extend(
-                    g.rig_trade_targets(*source)
-                        .map(|p| Action::Runner(Choice::Pick(p.uid))),
-                );
-                out.push(Action::Runner(Choice::Pass));
-            }
-            Pending::TrashInstalled { .. } => out.extend(
-                g.rig
-                    .iter()
-                    .map(|card| Action::Runner(Choice::Pick(card.uid))),
-            ),
-            Pending::MoveHost { .. } | Pending::Promote { .. } => hosting::options(g, pending, out),
-            Pending::DeclareClass { types, .. } => out.extend(class_choices(types)),
-            Pending::RunTarget { .. } => {
-                out.push(Action::Runner(Choice::Assign(None)));
-                out.extend(
-                    g.servers
-                        .iter()
-                        .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
-                );
-            }
-            Pending::CentralAccess { .. } => out
-                .extend(["hq", "rd"].map(|id| Action::Runner(Choice::Assign(Some(id.to_owned()))))),
-            Pending::ChooseBreachServer { skip_first, .. } => {
-                let decline = Action::Runner(Choice::Assign(None));
-                if *skip_first {
-                    out.push(decline.clone());
-                }
-                out.extend(
-                    g.servers
-                        .iter()
-                        .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
-                );
-                if !*skip_first {
-                    out.push(decline);
-                }
-            }
-            Pending::ChallengeServer { .. } => out.extend(
-                g.servers
-                    .iter()
-                    .filter(|s| !s.ice.is_empty())
-                    .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
-            ),
-            Pending::ServerIceTrash { .. } | Pending::DesignateServer { .. } => out.extend(
-                g.servers
-                    .iter()
-                    .map(|s| Action::Runner(Choice::Assign(Some(s.id.clone())))),
-            ),
-            Pending::BoostBreaker { allow_ai, .. } => out.extend(
-                g.boost_targets(*allow_ai)
-                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
-            ),
-            Pending::AdjustPower { source } => {
-                out.push(Action::Runner(Choice::Amount(1)));
-                if g.piece(*source).is_some_and(|p| p.power > 0) {
-                    out.push(Action::Runner(Choice::Amount(-1)));
-                }
-            }
-            Pending::PlaceVirus { source, kind } => {
-                out.extend(
-                    virus::targets(g, *source, *kind).map(|p| Action::Runner(Choice::Pick(p.uid))),
-                );
-                if matches!(
-                    kind,
-                    trace7_cards::selection::VirusGrant::Program
-                        | trace7_cards::selection::VirusGrant::Transfer
-                ) {
-                    out.push(Action::Runner(Choice::Pass));
-                }
-            }
-            Pending::TransferViruses { .. } => {
-                out.extend(virus::programs(g).map(|p| Action::Runner(Choice::Pick(p.uid))))
-            }
-            Pending::InterfaceCost(payment) => payment.options(g, out),
-            Pending::SpendVirus(payment) => payment.options(g, out),
-            Pending::AccessVirus { source } => {
-                if let Some(p) = g.piece(*source) {
-                    out.extend((0..g.viruses(p)).map(|n| Action::Runner(Choice::Amount(n))));
-                }
-            }
-            Pending::CombinedPump { source, fee, .. } => {
-                let max = crate::pay::ability(g, *source).saturating_sub(*fee);
-                out.extend((1..=max).map(|n| Action::Runner(Choice::Amount(n))));
-            }
-            Pending::VariablePump { source, .. } => {
-                out.extend(
-                    (1..=crate::pay::ability(g, *source))
-                        .map(|n| Action::Runner(Choice::Amount(n))),
-                );
-            }
-            Pending::BuyPower { source } => power::options(g, *source, out),
-            Pending::HoldFromGrip { .. }
-            | Pending::HoldPrograms { .. }
-            | Pending::InstallHeld { .. } => holding::options(g, pending, out),
-            Pending::HostFromPile { source, area } => {
-                program_hosts::search_options(g, *source, *area, out)
-            }
-            Pending::MoveProgram {
-                filter, swap_cost, ..
-            } => {
-                out.extend(
-                    program_hosts::targets(g, *filter, swap_cost.is_some())
-                        .map(|p| Action::Runner(Choice::Pick(p.uid))),
-                );
-            }
-            Pending::Resource(p) => resource::options(g, p, out),
-            Pending::Host { .. } | Pending::Memory { .. } | Pending::OverMemory { .. } => {
-                install::options(g, pending, out)
-            }
-            Pending::DiscountCost(offer) => offer.options(g, out),
-            Pending::VariableInstall { price, .. } => {
-                out.extend((0..=price.maximum).map(|n| Action::Runner(Choice::Amount(n))))
-            }
-            Pending::Return { .. } | Pending::OptionalRun { .. } | Pending::Discount { .. } => {
-                returns::options(g, pending, out)
-            }
-            Pending::Mark { .. }
-            | Pending::CounterRewards { .. }
-            | Pending::TrashReward { .. }
-            | Pending::AccessCredits { .. }
-            | Pending::Order { .. }
-            | Pending::Virus { .. }
-            | Pending::Grip { .. }
-            | Pending::MarkIce { .. }
-            | Pending::SwapPassed { .. }
-            | Pending::SwapAdjacent { .. }
-            | Pending::Swap { .. } => reactions::options(g, pending, out),
-            Pending::ShuffleCopy { .. }
-            | Pending::TradeProgram { .. }
-            | Pending::InstallFromHeap { .. }
-            | Pending::HeapProgram { .. }
-            | Pending::HeapBatch { .. }
-            | Pending::RecycleInstalled { .. }
-            | Pending::StackInstall { .. }
-            | Pending::Charge { .. }
-            | Pending::ChargeInstalled { .. }
-            | Pending::DerezPower { .. }
-            | Pending::AccessPower { .. }
-            | Pending::Modes(_) => depths::options(g, pending, out),
-            _ => routes::options(g, pending, out),
-        }
-        return;
+        return pending_options(g, pending, out);
     }
     if g.side != Runner || g.runner.clicks == 0 {
         return;
@@ -1391,13 +1471,14 @@ pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
         // The player reviews a loss even when only one copy can pay it.
         Some(Pending::TradeProgram { .. } | Pending::TrashInstalled { .. }) => false,
         Some(Pending::InstallHeld {
-            grant: holding::Grant::Equipment { .. },
+            grant: holding::Grant::Storage { .. },
             ..
         }) => true,
         Some(Pending::BoardTarget { source }) => targets::rule(g, *source).is_some_and(|rule| {
             matches!(
                 rule.action,
                 trace7_cards::selection::BoardAction::RemoveForNonVirus
+                    | trace7_cards::selection::BoardAction::ReturnToHq
             )
         }),
         Some(
@@ -1414,7 +1495,12 @@ pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
                 swap_cost: None, ..
             }
             | Pending::RunBoost { .. }
-            | Pending::Host { .. },
+            | Pending::Host { .. }
+            | Pending::MoveHost {
+                optional: false,
+                price: None,
+                ..
+            },
         ) => true,
         Some(
             Pending::Discount {
@@ -1432,12 +1518,6 @@ pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
 pub fn paid(g: &Game, out: &mut Vec<Action>) {
     paid_abilities(g, out);
     run::pump_options(g, out);
-}
-
-/// A run whose activation can be interrupted while paying an additional
-/// cost cannot offer a direct server shortcut.
-pub(crate) fn additional_run_cost(p: &Piece) -> bool {
-    definition(p.id).is_some_and(|d| !d.pay_extra.is_empty())
 }
 
 fn affordable(g: &Game, p: &Piece, price: i16) -> bool {
@@ -1463,34 +1543,26 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
         g.after_action()?;
         return crate::corp_extra::orders::choose_amount(g, uid);
     }
-    if from_heap {
+    if event && from_heap {
         g.runner_state.heap_install = Some(uid);
     }
+    let from = if from_heap {
+        crate::Location::Discard
+    } else {
+        crate::Location::Hand
+    };
+    let position = discount::Position::capture(g, uid, &from);
     let mut piece = g.take(uid)?;
     piece.host = None;
     piece.faceup = true;
     if !event {
-        return install::begin(
-            g,
-            piece,
-            if from_heap {
-                crate::Location::Discard
-            } else {
-                crate::Location::Hand
-            },
-        );
+        return install::begin_reserved(g, piece, from, position);
     }
     discount::offer(
         g,
         piece,
-        discount::Destination::Event {
-            basic: true,
-            from: if from_heap {
-                crate::Location::Discard
-            } else {
-                crate::Location::Hand
-            },
-        },
+        discount::Destination::Event { basic: true, from },
+        position,
     )
 }
 
@@ -1629,10 +1701,10 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 finish(g)
             }
             Pending::Reward { source } => {
-                let Choice::Amount(index) = *choice else {
+                let Choice::Mode(key) = *choice else {
                     return Err(INVALID);
                 };
-                let reward = g.reward(source, index).ok_or(INVALID)?;
+                let reward = g.reward(source, key).ok_or(INVALID)?;
                 finish(g)?;
                 if reward.power != 0 {
                     g.spend_power(source, reward.power)?;
@@ -1703,53 +1775,25 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                             run.breaks.strengthen(target, n)?;
                         }
                     }
-                    RunBoost::TrashForGrip => {
-                        g.trash_as_cost(source)?;
-                        if let Some(run) = g.run.as_mut() {
-                            run.breaks.strengthen_by_grip(target)?;
-                        }
+                    RunBoost::Bind(event) => {
+                        let id = g.piece(source).ok_or(INVALID)?.id;
+                        let print = g.piece(target).ok_or(INVALID)?.id;
+                        let steps = trace7_cards::effects_on(id, event, Some(target), Some(print))
+                            .collect::<Vec<_>>();
+                        g.effects(Runner, source, &steps)?;
                     }
                 }
                 Ok(())
             }
-            Pending::TradeRig { source } => {
-                use trace7_cards::selection::Exchange;
-                if matches!(choice, Choice::Pass) {
-                    return finish(g);
+            Pending::TradeRig { source } => match *choice {
+                Choice::Pass if g.trade(source).is_some_and(|t| t.optional) => finish(g),
+                Choice::Pick(uid) => {
+                    let terms = g.trade_terms(source, uid).ok_or(INVALID)?;
+                    finish(g)?;
+                    terms.resolve(g)
                 }
-                let Choice::Pick(uid) = *choice else {
-                    return Err(INVALID);
-                };
-                let trade = g.rig_trade(source).ok_or(INVALID)?;
-                let price = g
-                    .rig_trade_targets(source)
-                    .find(|p| p.uid == uid)
-                    .ok_or(INVALID)?
-                    .id
-                    .card()
-                    .cost
-                    .unwrap_or_default();
-                finish(g)?;
-                // Cost reactions resolve before the payout.
-                match trade.exchange {
-                    Exchange::TrashForReward => {
-                        g.effects(Runner, source, &[Effect::Runner(RunnerEffect::Reward)])?;
-                        g.trash_as_cost(uid)
-                    }
-                    Exchange::TrashFor(n) => {
-                        g.effects(Runner, source, &[Effect::Gain(n)])?;
-                        g.trash_as_cost(uid)
-                    }
-                    Exchange::TrashForPrice { draw } => {
-                        g.effects(Runner, source, &[Effect::Gain(price), Effect::Draw(draw)])?;
-                        g.trash_as_cost(uid)
-                    }
-                    Exchange::ReturnNonVirusTrojan { store } => {
-                        g.effects(Runner, source, &[Effect::Load(store)])?;
-                        g.return_to_hand(uid).map(|_| ())
-                    }
-                }
-            }
+                _ => Err(INVALID),
+            },
             Pending::TrashInstalled { .. } => {
                 let Choice::Pick(uid) = *choice else {
                     return Err(INVALID);
@@ -1778,7 +1822,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 g.effects(Runner, source, a.effects())?;
                 g.trash_by(Runner, uid)
             }
-            Pending::MoveHost { .. } | Pending::Promote { .. } => {
+            Pending::MoveHost { .. } | Pending::InstallOtherProgram { .. } => {
                 hosting::resume(g, pending, choice)
             }
             Pending::DeclareClass { source, types } => {
@@ -1887,11 +1931,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     return Err(INVALID);
                 }
                 g.spend_power(source, cost)?;
-                g.run
-                    .as_mut()
-                    .ok_or(INVALID)?
-                    .breaks
-                    .encounter_bonus(target, amount)?;
+                g.grant_encounter_bonus(target, amount)?;
                 finish(g)
             }
             Pending::AdjustPower { source } => {
@@ -1943,9 +1983,9 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 g.pay_mixed_boost(source, n, n)
             }
             Pending::BuyPower { source } => power::resume(g, source, choice),
-            Pending::HoldFromGrip { .. }
-            | Pending::HoldPrograms { .. }
-            | Pending::InstallHeld { .. } => holding::resume(g, pending, choice),
+            Pending::SelectForStorage { .. } | Pending::InstallHeld { .. } => {
+                holding::resume(g, pending, choice)
+            }
             Pending::HostFromPile { source, area } => {
                 program_hosts::search_resume(g, source, area, choice)
             }
@@ -2090,6 +2130,12 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                 },
             )
         }
+        RunnerEffect::StrengthenByGrip(target) => {
+            if let Some(run) = g.run.as_mut() {
+                run.breaks.strengthen_by_grip(target)?;
+            }
+            Ok(())
+        }
         RunnerEffect::RunBoost(boost) => {
             if g.boost_targets(true).next().is_none() {
                 return Ok(());
@@ -2145,7 +2191,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             Ok(())
         }
         RunnerEffect::TradeRig => {
-            if g.rig_trade_targets(uid).next().is_none() {
+            if g.trade_targets(uid).next().is_none() {
                 return Ok(());
             }
             interrupt(g, Pending::TradeRig { source: uid })
@@ -2162,8 +2208,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::SetAsideInstall(count) => {
             reactions::interrupt(g, Pending::ChooseInstallType { source: uid, count })
         }
-        RunnerEffect::HoldToDraw { capacity } => holding::offer_draw(g, uid, capacity),
-        RunnerEffect::RevealAndHostPrograms(count) => holding::reveal(g, uid, count),
+        RunnerEffect::SelectForStorage => holding::begin_batch(g, uid),
         RunnerEffect::HostGripCopy => holding::host_copy(g, uid),
         RunnerEffect::RestoreHeldCopies => {
             for p in &mut g.hosted {
@@ -2206,17 +2251,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
-        RunnerEffect::OfferEquipmentInstall => holding::offer_equipment(g, uid, false),
-        RunnerEffect::OfferConnectionInstall => holding::offer_equipment(g, uid, true),
+        RunnerEffect::InstallHeld => holding::offer_storage_install(g, uid),
         RunnerEffect::InstallHostedProgram => holding::offer_install(g, uid, 0, false),
         RunnerEffect::OfferHeldInstall(discount) => holding::offer_install(g, uid, discount, true),
-        RunnerEffect::AdvanceProject => g.effects(
-            Runner,
-            uid,
-            &[Effect::RunnerPile(
-                trace7_cards::selection::RunnerPile::AdvanceProject(uid),
-            )],
-        ),
         RunnerEffect::HostStackFacedown(n) => {
             for _ in 0..n {
                 let Some(p) = g.runner.deck.first() else {
@@ -2266,57 +2303,8 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             )
         }
         RunnerEffect::SearchStack(search) => stack::start(g, uid, search),
-        RunnerEffect::GainHalfPrice | RunnerEffect::ReinstallProgram => {
-            let index = g
-                .runner_state
-                .scrap
-                .iter()
-                .position(|&(source, _)| source == uid)
-                .ok_or(INVALID)?;
-            let (_, price) = g.runner_state.scrap.remove(index);
-            if matches!(effect, RunnerEffect::GainHalfPrice) {
-                g.card_gain(uid, Runner, price / 2)
-            } else {
-                returns::offer_install(
-                    g,
-                    uid,
-                    price,
-                    AfterInstall::Done,
-                    Some(trace7_cards::selection::GripInstall::ReinstallProgram),
-                    false,
-                )
-            }
-        }
         RunnerEffect::PayInstalledVirusesForDraw { cost, requested } => {
             virus::pay_installed(g, uid, cost, requested)
-        }
-        RunnerEffect::RevealEquipment => {
-            let Some(top) = g.runner.deck.first() else {
-                return Ok(());
-            };
-            let (id, target) = (top.id, top.uid);
-            let can_install = matches!(id.card().kind, Kind::Hardware | Kind::Program)
-                && install::eligible(g, top);
-            g.reveal_one(Runner, id, Some(crate::Location::Deck));
-            if can_install {
-                g.ask(Runner, Runner, uid, Effect::InstallRevealedTop(target))?;
-            }
-            Ok(())
-        }
-        RunnerEffect::InstallTopOrTrash(discount) => {
-            let Some(top) = g.runner.deck.first() else {
-                return Ok(());
-            };
-            let target = top.uid;
-            g.reveal_group(Runner, vec![top.id], Some(crate::Location::Deck), true);
-            returns::offer_install(
-                g,
-                uid,
-                discount,
-                AfterInstall::Done,
-                Some(trace7_cards::selection::GripInstall::RevealedTop(target)),
-                false,
-            )
         }
         RunnerEffect::SearchProgram => search_stack(g, After::SearchProgram(uid)),
         RunnerEffect::ReplaceFromStack { discount } => {
@@ -2334,7 +2322,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::InstallProgramFromHeap => depths::install_from_heap(g, uid),
         RunnerEffect::SearchTemporaryProgram => temporary::offer(g, uid, ProgramPrompt::ChoosePile),
         RunnerEffect::ReturnRunProgram => temporary::return_run_program(g),
-        RunnerEffect::ReturnProgramToStack => temporary::return_program(g, uid),
+        RunnerEffect::ReturnProgramToStack => temporary::return_program(g, uid, None),
         RunnerEffect::OfferGripUntilRunEnd => temporary::offer(g, uid, ProgramPrompt::Grip),
         RunnerEffect::TrashTemporaryPrograms => temporary::trash_programs(g),
         RunnerEffect::TrashUsedProgram => temporary::offer(g, uid, ProgramPrompt::Used),
@@ -2420,16 +2408,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::ExtraAccessForPower(max) => depths::access(g, uid, max),
         RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
         RunnerEffect::ExtraAccess(n) => run::extra_access(g, n.into()),
-        RunnerEffect::ReplacePoolWithRezCost => {
-            if let Some(target) = g.run.as_ref().and_then(|r| r.ice)
-                && let Some(ice) = g.piece(target)
-                && let Some(price) = g.ice_rez_cost(ice)
-            {
-                g.lose_credits(Side::Runner, g.runner.credits);
-                g.card_gain(uid, Side::Runner, price)?;
-            }
-            Ok(())
-        }
         RunnerEffect::TrashNextAccess => {
             g.run.as_mut().ok_or(INVALID)?.trash_next_access = Some(uid);
             Ok(())
@@ -2445,35 +2423,8 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         }
         RunnerEffect::ChooseModes => depths::modes(g, uid),
         RunnerEffect::BuyPower => power::purchase(g, uid),
-        RunnerEffect::ClearPower => g.clear_power(uid),
-        RunnerEffect::MillForDamage => {
-            let targets: Vec<_> = g
-                .corp
-                .deck
-                .iter()
-                .take(usize::from(g.runner_state.damage_points))
-                .map(|p| p.uid)
-                .collect();
-            for target in targets {
-                g.trash_installed(Some(Side::Corp), target)?;
-            }
-            Ok(())
-        }
         RunnerEffect::Power(n) if n < 0 => {
             g.spend_power(uid, u8::try_from(n.unsigned_abs()).map_err(|_| INVALID)?)
-        }
-        RunnerEffect::RecycleTrashPerPower(n) => {
-            let count = g.piece(uid).ok_or(INVALID)?.power.max(0) as u16;
-            g.effects(
-                Runner,
-                uid,
-                &[
-                    Effect::RemoveFromRig,
-                    Effect::RunnerPile(trace7_cards::selection::RunnerPile::RecycleTrash(
-                        count.saturating_mul(u16::from(n)),
-                    )),
-                ],
-            )
         }
         RunnerEffect::Power(n) => g.add_power(uid, n),
         RunnerEffect::ReturnCorpCard => returns::start(g, uid, Side::Corp),
@@ -2532,9 +2483,8 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             Ok(())
         }
         RunnerEffect::MoveHost => hosting::offer(g, uid, uid, false),
-        RunnerEffect::MoveInward => hosting::advance(g, uid),
         RunnerEffect::MoveInstalled => Err("Missing installed program"),
-        RunnerEffect::Promote => hosting::promote(g, uid),
+        RunnerEffect::InstallOtherProgramFree(filter) => hosting::offer_program(g, uid, filter),
         RunnerEffect::PaintIce => {
             if paint_targets(g).next().is_none() {
                 return Ok(());
@@ -2594,6 +2544,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::CheckHost => virus::check_host(g, uid),
         RunnerEffect::PlaceVirus(kind) => virus::offer(g, uid, kind),
         RunnerEffect::TransferViruses(n) => virus::transfer(g, uid, n),
+        RunnerEffect::EncounterBonus(n) => g.grant_encounter_bonus(uid, n),
         RunnerEffect::Boost(n) => {
             run::boost(g, uid, n);
             Ok(())
@@ -2742,7 +2693,17 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             Ok(())
         }
         RunnerEffect::JackOut if g.run.is_none() => Ok(()),
-        RunnerEffect::JackOut => crate::run::jack_out(g),
+        // Leaving the run can fail even when the ability's own cost was
+        // payable. Keep that cost paid and let the run continue.
+        RunnerEffect::JackOut => {
+            if g.run
+                .as_ref()
+                .is_some_and(|r| !r.jack_locked() && r.can_afford_exit(g))
+            {
+                crate::run::jack_out(g)?;
+            }
+            Ok(())
+        }
         RunnerEffect::ConvertVirus(rate) => {
             let gain = g.viruses(p).checked_mul(rate).ok_or(INVALID)?;
             g.clear_viruses(uid)?;
@@ -2848,20 +2809,6 @@ pub enum Exposure {
 }
 pub fn run_start(g: &mut Game) -> Result<()> {
     reactions::run_start(g)
-}
-
-impl Game {
-    /// Removing all counters is distinct from paying a cost. It does not
-    /// mark the last counter as spent or require the count to fit a u8.
-    pub(crate) fn clear_power(&mut self, uid: Uid) -> Result<()> {
-        let piece = self.piece_mut(uid).ok_or(INVALID)?;
-        let removed = std::mem::take(&mut piece.power);
-        if removed > 0 {
-            let source = crate::Source::from(&*piece);
-            self.record_counter(source, crate::CounterKind::Power, -removed, 0);
-        }
-        Ok(())
-    }
 }
 
 pub fn start(g: &mut Game) -> Result<()> {

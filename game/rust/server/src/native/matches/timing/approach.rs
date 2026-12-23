@@ -123,7 +123,7 @@ impl Timing {
             // Only plain passes through the movement and inward windows
             // may bridge the Runner's request. Never skip a hold or play.
             if owner == Side::Runner
-                && g.winner.is_none()
+                && !g.is_finished()
                 && !seat.manual
                 && !seat.hold
                 && match (g.side, g.window()) {
@@ -135,7 +135,7 @@ impl Timing {
                 continue;
             }
             seat.approach = None;
-            if g.winner.is_none()
+            if !g.is_finished()
                 && g.side == owner
                 && g.window().is_some_and(|w| seat.smart(w))
                 && signature(g, game.menu(owner)) == Some(expected)

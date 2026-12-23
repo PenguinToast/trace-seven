@@ -81,12 +81,8 @@ pub struct ArchivePlay {
 /// effect, not to the choices sent back by a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Batch {
-    CycleHq(u8),
-    RecycleForDraw(u8),
-    TrashAndConceal,
     RevealHq {
         max: u8,
-        per: i16,
     },
     GrantFromHq {
         class: crate::Class,
@@ -94,25 +90,23 @@ pub enum Batch {
     },
     TrashHq {
         max: Option<u8>,
-        per: i16,
+        purpose: bool,
     },
     TrashRezzed {
-        per: i16,
+        max: Option<u8>,
     },
-    TrashForTags,
     OrderTop(u8),
     OrderIce {
         first: u32,
     },
-    DerezForDiscount(i16),
+    Derez,
     RunnerTrashKind {
         kind: Kind,
         per: i16,
     },
     DerezIceForCost(u8),
     RevealTrashHq(u8),
-    ConcealForRecycle(u8),
-    RevealForAdvance(u8),
+    RevealFacedownAndShuffle(u8),
     ExchangeHand(u16),
     ExchangeArchives(u16),
     ShuffleRig(u16),
@@ -135,9 +129,6 @@ pub enum Batch {
         max: u8,
         per: i16,
     },
-    ConvertIce {
-        max: u8,
-    },
     RecoverFacedown(u16),
     NominatePair,
     RecoverFromArchives(u16),
@@ -147,29 +138,23 @@ pub enum Batch {
 impl Batch {
     pub fn verb(self) -> &'static str {
         match self {
-            Self::TrashForTags | Self::RunnerTrashKind { .. } => "Trash",
+            Self::RunnerTrashKind { .. } => "Trash",
             Self::OrderTop(_) => "Top",
             Self::OrderIce { .. } => "Apply order",
-            Self::DerezForDiscount(_) => "Derez",
-            Self::RevealForAdvance(_)
+            Self::Derez => "Derez",
+            Self::RevealFacedownAndShuffle(_)
             | Self::RevealAgendas { .. }
             | Self::RevealHq { .. }
             | Self::GrantFromHq { .. } => "Reveal",
             Self::ExchangeHand(_) | Self::ExchangeArchives(_) => "Swap",
             Self::ShuffleRig(_) => "Shuffle",
-            Self::CycleHq(_)
-            | Self::TrashAndConceal
-            | Self::ConvertIce { .. }
-            | Self::TrashHq { .. }
-            | Self::TrashRezzed { .. } => "Trash",
+            Self::TrashHq { .. } | Self::TrashRezzed { .. } => "Trash",
             Self::DiscardHq(_) => "Discard",
-            Self::RevealTrashHq(_) | Self::ConcealForRecycle(_) => "Trash",
+            Self::RevealTrashHq(_) => "Trash",
             Self::TrashExceptProgram(_) | Self::TrashInstalledKind { .. } => "Trash",
             Self::DerezIceForCost(_) => "Derez",
             Self::Advance { .. } => "Advance",
-            Self::RecycleForDraw(_) | Self::RecycleArchives(_) | Self::RecycleAgendas(_) => {
-                "Shuffle"
-            }
+            Self::RecycleArchives(_) | Self::RecycleAgendas(_) => "Shuffle",
             Self::RecoverFacedown(_) => "Add",
             Self::RecoverFromArchives(_) => "Add to HQ",
             Self::ShuffleHand(_) => "Shuffle",
@@ -179,18 +164,14 @@ impl Batch {
 
     pub fn purpose(self) -> &'static str {
         match self {
-            Self::TrashForTags => "trash",
             Self::OrderIce { .. } => "order",
-            Self::RunnerTrashKind { .. } | Self::DerezForDiscount(_) | Self::OrderTop(_) => "",
-            Self::GrantFromHq { .. } | Self::RevealHq { .. } | Self::TrashHq { max: None, .. } => {
-                ""
+            Self::RunnerTrashKind { .. } | Self::Derez | Self::OrderTop(_) => "",
+            Self::GrantFromHq { .. }
+            | Self::RevealHq { .. }
+            | Self::TrashHq { purpose: false, .. } => "",
+            Self::TrashHq { .. } | Self::TrashRezzed { .. } | Self::TrashInstalledKind { .. } => {
+                "trash"
             }
-            Self::CycleHq(_)
-            | Self::TrashAndConceal
-            | Self::ConvertIce { .. }
-            | Self::TrashHq { .. }
-            | Self::TrashRezzed { .. }
-            | Self::TrashInstalledKind { .. } => "trash",
             Self::ExchangeHand(_)
             | Self::ExchangeArchives(_)
             | Self::ShuffleRig(_)
@@ -198,11 +179,11 @@ impl Batch {
             | Self::ShuffleHand(_)
             | Self::NominatePair => "",
             Self::DiscardHq(_) | Self::TrashExceptProgram(_) => "",
-            Self::RevealTrashHq(_) | Self::ConcealForRecycle(_) => "trash",
-            Self::RevealForAdvance(_) => "recycle",
+            Self::RevealTrashHq(_) => "trash",
+            Self::RevealFacedownAndShuffle(_) => "recycle",
             Self::DerezIceForCost(_) => "derez",
             Self::Advance { .. } => "advance",
-            Self::RecycleForDraw(_) | Self::RecycleArchives(_) => "recycle",
+            Self::RecycleArchives(_) => "recycle",
             Self::RevealAgendas { .. } | Self::RecoverFacedown(_) | Self::RecycleAgendas(_) => "",
         }
     }
@@ -248,7 +229,6 @@ pub enum AmountHint {
 
 #[derive(Debug)]
 pub enum Rule {
-    TrashIceType(&'static str),
     /// Quote original positions until the entire private order is committed.
     DeferredOrder,
     PlayFromDeck {
@@ -380,6 +360,9 @@ pub struct Install {
     pub only_installable: bool,
     /// Offer the same source zone again after each successful selection.
     pub repeat: bool,
+    /// The count comes from a choice or a board measurement at issuance.
+    /// Fixed-length sequences use their declared instruction instead.
+    pub variable_sequence: Option<Origin>,
     /// No site prompt when the effect specifies a fresh remote.
     pub new_remote: bool,
     pub prompt: &'static str,
@@ -391,8 +374,6 @@ pub struct Install {
     pub remote: bool,
     pub except_attacked: bool,
     pub unprotected: bool,
-    /// Restrict non-ice placements after the attacked root is trashed.
-    pub except_attacked_root: bool,
     pub price: InstallPrice,
     pub optional: bool,
     pub focus: bool,
@@ -409,6 +390,7 @@ impl Install {
     pub const DEFAULT: Self = Self {
         allows_empty_activation: false,
         repeat: false,
+        variable_sequence: None,
         pick: None,
         note: None,
         top_prompt: None,
@@ -422,7 +404,6 @@ impl Install {
         remote: false,
         except_attacked: false,
         unprotected: false,
-        except_attacked_root: false,
         price: InstallPrice::Standard,
         optional: true,
         focus: true,
@@ -437,6 +418,52 @@ impl Install {
 }
 
 impl crate::Definition {
+    /// Check a saved cursor against the card's own sequences. Never call
+    /// the effect again to infer a count from later resources or scores.
+    pub fn permits_install_progress(&self, order: Orders) -> bool {
+        use Orders::{FinishPair, InstallPair, InstallSeveral};
+        if let InstallSeveral { origin, left } = order {
+            if left == 0 {
+                return false;
+            }
+            let initial = match origin {
+                Origin::HandTogether(_) => Origin::HandTogether(None),
+                other => other,
+            };
+            if self
+                .install_order(false)
+                .and_then(|spec| spec.variable_sequence)
+                == Some(initial)
+            {
+                return true;
+            }
+        }
+        self.play
+            .iter()
+            .chain(self.abilities.iter().flat_map(|a| a.effects()))
+            .copied()
+            .chain(self.triggers.iter().filter_map(|t| t.effect(None)))
+            .any(|effect| {
+                let Effect::Corp(CorpEffect::Orders(start)) = effect else {
+                    return false;
+                };
+                match (start, order) {
+                    (
+                        InstallSeveral {
+                            origin,
+                            left: limit,
+                        },
+                        InstallSeveral { origin: from, left },
+                    ) => from == origin && left <= limit,
+                    (
+                        InstallPair { counters, .. },
+                        InstallPair { counters: n, .. } | FinishPair { counters: n, .. },
+                    ) => n == counters,
+                    _ => false,
+                }
+            })
+    }
+
     pub fn install_order(&self, expended: bool) -> Option<&'static Install> {
         match self.order_rule? {
             Rule::Install(install) | Rule::TargetThenInstall { install, .. } => Some(install),
@@ -477,7 +504,7 @@ pub enum Benefit {
     RezAndRemoveCopies,
     AdvanceAndLockUntilCorp(i16),
     RezFree,
-    WaiveRezCredits,
+    WaiveRezCredits { reveal_if_unrezzed: bool },
     OfferTagForAdvancement,
     PreventScore,
     Advance(i16),
@@ -776,6 +803,8 @@ pub enum Orders {
     /// that quoted its installation costs.
     DestinationFor {
         source: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_root: Option<crate::selection::Site>,
     },
     AfterInstall {
         target: u32,
@@ -830,6 +859,8 @@ pub enum Origin {
     Hand,
     /// The previous successful install fixes the site for each later one.
     HandTogether(Option<u32>),
+    /// The chosen card may protect this server but not enter its root.
+    HandExceptRoot(crate::selection::Site),
     Top(u8),
     HandOrArchives,
     Score,

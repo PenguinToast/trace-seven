@@ -11,7 +11,7 @@ use std::collections::HashSet;
 pub enum TriggerPlan {
     /// A permutation of every currently offered reaction.
     Order,
-    /// Only the quoted fixed payouts, without crossing another question.
+    /// A grouped pick from one offer, without crossing another question.
     Collect,
 }
 
@@ -103,6 +103,11 @@ impl Game {
             && let Some(Action::Encounter(crate::run::Choice::SkipFaceup(_))) = selected.first()
         {
             return self.archive_declines(selected).map(Batch::DeclineArchives);
+        }
+        if plan == TriggerPlan::Collect && matches!(selected.first(), Some(Action::Name(_))) {
+            return crate::effects::pile::event_batch(self, selected)
+                .map(Batch::EventNames)
+                .ok_or(INVALID);
         }
         let income = plan == TriggerPlan::Collect;
         if selected.is_empty() {
@@ -244,7 +249,7 @@ impl Game {
         &self,
         side: Side,
     ) -> Option<impl Iterator<Item = (Uid, Option<PrintId>)> + '_> {
-        if self.winner.is_some() || side != self.side {
+        if self.is_finished() || side != self.side {
             return None;
         }
         let plan = match self.schedule_index(side).and_then(|i| self.queue.get(i)) {

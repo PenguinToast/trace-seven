@@ -2,7 +2,7 @@
 //! is scoped to the caller's view at that decision.
 use serde_json::Value;
 
-pub(super) fn location<'a>(view: &'a Value, path: &str) -> Option<&'a Value> {
+pub(in super::super) fn location<'a>(view: &'a Value, path: &str) -> Option<&'a Value> {
     fn slot(s: &str) -> Option<usize> {
         if s.starts_with('0') || !s.bytes().all(|c| c.is_ascii_digit()) {
             return None;
@@ -48,7 +48,7 @@ fn at(face: &Value, uid: &Value, path: String) -> Option<String> {
         .enumerate()
         .find_map(|(i, p)| at(p, uid, format!("{path}.hosted.{}", i + 1)))
 }
-pub(super) fn slot_of(v: &Value, uid: &Value) -> Option<String> {
+pub(in super::super) fn slot_of(v: &Value, uid: &Value) -> Option<String> {
     uid.as_str()?;
     for seat in ["corp", "runner"] {
         if let Some(id) = at(&v[seat]["identity"], uid, format!("{seat}.identity.1")) {

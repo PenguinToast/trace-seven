@@ -2,6 +2,8 @@
 //! fields, keeping server-owned rewards and prior tombstones authoritative.
 mod decks;
 pub(super) mod heist;
+#[cfg(test)]
+mod history;
 pub(in crate::native) use heist::heist_progress;
 
 use super::*;
@@ -483,3 +485,9 @@ pub(super) fn art(profile: &Value) -> Value {
         .unwrap_or("Dusk");
     json!({"portrait":portrait,"banner":banner})
 }
+
+#[cfg(test)]
+mod overdrive;
+
+#[cfg(test)]
+mod opponent_pace;

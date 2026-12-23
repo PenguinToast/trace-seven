@@ -9,7 +9,7 @@ mod delivery;
 mod matches;
 #[cfg(feature = "native-metrics")]
 pub(crate) mod metrics;
-pub(super) use matches::import::import_cli;
+pub(super) use matches::{import::import_cli, preflight::cli as check_saves_cli};
 mod opponent;
 mod outbound;
 mod peer;
@@ -17,6 +17,7 @@ mod pointers;
 mod pool;
 mod portraits;
 mod puzzles;
+pub(super) use puzzles::puzzle_cli;
 mod receipts;
 mod registry;
 mod releases;
@@ -67,6 +68,9 @@ struct Identity {
 #[derive(Default)]
 struct Update {
     value: Value,
+    /// Only a fresh deal consumes a guest start. Resuming a puzzle returns
+    /// the same match id without creating another recording.
+    new_deal: bool,
     board: Option<delivery::Board>,
     notifications: Vec<delivery::Notice>,
     refresh_lobby: bool,
@@ -108,6 +112,10 @@ fn plain(s: &str, max: usize, multiline: bool) -> bool {
 }
 
 fn hosted() -> bool {
+    #[cfg(test)]
+    if let Ok(value) = testdb::HOSTED.try_with(|&hosted| hosted) {
+        return value;
+    }
     env::var_os("PUBLIC_ORIGIN").is_some_and(|v| !v.is_empty())
 }
 
@@ -131,10 +139,57 @@ struct State {
     refreshes: Mutex<Budget>,
     pointers: Mutex<Budget>,
     portraits: portraits::Portraits,
+    audience: audience::Presence,
     hello: Value,
 }
 
 impl State {
+    /// Route one admitted input to its socket FIFO or account job.
+    fn dispatch(
+        self: &Arc<Self>,
+        frame: Input,
+        jobs: &mut JoinSet<()>,
+        inboxes: &mut HashMap<u32, Inbox>,
+    ) -> bool {
+        match frame {
+            Input::Shutdown => return false,
+            Input::Account(job) => {
+                let state = self.clone();
+                jobs.spawn(async move {
+                    state.http(job).await;
+                });
+            }
+            Input::Open(id, request) => {
+                // Each command owns an admission ticket until completion.
+                let (tx, rx) = mpsc::unbounded_channel();
+                let disconnected = Arc::new(AtomicBool::new(false));
+                inboxes.insert(
+                    id,
+                    Inbox {
+                        tx,
+                        disconnected: disconnected.clone(),
+                    },
+                );
+                jobs.spawn(peer::serve(self.clone(), id, *request, rx, disconnected));
+            }
+            Input::Command(id, frame) => {
+                if !inboxes
+                    .get(&id)
+                    .is_some_and(|inbox| inbox.tx.send(frame).is_ok())
+                {
+                    self.sockets.complete(id, false);
+                }
+            }
+            Input::Pointer(id, payload) => registry::pointer(self, id, &payload),
+            Input::Closed(id) => {
+                if let Some(inbox) = inboxes.remove(&id) {
+                    inbox.disconnected.store(true, Ordering::Release);
+                }
+            }
+        }
+        true
+    }
+
     fn send(&self, id: u32, value: &impl Serialize) {
         self.sockets
             .send(id, serde_json::to_vec(value).unwrap().into(), false);
@@ -153,7 +208,13 @@ impl State {
             return;
         };
         let req = &job.request;
-        let reply = account::http(db, req, &job.body).await;
+        let reply = account::http(db, req, &job.body);
+        #[cfg(feature = "native-metrics")]
+        let reply = {
+            drop(job.queued);
+            job.timing.scope(reply)
+        };
+        let reply = reply.await;
         // A cluster listener handles our own commits as well as remote ones.
         // Without a listener, dispatch here after commit, even if the request
         // was disconnected. Each recipient rechecks grants and its session.
@@ -163,7 +224,7 @@ impl State {
                 registry::account(self, &owner, profile);
             }
             for change in reply.changes {
-                registry::remote(self, change);
+                registry::remote(self, change).await;
             }
         }
         let _ = job.reply.send(AccountResponse {
@@ -210,6 +271,7 @@ pub(crate) async fn run(
         requests: Mutex::new(Budget::new(120, 10)),
         refreshes: Mutex::new(Budget::new(12, 1)),
         portraits: portraits::Portraits::default(),
+        audience: audience::Presence::default(),
         pointers: Mutex::new(Budget::new(20, 12)),
     });
     #[cfg(feature = "native-metrics")]
@@ -233,41 +295,8 @@ pub(crate) async fn run(
         let Some(frame) = next else {
             break;
         };
-        match frame {
-            Input::Shutdown => break,
-            Input::Account(job) => {
-                let state = state.clone();
-                jobs.spawn(async move {
-                    state.http(job).await;
-                });
-            }
-            Input::Open(id, request) => {
-                // Each command owns an admission ticket until completion.
-                let (tx, rx) = mpsc::unbounded_channel();
-                let disconnected = Arc::new(AtomicBool::new(false));
-                inboxes.insert(
-                    id,
-                    Inbox {
-                        tx,
-                        disconnected: disconnected.clone(),
-                    },
-                );
-                jobs.spawn(peer::serve(state.clone(), id, *request, rx, disconnected));
-            }
-            Input::Command(id, frame) => {
-                if !inboxes
-                    .get(&id)
-                    .is_some_and(|inbox| inbox.tx.send(frame).is_ok())
-                {
-                    state.sockets.complete(id, false);
-                }
-            }
-            Input::Pointer(id, payload) => registry::pointer(&state, id, &payload),
-            Input::Closed(id) => {
-                if let Some(inbox) = inboxes.remove(&id) {
-                    inbox.disconnected.store(true, Ordering::Release);
-                }
-            }
+        if !state.dispatch(frame, &mut jobs, &mut inboxes) {
+            break;
         }
     }
     drop(frames);

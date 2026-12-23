@@ -1,6 +1,6 @@
 //! Identity-triggered disclosure on the live and restored transaction paths.
 use super::*;
-use trace7_rules::corp_extra::orders::Choice::RevealGrip;
+use trace7_rules::{cards::orders::modes::ModeId, corp_extra::orders::Choice::Mode};
 
 fn descent(identity: &str, agendas: bool) -> Table {
     let mut hand = vec!["descent"];
@@ -32,10 +32,10 @@ fn hyoubu_collects_for_the_expend_reveal_only_and_leaves_both_runner_cards_in_pl
     let g = t.game.trusted_game();
     assert_eq!(g.corp.credits, 30);
     assert!(g.corp.discard.iter().any(|p| p.uid == ice && p.faceup));
-    for (from_grip, print) in [(true, "overclock"), (false, "cleaver")] {
+    for (pile, print) in [(ModeId::Grip, "overclock"), (ModeId::Stack, "cleaver")] {
         let start = t.frames.len();
         t.choose(|a| matches!(a, Action::Ability { uid, .. } if *uid == hyoubu));
-        t.step(Action::CorpChoice(RevealGrip(from_grip)));
+        t.step(Action::CorpChoice(Mode(pile)));
         assert_eq!(
             disclosures(&t.frames[start..], "corp", "reveal", print).len(),
             1

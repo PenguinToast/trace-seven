@@ -145,7 +145,10 @@ fn removing_a_tag_instead_of_drawing_trashes_only_the_selected_sacrifice() {
         } else {
             action_end(&mut b);
         }
-        amount(&mut b, 1);
+        exact(
+            &mut b,
+            Action::Runner(Pick::Mode(crate::runner::Mode::RemoveTags)),
+        );
         finish(&mut b);
         assert_eq!(b.game.runner.tags, 1);
         assert_eq!(b.game.runner.deck[0].uid, drawn);
@@ -162,7 +165,10 @@ fn valentina_may_take_cash_while_tagged() {
     b.game.runner.tags = 1;
     let p = hand(&mut b, "valentina_ferreira_carvalho");
     begin_install(&mut b, p);
-    amount(&mut b, 0);
+    exact(
+        &mut b,
+        Action::Runner(Pick::Mode(crate::runner::Mode::Gain)),
+    );
     finish(&mut b);
     assert_eq!((b.game.runner.credits, b.game.runner.tags), (32, 1));
 }

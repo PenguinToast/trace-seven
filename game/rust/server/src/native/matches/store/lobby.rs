@@ -102,3 +102,6 @@ fn an_expired_solo_does_not_mask_a_playable_rematch_or_older_course_progress() {
         .collect();
     assert_eq!(remaining, ["last", "lesson", "offer"]);
 }
+
+#[cfg(test)]
+mod progression;

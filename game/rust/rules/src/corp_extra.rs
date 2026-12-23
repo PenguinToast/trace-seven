@@ -1,5 +1,6 @@
 //! Corp paid abilities, optional triggers and grouped selections. The queue
 //! contains the remaining instructions, including any subsequent choices.
+pub(crate) mod batches;
 pub(crate) mod conditions;
 mod forfeiture;
 use crate::{Action, Effect, Event, Game, Kind, Piece, Result, Side::Corp, Uid, definition};
@@ -241,7 +242,10 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         // the picker or a second time when a pending choice resumes.
         Cost::Advancement(n) if orders::transfers_advancement(g, uid, n) => {}
         Cost::Advancement(n) => g.spend_advancement(uid, n)?,
-        Cost::Agenda(n) => g.spend_agenda(uid, n)?,
+        Cost::Agenda(n) => {
+            let payment = g.pay_agenda(uid, n)?;
+            return g.during_event(payment, |g| g.effects(Corp, uid, effects));
+        }
         Cost::ForfeitSelf => {
             // Forfeit reactions must finish before the paid consequence.
             g.effects(Corp, uid, ability.effects())?;
@@ -362,15 +366,6 @@ fn discounted_rezzes(g: &Game) -> impl Iterator<Item = (Uid, i16)> + '_ {
         })
 }
 
-fn guard_targets(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.corp.hand.iter().filter(|p| {
-        p.id.card().kind == Kind::Ice
-            && g.run
-                .as_ref()
-                .is_some_and(|r| g.install_destinations(p).any(|(s, _)| s == r.server))
-    })
-}
-
 pub(crate) fn installable_ice(g: &Game) -> impl Iterator<Item = &Piece> {
     g.corp
         .hand
@@ -424,8 +419,8 @@ pub(crate) fn recovery_target(g: &Game, source: Uid, p: &Piece) -> bool {
 
 fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
     let choices: &[Piece] = match effect {
-        Batch(Group::ConcealForRecycle(_) | Group::RevealTrashHq(_)) => &g.corp.hand,
-        Batch(Group::RevealForAdvance(_)) => &g.corp.discard,
+        Batch(Group::RevealTrashHq(_)) => &g.corp.hand,
+        Batch(Group::RevealFacedownAndShuffle(_)) => &g.corp.discard,
         Batch(Group::OrderIce { first }) => g
             .servers
             .iter()
@@ -438,16 +433,12 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
         Batch(Group::RecoverFromArchives(_)) => &g.corp.discard,
         Batch(Group::ShuffleHand(_)) => &g.corp.hand,
         Batch(
-            Group::CycleHq(_)
-            | Group::TrashAndConceal
-            | Group::GrantFromHq { .. }
+            Group::GrantFromHq { .. }
             | Group::RevealHq { .. }
             | Group::TrashHq { .. }
             | Group::DiscardHq(_),
         ) => &g.corp.hand,
-        Batch(Group::RecycleForDraw(_) | Group::RecycleArchives(_) | Group::RecoverFacedown(_)) => {
-            &g.corp.discard
-        }
+        Batch(Group::RecycleArchives(_) | Group::RecoverFacedown(_)) => &g.corp.discard,
         Batch(Group::RecycleAgendas(_) | Group::RevealAgendas { .. }) => &g.corp.hand,
         Batch(Group::TrashExceptProgram(_) | Group::TrashInstalledKind { .. }) => &g.rig,
         TrashFromHand
@@ -476,13 +467,15 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
         RevealNonAgenda | ToHq(_) => &g.corp.deck,
         _ => &[],
     };
+    let ice_subtype = match effect {
+        Batch(op @ Group::TrashRezzed { .. }) => batches::plan(g, source, op).ice_subtype,
+        _ => None,
+    };
     let installed = matches!(
         effect,
         Batch(
-            Group::ConvertIce { .. }
-                | Group::Advance { .. }
-                | Group::TrashForTags
-                | Group::DerezForDiscount(_)
+            Group::Advance { .. }
+                | Group::Derez
                 | Group::TrashRezzed { .. }
                 | Group::DerezIceForCost(_)
                 | Group::TrashExceptProgram(_)
@@ -491,29 +484,52 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
     choices
         .iter()
         .chain(installed.then(|| g.corp_targets()).into_iter().flatten())
-        .chain(matches!(effect, Batch(Group::RecycleAgendas(_) | Group::RevealAgendas{..})).then_some(&g.corp.discard).into_iter().flatten())
+        .chain(
+            matches!(
+                effect,
+                Batch(Group::RecycleAgendas(_) | Group::RevealAgendas { .. })
+            )
+            .then_some(&g.corp.discard)
+            .into_iter()
+            .flatten(),
+        )
         .filter(move |p| {
             !g.selected.contains(&p.uid)
                 && match effect {
-                    Forfeit{..}=>p.forfeitable(),
+                    Forfeit { .. } => p.forfeitable(),
                     RecycleFlipped(_) | StackFlipped => g.flipped_archives.contains(&p.uid),
-                    Batch(Group::ConvertIce{..})=>p.rezzed&&!p.immune_to_trash()&&p.id.card().kind==Kind::Ice
-                        && g.piece(source).and_then(|q|definition(q.id)?.order_rule).is_some_and(|rule|
-                            matches!(rule,trace7_cards::orders::Rule::TrashIceType(subtype) if g.ice_has_type(p,subtype))),
                     Batch(Group::Advance { .. }) => g.advanceable(p),
                     Batch(Group::GrantFromHq { class, .. }) => {
                         p.id.card().kind == Kind::Ice
-                            && class.subtype().is_none_or(|subtype| p.id.card().has_subtype(subtype))
+                            && class
+                                .subtype()
+                                .is_none_or(|subtype| p.id.card().has_subtype(subtype))
                     }
-                    Batch(Group::RecycleAgendas(_) | Group::RevealAgendas{..}) => p.id.card().kind == Kind::Agenda,
-                    Batch(Group::RecoverFacedown(_) | Group::RevealForAdvance(_)) => !p.faceup,
-                    Batch(Group::TrashInstalledKind { kind, .. }) => p.faceup && p.id.card().kind == kind,
-                    Batch(Group::TrashExceptProgram(_)) => !p.faceup || p.id.card().kind!=Kind::Program,
-                    Batch(Group::DerezIceForCost(_)) => p.id.card().kind==Kind::Ice&&p.rezzed,
-                    Batch(Group::DerezForDiscount(_)) => p.rezzed,
-                    Batch(Group::RunnerTrashKind { kind, .. }) => p.faceup && p.id.card().kind == kind,
-                    Batch(Group::TrashForTags | Group::TrashRezzed { .. }) => {
-                        p.id.card().side == Corp && p.rezzed && !p.immune_to_trash()
+                    Batch(Group::RecycleAgendas(_) | Group::RevealAgendas { .. }) => {
+                        p.id.card().kind == Kind::Agenda
+                    }
+                    Batch(Group::RecoverFacedown(_) | Group::RevealFacedownAndShuffle(_)) => {
+                        !p.faceup
+                    }
+                    Batch(Group::TrashInstalledKind { kind, .. }) => {
+                        p.faceup && p.id.card().kind == kind
+                    }
+                    Batch(Group::TrashExceptProgram(_)) => {
+                        !p.faceup || p.id.card().kind != Kind::Program
+                    }
+                    Batch(Group::DerezIceForCost(_)) => p.id.card().kind == Kind::Ice && p.rezzed,
+                    Batch(Group::Derez) => p.rezzed && !p.fixed_installation(),
+                    Batch(Group::RunnerTrashKind { kind, .. }) => {
+                        p.faceup && p.id.card().kind == kind
+                    }
+                    Batch(Group::TrashRezzed { .. }) => {
+                        p.id.card().side == Corp
+                            && p.rezzed
+                            && !p.immune_to_trash()
+                            && !p.fixed_installation()
+                            && ice_subtype.is_none_or(|subtype| {
+                                p.id.card().kind == Kind::Ice && g.ice_has_type(p, subtype)
+                            })
                     }
                     OptionalTrashResource => p.id.card().kind == Kind::Resource,
                     TrashResources { .. } | TrashResourceOrLose(_) => resource(p),
@@ -522,13 +538,23 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
                         p.id.card().kind == Kind::Program && p.id.card().has_subtype("trojan")
                     }
                     RevealNonAgenda => p.id.card().kind != Kind::Agenda,
-                    ToHq(Search::Sysops(_))=>p.id.card().has_subtype("sysop")
-                        && !g.selected.iter().any(|&uid|g.piece(uid).is_some_and(|q|q.id.card().title==p.id.card().title)),
-                    ToHq(Search::Copies{print,first})=>p.id==print&&Some(p.uid)!=first,
-                    ToHq(Search::IceUnder{cost,..})=>p.id.card().kind==Kind::Ice&&p.id.card().cost.unwrap_or_default()<=cost,
+                    ToHq(Search::Sysops(_)) => {
+                        p.id.card().has_subtype("sysop")
+                            && !g.selected.iter().any(|&uid| {
+                                g.piece(uid)
+                                    .is_some_and(|q| q.id.card().title == p.id.card().title)
+                            })
+                    }
+                    ToHq(Search::Copies { print, first }) => p.id == print && Some(p.uid) != first,
+                    ToHq(Search::IceUnder { cost, .. }) => {
+                        p.id.card().kind == Kind::Ice
+                            && p.id.card().cost.unwrap_or_default() <= cost
+                    }
                     ToHq(Search::RevealIce) => p.id.card().kind == Kind::Ice,
                     ToHq(Search::RecoverOperation) => p.id.card().kind == Kind::Operation,
-                    ToHq(Search::AgendaOrOperation(_))=>matches!(p.id.card().kind,Kind::Agenda|Kind::Operation),
+                    ToHq(Search::AgendaOrOperation(_)) => {
+                        matches!(p.id.card().kind, Kind::Agenda | Kind::Operation)
+                    }
                     ToHq(Search::Agenda | Search::RevealAgenda) | OptionalAgendaCounter => {
                         p.id.card().kind == Kind::Agenda
                     }
@@ -639,20 +665,6 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         PlayCurrent => {
             out.extend(currents(g).map(|p| Action::Select(p.uid)));
-            out.push(Action::Answer(false));
-            return;
-        }
-        RevealGripOrStack => {
-            if !g.runner.hand.is_empty() {
-                out.push(Action::CorpChoice(orders::Choice::RevealGrip(true)));
-            }
-            if !g.runner.deck.is_empty() {
-                out.push(Action::CorpChoice(orders::Choice::RevealGrip(false)));
-            }
-            return;
-        }
-        GuardServer => {
-            out.extend(guard_targets(g).map(|p| Action::Select(p.uid)));
             out.push(Action::Answer(false));
             return;
         }
@@ -895,6 +907,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
     if !matches!(
         effect,
         TrashFromHand
+            | FlipArchives { .. }
             | BottomFromArchives {
                 optional: false,
                 ..
@@ -908,8 +921,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
                     | Group::NominatePair
             )
             | Batch(
-                Group::RecycleForDraw(_)
-                    | Group::RecycleArchives(_)
+                Group::RecycleArchives(_)
                     | Group::RecoverFacedown(_)
                     | Group::DerezIceForCost(_)
                     | Group::TrashExceptProgram(_)
@@ -919,6 +931,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             | Forfeit { .. }
             | TrashRig { .. }
             | TrashPrograms(_)
+            | ShuffleInstalledForSteal(_)
             | ShuffleOneFromHq
             | ShuffleFromHand(_)
             | ReturnToGrip(_)
@@ -942,19 +955,15 @@ pub fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<usize> {
                 | Group::RevealHq { max, .. }
                 | Group::TrashHq { max: Some(max), .. }
                 | Group::Advance { max, .. }
-                | Group::CycleHq(max)
                 | Group::DiscardHq(max)
                 | Group::TrashExceptProgram(max)
                 | Group::OrderTop(max)
                 | Group::DerezIceForCost(max)
-                | Group::ConvertIce { max }
+                | Group::TrashRezzed { max: Some(max) }
                 | Group::RevealAgendas { max, .. }
                 | Group::RecycleAgendas(max)
-                | Group::RecycleForDraw(max)
                 | Group::RecycleArchives(max) => usize::from(max),
-                Group::ConcealForRecycle(n)
-                | Group::RevealTrashHq(n)
-                | Group::RevealForAdvance(n) => usize::from(n),
+                Group::RevealTrashHq(n) | Group::RevealFacedownAndShuffle(n) => usize::from(n),
                 Group::ExchangeHand(max) => usize::from(max).min(g.corp.discard.len()),
                 Group::NominatePair => {
                     if g.rig.len() >= 2 {
@@ -1240,6 +1249,9 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 &[Effect::Corp(RepeatScore { optional: false })],
             )?;
         }
+        for &uid in &chosen {
+            g.rez_card_payment(source, uid, crate::AdditionalRez::Forfeit);
+        }
         return g.forfeit_group(&chosen);
     }
     if matches!(effect, ReturnToGrip(_)) {
@@ -1292,67 +1304,12 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 }
                 return Ok(());
             }
-            Group::ConvertIce { .. } => {
-                let mut removed = 0;
-                let depth = g.queue.len();
-                for uid in std::mem::take(&mut g.selected) {
-                    if g.installed().any(|p| p.uid == uid) {
-                        g.trash_installed(Some(Corp), uid)?;
-                        if !g.installed().any(|p| p.uid == uid) {
-                            removed += 1;
-                        }
-                    }
-                }
-                if removed > 0 {
-                    g.effects(
-                        Corp,
-                        source,
-                        &[Effect::Corp(Orders(trace7_cards::Orders::PlaceOn {
-                            target: trace7_cards::orders::Placement::Installed,
-                            count: removed,
-                        }))],
-                    )?;
-                    g.queue.defer_last(depth);
-                }
-                return Ok(());
-            }
-            Group::RevealHq { per, .. } => {
-                let chosen = std::mem::take(&mut g.selected);
-                if !chosen.is_empty() {
-                    let ids = chosen
-                        .iter()
-                        .map(|&uid| g.piece(uid).map(|p| p.id).ok_or("Missing card in HQ"))
-                        .collect::<Result<Vec<_>>>()?;
-                    g.reveal_group(Corp, ids, Some(crate::Location::Hand), false);
-                    g.first_corp_reveal();
-                }
-                return g.card_gain(source, Corp, per * chosen.len() as i16);
-            }
-            Group::CycleHq(_) | Group::TrashAndConceal => {
-                let chosen = std::mem::take(&mut g.selected);
-                if matches!(batch, Group::CycleHq(_)) {
-                    let n = chosen.len() as u8;
-                    // Resolve trash reactions before the mandatory recycling choice.
-                    g.effects(
-                        Corp,
-                        source,
-                        &[Effect::Corp(Batch(Group::RecycleForDraw(n)))],
-                    )?;
-                }
-                for uid in chosen {
-                    g.trash_from_hq(uid)?;
-                }
-                if batch == Group::TrashAndConceal {
-                    let mut discard = std::mem::take(&mut g.corp.discard);
-                    for p in &mut discard {
-                        p.faceup = false;
-                        p.runner_seen = false;
-                        g.rotate(p);
-                    }
-                    g.corp.discard = discard;
-                }
-                return Ok(());
-            }
+            Group::TrashHq { .. }
+            | Group::TrashRezzed { .. }
+            | Group::RevealHq { .. }
+            | Group::Derez
+            | Group::RevealFacedownAndShuffle(_)
+            | Group::RecycleArchives(_) => return batches::commit(g, source, batch),
             Group::OrderTop(_) => {
                 for uid in std::mem::take(&mut g.selected).into_iter().rev() {
                     g.place_hand_on_deck(uid)?;
@@ -1373,21 +1330,6 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 }
                 return Ok(());
             }
-            Group::DerezForDiscount(rate) => {
-                let targets = std::mem::take(&mut g.selected);
-                let discount = rate.saturating_mul(targets.len() as i16);
-                g.effects(
-                    Corp,
-                    source,
-                    &[Effect::Corp(Orders(trace7_cards::Orders::RezForDiscount(
-                        discount,
-                    )))],
-                )?;
-                for target in targets.into_iter().rev() {
-                    g.effects(Corp, source, &[Effect::DerezTarget(target)])?;
-                }
-                return Ok(());
-            }
             Group::RunnerTrashKind { per, .. } => {
                 let targets = std::mem::take(&mut g.selected);
                 return crate::runner::protect::Batch::for_credits(
@@ -1397,36 +1339,6 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                     per,
                 )
                 .offer(g);
-            }
-            Group::TrashForTags => {
-                let targets = std::mem::take(&mut g.selected);
-                if !targets.is_empty() {
-                    let tags = targets
-                        .len()
-                        .try_into()
-                        .map_err(|_| "Too many rezzed cards")?;
-                    g.effects(Corp, source, &[Effect::Tag(tags)])?;
-                    for target in targets {
-                        if g.corp_targets().any(|p| p.uid == target) {
-                            g.trash_installed(Some(Corp), target)?;
-                        }
-                    }
-                }
-                return Ok(());
-            }
-            Group::TrashHq { per, .. } | Group::TrashRezzed { per } => {
-                let chosen = std::mem::take(&mut g.selected);
-                if per > 0 {
-                    g.effects(Corp, source, &[Effect::Gain(per * chosen.len() as i16)])?;
-                }
-                for uid in chosen {
-                    if matches!(batch, Group::TrashHq { .. }) {
-                        g.trash_from_hq(uid)?;
-                    } else if g.installed().any(|p| p.uid == uid) {
-                        g.trash_installed(Some(Corp), uid)?;
-                    }
-                }
-                return Ok(());
             }
             Group::DiscardHq(_) => {
                 for uid in std::mem::take(&mut g.selected) {
@@ -1443,55 +1355,9 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 let chosen = std::mem::take(&mut g.selected);
                 for &uid in &chosen {
                     g.reveal_by_corp(g.piece(uid).ok_or("Missing card in HQ")?.id);
+                    g.rez_card_payment(source, uid, crate::AdditionalRez::RevealTrash);
                 }
-                for uid in chosen {
-                    g.trash_unpreventable(Corp, uid)?;
-                }
-                return Ok(());
-            }
-            Group::ConcealForRecycle(n) => {
-                let chosen = std::mem::take(&mut g.selected);
-                g.effects(
-                    Corp,
-                    source,
-                    &[Effect::Corp(Batch(Group::RevealForAdvance(n)))],
-                )?;
-                for uid in chosen {
-                    g.trash_from_hq(uid)?;
-                }
-                return Ok(());
-            }
-            Group::RevealForAdvance(_) => {
-                let mut total = 0;
-                let mut ids = Vec::with_capacity(g.selected.len());
-                for uid in std::mem::take(&mut g.selected) {
-                    let p = g.take(uid)?;
-                    if p.faceup {
-                        return Err("Expected a facedown card in Archives");
-                    }
-                    total += u8::from(p.id.card().kind == Kind::Agenda);
-                    ids.push(p.id);
-                    g.corp.deck.push(p);
-                }
-                let count = ids.len();
-                if count > 0 {
-                    g.reveal_group(Corp, ids, Some(crate::Location::Discard), false);
-                    g.first_corp_reveal();
-                }
-                g.shuffle_batch(Corp, crate::ShuffleBatch::Discard(count));
-                if total > 0 {
-                    g.effects(
-                        Corp,
-                        source,
-                        &[Effect::Corp(SelectCards(
-                            trace7_cards::Selection::AwardAdvancement {
-                                total,
-                                remaining: total,
-                            },
-                        ))],
-                    )?;
-                }
-                return Ok(());
+                return g.trash_hq_group(chosen, crate::state::HqTrash::Revealed);
             }
             Group::ExchangeHand(_) => {
                 g.exchange = std::mem::take(&mut g.selected);
@@ -1625,12 +1491,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                     g.card_gain(source, Corp, per * g.selected.len() as i16)?;
                 }
             }
-            Group::RecycleForDraw(n) => {
-                if n > 0 {
-                    g.effects(Corp, source, &[Effect::Draw(n)])?;
-                }
-            }
-            Group::RecycleArchives(_) | Group::ShuffleHand(_) => {}
+            Group::ShuffleHand(_) => {}
         }
     }
     let redraw = effect == RedrawFromHand;
@@ -1644,18 +1505,14 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 | Recycle(_)
                 | ShuffleUpToFromHand(_)
                 | Batch(
-                    Group::RecycleForDraw(_)
-                        | Group::RecycleArchives(_)
-                        | Group::RecycleAgendas(_)
-                        | Group::RevealAgendas { .. }
-                        | Group::ShuffleHand(_)
+                    Group::RecycleAgendas(_) | Group::RevealAgendas { .. } | Group::ShuffleHand(_)
                 )
         );
+    if matches!(effect, TrashFromHand | DiscardAny) {
+        let chosen = std::mem::take(&mut g.selected);
+        return g.trash_hq_group(chosen, crate::state::HqTrash::Private);
+    }
     for uid in std::mem::take(&mut g.selected) {
-        if matches!(effect, TrashFromHand | DiscardAny) {
-            g.trash_from_hq(uid)?;
-            continue;
-        }
         let mut p = g.take(uid)?;
         p.faceup = false;
         g.rotate(&mut p);
@@ -1680,9 +1537,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             ShuffleFromHand(_) | ShuffleUpToFromHand(_) | RedrawFromHand => {
                 g.shuffle_batch(Corp, Hand(count));
             }
-            Recycle(_)
-            | RecycleIfChosen(_)
-            | Batch(Group::RecycleForDraw(_) | Group::RecycleArchives(_)) => {
+            Recycle(_) | RecycleIfChosen(_) => {
                 g.shuffle_batch(Corp, Discard(count));
             }
             // Selections can span different piles. Keep such a shuffle anonymous.
@@ -1751,6 +1606,15 @@ pub(crate) fn apply(
                 source,
                 &[Effect::RemoveBadPublicity(n as u8), Effect::Gain(n)],
             );
+        }
+        ConcealArchives => {
+            let mut discard = std::mem::take(&mut g.corp.discard);
+            for card in &mut discard {
+                card.faceup = false;
+                card.runner_seen = false;
+                g.rotate(card);
+            }
+            g.corp.discard = discard;
         }
         ShuffleArchives => {
             let pile = std::mem::take(&mut g.corp.discard);
@@ -1886,7 +1750,7 @@ pub(crate) fn apply(
             {
                 p.faceup = false;
                 g.rotate(&mut p);
-                g.runner.deck.insert(0, p);
+                g.edit_deck(crate::Side::Runner).insert(0, p);
             }
         }
         BuildRemote { previous, left } => match answer {
@@ -1992,21 +1856,6 @@ pub(crate) fn apply(
                 return g.play_operation(uid);
             }
         }
-        RevealGripOrStack => match answer {
-            None => return g.ask(Corp, Corp, source, Effect::Corp(effect)),
-            Some(Action::CorpChoice(orders::Choice::RevealGrip(grip))) => {
-                let card = if grip && !g.runner.hand.is_empty() {
-                    let index = g.random(g.runner.hand.len());
-                    g.runner.hand.get(index)
-                } else if !grip {
-                    g.runner.deck.first()
-                } else {
-                    None
-                };
-                g.reveal_by_corp(card.ok_or("Missing revealed card")?.id);
-            }
-            _ => return Err("Invalid reveal"),
-        },
         RevealInHand => {
             let p = g
                 .corp
@@ -2060,29 +1909,13 @@ pub(crate) fn apply(
                 card.handle = g.next_handle;
                 g.next_handle += 1;
             }
+            if let Some(run) = &mut g.run {
+                run.returned_to_rd(&g.corp.deck[..n]);
+            }
             for uid in trash {
-                g.trash_by(Corp, uid)?;
+                g.trash_private_card(uid)?;
             }
         }
-        GuardServer => match answer {
-            None if guard_targets(g).next().is_some() => {
-                return g.ask(Corp, Corp, source, Effect::Corp(effect));
-            }
-            Some(Action::Select(uid)) => {
-                let site = g
-                    .run
-                    .as_ref()
-                    .ok_or("Missing attacked server")?
-                    .server
-                    .clone();
-                let serial = g.serial;
-                g.piece_mut(source).ok_or("Missing install source")?.used = Some(serial);
-                g.effects(Corp, source, &[Effect::Corp(Reapproach(uid))])?;
-                return g.install_inward(uid, &site, 0);
-            }
-            _ => (),
-        },
-        Reapproach(uid) => return crate::run::reapproach(g, source, uid),
         InstallIceAnywhere => match answer {
             None if installable_ice(g).next().is_some() => {
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
@@ -2130,7 +1963,7 @@ pub(crate) fn apply(
                 return Err("Choose a card to trash");
             };
             g.effects(Corp, source, &[Effect::Corp(EncounterPassed(ice))])?;
-            g.trash_from_hq(uid)?;
+            g.trash_private_card(uid)?;
         }
         EncounterPassed(ice) => {
             if g.piece(ice).is_some_and(|p| p.rezzed) && g.run.is_some() {
@@ -2193,7 +2026,7 @@ pub(crate) fn apply(
                 let site = subject_server(g, origin)
                     .ok_or("Missing installation server")?
                     .to_owned();
-                return orders::install::install_at(g, source, uid, site);
+                return orders::install::install_at(g, source, uid, site, None);
             }
             _ => (),
         },
@@ -2266,10 +2099,9 @@ pub(crate) fn apply(
         }
         RecoverStolen(uid) => {
             if g.score_owner(uid) == Some(crate::Side::Runner) {
-                let mut p = g.take_scored(crate::Side::Runner, uid)?;
-                p.faceup = false;
-                g.rotate(&mut p);
-                g.corp.hand.push(p);
+                let p = g.take_scored(crate::Side::Runner, uid)?;
+                let before = crate::Source::from(&p);
+                g.returned_card(p, before, true, true);
             }
         }
         DenyRunWithRez { selected } => {
@@ -2395,9 +2227,17 @@ pub(crate) fn apply(
             }
             run.prevent_steal = true;
         }
-        PreventSuccess => g.run.as_mut().ok_or("Missing run")?.prevent_success = true,
+        PreventSuccess => {
+            let suppressor = g
+                .queue
+                .origin()
+                .zip(g.queue.current_parent())
+                .map(|(origin, id)| crate::EventRef { origin, id });
+            let run = g.run.as_mut().ok_or("Missing run")?;
+            run.prevent_success = true;
+            run.suppressor = suppressor;
+        }
         Purge => g.purge()?,
-        ClearPower => g.clear_power(source)?,
         ChangePower(amount) | LoadPower(amount) => {
             let p = g.piece_mut(source).ok_or("Missing hosted counter source")?;
             let previous = p.power;

@@ -167,7 +167,6 @@ impl Seat<'_> {
         {
             return Some(msg("No subroutines left to break."));
         }
-        let (_, print) = printed(ice)?;
         let (handle, _) = printed(piece)?;
         let ice = self.game.run.as_ref()?.ice?;
         let source = self
@@ -178,11 +177,11 @@ impl Seat<'_> {
             .find(|p| self.game.handle(p) == handle)?;
         let limits = self.game.break_limits(source.uid);
         let reason = limits.reason?;
-        if !limits.cite_ice {
+        let Some(lock) = limits.source else {
             return Some(msg(reason));
-        }
+        };
         Some(
-            json!({"key":"@join","args":{"0":view::printed_title(print),"1":msg(reason),"separator":"\n"}}),
+            json!({"key":"@join","args":{"0":view::printed_title(lock.print),"1":msg(reason),"separator":"\n"}}),
         )
     }
 
@@ -202,7 +201,9 @@ impl Seat<'_> {
                 msg("Only while encountering ice.")
             });
         }
-        let ice = self.encountered_ice()?;
+        let Some(ice) = self.encountered_ice() else {
+            return blocked(msg("Only while encountering ice."));
+        };
         let (slot, _) = printed(ice)?;
         if let Interface::Program(target) = ability {
             if target.class.subtype().is_some_and(|s| !has_type(ice, s)) {
@@ -257,7 +258,7 @@ impl Seat<'_> {
             let strength = ice["strength"].as_i64()? as i16;
             let breaker = piece["strength"].as_i64()? as i16;
             if let Some((key, n)) = b.target_strength.restriction(strength, breaker) {
-                return blocked(json!({"key":key, "args":{"0":n}}));
+                return gap(json!({"key":key, "args":{"0":n}}));
             }
             if strength > breaker {
                 // An unmatched observation can still explain the visible
@@ -358,6 +359,12 @@ impl Seat<'_> {
             }
         };
         let mut terms = json!({"effect":effect});
+        if let Interface::Program(b) = ability
+            && let Some((_, id)) = printed(piece)
+            && let Some(detail) = view::interface_detail(id, b.class)
+        {
+            terms["detail"] = detail;
+        }
         let variable = self.phase != "encounter-ice"
             && printed(piece)
                 .and_then(|(_, p)| definition(p))
@@ -409,6 +416,7 @@ impl Seat<'_> {
                 continue;
             }
             let fee = self.game.interface_fee(terms, pump) as u64;
+            let mut target = None;
             let reason = if !pump && self.phase != "encounter-ice" {
                 msg("Only while encountering ice.")
             } else if !pump
@@ -426,6 +434,14 @@ impl Seat<'_> {
                     .is_none()
             {
                 msg("No subroutines left to break.")
+            } else if !pump
+                && let Some(ice) = self.encountered_ice()
+                && let (Some(strength), Some(required)) =
+                    (piece["strength"].as_u64(), ice["strength"].as_u64())
+                && strength < required
+            {
+                target = Some(ice["uid"].clone());
+                amount("Requires strength {0}.", required)
             } else if let InterfaceCost::TrashGrip(n) = terms.cost
                 && self.game.runner.hand.len() < usize::from(n)
             {
@@ -449,6 +465,9 @@ impl Seat<'_> {
             let fields = view::interface_quote(self.game, terms, pump);
             let both = self.game.manual_interface(uid, !pump).is_some();
             let hint = self.add(slot, if pump { "pump" } else { "break" }, fields, reason);
+            if let Some(ice) = target {
+                hint["encounterBreak"] = ice;
+            }
             if both {
                 hint["abilityOrder"] = u8::from(pump).into();
             }
@@ -518,7 +537,14 @@ impl Seat<'_> {
                 } else {
                     msg("Requires priority in a paid ability window.")
                 };
-                self.add(slot, "pump", terms, reason);
+                let target = self
+                    .game
+                    .combined_break_target(p.uid)
+                    .map(|(uid, _, _)| self.game.uid(uid));
+                let hint = self.add(slot, "pump", terms, reason);
+                if let Some(ice) = target {
+                    hint["encounterBreak"] = ice.into();
+                }
                 return;
             }
             if let Some(fixed) = definition(print).and_then(|d| {

@@ -7,6 +7,14 @@ use std::borrow::Cow;
 #[cfg(test)]
 mod tests;
 
+/// Installing *in* or *protecting* a server cannot attach the incoming
+/// card to a host, even to one installed in that server.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Destinations {
+    Any,
+    Servers,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 enum Disclosure {
     #[default]
@@ -210,8 +218,8 @@ impl Replacement {
     }
 
     fn place(mut self, g: &mut Game) -> Result<()> {
-        // Finalize the outer charge before applying positional reductions
-        // and any split discount. Keep the selected UIDs for funding.
+        // Resolve the chosen batch before quoting any discount or payment.
+        // Removed sources cannot fund the incoming card.
         if self.inward.is_none()
             && !self.selected.is_empty()
             && g.piece(self.uid)
@@ -220,6 +228,7 @@ impl Replacement {
             let quote = g.ice_price(&self.server, self.price, self.row(g)?.len());
             self.price = quote.before_positions(self.selected.len());
         }
+        self.clear_replacements(g)?;
         if self.allowance.is_some() {
             let split = self.discount(g).ok_or("Unfunded installation")?;
             if !g.automation().funding(Corp, false) {
@@ -266,22 +275,14 @@ impl Replacement {
         crate::pay::corp::Bill::Install(self).pay(g, cost)
     }
 
-    pub(crate) fn complete(self, g: &mut Game) -> Result<()> {
-        let mut position = self.inward;
+    fn clear_replacements(&mut self, g: &mut Game) -> Result<()> {
+        if self.selected.is_empty() {
+            return Ok(());
+        }
         let ice = self.row(g)?;
-        let charge = self.cost();
-        let base = if self.host.is_none()
-            && g.piece(self.uid)
-                .is_some_and(|p| p.id.card().kind == Kind::Ice)
-            && !g.free_ice_install()
-        {
-            ice.len().saturating_sub(self.selected.len()) as i16
-        } else {
-            0
-        };
-        if let Some(i) = position {
+        if let Some(i) = self.inward {
             let before = ice.get(..i).ok_or("Invalid inward position")?;
-            position = Some(
+            self.inward = Some(
                 before
                     .iter()
                     .filter(|p| !self.selected.contains(&p.uid))
@@ -305,13 +306,31 @@ impl Replacement {
         }
         // The install rule owns replacements, including when an operation
         // or ice granted the installation. Retain that grant for the install.
-        if !self.selected.is_empty() {
-            g.during_rule(crate::Rule::Install, |g| {
-                self.selected
-                    .into_iter()
-                    .try_for_each(|uid| g.trash_installed(None, uid))
-            })?;
-        }
+        self.price = self.undiscounted();
+        self.mandatory = 0;
+        let removed = std::mem::take(&mut self.selected);
+        g.during_rule(crate::Rule::Install, |g| {
+            removed
+                .into_iter()
+                .try_for_each(|uid| g.trash_installed(Some(Side::Corp), uid))
+        })
+    }
+
+    pub(crate) fn complete(mut self, g: &mut Game) -> Result<()> {
+        // A save made before replacement and payment were separate may
+        // still carry an unexecuted batch on a committed payment.
+        self.clear_replacements(g)?;
+        let position = self.inward;
+        let charge = self.cost();
+        let base = if self.host.is_none()
+            && g.piece(self.uid)
+                .is_some_and(|p| p.id.card().kind == Kind::Ice)
+            && !g.free_ice_install()
+        {
+            self.row(g)?.len() as i16
+        } else {
+            0
+        };
         // An uninstalled card staged for installation is outside the
         // ordinary piles, even when stored among resolving operations.
         let from = match g.location_before_move(self.uid) {
@@ -319,6 +338,7 @@ impl Replacement {
             location => location,
         };
         let from_hq = from == crate::Location::Hand;
+        let known = from_hq && g.announce_known_install(self.uid);
         // Removing a reverse from play restores its front. A staged
         // install is entering play and must preserve the chosen print.
         let staged = g
@@ -339,7 +359,7 @@ impl Replacement {
         p.faceup = self.disclosure == Disclosure::Faceup || p.installs_faceup();
         // Revealing during selection survives a replacement prompt without
         // making an unrezzed card faceup or active.
-        p.runner_seen = self.disclosure == Disclosure::Revealed;
+        p.runner_seen = known || self.disclosure == Disclosure::Revealed;
         let installed = crate::Source::from(&p);
         let site = g
             .server_mut(&self.server)
@@ -367,7 +387,7 @@ impl Replacement {
             from_hq,
             created_remote: self.created_remote,
         }
-        .finish(g, receipt)?;
+        .finish(g, receipt, BreachEntry::New)?;
         if self.resume == Phase::Action {
             g.after_action()?;
         }
@@ -386,16 +406,27 @@ pub struct Placement {
     pub(crate) created_remote: bool,
 }
 
+pub(crate) enum BreachEntry {
+    New,
+    ReplacingAccess,
+}
+
 impl Placement {
-    pub(crate) fn finish(self, g: &mut Game, receipt: Option<crate::EventRef>) -> Result<()> {
+    pub(crate) fn finish(
+        self,
+        g: &mut Game,
+        receipt: Option<crate::EventRef>,
+        entry: BreachEntry,
+    ) -> Result<()> {
         g.during_event(receipt, |g| {
             if g.run.as_ref().is_some_and(|r| r.breaching(&self.server))
                 && g.piece(self.uid)
                     .is_some_and(|p| p.host.is_none() && p.id.card().kind != Kind::Ice)
             {
-                let effect = Effect::Corp(cards::CorpEffect::SelectCards(
-                    cards::Selection::IncludeInBreach,
-                ));
+                let effect = Effect::Corp(cards::CorpEffect::SelectCards(match entry {
+                    BreachEntry::New => cards::Selection::IncludeInBreach,
+                    BreachEntry::ReplacingAccess => cards::Selection::IncludeReplacement,
+                }));
                 g.ask(Runner, Corp, self.uid, effect)?;
                 g.queue
                     .push(crate::effects::Task::CorpInstallReactions(self));
@@ -591,6 +622,14 @@ impl Game {
         &'a self,
         p: &'a Piece,
     ) -> impl Iterator<Item = (Cow<'a, str>, i16)> + 'a {
+        self.install_locations(p, Destinations::Any)
+    }
+
+    pub(crate) fn install_locations<'a>(
+        &'a self,
+        p: &'a Piece,
+        destinations: Destinations,
+    ) -> impl Iterator<Item = (Cow<'a, str>, i16)> + 'a {
         let blocked = self.run.as_ref().is_some_and(|r| r.no_install)
             || (self.installed_ice
                 && p.id.card().kind == Kind::Ice
@@ -616,7 +655,8 @@ impl Game {
                     cost + self.designated_install_tax(&site.id),
                 )
             });
-        let local = !blocked
+        let local = destinations == Destinations::Any
+            && !blocked
             && (ice || exclusive(p.id.card().kind))
             && !definition(p.id).is_some_and(|d| {
                 d.modifiers.iter().any(|m| {

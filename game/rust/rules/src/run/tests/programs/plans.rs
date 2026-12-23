@@ -71,11 +71,16 @@ fn power(g: &mut Game, print: &str, n: i16) -> Uid {
 pub(super) fn decline_damage(g: &mut Game) {
     assert_eq!(g.side, Corp);
     let v = crate::view::view(g, Corp, &g.actions());
-    assert!(
-        v["promptMessage"]["key"]
-            .as_str()
-            .is_some_and(|key| key.contains("meat damage"))
-    );
+    let prompt = &v["promptMessage"];
+    let question = if g.group_break_declines() {
+        assert_eq!(prompt["key"], "{0} ({1} skips repeats during this break.)");
+        assert_eq!(prompt["args"]["1"]["key"], "No");
+        &prompt["args"]["0"]
+    } else {
+        prompt
+    };
+    assert_eq!(question["key"], "Do {0} meat damage?");
+    assert_eq!(question["args"]["0"], 4);
     g.apply(Action::Answer(false)).unwrap();
 }
 
@@ -225,6 +230,13 @@ fn revolver_pays_per_row_and_retains_the_independent_trash_ability() {
             assert_eq!(broken(&g), [0, 1]);
         }
         assert_eq!(g.piece(source).unwrap().power, 0);
+        let reopened = restore(&g);
+        for seat in [Corp, Runner] {
+            let board = crate::view::view(&reopened, seat, &[]);
+            let counters = &board["rig"][0]["counters"];
+            assert_eq!(counters["power"], 0);
+            assert!(counters.get("virus").is_none());
+        }
         assert_eq!(g.runner.credits, 0);
         assert!(g.run.as_ref().unwrap().subs[1].broken);
         assert_eq!(boosts(&g), [4]);
@@ -375,6 +387,55 @@ fn restoring_a_repeated_extra_break_requires_distinct_rows_by_that_copy() {
         invalid.bind("production-rules", [&g.formats[0], &g.formats[1]]),
         Err("Invalid trigger progress")
     );
+}
+
+#[test]
+fn interleaved_payment_and_break_reactions_restore_only_the_consent_given() {
+    for grouped in [Corp, Runner] {
+        let mut g = table();
+        install(&mut g, "endless_eula");
+        let breaker = install(&mut g, "corroder");
+        install(&mut g, "e3_feedback_implants");
+        g.runner.credits = 10;
+        begin(&mut g, true);
+        g.manual_windows = [false; 2];
+        g.set_encounter_smart([grouped == Corp, grouped == Runner]);
+
+        selection(&mut g, breaker, &[0, 1]).unwrap();
+        spend_overclock(&mut g, 1, 1);
+        for actor in [Corp, Runner] {
+            assert_eq!(g.side, actor);
+            assert_eq!(g.group_break_declines(), actor == grouped);
+            let legal = g.legal_actions();
+            assert_eq!(legal, [Action::Answer(true), Action::Answer(false)]);
+            let mut opposite = g.clone();
+            opposite.set_encounter_smart([grouped != Corp, grouped != Runner]);
+            assert_eq!(opposite.group_break_declines(), actor != grouped);
+            assert_eq!(opposite.legal_actions(), legal);
+            assert!(opposite.observe(actor, &legal).unwrap() == g.observe(actor, &legal).unwrap());
+            for action in &legal {
+                assert_eq!(
+                    serde_json::to_value(g.offer_terms(action)).unwrap(),
+                    serde_json::to_value(opposite.offer_terms(action)).unwrap()
+                );
+            }
+            g.apply(Action::Answer(false)).unwrap();
+        }
+        assert_eq!(broken(&g), [0]);
+
+        let mut resumed = restore(&g);
+        spend_overclock(&mut resumed, 1, 1);
+        assert_eq!(resumed.side, grouped.other());
+        assert!(!resumed.group_break_declines());
+        assert_eq!(
+            resumed.legal_actions(),
+            [Action::Answer(true), Action::Answer(false)]
+        );
+        resumed.apply(Action::Answer(false)).unwrap();
+        assert_eq!(broken(&resumed), [0, 1]);
+        assert!(resumed.prompt.is_none());
+        assert_eq!(resumed.runner.credits, 9);
+    }
 }
 
 #[test]

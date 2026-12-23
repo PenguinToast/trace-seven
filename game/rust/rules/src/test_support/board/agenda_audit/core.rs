@@ -68,7 +68,7 @@ fn replacing_a_root_reserves_the_mandatory_and_optional_trash_then_preserves_eac
     assert!(installed(&b, old));
     assert!(!b.game.actions().contains(&Action::Select(old)));
     exact(&mut b, Action::Select(upgrade));
-    trashes(&b, &[old, upgrade], None);
+    trashes(&b, &[old, upgrade], Some(Corp));
     for (uid, public) in [(old, true), (upgrade, false)] {
         assert!(has(&b.game.corp.discard, uid));
         assert_eq!(piece(&b, uid).faceup, public);

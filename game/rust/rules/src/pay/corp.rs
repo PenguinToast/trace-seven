@@ -139,6 +139,9 @@ pub(crate) fn start(g: &mut Game) {
 pub(crate) enum Bill {
     Install(Replacement),
     Rez(Uid, Option<Action>),
+    /// The alternative cost and its reduction were committed before
+    /// forfeiture reactions. Only the balance may be allocated now.
+    QuotedRez(Uid, Box<crate::corp::RezPrice>),
     RezWithDiscard(Uid),
     Advance(Uid),
     Trace(Uid, Bid),
@@ -151,6 +154,7 @@ impl Bill {
             Self::Advance(uid)
             | Self::RezWithDiscard(uid)
             | Self::Rez(uid, _)
+            | Self::QuotedRez(uid, _)
             | Self::Trace(uid, _) => *uid,
         }
     }
@@ -159,7 +163,7 @@ impl Bill {
         match self {
             Self::Advance(_) => None,
             Self::Install(_) => Some("Install"),
-            Self::Rez(..) | Self::RezWithDiscard(_) => Some("Rez"),
+            Self::Rez(..) | Self::QuotedRez(..) | Self::RezWithDiscard(_) => Some("Rez"),
             Self::Trace(..) => Some("Trace"),
         }
     }
@@ -169,7 +173,9 @@ impl Bill {
             Self::Install(p) => {
                 Use::Install(g.piece(p.uid).ok_or(INVALID)?.id, &p.server, &p.selected)
             }
-            Self::Rez(uid, _) | Self::RezWithDiscard(uid) => Use::Rez(*uid),
+            Self::Rez(uid, _) | Self::QuotedRez(uid, _) | Self::RezWithDiscard(uid) => {
+                Use::Rez(*uid)
+            }
             Self::Advance(uid) => Use::Advance(*uid),
             Self::Trace(..) => Use::Trace,
         })
@@ -182,10 +188,10 @@ impl Bill {
                 .is_ok_and(|cost| same_offers(sources, cost.sources(g)))
     }
 
-    fn debit(&self, g: &mut Game, pay: impl FnOnce(&mut Game) -> Result<()>) -> Result<()> {
+    fn debit<T>(&self, g: &mut Game, pay: impl FnOnce(&mut Game) -> Result<T>) -> Result<T> {
         match self {
             Self::Trace(..) => g.pay_for(crate::PaymentReason::Trace, pay),
-            Self::Rez(uid, _) | Self::RezWithDiscard(uid) => {
+            Self::Rez(uid, _) | Self::QuotedRez(uid, _) | Self::RezWithDiscard(uid) => {
                 let target = crate::Source::from(g.piece(*uid).ok_or(INVALID)?);
                 g.pay_for(crate::PaymentReason::Rez(target), pay)
             }
@@ -196,7 +202,7 @@ impl Bill {
 
     pub(crate) fn pay(self, g: &mut Game, cost: i16) -> Result<()> {
         if cost == 0 {
-            return self.complete(g, cost, |_| Ok(()));
+            return self.complete(g, cost, |_| Ok(None));
         }
         if cost < 0 || g.funding.is_some() {
             return Err(INVALID);
@@ -207,7 +213,7 @@ impl Bill {
             .next()
             .is_some_and(|a| matches!(a.source, Source::Card(_)))
         {
-            return self.complete(g, cost, |g| g.pay(Corp, cost));
+            return self.complete(g, cost, |g| g.pay_pool(Corp, cost));
         }
         let sources = self.purpose(g)?.sources(g).collect::<Vec<_>>();
         let available = sources.iter().map(|a| i32::from(a.total)).sum::<i32>();
@@ -230,10 +236,10 @@ impl Bill {
         // With no choice of split, either one source covers the whole
         // amount or every source must be exhausted.
         self.complete(g, cost, |g| {
-            for account in sources {
-                debit(g, account, account.total.min(cost))?;
-            }
-            Ok(())
+            pay_accounts(
+                g,
+                sources.into_iter().map(|a| (a.source, a.total.min(cost))),
+            )
         })
     }
 
@@ -241,10 +247,14 @@ impl Bill {
         validate_split(&pending.sources, &pending.assigned, pending.cost)?;
         g.side = side;
         self.complete(g, pending.cost, |g| {
-            for (&account, &amount) in pending.sources.iter().zip(&pending.assigned) {
-                debit(g, account, amount)?;
-            }
-            Ok(())
+            pay_accounts(
+                g,
+                pending
+                    .sources
+                    .iter()
+                    .zip(&pending.assigned)
+                    .map(|(a, &n)| (a.source, n)),
+            )
         })
     }
 
@@ -252,23 +262,26 @@ impl Bill {
         self,
         g: &mut Game,
         cost: i16,
-        debit: impl FnOnce(&mut Game) -> Result<()>,
+        debit: impl FnOnce(&mut Game) -> Result<Option<crate::EventRef>>,
     ) -> Result<()> {
         // Freeze the ordinary quote while the ice is unrezzed and the Corp
         // still has the pre-payment balance used by conditional taxes.
         let quote = match self {
-            Self::Rez(uid, None) => crate::corp::RezPrice::capture(g, uid, cost),
+            Self::Rez(uid, _) => crate::corp::RezPrice::capture(g, uid, cost),
             _ => crate::corp::RezPrice::default(),
         };
-        if cost > 0 {
-            self.debit(g, debit)?;
-        }
+        let paid = if cost > 0 {
+            self.debit(g, debit)?
+        } else {
+            None
+        };
         match self {
             Self::Install(p) => p.complete(g),
             Self::RezWithDiscard(uid) => g.pay_random_rez_cost(uid, cost),
             Self::Rez(uid, None) => g.complete_quoted_rez(uid, cost, quote),
-            Self::Rez(uid, Some(payment)) => g.pay_additional_rez(uid, payment, cost),
-            Self::Advance(uid) => g.complete_advance(uid),
+            Self::QuotedRez(uid, quote) => g.complete_quoted_rez(uid, cost, *quote),
+            Self::Rez(uid, Some(payment)) => g.pay_additional_rez(uid, payment, cost, quote),
+            Self::Advance(uid) => g.complete_advance_with(uid, paid),
             Self::Trace(source, bid) => crate::trace::offer(
                 g,
                 source,
@@ -281,16 +294,23 @@ impl Bill {
     }
 }
 
-fn debit(g: &mut Game, account: Account, n: i16) -> Result<()> {
-    if n == 0 {
-        return Ok(());
-    }
-    match account.source {
-        Source::Pool => g.pay(Corp, n),
-        Source::Card(uid) => {
-            g.pay_hosted(Corp, uid, n)?;
-            Ok(())
+/// The basic advance costs one credit, so its first nonzero debit
+/// identifies the exact account even after a split-funding decision.
+fn pay_accounts(
+    g: &mut Game,
+    accounts: impl Iterator<Item = (Source, i16)>,
+) -> Result<Option<crate::EventRef>> {
+    let mut first = None;
+    for (source, n) in accounts {
+        if n == 0 {
+            continue;
         }
-        Source::Run => Err(INVALID),
+        let event = match source {
+            Source::Pool => g.pay_pool(Corp, n)?,
+            Source::Card(uid) => g.pay_hosted(Corp, uid, n)?,
+            Source::Run => return Err(INVALID),
+        };
+        first = first.or(event);
     }
+    Ok(first)
 }

@@ -306,3 +306,7 @@ fn a_prepared_approach_can_cross_an_automatic_movement_pass() {
             .contains(&Action::Select(g.corp.discard[0].uid))
     );
 }
+mod early;
+mod open_window;
+mod prepared;
+mod windows;

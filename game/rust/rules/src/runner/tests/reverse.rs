@@ -8,8 +8,13 @@ fn a_heap_install_turns_over_the_same_copy_and_trashing_restores_the_front() {
     p.faceup = true;
     let uid = p.uid;
     game.runner.discard.push(p);
+    game.begin_recording();
     install_heap_program(&mut game, uid).unwrap();
     game.settle().unwrap();
+    assert!(game.activity().events.iter().any(|entry| matches!(
+        entry.fact,
+        crate::Occurrence::Flipped(card) if card.uid == uid && card.print.name() == "reboot_hope"
+    )));
     let mut game = restore(&game);
     assert_eq!(game.piece(uid).unwrap().id, id("reboot_hope").unwrap());
     let wallet = game.runner.credits;
@@ -146,6 +151,7 @@ fn a_current_turns_over_on_the_third_central_and_restores_the_front_after_a_stea
     g.piece_mut(uid).unwrap().credits = 2;
     g.corp.hand.clear();
     advance(&mut g);
+    g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     for _ in 0..32 {
         if g.run.is_none() {
@@ -153,6 +159,23 @@ fn a_current_turns_over_on_the_third_central_and_restores_the_front_after_a_stea
         }
         g.apply(Action::Continue).unwrap();
     }
+    let flips = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| match entry.fact {
+            crate::Occurrence::Flipped(card) if card.uid == uid => {
+                Some((entry.origin.cause, card.print))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        matches!(flips.as_slice(), [(crate::Cause::Card(source), print)]
+        if source.uid == uid && source.print.name() == "reboot_on_the_trail"
+           && print.name() == "reboot_moment_of_truth"),
+        "{flips:?}"
+    );
     let mut g = restore(&g);
     assert_eq!(
         g.current(Runner).unwrap().id,

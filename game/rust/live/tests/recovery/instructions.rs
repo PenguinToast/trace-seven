@@ -26,6 +26,21 @@ pub(super) enum Body {
         rez: bool,
         server: String,
     },
+    Equipment(i16),
+    PaidAmount(i16),
+    Copies,
+    TrashHq,
+    Ambush(Option<trace7_rules::Kind>),
+    ReserveProgram,
+    TrashedStack,
+    AfterRowDraw,
+    Overadvance(u16),
+    Converted(u8),
+    BreakFee(u8),
+    Recycle(u8),
+    RecoverFacedown(i16),
+    Install(super::installs::Pick),
+    BeforeDraw(u16),
     AfterVariableDraw,
     Purchase(i16),
     AfterGuess,
@@ -61,6 +76,7 @@ pub(super) enum Body {
 
 #[derive(Deserialize, Debug, Copy, Clone, PartialEq, Eq)]
 pub(super) enum Parent {
+    Response,
     Run,
     Access,
     StartWindow,
@@ -73,7 +89,8 @@ pub(super) enum Parent {
 #[serde(deny_unknown_fields)]
 pub(super) struct Remainder {
     source: String,
-    trigger: Event,
+    trigger: Option<Event>,
+    ability: Option<usize>,
     completed: usize,
     subject: Option<String>,
     #[serde(default)]
@@ -93,6 +110,7 @@ pub(super) struct Stage {
     /// owner on completion (answerQuestion in engine/effects.ts).
     #[serde(default)]
     pub finish: bool,
+    pub play_tail: Option<PlayTail>,
     /// The suspended outer instruction or priority window. A bare
     /// instruction probe has no such parent, even if a run exists.
     pub parent: Option<Parent>,
@@ -108,12 +126,103 @@ pub(super) struct Stage {
     pub previous_pick: Option<String>,
 }
 
+#[derive(Deserialize, Debug)]
+pub(super) enum PlayTail {
+    After(usize),
+    ReturnToDeck,
+}
+
 impl Body {
     pub fn effects(&self, g: &Game, uid: Uid, subject: Option<Uid>) -> Vec<Effect> {
         let id = g.piece(uid).expect("instruction source").id;
         let def = definition(id).expect("printed rule");
         match self {
+            Self::Install(_) => unreachable!(),
             Self::Play => def.play.to_vec(),
+            Self::BeforeDraw(n) => {
+                assert!(def.modifiers.contains(&cards::Modifier::FilterFirstDraw));
+                vec![Effect::BottomBeforeDraw(*n)]
+            }
+            Self::PaidAmount(n) => {
+                let (name, budget) = trace7_rules::corp_extra::orders::amount(g, uid).unwrap();
+                assert!(name.play_cost);
+                let quote = (name.quote)(budget, *n);
+                assert_eq!(quote.pay, Some(*n));
+                quote.then.into_vec()
+            }
+            Self::Copies => {
+                let print = g
+                    .corp
+                    .discard
+                    .iter()
+                    .find(|p| Some(p.uid) == subject)
+                    .unwrap()
+                    .id;
+                vec![Effect::Corp(cards::CorpEffect::ToHq(
+                    cards::orders::Search::Copies { print, first: None },
+                ))]
+            }
+            Self::TrashHq => {
+                assert!(matches!(def.abilities[0].cost, cards::Cost::TrashGrip));
+                vec![Effect::Corp(cards::CorpEffect::SelectCards(
+                    cards::Selection::TrashFromHq,
+                ))]
+            }
+            Self::Ambush(kind) => {
+                // The optional cost has already been paid. Resume the
+                // post-payment selection without charging it twice.
+                use cards::orders::Batch;
+                let max = g.piece(uid).unwrap().advancement as u16;
+                let batch = if def
+                    .triggers
+                    .iter()
+                    .any(|t| t.on == Event::AccessedInstalled)
+                {
+                    let kind = kind.unwrap();
+                    Batch::TrashInstalledKind { kind, max }
+                } else {
+                    Batch::ShuffleRig(max)
+                };
+                vec![Effect::Corp(cards::CorpEffect::Batch(batch))]
+            }
+            Self::ReserveProgram => vec![
+                Effect::RunnerPile(cards::selection::RunnerPile::ReserveProgram(uid)),
+                Effect::Runner(cards::RunnerEffect::ReturnReserved),
+            ],
+            Self::TrashedStack => unreachable!(),
+            Self::AfterRowDraw => unreachable!(),
+            Self::Overadvance(n) => vec![Effect::Corp(cards::CorpEffect::TrashRig {
+                count: *n,
+                publicity: 1,
+            })],
+            Self::Converted(n) => vec![Effect::Corp(cards::CorpEffect::Orders(
+                cards::Orders::PlaceOn {
+                    count: *n,
+                    target: cards::orders::Placement::Installed,
+                },
+            ))],
+            Self::BreakFee(n) => vec![Effect::RunnerPile(cards::selection::RunnerPile::RunToll(
+                *n,
+            ))],
+            Self::Recycle(count) => vec![Effect::RunnerPile(
+                cards::selection::RunnerPile::Recycle(*count),
+            )],
+            Self::RecoverFacedown(amount) => vec![cash_out(g, uid, "advancement", *amount)],
+            Self::Equipment(amount) => {
+                assert!(matches!(
+                    def.play,
+                    [Effect::RunnerPile(
+                        cards::selection::RunnerPile::MoveCards {
+                            movement: cards::selection::batch::Movement::TrashGrip(
+                                cards::selection::batch::GripCards::Equipment
+                            ),
+                            ..
+                        }
+                    )]
+                ));
+                let search = cards::selection::StackChoice::Equipment(*amount);
+                vec![Effect::Runner(cards::RunnerEffect::SearchStack(search))]
+            }
             Self::RecycleFlipped | Self::StackFlipped => {
                 use cards::CorpEffect::{FlipArchives, RecycleFlipped, StackFlipped};
                 let effects = Body::Trigger(Event::Scored).effects(g, uid, None);
@@ -361,6 +470,49 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             Some(i64::from(amount))
         );
     }
+    // Never infer a committed amount from the current price or the cards
+    // still in play. Check the quote against the interrupted instruction.
+    match stage.instruction {
+        Body::Overadvance(n) => {
+            let pieces = &archive.runtime.pieces;
+            let saved = pieces.iter().find(|p| p.uid == stage.source).unwrap();
+            assert_eq!(
+                pieces.marks(saved).unwrap().get("excess").unwrap().as_i64(),
+                Some(i64::from(n))
+            );
+        }
+        Body::Install(super::installs::Pick::Reinstall(n)) => {
+            let pieces = &archive.runtime.pieces;
+            let saved = pieces.iter().find(|p| p.uid == stage.source).unwrap();
+            assert_eq!(
+                pieces
+                    .marks(saved)
+                    .unwrap()
+                    .get("discount")
+                    .unwrap()
+                    .as_i64(),
+                Some(i64::from(n))
+            );
+        }
+        Body::Converted(n) | Body::BreakFee(n) => {
+            let field = if matches!(stage.instruction, Body::BreakFee(_)) {
+                "count"
+            } else {
+                "n"
+            };
+            assert_eq!(
+                archive
+                    .runtime
+                    .resolution
+                    .selection
+                    .get(field)
+                    .unwrap()
+                    .as_i64(),
+                Some(i64::from(n))
+            );
+        }
+        _ => {}
+    }
     if let Body::RevealedFace(face) = stage.instruction {
         assert_eq!(g.player(owner).identity.uid, source);
         g.player_mut(owner).identity.face = face;
@@ -377,6 +529,45 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     // Bind those to the archived selection's exact physical source.
     if matches!(stage.instruction, Body::Funding) {
         assert_eq!(record["owner"], "/funding-source");
+    } else if record["owner"] == "/install-destination" {
+        let target = super::continuations::physical_copy(
+            &archive,
+            archive.runtime.resolution.selection.get("p").unwrap(),
+        );
+        assert_eq!(target, lookup(stage.selected.as_deref().unwrap()));
+        assert!(archive.runtime.resolution.active.iter().any(|frame| {
+            frame
+                .progress
+                .get("p")
+                .is_some_and(|p| super::continuations::physical_copy(&archive, p) == source)
+        }));
+    } else if let Body::Install(super::installs::Pick::Mode(ref key)) = stage.instruction {
+        let modes = archive.runtime.resolution.active.last().unwrap();
+        assert_eq!(
+            super::continuations::physical_copy(&archive, modes.progress.get("p").unwrap()),
+            source
+        );
+        assert_eq!(
+            modes
+                .progress
+                .get("taken")
+                .unwrap()
+                .to_json()
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap(),
+            key
+        );
+    } else if (owner_key.is_empty() || owner_key == "@install" || owner_key == "@card-modes")
+        && stage.finish
+        && archive.runtime.resolution.selection.get("p").is_none()
+    {
+        let outer = archive.runtime.resolution.active.first().unwrap();
+        assert_eq!(
+            source,
+            super::continuations::physical_copy(&archive, outer.progress.get("p").unwrap())
+        );
     } else if owner_key.is_empty() || owner_key.starts_with('@') {
         let key = archive
             .runtime
@@ -475,6 +666,9 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         _ => {}
     }
     let def = definition(id).unwrap();
+    if matches!(stage.instruction, Body::Trigger(Event::FirstAgendaOpCredit)) {
+        g.agenda_op_credit = true;
+    }
     if stage.finish {
         // A trigger can suspend an unrelated play. Always finish the
         // actual card on the play frame, never the source of the question.
@@ -497,12 +691,70 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         if def.triggers.iter().any(|t| t.on == Event::PlayEnded) {
             stack.push(Task::AfterPlay(source));
         }
+        if let Some(tail) = stage.play_tail {
+            let effects = match tail {
+                PlayTail::After(skip) => {
+                    let body = if def.play.is_empty() {
+                        Body::Trigger(Event::Played)
+                    } else {
+                        Body::Play
+                    };
+                    let mut effects = body.effects(&g, source, None);
+                    assert!(skip > 0 && skip < effects.len());
+                    effects.split_off(skip)
+                }
+                PlayTail::ReturnToDeck => {
+                    // This mode commits income and both draws before credit reactions.
+                    let selected = archive
+                        .runtime
+                        .resolution
+                        .active
+                        .iter()
+                        .find(|frame| {
+                            matches!(
+                                frame.owner,
+                                trace7_archive::resolution::Owner::Mechanic("card-modes")
+                            )
+                        })
+                        .unwrap();
+                    assert_eq!(
+                        super::continuations::physical_copy(
+                            &archive,
+                            selected.progress.get("p").unwrap()
+                        ),
+                        source
+                    );
+                    assert_eq!(
+                        selected.progress.get("taken").unwrap().to_json(),
+                        json!(["gain-4-credits-draw-2-return-1-to-r-d"])
+                    );
+                    vec![Effect::Corp(cards::CorpEffect::SelectCards(
+                        cards::Selection::TopOfDeck,
+                    ))]
+                }
+            };
+            stack.extend(effects.into_iter().rev().map(|effect| Task::Apply {
+                owner,
+                source,
+                subject: None,
+                event: Some(Event::Played),
+                sibling: None,
+                effect,
+            }));
+        }
+    } else {
+        assert!(stage.play_tail.is_none());
     }
     let mut ordering = Vec::new();
     for tail in stage.remaining.iter().rev() {
         let uid = lookup(&tail.source);
         let subject = tail.subject.as_deref().map(lookup);
-        let pending = Body::Trigger(tail.trigger).effects(&g, uid, subject);
+        let body = match (tail.trigger, tail.ability) {
+            (Some(event), None) => Body::Trigger(event),
+            (None, Some(slot)) => Body::Ability(slot),
+            _ => panic!("unbound instruction"),
+        };
+        let pending = body.effects(&g, uid, subject);
         assert!(tail.completed < pending.len());
         let card = g.piece(uid).unwrap();
         assert!(
@@ -510,10 +762,13 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
                 || (card.faceup && g.rig.iter().any(|p| p.uid == uid))
                 || g.corp.scored.iter().any(|p| p.uid == uid)
                 || (tail.detached && g.corp.discard.iter().any(|p| p.uid == uid))
+                || g.runner.identity.uid == uid
+                || (stage.finish && g.runner.resolving.iter().any(|p| p.uid == uid))
         );
         if stage.remaining.len() > 1 {
+            assert!(tail.trigger.is_some());
             assert_eq!(tail.completed, 0);
-            assert!(g.rig.iter().any(|p| p.uid == uid && p.faceup));
+            assert!(uid == g.runner.identity.uid || g.rig.iter().any(|p| p.uid == uid && p.faceup));
             ordering.push(serde_json::from_value(json!({"binding":{"id":0,"split":false},"source":uid,"event":tail.trigger,"target":subject})).unwrap());
             continue;
         }
@@ -525,7 +780,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
                     owner: card.id.card().side,
                     source: uid,
                     subject,
-                    event: Some(tail.trigger),
+                    event: tail.trigger,
                     sibling: None,
                     effect,
                 }),
@@ -535,8 +790,112 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         ordering.reverse();
         stack.push(Task::RunnerTriggers(ordering));
     }
+    if record["hosted"] == true {
+        let pending = g
+            .runner
+            .resolving
+            .extract_if(.., |p| p.host == Some(source));
+        let n = g.hosted.len();
+        g.hosted.extend(pending);
+        g.hosted
+            .extend(g.corp.resolving.extract_if(.., |p| p.host == Some(source)));
+        assert!(g.hosted.len() > n);
+    }
+    if let Body::Trigger(Event::FirstCorpInstall) = stage.instruction {
+        let target = subject.unwrap();
+        let server = g
+            .servers
+            .iter()
+            .find(|s| s.root.iter().any(|p| p.uid == target))
+            .unwrap();
+        g.installed_roots.push(server.id.clone());
+    }
+    if record["breakerUse"] == true {
+        let flags = archive.root.get("run").unwrap().get("flags").unwrap();
+        let mut run = json!(g.run.as_ref().unwrap());
+        let used = archive
+            .runtime
+            .pieces
+            .iter()
+            .filter(|p| flags.get(&format!("breaker:{}", p.uid)).is_some())
+            .map(|p| lookup(p.uid))
+            .collect::<Vec<_>>();
+        assert!(!used.is_empty());
+        run["used_breakers"] = json!(used);
+        g.run = Some(serde_json::from_value(run).unwrap());
+    }
+    let selected_set = || {
+        let facts = &archive.runtime.resolution;
+        // An active caller and its picker may share an anchored array.
+        let set = facts.resolve(facts.selection.get("set").unwrap()).unwrap();
+        set.get("$array")
+            .unwrap_or(set)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|card| super::continuations::physical_copy(&archive, facts.resolve(card).unwrap()))
+            .collect::<Vec<_>>()
+    };
+    if let Body::ReserveProgram = stage.instruction {
+        let [Effect::Runner(cards::RunnerEffect::ReserveToProgram(discount))] = def.play else {
+            panic!("expected a program reserve")
+        };
+        for uid in selected_set() {
+            assert!(g.runner.resolving.iter().any(|p| p.uid == uid && p.faceup));
+            g.runner_state.reserved.push((source, uid));
+        }
+        g.runner_state.install_discount = *discount;
+    }
+    if let Body::BreakFee(total) = stage.instruction {
+        let frame = &archive.runtime.resolution.active[0];
+        let breaker =
+            super::continuations::physical_copy(&archive, frame.progress.get("p").unwrap());
+        let n = frame
+            .progress
+            .get("indices")
+            .unwrap()
+            .to_json()
+            .as_array()
+            .unwrap()
+            .len() as u8;
+        assert_eq!(total % n, 0);
+        let run = g.run.as_mut().unwrap();
+        assert_eq!(
+            run.subs.iter().filter(|row| row.broken).count(),
+            usize::from(n)
+        );
+        run.grip_fee = Some((source, total / n));
+        stack.push(Task::ReportBreak {
+            source: breaker,
+            broken: n,
+            printed: n,
+        });
+    }
     let mut staged =
-        if let Body::ScheduledIce { rez, server } = &stage.instruction {
+        if let Body::TrashedStack = stage.instruction {
+            let [Effect::TrashStackAndInstall { count, discount }] = def.play else {
+                panic!("expected a stack trash")
+            };
+            let candidates = selected_set();
+            assert!(candidates.len() <= usize::from(*count));
+            assert!(
+                candidates
+                    .iter()
+                    .all(|&uid| g.runner.discard.iter().any(|p| p.uid == uid))
+            );
+            stack.push(Task::InstallFromTrash {
+                source,
+                candidates,
+                discount: *discount,
+            });
+            g.phase = Phase::Response;
+            g.passed = true;
+            let mut staged = pending(g, seed, stack);
+            staged.apply(Action::Continue).unwrap();
+            staged
+        } else if let Body::Install(ref question) = stage.instruction {
+            question.resume(pending(g, seed, stack), source, subject)
+        } else if let Body::ScheduledIce { rez, server } = &stage.instruction {
             use cards::CorpEffect::{DerezScheduledIce, LeaseAttackedIce, RezAttackedIce};
             use trace7_rules::Side::Corp;
             // A delayed derez is already registered when the agenda counter
@@ -566,7 +925,24 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         } else if let Body::Run(question) = &stage.instruction {
             question.resume(g, seed, stack, source, &archive)
         } else {
-            let mut effects = stage.instruction.effects(&g, source, subject);
+            let mut effects = if matches!(stage.instruction, Body::AfterRowDraw) {
+                let printed =
+                    super::standalone::instruction(archive.root, &stage.source, id.name());
+                let cards::Subroutine::Resolve(effects) = def.ice.unwrap().subs[printed] else {
+                    panic!("missing two-part instruction")
+                };
+                let [
+                    Effect::DrawFor(..)
+                    | Effect::Corp(cards::CorpEffect::Orders(cards::Orders::ChooseAmount)),
+                    suffix,
+                ] = effects
+                else {
+                    panic!("expected a draw followed by a selection")
+                };
+                vec![*suffix]
+            } else {
+                stage.instruction.effects(&g, source, subject)
+            };
             if let Body::Trigger(event) = stage.instruction
                 && let Some(site) = archive
                     .runtime
@@ -621,6 +997,12 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             staged.apply(Action::Continue).unwrap();
             staged
         };
+    if matches!(stage.parent, Some(Parent::Response)) {
+        // Terminal operations must finish their play and discard before
+        // closing the action phase, including when the install is declined.
+        assert!(stage.finish);
+        staged.prompt.as_mut().unwrap().resume = Phase::Response;
+    }
     for prior in stage.prior {
         assert!(staged.actions().contains(&prior), "invalid earlier choice");
         staged.apply(prior).unwrap();
@@ -666,14 +1048,14 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             ["corp", "runner"].map(|seat| funding.get(seat).unwrap().as_bool().unwrap()),
         );
     }
-    game.set_smart(false, [true; 2]);
+    game.set_smart(record["movement"] == true, [true; 2]);
     game
 }
 
 /// Restore a direct access which the source fixture opened outside a
 /// run. Resolve the archived zone and physical copy, even in Archives.
 /// The active trigger now owes exactly the remainder of that one access.
-fn direct_access(g: &mut Game, uid: Uid, zone: &str) {
+pub(super) fn direct_access(g: &mut Game, uid: Uid, zone: &str) {
     let site = match zone {
         "hand" => {
             assert!(g.corp.hand.iter().any(|p| p.uid == uid));
@@ -722,6 +1104,8 @@ fn direct_access(g: &mut Game, uid: Uid, zone: &str) {
 pub(super) enum Address<'a> {
     Printed(&'a str, i64),
     Granted(trace7_rules::PrintId),
+    Extra(trace7_rules::PrintId),
+    Borrowed(cards::ice::Template),
 }
 
 /// Materialize just the recorded run context, without performing a click,
@@ -808,7 +1192,11 @@ pub(super) fn restore_run(
         let layout = run::live_subroutines(&sandbox, ice)
             .map(|row| match row.label {
                 cards::ice::RowLabel::Printed(n) => Address::Printed(ice.id.name(), n as i64 + 1),
+                cards::ice::RowLabel::Borrowed(template) => Address::Borrowed(template),
                 cards::ice::RowLabel::GrantedBy(by, _) => Address::Granted(by),
+                cards::ice::RowLabel::NamedGrant(_) | cards::ice::RowLabel::Granted(_) => {
+                    Address::Extra(ice.id)
+                }
                 other => panic!("unsupported row {other:?}"),
             })
             .collect::<Vec<_>>();
@@ -817,7 +1205,9 @@ pub(super) fn restore_run(
         // before a nested encounter can allocate any more.
         let fresh = serde_json::to_value(&sandbox).unwrap();
         let mut image = serde_json::to_value(&*g).unwrap();
-        image["next_row"] = fresh["next_row"].clone();
+        if let Some(allocated) = fresh.get("next_row") {
+            image["next_row"] = allocated.clone();
+        }
         let mut restored: Game = serde_json::from_value(image).unwrap();
         restored.bind(seed, [&g.formats[0], &g.formats[1]]).unwrap();
         *g = restored;
@@ -831,9 +1221,35 @@ pub(super) fn restore_run(
         }
     }
     r.phase = phase;
+    if route["combined"] == true {
+        assert_eq!(phase, Window::Movement);
+        let mut image = json!(r);
+        image["manual"] = json!(false);
+        r = serde_json::from_value(image).unwrap();
+    }
     r.successful = route["successful"]
         .as_bool()
         .unwrap_or(matches!(phase, Window::Success | Window::Breach));
     r.stolen = route["stolen"].as_u64().unwrap_or(0) > 0;
     g.run = Some(r);
+}
+
+#[test]
+fn credit_reactions_resume_at_the_exact_operation_instruction() {
+    super::verify_group(include_str!("credit-reaction.json"), 5);
+}
+
+#[test]
+fn filtered_draw_restores_the_caller_and_every_remaining_consequence() {
+    super::verify_group(include_str!("filtered-draw.json"), 6);
+}
+
+#[test]
+fn costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions() {
+    super::verify_group(include_str!("committed-picks.json"), 10);
+}
+
+#[test]
+fn partial_instructions_retain_paid_effects_targets_and_deferred_triggers() {
+    super::verify_group(include_str!("partial-instructions.json"), 12);
 }

@@ -25,10 +25,10 @@ fn each_prediction_applies_to_the_same_event_on_top() {
         Event, Hardware, Program, Resource, Agenda, Asset, Ice, Operation, Upgrade, Identity,
     ];
     assert_eq!(trace7_cards::selection::CARD_TYPES, types);
-    for (i, ty) in types.into_iter().enumerate() {
+    for ty in types {
         let mut b = deal(&["oracle_may"], &[], json!({}));
         act(&mut b, "oracle_may");
-        pick(&mut b, Action::Runner(runner::Choice::Amount(i as i16)));
+        pick(&mut b, Action::Runner(runner::Choice::Type(ty)));
         ready(&mut b, Runner);
         let correct = ty == Event;
         assert_eq!(b.game.runner.credits, if correct { 22 } else { 20 });

@@ -1,8 +1,9 @@
-use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Decision, Label, Prompt, RevealBy, when};
 use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+const CHARM_REDUCTION: i16 = 6;
 const SWAP_DISCOUNT: i16 = 3;
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -16,7 +17,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             detail:Some(crate::ability::Text::Numbers(
                                 "You may install 1 program or virtual resource for {0}₡ less. Shuffle {1} back. Remove the rest from the game.",2,3)),
                             ..Offer::new(Number("Set aside the top {0} stack cards faceup",6))
-                        }).requires(Requirement::Stack)],
+                        }).requires(Requirement::Stack).keep_pass(crate::ability::PassCoverage::TopInstall)],
             ..Definition::EMPTY
         },
     ),
@@ -76,14 +77,26 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions:&[Reaction::optional(Event::FirstRunStarted,|g|g.has_stack())],
             triggers:&[when(Event::FirstRunStarted,|_|Decision::runner_confirm(
                 Key("Privately look at the top 2 cards of your stack?"),
-                |g|g.queue(&[Effect::LookTop{pile:Side::Runner,count:2,revealed:true}])
-            ))],
-            abilities:&[action(Cost::Pay(1),&[Effect::Runner(RunnerEffect::RevealEquipment)],|_|Offer{
+                |g|g.queue(&[Effect::LookTop{pile:Side::Runner,count:2,public_count:false,revealed:true}])
+            )),
+            when(Event::Activated, |_| {
+                Decision::Apply(|g| {
+                    use trace7_catalog::Kind::{Hardware, Program};
+                    if let Some((uid, print)) = g.reveal_top(Side::Runner, RevealBy::Controller)
+                        && matches!(print.card().kind, Hardware | Program)
+                    {
+                        g.queue(&[Effect::InstallRevealedTop(uid)])?;
+                    }
+                    Ok(())
+                })
+            })],
+            abilities:&[action(Cost::Pay(1),&[Effect::Resolve(Event::Activated)],|_|Offer{
                 badge:Badge::Verb(Key("Reveal 1₡")),
                 cost:Some(Number("Pay {0}₡",1)),quote_credits:false,
                 detail:Some(Key("If it’s a program or hardware, you may pay to install it.")),
                 ..Offer::new(Key("Reveal the top card of your stack"))
-            }).requires(Requirement::Stack).once()],
+            }).requires(Requirement::Stack).once()
+                .keep_pass(crate::ability::PassCoverage::TopInstall)],
             ..Definition::EMPTY
         },
     ),
@@ -108,12 +121,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "devil_charm",
         &Definition {
+            ai: &[crate::ai::Hint::RemoveToWeaken(CHARM_REDUCTION)],
             triggers: &[when(Event::EncounteredIce, |_| Decision::Choose(Choice {
                 side: Side::Runner,
                 prompt: Prompt::Message(Source("Remove {0} to reduce ice strength by 6 this run?")),
                 yes: Branch::new(Label::Answer, |g| {
                     g.remove_from_game(crate::Removal::Cleanup)?;
-                    g.change_ice_strength(-6)
+                    g.change_ice_strength(-CHARM_REDUCTION)
                 }),
                 no: Branch::new(Label::Answer, |_| Ok(())),
             }))],
@@ -183,7 +197,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ))
                 },
             )
-            .requires(Requirement::ProgramTrade)],
+            .requires(Requirement::ProgramTrade)
+            .keep_pass(crate::ability::PassCoverage::ProgramTrade)],
             ..Definition::EMPTY
         },
     ),
@@ -227,7 +242,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             .quoted(|_| {
                 crate::reactions::Quote::text("Gain 2 credits if your credit pools match?")
             })],
-            triggers: &[when(Event::DiscardEnded, |ctx| {
+            triggers: &[crate::Trigger::preview(
+                Event::DiscardEnded,
+                crate::TurnQuestion::EqualCreditsReward(2),
+                |ctx| {
                 if ctx.stats.corp_credits != ctx.stats.runner_credits {
                     return Decision::Done;
                 }

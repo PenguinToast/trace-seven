@@ -108,7 +108,7 @@ pub(super) const CARDS: crate::Definitions = &[
             })],
             triggers: &[
                 on(
-                    Event::Scored,
+                    Event::AgendaScored,
                     Effect::Corp(CorpEffect::ChooseServer { focus: true }),
                 ),
                 when(Event::RunStarted, |_| {
@@ -207,6 +207,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_plausible_deniability",
         &Definition {
+            ai: &[crate::ai::Hint::DenyStealForTurn],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::AccessedUninstalled, |ctx| {
                 if ctx.title_protected_before {
@@ -316,6 +317,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_smear_campaign",
         &Definition {
+            ai: &[crate::ai::Hint::DrainGripOnScore],
             triggers: &[when(Event::Scored, |_| {
                 Decision::Apply(|g| {
                     g.lose_credits(Side::Runner, g.context().stats.grip as i16);
@@ -401,10 +403,11 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Label::Choice(Number("{0} meat damage", 5)), |g| {
-                        g.damage(5, Damage::Meat)
-                    }),
-                    no: Branch::new(Label::Choice(Number("Take {0} tag", 3)), |g| g.tag(3)),
+                    yes: Branch::steps(
+                        Label::Choice(Number("{0} meat damage", 5)),
+                        &[Effect::Damage(Damage::Meat, 5)],
+                    ),
+                    no: Branch::steps(Label::Choice(Number("Take {0} tag", 3)), &[Effect::Tag(3)]),
                 })
             })],
             ..Definition::EMPTY
@@ -447,6 +450,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_corporate_war",
         &Definition {
+            ai: &[crate::ai::Hint::ScoreBankThreshold(5)],
             triggers: &[when(Event::Scored, |_| {
                 Decision::Apply(|g| {
                     let pool = g.context().stats.corp_credits;
@@ -524,6 +528,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_market_research",
         &Definition {
+            ai: &[crate::ai::Hint::BonusIfTagged],
             scoring: Some(&Scoring {
                 points: |printed, _| printed + 2,
                 ..Scoring::COUNTER_BONUS

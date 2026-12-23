@@ -8,6 +8,9 @@ mod storage;
 #[cfg(test)]
 mod tests;
 mod trace;
+pub(crate) use trace::capture;
+#[cfg(test)]
+pub(in crate::native) use trace::tests::sink;
 
 use super::{commands, receipts};
 use crate::app::ARCHIVE;
@@ -23,6 +26,21 @@ type Series<const N: usize, T> = BTreeMap<[Label; N], T>;
 const METHODS: &[Label] = &["GET", "HEAD", "POST", "other"];
 const ROUTES: &[Label] = &["health", "api", "asset", "other"];
 const STATUS: &[Label] = &["aborted", "1xx", "2xx", "3xx", "4xx", "5xx", "other"];
+/// Both exporters classify a response from the same status code. Code
+/// zero denotes a request that ended without an HTTP response.
+#[derive(Clone, Copy)]
+struct HttpStatus(u16);
+
+impl HttpStatus {
+    fn class(self) -> Label {
+        match self.0 {
+            0 => "aborted",
+            100..=599 => STATUS[usize::from(self.0 / 100)],
+            _ => "other",
+        }
+    }
+}
+
 const OUTCOMES: &[Label] = &["ok", "rejected", "error", "disconnected"];
 const UPGRADES: &[Label] = &[
     "accepted",
@@ -156,6 +174,8 @@ fn known(labels: &[Label], value: &str) -> Option<Label> {
 #[derive(Clone, Default)]
 struct Histogram {
     sum: f64,
+    min: Option<f64>,
+    max: Option<f64>,
     buckets: [u64; OPERATION.len() + 1],
 }
 impl Histogram {
@@ -163,6 +183,8 @@ impl Histogram {
         let index = bounds.partition_point(|limit| *limit < seconds);
         self.buckets[index] += 1;
         self.sum += seconds;
+        self.min = Some(self.min.map_or(seconds, |min| min.min(seconds)));
+        self.max = Some(self.max.map_or(seconds, |max| max.max(seconds)));
     }
 }
 
@@ -262,6 +284,7 @@ impl Metrics {
             .entry([known(CLOSES, reason).unwrap_or("other")])
             .or_default() += 1;
     }
+    #[cfg(test)]
     pub(crate) fn http(
         &self,
         method: &str,
@@ -270,23 +293,38 @@ impl Metrics {
         ms: f64,
         operation: Option<Label>,
     ) {
+        self.http_observation(
+            method,
+            route,
+            status,
+            ms,
+            operation,
+            trace::Details::default(),
+        )
+    }
+
+    fn http_observation(
+        &self,
+        method: &str,
+        route: &str,
+        status: u16,
+        ms: f64,
+        operation: Option<Label>,
+        details: trace::Details,
+    ) {
         if !ms.is_finite() || ms < 0. {
             return;
         }
         let method = known(METHODS, method).unwrap_or("other");
         let route = known(ROUTES, route).unwrap_or("other");
-        let code = status;
-        let status = match status {
-            0 => "aborted",
-            100..=599 => STATUS[usize::from(status / 100)],
-            _ => "other",
-        };
+        let status = HttpStatus(status);
         if let Some(traces) = &self.traces {
-            traces.http(method, route, status, code, ms, operation);
+            traces.http(method, route, status, ms, operation, details);
         }
         if self.endpoint.is_none() {
             return;
         }
+        let status = status.class();
         let mut data = self.data.lock().unwrap();
         data.http
             .entry([route, status])
@@ -323,6 +361,24 @@ pub(super) struct Command {
 }
 
 impl Command {
+    pub(super) fn solo(&mut self, request: &serde_json::Value) {
+        self.details.solo = Some(if request.get("heist").is_some() {
+            "heist"
+        } else if request.get("puzzle").is_some() {
+            "puzzle"
+        } else if request["runId"] == "lessons" {
+            "lesson"
+        } else if request.get("chapter").is_some() {
+            "campaign"
+        } else {
+            "skirmish"
+        });
+    }
+
+    pub(super) fn delivery_failed(&mut self) {
+        self.details.delivery_failure = true;
+    }
+
     pub(super) fn hello(&mut self, accepted: bool) {
         self.kind = "hello";
         self.path = "hello";
@@ -342,8 +398,21 @@ impl Command {
             self.path = path;
         }
         self.outcome = match error {
+            None if disconnected
+                && matches!(
+                    self.details.write,
+                    trace::Write::Committed | trace::Write::Replayed
+                ) =>
+            {
+                self.delivery_failed();
+                "ok"
+            }
             _ if disconnected => "disconnected",
             None => "ok",
+            Some(commands::Error::Unavailable) => {
+                self.details.database_failure = true;
+                "error"
+            }
             Some(commands::Error::Expired) => {
                 self.rejection = "session";
                 "rejected"
@@ -355,6 +424,8 @@ impl Command {
                         return;
                     }
                     "The board changed. Select the action again." => "stale_board",
+                    "The match was rewound. Reopen the log." => "stale_log",
+                    "Table unavailable" => "table_unavailable",
                     "The match is over" => "match_over",
                     "That action is unavailable" => "unavailable_action",
                     receipts::MISSING => "missing_receipt",
@@ -389,7 +460,12 @@ impl Drop for Command {
         if self.metrics.endpoint.is_none() {
             return;
         }
-        let mut data = self.metrics.data.lock().unwrap();
+        self.measure(&mut self.metrics.data.lock().unwrap(), lane, seconds);
+    }
+}
+
+impl Command {
+    fn measure(&self, data: &mut Snapshot, lane: Label, seconds: f64) {
         data.wait
             .entry([lane])
             .or_default()

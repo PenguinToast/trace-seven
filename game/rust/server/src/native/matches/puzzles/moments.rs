@@ -1,7 +1,10 @@
 //! Address an opponent decision by its observable context and occurrence.
 //! A physical ice identifier survives reordering. Its position is then
 //! useful to the editor only. Store visits only to authored contexts.
-use super::{BoardChoice, Condition, ManualMatch, Plan, Result, Side, UNAVAILABLE, solution::Step};
+use super::{
+    Condition, ManualMatch, Plan, Reply, Result, Side, UNAVAILABLE,
+    solution::{Step, menu::Menu},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use trace7_live::manual::observation::{Observation, Offer};
@@ -52,7 +55,7 @@ pub(super) struct Decision {
     repeat: bool,
     when: Option<Condition>,
     #[serde(rename = "move")]
-    action: Option<Step>,
+    pub(super) action: Option<Step>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -97,8 +100,12 @@ impl Moment {
     }
 }
 impl Decision {
+    pub(super) fn matches_condition(&self, g: &trace7_live::manual::Game) -> bool {
+        self.when.as_ref().is_none_or(|w| w.matches(g))
+    }
     pub(super) fn valid(&self, solver: &Value) -> bool {
         self.at.occurrence > 0
+            && self.when.as_ref().is_none_or(Condition::valid)
             && self
                 .action
                 .as_ref()
@@ -116,7 +123,7 @@ impl Plan {
     /// TypeScript-authored lines used an untranslated catalog key in
     /// place of a purpose. Retain it only for that recorded address.
     /// Never infer a move from rendered text or message arguments.
-    fn match_legacy_question(&self, at: &mut Moment, view: &Value) {
+    fn match_legacy_question(&self, at: &mut Moment, legacy: impl FnOnce() -> Option<String>) {
         if at.context.question.is_none() {
             return;
         }
@@ -132,7 +139,8 @@ impl Plan {
         {
             return;
         }
-        let key = view["promptMessage"]["key"].as_str();
+        let legacy = legacy();
+        let key = legacy.as_deref();
         if key.is_some_and(|q| q.starts_with(QUESTION)) {
             return;
         }
@@ -168,16 +176,20 @@ impl Plan {
                 .is_some_and(|c| c.line == line && c.next == Some(s.replies.len()))
         }
     }
-    pub(super) fn moment(&self, game: &ManualMatch, v: &Value, solver: Side) -> Result<Moment> {
-        let g = game.trusted_game();
-        let seat = game.observation(g.side)?;
-        self.address(&seat, v, solver, g.puzzle_approach(g.side))
+    pub(super) fn moment(&self, menu: &Menu<'_>, solver: Side) -> Result<Moment> {
+        let g = menu.game.trusted_game();
+        self.address(
+            &menu.seat,
+            || super::solution::legacy_question(menu.game),
+            solver,
+            g.puzzle_approach(g.side),
+        )
     }
 
     fn address(
         &self,
         seat: &Observation,
-        v: &Value,
+        legacy: impl FnOnce() -> Option<String>,
         solver: Side,
         approach: Option<u32>,
     ) -> Result<Moment> {
@@ -187,8 +199,7 @@ impl Plan {
         let installed = run.is_some_and(|r| !r.temporary) && ice.is_some();
         let phase = seat.phase;
         let context = Context {
-            turn: i64::from(seat.turn) - 5
-                + i64::from(solver != Side::Runner || active != Side::Corp),
+            turn: super::super::solver_turn(i64::from(seat.turn), solver, active),
             active,
             phase: phase.into(),
             clicks: if phase == "action" {
@@ -221,7 +232,7 @@ impl Plan {
                 .filter(|r| installed && r.position > 0)
                 .and_then(|r| r.position.try_into().ok()),
         };
-        self.match_legacy_question(&mut at, v);
+        self.match_legacy_question(&mut at, legacy);
         if let Some(last) = self.visits.iter().rev().find(|x| x.at.same(&at)) {
             if last.approach.is_some() && last.approach == approach {
                 at.occurrence = last.at.occurrence;
@@ -232,12 +243,7 @@ impl Plan {
         }
         Ok(at)
     }
-    pub(super) fn choose(
-        &mut self,
-        game: &ManualMatch,
-        v: &Value,
-        revision: i32,
-    ) -> Result<Option<BoardChoice>> {
+    pub(super) fn choose(&mut self, game: &ManualMatch, revision: i32) -> Result<Option<Reply>> {
         let g = game.trusted_game();
         if !self.scripts.iter().any(|s| !s.decisions.is_empty()) {
             return Ok(self.reply(g, game.menu(g.side), revision).map(Into::into));
@@ -247,17 +253,18 @@ impl Plan {
         } else {
             Side::Corp
         };
-        let at = self.moment(game, v, solver)?;
-        Ok(self.visit(game, v, at, revision, false))
+        let menu = Menu::new(game, g.side).ok_or(UNAVAILABLE)?;
+        let at = self.moment(&menu, solver)?;
+        Ok(self.visit(&menu, at, revision, false))
     }
     pub(super) fn visit(
         &mut self,
-        game: &ManualMatch,
-        v: &Value,
+        menu: &Menu<'_>,
         at: Moment,
         revision: i32,
         editing: bool,
-    ) -> Option<BoardChoice> {
+    ) -> Option<Reply> {
+        let game = menu.game;
         let g = game.trusted_game();
         let paths = if let Some(prior) = self.visits.last() {
             prior.candidates.clone()
@@ -287,11 +294,13 @@ impl Plan {
                     return None;
                 }
                 let action = match &d.action {
-                    Some(m) => {
-                        let choice = m.selection(game, v).ok()?;
+                    Some(m) => Some(if let Some(c) = m.control(game).ok()? {
+                        Reply::Control(c)
+                    } else {
+                        let choice = m.offered(menu).ok()?;
                         choice.check_scripted(game, g.side).ok()?;
-                        Some(choice)
-                    }
+                        Reply::Move(choice)
+                    }),
                     None => None,
                 };
                 Some((i, action, d.when.is_some()))
@@ -349,7 +358,8 @@ mod tests {
     fn recorded_choices_survive_rewording_and_only_old_scripts_consult_message_keys() {
         let game = super::super::super::fixed_game("recorded choice", "starter");
         let g = game.trusted_game();
-        let mut seat = game.observation(g.side).unwrap();
+        let mut menu = Menu::new(&game, g.side).unwrap();
+        let seat = &mut menu.seat;
         seat.phase = "choice";
         seat.active = Side::Corp;
         seat.turn = 6;
@@ -367,28 +377,35 @@ mod tests {
                {"kind":"choice","answer":false,"label":"No"},
                {"kind":"choice","answer":true,"label":"Yes"}]});
         let resolve =
-            |seat: &Observation, recorded: &str, view: &Value| {
+            |menu: &Menu<'_>, recorded: &str, view: &Value| {
                 let mut plan = Plan::load(&json!({"side":"runner", "decisions":[{
                 "at":{"turn":1,"active":"corp","phase":"choice","occurrence":1,"question":recorded},
                 "move":{"actor":"corp","kind":"choice","answer":true}
             }]})).unwrap().unwrap();
-                let at = plan.address(seat, view, Side::Runner, None).unwrap();
-                plan.visit(&game, view, at, 1, false).map(|c| c.index)
+                let at = plan
+                    .address(
+                        &menu.seat,
+                        || view["promptMessage"]["key"].as_str().map(str::to_owned),
+                        Side::Runner,
+                        None,
+                    )
+                    .unwrap();
+                plan.visit(menu, at, 1, false).map(|c| c.into_move().index)
             };
 
-        let fresh = question(&seat).unwrap();
-        assert_eq!(resolve(&seat, &fresh, &view), Some(1));
+        let fresh = question(&menu.seat).unwrap();
+        assert_eq!(resolve(&menu, &fresh, &view), Some(1));
         view["prompt"] = json!("Activate?");
         view["actions"][1]["label"] = json!("Activate");
         view["actions"].as_array_mut().unwrap().reverse();
-        seat.offers.reverse();
-        assert_eq!(resolve(&seat, "Use {0}?", &view), Some(0));
+        menu.seat.offers.reverse();
+        assert_eq!(resolve(&menu, "Use {0}?", &view), Some(0));
         view["promptMessage"] = json!({"key":"Activate {0}?"});
-        assert_eq!(resolve(&seat, "Use {0}?", &view), None);
-        assert_eq!(resolve(&seat, &fresh, &view), Some(0));
+        assert_eq!(resolve(&menu, "Use {0}?", &view), None);
+        assert_eq!(resolve(&menu, &fresh, &view), Some(0));
         view["promptMessage"] = Value::Null;
-        assert_eq!(resolve(&seat, &fresh, &view), Some(0));
-        seat.ordering = true;
-        assert_eq!(resolve(&seat, &fresh, &view), None);
+        assert_eq!(resolve(&menu, &fresh, &view), Some(0));
+        menu.seat.ordering = true;
+        assert_eq!(resolve(&menu, &fresh, &view), None);
     }
 }

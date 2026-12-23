@@ -132,6 +132,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "flood_the_market",
         &Definition {
+            ai: &[crate::ai::Hint::ProtectedRemoteAdvancement],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
                     let count = u8::try_from(g.count(crate::behavior::Count::ProtectedRemotes))

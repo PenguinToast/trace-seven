@@ -81,7 +81,7 @@ fn old_pool_restores_keep_agenda_counters_but_only_the_corp_earns_the_bonus() {
             p.agenda = 1;
             g.enter_score_area(p, Corp, false).unwrap();
             assert_eq!(g.corp.points, base + 1);
-            let p = g
+            let (p, _) = g
                 .leave_score_area(Corp, uid, crate::ScoreExit::Move)
                 .unwrap();
             g.enter_score_area(p, Runner, false).unwrap();
@@ -94,7 +94,7 @@ fn old_pool_restores_keep_agenda_counters_but_only_the_corp_earns_the_bonus() {
                     false
                 );
             }
-            let p = g
+            let (p, _) = g
                 .leave_score_area(Runner, uid, crate::ScoreExit::Move)
                 .unwrap();
             g.enter_score_area(p, Corp, false).unwrap();
@@ -107,7 +107,7 @@ fn old_pool_restores_keep_agenda_counters_but_only_the_corp_earns_the_bonus() {
 fn moving_between_scores_preserves_the_counters_and_reapplies_the_entry_effect() {
     let mut g = table();
     let uid = steal(&mut g, false);
-    let card = g
+    let (card, _) = g
         .leave_score_area(Runner, uid, crate::ScoreExit::Move)
         .unwrap();
     g.enter_score_area(card, Corp, false).unwrap();
@@ -115,7 +115,7 @@ fn moving_between_scores_preserves_the_counters_and_reapplies_the_entry_effect()
     assert_eq!(g.corp.points, 3);
     assert_eq!(g.piece(uid).unwrap().agenda, 4);
     g.begin_recording();
-    let card = g
+    let (card, _) = g
         .leave_score_area(Corp, uid, crate::ScoreExit::Move)
         .unwrap();
     g.enter_score_area(card, Runner, false).unwrap();
@@ -321,6 +321,10 @@ fn fixed_dividends_resolve_before_optional_archive_recovery_in_smart_timing() {
     let uid = score(&mut g, "project_ingatan", 5);
     assert_eq!(g.winner, Some(Corp));
     assert_eq!(g.piece(uid).unwrap().agenda, 0);
+    assert_eq!(
+        g.piece(uid).unwrap().counter(crate::CounterKind::Agenda),
+        None
+    );
 }
 
 #[test]
@@ -397,6 +401,11 @@ fn click_and_counter_costs_require_both_and_reset_once_per_turn() {
     g.combine().unwrap();
     g.apply(ability.clone()).unwrap();
     assert_eq!(g.piece(uid).unwrap().agenda, 0);
+    let reopened = restore(&g);
+    for seat in [Corp, Runner] {
+        let board = view(&reopened, seat, &[]);
+        assert_eq!(board["corp"]["scored"][0]["counters"]["agenda"], 0);
+    }
     start(&mut g, Corp);
     g.combine().unwrap();
     assert!(!g.actions().contains(&ability));
@@ -617,6 +626,10 @@ fn forfeits_remove_the_entire_group_before_paying_out() {
     assert!(g.corp.scored.is_empty());
     assert_eq!(g.corp.points, 0);
     g.settle().unwrap();
+    assert_eq!(g.trigger_order(), [a, b]);
+    assert_eq!(g.corp.credits, credits);
+    let mut g = restore(&g);
+    g.apply(Action::Select(b)).unwrap();
     assert_eq!(g.corp.credits, credits + 8);
 }
 
@@ -1107,6 +1120,70 @@ fn turn_start_hq_and_archives_options_have_different_disclosures_and_rewards() {
 }
 
 #[test]
+fn each_forfeit_keeps_its_reward_and_instruction_through_a_target_prompt() {
+    for first in [0, 1] {
+        let mut g = board();
+        g.corp.identity.id = id("jemison_astronautics_sacrifice_audacity_success").unwrap();
+        let target = install(&mut g, "ice_wall");
+        let agendas = [
+            score(&mut g, "15_minutes", 3),
+            score(&mut g, "project_atlas", 3),
+        ];
+        g.begin_recording();
+        g.forfeit_group(&agendas).unwrap();
+        g.settle().unwrap();
+        let exits = agendas.map(|uid| {
+            g.activity().events.iter().find(|e| {
+                matches!(e.fact, crate::Occurrence::ScoreLeft { card, .. } if card.uid == uid)
+            }).unwrap().id
+        });
+        let mut g = restore(&g);
+        g.begin_recording();
+        let actions = g.actions();
+        assert_eq!(actions.len(), 2);
+        let instruction = |uid| {
+            actions
+                .iter()
+                .find(|a| g.ordered_trigger_subject(a).is_some_and(|p| p.uid == uid))
+                .unwrap()
+                .clone()
+        };
+        let selected = instruction(agendas[first]);
+        let later = instruction(agendas[1 - first]);
+        assert_ne!(selected, later);
+        g.apply(selected).unwrap();
+        let mut total = 0;
+        let mut invocation = None;
+        for index in [first, 1 - first] {
+            g = restore(&g);
+            g.begin_recording();
+            assert!(!g.actions().contains(&later));
+            g.apply(Action::Select(target)).unwrap();
+            total += 2 + index as i16;
+            assert_eq!(g.piece(target).unwrap().advancement, total);
+            let placement = g
+                .activity()
+                .events
+                .iter()
+                .find(|e| {
+                    matches!(e.fact, crate::Occurrence::Counter {
+                    card, kind: crate::CounterKind::Advancement, ..
+                } if card.uid == target)
+                })
+                .unwrap();
+            assert_eq!(placement.parent, Some(exits[index]));
+            assert_eq!(
+                placement.origin.cause.source().unwrap().uid,
+                g.corp.identity.uid
+            );
+            assert_ne!(invocation, Some(placement.origin.invocation));
+            invocation = Some(placement.origin.invocation);
+        }
+        assert!(g.prompt.is_none());
+    }
+}
+
+#[test]
 fn forfeit_advances_by_the_original_points_and_ignores_runner_forfeits() {
     let mut g = board();
     g.corp.identity.id = id("jemison_astronautics_sacrifice_audacity_success").unwrap();
@@ -1182,7 +1259,7 @@ fn the_identity_face_changes_only_the_corresponding_basic_action_prices() {
     corp.corp.clicks = 3;
     corp.corp.credits = 0;
     let resource = install(&mut corp, "daily_casts");
-    assert!(!corp.actions().contains(&Action::Trash(resource)));
+    assert!(!corp.actions().contains(&Action::trash(resource)));
     corp.apply(Action::Ability {
         uid: corp.corp.identity.uid,
         index: 0,
@@ -1335,6 +1412,10 @@ fn remote_advance_install_restriction_expires_on_the_next_corp_turn() {
     g.begin_turn(Runner).unwrap();
     assert!(!g.may_score_installed(g.piece(uid).unwrap()));
     g.begin_turn(Corp).unwrap();
+    assert!(!g.may_score_installed(g.piece(uid).unwrap()));
+    let mut g = restore(&g);
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
     assert!(g.may_score_installed(g.piece(uid).unwrap()));
 }
 

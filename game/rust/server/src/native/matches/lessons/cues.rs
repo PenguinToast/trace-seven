@@ -177,7 +177,7 @@ impl Step {
             Alternative::ExtraCredit => a.kind == "credit" && clicks > 1,
             Alternative::RetryArchives => a.kind == "continue" && clicks > 0,
             Alternative::PartialBreak => {
-                a.kind == "continue" || (id == Some("carmen") && a.break_quote)
+                a.kind == "continue" || (id == Some("carmen") && a.break_quote.is_some())
             }
             Alternative::UseConduit => a.kind == "ability" && id == Some("conduit"),
             Alternative::Decline => a.answer == Some(false),

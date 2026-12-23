@@ -129,6 +129,10 @@ fn mammon_budgets_for_pumps_before_buying_counters_that_expire_at_turn_end() {
         g.trigger(mammon, Event::DiscardEnded).unwrap();
         play(&mut g, |_, _| None);
         assert_eq!(g.piece(mammon).unwrap().power, 0);
+        assert_eq!(
+            g.piece(mammon).unwrap().counter(crate::CounterKind::Power),
+            (power > 0).then_some(0)
+        );
     }
 }
 

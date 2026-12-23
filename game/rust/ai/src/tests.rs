@@ -3,6 +3,7 @@ use trace7_rules::Side as Role;
 
 pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
     Observation {
+        restrictions: vec![],
         side,
         phase,
         window: None,
@@ -24,6 +25,7 @@ pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
         central_runs: vec![],
         focus: None,
         accessing: None,
+        before_archive: None,
         run: None,
         trace: None,
         psi: None,
@@ -31,13 +33,14 @@ pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
         access_server: None,
         access_index: 0,
         access_total: None,
-        heist: false,
-        mission: false,
+        heist: None,
+        mission: None,
         run_events: vec![],
         run_event_count: 0,
         corp_shuffles: 0,
         corp_draws: 0,
         hq_changes: Default::default(),
+        stack: Default::default(),
         run_bottom_access: false,
         reveals: vec![],
         ordering: false,
@@ -45,6 +48,7 @@ pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
     }
 }
 
+pub(crate) mod pilot;
 mod selective_break;
 mod timing;
 
@@ -110,3 +114,10 @@ fn trashing_an_access_weighs_the_site_and_the_credits_still_needed_after_the_run
     v.offers[1].trash_pool_cost = Some(0);
     assert_eq!(pick(&v, ARCHITECT), 1);
 }
+
+mod heist;
+mod mission;
+
+mod draw_count;
+mod economy;
+mod reboot;

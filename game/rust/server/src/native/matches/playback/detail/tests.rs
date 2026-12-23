@@ -1,3 +1,4 @@
+mod table_breaks;
 use super::*;
 use crate::native::matches::selective::{encounter, restore};
 use crate::native::{
@@ -301,3 +302,88 @@ fn clearing_the_outer_tax_keeps_review_replay_and_both_payments_in_agreement() {
         }
     }
 }
+
+/// An accessed title is disclosed to the Runner, never the private copy's
+/// stable HQ slot. A contribution from the Runner's own rig is linkable.
+fn runner_with_private_hq() -> ManualMatch {
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"audience","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+                "hand":["offworld_office"],"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","hand":["sure_gamble"],
+                  "credits":7,"deck":["creative_commission"]},
+        "rig":[{"id":"mystic_maemi","counters":{"credit":2}}]
+    }))
+    .unwrap();
+    game.set_manual_funding([true; 2]);
+    game
+}
+
+fn proceed_to(game: &mut ManualMatch, action: &Action) -> usize {
+    for _ in 0..32 {
+        let side = game.trusted_game().side;
+        let menu = game.menu(side);
+        if side == Runner
+            && let Some(index) = menu.iter().position(|a| a == action)
+        {
+            return index;
+        }
+        let pass = menu
+            .iter()
+            .position(|a| *a == Action::Continue)
+            .unwrap_or_else(|| panic!("{action:?} absent from {menu:?}"));
+        game.apply(side, game.revision(), pass).unwrap();
+    }
+    panic!("failed to reach {action:?}");
+}
+
+#[test]
+fn replayed_hq_steal_discloses_the_print_but_no_trackable_copy() {
+    let mut game = runner_with_private_hq();
+    let i = proceed_to(&mut game, &Action::Run("hq".into()));
+    game.apply(Runner, game.revision(), i).unwrap();
+    let action = Action::Encounter(RunChoice::Steal);
+    let i = proceed_to(&mut game, &action);
+    let g = game.trusted_game();
+    assert_eq!(g.accessed_card(), Some(g.corp.hand[0].uid));
+    let selected = Choice::planned(&game, Runner, i, Plan::Single)
+        .unwrap()
+        .selected(&action)
+        .unwrap();
+    let detail = Detail::ordinary(g, Runner, &selected, "steal", &Value::Null).unwrap();
+    let movement = detail.movement("runner");
+    assert_eq!(movement["kind"], "steal");
+    assert_eq!(movement["card"], json!({"id":"offworld_office"}));
+}
+
+#[test]
+fn replayed_split_names_the_paid_source_even_for_reordered_client_parts() {
+    let mut game = runner_with_private_hq();
+    let play = Action::Play {
+        uid: game.trusted_game().runner.hand[0].uid,
+        cost: 5,
+    };
+    let i = proceed_to(&mut game, &play);
+    game.apply(Runner, game.revision(), i).unwrap();
+    let action = Action::Funding(2);
+    let i = proceed_to(&mut game, &action);
+    let g = game.trusted_game();
+    let active = g.handle(&g.rig[0]);
+    let plan = Plan::Funding(vec![("pool".into(), 3), (active.clone(), 2)]);
+    let choice = Choice::planned(&game, Runner, i, plan).unwrap();
+    let selected = choice.selected(&action).unwrap();
+    let detail = Detail::ordinary(g, Runner, &selected, "pay", &Value::Null).unwrap();
+    assert_eq!(
+        detail.movement("runner"),
+        json!({
+            "kind":"pay","actor":"runner","credits":2,"account":"card",
+            "source":{"id":"mystic_maemi","uid":active},
+            "remaining":[{"account":"pool","credits":3}]
+        })
+    );
+    choice.apply(&mut game, Runner).unwrap();
+    let g = game.trusted_game();
+    assert_eq!((g.runner.credits, g.rig[0].credits), (13, 0));
+}
+
+mod moves;

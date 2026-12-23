@@ -1,5 +1,6 @@
 use super::*;
 use crate::manual::{Side, board, tests::starter};
+mod positions;
 
 fn at(step: u32) -> Binding<'static> {
     Binding {
@@ -354,4 +355,43 @@ fn a_held_window_survives_policy_changes_and_both_children_of_a_fork() {
         (g.activity().clone(), g.random_index, g.legal_actions())
     };
     assert_eq!(branch(1, [false, true]), branch(3, [true, false]));
+}
+
+// playback:300
+#[test]
+fn changing_even_unrecognized_move_metadata_invalidates_both_resume_and_replay() {
+    use serde_json::json;
+    let mut game = starter("test");
+    let (_, parent) = at(0).save_step(&game, &(), None).unwrap();
+    game.apply(Side::Corp, 0, 0).unwrap();
+    let decision = json!({"kind":"keep","actor":"corp"});
+    let (recorded, verified) = at(1).save_step(&game, &decision, Some(&parent)).unwrap();
+    let binding = at(1);
+    let patches = [
+        ("kind", json!("mulligan")),
+        ("actor", json!("runner")),
+        ("build", json!("different")),
+        ("offer", json!("a".repeat(22))),
+        ("reversible", json!(true)),
+        ("caption", json!({"key":"Mulligan"})),
+    ];
+    for (field, value) in patches {
+        let mut replacement = decision.clone();
+        replacement[field] = value;
+        // Recompute a well-formed patch against the correct parent but
+        // retain the original MAC, as a writer without the key would.
+        let (mut changed, _) = binding
+            .save_step(&game, &replacement, Some(&parent))
+            .unwrap();
+        changed[8..HEADER].copy_from_slice(&recorded[8..HEADER]);
+        assert!(!verified.matches_wire(&binding, &changed), "{field}");
+        assert_eq!(
+            binding.open_step(&changed, Some(&parent)).err(),
+            Some(Failure::Corrupt),
+            "{field}"
+        );
+    }
+    assert!(at(2).open_step(&recorded, Some(&parent)).is_err());
+    assert!(at(2).read_step::<serde_json::Value>(&verified).is_err());
+    assert!(at(2).resume_step::<serde_json::Value>(&verified).is_err());
 }

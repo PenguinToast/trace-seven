@@ -455,7 +455,7 @@ fn navi_mumbai_allows_the_conditional_e3_break_after_mimic() {
     }
     let offer = b.game.offered_break().unwrap();
     assert_eq!(
-        (offer.source, offer.price, offer.eligible),
+        (offer.source, offer.rate.credits, offer.eligible),
         (extra, 1, vec![1])
     );
     boolean(&mut b, true);

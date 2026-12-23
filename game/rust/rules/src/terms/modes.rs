@@ -1,7 +1,7 @@
 //! Resolve a printed mode and any empty-target variant from the position
 //! before the choice. The game never reads translated captions or a board.
 use crate::{
-    Action, Effect, Event, Game, Side,
+    Action, Effect, Game, Side,
     corp_extra::orders::{Choice, modes},
 };
 use trace7_cards::{
@@ -23,9 +23,26 @@ impl Game {
     pub fn printed_choice(&self, action: &Action) -> Option<(&'static str, &'static str)> {
         let prompt = self.prompt?;
         match (prompt.effect, action) {
-            (Effect::Resolve(Event::Accessed), Action::Answer(yes)) => {
-                let Decision::Choose(options) =
-                    self.decision_for(prompt.source, Event::Accessed).ok()?
+            (
+                Effect::EncounterOffer,
+                Action::Encounter(crate::run::Choice::Alternative(
+                    trace7_cards::ice::Alternative::PayTags(1),
+                )),
+            ) => Some(("tag", "Take 1 tag")),
+            (Effect::RezPayment(_), Action::Answer(yes))
+                if matches!(
+                    self.rez_cost(prompt.source),
+                    Some(trace7_cards::rez::Cost::BadPublicityOrTag)
+                ) =>
+            {
+                Some(if *yes {
+                    ("publicity", "Take 1 bad publicity")
+                } else {
+                    ("tag", "Remove 1 tag")
+                })
+            }
+            (Effect::Resolve(event), Action::Answer(yes)) => {
+                let Decision::Choose(options) = self.decision_for(prompt.source, event).ok()?
                 else {
                     return None;
                 };

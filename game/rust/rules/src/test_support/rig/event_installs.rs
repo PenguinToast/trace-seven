@@ -245,12 +245,12 @@ fn compile_returns_temporary_installs_to_the_bottom_at_run_end() {
         t.add("project_atlas");
         let install = matches!(source, "heap" | "stack");
         let mode = match source {
-            "heap" => 1,
-            "none" => 2,
-            _ => 0,
+            "heap" => Area(trace7_cards::selection::ProgramArea::Heap),
+            "none" => Decline,
+            _ => Area(trace7_cards::selection::ProgramArea::Stack),
         };
         t.event_with(
-            &[Site("hq"), Number(mode)],
+            &[Site("hq"), mode],
             &[
                 if source == "miss" {
                     Mode("decline")
@@ -532,7 +532,11 @@ fn test_run_returns_the_free_install_to_the_top_of_the_stack_at_turn_end() {
         t.heap_card("unity");
         let p = if source == "heap" { a } else { b };
         t.event_with(
-            &[Number(i16::from(source == "heap"))],
+            &[Area(if source == "heap" {
+                trace7_cards::selection::ProgramArea::Heap
+            } else {
+                trace7_cards::selection::ProgramArea::Stack
+            })],
             &[
                 if yes { Card(p) } else { Mode("decline") },
                 Card(a),
@@ -606,6 +610,33 @@ fn spree_moves_only_the_selected_trojan_and_preserves_its_counters() {
     assert_eq!(t.b.game.piece(p).unwrap().host, Some(target));
     assert_eq!(t.b.game.piece(q).unwrap().host, Some(a));
     assert_eq!(t.b.game.piece(p).unwrap().virus, 1);
+}
+
+#[test]
+fn the_last_spree_counter_does_not_follow_the_event_to_the_heap() {
+    let mut t = Table::new("spree");
+    t.put("ice_wall", "rd", true);
+    let trojan = t.rig("botulus");
+    let other = t.rig("botulus");
+    let inner = t.put("ice_wall", "hq", false);
+    let outer = t.put("enigma", "hq", false);
+    t.play_with(&[
+        Site("hq"),
+        Use("spree"),
+        Card(trojan),
+        Card(inner),
+        Use("spree"),
+        Card(trojan),
+        Card(outer),
+        Use("spree"),
+        Card(trojan),
+        Card(inner),
+    ]);
+    assert!(t.discarded(t.source));
+    let event = t.b.game.piece(t.source).unwrap();
+    assert_eq!(event.counter(crate::CounterKind::Power), None);
+    assert_eq!(t.b.game.piece(trojan).unwrap().host, Some(inner));
+    assert_ne!(t.b.game.piece(other).unwrap().host, Some(inner));
 }
 
 #[test]

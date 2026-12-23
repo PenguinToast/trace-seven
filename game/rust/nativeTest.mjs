@@ -367,8 +367,13 @@ test('native server authorizes and restores both seats without a JS worker', { t
   assert.equal(end, replayed.revision + 1)
   assert.equal(result.brief.winner, 'corp')
   assert.equal(result.view.holding, false, 'rewind must abandon the old private stop')
-  assert.equal(result.brief.reopenExpiresAt, result.recordedAt + 30 * 60_000)
-  assert.equal(result.brief.replayExpiresAt, result.recordedAt + 90 * 86_400_000)
+  // History gives second precision. Expiry uses the authenticated match's
+  // full activity timestamp, including the milliseconds within that second.
+  const { rows: [finished] } = await db.query('SELECT updated FROM native_matches WHERE id=$1', [match])
+  const at = Number(finished.updated)
+  assert.equal(result.recordedAt, Math.floor(at / 1000) * 1000)
+  assert.equal(result.brief.reopenExpiresAt, at + 30 * 60_000)
+  assert.equal(result.brief.replayExpiresAt, at + 90 * 86_400_000)
   for (const [i, p] of [corp, runner].entries()) {
     const { history } = await p.request('history', { match })
     assert.deepEqual(history.map(step => step.side), sides)

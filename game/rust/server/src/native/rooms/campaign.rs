@@ -2,9 +2,58 @@
 //! and opposing list from prior story decisions. Clients can register the
 //! player's own deck, but cannot supply a custom setup or mission.
 use super::{Result, Side, SoloDeal, deck};
+use crate::native::matches::Match;
+
+impl Match {
+    pub(in crate::native) fn retired_chapter(&self) -> bool {
+        self.option("chapter").is_number() && self.option("campaign") != "second-shift"
+    }
+
+    /// The first story stored the branches in the two dealt lists.
+    /// Never use a player's current profile to complete an old recording.
+    pub(in crate::native) fn story_flags(&self) -> Value {
+        use trace7_live::manual::Side::{Corp, Runner};
+        let Some(chapter) = self.option("chapter").as_u64() else {
+            return Value::Null;
+        };
+        if let Some(flags) = self.settings.get("storyFlags") {
+            return flags.clone();
+        }
+        let mut flags = json!({});
+        let conduit = self
+            .deck(Runner)
+            .cards
+            .as_ref()
+            .is_some_and(|counts| counts.get("conduit").is_some_and(|&n| n > 0));
+        let mirror = self
+            .deck(Corp)
+            .identity
+            .as_deref()
+            .is_some_and(|id| Some(id) == deck::preset_identity("mirror"));
+        if matches!(chapter, 3 | 6 | 7 | 8 | 10) {
+            flags["route"] = json!(if conduit { "conduit" } else { "docklands" });
+        }
+        if matches!(chapter, 5 | 7 | 9 | 10) {
+            let decoy = if chapter == 5 { conduit } else { mirror };
+            flags["custody"] = json!(if decoy { "decoy" } else { "vault" });
+        }
+        if chapter == 8 {
+            flags["record"] = json!(if mirror { "signed" } else { "inside" });
+        }
+        if chapter == 10 {
+            flags["address"] = json!(if self.owner(Corp) == "AI" {
+                "renew"
+            } else {
+                "seal"
+            });
+        }
+        flags
+    }
+}
 use crate::native::commands::identifier;
 use serde_json::{Value, json};
 
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub(in crate::native) struct Chapter {
     pub title: &'static str,
     pub opponent: &'static str,
@@ -211,3 +260,6 @@ mod tests {
         assert!(chapter(11, &json!({})).is_none());
     }
 }
+
+#[cfg(test)]
+mod routes;

@@ -1,5 +1,5 @@
 use super::CORE_COST;
-use crate::ability::{ExtraCost, PassCoverage};
+use crate::ability::PassCoverage;
 use crate::behavior::{Decision, when};
 use crate::eligibility::Timing;
 use crate::shared::prelude::*;
@@ -8,12 +8,46 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "asmund_pudlat",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                distinct: true,
+                limit: 2,
+                batch: Some(crate::selection::StorageBatch {
+                    area: crate::selection::BatchArea::Stack,
+                    limit: usize::MAX,
+                    prompt: crate::ability::Text::Source("Host a virus or weapon on {0}?"),
+                    hint: |first| {
+                        Some(first.map_or(
+                        Key("Choose up to 2 different titles. You can take 1 into your grip each turn."),
+                        |p|crate::ability::Text::Card("Already chosen · {0}",p)))
+                    },
+                    decline: |n| {
+                        if n > 0 {
+                            Key("Keep 1")
+                        } else {
+                            Key("Host none")
+                        }
+                    },
+                    group: None,
+                    focus: false,
+                    resolve: |set| {
+                        set.shuffle();
+                        set.host()
+                    },
+                }),
+                accepts: |_, child| {
+                    child.card().has_subtype("virus") || child.card().has_subtype("weapon")
+                },
+                ..crate::selection::Storage::RUNNER
+            }),
             triggers: &[
                 on(
                     Event::Installed,
-                    Effect::RunnerPile(crate::selection::RunnerPile::HostFromStack),
+                    Effect::Runner(RunnerEffect::SelectForStorage),
                 ),
-                on(Event::TurnStarted, Effect::Runner(RunnerEffect::TakeHeld)),
+                crate::Trigger::question_effect(
+                    Event::TurnStarted,
+                    Effect::Runner(RunnerEffect::TakeHeld),
+                ),
             ],
             ..Definition::EMPTY
         },
@@ -37,8 +71,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             reactions: &[
                 Reaction::fixed(Event::FirstInstalledSpend),
-                Reaction::when(Event::HqBreach, |g| g.power() > 0),
-                Reaction::when(Event::RdBreach, |g| g.power() > 0),
+                Reaction::optional(Event::HqBreach, |g| g.power() > 0),
+                Reaction::optional(Event::RdBreach, |g| g.power() > 0),
             ],
             triggers: &[
                 on(
@@ -147,7 +181,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tsakhia_bankhar_gantulga",
         &Definition {
-            triggers: &[when(Event::TurnStarted, |_| Decision::AssignServer)],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::AssignServer,
+                |_| Decision::AssignServer,
+            )],
             assignment: Some(&crate::ice::Assignment {
                 prompt: "Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.",
                 preview: "First encounter here this turn. Each subroutine resolves as 1 net damage.",
@@ -206,6 +244,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::gain(3)
                 })
                 .mode("gain", 0)
+                .keep_pass(PassCoverage::EmergencyCredits)
                 .identified(0),
                 action(Cost::TrashAndPay(0), &[Effect::RemoveTags(1)], |_| Offer {
                     cue: Some("tag"),
@@ -215,6 +254,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 })
                 .requires(Requirement::Tagged)
                 .mode("remove-tag", 1)
+                .keep_pass(PassCoverage::TagRemoval)
                 .identified(1),
             ],
             ..Definition::EMPTY
@@ -241,6 +281,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "light_the_fire",
         &Definition {
             run_notes: crate::RunNotes {
+                commitment: Some(crate::ability::Text::Plus(
+                    &Key("Trash this card"),
+                    &CORE_COST.label,
+                )),
                 server_prompt: "Run a remote",
                 ..crate::RunNotes::STANDARD
             },
@@ -259,10 +303,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Run a remote"))
                 },
             )
-            .pay_extra(&ExtraCost {
-                effects: CORE_COST,
-                label: Number("{0} core damage", 1),
-            })],
+            .pay_extra(&CORE_COST)],
             triggers: &[when(Event::OwnRunSuccessful, |_| {
                 Decision::Apply(|g| g.trash_attacked_root())
             })],

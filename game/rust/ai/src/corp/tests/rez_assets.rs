@@ -1,0 +1,231 @@
+//! Keep settlement within the window under test. A support asset should
+//! not get credit for a rez during a later encounter or breach.
+use super::office::Office;
+use trace7_rules::{
+    Action, Phase,
+    Side::{Corp, Runner},
+    Uid,
+};
+
+pub(super) fn actions(t: &mut Office, clicks: u8) -> usize {
+    t.game.corp.clicks = clicks;
+    t.game.active = Corp;
+    t.game.side = Corp;
+    t.memory = Default::default();
+    let mut taken = 0;
+    for _ in 0..24 {
+        let a = t.pick();
+        if matches!(a.kind, "end-turn" | "continue") {
+            return taken;
+        }
+        if a.click_cost > 0 || matches!(a.kind, "credit" | "draw" | "play" | "advance") {
+            taken += 1;
+        }
+        t.act();
+        if t.game.winner.is_some() {
+            return taken;
+        }
+    }
+    panic!("Corp action phase did not end");
+}
+
+pub(super) fn window(t: &mut Office, site: &str, stop: &str) {
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.phase = Phase::Action;
+    t.memory = Default::default();
+    t.apply(Action::Run(site.into()));
+    let mut entered = false;
+    for _ in 0..40 {
+        if t.game.run.is_none() {
+            return;
+        }
+        let v = t.observe();
+        let phase = v.run.as_ref().unwrap().phase;
+        if phase == stop {
+            entered = true;
+        }
+        if entered && phase != stop && t.game.phase == Phase::Run {
+            return;
+        }
+        if t.game.side == Corp {
+            t.step();
+        } else {
+            let menu = t.game.actions();
+            let pass = menu
+                .iter()
+                .find(|a| **a == Action::Continue)
+                .unwrap_or(&menu[0]);
+            t.apply(pass.clone());
+        }
+    }
+    panic!("approach did not finish")
+}
+
+fn agenda(t: &mut Office, name: &str, counters: i16) -> Uid {
+    let uid = t.put(name, "new");
+    t.game.piece_mut(uid).unwrap().advancement = counters;
+    uid
+}
+
+#[test]
+fn leave_a_three_click_ability_hidden_until_there_are_three_usable_clicks() {
+    let mut t = Office::new();
+    let uid = t.put("humanoid_resources", "new");
+    actions(&mut t, 2);
+    assert!(!t.piece(uid).rezzed);
+    actions(&mut t, 3);
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == uid));
+}
+
+#[test]
+fn keep_an_archive_rescue_hidden_until_a_full_hq_must_defend_the_prize() {
+    let mut t = Office::new();
+    let doctor = t.put("spin_doctor", "new");
+    let agenda = t.copy("off_the_books");
+    let uid = agenda.uid;
+    t.game.corp.discard.push(agenda);
+    for _ in 0..5 {
+        t.add("hedge_fund");
+    }
+    super::hand_recovery::window(&mut t, None);
+    assert!(!t.piece(doctor).rezzed);
+    window(&mut t, "archives", "approach-server");
+    assert_eq!(t.game.corp.hand.len(), 7);
+    assert!(t.game.corp.deck.iter().any(|p| p.uid == uid));
+}
+
+#[test]
+fn prevent_breaking_the_approached_bioroid_even_with_another_legal_target() {
+    let mut t = Office::new();
+    t.live("ansel_1_0", "hq");
+    let wall = t.put("ansel_1_0", "rd");
+    let source = t.put("trieste_model_bioroids", "new");
+    actions(&mut t, 0);
+    assert!(!t.piece(source).rezzed);
+    window(&mut t, "rd", "approach-ice");
+    assert!(t.piece(source).rezzed && t.piece(wall).rezzed);
+    assert_eq!(
+        t.game
+            .rez_marks
+            .iter()
+            .filter(|&&(from, to)| from == source && to == wall)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn collect_an_ice_rez_bonus_only_if_the_defender_can_still_be_paid() {
+    for funded in [true, false] {
+        let mut t = Office::new();
+        let wall = t.put("palisade", "rd");
+        let asset = t.put("cybersand_harvester", "new");
+        t.game.corp.credits = t.piece(wall).id.card().cost.unwrap() + if funded { 2 } else { 0 };
+        window(&mut t, "rd", "approach-ice");
+        assert!(t.piece(wall).rezzed);
+        assert_eq!(t.piece(asset).credits, if funded { 2 } else { 0 });
+    }
+}
+
+#[test]
+fn prepare_to_prevent_only_the_net_damage_that_can_occur_in_this_window() {
+    for (name, expected) in [
+        ("neural_katana", true),
+        ("fairchild_3_0", false),
+        ("flare", false),
+    ] {
+        let mut t = Office::new();
+        t.live(name, "rd");
+        let source = t.put("prana_condenser", "new");
+        window(&mut t, "rd", "approach-ice");
+        assert_eq!(t.piece(source).rezzed, expected, "{name}");
+    }
+    for breach in [true, false] {
+        let mut t = Office::new();
+        let prize = agenda(&mut t, "fetal_ai", 5);
+        let source = t.put("prana_condenser", "new");
+        for _ in 0..4 {
+            t.add("sure_gamble");
+        }
+        if breach {
+            let site = t.site(prize);
+            window(&mut t, &site, "approach-server");
+        } else {
+            actions(&mut t, 1);
+            assert!(t.scored(prize));
+        }
+        assert_eq!(t.piece(source).rezzed, breach);
+    }
+}
+
+#[test]
+fn save_the_runner_tag_for_a_breach_that_can_steal_an_agenda() {
+    let mut t = Office::new();
+    let source = t.put("b_1001", "new");
+    t.game.runner.tags = 1;
+    window(&mut t, "archives", "approach-server");
+    assert!(!t.piece(source).rezzed);
+    for _ in 0..30 {
+        if t.game.run.is_none() {
+            break;
+        }
+        let menu = t.game.actions();
+        t.apply(
+            menu.iter()
+                .find(|a| **a == Action::Continue)
+                .unwrap_or(&menu[0])
+                .clone(),
+        );
+    }
+    window(&mut t, "rd", "approach-server");
+    assert!(t.game.run.is_none());
+    assert_eq!(t.game.runner.tags, 0);
+}
+
+#[test]
+fn withhold_the_credit_loss_until_the_score_is_affordable() {
+    let mut t = Office::new();
+    let source = t.put("magistrate_revontulet", "new");
+    let prize = agenda(&mut t, "off_the_books", 2);
+    let prior = t.game.runner.credits;
+    actions(&mut t, 0);
+    assert!(!t.piece(source).rezzed);
+    actions(&mut t, 1);
+    assert!(t.scored(prize));
+    assert_eq!(t.game.runner.credits, prior - 3);
+}
+
+#[test]
+fn refund_only_the_third_consecutive_credit_action() {
+    for clicks in [2, 3] {
+        let mut t = Office::prepared(crate::tests::pilot::Pilot::open(serde_json::json!({
+            "side":"corp","clicks":clicks,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":0,"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":30,"deck":vec!["sure_gamble";8]},
+            "servers":[{"id":"remote1","root":["wage_workers"]}]
+        })));
+        let source = t.game.server("remote1").unwrap().root[0].uid;
+        let count = actions(&mut t, clicks);
+        assert_eq!(t.piece(source).rezzed, clicks == 3);
+        assert_eq!(count, if clicks == 3 { 4 } else { 2 });
+    }
+}
+
+#[test]
+fn the_free_install_allows_a_two_click_score_using_a_commercial_operation() {
+    let mut t = Office::new();
+    let source = t.put("synchrocyclotron", "new");
+    let site = t.site(source);
+    t.put("palisade", &site);
+    let doctor = t.put("spin_doctor", "new");
+    let site = t.site(doctor);
+    t.put("palisade", &site);
+    t.put("palisade", "new");
+    let target = t.add("off_the_books");
+    t.add("flood_the_market");
+    t.game.corp.credits = 6;
+    actions(&mut t, 2);
+    assert!(t.piece(source).rezzed);
+    assert!(t.scored(target));
+}

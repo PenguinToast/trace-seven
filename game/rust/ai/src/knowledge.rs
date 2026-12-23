@@ -47,19 +47,7 @@ fn remote(s: &Server) -> bool {
     !matches!(s.id.as_str(), "hq" | "rd" | "archives")
 }
 
-fn deck_print(print: PrintId) -> Option<PrintId> {
-    if print.name() == "reboot_consolidation" {
-        return None; // supplied by the identity, never in the registered list
-    }
-    if let Some(d) = definition(print) {
-        for modifier in d.modifiers {
-            if let Modifier::FrontPrint(front) = modifier {
-                return id(front).ok();
-            }
-        }
-    }
-    Some(print)
-}
+use trace7_rules::cards::deck_print;
 
 #[derive(Default)]
 struct Count<'a> {
@@ -94,7 +82,7 @@ impl Knowledge {
                 ..Self::default()
             };
         }
-        let scouting = level == ARCHITECT && !v.mission && !v.heist;
+        let scouting = level == ARCHITECT && v.mission.is_none() && v.heist.is_none();
         self.identity = scouting.then_some(rival(v).identity).flatten();
         if self.identity.is_some() {
             self.scout(v, listed);
@@ -110,6 +98,12 @@ impl Knowledge {
                 self.observe_flood(v);
             }
             self.shown_cards.observe(v);
+        } else if scouting && v.side.is_corp() {
+            // Ordering our own R&D is useful even when no opposing list
+            // is supplied. Do not retain opponent hand evidence here.
+            self.flood = None;
+            self.shown_cards.observe(v);
+            self.shown_cards.hand.clear();
         } else {
             self.flood = None;
             self.shown_cards = ShownCards::default();
@@ -227,6 +221,11 @@ impl Knowledge {
         self.flood.as_ref().map_or(0, |f| f.count)
     }
 
+    #[cfg(test)]
+    pub(super) fn observed_roots(&mut self) -> &mut BTreeMap<String, PrintId> {
+        &mut self.roots
+    }
+
     pub(super) fn known_root(&self, uid: &str) -> Option<PrintId> {
         self.roots.get(uid).copied()
     }
@@ -244,10 +243,29 @@ impl Knowledge {
             .filter(|p| p.card().side == Side::Corp)
     }
 
+    pub(super) fn depths(&self) -> &[Option<PrintId>] {
+        &self.shown_cards.top
+    }
+
+    pub(super) fn upcoming_rd(&self, count: usize) -> &[Option<PrintId>] {
+        let Some(access) = &self.shown_cards.access else {
+            return &[];
+        };
+        let tail = self.depths().get(access.retained..).unwrap_or_default();
+        &tail[..count.min(tail.len())]
+    }
+
+    pub(super) fn ordering_prefix(&self) -> &[PrintId] {
+        &self.shown_cards.ordered
+    }
+
     pub(super) fn prefix(&self) -> impl Iterator<Item = PrintId> + '_ {
         self.shown_cards.top.iter().map_while(|p| *p)
     }
 
+    pub(crate) fn declined_install(&self, turn: u32) -> bool {
+        self.shown_cards.declined == Some(turn) && self.top().is_some()
+    }
     pub(super) fn top(&self) -> Option<PrintId> {
         self.shown_cards.top.first().copied().flatten()
     }
@@ -256,7 +274,32 @@ impl Knowledge {
         self.shown_cards.hand.iter().any(|p| p.name() == name)
     }
 
-    fn copies(&self, list: Option<&List>, print: PrintId) -> u16 {
+    fn influence(&self, print: PrintId) -> u32 {
+        let card = print.card();
+        if self
+            .identity
+            .is_some_and(|id| id.card().faction == card.faction)
+        {
+            0
+        } else {
+            u32::from(card.influence.unwrap_or(0))
+        }
+    }
+
+    fn spent_influence(&self) -> u32 {
+        self.shown
+            .iter()
+            .map(|(&print, &copies)| self.influence(print) * u32::from(copies))
+            .sum()
+    }
+
+    // An over-budget observation can reflect discounts or an exception.
+    // It cannot prove that no influence remains.
+    fn remaining_influence(&self) -> Option<u32> {
+        u32::from(self.identity?.card().limit?).checked_sub(self.spent_influence())
+    }
+
+    pub(super) fn copies(&self, list: Option<&List>, print: PrintId) -> u16 {
         let unavailable = self.outside.get(&print).copied().unwrap_or(0);
         if let Some(list) = list {
             return list
@@ -297,29 +340,12 @@ impl Knowledge {
         {
             cap = cap.min(2);
         }
-        let import = |p: PrintId| {
-            let c = p.card();
-            if c.faction == identity.faction {
-                0
-            } else {
-                u32::from(c.influence.unwrap_or(0))
-            }
-        };
-        let cost = import(print);
+        let cost = self.influence(print);
         if cost > 0
-            && let Some(limit) = identity.limit
+            && let Some(left) = self.remaining_influence()
         {
-            let spent = self
-                .shown
-                .iter()
-                .map(|(&p, &n)| import(p) * u32::from(n))
-                .sum::<u32>();
-            // An over-budget observation implies a discount or an exception.
-            // It cannot prove there is no influence left.
-            if let Some(left) = u32::from(limit).checked_sub(spent) {
-                let seen = self.shown.get(&print).copied().unwrap_or(0);
-                cap = cap.min(seen.saturating_add((left / cost) as u16));
-            }
+            let seen = self.shown.get(&print).copied().unwrap_or(0);
+            cap = cap.min(seen.saturating_add((left / cost) as u16));
         }
         cap.saturating_sub(unavailable)
     }
@@ -341,32 +367,55 @@ impl Knowledge {
             && self.copies(list, print) > 0
     }
 
+    /// Keep a possible off-faction punishment separate from a known
+    /// damage operation. It can motivate one precaution without adding
+    /// four damage to every turn and breach forecast.
+    pub(super) fn tag_finishers<'a>(
+        &'a self,
+        list: Option<&'a List>,
+    ) -> impl Iterator<Item = PrintId> + 'a {
+        let likely = (list.is_none() && self.threat(None, "end_of_the_line", false))
+            .then(|| id("end_of_the_line").ok())
+            .flatten();
+        list.unwrap_or(&self.shown)
+            .keys()
+            .copied()
+            .chain(likely.filter(|id| !self.shown.contains_key(id)))
+            .filter(move |&p| self.copies(list, p) > 0)
+    }
+
     pub(super) fn tag_plan(&self, list: Option<&List>) -> bool {
         if !self.identity.is_some_and(|p| p.card().side == Side::Corp) {
             return false;
         }
         // Generic income with a conditional tag bonus is weak evidence.
         list.unwrap_or(&self.shown).keys().any(|p| {
-            matches!(
-                p.name(),
-                "oppo_research"
-                    | "scorched_earth"
-                    | "reboot_scorched_earth"
-                    | "closed_accounts"
-                    | "boom"
-                    | "high_profile_target"
-                    | "psychographics"
-                    | "traffic_accident"
-                    | "backroom_machinations"
-                    | "bigger_picture"
-                    | "end_of_the_line"
-                    | "hypoxia"
-                    | "ip_enforcement"
-                    | "retribution"
-                    | "shipment_from_vladisibirsk"
-                    | "trust_operation"
-                    | "unleash"
-            ) && (list.is_none() || self.copies(list, *p) > 0)
+            use trace7_rules::cards::ai::Hint;
+            let damage = definition(*p).is_some_and(|d| {
+                d.ai.iter()
+                    .any(|h| matches!(h, Hint::DamagePerTag { .. } | Hint::TaggedDamage { .. }))
+            });
+            (damage
+                || matches!(
+                    p.name(),
+                    "oppo_research"
+                        | "scorched_earth"
+                        | "reboot_scorched_earth"
+                        | "closed_accounts"
+                        | "boom"
+                        | "high_profile_target"
+                        | "psychographics"
+                        | "traffic_accident"
+                        | "backroom_machinations"
+                        | "bigger_picture"
+                        | "hypoxia"
+                        | "ip_enforcement"
+                        | "retribution"
+                        | "shipment_from_vladisibirsk"
+                        | "trust_operation"
+                        | "unleash"
+                ))
+                && (list.is_none() || self.copies(list, *p) > 0)
         })
     }
 
@@ -458,8 +507,10 @@ impl Knowledge {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 pub(super) struct Remote {
+    #[cfg(test)]
+    pub features: [f64; 24],
     pub modeled: f64,
     pub estimate: f64,
     pub agendas: usize,
@@ -472,16 +523,16 @@ pub(super) struct Remote {
 
 // The bias is the final element of each row. Keep the feature order and
 // floating-point accumulation order identical to the reference policy.
-struct Model<const N: usize> {
-    bias: f64,
-    hidden: [[f64; N]; 16],
-    out: [f64; 16],
+pub struct Model<const N: usize, const H: usize = 16> {
+    pub bias: f64,
+    pub hidden: [[f64; N]; H],
+    pub out: [f64; H],
 }
 include!(concat!(env!("OUT_DIR"), "/belief.rs"));
 
-impl<const N: usize> Model<N> {
-    fn probability(&self, x: &[f64]) -> f64 {
-        debug_assert_eq!(x.len() + 1, N);
+impl<const N: usize, const H: usize> Model<N, H> {
+    pub fn probability(&self, x: &[f64]) -> f64 {
+        assert_eq!(x.len() + 1, N);
         let mut logit = self.bias;
         for (w, weight) in self.hidden.iter().zip(self.out) {
             let z = w.iter().zip(x).fold(w[N - 1], |z, (a, b)| z + a * b);
@@ -493,6 +544,96 @@ impl<const N: usize> Model<N> {
 
 fn scale(x: f64, d: f64) -> f64 {
     (x / d).min(1.)
+}
+
+/// Inputs shared by the live belief model and the offline expert. Each
+/// model supplies the observations available at its own decision boundary.
+fn remote_inputs(
+    v: &Observation,
+    s: &Server,
+    root: impl Fn(&Seen) -> Option<PrintId>,
+    age: impl Fn(&Seen) -> u32,
+) -> Option<([f64; 18], usize, i64)> {
+    let mut unknown = 0usize;
+    let mut recent = u32::MAX;
+    let mut advancement = 0;
+    for p in &s.root {
+        if root(p).is_none() {
+            unknown += 1;
+            recent = recent.min(age(p));
+            advancement = advancement.max(p.counters.advancement);
+        }
+    }
+    if unknown == 0 {
+        return None;
+    }
+    let mut new = 0;
+    let mut open = 0;
+    let mut total = 0;
+    let mut most = 0;
+    let mut assets = 0;
+    let mut traps = 0;
+    let mut observe = |print: PrintId| {
+        assets += usize::from(print.card().kind == Kind::Asset);
+        traps += usize::from(print.card().has_subtype("ambush"));
+    };
+    for p in &v.corp.discard {
+        if let Some(print) = p.id {
+            observe(print);
+        }
+    }
+    for t in v.servers.iter().filter(|t| remote(t)) {
+        most = most.max(t.ice.len());
+        total += t.root.len();
+        let mut hidden = false;
+        for p in &t.root {
+            if let Some(print) = root(p) {
+                observe(print);
+            } else {
+                hidden = true;
+                new += usize::from(age(p) == 0);
+            }
+        }
+        open += usize::from(t.ice.is_empty() && hidden);
+    }
+    let features = [
+        scale(s.ice.len() as f64, 3.),
+        scale(s.ice.iter().filter(|p| p.rezzed).count() as f64, 2.),
+        scale((unknown - 1) as f64, 2.),
+        scale((s.root.len() - unknown) as f64, 2.),
+        scale(advancement as f64, 3.),
+        scale(f64::from(recent), 4.),
+        f64::from(recent == 0),
+        scale(new as f64, 3.),
+        scale(open as f64, 5.),
+        scale(total as f64, 8.),
+        scale(assets as f64, 5.),
+        scale(traps as f64, 2.),
+        scale(v.corp.credits as f64, 12.),
+        scale(v.corp.hand_size as f64, 6.),
+        scale(v.corp.points as f64, v.corp.goal.max(1) as f64),
+        scale(v.runner.points as f64, v.runner.goal.max(1) as f64),
+        scale(f64::from(v.turn), 12.),
+        scale(most.saturating_sub(s.ice.len()) as f64, 3.),
+    ];
+    Some((features, unknown, advancement))
+}
+
+pub fn remote_features(
+    v: &Observation,
+    s: &Server,
+    since: impl Fn(&str) -> Option<u32>,
+) -> Option<[f64; 18]> {
+    if v.side != Side::Runner || !remote(s) {
+        return None;
+    }
+    remote_inputs(
+        v,
+        s,
+        |p| p.id,
+        |p| v.turn.saturating_sub(since(&p.uid).unwrap_or(v.turn)),
+    )
+    .map(|r| r.0)
 }
 
 impl Knowledge {
@@ -559,17 +700,7 @@ impl Knowledge {
             v.turn
                 .saturating_sub(*self.first_seen.get(&p.uid).unwrap_or(&v.turn))
         };
-        let mut unknown = 0usize;
-        let mut recent = u32::MAX;
-        let mut advancement = 0;
-        for p in &s.root {
-            if root(p).is_none() {
-                unknown += 1;
-                recent = recent.min(age(p));
-                advancement = advancement.max(p.counters.advancement);
-            }
-        }
-        if unknown == 0 {
+        let Some((features, unknown, advancement)) = remote_inputs(v, s, root, age) else {
             if s.root
                 .iter()
                 .filter_map(root)
@@ -579,58 +710,14 @@ impl Knowledge {
                 result.modeled = 1.;
             }
             return result;
-        }
-        let mut new = 0;
-        let mut open = 0;
-        let mut total = 0;
-        let mut most = 0;
-        let mut assets = 0;
-        let mut traps = 0;
-        let mut observe = |print: PrintId| {
-            assets += usize::from(print.card().kind == Kind::Asset);
-            traps += usize::from(print.card().has_subtype("ambush"));
         };
-        for p in &v.corp.discard {
-            if let Some(print) = p.id {
-                observe(print);
-            }
-        }
-        for t in v.servers.iter().filter(|t| remote(t)) {
-            most = most.max(t.ice.len());
-            total += t.root.len();
-            let mut hidden = false;
-            for p in &t.root {
-                if let Some(print) = root(p) {
-                    observe(print);
-                } else {
-                    hidden = true;
-                    new += usize::from(age(p) == 0);
-                }
-            }
-            open += usize::from(t.ice.is_empty() && hidden);
-        }
         let mut x = [0.; 24];
-        x[..18].copy_from_slice(&[
-            scale(s.ice.len() as f64, 3.),
-            scale(s.ice.iter().filter(|p| p.rezzed).count() as f64, 2.),
-            scale((unknown - 1) as f64, 2.),
-            scale((s.root.len() - unknown) as f64, 2.),
-            scale(advancement as f64, 3.),
-            scale(f64::from(recent), 4.),
-            f64::from(recent == 0),
-            scale(new as f64, 3.),
-            scale(open as f64, 5.),
-            scale(total as f64, 8.),
-            scale(assets as f64, 5.),
-            scale(traps as f64, 2.),
-            scale(v.corp.credits as f64, 12.),
-            scale(v.corp.hand_size as f64, 6.),
-            scale(v.corp.points as f64, v.corp.goal.max(1) as f64),
-            scale(v.runner.points as f64, v.runner.goal.max(1) as f64),
-            scale(f64::from(v.turn), 12.),
-            scale(most.saturating_sub(s.ice.len()) as f64, 3.),
-        ]);
+        x[..18].copy_from_slice(&features);
         let Some(list) = list else {
+            #[cfg(test)]
+            {
+                result.features = x;
+            }
             result.modeled = CLOSED.probability(&x[..18]);
             result.estimate = result.modeled;
             return result;
@@ -685,6 +772,10 @@ impl Knowledge {
             scale(result.agendas as f64, 12.),
             scale(runner_credits as f64, 12.),
         ]);
+        #[cfg(test)]
+        {
+            result.features = x;
+        }
         result.modeled = LISTED.probability(&x);
         result.estimate = if remote(s)
             && result.agendas > 0
@@ -721,7 +812,7 @@ struct ShownCards {
     #[serde(default)]
     draws: u64,
     #[serde(default)]
-    hq_cursor: u64,
+    hq_cursor: Option<u64>,
     #[serde(default)]
     leaving_hq: Option<PrintId>,
     hand: Vec<PrintId>,
@@ -731,12 +822,43 @@ struct ShownCards {
     access: Option<AccessCursor>,
     pick: Option<usize>,
     ordered: Vec<PrintId>,
+    #[serde(default)]
+    declined: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct AccessCursor {
     index: usize,
     retained: usize,
+}
+
+/// A separate reader of the Runner's public observations for offline audits.
+/// Never shares the acting policy's memory or accepts an authoritative deck.
+#[derive(Default)]
+pub struct RunnerKnowledge(ShownCards);
+
+impl RunnerKnowledge {
+    pub fn observe(&mut self, view: &Observation) {
+        assert_eq!(view.side, Side::Runner);
+        self.0.observe(view);
+    }
+
+    pub fn remember(&mut self, view: &Observation, selected: &Offer) {
+        assert_eq!(view.side, Side::Runner);
+        self.0.remember(view, selected);
+    }
+
+    pub fn top(&self) -> Option<PrintId> {
+        self.0.top.first().copied().flatten()
+    }
+
+    pub fn known_top(&self) -> &[Option<PrintId>] {
+        &self.0.top
+    }
+
+    pub fn access_retained(&self) -> usize {
+        self.0.access.as_ref().map_or(0, |a| a.retained)
+    }
 }
 
 impl ShownCards {
@@ -765,17 +887,18 @@ impl ShownCards {
     /// There may be no Runner decisions during an entire Corp turn. A
     /// draw followed by an install can leave the same hand size while
     /// changing which titles the Runner can still account for.
-    fn observe_hq(&mut self, v: &Observation, drew: bool) {
+    fn observe_hq(&mut self, v: &Observation, drew: bool) -> [Option<PrintId>; LIMIT] {
+        let mut looked = [None; LIMIT];
         let changes = &v.hq_changes;
         let pending = changes
             .count
-            .checked_sub(self.hq_cursor)
+            .checked_sub(self.hq_cursor.unwrap_or_default())
             .and_then(|n| changes.recent.len().checked_sub(n as usize));
-        self.hq_cursor = changes.count;
+        self.hq_cursor = Some(changes.count);
         let Some(start) = pending else {
             self.hand.clear();
             self.leaving_hq = None;
-            return;
+            return looked;
         };
         let draws = v.corp_draws.saturating_sub(self.draws) as usize;
         let mut size = self.turn.map(|_| self.hand_size.saturating_add(draws));
@@ -785,6 +908,37 @@ impl ShownCards {
                 known = self.known_draws(known, at);
             }
             match change {
+                HqChange::RdLook {
+                    id,
+                    index,
+                    size,
+                    shuffles,
+                } => {
+                    let since = v.corp_draws.saturating_sub(at) as usize;
+                    let index = usize::from(index);
+                    if index >= LIMIT
+                        || shuffles != v.corp_shuffles
+                        || size.checked_sub(since) != Some(v.corp.deck as usize)
+                    {
+                        continue;
+                    }
+                    if let Some(offset) = index.checked_sub(since) {
+                        looked[offset] = Some(id);
+                    } else if self.turn.is_none() && v.side == Side::Runner {
+                        // First decision after a public reveal, potentially
+                        // after the Corp's whole turn. Apply later departures
+                        // below in their actual order.
+                        self.hold(id, Side::Corp);
+                    } else if drew {
+                        // This draw is still ahead of the observed event.
+                        // Feed the print to the ordinary ordered HQ transfer.
+                        let from = draws.saturating_sub(since) + index;
+                        if from < LIMIT {
+                            self.top.resize(self.top.len().max(from + 1), None);
+                            self.top[from] = Some(id);
+                        }
+                    }
+                }
                 HqChange::Seen(id) => self.hold(id, Side::Corp),
                 HqChange::Arrived(id) => {
                     size = size.map(|n| n + 1);
@@ -818,6 +972,7 @@ impl ShownCards {
         } else if size.is_some_and(|n| n != v.corp.hand_size) {
             self.hand.clear();
         }
+        looked
     }
 
     fn indexed(&mut self, v: &Observation, p: &Seen, print: PrintId) {
@@ -858,6 +1013,12 @@ impl ShownCards {
     }
 
     fn observe(&mut self, v: &Observation) {
+        // Old memory may know a print without a position in the ordered
+        // disclosure stream. Only trust evidence from the current observation
+        // until a cursor has been established. A recorded zero is valid.
+        if self.hq_cursor.is_none() && self.turn.is_some() {
+            *self = Self::default();
+        }
         let other = rival(v);
         let side = v.side.other();
         let new_turn = self.turn != Some(v.turn);
@@ -865,12 +1026,14 @@ impl ShownCards {
         let drew = draws > 0
             && self.shuffles == v.corp_shuffles
             && u64::try_from(self.deck_size - v.corp.deck) == Ok(draws);
-        if side == Side::Corp {
-            self.observe_hq(v, drew);
-        } else {
-            // Grip reveals reflect all public moves since the last decision,
-            // including a hidden departure followed by an equal-size refill.
+        let looked = self.observe_hq(v, drew);
+        if side == Side::Runner {
+            // The Corp's private looks supply the ordered prefix only.
+            // Public grip evidence below replaces any previous sightings.
             self.hand.clear();
+        }
+        if self.deck_size != v.corp.deck || self.shuffles != v.corp_shuffles || new_turn {
+            self.declined = None;
         }
         self.turn = Some(v.turn);
         self.draws = v.corp_draws;
@@ -920,6 +1083,12 @@ impl ShownCards {
             self.pick = None;
         }
         self.deck_size = v.corp.deck;
+        for (index, id) in looked.into_iter().enumerate() {
+            if id.is_some() {
+                self.top.resize(self.top.len().max(index + 1), None);
+                self.top[index] = id;
+            }
+        }
 
         if v.side == Side::Runner
             && v.phase == "access"
@@ -985,6 +1154,14 @@ impl ShownCards {
                 }
                 _ => {}
             }
+        }
+        if v.side == Side::Corp
+            && (selected.mode.as_deref() == Some("decline") || selected.answer == Some(false))
+            && v.offers
+                .iter()
+                .any(|a| a.deck_position.is_some() && a.pick_purpose == Some("install"))
+        {
+            self.declined = Some(v.turn);
         }
         let (Some(pos), Some(print)) = (selected.deck_position, selected.id) else {
             return;
@@ -1182,6 +1359,114 @@ mod tests {
     }
 
     #[test]
+    fn absent_knowledge_cursor_discards_unverified_cards_and_accepts_new_evidence() {
+        let mut v = runner();
+        v.corp.deck = 3;
+        let mut saved = ShownCards::default();
+        saved.observe(&v);
+        let prize = id("offworld_office").unwrap();
+        saved.top.push(Some(prize));
+        let mut payload = serde_json::to_value(&saved).unwrap();
+        assert_eq!(payload["hq_cursor"], 0);
+        saved.observe(&v);
+        assert_eq!(saved.top, [Some(prize)]);
+        payload.as_object_mut().unwrap().remove("hq_cursor");
+        let mut prior: ShownCards = serde_json::from_value(payload).unwrap();
+        prior.observe(&v);
+        assert!(prior.top.is_empty());
+        let seen = id("hedge_fund").unwrap();
+        v.hq_changes.count = 1;
+        v.hq_changes.recent.push((
+            v.corp_draws,
+            HqChange::RdLook {
+                id: seen,
+                index: 0,
+                size: 3,
+                shuffles: v.corp_shuffles,
+            },
+        ));
+        prior.observe(&v);
+        assert_eq!(prior.top, [Some(seen)]);
+    }
+
+    #[test]
+    fn private_stack_and_rd_looks_keep_separate_order_and_shuffle_boundaries() {
+        let mut view = runner();
+        view.corp.deck = 3;
+        view.runner.deck = 3;
+        let grip = id("cleaver").unwrap();
+        let corp = id("hedge_fund").unwrap();
+        view.stack.top = vec![grip; 2];
+        let mut memory = RunnerKnowledge::default();
+        memory.observe(&view);
+        assert!(memory.known_top().is_empty());
+        for index in 0..2 {
+            view.hq_changes.count += 1;
+            view.hq_changes.recent.push((
+                view.corp_draws,
+                HqChange::RdLook {
+                    id: corp,
+                    index,
+                    size: 3,
+                    shuffles: view.corp_shuffles,
+                },
+            ));
+        }
+        memory.observe(&view);
+        assert_eq!(memory.known_top(), &[Some(corp); 2]);
+        assert_eq!(view.stack.top, [grip; 2]);
+        view.stack.top.clear();
+        for _ in 0..24 {
+            view.stack.cursor += 1;
+            memory.observe(&view);
+        }
+        assert_eq!(memory.known_top(), &[Some(corp); 2]);
+        view.corp_shuffles += 1;
+        view.hq_changes.recent.clear();
+        memory.observe(&view);
+        assert!(memory.known_top().is_empty());
+    }
+
+    #[test]
+    fn a_private_look_crosses_a_draw_once_and_expires_on_shuffle() {
+        let mut v = runner();
+        v.corp.hand_size = 0;
+        v.corp.deck = 3;
+        let mut memory = Knowledge::default();
+        memory.observe(&v, ARCHITECT, true);
+        let first = id("hedge_fund").unwrap();
+        let second = id("project_atlas").unwrap();
+        v.hq_changes.count = 2;
+        for (index, id) in [(0, first), (1, second)] {
+            v.hq_changes.recent.push((
+                v.corp_draws,
+                HqChange::RdLook {
+                    id,
+                    index,
+                    size: 3,
+                    shuffles: v.corp_shuffles,
+                },
+            ));
+        }
+        let mut stale = memory.clone();
+        v.corp_draws += 1;
+        v.corp.hand_size += 1;
+        v.corp.deck -= 1;
+        memory.observe(&v, ARCHITECT, true);
+        assert_eq!(memory.known_hq().collect::<Vec<_>>(), [first]);
+        assert_eq!(memory.top(), Some(second));
+        memory.observe(&v, ARCHITECT, true);
+        assert_eq!(memory.top(), Some(second));
+        v.corp_shuffles += 1;
+        for m in [&mut stale, &mut memory] {
+            m.observe(&v, ARCHITECT, true);
+            assert_eq!(m.top(), None);
+        }
+        assert!(stale.known_hq().next().is_none());
+        assert_eq!(memory.known_hq().collect::<Vec<_>>(), [first]);
+    }
+
+    #[test]
     fn intervening_corp_turn_removes_possible_ice_and_plays_in_draw_order() {
         let mut v = runner();
         let mut memory = Knowledge::default();
@@ -1314,5 +1599,94 @@ mod tests {
         v.reveals.clear();
         memory.observe(&v, ARCHITECT, true);
         assert!(!memory.held("mayfly"));
+    }
+}
+
+#[cfg(test)]
+mod conditions;
+
+#[cfg(test)]
+impl Knowledge {
+    /// Inject already learned prints into a seat's test memory without
+    /// exposing the referee's live deck, shuffle order or opponent hand.
+    pub(crate) fn remember_public(&mut self, top: &[&str], grip: &[&str]) {
+        self.shown_cards.top = top
+            .iter()
+            .map(|s| (!s.is_empty()).then(|| trace7_rules::id(s).unwrap()))
+            .collect();
+        self.shown_cards.hand = grip.iter().map(|s| trace7_rules::id(s).unwrap()).collect();
+    }
+}
+
+impl super::Memory {
+    /// Refresh only information available at this decision in an open-list
+    /// evaluation, without committing an action to the live policy history.
+    pub fn observed(&self, v: &Observation) -> Self {
+        let mut next = if self.knowledge.side.is_some_and(|s| s != v.side) {
+            Self::default()
+        } else {
+            self.clone()
+        };
+        next.knowledge.observe(v, ARCHITECT, true);
+        next
+    }
+
+    pub fn known_roots(&self) -> &BTreeMap<String, PrintId> {
+        &self.knowledge.roots
+    }
+
+    pub fn known_rd(&self) -> &[Option<PrintId>] {
+        self.knowledge.depths()
+    }
+
+    pub fn known_hand(&self) -> &[PrintId] {
+        &self.knowledge.shown_cards.hand
+    }
+
+    /// Infer only from a Runner's public board. The Corp sees the installed
+    /// cards and must never supply features for this estimate.
+    pub fn agenda_probability(&self, v: &Observation, s: &Server, list: &List) -> Option<f64> {
+        (v.side == Side::Runner).then(|| self.knowledge.remote(v, s, Some(list)).estimate)
+    }
+}
+
+impl super::Memory {
+    /// Bind retained observations to a hypothetical position's fresh
+    /// addresses. The new journal starts at its own draw and shuffle clocks.
+    pub fn in_branch(
+        &self,
+        source: &Observation,
+        target: &Observation,
+        addresses: &BTreeMap<String, String>,
+    ) -> Option<Self> {
+        if source.side != target.side
+            || source.turn != target.turn
+            || source.corp.deck != target.corp.deck
+            || rival(source).hand_size != rival(target).hand_size
+        {
+            return None;
+        }
+        fn bind<T>(m: &mut BTreeMap<String, T>, addresses: &BTreeMap<String, String>) {
+            *m = std::mem::take(m)
+                .into_iter()
+                .filter_map(|(key, value)| Some((addresses.get(&key)?.clone(), value)))
+                .collect();
+        }
+        let mut next = self.observed(source);
+        let k = &mut next.knowledge;
+        bind(&mut k.roots, addresses);
+        bind(&mut k.first_seen, addresses);
+        bind(&mut k.past_balance, addresses);
+        k.shown_cards.shuffles = target.corp_shuffles;
+        k.shown_cards.draws = target.corp_draws;
+        k.shown_cards.hq_cursor = Some(target.hq_changes.count);
+        k.shown_cards.access = None;
+        next.visits = Default::default();
+        next.intent = Default::default();
+        Some(next)
+    }
+
+    pub fn run_visits(&self, server: &str) -> u8 {
+        self.runs.visits(server)
     }
 }

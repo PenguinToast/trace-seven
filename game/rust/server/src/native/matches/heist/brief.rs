@@ -147,7 +147,7 @@ fn the_final_result_reveals_the_division_profile_separately_from_scouting() {
         json!({"plan":intel.profile.plan})
     );
     for winner in [Side::Corp, Side::Runner] {
-        m.winner = Some(winner);
+        m.winner = Some(winner.into());
         let result = brief(&m, &a);
         assert_eq!(result["heistReveal"], json!(intel.profile));
         assert_eq!(result["heist"]["dossier"], opening["heist"]["dossier"]);

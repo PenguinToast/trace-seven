@@ -202,6 +202,12 @@ fn declining_q_loop_keeps_the_revealed_top_but_consumes_its_use() {
     assert_eq!(piece(&b, source).used, Some(b.game.serial));
     assert_eq!(b.game.runner.credits, 29);
     assert_eq!(b.game.runner.deck[0].uid, card);
+    for seat in [crate::Side::Corp, crate::Side::Runner] {
+        assert_eq!(
+            b.game.runner_state.stack.for_seat(seat).top,
+            [b.game.runner.deck[0].id]
+        );
+    }
 }
 
 // auditRigSearch:131
@@ -246,7 +252,10 @@ fn declining_recovery_keeps_clone_chip_in_heap_and_removes_the_back() {
 // auditRigSearch:151
 #[test]
 fn wizard_chest_installs_the_named_copy_or_shuffles_every_card_back() {
-    for (name, index) in [("corroder", 1), ("wyldside", 2)] {
+    for (name, kind) in [
+        ("corroder", crate::Kind::Program),
+        ("wyldside", crate::Kind::Resource),
+    ] {
         for install in [false, true] {
             let mut b = table();
             let p = rig(&mut b, "the_wizards_chest");
@@ -258,7 +267,7 @@ fn wizard_chest_installs_the_named_copy_or_shuffles_every_card_back() {
             let event = top(&mut b, "sure_gamble");
             let handle = piece(&b, other).handle;
             ability(&mut b, p);
-            amount(&mut b, index);
+            exact(&mut b, Action::Runner(Pick::Type(kind)));
             if install {
                 take(&mut b, target);
             } else {

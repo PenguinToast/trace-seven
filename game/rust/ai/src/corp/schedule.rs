@@ -174,7 +174,10 @@ impl Seat<'_> {
             || self.credits < 1
             || self.clicks < 1
             || first.cannot_score
-            || !regular(first)
+            || rules(first)?.requirement.is_some()
+            || rules(first)?
+                .scoring
+                .is_some_and(|s| s.cost_restriction.is_some())
         {
             return None;
         }
@@ -194,26 +197,63 @@ impl Seat<'_> {
         let refund = self.bank().refund;
         let funds = self.credits - 1 + refund;
         let guard = self.coverage_after(site, funds, None);
-        let spare = funds + self.start_income() - guard.paid - 2;
+        let payout: i64 = effects(first.id?, Event::Scored)
+            .filter_map(|e| match e {
+                Effect::Gain(n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .sum();
+        let reserve = funds + self.start_income() - guard.paid;
+        let spare = reserve - 2 + payout;
         if guard.tax == 0.
-            || spare < 1
+            || reserve < 2
             || self.exposes_score(first.id?, site, guard)
             || (!guard.stop && guard.tax <= (self.contest_bank(3) + self.run_funding(site)) as f64)
         {
             return None;
         }
-        let next = self
+        let second = self
             .hand
             .iter()
             .filter(|p| regular(p) && left(p) == 3 && left(p) <= spare + refund)
-            .filter_map(|p| Some(i64::from(printed(p)?.points?)))
-            .max()?;
-        if near_win(c, points + next) {
-            Some(70)
-        } else if remaining == 3 && refund == 0 {
-            None
-        } else {
-            Some(48)
+            .max_by_key(|p| printed(*p).and_then(|card| card.points))?;
+        if self.fast_from_hand(second, spare) {
+            return None;
         }
+        let wins = near_win(c, points + i64::from(printed(second)?.points?));
+        let signal = first.counters.advancement == 0
+            && !first.rezzed
+            && self.own.is_none_or(|list| {
+                list.keys()
+                    .any(|id| matches!(id.card().kind, Kind::Asset | Kind::Upgrade))
+            });
+        if signal && remaining == 3 && !wins && refund == 0 {
+            return None;
+        }
+        let mut risk = self.reveal_risk(site, defense::Layer::Current, funds, 0, first);
+        if risk > 0. && near_win(&self.view.runner, points) {
+            return None;
+        }
+        if !first.rezzed
+            && self
+                .rig()
+                .any(|p| !p.suppressed && p.id.is_some_and(|id| id.name() == "hermes"))
+        {
+            for central in ["hq", "rd"] {
+                let location = self.server(central);
+                if let Some((hit, _)) =
+                    self.central_odds(location, self.guard(location, funds), None)
+                {
+                    risk = risk.max(hit);
+                }
+            }
+        }
+        // A stolen agenda costs each optional advance plus the value lost
+        // from giving away a previously concealed target.
+        let loss = 2 - refund + if signal { 1 + remaining } else { 0 };
+        if risk * (loss as f64) >= (1. - risk) * if wins { 1. } else { 0.5 } {
+            return None;
+        }
+        if wins { Some(70) } else { Some(48) }
     }
 }

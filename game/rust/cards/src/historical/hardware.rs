@@ -1,6 +1,7 @@
 use crate::behavior::Damage;
 use crate::bonuses::{Bonuses, Changes, Spend};
 use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
+use crate::selection::trade::{Area, Trade};
 use crate::shared::prelude::*;
 use trace7_catalog::Kind;
 
@@ -24,7 +25,7 @@ pub(crate) const fn cortez<const N: i16>() -> Definition {
                     side: Side::Corp,
                     filter: |p| p.ice,
                     action: crate::selection::BoardAction::TaxRez(N),
-                    after_hq: false,
+                    timing: crate::selection::BoardTiming::Any,
                     prompt: "Choose ice",
                     unavailable: "No eligible ice",
                 }
@@ -49,12 +50,16 @@ pub(crate) const fn cortez<const N: i16>() -> Definition {
 }
 
 pub(crate) const fn capstone<const N: u8>() -> Definition {
+    use crate::selection::batch::{GripCards, Movement};
     Definition {
+        after_runner_batch: Some(|batch| {
+            let copies = batch.targets.iter().filter(|p| p.installed_copy).count();
+            let count = u8::try_from(copies * usize::from(N)).map_err(|_| "Draw limit")?;
+            Ok((count > 0).then_some(Effect::Draw(count)))
+        }),
         abilities: const {
             &[click(
-                &[Effect::RunnerPile(
-                    crate::selection::RunnerPile::TrashCopies(N),
-                )],
+                const { &[Movement::TrashGrip(GripCards::Any).select(None)] },
                 |_| Offer {
                     label: Label::Brief,
                     badge: Badge::Verb(Key("Trash")),
@@ -176,6 +181,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "e3_feedback_implants",
         &Definition {
+            reactions: &[Reaction::new(Event::PartialBreak, |_| None).decline_for_break()],
             triggers: &[on(Event::PartialBreak, Effect::OfferExtraBreak(1))],
             ..Definition::EMPTY
         },
@@ -216,17 +222,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Label::AnswerTerms {
                                 effect: &Number("Corp loses {0} credits", 3),
                                 cost: &Key("Trash this card"),
                             },
-                            |g| {
-                                g.queue(&[
-                                    Effect::TrashSourceAsCost,
-                                    Effect::GainFor(Side::Corp, -3),
-                                ])
-                            },
+                            &[Effect::TrashSourceAsCost, Effect::GainFor(Side::Corp, -3)],
                         ),
                         no: Branch::new(Label::Answer, |_| Ok(())),
                     })
@@ -279,7 +280,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             board_target: Some(&crate::selection::BoardTarget {
                 side: Side::Runner,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 filter: |p| {
                     p.faceup
                         && p.print
@@ -304,6 +305,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bookmark",
         &Definition {
+            storage: Some(crate::selection::Storage::RUNNER),
             abilities: &[
                 click(
                     &[Effect::RunnerPile(
@@ -346,7 +348,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             board_target: Some(&crate::selection::BoardTarget {
                 side: Side::Corp,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 filter: |p| p.ice && p.rezzed,
                 action: crate::selection::BoardAction::PayToDerezRecentIce,
                 prompt: "Derez",
@@ -559,7 +561,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         })
                 },
                 action: crate::selection::BoardAction::Trash,
-                after_hq: true,
+                timing: crate::selection::BoardTiming::ThisTurn("hq"),
                 prompt: "Choose rezzed cards to trash",
                 unavailable: "No eligible installed card",
             }),
@@ -590,6 +592,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 action(
                     Cost::TrashAndPay(0),
                     &[Effect::LookTop {
+                        public_count: true,
                         revealed: false,
                         pile: Side::Corp,
                         count: 1,
@@ -784,15 +787,24 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "chop_bot_3000",
         &Definition {
-            rig_trade: Some(crate::selection::RigTrade {
-                prompt: "Trash",
-                exchange: crate::selection::Exchange::TrashForReward,
-            }),
+            trade: Some(&Trade::trash(
+                Area::OtherInstalled,
+                "Trash",
+                &[Effect::Runner(RunnerEffect::Reward)],
+            )),
             rewards: Some(crate::selection::Rewards {
                 prompt: None,
                 options: &[
-                    crate::selection::Reward::new(Key("Draw 1 card"), Effect::Draw(1)),
-                    crate::selection::Reward::new(Key("Remove 1 tag"), Effect::RemoveTags(1)),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::Draw,
+                        Key("Draw 1 card"),
+                        Effect::Draw(1),
+                    ),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::RemoveTags,
+                        Key("Remove 1 tag"),
+                        Effect::RemoveTags(1),
+                    ),
                 ],
             }),
             triggers: &[on(
@@ -845,6 +857,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "security_nexus",
         &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Bypass",
+                crate::limits::Usage::Source,
+            )],
             modifiers: &[Modifier::Memory(1), Modifier::Link(1)],
             reactions: &[Reaction::when(Event::EncounteredIce, |g| !g.used())],
             triggers: &[crate::behavior::when(Event::EncounteredIce, |_| {

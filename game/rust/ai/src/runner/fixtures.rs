@@ -30,3 +30,8 @@ mod launches;
 
 #[cfg(test)]
 mod preparation;
+
+pub(super) mod actions;
+mod contest;
+
+mod audit;

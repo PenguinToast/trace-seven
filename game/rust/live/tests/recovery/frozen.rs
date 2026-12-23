@@ -6,76 +6,27 @@
 mod forks;
 #[path = "isolated.rs"]
 mod isolated;
-#[path = "prior.rs"]
-mod prior;
+#[path = "play_line.rs"]
+mod play_line;
+use play_line::{choose, opening_game, settle, smart_opening};
+#[path = "inventory.rs"]
+mod inventory;
 
-use super::{Checkpoint, FIXTURES, Value, history, metadata};
+use super::{Checkpoint, FIXTURES, Value, history};
 use serde_json::json;
 use std::sync::LazyLock;
 use trace7_archive::Position;
 use trace7_live::{
     Viewer,
-    manual::{
-        Binding, Frame, Game, ManualMatch, Side, id,
-        priority::{self, Decision, Mode},
-        view,
-    },
+    manual::{Binding, Frame, Game, ManualMatch, Side, id, view},
 };
-use trace7_rules::{Deck, Player};
+use trace7_rules::Player;
 
 static CHOICES: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("choices.json")).unwrap());
 static CASES: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../tests/recovery/cases.json")).unwrap()
 });
-
-// tests/recovery/chains.mjs::warehouse opens with the first Warehouse
-// route, a Criminal lead and Jinteki, independent of the drawn cards.
-fn warehouse_game(seed: &str) -> Game {
-    use trace7_heist::{
-        Attempt, Job, Route,
-        loadout::{Loadout, Runner},
-        opponent::{Division, Faction, Opponent},
-    };
-    let signature = id("docklands_pass").unwrap();
-    let route = Route::deal(1, None, signature, None, Job::Warehouse).unwrap();
-    let loadout = Loadout {
-        runner: Runner::Criminal,
-        signature,
-        kit_count: Some(1),
-        loot: vec![],
-        suppliers: vec![],
-        guests: vec![],
-        lead: None,
-        lender: None,
-        gear: None,
-        sideboard: None,
-    };
-    let opponent = Opponent {
-        corp: Faction::Jinteki,
-        division: Division::Jinteki,
-    };
-    let attempt = Attempt::new(route, loadout, opponent, 1).unwrap();
-    let deal = attempt.briefing().deal(seed).unwrap();
-    Game::from_heist(seed, attempt, deal).unwrap()
-}
-
-fn opening_game(sample: &Value, board: &Value) -> Game {
-    let (seed, lists) = metadata(sample);
-    let decks = [("corp", &lists[0]), ("runner", &lists[1])].map(|(side, counts)| Deck {
-        identity: id(board[side]["identity"]["id"].as_str().unwrap()).unwrap(),
-        format: board[side]["format"].as_str().unwrap_or("starter").into(),
-        copies: counts
-            .iter()
-            .flat_map(|(name, &n)| std::iter::repeat_n(id(name).unwrap(), n as usize))
-            .collect(),
-    });
-    match sample["match"]["job"].as_str() {
-        Some("warehouse") => warehouse_game(seed),
-        None => Game::recorded_deal(seed, decks, None).unwrap(),
-        Some(job) => panic!("Unknown legacy setup {job}"),
-    }
-}
 
 fn opening(sample: &Value, first: &Position) -> ManualMatch {
     let checkpoint = Checkpoint::load(first).unwrap();
@@ -87,27 +38,6 @@ fn opening(sample: &Value, first: &Position) -> ManualMatch {
         ["corp", "runner"].map(|seat| payments.get(seat).unwrap().as_bool().unwrap()),
     );
     game
-}
-
-fn smart_opening(g: Game) -> ManualMatch {
-    let mut game = ManualMatch::opened(g);
-    game.set_priority([false; 2], false, false);
-    game.set_start_smart([true; 2]);
-    game.set_smart(true, [true; 2]);
-    game
-}
-
-fn settle(game: &mut ManualMatch) {
-    for _ in 0..64 {
-        let g = game.trusted_game();
-        let side = g.side;
-        match priority::policy(g, game.menu(side), Mode::Smart, true) {
-            Decision::Stop => return,
-            Decision::Combine => game.combine().unwrap(),
-            Decision::Pass(i) => game.apply_automatic(side, game.revision(), i).unwrap(),
-        }
-    }
-    panic!("automatic paid windows did not settle")
 }
 
 fn reload(
@@ -140,36 +70,6 @@ fn reload(
         );
     }
     (copy, frame)
-}
-
-fn choose(game: &mut ManualMatch, pick: &Value, context: &str) {
-    let g = game.trusted_game();
-    let side = g.side;
-    let rows = game
-        .menu(side)
-        .iter()
-        .map(|a| view::action(g, a))
-        .collect::<Vec<_>>();
-    let choices = rows
-        .iter()
-        .enumerate()
-        .filter_map(|(i, row)| {
-            pick.as_object()
-                .unwrap()
-                .iter()
-                .all(|(name, value)| &row[name] == value)
-                .then_some(i)
-        })
-        .collect::<Vec<_>>();
-    let [index] = choices.as_slice() else {
-        panic!(
-            "{context} expected {pick} at {:?}, got {rows:?}",
-            g.phase_name()
-        );
-    };
-    game.begin_recording();
-    game.apply(side, game.revision(), *index).unwrap();
-    settle(game);
 }
 
 fn disclosed(zone: &Value) -> Vec<(&Value, &Value)> {

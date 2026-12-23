@@ -121,11 +121,10 @@ fn oracle_mays_wrong_prediction_still_names_the_trashed_program_to_the_corp() {
     ready(&mut t, Runner);
     assert!(!named(&t, "corp", "corroder"));
     activate(&mut t, "oracle_may");
-    let event = trace7_rules::cards::selection::CARD_TYPES
-        .iter()
-        .position(|k| *k == trace7_rules::Kind::Event)
-        .unwrap();
-    play(&mut t, Action::Runner(Choice::Amount(event as i16)));
+    play(
+        &mut t,
+        Action::Runner(Choice::Type(trace7_rules::Kind::Event)),
+    );
     ready(&mut t, Runner);
     assert!(named(&t, "corp", "corroder"));
 }

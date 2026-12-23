@@ -50,7 +50,7 @@ pub(crate) const fn sentinel<const N: u8>() -> Definition {
         triggers: const {
             &[on(
                 Event::CoreDamageSuffered,
-                Effect::Damage(Damage::Net, N),
+                Effect::Damage(Damage::Net, N as u16),
             )]
         },
         ..Definition::EMPTY
@@ -66,6 +66,7 @@ pub(crate) const fn cleaners<const BONUS: u8>() -> Definition {
 
 pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
     Definition {
+        ai: const { &[crate::ai::Hint::TemporaryScoreTags(TAGS)] },
         reactions: const {
             &[Reaction::when(Event::ScoredTurnEnded, |f| {
                 f.scored_this_turn()
@@ -322,6 +323,7 @@ pub(crate) const fn helium<const LIMIT: u8>() -> Definition {
 pub(crate) const fn license<const COUNT: u16>() -> Definition {
     const {
         Definition {
+            ai: &[crate::ai::Hint::FreeRootsOnScore(COUNT)],
             order_rule: Some(&Rule::Install(Install {
                 filter: Filter::AssetOrUpgrade,
                 prompt: "Install and rez",
@@ -611,7 +613,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "advanced_concept_hopper",
         &Definition {
             order_rule: Some(&Rule::Modes(Menu {
-                count: Modes::One,
+                count: Modes::One(None),
                 rows: &[
                     (ModeId::Draw, Labeled(Key("Draw"), &[Effect::Draw(1)])),
                     (
@@ -660,7 +662,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: "Install ice",
                 decline: Some("Skip search"),
                 empty_hint: Some("No eligible ice"),
-                after: Some(|_| Some(Benefit::WaiveRezCredits)),
+                after: Some(|_| {
+                    Some(Benefit::WaiveRezCredits {
+                        reveal_if_unrezzed: false,
+                    })
+                }),
                 ..Install::DEFAULT
             })),
             triggers: &[on(
@@ -1057,6 +1063,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "project_atlas",
         &Definition {
+            ai: &[crate::ai::Hint::Scoring(crate::ai::ScoringTool::Search)],
             scoring: Some(&Scoring {
                 overadvance: Some(1),
                 ..Scoring::DEFAULT
@@ -1237,6 +1244,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "efficiency_committee",
         &Definition {
+            ai: &[crate::ai::Hint::Scoring(
+                crate::ai::ScoringTool::LockAdvance { clicks: 2 },
+            )],
             triggers: &[
                 when(Event::Scored, load::<3>),
                 when(Event::Activated, |_| {
@@ -1292,6 +1302,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "profiteering",
         &Definition {
+            ai: &[crate::ai::Hint::PublicityIncome],
             amount: Some(&Amount {
                 play_cost: false,
                 confirm_zero: false,
@@ -1652,10 +1663,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Label::Choice(Number("{0} meat damage", 5)), |g| {
-                        g.damage(5, Damage::Meat)
-                    }),
-                    no: Branch::new(Label::Choice(Key("Take 2 tags")), |g| g.tag(2)),
+                    yes: Branch::steps(
+                        Label::Choice(Number("{0} meat damage", 5)),
+                        &[Effect::Damage(Damage::Meat, 5)],
+                    ),
+                    no: Branch::steps(Label::Choice(Key("Take 2 tags")), &[Effect::Tag(2)]),
                 })
             })],
             ..Definition::EMPTY

@@ -2,6 +2,11 @@ use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
 use crate::ice::Hit;
 use crate::shared::prelude::*;
 
+const MESTNICHESTVO: crate::ice::EncounterDrain = crate::ice::EncounterDrain {
+    advancement: 1,
+    credits: 3,
+};
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "klevetnik",
@@ -305,20 +310,25 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             advanceable: true,
             triggers: &[when(Event::Encountered, |ice| {
-                if ice.advancement == 0 {
+                if !MESTNICHESTVO.offered(ice.advancement) {
                     return Decision::Done;
                 }
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Remove 1 advancement to drain 3 credits?")),
                     yes: Branch::new(Label::Optional, |game| {
-                        game.spend_advancement(1)?;
-                        game.queue(&[Effect::Corp(CorpEffect::LoseRunnerCredits(3))])
+                        game.spend_advancement(MESTNICHESTVO.advancement)?;
+                        game.queue(&[Effect::Corp(CorpEffect::LoseRunnerCredits(
+                            MESTNICHESTVO.credits,
+                        ))])
                     }),
                     no: Branch::new(Label::Optional, |_| Ok(())),
                 })
             })],
-            ice: Some(ice(&[Subroutine::LoseCredits(3), Subroutine::EndRun])),
+            ice: Some(Ice {
+                encounter_drain: Some(MESTNICHESTVO),
+                ..ice(&[Subroutine::LoseCredits(3), Subroutine::EndRun])
+            }),
             ..Definition::EMPTY
         },
     ),

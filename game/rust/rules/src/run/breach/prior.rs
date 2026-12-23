@@ -71,7 +71,7 @@ fn leave(g: &Game, r: &Run, p: &Piece) -> AccessResult {
     let grip = usize::from(q.taxes.grip);
     if grip > 0 {
         reasons.push(Restriction::Grip {
-            sources: q.taxes.grip_sources,
+            sources: q.taxes.grip_prints(),
             count: q.taxes.grip,
             short: grip > g.runner.hand.len(),
         });
@@ -142,6 +142,7 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice, waived: bool) -> 
         g.record_reminder(crate::Occurrence::StealDeclined {
             id: prior.id,
             restrictions,
+            from: Some(g.location_before_move(uid)),
         });
     }
     current(g)?.prior_access = Some(Box::new(prior));

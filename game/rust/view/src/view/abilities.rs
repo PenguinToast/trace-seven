@@ -291,9 +291,7 @@ impl Terms {
             Badge::Effect => Some(self.effect.clone()),
         };
         let label = match self.quote.label {
-            _ if print.card().kind == trace7_catalog::Kind::Agenda
-                && matches!(ability.cost, Cost::Expend { .. }) =>
-            {
+            _ if print.card().kind == trace7_catalog::Kind::Agenda && ability.is_expend() => {
                 let Cost::Expend { credits, .. } = ability.cost else {
                     unreachable!()
                 };
@@ -419,7 +417,7 @@ fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
 /// Hosts that publish their targets also publish the exact install price
 /// when there is only one choice. Private, facedown holdings never enter it.
 fn equipment_offer(g: &Game, p: &Piece, activation: i16, once: bool) -> Value {
-    let mut choices = crate::runner::holding::equipment(g, p, !once, activation);
+    let mut choices = crate::runner::holding::install_offers(g, p, activation);
     let Some((card, price)) = choices.next() else {
         let effect = number("Pay {0}₡", activation);
         let warning = msg("No card can be installed now");
@@ -464,7 +462,14 @@ fn equipment_offer(g: &Game, p: &Piece, activation: i16, once: bool) -> Value {
     row
 }
 
-pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece, single: bool) -> Value {
+pub(super) fn offer(
+    g: &Game,
+    ability: &Ability,
+    p: &Piece,
+    single: bool,
+    selection: Option<&crate::terms::BreakTerms>,
+) -> Value {
+    use super::encounter::BreakQuote;
     let counters = g.ability_counters(p);
     let mut terms = Terms::new(ability, p.id, counters);
     if let Some(discount) = ability.release_discount()
@@ -491,10 +496,7 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece, single: bool) -> Val
     let mut row = terms.row(ability, p.id);
     use trace7_cards::ability::Requirement;
     if let Cost::Pay(n) = ability.cost
-        && matches!(
-            ability.requirement,
-            Some(Requirement::ReadyHostedProgram | Requirement::HostedEquipment)
-        )
+        && matches!(ability.requirement, Some(Requirement::InstallHeld { .. }))
     {
         row = equipment_offer(g, p, n, ability.once);
     }
@@ -521,20 +523,13 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece, single: bool) -> Val
             row["abilityOrder"] = order.into();
         }
     }
-    if let Some(
-        Encounter::BreakType { count, .. }
-        | Encounter::Break { count, .. }
-        | Encounter::Interface(count),
-    ) = ability.encounter()
-        && let Some(r) = &g.run
-        && let Some(ice) = r.ice
+    if let Some(selection) = selection
+        && let Some(ice) = selection.ice
     {
-        let mut count = usize::from(count);
+        let count = selection.per_activation();
         let mut credits = 0;
+        let payment = selection.rate.ability.unwrap_or(ability.cost);
         if matches!(ability.encounter(), Some(Encounter::BreakType { .. })) {
-            count = count
-                .min(g.break_limits(p.uid).total)
-                .min(r.subs.iter().filter(|s| !s.broken && !s.fired).count());
             let effect = number(
                 if count == 1 {
                     "Break {0}"
@@ -547,11 +542,11 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece, single: bool) -> Val
             let terms = json!({"effect":effect.fields,"cost":cost.fields});
             row = effect.join(" · ", cost).action("ability");
             row["terms"] = terms;
-            if let Cost::Pay(n) = g.break_ability_cost(ability) {
+            if let Cost::Pay(n) = payment {
                 row["creditCost"] = n.into();
             }
         }
-        if let Cost::TrashAndPay(n) = g.break_ability_cost(ability)
+        if let Cost::TrashAndPay(n) = payment
             && n > 0
             && matches!(ability.encounter(), Some(Encounter::Interface(_)))
         {
@@ -566,10 +561,7 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece, single: bool) -> Val
             row["creditCost"] = n.into();
             credits = n;
         }
-        if let Cost::Stealth(n) = g.break_ability_cost(ability) {
-            count = count
-                .min(g.break_limits(p.uid).total)
-                .min(r.subs.iter().filter(|s| !s.broken && !s.fired).count());
+        if let Cost::Stealth(n) = payment {
             let effect = number(
                 if count == 1 {
                     "Break {0}"
@@ -586,32 +578,18 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece, single: bool) -> Val
             credits = n;
         }
         row["breakCount"] = count.into();
-        if let Some(plan) = run::tool_plan(g, p, ability)
-            && let Some((kind, n)) = plan.payment.counter()
-        {
-            row["breakQuote"] = encounter::quote(
-                g,
-                r,
-                p.uid,
-                json!({
-                    "ice":g.uid(ice),"boost":0,"price":0,"per":plan.per,
-                    "breakCounter":{"type":kind,"count":n}
-                }),
-                plan.max,
-            );
+        if let Some((kind, n)) = selection.rate.payment.counter() {
+            row["breakQuote"] = selection.attach(json!({
+                "ice":g.uid(ice),"boost":0,"price":0,"per":selection.rate.per,
+                "breakCounter":{"type":kind,"count":n}
+            }));
             return row;
         }
         let cost = &row["terms"]["cost"];
-        row["breakQuote"] = encounter::quote(
-            g,
-            r,
-            p.uid,
-            json!({
-                "ice":g.uid(ice),"boost":0,"price":credits,"per":count,
-                "otherCostMessage":cost,
-            }),
-            count,
-        );
+        row["breakQuote"] = selection.attach(json!({
+            "ice":g.uid(ice),"boost":0,"price":credits,"per":count,
+            "otherCostMessage":cost,
+        }));
     }
     if matches!(ability.encounter(), Some(Encounter::Sweep)) {
         if let Cost::Stealth(n) = g.break_ability_cost(ability) {

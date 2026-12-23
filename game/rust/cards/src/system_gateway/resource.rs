@@ -17,7 +17,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
                 (g.credits() > RED_TEAM_PAYOUT).then_some(OrderHint::FIXED)
             })],
-            ai: &[Hint::RunFunding],
+            ai: &[Hint::RunFunding, Hint::HqReward { power_cap: None }],
             triggers: &[
                 on(Event::Installed, Effect::Load(12)),
                 on(Event::Emptied, Effect::TrashSelf),

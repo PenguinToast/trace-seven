@@ -105,6 +105,7 @@ pub enum After {
         target: Uid,
     },
     CountAccess,
+    CheckMemory,
 }
 
 pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
@@ -120,6 +121,12 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             discount,
             searched,
         } => {
+            // Trashing the old card may have reduced the Runner's memory.
+            // Resolve that obligation before searching or quoting a card.
+            if super::enforce_memory(g) {
+                g.queue.push(Task::RunnerAfter(next));
+                return Ok(());
+            }
             if !searched {
                 return super::search_stack(
                     g,
@@ -185,7 +192,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             for handle in handles {
                 // An intervening shuffle changes all hidden handles.
                 if let Some(i) = g.runner.deck.iter().position(|p| p.handle == handle) {
-                    let mut card = g.runner.deck.remove(i);
+                    let mut card = g.edit_deck(crate::Side::Runner).remove(i);
                     card.faceup = true;
                     g.runner.discard.push(card);
                 }
@@ -193,6 +200,10 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             g.heap_batch(start, crate::Location::Deck, Runner)
         }
         After::ShuffleHeld => super::set_aside::shuffle(g),
+        After::CheckMemory => {
+            super::enforce_memory(g);
+            Ok(())
+        }
         After::CountAccess => {
             if run::remaining(g) >= 2 {
                 notify(g, Event::RdMultiAccess)?;
@@ -227,11 +238,7 @@ pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
             return resolve_mode(g, source, option.reward);
         }
         // Draw, damage, and other interrupts finish before the reset.
-        g.effects(
-            Runner,
-            source,
-            &[Effect::Runner(trace7_cards::RunnerEffect::ClearPower)],
-        )?;
+        g.effects(Runner, source, &[Effect::ClearPower])?;
     }
     if menu.limit(passed) == 0 {
         return Ok(());
@@ -299,13 +306,22 @@ fn numbered_access(g: &Game, uid: Uid) -> bool {
         .is_some()
 }
 
-fn spend_for_access(g: &mut Game, source: Uid, power: u8, count: usize) -> Result<()> {
-    g.spend_power(source, power)?;
-    run::extra_access(g, count)?;
-    if power > 0 {
-        g.used_hardware(source)?;
+fn spend_for_access(g: &mut Game, source: Uid, power: u8, count: u8) -> Result<()> {
+    if power == 0 {
+        return run::extra_access(g, usize::from(count));
     }
-    Ok(())
+    let server = match g.run.as_ref().ok_or("Missing run")?.breach_server() {
+        "hq" => trace7_cards::Central::Hq,
+        "rd" => trace7_cards::Central::Rd,
+        _ => return Err("Missing central breach"),
+    };
+    let purpose = crate::CounterPurpose::Access { count, server };
+    g.spend_power_for(source, power, Some(purpose))?;
+    g.run
+        .as_mut()
+        .ok_or("Missing run")?
+        .increase_access(usize::from(count))?;
+    g.used_hardware(source)
 }
 
 pub(super) fn access(g: &mut Game, source: Uid, limit: u8) -> Result<()> {
@@ -576,7 +592,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             }
             let mut piece = g.take(*uid)?;
             piece.faceup = false;
-            g.runner.deck.push(piece);
+            g.edit_deck(crate::Side::Runner).push(piece);
             g.shuffle(Runner);
             finish(g)
         }
@@ -591,7 +607,6 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         ) if heap_programs(g).any(|p| p.uid == source) => {
             let mut card = g.take(source)?;
             card.faceup = true;
-            g.runner_state.heap_install = Some(source);
             install::begin(g, card, crate::Location::Discard)
         }
         (Pending::InstallFromHeap { source, offer }, Choice::Confirm(true))
@@ -602,7 +617,6 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if offer == HeapOffer::LoseClick {
                 g.lose_clicks(crate::Side::Runner, 1)?;
             }
-            g.runner_state.heap_install = Some(source);
             install::begin(g, piece, crate::Location::Discard)
         }
         (Pending::HeapBatch { .. }, Choice::Pass) => {
@@ -624,7 +638,6 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 return Err(INVALID);
             }
             let piece = g.take(*uid)?;
-            g.runner_state.heap_install = Some(*uid);
             install::begin(g, piece, crate::Location::Discard)
         }
         (Pending::RecycleInstalled { .. }, Choice::Pass) => finish(g),
@@ -686,7 +699,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::AccessPower { source, cost }, Choice::Amount(n))
             if (cost > 1 || numbered_access(g, source)) && (0..=i16::from(cost)).contains(n) =>
         {
-            spend_for_access(g, source, *n as u8, *n as usize)?;
+            spend_for_access(g, source, *n as u8, *n as u8)?;
             finish(g)
         }
         (Pending::AccessPower { source, cost }, Choice::Confirm(yes))

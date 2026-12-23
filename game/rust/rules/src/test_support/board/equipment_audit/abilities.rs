@@ -175,11 +175,10 @@ fn oracle_mays_wrong_prediction_reveals_and_loses_the_card_and_exhausts_the_abil
     let oracle = rig(&mut b, "oracle_may");
     let card = top(&mut b, "corroder");
     activate(&mut b, oracle);
-    let event = trace7_cards::selection::CARD_TYPES
-        .iter()
-        .position(|k| *k == crate::Kind::Event)
-        .unwrap();
-    choose_action(&mut b, Action::Runner(runner::Choice::Amount(event as i16)));
+    choose_action(
+        &mut b,
+        Action::Runner(runner::Choice::Type(crate::Kind::Event)),
+    );
     assert_eq!(b.game.runner.credits, 30);
     assert!(has(&b.game.runner.discard, card));
     assert!(b.game.activity().events.iter().any(
@@ -202,7 +201,7 @@ fn net_mercur_can_draw_only_on_the_first_stealth_payment_of_the_run() {
         b.game.runner.identity.credits = 1;
         pay::stealth_pay(&mut b.game, breaker, 1).unwrap();
         settle(&mut b);
-        let draw = Action::Runner(runner::Choice::Amount(1));
+        let draw = Action::Runner(runner::Choice::Mode(runner::Mode::Draw));
         assert_eq!(b.game.actions().contains(&draw), first);
         if first {
             choose_action(&mut b, draw);

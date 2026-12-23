@@ -153,7 +153,13 @@ impl Game {
                 current = parent;
             }
         }
-        for uid in picked.into_iter().rev() {
+        for (index, uid) in picked.into_iter().rev().enumerate() {
+            // An earlier uninstall may reduce MU. Resolve that obligation
+            // after its reactions and before moving the next selected copy.
+            if index != 0 {
+                self.queue
+                    .push(Task::RunnerAfter(runner::After::CheckMemory));
+            }
             self.enqueue(owner, source, None, &[Effect::ReturnInstalled(uid)]);
         }
         Ok(())

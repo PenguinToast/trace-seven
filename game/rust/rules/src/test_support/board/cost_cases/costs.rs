@@ -133,7 +133,7 @@ fn optional_rez_abilities_can_be_accepted_and_declined() {
                     assert_eq!(b.game.corp.discard.iter().any(|p| p.uid == wall), pay);
                 }
                 "hakarl_1_0" => assert_eq!(hq(&b)[0].rezzed, !pay),
-                "hafrun" => assert_eq!(r.cannot_break.contains(&b.game.rig[2].uid), pay),
+                "hafrun" => assert_eq!(r.break_lock(b.game.rig[2].uid).is_some(), pay),
                 "anemone" => assert_eq!(b.game.runner.hand.len(), if pay { 3 } else { 5 }),
                 "unsmiling_tsarevna" => {
                     assert_eq!(r.printed_limits.iter().any(|&(uid, _)| uid == ice), pay)

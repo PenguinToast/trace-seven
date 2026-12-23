@@ -1,12 +1,12 @@
 use super::*;
 
 #[derive(Default)]
-pub(super) struct Taxes {
-    pub(super) pool: i64,
-    pub(super) clicks: i64,
-    pub(super) grip: i64,
-    pub(super) points: i64,
-    pub(super) advancement: i64,
+pub(crate) struct Taxes {
+    pub(crate) pool: i64,
+    pub(crate) clicks: i64,
+    pub(crate) grip: i64,
+    pub(crate) points: i64,
+    pub(crate) advancement: i64,
 }
 
 #[derive(Default)]
@@ -17,38 +17,35 @@ pub(super) struct Obstacle {
 }
 
 impl Seat<'_> {
-    pub(super) fn steal_taxes(&self, site: &Server) -> Taxes {
-        let mut tax = Taxes::default();
-        let mut add = |f: &Seen, local| {
-            if f.suppressed {
-                return;
-            }
-            if let Some(d) = rules(f) {
-                for &m in d.modifiers {
-                    match m {
-                        Modifier::StealTax(n) => tax.pool += i64::from(n),
-                        Modifier::StealTaxPerAdvancement(n) => tax.advancement += i64::from(n),
-                        Modifier::StealCreditsHere(n) if local => tax.pool += i64::from(n),
-                        Modifier::StealClicksHere(n) if local => tax.clicks += i64::from(n),
-                        Modifier::StealNetHere(n) if local => tax.grip += i64::from(n),
-                        Modifier::StealGripHere(n) if local => tax.grip += i64::from(n),
-                        Modifier::RunnerPointTax(n) => tax.points += i64::from(n),
-                        _ => {}
-                    }
-                }
-            }
+    pub(crate) fn steal_taxes(&self, site: &Server) -> Taxes {
+        self.taxes_with_local(prizes::SiteTax::active(site))
+    }
+
+    pub(crate) fn taxes_with_local(&self, local: prizes::SiteTax) -> Taxes {
+        let mut tax = Taxes {
+            pool: local.credits,
+            clicks: local.clicks,
+            grip: local.grip + local.net,
+            ..Default::default()
         };
-        for s in &self.view.servers {
-            for f in s.root.iter().filter(|p| p.rezzed) {
-                add(f, s.id == site.id);
+        let cards = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|site| site.root.iter().filter(|p| p.rezzed))
+            .chain(&self.view.corp.scored)
+            .chain(self.rig())
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .chain(self.view.corp.active_current)
+            .chain(self.view.runner.active_current);
+        for modifier in cards.filter_map(definition).flat_map(|d| d.modifiers) {
+            match *modifier {
+                Modifier::StealTax(n) => tax.pool += i64::from(n),
+                Modifier::StealTaxPerAdvancement(n) => tax.advancement += i64::from(n),
+                Modifier::RunnerPointTax(n) => tax.points += i64::from(n),
+                _ => (),
             }
-        }
-        for f in self
-            .rig()
-            .chain(&self.view.corp.other)
-            .chain(&self.view.runner.other)
-        {
-            add(f, false);
         }
         tax
     }
@@ -202,7 +199,11 @@ impl Seat<'_> {
             }
             let price = self.route_price(f);
             let damage = self.unbroken_damage(f);
-            if forced && damage > grip && price.is_none_or(|n| n > credits) && !self.can_avoid() {
+            if forced
+                && damage > grip
+                && self.survival_price(f, grip).is_none_or(|n| n > credits)
+                && !self.can_avoid()
+            {
                 return Obstacle {
                     lethal: true,
                     risk: f64::INFINITY,
@@ -226,6 +227,65 @@ impl Seat<'_> {
             cost.risk += price.unwrap_or(damage * 2) as f64;
         }
         cost
+    }
+
+    /// Price every known outer stop before a possible forced encounter.
+    /// If the Corp can exceed the Runner's highest legal bid, the Runner
+    /// must be able to survive the strongest available target at bid zero.
+    pub(crate) fn forced_loss(&self, site: &Server, ahead: usize, cash: i64, grip: i64) -> bool {
+        let layers = &site.ice[..ahead.min(site.ice.len())];
+        let forces = |p: &Seen| {
+            p.rezzed && !p.suppressed && p.id.and_then(stakes) == Some(Stakes::ForceEncounter)
+        };
+        if !layers.iter().any(forces) || self.can_avoid() {
+            return false;
+        }
+        let limited = self
+            .view
+            .runner
+            .active_current
+            .into_iter()
+            .chain(self.view.corp.active_current)
+            .filter_map(definition)
+            .any(|d| d.modifiers.contains(&Modifier::NoSecretTwo));
+        let ceiling = self.view.corp.credits.min(if limited { 1 } else { 2 });
+        let mut bid = cash + self.run_accounts(site, false);
+        let mut breakers = cash + self.run_accounts(site, true);
+        for layer in layers.iter().rev().filter(|p| p.rezzed && !p.suppressed) {
+            if forces(layer)
+                && bid < ceiling
+                && self.view.servers.iter().flat_map(|s| &s.ice).any(|p| {
+                    p.uid != layer.uid && self.survival_price(p, grip).is_none_or(|n| n > breakers)
+                })
+            {
+                return true;
+            }
+            let stops = layer
+                .subs
+                .iter()
+                .filter(|row| row.effect.end == Some("run"))
+                .count();
+            if stops == 0 {
+                continue;
+            }
+            let strength = layer
+                .strength
+                .or_else(|| printed(layer)?.strength.map(i64::from))
+                .unwrap_or(0);
+            let Some(fee) = self
+                .rig()
+                .filter_map(|p| self.breaker_price_at(p, layer, strength, stops))
+                .min()
+            else {
+                return false;
+            };
+            if fee > breakers {
+                return false;
+            }
+            breakers -= fee;
+            bid = bid.min(breakers);
+        }
+        false
     }
 
     pub(super) fn redirect_risk(&self, site: &Server, funds: i64) -> f64 {

@@ -110,11 +110,14 @@ impl Room {
         let key = inspected.unwrap_or(&self.id);
         let viewing = p.viewing();
         let mut info = json!({
-            "id":key,"lastActiveAt":self.last_active_at/60_000*60_000,"title":self.title,"format":self.format,
+            "id":key,"title":self.title,"format":self.format,
             "private":invite_only,"status":status,"seats":{},
             "viewing":viewing,"fullInfo":p.full_info,"publicFullInfo":p.public_full_info,
             "allowSpectatorChat":p.spectators&&p.allow_spectator_chat,
         });
+        if let Some(t) = self.last_active_at {
+            info["lastActiveAt"] = (t / 60_000 * 60_000).into();
+        }
         if viewing != "off" {
             // A newer seat assignment may already be visible in this
             // transaction while a viewer's departure is still in flight.
@@ -211,21 +214,7 @@ impl Room {
             if let Some(id) = &self.chat_id {
                 info["chatId"] = json!(id);
                 if waiting {
-                    info["chat"] = Value::Array(
-                        self.messages
-                            .iter()
-                            .map(|m| {
-                                let mut row = json!({
-                                    "n": m["n"], "at": m["at"], "name": m["name"],
-                                    "text": m["text"], "side": m["side"],
-                                });
-                                if m["owner"] == owner {
-                                    row["mine"] = true.into();
-                                }
-                                row
-                            })
-                            .collect(),
-                    );
+                    info["chat"] = super::talk::lines(&self.messages, owner);
                 }
             }
             let us = &self.seats[&side];
@@ -270,7 +259,7 @@ pub(super) async fn inspect(
         }
         let data = tx
             .query_opt(
-                "SELECT data->>'watchKey', updated FROM native_matches
+                "SELECT data->>'watchKey', coalesce(data->>'lastActiveAt',data->>'at')::bigint FROM native_matches
              WHERE id=$1 AND data->>'room'=$2 AND data->>'winner' IS NULL
              AND ($3 OR data->>'spectators'='true') AND coalesce((data->>'openExpiresAt')::bigint>$4,true)",
                 &[&game, &room.id, &seated,&super::now()],
@@ -300,14 +289,14 @@ pub async fn lobby(
     if identity.user.is_none() {
         games.retain(|g| g["room"].is_null());
         return Ok((
-            json!({"games":games,"rooms":[],"publicOrigins":public_origins}),
+            json!({"games":games,"rooms":[],"rewards":rewards(db,&identity.owner).await?}),
             None,
         ));
     }
     let mut rooms = Vec::new();
     let rows = db.query(
-        "SELECT r.data, m.updated FROM native_rooms r LEFT JOIN native_matches m ON m.id=r.data->>'match'
-         WHERE (r.data->>'match' IS NULL AND (r.data->>'lastActiveAt')::bigint > $1)
+        "SELECT r.data, coalesce(m.data->>'lastActiveAt',m.data->>'at')::bigint FROM native_rooms r LEFT JOIN native_matches m ON m.id=r.data->>'match'
+         WHERE (r.data->>'match' IS NULL AND coalesce(coalesce(r.data->>'lastActiveAt',r.data->>'graceStartedAt')::bigint > $1,true))
             OR (m.id IS NOT NULL AND m.data->>'winner' IS NULL
                 AND coalesce((m.data->>'openExpiresAt')::bigint>$2,true))
          ORDER BY COALESCE(m.updated,(r.data->>'lastActiveAt')::bigint) DESC, r.id",
@@ -315,8 +304,8 @@ pub async fn lobby(
     ).await.map_err(database)?;
     for row in rows {
         let Json(mut room): Json<Room> = row.try_get(0).map_err(database)?;
-        if let Some(updated) = row.get(1) {
-            room.last_active_at = updated;
+        if let Some(updated) = row.get::<_, Option<i64>>(1) {
+            room.last_active_at = Some(updated);
         }
         rooms.push(room);
     }

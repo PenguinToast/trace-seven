@@ -92,7 +92,7 @@ use crate::ice::{Pick as TargetCard, Risk};
 const fn zed<const DAMAGE: u8>() -> Subroutine {
     Dynamic(Risk::Core(DAMAGE), |p| {
         p.broke_with_clicks()
-            .then_some(Effect::Damage(Core, DAMAGE))
+            .then_some(Effect::Damage(Core, DAMAGE as u16))
     })
 }
 
@@ -112,6 +112,7 @@ const fn variable(instruction: Subroutine, label: Text, count: RowCount) -> Defi
 
 const fn per_grip_card(instruction: Subroutine, label: Text) -> Definition {
     Definition {
+        ai: &[crate::ai::Hint::RowsPerGrip],
         triggers: const {
             &[when(Event::Encountered, |_| {
                 Decision::Apply(|g| g.grant_self_rows(g.context().stats.grip))
@@ -789,18 +790,21 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Subroutine, |_| {
                 Decision::Apply(|g| {
-                    let count = g.count(Count::RezzedIceOf("next"));
+                    let count = g.count(Count::PrintedX);
                     g.damage(count as usize, Net)
                 })
             })],
-            ..printed(&[
-                OnFire(Risk::Damage(1)),
-                Dynamic(Risk::Trash, |facts| {
-                    Some(Effect::Corp(CorpEffect::TrashPrograms(
-                        facts.rezzed_subtype("next") as u16,
-                    )))
-                }),
-            ])
+            ice: Some(Ice {
+                printed_x: Some(|facts| facts.rezzed_subtype("next")),
+                ..ice(&[
+                    OnFire(Risk::Damage(1)),
+                    Dynamic(Risk::Trash, |facts| {
+                        let x = facts.printed_x();
+                        (x > 0).then_some(Effect::Corp(CorpEffect::TrashPrograms(x as u16)))
+                    }),
+                ])
+            }),
+            ..Definition::EMPTY
         },
     ),
     (
@@ -1050,7 +1054,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[on(Event::Encountered, Effect::Tag(1))],
             ..printed(&[
                 Trace(&Contest {
-                    ice_success: Some(|p| Effect::Damage(Net, p.tags() as u8)),
+                    ice_success: Some(|p| Effect::Damage(Net, p.tags().max(0) as u16)),
                     ..Contest::new(4, Text::Opaque("Deal {0} net damage", "X"), &[])
                 }),
                 Trace(&Contest {
@@ -2065,7 +2069,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "paper_wall",
         &Definition {
-            triggers: &[on(Event::FullBreak, Effect::TrashSelf)],
+            triggers: &[on(Event::FullBreak, order(Orders::TrashIfInstalled))],
             ..printed(&[EndRun])
         },
     ),

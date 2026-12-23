@@ -1,12 +1,55 @@
 //! Private terms for an authenticated choice. An option owns its own terms:
 //! another option moving, being added, or disappearing does not rebind it.
-use crate::{Action, Effect, Event, Game, Source, Uid, corp_extra::orders, pay, run, runner};
+use crate::{Action, Effect, Game, Source, Uid, corp_extra::orders, pay, run, runner};
 use serde::Serialize;
 use trace7_cards::behavior::{Decision, Label};
 
 mod payment;
 
+// Extend the consent only for a choice that actually binds a cost. Other
+// live keys retain the original action/row representation byte for byte.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Contract<A, T> {
+    Plain(A),
+    Play(A, payment::Additional),
+    Cost(A, Uid, trace7_cards::payment::Payment, Effect),
+    Trade(A, T),
+}
+
 impl Game {
+    fn choice_contract<'a>(&self, action: &'a Action) -> impl Serialize + use<'a> {
+        let binding = self.offer_binding(action);
+        if let Some(trade) = self.trade_offer(action) {
+            return Contract::Trade(binding, trade);
+        }
+        if let Action::Play { uid, .. } = action
+            && let Some(terms) = self
+                .piece(*uid)
+                .and_then(|p| crate::definition(p.id))
+                .and_then(payment::Additional::for_play)
+        {
+            return Contract::Play(binding, terms);
+        }
+        let pick = match (action, &self.runner_pending) {
+            (Action::Select(uid), _) => self.prompt.map(|p| (p.source, *uid)),
+            (
+                Action::Runner(runner::Choice::Pick(uid)),
+                Some(runner::Pending::Return { source, .. }),
+            ) => Some((*source, *uid)),
+            _ => None,
+        };
+        if let Some((source, target)) = pick
+            && let Some((paid, effect)) = self.play_payment(source, target)
+            && self.queue.iter().any(|t| matches!(t,
+                crate::effects::Task::AnnouncePlay { card, payment: None, .. } if card.uid == source
+            ))
+        {
+            return Contract::Cost(binding, source, paid, effect);
+        }
+        Contract::Plain(binding)
+    }
+
     /// Amortized over the entire menu. Ordered selections are instructions,
     /// unlike the remaining alternatives in a trigger-order prompt.
     pub fn decision_scope(&self) -> impl Serialize + '_ {
@@ -24,6 +67,9 @@ impl Game {
             self.active,
             self.phase,
             self.window(),
+            // A matching public menu can hide a different shuffle cursor.
+            // Include it only in the authenticated decision scope.
+            self.random_index,
             run,
             self.prompt,
             self.legal_start_question(),
@@ -47,34 +93,27 @@ impl Game {
         if let Some(review) = &mut review {
             review.targets.sort_unstable();
         }
-        let mut trigger = None;
-        let mut reward = None;
-        if let (Some(pending), Action::Runner(selection)) = (&self.runner_pending, action) {
-            match (pending, selection) {
-                (Pending::Order { .. }, _) => trigger = self.ordered_runner_trigger(selection),
-                (Pending::Reward { source }, Choice::Amount(index)) => {
-                    reward = self
-                        .rewards(*source)
-                        .and_then(|r| r.options.get(usize::try_from(*index).ok()?))
-                        .map(|r| (r.mode, r.power, r.effect, r.requires_tag));
-                }
-                _ => {}
+        let trigger = match (&self.runner_pending, action) {
+            (Some(Pending::Order { .. }), Action::Runner(selection)) => {
+                self.ordered_runner_trigger(selection)
             }
-        }
+            _ => None,
+        };
+        let reward = match action {
+            Action::Runner(Choice::Mode(key)) => self
+                .reward_source()
+                .and_then(|source| self.reward(source, *key))
+                .map(|r| (r.mode, r.power, r.effect, r.requires_tag)),
+            _ => None,
+        };
         let mode = if let Action::CorpChoice(orders::Choice::Mode(id)) = action {
             Some(id.name())
         } else {
             None
         };
-        let extra_break = if matches!(action, Action::Answer(true)) {
-            self.offered_break()
-                .map(|b| (b.source, b.ice, b.price, b.eligible))
-        } else {
-            None
-        };
         let steal = self.steal_terms(action);
         (
-            action,
+            self.choice_contract(action),
             source.map(Source::from),
             self.activation_offer(action, source),
             self.click_terms(action).canonical(self),
@@ -84,7 +123,6 @@ impl Game {
             self.answer_terms(action),
             (self.order_binding(action), trigger),
             reward,
-            extra_break,
             steal,
             self.encounter_install_terms(action),
         )
@@ -170,7 +208,10 @@ impl Game {
             };
             (prompt.source, event)
         } else {
-            (self.legal_start_question()?.source, Event::TurnStarted)
+            {
+                let q = self.legal_start_question()?;
+                (q.source, q.event)
+            }
         };
         let Decision::Choose(choice) = self.decision_for(uid, event).ok()? else {
             return None;
@@ -197,7 +238,7 @@ impl Game {
             | Action::Ability { uid, .. }
             | Action::Advance(uid)
             | Action::Score(uid)
-            | Action::Trash(uid)
+            | Action::Trash { uid, .. }
             | Action::Select(uid)
             | Action::Discard(uid)
             | Action::Runner(

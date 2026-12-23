@@ -5,6 +5,10 @@ use crate::{Deck, Game, Kind, Phase, Piece, Player, PrintId, Result, Side};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+pub mod analysis;
+mod attachments;
+mod simulation;
+
 const FIRST_TURN: u32 = 5;
 pub(super) const UNSUPPORTED: &str = "This puzzle needs rules unavailable in this version.";
 
@@ -30,7 +34,7 @@ pub struct Position {
     #[serde(default)]
     flags: BTreeMap<String, u16>,
     #[serde(default)]
-    abilities_used: Vec<serde::de::IgnoredAny>,
+    abilities_used: Vec<super::history::AbilityUse>,
 }
 
 #[derive(Deserialize)]
@@ -75,23 +79,58 @@ struct Placement {
     faceup: Option<bool>,
     installed: Option<u32>,
     #[serde(default)]
-    counters: Counters,
+    counters: Option<Counters>,
     #[serde(default)]
     marks: BTreeMap<String, u32>,
     #[serde(default)]
     hosted: Vec<Slot>,
 }
 
+/// Authored positions can specify a depleted counter explicitly. Numeric
+/// estimates used in analysis have no evidence that a zero bank ever existed.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(from = "i16")]
+struct Balance(Option<i16>);
+
+impl From<i16> for Balance {
+    fn from(value: i16) -> Self {
+        Self(Some(value))
+    }
+}
+
+impl Balance {
+    fn estimate(value: i16) -> Self {
+        Self((value != 0).then_some(value))
+    }
+
+    fn apply(self, amount: &mut i16, depleted: &mut bool) {
+        *amount = self.0.unwrap_or_default();
+        *depleted = self.0 == Some(0);
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 struct Counters {
-    advancement: i16,
-    credit: i16,
-    power: i16,
-    virus: i16,
-    agenda: i16,
+    advancement: Balance,
+    credit: Balance,
+    power: Balance,
+    virus: Balance,
+    agenda: Balance,
     #[serde(rename = "badPub")]
-    bad_pub: i16,
+    bad_pub: Balance,
+}
+
+impl Counters {
+    fn apply(&self, p: &mut Piece) {
+        self.advancement
+            .apply(&mut p.advancement, &mut p.empty.advancement);
+        self.credit.apply(&mut p.credits, &mut p.empty.credits);
+        self.power.apply(&mut p.power, &mut p.empty.power);
+        self.virus.apply(&mut p.virus, &mut p.empty.virus);
+        self.agenda.apply(&mut p.agenda, &mut p.empty.agenda);
+        self.bad_pub.apply(&mut p.publicity, &mut p.empty.publicity);
+    }
 }
 
 impl Slot {
@@ -109,50 +148,10 @@ impl Slot {
         }
     }
 
-    fn supported(&self, rig: bool) -> Result<()> {
-        let Self::Copy(p) = self else {
-            return Ok(());
-        };
-        if p.marks.iter().any(|(k, n)| k != "removed" || *n != 1)
-            || (!p.hosted.is_empty() && (!rig || p.faceup == Some(false) || !p.marks.is_empty()))
-        {
+    fn take(&self, pile: &mut Vec<Piece>, faceup: bool) -> Result<Piece> {
+        if !self.children().is_empty() {
             return Err(UNSUPPORTED);
         }
-        for child in &p.hosted {
-            child.supported(false)?;
-            if matches!(child, Self::Copy(c) if c.faceup==Some(false) || c.rezzed==Some(true) || !c.marks.is_empty())
-            {
-                return Err(UNSUPPORTED);
-            }
-        }
-        Ok(())
-    }
-
-    /// Rig attachments are installed copies, distinct from cards a host
-    /// privately stores. Only the former can enter the rig this way.
-    fn place_rig(mut self, g: &mut Game, pool: &mut Vec<Piece>, serial: u32) -> Result<()> {
-        let children = match &mut self {
-            Self::Print(_) => Vec::new(),
-            Self::Copy(p) => std::mem::take(&mut p.hosted),
-        };
-        let host = self.install(pool, serial)?;
-        let parent = host.uid;
-        let index = g.rig.len();
-        g.rig.push(host);
-        for child in children {
-            let mut card = child.install(pool, serial)?;
-            if !crate::runner::targets::can_attach(g, &card, &g.rig[index])
-                || crate::runner::conflicts(g, &card).next().is_some()
-            {
-                return Err(UNSUPPORTED);
-            }
-            card.host = Some(parent);
-            g.rig.push(card);
-        }
-        Ok(())
-    }
-    fn take(&self, pile: &mut Vec<Piece>, faceup: bool) -> Result<Piece> {
-        self.supported(false)?;
         let index = pile
             .iter()
             .position(|p| p.id == self.id())
@@ -160,14 +159,17 @@ impl Slot {
         let mut p = pile.remove(index);
         p.faceup = faceup;
         if let Self::Copy(details) = self {
+            for (key, &stamp) in &details.marks {
+                match key.as_str() {
+                    "removed" if stamp == 1 => (),
+                    "used" => p.used = Some(stamp),
+                    _ => return Err(UNSUPPORTED),
+                }
+            }
             p.faceup = details.faceup.unwrap_or(faceup);
-            let c = &details.counters;
-            p.advancement = c.advancement;
-            p.credits = c.credit;
-            p.power = c.power;
-            p.virus = c.virus;
-            p.agenda = c.agenda;
-            p.publicity = c.bad_pub;
+            if let Some(c) = &details.counters {
+                c.apply(&mut p);
+            }
         }
         Ok(p)
     }
@@ -208,7 +210,9 @@ impl Seat {
     }
 
     fn place(&self, player: &mut Player, pool: &mut Vec<Piece>) -> Result<()> {
-        self.identity.supported(false)?;
+        if !self.identity.children().is_empty() {
+            return Err(UNSUPPORTED);
+        }
         player.credits = self.credits;
         player.tags = self.tags;
         let mut pile = |cards: &[Slot], up| {
@@ -242,34 +246,30 @@ impl Seat {
 
 impl Position {
     pub fn decks(&self) -> Result<[Deck; 2]> {
-        if !self.abilities_used.is_empty() || self.turns == 0 || self.target.count == 0 {
+        if self.turns == 0 || self.target.count == 0 {
             return Err(UNSUPPORTED);
         }
         let table = self
             .servers
             .iter()
             .flat_map(|s| s.root.iter().chain(&s.ice));
-        for slot in table.clone() {
-            slot.supported(false)?;
+        let mut decks = [
+            self.corp.inventory(
+                self.corp
+                    .scored
+                    .iter()
+                    .chain(&self.runner.scored)
+                    .map(Slot::id),
+            ),
+            self.runner.inventory(std::iter::empty()),
+        ];
+        for slot in table.chain(&self.rig) {
+            slot.count(&mut decks, 0)?;
         }
-        for slot in &self.rig {
-            slot.supported(true)?;
+        if decks.iter().map(|d| d.copies.len() + 1).sum::<usize>() > 200 {
+            return Err(UNSUPPORTED);
         }
-        let rig = self
-            .rig
-            .iter()
-            .flat_map(|s| std::iter::once(s).chain(s.children()));
-        let corp = self
-            .corp
-            .scored
-            .iter()
-            .chain(&self.runner.scored)
-            .chain(table)
-            .map(Slot::id);
-        Ok([
-            self.corp.inventory(corp),
-            self.runner.inventory(rig.map(Slot::id)),
-        ])
+        Ok(decks)
     }
 
     /// A player's new attempt uses today's menus even for an old solution.
@@ -308,37 +308,14 @@ impl Position {
             progress: 0,
             last_turn: FIRST_TURN + u32::from(self.turns) - 1,
         });
-        let mut corp = std::mem::take(&mut g.corp.deck);
-        let mut runner = std::mem::take(&mut g.runner.deck);
-        // The score piles on both sides come from the Corp. Follow the
-        // original seat and zone order even for copies of the same print.
-        self.corp.place(&mut g.corp, &mut corp)?;
-        self.corp.score(&mut g.corp, &mut corp)?;
-        self.corp.removed(&mut g.corp, &mut corp)?;
-        self.runner.place(&mut g.runner, &mut runner)?;
-        self.runner.score(&mut g.runner, &mut corp)?;
-        self.runner.removed(&mut g.runner, &mut runner)?;
-        g.player_mut(g.active).clicks = self.clicks;
-        for slot in self.rig {
-            slot.place_rig(&mut g, &mut runner, solver_serial - 2)?;
+        Board {
+            corp: self.corp,
+            runner: self.runner,
+            rig: self.rig,
+            servers: self.servers,
         }
-        for site in self.servers {
-            g.ensure_server(&site.id)?;
-            let server = g.server_mut(&site.id).ok_or("Unknown server")?;
-            for slot in site.ice {
-                server.ice.push(slot.install(&mut corp, solver_serial - 2)?);
-            }
-            for slot in site.root {
-                server
-                    .root
-                    .push(slot.install(&mut corp, solver_serial - 2)?);
-            }
-        }
-        g.refresh_runner_points()?;
-        super::history::restore(&mut g, &self.flags)?;
-        if !corp.is_empty() || !runner.is_empty() {
-            return Err("Incomplete puzzle placement");
-        }
+        .place(&mut g, self.clicks, solver_serial - 2)?;
+        super::history::restore(&mut g, &self.flags, &self.abilities_used)?;
         for side in [Side::Corp, Side::Runner] {
             if g.has_winning_score(side) {
                 g.win(side, "points");
@@ -361,5 +338,37 @@ impl Position {
             }
         }
         Ok(g)
+    }
+}
+
+/// Shared by authored puzzles and independent analysis positions. No card
+/// can move to a second zone, and no registered copy can go missing.
+struct Board {
+    corp: Seat,
+    runner: Seat,
+    rig: Vec<Slot>,
+    servers: Vec<Site>,
+}
+
+impl Board {
+    fn place(self, g: &mut Game, clicks: u8, installed: u32) -> Result<()> {
+        let mut corp = std::mem::take(&mut g.corp.deck);
+        let mut runner = std::mem::take(&mut g.runner.deck);
+        // The score piles on both sides come from the Corp. Follow the
+        // original seat and zone order even for copies of the same print.
+        self.corp.place(&mut g.corp, &mut corp)?;
+        self.corp.score(&mut g.corp, &mut corp)?;
+        self.corp.removed(&mut g.corp, &mut corp)?;
+        self.runner.place(&mut g.runner, &mut runner)?;
+        self.runner.score(&mut g.runner, &mut corp)?;
+        self.runner.removed(&mut g.runner, &mut runner)?;
+        g.player_mut(g.active).clicks = clicks;
+        let mut layout = attachments::Layout::new(g, &mut corp, &mut runner, installed);
+        layout.install(self.rig, self.servers)?;
+        g.refresh_runner_points()?;
+        if !corp.is_empty() || !runner.is_empty() {
+            return Err("Incomplete board placement");
+        }
+        Ok(())
     }
 }

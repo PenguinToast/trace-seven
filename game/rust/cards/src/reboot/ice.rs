@@ -92,6 +92,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_bouncer",
         &Definition {
+            ai: &[crate::ai::Hint::StopOnRezUnless("fracter")],
             triggers: &[when(Event::Rezzed, |_| {
                 Decision::Apply(|g| {
                     if g.count(Count::InstalledRunnerSubtype("fracter")) == 0 {
@@ -223,10 +224,7 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Apply(|g| {
                         let power = g.count(Count::SourcePower);
                         if power <= 1 {
-                            g.queue(&[
-                                Effect::Corp(CorpEffect::ClearPower),
-                                turn_over("reboot_monarch")?,
-                            ])
+                            g.queue(&[Effect::ClearPower, turn_over("reboot_monarch")?])
                         } else {
                             g.queue(&[Effect::Corp(CorpEffect::ChangePower(-1))])
                         }
@@ -255,6 +253,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_foxtrot",
         &Definition {
+            ai: &[crate::ai::Hint::RunEventFace("reboot_blockade")],
             reactions: &[Reaction::when(Event::RunStarted, |g| g.run_event())],
             triggers: &[when(Event::RunStarted, |_| {
                 Decision::Apply(|g| g.queue(&[turn_over("reboot_blockade")?]))
@@ -325,10 +324,16 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_anglerfish",
         &Definition {
             advanceable: true,
-            triggers: &[on(
-                Event::Encountered,
-                Effect::ClearAdvancementsForDamage(Damage::Net, 1),
-            )],
+            ai: &[crate::ai::Hint::AdvancedEncounterDamage(1)],
+            triggers: &[when(Event::Encountered, |_| {
+                Decision::Apply(|g| {
+                    if g.context().advancement > 0 {
+                        g.clear_advancements()?;
+                        g.damage(1, Damage::Net)?;
+                    }
+                    Ok(())
+                })
+            })],
             ice: Some(ice(&[Resolve(&[
                 Effect::Damage(Damage::Net, 1),
                 Effect::AddAdvancement(1),

@@ -1,7 +1,7 @@
 //! Durable support notifications. Each replica may claim one report at
 //! a time. The database transaction ends before any outbound request, so
 //! gameplay does not wait on either delivery or rate-limit backoff.
-use super::{MAIL, Mailbox, SUPPORT, credentials, plain, receipt};
+use super::{DeliveryError, MAIL, Mailbox, SUPPORT, credentials, deliver, plain};
 use serde_json::json;
 use std::time::Duration;
 use tokio::{
@@ -17,12 +17,20 @@ fn configured() -> Option<&'static Mailbox> {
     MAIL.get().filter(|mail| mail.reports)
 }
 
+#[cfg(test)]
+tokio::task_local! {
+    static ENABLED: bool;
+}
+
 pub(in crate::native) async fn queue(
     tx: &Transaction<'_>,
     id: &str,
     owner: &str,
 ) -> Result<(), Error> {
-    if configured().is_some() {
+    let enabled = configured().is_some();
+    #[cfg(test)]
+    let enabled = ENABLED.try_with(|value| *value).unwrap_or(enabled);
+    if enabled {
         // Snapshot the verified account address. No client-written fields
         // can redirect the message or supply the support reply address.
         tx.execute(
@@ -79,19 +87,12 @@ fn request(
     mail.resend(&message, Some(&format!("bug-report/{id}")))
 }
 
-async fn send(mail: &Mailbox, id: &str, text: &str, reply: Option<&str>) -> Outcome {
-    let Some(request) = request(mail, id, text, reply) else {
-        return Outcome::Rejected;
-    };
-    let Ok(response) = mail.client.execute(request).await else {
-        return Outcome::Uncertain;
-    };
-    if rejected(response.status().as_u16()) {
-        Outcome::Rejected
-    } else if response.status().is_success() && receipt(response, "id").await {
-        Outcome::Accepted
-    } else {
-        Outcome::Uncertain
+fn outcome(result: Result<(), DeliveryError>) -> Outcome {
+    match result {
+        Ok(()) => Outcome::Accepted,
+        Err(DeliveryError::Invalid) => Outcome::Rejected,
+        Err(DeliveryError::Status(status)) if rejected(status) => Outcome::Rejected,
+        Err(_) => Outcome::Uncertain,
     }
 }
 
@@ -121,13 +122,22 @@ fn acknowledgement(outcome: Outcome, previously_uncertain: bool) -> Option<&'sta
 }
 
 async fn next(db: &Client, mail: &Mailbox) -> Result<bool, Error> {
+    next_with(db, mail, async |r| mail.client.execute(r).await.ok()).await
+}
+
+async fn next_with(
+    db: &Client,
+    mail: &Mailbox,
+    transmit: impl AsyncFnOnce(reqwest::Request) -> Option<reqwest::Response>,
+) -> Result<bool, Error> {
     let Some(item) = db.query_opt(CLAIM, &[]).await? else {
         return Ok(false);
     };
     let id: &str = item.try_get(0)?;
     let attempt: i32 = item.try_get(3)?;
     let previous: bool = item.try_get(4)?;
-    let outcome = send(mail, id, item.try_get(1)?, item.try_get(2)?).await;
+    let request = request(mail, id, item.try_get(1)?, item.try_get(2)?);
+    let outcome = outcome(deliver(request, Some("id"), transmit).await);
     if outcome != Outcome::Accepted {
         eprintln!("Bug report mail pending for retry");
     }
@@ -195,8 +205,87 @@ pub(in crate::native) fn start() -> Option<Worker> {
 }
 
 #[cfg(test)]
+mod queue_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    pub(super) fn support() -> Mailbox {
+        super::super::tests::options(&[
+            ("EMAIL_FROM", "Trace Seven <accounts@mail.traceseven.net>"),
+            ("RESEND_API_KEY", "test-only-key"),
+            ("BUG_REPORT_EMAIL", "support@traceseven.net"),
+        ])
+        .unwrap()
+        .unwrap()
+    }
+
+    const ID: &str = "TS-0123456789ABCDEF";
+    const TEXT: &str = "The match froze.\nExtra details.";
+
+    #[tokio::test]
+    async fn repeat_reports_keep_the_same_request_key_and_fixed_routing() {
+        let mail = support();
+        for address in [Some("Player@Example.com"), Some("Player@Example.com"), None] {
+            let built = request(&mail, ID, TEXT, address);
+            let result=deliver(built,Some("id"),async |r| {
+                assert_eq!(r.method(),"POST");
+                assert_eq!(r.url().as_str(),"https://api.resend.com/emails");
+                assert_eq!(r.headers()["authorization"],"Bearer test-only-key");
+                assert_eq!(r.headers()["idempotency-key"],format!("bug-report/{ID}"));
+                let actual:serde_json::Value=serde_json::from_slice(r.body().unwrap().as_bytes().unwrap()).unwrap();
+                let mut expected=json!({"from":"Trace Seven <accounts@mail.traceseven.net>","to":["support@traceseven.net"],
+                    "subject":format!("Trace Seven bug report {ID}"),"text":TEXT});
+                if address.is_some() {
+                    expected["reply_to"]="player@example.com".into();
+                } else {
+                    expected["text"]=format!("{TEXT}\n\nThis report has no contact email.").into();
+                }
+                assert_eq!(actual,expected);
+                Some(hyper::Response::new(br#"{"id":"mail-id"}"#.to_vec()).into())
+            }).await;
+            assert_eq!(outcome(result), Outcome::Accepted);
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_reports_never_leave_and_ambiguous_replies_remain_private() {
+        let mail = support();
+        for built in [
+            request(&mail, "other", TEXT, None),
+            request(&mail, ID, &"x".repeat(3001), None),
+            request(&mail, ID, TEXT, Some("a@example.org\nBcc: b@example.org")),
+        ] {
+            let result = deliver(built, Some("id"), async |_| {
+                panic!("invalid report transmitted")
+            })
+            .await;
+            assert_eq!(outcome(result), Outcome::Rejected);
+        }
+        for status in [429u16, 409, 500, 0, 200] {
+            let mut attempts = 0;
+            let result = deliver(request(&mail, ID, TEXT, None), Some("id"), async |_| {
+                attempts += 1;
+                (status != 0).then(|| {
+                    hyper::Response::builder()
+                        .status(status)
+                        .body(b"PRIVATE".to_vec())
+                        .unwrap()
+                        .into()
+                })
+            })
+            .await;
+            assert_eq!(attempts, 1);
+            assert!(!format!("{result:?}").contains("PRIVATE"));
+            if status == 429 {
+                assert_eq!(result, Err(DeliveryError::Status(429)));
+                assert_eq!(outcome(result), Outcome::Rejected);
+            } else {
+                assert_eq!(outcome(result), Outcome::Uncertain);
+            }
+        }
+    }
 
     #[test]
     fn an_uncertain_delivery_never_restarts_the_idempotency_window() {

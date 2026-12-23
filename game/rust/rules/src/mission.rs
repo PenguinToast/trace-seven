@@ -246,7 +246,9 @@ impl Game {
     /// results in a collection. Record it before the card leaves that root.
     pub(crate) fn mission_collect(&mut self, uid: Uid) {
         let Some(m) = &mut self.mission else { return };
-        if m.id != Envelopes || m.breach_start.is_none() {
+        // Explicit root accesses (e.g. a breach replacement) can be
+        // collected without ever starting a breach at the run target.
+        if m.id != Envelopes {
             return;
         }
         if let Some(site) = self
@@ -255,6 +257,9 @@ impl Game {
             .find(|s| !central(&s.id) && s.root.iter().any(|p| p.uid == uid))
         {
             m.visit(&site.id);
+            // A regular breach checks only after its last access. Otherwise
+            // wait for this trash or steal and its reactions to finish.
+            self.defer_mission();
         }
     }
 
@@ -310,10 +315,13 @@ impl Game {
     }
 
     pub(crate) fn check_mission(&mut self, end: Option<Side>) {
+        if self.is_finished() {
+            return;
+        }
         let Some(m) = &mut self.mission else {
             return;
         };
-        if self.winner.is_some() || m.pending || m.breach_start.is_some() {
+        if m.pending || m.breach_start.is_some() {
             return;
         }
         let win = match m.id {

@@ -20,6 +20,9 @@ fn announce_faceup_stack(g: &mut Game, n: usize) {
 pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep: u8) -> Result<()> {
     let n = g.runner.deck.len().min(usize::from(count));
     announce_faceup_stack(g, n);
+    if n > 0 {
+        g.runner_state.stack.changed();
+    }
     for mut p in g.runner.deck.drain(..n) {
         p.faceup = true;
         g.runner_state.reserved.push((source, p.uid));
@@ -48,6 +51,9 @@ pub(super) fn reserve_to_program(g: &mut Game, source: Uid, discount: i16) -> Re
         .position(|p| p.id.card().kind == Kind::Program)
         .map_or(g.runner.deck.len(), |i| i + 1);
     g.reveal_top(Runner, Runner, n);
+    if n > 0 {
+        g.runner_state.stack.changed();
+    }
     for mut p in g.runner.deck.drain(..n) {
         p.faceup = true;
         g.runner_state.reserved.push((source, p.uid));
@@ -78,7 +84,7 @@ pub(super) fn return_reserved(g: &mut Game, source: Uid) -> Result<()> {
             let mut card = g.take(uid)?;
             card.faceup = false;
             g.rotate(&mut card);
-            g.runner.deck.insert(0, card);
+            g.edit_deck(crate::Side::Runner).insert(0, card);
         }
     }
     g.shuffle(Runner);
@@ -121,10 +127,8 @@ pub(crate) fn take_install(g: &mut Game, source: Uid, uid: Uid, keep: Option<u8>
 pub(crate) fn recycle(g: &mut Game, source: Uid) -> Result<()> {
     let kept = std::mem::take(&mut g.selected);
     for &uid in &kept {
-        let mut p = g.take(uid)?;
-        p.faceup = false;
-        g.rotate(&mut p);
-        g.runner.deck.push(p);
+        let p = g.take(uid)?;
+        g.return_for_shuffle(p);
     }
     g.shuffle(Runner);
     let removed = g
@@ -136,16 +140,12 @@ pub(crate) fn recycle(g: &mut Game, source: Uid) -> Result<()> {
     g.runner_state.reserved.retain(|&(s, _)| s != source);
     for uid in removed {
         let p = g.take(uid)?;
-        g.runner.removed.push(p);
+        g.place_removed(p, crate::Location::Aside, trace7_cards::Removal::Cleanup);
     }
     Ok(())
 }
 
-pub const TYPES: [(Kind, &str); 3] = [
-    (Kind::Hardware, "hardware"),
-    (Kind::Program, "program"),
-    (Kind::Resource, "resource"),
-];
+const TYPES: [Kind; 3] = [Kind::Hardware, Kind::Program, Kind::Resource];
 
 fn eligible(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
     g.runner.resolving.iter().filter(move |p| {
@@ -158,7 +158,7 @@ fn eligible(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     match pending {
         Pending::ChooseInstallType { .. } => {
-            out.extend((0..TYPES.len()).map(|i| Action::Runner(Choice::Amount(i as i16))));
+            out.extend(super::type_choices(&TYPES));
         }
         Pending::ChooseSetAside { kind, .. } => {
             out.extend(eligible(g, *kind).map(|p| Action::Runner(Choice::Pick(p.uid))));
@@ -184,6 +184,9 @@ fn hold(g: &mut Game, source: Uid, mut count: u8, kind: Kind) -> Result<()> {
         g.disclose();
     }
     announce_faceup_stack(g, end);
+    if end > 0 {
+        g.runner_state.stack.changed();
+    }
     for mut p in g.runner.deck.drain(..end) {
         p.faceup = true;
         g.runner_state.held_install.push(p.uid);
@@ -201,10 +204,8 @@ pub(super) fn shuffle(g: &mut Game) -> Result<()> {
     g.runner_state.free_install = false;
     for uid in std::mem::take(&mut g.runner_state.held_install) {
         if let Some(i) = g.runner.resolving.iter().position(|p| p.uid == uid) {
-            let mut p = g.runner.resolving.remove(i);
-            p.faceup = false;
-            g.rotate(&mut p);
-            g.runner.deck.push(p);
+            let p = g.runner.resolving.remove(i);
+            g.return_for_shuffle(p);
         }
     }
     g.shuffle(Runner);
@@ -213,9 +214,10 @@ pub(super) fn shuffle(g: &mut Game) -> Result<()> {
 
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
-        (Pending::ChooseInstallType { source, count }, Choice::Amount(index)) => {
-            let &(kind, _) = TYPES.get(*index as usize).ok_or(INVALID)?;
-            hold(g, source, count, kind)
+        (Pending::ChooseInstallType { source, count }, Choice::Type(kind))
+            if TYPES.contains(kind) =>
+        {
+            hold(g, source, count, *kind)
         }
         (Pending::ChooseSetAside { .. }, Choice::Pass) => {
             shuffle(g)?;

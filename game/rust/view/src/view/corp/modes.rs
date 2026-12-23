@@ -16,6 +16,9 @@ use trace7_cards::{
 
 fn label(benefit: Benefit, source: &Piece) -> Message {
     match benefit {
+        Reveal { effect, detail, .. } => Message {
+            fields: json!({"key":"{effect} · {detail}", "args":{"effect":msg(effect).fields,"detail":msg(detail).fields}}),
+        },
         Targeted { label, .. } => msg(label),
         Labeled(text, _) => Message::from_text(text, Some(source.id)),
         Credits(n) => number("Gain {0}₡", n),
@@ -79,6 +82,11 @@ pub(super) fn choice(g: &Game, key: ModeId) -> Value {
         return Value::Null;
     };
     let id = key.name();
+    if let Reveal { effect, detail, .. } = benefit {
+        let mut row = label(benefit, source).action("choice");
+        row["terms"] = json!({"effect":msg(effect).fields, "detail":msg(detail).fields});
+        return row;
+    }
     if matches!(benefit, Labeled(..)) {
         return label(benefit, source).action("choice");
     }
@@ -88,7 +96,7 @@ pub(super) fn choice(g: &Game, key: ModeId) -> Value {
             json!({"effect":label(benefit,source).fields,"detail":msg("No eligible cards").fields});
         return row;
     }
-    let mut row = if matches!(options.count, Count::One) {
+    let mut row = if matches!(options.count, Count::One(_)) {
         let mut row = label(benefit, source).action("choice");
         row["mode"] = id.into();
         row
@@ -167,8 +175,8 @@ pub(super) fn prompt(
                 "Choose one effect"
             });
         }
-        (Count::One, _) => {
-            return printed(source.id);
+        (Count::One(prompt), _) => {
+            return prompt.map_or_else(|| printed(source.id), msg);
         }
         (Count::MoreIfOnlyAsset { one, many, .. }, _) => {
             let count = limit(g, source.uid, progress).unwrap_or(1);

@@ -86,3 +86,5 @@ fn ordinary_traffic_leaves_capacity_for_rejected_writes_and_server_errors() {
     assert!(pending.dropped > 0);
     assert!(traces.batch(&pending).is_some());
 }
+mod batches;
+pub(in crate::native) mod sink;

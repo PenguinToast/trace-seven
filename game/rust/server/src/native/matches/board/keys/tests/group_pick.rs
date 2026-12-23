@@ -314,3 +314,4 @@ fn an_individual_pick_and_a_group_trash_together_then_recycle_separately() {
     assert!(g.trusted_game().corp.deck.iter().any(|p| p.uid == b));
     assert!(g.trusted_game().corp.discard.iter().any(|p| p.uid == a));
 }
+mod pulse;

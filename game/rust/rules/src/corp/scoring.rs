@@ -34,11 +34,7 @@ impl Piece {
     }
 
     pub(crate) fn forfeitable(&self) -> bool {
-        !definition(self.id).is_some_and(|d| {
-            d.modifiers
-                .iter()
-                .any(|m| matches!(m, Modifier::PenaltyOnSameTurnScore(_)))
-        })
+        trace7_cards::rez::forfeitable(self.id)
     }
     fn scoring(&self) -> Option<&'static Scoring> {
         definition(self.id)?.scoring
@@ -66,6 +62,17 @@ enum AgendaCounters {
 }
 
 impl Game {
+    pub fn scoring_lock(&self, target: crate::Uid) -> Option<&crate::ScoreLock> {
+        self.score_locks
+            .iter()
+            .find(|lock| lock.target.is_none())
+            .or_else(|| {
+                self.score_locks
+                    .iter()
+                    .find(|lock| lock.target == Some(target))
+            })
+    }
+
     pub fn scoring_blocked(&self) -> bool {
         self.score_locks.iter().any(|lock| lock.target.is_none())
     }
@@ -231,14 +238,21 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn scored_reactions(&mut self, event: Event, this_turn: bool) -> Result<()> {
-        let sources = self
-            .corp
+    pub(crate) fn scored_observers(
+        &self,
+        event: Event,
+        this_turn: bool,
+    ) -> impl Iterator<Item = &Piece> {
+        self.corp
             .scored
             .iter()
             .chain(self.copied_agenda())
-            .filter(|p| !this_turn || p.scored_turn == Some(self.serial))
-            .filter(|p| self.matches_trigger(p, event))
+            .filter(move |p| !this_turn || p.scored_turn == Some(self.serial))
+            .filter(move |p| self.matches_trigger(p, event))
+    }
+    pub(crate) fn scored_reactions(&mut self, event: Event, this_turn: bool) -> Result<()> {
+        let sources = self
+            .scored_observers(event, this_turn)
             .map(|p| p.uid)
             .collect();
         self.order_triggers(event, sources, Vec::new())
@@ -263,32 +277,37 @@ impl Game {
                 return Err("Invalid forfeiture");
             }
         }
+        // Snapshot the values before any agenda moves. Each reaction belongs
+        // to one specific departure, including repeat uses of the same source.
+        use crate::triggers::CorpInstruction;
         let identity = self.corp.identity.uid;
-        let mut rewards = Vec::new();
-        if side == Side::Corp
-            && let Some(reward) = definition(self.corp.identity.id).and_then(|d| d.forfeit_reward)
-            && !self.suppressed(identity)
-        {
-            // Snapshot all values before any cards are removed, even for a group.
-            for &uid in uids {
-                let value = self
-                    .piece(uid)
-                    .and_then(|p| p.score_points(side))
-                    .unwrap_or(0);
-                rewards.extend(reward(value));
-            }
-        }
+        let reward = definition(self.corp.identity.id)
+            .and_then(|d| d.forfeit_reward)
+            .filter(|_| side == Side::Corp && !self.suppressed(identity));
+        let mut reactions = Vec::new();
         for &uid in uids {
-            let mut p = self.remove_scored(side, uid, ScoreExit::Forfeit)?;
+            let agenda = self.piece(uid).ok_or("Missing forfeited card")?;
+            let printed = side == Side::Corp && self.matches_trigger(agenda, Event::Forfeited);
+            let earned = reward.and_then(|f| f(agenda.score_points(side)?));
+            reactions.push((uid, printed, earned));
+        }
+        let mut instructions = Vec::new();
+        for (uid, printed, earned) in reactions {
+            let (mut p, movement) = self.remove_scored(side, uid, ScoreExit::Forfeit)?;
             p.faceup = true;
             self.player_mut(p.id.card().side).removed.push(p);
+            if printed {
+                instructions
+                    .push(CorpInstruction::new(uid, Event::Forfeited).for_target(uid, movement));
+            }
+            if let Some(effect) = earned {
+                instructions.push(
+                    CorpInstruction::bound(identity, Event::Forfeited, effect)
+                        .for_target(uid, movement),
+                );
+            }
         }
-        if !rewards.is_empty() {
-            self.effects(side, identity, &rewards)?;
-        }
-        for &uid in uids.iter().rev() {
-            self.trigger(uid, crate::Event::Forfeited)?;
-        }
+        self.queue_instructions(Event::Forfeited, None, instructions);
         Ok(())
     }
 
@@ -310,19 +329,25 @@ impl Game {
     }
 
     pub(crate) fn spend_agenda(&mut self, uid: crate::Uid, cost: u8) -> Result<()> {
+        self.pay_agenda(uid, cost).map(drop)
+    }
+
+    pub(crate) fn pay_agenda(
+        &mut self,
+        uid: crate::Uid,
+        cost: u8,
+    ) -> Result<Option<crate::EventRef>> {
         let side = self.score_owner(uid).ok_or("Missing scored card")?;
-        self.change_agenda_counters(uid, side, -i16::from(cost))?;
+        let payment =
+            self.update_agenda_counters(uid, side, AgendaCounters::Change(-i16::from(cost)))?;
         if side == Side::Corp && cost > 0 {
             let income: Vec<_> = self.agenda_counter_income().collect();
             for (source, per) in income {
-                self.card_gain(
-                    source,
-                    side,
-                    per.checked_mul(i16::from(cost)).ok_or("Income limit")?,
-                )?;
+                let amount = per.checked_mul(i16::from(cost)).ok_or("Income limit")?;
+                self.during_event(payment, |g| g.income_from(source, amount))?;
             }
         }
-        Ok(())
+        Ok(payment)
     }
 
     pub(crate) fn scored_sources(&self) -> impl Iterator<Item = &Piece> {
@@ -340,10 +365,16 @@ impl Game {
     /// card. A new installation starts without its previous scored state.
     pub(crate) fn take_scored(&mut self, side: Side, uid: crate::Uid) -> Result<Piece> {
         self.remove_scored(side, uid, ScoreExit::Move)
+            .map(|(p, _)| p)
     }
 
-    fn remove_scored(&mut self, side: Side, uid: crate::Uid, reason: ScoreExit) -> Result<Piece> {
-        let mut p = self.leave_score_area(side, uid, reason)?;
+    fn remove_scored(
+        &mut self,
+        side: Side,
+        uid: crate::Uid,
+        reason: ScoreExit,
+    ) -> Result<(Piece, Option<EventRef>)> {
+        let (mut p, movement) = self.leave_score_area(side, uid, reason)?;
         self.chosen_servers.retain(|(source, _)| *source != uid);
         self.named_cards.retain(|(source, _)| *source != uid);
         self.trash_hosted(uid)?;
@@ -361,7 +392,7 @@ impl Game {
         p.used = None;
         p.rezzed = false;
         p.runner_seen = false;
-        Ok(p)
+        Ok((p, movement))
     }
 
     /// Snapshot the public identity and its current point value before
@@ -372,7 +403,7 @@ impl Game {
         side: Side,
         uid: crate::Uid,
         reason: ScoreExit,
-    ) -> Result<Piece> {
+    ) -> Result<(Piece, Option<EventRef>)> {
         let tax = if side == Side::Runner {
             self.runner_point_tax.unwrap_or_default()
         } else {
@@ -391,13 +422,13 @@ impl Game {
         let points = value.checked_neg().ok_or("Point limit")?;
         owner.points = owner.points.checked_add(points).ok_or("Point limit")?;
         let p = owner.scored.remove(index);
-        self.record_occurrence(Occurrence::ScoreLeft {
+        let movement = self.record_occurrence(Occurrence::ScoreLeft {
             reason,
             card: Source::from(&p),
             side,
             points,
         });
-        Ok(p)
+        Ok((p, movement))
     }
 
     pub(super) fn ice_discounts_from_agendas(&self) -> impl Iterator<Item = (&Piece, i16)> {
@@ -437,6 +468,7 @@ impl Game {
         delta: i16,
     ) -> Result<()> {
         self.update_agenda_counters(uid, side, AgendaCounters::Change(delta))
+            .map(drop)
     }
 
     pub(crate) fn load_agenda_counters(
@@ -446,6 +478,7 @@ impl Game {
         amount: i16,
     ) -> Result<()> {
         self.update_agenda_counters(uid, side, AgendaCounters::Load(amount))
+            .map(drop)
     }
 
     fn update_agenda_counters(
@@ -453,7 +486,7 @@ impl Game {
         uid: crate::Uid,
         side: Side,
         update: AgendaCounters,
-    ) -> Result<()> {
+    ) -> Result<Option<crate::EventRef>> {
         let player = self.player_mut(side);
         let card = player
             .scored
@@ -468,6 +501,7 @@ impl Game {
         }
         .filter(|&n| n >= 0)
         .ok_or("Invalid agenda counter total")?;
+        card.empty.agenda = card.agenda == 0 && (prior > 0 || card.empty.agenda);
         let after = card.score_points(side).ok_or("Missing score value")?;
         player.points = player
             .points
@@ -484,7 +518,7 @@ impl Game {
         if self.has_winning_score(side) {
             self.counter_win(side, change);
         }
-        Ok(())
+        Ok(change)
     }
 
     pub(crate) fn add_to_score_area(
@@ -583,18 +617,16 @@ impl Game {
     /// Moving between score areas is neither a new score nor a steal.
     /// Keep counters and recalculate both sides before checking for a win.
     pub(crate) fn swap_scores(&mut self, corp: crate::Uid, runner: crate::Uid) -> Result<()> {
-        let mut outgoing = self.leave_score_area(Side::Corp, corp, ScoreExit::Exchange)?;
-        let mut incoming = self.leave_score_area(Side::Runner, runner, ScoreExit::Exchange)?;
+        let (mut outgoing, _) = self.leave_score_area(Side::Corp, corp, ScoreExit::Exchange)?;
+        let (mut incoming, _) = self.leave_score_area(Side::Runner, runner, ScoreExit::Exchange)?;
         for p in [&mut incoming, &mut outgoing] {
             p.used = None;
             p.scored_turn = None;
             self.chosen_servers.retain(|(uid, _)| *uid != p.uid);
             self.named_cards.retain(|(uid, _)| *uid != p.uid);
         }
-        let previous = outgoing.agenda;
-        self.add_points(outgoing, Side::Runner, previous, Acquisition::Direct(None))?;
-        let previous = incoming.agenda;
-        self.add_points(incoming, Side::Corp, previous, Acquisition::Direct(None))?;
+        self.enter_score_area(outgoing, Side::Runner, false)?;
+        self.enter_score_area(incoming, Side::Corp, false)?;
         self.refresh_runner_points()?;
         for side in [self.active, self.active.other()] {
             if self.has_winning_score(side) {

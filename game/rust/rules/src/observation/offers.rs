@@ -8,7 +8,7 @@ use crate::{
     Effect, Phase, Piece, Uid, definition, run, runner,
     visibility::{Board, Zone},
 };
-use trace7_cards::{Cost, Warning};
+use trace7_cards::Warning;
 
 impl Offer {
     fn mode(&mut self, id: &str) {
@@ -23,6 +23,27 @@ impl Offer {
         }
     }
 
+    /// External firing and copy prompts refer to the selected ice, which
+    /// need not be the one the Runner is encountering. Use that copy's
+    /// current rows, including grants and replacements, on both paths.
+    fn fire_sub(&mut self, board: &Board<'_>, uid: Uid, index: usize) {
+        let Some(piece) = board.g.piece(uid) else {
+            return;
+        };
+        let Some(row) = board
+            .observed(piece, Zone::Installed)
+            .subs
+            .into_iter()
+            .nth(index)
+        else {
+            return;
+        };
+        self.pick_purpose = Some("fireSub");
+        self.amount = Some(index as i64);
+        self.sub_index = Some(index);
+        self.row = row;
+    }
+
     fn pick(&mut self, b: &Board<'_>, uid: Uid, purpose: Option<&'static str>) {
         self.kind = "select";
         self.card_pick = true;
@@ -30,33 +51,167 @@ impl Offer {
         self.target(b, uid);
     }
 
-    fn ability(&mut self, b: &Board<'_>, p: &Piece, index: usize) {
-        self.kind = "ability";
-        self.target(b, p.uid);
-        let Some(ability) = definition(b.g.ability_print(p)).and_then(|d| d.ability(index)) else {
-            return;
-        };
-        if matches!(ability.cost, Cost::Expend { .. }) {
-            self.kind = "expend";
-        }
+    fn ability_terms(&mut self, ability: &trace7_cards::Ability) {
         if let Some(mode) = ability.mode {
             self.ability_mode = mode.id;
             self.ability_order = mode.order;
         }
-        self.play_warning = b.g.ability_warning(p, ability).is_some();
-        if self.break_quote
-            && let Some(r) = &b.g.run
-        {
-            self.break_count =
-                b.g.break_limits(p.uid)
-                    .total
-                    .min(r.subs.iter().filter(|s| !s.broken && !s.fired).count())
-                    as i64;
+        if matches!(
+            ability.encounter(),
+            Some(trace7_cards::ability::Encounter::DerezAfterFullBreak)
+        ) {
+            self.interaction = Some(Interaction::Derez { effective: true });
         }
+    }
+
+    fn ability(&mut self, b: &Board<'_>, p: &Piece, index: usize) {
+        self.target(b, p.uid);
+        let Some(ability) = definition(b.g.ability_print(p)).and_then(|d| d.ability(index)) else {
+            return;
+        };
+        if self.id == Some(b.g.ability_print(p)) {
+            self.ability_id = Some(ability.id);
+        }
+        self.ability_terms(ability);
+        if !b.seat.is_corp()
+            && let Some(install) = definition(p.id).and_then(|d| d.heap_install)
+            && ability.effects().contains(&Effect::Runner(
+                trace7_cards::RunnerEffect::InstallProgramFromHeap,
+            ))
+        {
+            let g = b.g;
+            self.interaction = Some(Interaction::Recover {
+                trade: ability.requirement
+                    == Some(trace7_cards::ability::Requirement::ProgramTrade)
+                    && !g.trashed_program(),
+                programs: g
+                    .runner
+                    .discard
+                    .iter()
+                    .filter(|p| (install.accepts)(p.id))
+                    .filter_map(|p| {
+                        let credits = runner::recovery_quote(g, p, install.discount)?;
+                        let hosts = if definition(p.id)?
+                            .modifiers
+                            .contains(&trace7_cards::Modifier::HostIce)
+                        {
+                            g.ice_hosts_for(p.id).map(|ice| g.handle(ice)).collect()
+                        } else {
+                            Vec::new()
+                        };
+                        Some(Recovery {
+                            card: g.handle(p),
+                            credits: credits.into(),
+                            memory: runner::memory_cost(g, p).into(),
+                            hosts,
+                        })
+                    })
+                    .collect(),
+            });
+        }
+        if ability
+            .effects()
+            .contains(&Effect::Runner(trace7_cards::RunnerEffect::MoveHost))
+        {
+            self.interaction = Some(Interaction::MoveHost {
+                program: p.id,
+                targets: runner::hosting::targets(b.g, p.uid)
+                    .map(|ice| b.g.handle(ice))
+                    .collect(),
+            });
+        }
+        self.play_warning = b.g.ability_warning(p, ability).is_some();
+    }
+}
+
+impl Game {
+    /// Classify an actual command in its parent position, even if no menu
+    /// exists (playback). Never re-price or regenerate historical offers.
+    pub fn action_kind(&self, action: &Action) -> &'static str {
+        let mut offer = Offer::default();
+        Board {
+            g: self,
+            seat: self.side,
+        }
+        .identify(action, &mut offer);
+        offer.kind
     }
 }
 
 impl Board<'_> {
+    /// Shared actor-facing command identity. A card picked from an anonymous
+    /// search can be a choice, while the same print on the table is a select.
+    /// Use the very same selector and visibility checks as the acting seat.
+    fn identify(&self, a: &Action, o: &mut Offer) {
+        use Action::*;
+        let g = self.g;
+        o.kind = "choice";
+        o.kind = match a {
+            Keep => "keep",
+            Mulligan => "mulligan",
+            Continue => "continue",
+            EndTurn => "end-turn",
+            Credit => "credit",
+            Draw => "draw",
+            Discard(_) => "select",
+            Play { .. } => "play",
+            Install { uid, server, .. } => {
+                let Some(p) = g.piece(*uid) else { return };
+                if server.is_some()
+                    && (g.phase == Phase::Run
+                        && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid))
+                        || g.install_destination(p).is_some())
+                {
+                    o.pick_purpose = Some("install");
+                    "choice"
+                } else {
+                    "play"
+                }
+            }
+            Rez { .. } => "rez",
+            Advance(_) => "advance",
+            Score(_) => "score",
+            Trash { .. } => "trash-resource",
+            Ability { uid, index } => {
+                let Some(p) = g.piece(*uid) else { return };
+                if definition(g.ability_print(p))
+                    .and_then(|d| d.ability(*index))
+                    .is_some_and(|a| a.is_expend())
+                {
+                    "expend"
+                } else {
+                    "ability"
+                }
+            }
+            Run(_) => "run",
+            RemoveTag => "remove-tag",
+            Purge => "purge",
+            Select(uid) => return o.select(self, *uid),
+            CorpChoice(c) => return o.corp(self, c),
+            Runner(c) => return o.runner(self, c),
+            Encounter(c) => {
+                use run::Choice::*;
+                match c {
+                    FullBreak { .. } => "dynamic-ability",
+                    ClickBreak(_) | GripBreak | CreditBreak(_) => "runner-ability",
+                    Pump { .. }
+                    | KeepSub { .. }
+                    | Granted { .. }
+                    | Break { .. }
+                    | PerRow { .. }
+                    | Alternate { .. }
+                    | Interface(_)
+                    | HostAccess { .. } => "ability",
+                    JackOut => "jack-out",
+                    InstallIce(_) => "select",
+                    _ => "choice",
+                }
+            }
+            Bid(_) | Deposit(_) | Name(_) | Answer(_) | Both(_) | Funding(_) | Prevent(_)
+            | RaidPayout(_) => "choice",
+        };
+    }
+
     pub(super) fn observed_offer(&self, a: &Action) -> Offer {
         use Action::*;
         let g = self.g;
@@ -64,17 +219,46 @@ impl Board<'_> {
         let servers = g.offered_servers(a);
         let lacks_target = servers.as_ref().is_some_and(Vec::is_empty);
         let mut result = Offer {
-            kind: "choice",
+            prior_actions: if self.seat.is_corp()
+                && g.active == self.seat
+                && g.phase == crate::Phase::Action
+            {
+                g.prior_actions(a)
+            } else {
+                0
+            },
             trigger: matches!(
                 a,
                 Runner(runner::Choice::Order(_) | runner::Choice::OrderPart(..))
                     | Encounter(run::Choice::Order(_) | run::Choice::OrderPart(..))
             ) || !g.corp_instructions().is_empty(),
+            trash_from_hq: terms.trash_from_hq().unwrap_or_default(),
             early_answer: terms.early_answer,
             secondary: terms.secondary,
             click_cost: terms.clicks.unwrap_or_default().into(),
             credit_cost: terms.credits.unwrap_or_default().into(),
-            break_quote: terms.has_break_quote(),
+            counters_spent: terms.full_break.as_ref().map_or(0, |q| {
+                [q.cost.break_counter, q.cost.counter_boost]
+                    .into_iter()
+                    .flatten()
+                    .map(|(_, n)| n as i64)
+                    .sum()
+            }),
+            break_quote: terms.breaks.and_then(|q| {
+                Some(Box::new(crate::observation::ObservedBreak {
+                    source: (),
+                    full: q.full,
+                    counter_pump: q.counter_pump,
+                    ice: g.uid(q.ice?),
+                    rate: q.rate,
+                    max: q.max,
+                    rows: q.rows.into_iter().map(|id| g.row_handle(id)).collect(),
+                    eligible: q.eligible,
+                    printed: q.printed,
+                    limit: q.limit,
+                    pump: q.pump,
+                }))
+            }),
             run_targets: servers
                 .unwrap_or_default()
                 .into_iter()
@@ -83,16 +267,12 @@ impl Board<'_> {
             ..Offer::default()
         };
         let o = &mut result;
+        self.identify(a, o);
         match a {
-            Keep => o.kind = "keep",
-            Mulligan => o.kind = "mulligan",
-            Continue => o.kind = "continue",
-            EndTurn => o.kind = "end-turn",
-            Credit => o.kind = "credit",
-            Draw => o.kind = "draw",
+            Keep | Mulligan | Continue | EndTurn | Credit | Draw | RemoveTag | Select(_)
+            | CorpChoice(_) | Runner(_) => {}
             Discard(uid) => o.pick(self, *uid, Some("discard")),
             Play { uid, .. } => {
-                o.kind = "play";
                 o.target(self, *uid);
                 if let Some(p) = g.piece(*uid)
                     && let Some(d) = definition(p.id)
@@ -104,14 +284,19 @@ impl Board<'_> {
             Install { uid, server, .. } => {
                 o.server = server.clone();
                 if let Some(p) = g.piece(*uid) {
-                    if server.is_some()
-                        && (g.phase == Phase::Run
-                            && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid))
-                            || g.install_destination(p).is_some())
-                    {
-                        o.pick_purpose = Some("install");
+                    if o.pick_purpose == Some("install") {
+                        // Bind the promised counters to this destination. The
+                        // selected copy and operation have distinct handles.
+                        use crate::corp_extra::orders::install;
+                        if self.seat.is_corp()
+                            && let Some(source) = g.install_destination(p)
+                            && let Some(after) = install::terms(g, source).after
+                            && let Some(trace7_cards::orders::Benefit::Advance(n)) =
+                                after(install::context(g, source))
+                        {
+                            o.interaction = Some(Interaction::AddCounters(n));
+                        }
                     } else {
-                        o.kind = "play";
                         o.target(self, *uid);
                         o.play_warning = definition(p.id).and_then(|d| d.warning)
                             == Some(Warning::NoIceToMark)
@@ -119,13 +304,7 @@ impl Board<'_> {
                     }
                 }
             }
-            Rez { uid, .. } | Advance(uid) | Score(uid) | Trash(uid) => {
-                o.kind = match a {
-                    Rez { .. } => "rez",
-                    Advance(_) => "advance",
-                    Score(_) => "score",
-                    _ => "trash-resource",
-                };
+            Rez { uid, .. } | Advance(uid) | Score(uid) | Trash { uid, .. } => {
                 o.target(self, *uid);
             }
             Ability { uid, index } => {
@@ -136,20 +315,14 @@ impl Board<'_> {
                 }
             }
             Run(server) => {
-                o.kind = "run";
                 o.server = Some(server.clone());
             }
-            RemoveTag => o.kind = "remove-tag",
             Purge => {
-                o.kind = "purge";
                 o.empty_purge = !g.has_purge_effect();
             }
-            Select(uid) => o.select(self, *uid),
             Name(id) => o.id = Some(*id),
-            CorpChoice(c) => o.corp(self, c),
             Answer(yes) => o.answer(g, *yes),
             Both(gain) => o.mode(if *gain { "gain-draw" } else { "draw-gain" }),
-            Runner(c) => o.runner(self, c),
             Encounter(c) => o.encounter(self, *c),
             Funding(amount) | Bid(amount) | Deposit(amount) => o.amount = Some(i64::from(*amount)),
             Prevent(n) => {

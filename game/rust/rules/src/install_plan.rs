@@ -27,7 +27,9 @@ impl Game {
                 cost,
             } => Some((*uid, site, *cost)),
             Action::Select(uid) => {
-                let (site, price) = self.fixed_ice_install()?;
+                let (site, price) = self
+                    .fixed_ice_install()
+                    .or_else(|| self.fixed_remote_install(*uid))?;
                 Some((*uid, site, price))
             }
             Action::Encounter(run::Choice::InstallIce(uid)) => {
@@ -111,9 +113,12 @@ impl Game {
         if row.is_empty() || order.len() > row.len() {
             return Err(INVALID);
         }
-        // Fixed and inward placements only install ice. Direct placements
-        // must have a real bulk quote even when the card is playable alone.
-        let required = if matches!(first, Action::Install { .. }) {
+        // An effect choosing the card for a fixed remote can replace
+        // root cards too. Only an encounter's ice-only offer has its own
+        // positional contract.
+        let required = if matches!(first, Action::Install { .. })
+            || matches!(first, Action::Select(_) if self.fixed_ice_install().is_none())
+        {
             let terms = self.server_placement(self.piece(uid).ok_or(INVALID)?, site, price);
             let quote = terms.server.ok_or(INVALID)?;
             if order.len() < quote.minimum as usize {

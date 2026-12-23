@@ -1,8 +1,12 @@
-use super::{browser::*, *};
+use super::{
+    browser::*,
+    kdf::{clustered, replicas},
+    *,
+};
 use crate::app::AccountResponse;
 use crate::native::{
     rooms::deck::opponent,
-    testdb::{Socket, clustered, isolated, replicas},
+    testdb::{Socket, isolated},
 };
 use trace7_command::Side;
 

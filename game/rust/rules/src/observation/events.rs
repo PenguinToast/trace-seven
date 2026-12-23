@@ -25,6 +25,14 @@ type PsiResult = (u32, PrintId, [u8; 2]);
 /// exposes the ice slot, never the title of the card occupying that slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HqChange {
+    /// Only the Runner's own ordered inspection. Pair its position with
+    /// the public draw cursor so a later draw can transfer it to HQ.
+    RdLook {
+        id: PrintId,
+        index: u8,
+        size: usize,
+        shuffles: u64,
+    },
     Seen(PrintId),
     Left(PrintId),
     HiddenIce,
@@ -161,6 +169,9 @@ pub(crate) struct History {
     pub(super) stolen_from: Vec<String>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(super) hq: HqChanges,
+    /// Ordered looks by the Corp never enter the Runner's knowledge buffer.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(super) corp_looks: HqChanges,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) grip: Vec<PrintId>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -172,6 +183,30 @@ pub(crate) struct History {
 }
 
 impl History {
+    pub(crate) fn inspected_rd(
+        &mut self,
+        viewer: crate::Side,
+        cards: &[(crate::Side, PrintId)],
+        size: usize,
+    ) {
+        let scope = if viewer == crate::Side::Corp {
+            &mut self.corp_looks
+        } else {
+            &mut self.hq
+        };
+        for (index, &(_, id)) in cards.iter().take(8).enumerate() {
+            scope.push(
+                self.corp_draws,
+                HqChange::RdLook {
+                    id,
+                    index: index as u8,
+                    size,
+                    shuffles: self.corp_shuffles,
+                },
+            );
+        }
+    }
+
     // The opponent can take several actions between Corp decisions. Retain
     // only announced titles, never a slot, a private handle or a copy count.
     fn hold(&mut self, id: PrintId, size: usize) {
@@ -388,6 +423,70 @@ mod tests {
     };
 
     #[test]
+    fn an_ordered_look_is_private_to_the_inspecting_runner_across_restore() {
+        let mut g = table();
+        let before = restore(&g);
+        g.look_at_top(Side::Corp, Side::Corp, 2, false);
+        assert!(
+            g.observe(Side::Runner, &g.actions())
+                .unwrap()
+                .hq_changes
+                .recent
+                .is_empty()
+        );
+        g.look_at_top(Side::Runner, Side::Corp, 1, false);
+        let mut after = restore(&g);
+        let own = after.observe(Side::Runner, &after.actions()).unwrap();
+        assert_eq!(
+            own.hq_changes.recent,
+            [(
+                own.corp_draws,
+                HqChange::RdLook {
+                    id: after.corp.deck[0].id,
+                    index: 0,
+                    size: after.corp.deck.len(),
+                    shuffles: own.corp_shuffles,
+                }
+            )]
+        );
+        after.side = Side::Corp;
+        after.active = Side::Corp;
+        after.corp.clicks = 3;
+        let other = after.observe(Side::Corp, &after.actions()).unwrap();
+        // The Corp remembers its own two-card look. The later one-card
+        // Runner look must not add a third entry or replace either card.
+        assert_eq!(other.hq_changes.count, 2);
+        assert_eq!(
+            other.hq_changes.recent,
+            [0, 1].map(|index| (
+                other.corp_draws,
+                HqChange::RdLook {
+                    id: after.corp.deck[usize::from(index)].id,
+                    index,
+                    size: after.corp.deck.len(),
+                    shuffles: other.corp_shuffles,
+                }
+            ))
+        );
+        let mut runner_only = restore(&before);
+        runner_only.look_at_top(Side::Runner, Side::Corp, 2, false);
+        runner_only.side = Side::Corp;
+        runner_only.active = Side::Corp;
+        runner_only.corp.clicks = 3;
+        let private = runner_only
+            .observe(Side::Corp, &runner_only.actions())
+            .unwrap();
+        assert_eq!(private.hq_changes, HqChanges::default());
+        assert_eq!(
+            before
+                .observe(Side::Runner, &before.actions())
+                .unwrap()
+                .hq_changes,
+            HqChanges::default()
+        );
+    }
+
+    #[test]
     fn a_remote_theft_is_public_and_survives_restore_only_on_that_branch() {
         let mut g = table();
         g.active = Side::Corp;
@@ -410,6 +509,51 @@ mod tests {
         let seen = resumed.observe(Side::Corp, &resumed.actions()).unwrap();
         assert_eq!(seen.runner.stolen_from, ["remote2"]);
         assert!(prior.observed.stolen_from.is_empty());
+    }
+
+    #[test]
+    fn only_a_disclosed_transfer_keeps_its_reveal_link_across_intervening_events() {
+        use crate::activity::Occurrence;
+        let mut g = table();
+        let mut card = g.runner.deck.pop().unwrap();
+        let mut hidden = g.runner.deck.pop().unwrap();
+        let face = id("cleaver").unwrap();
+        card.id = face;
+        hidden.id = id("swift").unwrap();
+        g.begin_recording();
+        let reveal = g
+            .reveal_one(Side::Runner, face, Some(Location::Deck))
+            .unwrap();
+        let intervening = g
+            .reveal_one(Side::Corp, id("hedge_fund").unwrap(), Some(Location::Deck))
+            .unwrap();
+        g.give_revealed_to_hand(card, Location::Deck, Some(reveal));
+        g.give_to_hand(hidden, Location::Deck);
+        let transfers = g
+            .activity()
+            .events
+            .iter()
+            .filter_map(|e| match &e.fact {
+                Occurrence::ToHand {
+                    public, revealed, ..
+                } => Some((*public, *revealed, e.parent)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_ne!(intervening.id, reveal.id);
+        assert_eq!(
+            transfers,
+            [(true, true, Some(reveal.id)), (false, false, None)]
+        );
+        let mut g = restore(&g);
+        g.side = Side::Corp;
+        g.active = Side::Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 3;
+        let view = g.observe(Side::Corp, &g.actions()).unwrap();
+        assert_eq!(view.reveals.len(), 1);
+        assert_eq!(view.reveals[0].id, Some(face));
+        assert!(view.reveals[0].uid.is_empty());
     }
 
     #[test]

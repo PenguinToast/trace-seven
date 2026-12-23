@@ -116,13 +116,13 @@ Both address the same copy as a recorded puzzle move with `uid: "hq.ice.2.hosted
 
 For help editing a position with an LLM, give it an exported draft, this guide, the [puzzle types](puzzles/types.ts) and the [card IDs](data/cards.json). Ask for one edited puzzle object. Import it as a new draft and check the board and each winning line before publishing. The file reveals the hidden cards and solution to anyone you share it with.
 
-When adding a card to the game, declare its `hosts` rule with its [card definition](engine/api.ts). For a card that attaches itself, use `hostIce` or `attachesTo`. The [editor and validator](puzzles/hosting.ts) share the resulting choices. [Setup](engine/puzzle.ts) places each copy directly without firing play, install or rez effects.
+When adding a card to the game, declare its `hosts` rule with its [card definition](engine/api.ts). For a card that attaches itself, use `hostIce` or `attachesTo`. The [editor and validator](puzzles/hosting.ts) share the resulting choices. [Setup](rust/rules/src/puzzle/position.rs) places each copy directly without firing play, install or rez effects.
 
 ## How the editor uses the table
 
 The [editor](ui/puzzleBuilder/Editor.tsx) renders the same [Table](ui/table/Table.tsx) as a match. Optional position controls in [useTableControls](ui/table/useTableControls.ts) route card, pile, stat and server selections to the editor. Preview and recording remove those edit bindings. The board owns layout, card rendering, install targets and move controls. Add new board features there. Extend the editor’s bindings only if a feature needs an authoring action.
 
-[Zone helpers](puzzles/editorZones.ts) map the scenario to editable slots. The [recorder](ui/puzzleBuilder/useRecorder.ts) saves portable decisions, and the [simulation](server/puzzleAuthorPlay.ts) rebuilds the position from the immutable seed and the selected prefix. It uses the game’s move parser and puzzle replay rules. The [publication service](server/puzzleDrafts.ts) checks the saved revision and winning line on the server. [Migration 14](SECURITY.md#player-puzzles) adds account drafts and snapshots for attempts without changing the official catalog.
+[Zone helpers](puzzles/editorZones.ts) map the scenario to editable slots. The [recorder](ui/puzzleBuilder/useRecorder.ts) saves portable decisions, and the [simulation](rust/server/src/native/matches/puzzles/solution/author.rs) rebuilds the position from the immutable seed and the selected prefix. It uses the game’s move parser and puzzle replay rules. The [publication service](rust/server/src/native/puzzles/drafts.rs) checks the saved revision and winning line on the server. [Migration 14](SECURITY.md#player-puzzles) adds account drafts and snapshots for attempts without changing the official catalog.
 
 ## Choosing an official challenge
 
@@ -215,20 +215,26 @@ Start the local game once to initialize PostgreSQL. From `game/`, export a puzzl
 npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 ```
 
+The npm commands invoke the native Rust server in command-line mode. You can also use a built binary from `game/` with no JavaScript runtime.
+
+```sh
+rust/target/debug/trace7-server puzzle check /tmp/new-puzzle.json
+./postgres run rust/target/debug/trace7-server puzzle export pocket-change
+./postgres run rust/target/debug/trace7-server puzzle import /tmp/new-puzzle.json
+```
+
 Each file contains one [puzzle object](puzzles/types.ts), including the full starting position, any opponent plans and their winning moves. Player attempts, decisions and solve dates stay private.
 
 For a new solution, use both version fields from a [new editor position](puzzles/starters.ts). An export of an older official puzzle can omit either field.
 
 | Field | Controls | For a new JSON solution |
 | --- | --- | --- |
-| `solutionPool` | Available designs, public choices and rule variants for every recorded line | Use [`currentCardPool`](engine/poolVersion.ts) |
-| `solutionVersion` | Timing of decisions, including payment and priority prompts | Use [`currentTimingVersion`](engine/timing.ts) |
+| `solutionPool` | Available designs and public choices for every recorded line | Use [`currentCardPool`](engine/poolVersion.ts) |
+| `solutionVersion` | Recording format for timing, payment and priority prompts | Use [`currentTimingVersion`](engine/timing.ts) |
 
-Keep the original values when editing a recording. Even one opponent reply on an alternative line counts. An omitted pool on a recording selects the original pool. An unrecorded draft with no pin adopts the current pool when opened. A client that omits the field on a later save preserves the existing pin. The [validator](server/puzzleValidation.ts) accepts explicit pool numbers from 4 through the current pool. Leave an original unversioned recording unpinned. The pins apply to rehearsing the solution. Players starting a new attempt get the current pool and timing.
+Keep the original values when editing a recording. Even one opponent reply on an alternative line counts. An omitted pool on a recording selects the original pool. An unrecorded draft with no pin adopts the current pool when opened. A client that omits the field on a later save preserves the existing pin. The [validator](rust/server/src/native/puzzles/setup.rs) accepts explicit pool numbers from 4 through the current pool. Leave an original unversioned recording unpinned. The pins apply to rehearsing the solution. Players starting a new attempt get the current pool.
 
-The checker verifies older files at their recorded timing. At import, when opening a saved draft, or when loading an older demonstration, the [server](server/puzzleSolution.ts) tries the same moves and opponent plans under current timing. It accepts the new version only if every line preserves both players’ decisions and ends on the same board. An unfinished draft must also preserve the open prompt, any private answer already given and any opponent prompts the author can still be editing. This conversion leaves all moves intact, including explicit pauses and passes. It preserves share links and published editions without a database rewrite. Subsequent draft edits save the upgraded version.
-
-If new timing would change a recorded play or an open prompt, the earlier moves replay at their saved version. When the author continues, the recorder adds `resumeTiming` to the first new move, whether it belongs to the solver in `moves` or to the opponent in `decisions[].move`. As in live play, the switch happens when a new action or paid ability starts, or when a fresh priority window opens. Markers through version 9 retain the earlier rule of waiting for a fresh window. Seeking, undo and demonstrations reproduce the switch from the move list. A new recording always starts at the latest version.
+The checker executes every recorded defense and solution under current rules. Timing versions and any existing `resumeTiming` markers describe the recording. They do not select an old engine. Reopening a complete recording can update its version once the server verifies all lines. Its moves, published edition and share link remain intact. If a rules fix makes a move illegal, repair the line in the editor and check it again before publishing.
 
 The solution walkthrough shows a queued answer at the step where the solver chose it, once the engine confirms it took effect. A canceled or unused answer appears as a priority pass. Opponent decisions stay private.
 
@@ -239,7 +245,7 @@ npm run puzzles:check -- /tmp/new-puzzle.json
 npm run puzzles:import -- /tmp/new-puzzle.json
 ```
 
-- **Check** needs no database. It checks fields, cards and placements, replays every solution to a win and verifies the replies on every defense. With no filename it checks all the positions bundled for the initial migration. To build a solution, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
+- **Check** needs no database. It checks fields, cards and placements, replays every solution to a win and verifies the replies on every defense. With no filename it checks all the positions bundled for the initial migration. To build a solution, start with `"moves": []`. When the checker reaches a missing or unmatched move, it prints the available commands as JSON objects. Copy the chosen object into the array and check again.
 - **Import** runs the same checks and publishes one puzzle. Reimporting an identical puzzle is safe. A different puzzle requires a new ID. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
 - **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Players start official puzzles by ID. Signed-in authors can submit [private drafts](#build-and-share-a-puzzle) separately.
 
@@ -247,7 +253,7 @@ Check and import list and ignore unknown fields, including extra fields on targe
 
 ## Designing a position
 
-Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expansion.json) as examples. Choose a permanent lowercase hyphenated ID. Use the final ID before checking the solution. It can affect the seed. The [catalog importer](server/puzzleCatalog.ts) reserves IDs of the form `user-<UUID>` for community puzzles.
+Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expansion.json) as examples. Choose a permanent lowercase hyphenated ID. Use the final ID before checking the solution. It can affect the seed. The [catalog importer](rust/server/src/native/puzzles/catalog.rs) reserves IDs of the form `user-<UUID>` for community puzzles.
 
 - Use card IDs for the inventory and artwork. List decks from the top and ice from innermost to outermost. Ice defaults to rezzed, root cards to unrezzed. Give cards their starting counters explicitly. Starting cards do not trigger install or score effects. Inventories need no constructed deck size or ban list.
 - `side` identifies the solver (`"corp"` or `"runner"`). `active` identifies the side whose action phase opens the puzzle, after any mandatory draw. Omit it to start on the solver’s turn. `clicks` is the active side’s remaining clicks.
@@ -256,20 +262,20 @@ Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expan
 - [Turn history](puzzles/turnHistory.ts) uses the match’s `flags` and each copy’s `marks` and `installed` fields. An identity or scored agenda can be an object with `id` and `marks`. The [opening turn number](puzzles/types.ts) used for a card’s install and once-per-turn stamps is the match’s `serial`. Set these independently of earlier action counts.
 - `abilitiesUsed` uses the [saved position format](engine/restore/positionActions.ts). Each entry has a `copy`, an optional `mode` and a positive `count`. The copy uses the same [one-based locations](puzzles/locations.ts) as recorded puzzle moves, including hosted cards. For example, `{"copy":"remote1.root.1","mode":"gain","count":2}` records two uses of the first card’s gain ability in Server 1. Totals in `flags` include these uses. Omitted totals are inferred. Loading history never spends clicks or repeats effects.
 - Store removed copies in the owner’s `other` pile with `marks.removed` set to `1`. For example, if the first entry in `corp.other` is `{"id":"petty_cash","marks":{"removed":1}}`, its earlier action is `{"copy":"corp.other.1","count":1}`. The `corpRemoved` and `runnerRemoved` selectors exclude cards temporarily set aside or resolving.
-- [Targets](engine/puzzle.ts) count new scores or steals, optionally by card and server, or opposing installed cards trashed by the solver. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. A different win or the end of the last allowed turn misses the goal.
-- Record only the solver's decisions in `moves`. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
+- [Targets](rust/rules/src/puzzle/position.rs) count new scores or steals, optionally by card and server, or opposing installed cards trashed by the solver. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. A different win or the end of the last allowed turn misses the goal.
+- Record only the solver's decisions in `moves`. [Watch solution](rust/server/src/native/matches/puzzles/solution.rs) plays the line in a separate game and shows only the solving seat's view.
 - Official catalog entries require two `hints` and an `insight` explaining why the line works. Fill in any blank fields before importing a player’s JSON export into the official catalog. Players see the insight after solving.
 - Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing rules or AI behavior.
 
 ## Recording moves
 
-Puzzle decisions use the [replay move format](engine/playbackMove.ts). For example, the first move in Pocket Change plays the copy of Petty Cash in Archives.
+Puzzle decisions use the [portable move format](rust/server/src/native/matches/puzzles/solution.rs). For example, the first move in Pocket Change plays the copy of Petty Cash in Archives.
 
 ```json
 { "kind": "play", "actor": "corp", "card": { "id": "petty_cash", "uid": "archives.1" }, "credits": 3 }
 ```
 
-The [legal choices](puzzles/moves.ts) include the actor, card, target, mode and cost when applicable. Most card references need only the print ID. When two plays look identical, a portable `uid` identifies the card by its location at that step. Positions start at 1. For example, `remote1.root.2` means the second root card in Server 1. A face-down card uses its public server, zone and position.
+The [recorder](rust/server/src/native/matches/puzzles/solution/menu/record.rs) saves the actor, card, target, mode and cost when applicable. It checks that the recorded move identifies the same [legal choice](rust/server/src/native/matches/puzzles/solution/menu.rs) when the line plays back. Button order and translated captions can change without affecting the move. Most card references need only the print ID. When two plays look identical, a portable `uid` identifies the card by its location at that step. Positions start at 1. For example, `remote1.root.2` means the second root card in Server 1. A face-down card uses its public server, zone and position.
 
 If a choice reveals multiple copies without a board location, `top.3` means the third position in a revealed deck segment. For a search that hides deck order, `pick.2` means the second matching copy offered in that decision. These references belong only to that puzzle step. The replay shows the revealed card without a private copy ID. When you select several cards at once, the editor records the choices in order and stops if another decision interrupts them.
 

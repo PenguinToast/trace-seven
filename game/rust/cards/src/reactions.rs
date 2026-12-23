@@ -70,6 +70,7 @@ pub trait Facts {
     fn run_event(&self) -> bool;
     fn bad_publicity(&self) -> u8;
     fn incoming_tags(&self) -> u8;
+    fn first_tag_in_run(&self) -> bool;
     fn can_lower_to_zero(&self) -> bool;
     fn can_trade(&self) -> bool;
     fn has_stack(&self) -> bool;
@@ -97,6 +98,8 @@ pub trait Facts {
     fn observes(&self, change: Change) -> bool;
     fn corp_credits(&self) -> i16;
     fn advancement(&self) -> i16;
+    fn target_at_same_server(&self) -> bool;
+    fn pending_advancement(&self) -> bool;
     fn excess_counters(&self) -> Option<i16>;
     fn used(&self) -> bool;
     fn pending_trace(&self) -> i16;
@@ -109,6 +112,7 @@ pub trait Facts {
     fn unsuccessful_run(&self) -> bool;
     fn attacked_server(&self) -> Option<&str>;
     fn during_run(&self) -> bool;
+    fn subject_installed_this_turn(&self) -> bool;
     fn subject_rez_cost(&self) -> Option<i16>;
     fn subject_ice_has_subtype(&self, subtype: &str) -> bool;
     fn ability_credits(&self) -> i16;
@@ -195,16 +199,27 @@ impl Quote {
     }
 }
 
+/// Common breach conditions need only the attacked server and the public
+/// scores. The same condition can be evaluated for a proposed run.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Condition {
+    State(fn(&dyn Facts) -> bool),
+    Breach { from: crate::Central, threat: i16 },
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Reaction {
     pub event: Event,
-    pub eligible: fn(&dyn Facts) -> bool,
+    pub(crate) condition: Condition,
     /// Checked at each ordering decision. An earlier resolution can supply
     /// a missing target without creating another triggering occurrence.
     pub available: fn(&dyn Facts) -> bool,
     /// Only an explicit opt-in lets Smart decline a legal optional payment
     /// after other instructions have had a chance to make it useful.
     pub decline_when_unavailable: bool,
+    /// No is inert and may cover later occurrences of this reaction on
+    /// this copy within the same multi-activation break, with explicit consent.
+    pub decline_for_break: bool,
     pub hint: fn(&dyn Facts) -> Option<Hint>,
     pub quote: Option<fn(&dyn Facts) -> Quote>,
 }
@@ -226,11 +241,37 @@ impl Reaction {
     pub(crate) const fn new(event: Event, hint: fn(&dyn Facts) -> Option<Hint>) -> Self {
         Self {
             event,
-            eligible: |_| true,
+            condition: Condition::State(|_| true),
             available: |_| true,
             decline_when_unavailable: false,
+            decline_for_break: false,
             hint,
             quote: None,
+        }
+    }
+
+    pub(crate) const fn on_breach(mut self, from: crate::Central, threat: i16) -> Self {
+        self.condition = Condition::Breach { from, threat };
+        self
+    }
+
+    pub fn breach_eligible(&self, attacked: Option<&str>, threat: i16) -> Option<bool> {
+        let Condition::Breach {
+            from,
+            threat: minimum,
+        } = self.condition
+        else {
+            return None;
+        };
+        Some(attacked == Some(from.id()) && threat >= minimum)
+    }
+
+    pub fn eligible(&self, facts: &dyn Facts) -> bool {
+        match self.condition {
+            Condition::State(predicate) => predicate(facts),
+            Condition::Breach { .. } => self
+                .breach_eligible(facts.attacked_server(), facts.threat())
+                .expect("breach condition"),
         }
     }
 
@@ -239,7 +280,7 @@ impl Reaction {
     }
 
     pub(crate) const fn only_if(mut self, eligible: fn(&dyn Facts) -> bool) -> Self {
-        self.eligible = eligible;
+        self.condition = Condition::State(eligible);
         self
     }
 
@@ -249,6 +290,11 @@ impl Reaction {
 
     pub(crate) const fn available_if(mut self, available: fn(&dyn Facts) -> bool) -> Self {
         self.available = available;
+        self
+    }
+
+    pub(crate) const fn decline_for_break(mut self) -> Self {
+        self.decline_for_break = true;
         self
     }
 

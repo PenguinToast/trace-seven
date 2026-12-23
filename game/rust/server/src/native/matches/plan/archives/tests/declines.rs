@@ -16,7 +16,7 @@ fn start(root: bool) -> (Match, ManualMatch, Timing) {
     )
 }
 
-fn resume(game: &ManualMatch) -> ManualMatch {
+pub(super) fn resume(game: &ManualMatch) -> ManualMatch {
     let binding = Binding {
         key: &[42; 32],
         id: "order",
@@ -67,7 +67,7 @@ fn pick(m: &Match, game: &mut ManualMatch, timing: &mut Timing, test: impl Fn(&V
     timing.settle(game).unwrap();
 }
 
-fn accesses(game: &ManualMatch) -> usize {
+pub(super) fn accesses(game: &ManualMatch) -> usize {
     game.trusted_game()
         .activity()
         .events

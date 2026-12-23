@@ -79,6 +79,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[on(Event::Installed, Effect::AddVirus(2))],
             abilities: &[
                 encounter(Cost::Virus(1), Encounter::GrantSubtype, |_| Offer {
+                    blocked_at_ice: Some(crate::ability::QuickTarget::Encounter),
                     label: Label::Brief,
                     badge: Badge::Verb(Key("Add type")),
                     quick: Some(Quick::SpendOnce),
@@ -115,6 +116,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "euler",
         &Definition {
+            ai: &[crate::ai::Hint::AlternateOnInstall],
             breaker: Some(fixed(Class::CodeGate, 2, 2, 1, 1)),
             alternate_break: Some(crate::ice::Alternate {
                 class: Class::CodeGate,
@@ -127,6 +129,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "penrose",
         &Definition {
+            ai: &[crate::ai::Hint::AlternateOnInstall],
             breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),
             modifiers: &[Modifier::StealthPump(3)],
             alternate_break: Some(crate::ice::Alternate {
@@ -174,7 +177,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Sentry, 1, 1, 1, 1)),
             reactions: &[Reaction::fixed(Event::FirstFullBreak)],
             turn_limits: &[TurnLimit::new("Refund", Usage::Source)],
-            triggers: &[on(Event::FirstFullBreak, Effect::Gain(2))],
+            triggers: &[on(Event::FirstFullBreak, Effect::Refund(2))],
             ..Definition::EMPTY
         },
     ),
@@ -192,7 +195,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Barrier, 2, 2, 2, 2)),
             reactions: &[Reaction::fixed(Event::FirstFullBreak)],
             turn_limits: &[TurnLimit::new("Refund", Usage::Source)],
-            triggers: &[on(Event::FirstFullBreak, Effect::Gain(1))],
+            triggers: &[on(Event::FirstFullBreak, Effect::Refund(1))],
             ..Definition::EMPTY
         },
     ),

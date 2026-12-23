@@ -9,7 +9,7 @@ fn first_raid_owns_the_deal_and_limits_the_players_pinned_opener() {
     let mut p = first();
     let start = entry(&p, None, "private").unwrap();
     assert_eq!(start.loadout.runner, Runner::Criminal);
-    assert_eq!(start.loadout.kit_count, 1);
+    assert_eq!(start.loadout.kit_count, Some(1));
     let mut opener = start.loadout.preset(Job::Warehouse).unwrap();
     p["sideboard"] = json!(opener);
     assert_eq!(
@@ -119,7 +119,7 @@ fn collection_controls_opposition_route_and_frozen_legacy_unlocks() {
         entry(&p, Some(Faction::Weyland), "secret").ok()
     })
     .expect("a legal entrance");
-    assert_eq!(chosen.loadout.kit_count, 4);
+    assert_eq!(chosen.loadout.kit_count, Some(4));
     assert_eq!(chosen.loadout.runner, Runner::Anarch);
     assert_ne!(chosen.opponent.corp, Faction::Weyland);
     assert_ne!(json!(chosen.opponent.division), json!(chosen.opponent.corp));
@@ -173,3 +173,5 @@ fn debrief_accepts_three_raid_credits_and_a_mastery_clear_but_no_trial_as_a_star
         }
     }
 }
+
+mod progression;

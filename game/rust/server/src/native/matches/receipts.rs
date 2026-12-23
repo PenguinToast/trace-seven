@@ -4,7 +4,7 @@
 use super::{Side, events::Events};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use trace7_live::manual::{
     Cause, CounterKind, Game, JournalEntry, Occurrence, PaymentReason, Rule, Source,
 };
@@ -16,6 +16,9 @@ mod outcome;
 pub(super) mod stats;
 mod toll;
 fn card_cause(origin: trace7_live::manual::Origin, card: Source, uid: &str) -> Value {
+    if origin.cause.print_only() {
+        return json!({"kind":"card","id":card.print.name()});
+    }
     let mut cause = json!({"kind":"card","id":card.print.name(),"uid":uid});
     if origin.face != 0 && origin.cause.source() == Some(card) {
         cause["face"] = origin.face.into();
@@ -49,6 +52,10 @@ fn pile(v: &Value) -> &[Value] {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Anchors {
     active: BTreeMap<Receipt, Link>,
+    /// A public self-trash can reveal an activation's print while the
+    /// physical copy in its former zone stays private to the owner.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    titles: BTreeSet<u64>,
     /// Events since this seat's last caption. A private look can start
     /// a new caption for its owner but continue the opponent's offset.
     offset: u64,
@@ -56,7 +63,9 @@ pub(super) struct Anchors {
 
 impl Anchors {
     pub(super) fn empty(seats: &[Self; 2]) -> bool {
-        seats.iter().all(|a| a.active.is_empty() && a.offset == 0)
+        seats
+            .iter()
+            .all(|a| a.active.is_empty() && a.titles.is_empty() && a.offset == 0)
     }
 
     fn remaining(&self, game: &Game) -> Self {
@@ -64,6 +73,15 @@ impl Anchors {
             active: game
                 .pending_receipts()
                 .filter_map(|id| self.active.get(&id).map(|link| (id, *link)))
+                .collect(),
+            titles: self
+                .titles
+                .iter()
+                .copied()
+                .filter(|&id| {
+                    game.pending_receipts()
+                        .any(|key| key == Receipt::Invocation(id))
+                })
                 .collect(),
             offset: self.offset,
         }
@@ -86,8 +104,17 @@ impl Link {
     }
 }
 
+/// Counts index rows in one audience's current rendering. Event identity and
+/// cause links are independent of these counts.
+#[derive(Default, Clone, Copy)]
+pub(super) struct Cursor {
+    pub(super) logs: u64,
+    pub(super) events: u64,
+}
+
 /// Delivery metadata is kept outside of seat payloads and saved facts.
 pub(super) struct Projection {
+    pub(super) cursor: Cursor,
     pub(super) anchors: Anchors,
     pub(super) masked: Vec<usize>,
     pub(super) resources: bool,
@@ -122,16 +149,8 @@ impl Report {
         self.rows.push(row);
     }
 
-    pub(super) fn into_lines(self) -> Vec<String> {
+    pub(super) fn into_captions(self) -> Vec<Value> {
         self.rows
-            .into_iter()
-            .map(|mut row| {
-                let Value::String(raw) = row["raw"].take() else {
-                    unreachable!("every caption has rendered text")
-                };
-                raw
-            })
-            .collect()
     }
 
     pub(super) fn write(self, game: &Game, view: &mut Value) -> Projection {
@@ -163,8 +182,12 @@ impl Report {
             view["statChanges"] = stats;
         }
         let resources = !self.resources.is_empty();
-        view["logCount"] = (self.start + self.rows.len() as u64).into();
-        view["eventCount"] = (self.count + self.events.len() as u64).into();
+        let cursor = Cursor {
+            logs: self.start + self.rows.len() as u64,
+            events: self.count + self.events.len() as u64,
+        };
+        view["logCount"] = cursor.logs.into();
+        view["eventCount"] = cursor.events.into();
         view["log"] = Value::Array(self.rows.iter().map(|r| r["raw"].clone()).collect());
         view["logMessages"] = Value::Array(self.rows);
         view["events"] = Value::Array(self.events);
@@ -184,6 +207,7 @@ impl Report {
             archives::append(view);
         }
         Projection {
+            cursor,
             anchors,
             masked: self.masked,
             sparse: self.sparse,
@@ -242,6 +266,18 @@ impl<'a> Writer<'a> {
     pub(super) fn discloses(&mut self, owner: Side) -> bool {
         self.report.sparse = true;
         self.has_view(owner)
+    }
+
+    /// Removal can replace the trash destination even if a subsequent
+    /// effect immediately moves the card again. Match the actual parent
+    /// event and physical copy, independent of printed title or adjacency.
+    pub(super) fn removed_on_trash(&self, trash: EventId, card: Source) -> bool {
+        self.events.journal.iter().any(|e|{
+            e.parent==Some(trash) && matches!(
+                e.fact,Occurrence::Removed {card:removed,reason:trace7_live::manual::cards::Removal::Cleanup,public:true,..}
+                if removed.uid==card.uid
+            )
+        })
     }
 
     pub(super) fn public_swap(&self, previous: Source) -> bool {
@@ -337,6 +373,19 @@ impl<'a> Writer<'a> {
                 .any(|c| c.ice == card && c.rows.iter().any(|r| r.receipt == Some(entry.id)));
         (announced || fired || self.events.knows_origin(self.seat, entry.origin)).then_some(card)
     }
+    /// Caption and discount labels may name a printed source even when
+    /// neither a historical handle nor a copy-specific link can be shown.
+    pub(super) fn caption_origin(&self, entry: &JournalEntry) -> Option<Source> {
+        self.origin(entry).or_else(|| {
+            self.report
+                .links
+                .titles
+                .contains(&entry.origin.invocation)
+                .then(|| entry.origin.cause.source())
+                .flatten()
+        })
+    }
+
     pub(super) fn clicks(&mut self) {
         for c in self.events.clicks {
             let mut row = json!({"side":c.side, "before":c.before,"amount":c.amount});
@@ -393,8 +442,12 @@ impl<'a> Writer<'a> {
         if let Some(card) = self.origin(entry) {
             // A print-only reveal can authorize the name for a reminder
             // without disclosing the installed copy or its action handle.
-            if matches!(entry.origin.cause, Cause::PrintOnly(_) | Cause::Access(_))
-                || matches!(entry.origin.cause, Cause::Card(_)) && self.public_uid(card).is_none()
+            if matches!(
+                entry.origin.cause,
+                Cause::PrintOnly(_) | Cause::Expend(_) | Cause::Access(_)
+            ) || matches!(entry.origin.cause, Cause::Card(_))
+                && !entry.origin.public_slot
+                && self.public_uid(card).is_none()
             {
                 row["cause"] = json!({"kind":"card","id":card.print.name()});
                 self.report.caption(row);
@@ -404,6 +457,13 @@ impl<'a> Writer<'a> {
             row["cause"] = card_cause(entry.origin, card, uid);
             if let Some(action) = outcome::action(self.g, entry.origin, uid) {
                 row["action"] = action;
+            }
+            if matches!(entry.fact, Occurrence::RunSuccessSuppressed(_))
+                && let Some(parent) = entry
+                    .parent
+                    .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
+            {
+                row["cause"] = parent.cause(self.g);
             }
             if matches!(entry.origin.cause, Cause::Subroutine(_))
                 && let Some(parent) = self
@@ -426,6 +486,13 @@ impl<'a> Writer<'a> {
                     row["playAt"] = play.at.into();
                 }
             }
+        } else if entry.origin.cause.source().is_some() {
+            // A caption for a private play must not expose its anchor or copy.
+            row["cause"] = json!({"kind":"hidden"});
+        } else if let Some(parent) = entry.parent
+            && let Some(link) = self.report.links.active.get(&Receipt::Event(parent))
+        {
+            row["cause"] = link.cause(self.g);
         }
         self.report.caption(row);
     }
@@ -511,7 +578,7 @@ impl<'a> Writer<'a> {
             {
                 // An attachment lost with its host follows that host's
                 // trash, without being an additional result of the payment.
-                row["cause"] = json!({"kind":"entry","at":parent.at});
+                row["cause"] = parent.cause(self.g);
                 let role = if card.uid == target.uid {
                     Some("result")
                 } else if by == Some(Side::Corp)
@@ -528,6 +595,11 @@ impl<'a> Writer<'a> {
                 }
             }
             let invocation = entry.origin.invocation;
+            if let Cause::Card(source) = entry.origin.cause
+                && matches!(entry.fact,Occurrence::Trash{card,faceup:true,..} if card==source)
+            {
+                self.report.links.titles.insert(invocation);
+            }
             let cause = match entry.origin.cause {
                 Cause::Card(card) if unannounced_rez(entry).is_some() => {
                     if self.discloses(Side::Corp) {
@@ -536,7 +608,7 @@ impl<'a> Writer<'a> {
                         json!({"kind":"hidden"})
                     }
                 }
-                Cause::PrintOnly(_) => self.origin(entry).map_or_else(
+                Cause::PrintOnly(_) | Cause::Expend(_) => self.origin(entry).map_or_else(
                     || json!({"kind":"hidden"}),
                     |card| json!({"kind":"card","id":card.print.name()}),
                 ),
@@ -571,6 +643,8 @@ impl<'a> Writer<'a> {
                             self.action = outcome::action(self.g, entry.origin, uid);
                         }
                         card_cause(entry.origin, card, uid)
+                    } else if let Some(card) = self.caption_origin(entry) {
+                        json!({"kind":"card","id":card.print.name()})
                     } else {
                         json!({"kind":"hidden"})
                     }
@@ -706,7 +780,10 @@ impl<'a> Writer<'a> {
                             ..
                         }
                 );
-            if (outcome || basic_access || matches!(entry.fact, Occurrence::Boost { .. }))
+            if (outcome
+                || basic_access
+                || Self::reward_draw(entry)
+                || matches!(entry.fact, Occurrence::Boost { .. }))
                 && let Some(parent) = entry
                     .parent
                     .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
@@ -756,7 +833,8 @@ impl<'a> Writer<'a> {
     }
 
     pub(super) fn price(&mut self, entry: &JournalEntry) {
-        use trace7_live::manual::ModifierChange::Price;
+        use ModifierChange::Price;
+        use trace7_live::manual::{AdditionalRez, ModifierChange, view::printed_title};
         if self.events.modifiers.is_empty()
             || !self
                 .report
@@ -769,7 +847,39 @@ impl<'a> Writer<'a> {
         let mut parts = Vec::new();
         let mut totals = None;
         let mut hidden = 0;
+        let mut extra = None;
+        let mut revealed = Vec::new();
         for &change in self.events.modifiers {
+            if let ModifierChange::AdditionalRez {
+                receipt,
+                base,
+                paid,
+                cost,
+            } = change
+                && receipt == entry.id
+            {
+                totals = Some((base, paid));
+                use AdditionalRez::*;
+                extra = Some(match cost {
+                    Derez(card) => {
+                        json!({"key":"Derezzed {card}","args":{"card":printed_title(card)}})
+                    }
+                    Forfeit(card) => json!({"key":"Forfeit {0}","args":{"0":printed_title(card)}}),
+                    ForfeitDiscount { agenda, amount } => {
+                        let label = json!({"key":"Forfeit {0}","args":{"0":printed_title(agenda)}});
+                        parts.push(json!({"amount":amount,"label":label}));
+                        continue;
+                    }
+                    Trash(card) => json!({"key":"Trash {0}","args":{"0":printed_title(card)}}),
+                    RevealTrash(card) => {
+                        revealed.push(card);
+                        continue;
+                    }
+                    BadPublicity => json!({"key":"Take 1 bad publicity"}),
+                    RemoveTag => json!({"key":"Remove 1 tag"}),
+                });
+                continue;
+            }
             let Price {
                 receipt,
                 source,
@@ -788,8 +898,12 @@ impl<'a> Writer<'a> {
             // are private. Only their net effect is part of the price.
             if let Some(source) = source
                 && (self.public_uid(source).is_some()
-                    || matches!(entry.origin.cause,Cause::Play(card) if card==source)
-                        && self.origin(entry).is_some())
+                    // An announced expend identifies the print for the
+                    // whole invocation, never the original HQ handle.
+                    || matches!(entry.origin.cause, Cause::Play(card) | Cause::Expend(card) if card == source)
+                        && self.origin(entry).is_some()
+                    || self.report.links.titles.contains(&entry.origin.invocation)
+                        && entry.origin.cause.source()==Some(source))
             {
                 parts.push(json!({"label":title(source),"amount":amount}));
             } else {
@@ -800,7 +914,13 @@ impl<'a> Writer<'a> {
             if hidden != 0 {
                 parts.push(json!({"label":{"key":"Card ability"},"amount":hidden}));
             }
-            self.detail(json!({"kind":"price","base":base,"paid":paid,"parts":parts}));
+            let mut detail = json!({"kind":"price","base":base,"paid":paid,"parts":parts});
+            if !revealed.is_empty() {
+                detail["extra"] = json!({"key":"Reveal and trash {0}","args":{"0":super::transcript::card_list(&revealed)}});
+            } else if let Some(extra) = extra {
+                detail["extra"] = extra;
+            }
+            self.detail(detail);
         }
     }
 
@@ -877,6 +997,26 @@ impl<'a> Writer<'a> {
         let mut row = json!({"uid":uid,"amount":n});
         let donor = match entry.fact {
             Occurrence::AdvancementMoved { from, .. } => Some(from),
+            Occurrence::Counter {
+                purpose: Some(trace7_live::manual::CounterPurpose::Advance),
+                ..
+            } => {
+                let debit = self.parent_of(entry).and_then(|e| match e.fact {
+                    Occurrence::Credits(payment) if payment.is_payment() => Some(payment.pool),
+                    _ => None,
+                });
+                match debit {
+                    Some(trace7_live::manual::Pool::Credits) => row["source"] = "pool".into(),
+                    Some(trace7_live::manual::Pool::Hosted { card, .. })
+                        if self.named(card).is_some() =>
+                    {
+                        row["source"] = json!({"uid":self.uid(card),"id":card.print.name()});
+                    }
+                    _ => {}
+                }
+                self.report.advances.push(row);
+                return;
+            }
             _ => None,
         };
         if donor.is_none()
@@ -892,8 +1032,6 @@ impl<'a> Writer<'a> {
             if self.named(card).is_some() {
                 row["source"]["id"] = card.print.name().into();
             }
-        } else if self.command == "advance" {
-            row["source"] = "pool".into();
         }
         self.report.advances.push(row);
     }
@@ -939,6 +1077,17 @@ impl<'a> Writer<'a> {
         }
     }
 
+    pub(super) fn funding_without_target(&mut self, funding: Link) {
+        self.link_funding(funding);
+        let row = self
+            .report
+            .resources
+            .last_mut()
+            .expect("funded break payment");
+        row["owner"] = funding.at.into();
+        row["cause"] = funding.cause(self.g);
+    }
+
     pub(super) fn place_payment(&mut self, index: usize) {
         self.report.resources[index..].rotate_right(1);
     }
@@ -954,6 +1103,14 @@ impl<'a> Writer<'a> {
     pub(super) fn unnamed_gain(entry: &JournalEntry) -> bool {
         matches!(entry.fact,Occurrence::Credits(t) if t.delta>0)
             && matches!(entry.origin.cause, Cause::PrintOnly(_))
+    }
+
+    /// A direct grant can include a subsequent draw. Its explicit link
+    /// identifies the reward, even if another effect interrupted the draw.
+    pub(super) fn reward_draw(entry: &JournalEntry) -> bool {
+        matches!(entry.fact, Occurrence::Draw { .. })
+            && matches!(entry.origin.cause, Cause::CardOnly(_))
+            && entry.parent.is_some()
     }
 
     pub(super) fn system_reward(&self, entry: &JournalEntry) -> Option<Source> {
@@ -980,15 +1137,16 @@ impl<'a> Writer<'a> {
         let toll = self.run_toll(entry);
         let rez = unannounced_rez(entry);
         let source = match entry.fact {
-            Occurrence::RunStarted { .. } => None,
+            Occurrence::RunStarted { .. } | Occurrence::RunCreditsExpired(_) => None,
             _ if rez.is_some() => rez.filter(|_| self.discloses(Side::Corp)),
             // The rez announces its own print, even when a nested effect
             // derezzes it before the next frame. Keep the grantor as action.
             Occurrence::Rezzed { card, .. } if payment => Some(card),
-            Occurrence::Installed { card, .. } if payment => (card.print.card().side == self.seat
-                || card.print.card().side == Side::Runner)
-                .then(|| self.named(card).map(|_| card))
-                .flatten(),
+            Occurrence::Installed { card, .. } if payment => {
+                (card.print.card().side == Side::Runner || self.discloses(Side::Corp))
+                    .then(|| self.named(card).map(|_| card))
+                    .flatten()
+            }
             Occurrence::Credits(t)
                 if matches!(
                     t.purpose,
@@ -1058,6 +1216,10 @@ impl<'a> Writer<'a> {
             row["sourceMessage"] = json!({"key":name});
             row["source"] = name.into();
         } else if let Some(card) = source {
+            if matches!(entry.fact, Occurrence::Credits(t) if t.purpose == Some(PaymentReason::Refund))
+            {
+                row["activation"] = "refund".into();
+            }
             row["sourceMessage"] = title(card);
             row["source"] = card.print.card().title.as_str().into();
             row["sourceId"] = card.print.name().into();
@@ -1076,8 +1238,12 @@ impl<'a> Writer<'a> {
                 _ => {
                     kind == "credits"
                         && amount > 0
-                        && !matches!(entry.origin.cause, Cause::Play(_) | Cause::PrintOnly(_))
-                        && (self.visible_slot(card)
+                        && !matches!(
+                            entry.origin.cause,
+                            Cause::Play(_) | Cause::PrintOnly(_) | Cause::Expend(_)
+                        )
+                        && (entry.origin.public_slot
+                            || self.visible_slot(card)
                             || (matches!(entry.origin.cause, Cause::Card(_))
                                 && self
                                     .report
@@ -1092,6 +1258,9 @@ impl<'a> Writer<'a> {
         } else {
             let label = if matches!(entry.fact, Occurrence::RunStarted { .. }) {
                 "Bad publicity"
+            } else if matches!(entry.fact, Occurrence::RunCreditsExpired(_)) {
+                row["reason"] = "expired".into();
+                "Run ends"
             } else if rez.is_some() {
                 "Rez"
             } else if matches!(entry.origin.cause, Cause::Rule(Rule::RemoveTag { .. })) {

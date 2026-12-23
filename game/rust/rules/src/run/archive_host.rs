@@ -107,6 +107,9 @@ impl Game {
         if !self.can_host_accessed_agenda(source, target) {
             return Err("The agenda cannot be hosted");
         }
+        // Hosting ends the access without a steal or trash. Capture its
+        // original location before detaching the copy.
+        crate::runner::access_left(self, target)?;
         self.host_corp(target, source)?;
         // The set-aside continuation closes a moved access itself.
         if self.runner_state.aside.is_some() {

@@ -463,6 +463,9 @@ fn each_repeated_activation_uses_its_own_bank_and_event() {
 // A trigger can insert unrelated events between both costs and their result.
 fn check_trash_links(header: &Value, moves: &[Value]) -> std::result::Result<(), &'static str> {
     let payment = header["logCount"].as_u64().unwrap();
+    let charge = owner(header, &header["resources"][0]);
+    assert_eq!(charge["type"], "payment");
+    let cause = json!({"kind":"event","event":charge["eventId"]});
     let line = header["logMessages"].as_array().unwrap().last().unwrap();
     assert_eq!(line["kind"], "economy");
     assert_eq!(line["side"], "corp");
@@ -474,10 +477,9 @@ fn check_trash_links(header: &Value, moves: &[Value]) -> std::result::Result<(),
     );
     assert_eq!(terms["2"]["key"], "Trash {0} from HQ");
     let count = terms["2"]["args"]["0"].as_u64().unwrap() as usize;
-    if moves
-        .iter()
-        .any(|m| m["owner"] != payment || m["at"].as_u64().unwrap() <= payment)
-    {
+    if moves.iter().any(|m| {
+        m["cause"] != cause || m["owner"] != payment || m["at"].as_u64().unwrap() <= payment
+    }) {
         return Err("unclaimed movement");
     }
     let Some((result, costs)) = moves.split_last() else {
@@ -520,7 +522,7 @@ fn each_private_hq_cost_and_result_follow_the_original_payment() {
             private_prefix(&mut t, Corp);
         }
         let target = t.game.trusted_game().rig[0].uid;
-        t.step(Action::Trash(target));
+        t.step(Action::trash(target));
         let paid = t.last();
         assert_eq!(
             paid[Corp as usize]["logCount"] != paid[Runner as usize]["logCount"],
@@ -534,6 +536,11 @@ fn each_private_hq_cost_and_result_follow_the_original_payment() {
         assert_eq!(t.game.trusted_game().corp.identity.power, 2);
         for viewer in ["runner", "corp", "public", "omni"] {
             let header = t.frames[begin - 1].view(viewer);
+            let lines = t.lines(viewer);
+            let start = header["logCount"].as_u64().unwrap() as usize;
+            for at in [start + 1, start + 3] {
+                assert!(lines[at].contains("power counter"), "{viewer}: {lines:?}");
+            }
             let audience = if matches!(viewer, "corp" | "omni") {
                 Corp
             } else {
@@ -571,6 +578,12 @@ fn each_private_hq_cost_and_result_follow_the_original_payment() {
             let mut wrong = trash.clone();
             wrong[2]["id"] = "petty_cash".into();
             assert_eq!(check_trash_links(&header, &wrong), Err("wrong result"));
+            let mut retargeted = trash.clone();
+            retargeted[2]["cause"]["event"] = trash[0]["eventId"].clone();
+            assert_eq!(
+                check_trash_links(&header, &retargeted),
+                Err("unclaimed movement")
+            );
             for (e, role) in trash.iter().zip(["cost", "cost", "result"]) {
                 assert_eq!(e["owner"], *payment);
                 assert_eq!(e["role"], role);
@@ -604,7 +617,7 @@ fn only_the_selected_resource_is_the_result_when_its_child_is_trashed() {
     let host = g.rig[0].uid;
     g.rig[1].host = Some(host);
     let mut t = Table::new(ManualMatch::opened(g));
-    t.step(Action::Trash(host));
+    t.step(Action::trash(host));
     let v = &t.last()[Runner as usize];
     let trash = v["events"]
         .as_array()
@@ -616,13 +629,20 @@ fn only_the_selected_resource_is_the_result_when_its_child_is_trashed() {
     assert_eq!(trash[0]["id"], "hackerspace");
     assert_eq!(trash[0]["role"], "result");
     assert_eq!(trash[0]["owner"], v["resources"][0]["owner"]);
+    assert_eq!(trash[0]["cause"], v["resources"][0]["cause"]);
     assert_eq!(trash[1]["id"], "the_artist");
     assert!(trash[1].get("role").is_none());
     assert!(trash[1].get("owner").is_none());
+    let parent = json!({"kind":"event","event":trash[0]["eventId"]});
+    assert_eq!(trash[1]["cause"], parent);
     assert_eq!(
         v["logMessages"].as_array().unwrap().last().unwrap()["cause"],
-        json!({"kind":"entry","at":trash[0]["at"]})
+        parent
     );
+    let mut compact = playback::compact(v.clone()).unwrap();
+    playback::messages::expand(&mut compact).unwrap();
+    assert_eq!(compact["events"], v["events"]);
+    assert_eq!(compact["logMessages"], v["logMessages"]);
 }
 
 #[test]
@@ -642,8 +662,8 @@ fn the_tagged_resource_offer_does_not_identify_facedown_installations() {
     for _ in 0..3 {
         let g = t.game.trusted_game();
         let menu = t.game.menu(g.side);
-        if menu.contains(&Action::Trash(live)) {
-            assert!(!menu.contains(&Action::Trash(hidden)));
+        if menu.contains(&Action::trash(live)) {
+            assert!(!menu.contains(&Action::trash(hidden)));
             return;
         }
         t.apply(Action::Continue);

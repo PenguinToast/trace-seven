@@ -10,9 +10,12 @@ pub(crate) const fn campaign_order<const AMOUNT: i16, const DRAW: u8>() -> crate
     use trace7_catalog::Side;
     Reaction {
         event: crate::Event::TurnStarted,
-        eligible: |g| g.credits() > 0,
+        // The last installment still trashes the source (and can draw
+        // or grant clicks) if another effect took all its credits.
+        condition: crate::reactions::Condition::State(|_| true),
         available: |_| true,
         decline_when_unavailable: false,
+        decline_for_break: false,
         hint: |g| {
             if g.credits() > AMOUNT {
                 return Some(Hint::FIXED);
@@ -77,11 +80,13 @@ pub(crate) const fn ice(subs: &'static [Subroutine]) -> Ice {
     Ice {
         subs,
         chosen_damage: None,
+        printed_x: None,
         alternatives: &[],
         lose_rows: None,
         extra: None,
         rez_adjustment: None,
         server_label: None,
+        encounter_drain: None,
         paid_lock: None,
         break_clicks: 0,
         break_count: 1,
@@ -113,6 +118,7 @@ pub(crate) const fn fixed(class: Class, price: i16, count: u8, fee: i16, boost: 
 pub(crate) const WEAKEN: crate::Ability = {
     use prelude::*;
     encounter(Cost::Virus(1), Encounter::Weaken(1), |_| Offer {
+        blocked_at_ice: Some(crate::ability::QuickTarget::Encounter),
         cue: Some("weaken"),
         quick: Some(Quick::Spend),
         badge: Badge::Verb(Key("Weaken")),

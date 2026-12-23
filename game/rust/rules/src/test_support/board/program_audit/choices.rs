@@ -670,10 +670,10 @@ fn a_declined_subtype_is_available_again_but_an_accepted_one_consumes_the_turn_l
 fn wari_can_decline_miss_or_return_a_match_for_each_primary_type() {
     for (defense, kind, hit) in [
         ("ice_wall", None, false),
-        ("ice_wall", Some(0), false),
-        ("ice_wall", Some(2), true),
-        ("cobra", Some(0), true),
-        ("quandary", Some(1), true),
+        ("ice_wall", Some("sentry"), false),
+        ("ice_wall", Some("barrier"), true),
+        ("cobra", Some("sentry"), true),
+        ("quandary", Some("code gate"), true),
     ] {
         let mut b = fixture();
         let p = put(&mut b, "wari");
@@ -683,7 +683,7 @@ fn wari_can_decline_miss_or_return_a_match_for_each_primary_type() {
         let a = until(g, |g| answer(g, kind.is_some()));
         play(g, a);
         if let Some(n) = kind {
-            play(g, Action::Runner(runner::Choice::Amount(n)));
+            play(g, runner::subtype_choice(n));
             play(g, Action::Select(ice));
         }
         drain(g, |_| None);
@@ -1009,7 +1009,13 @@ fn muse_hosts_the_grip_program_unless_it_belongs_on_the_ice() {
         let mut b = fixture();
         let ice = live(&mut b, "ice_wall", "hq");
         let card = hand(&mut b, print);
-        let host = put_with(&mut b, "muse", |g| amount(g, 2).or_else(|| target(g, card)));
+        let host = put_with(&mut b, "muse", |g| {
+            Some(Action::Runner(runner::Choice::Area(
+                trace7_cards::selection::ProgramArea::Grip,
+            )))
+            .filter(|a| g.actions().contains(a))
+            .or_else(|| target(g, card))
+        });
         assert!(installed(&b, card));
         assert_eq!(
             piece(&b, card).host,
@@ -1277,7 +1283,7 @@ fn two_facedown_targets_return_only_the_exposed_matching_copy() {
         play(g, Action::Run("hq".into()));
         let a = until(g, take_yes);
         play(g, a);
-        play(g, Action::Runner(runner::Choice::Amount(2)));
+        play(g, runner::subtype_choice("barrier"));
         play(g, Action::Select(if hit { wall } else { decoy }));
         drain(g, |_| None);
         assert_eq!(has(&g.corp.hand, wall), hit);

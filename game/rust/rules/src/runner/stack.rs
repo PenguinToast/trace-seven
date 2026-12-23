@@ -5,6 +5,99 @@ use super::{After, Choice, Pending, finish, install, interrupt, search_stack};
 use crate::{Action, Game, Piece, Result, Side::Runner, Uid};
 use trace7_cards::selection::StackChoice as Search;
 
+/// The Runner can react to a changed stack or a new disclosure. Never
+/// compare the identity of a hidden card to decide whether to stop.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Knowledge {
+    pub(crate) changes: u32,
+    disclosed: bool,
+    #[serde(default)]
+    known: [crate::observation::StackObservation; 2],
+}
+
+impl Game {
+    /// A synthetic deal starts with a new history. Seed only the acting
+    /// seat's known prefix, after checking it against the sampled placement.
+    pub(crate) fn seed_stack(
+        &mut self,
+        prior: &crate::observation::Observation,
+    ) -> std::result::Result<(), String> {
+        let top = &prior.stack.top;
+        if self.side != prior.side
+            || self.runner.deck.len() as i64 != prior.runner.deck
+            || top.len() > 8
+            || !self
+                .runner
+                .deck
+                .iter()
+                .take(top.len())
+                .map(|p| p.id)
+                .eq(top.iter().copied())
+        {
+            return Err("Incompatible stack".into());
+        }
+        let seat = self.side as usize;
+        self.runner_state.stack.known[seat] = crate::observation::StackObservation {
+            cursor: prior.stack.cursor.wrapping_add(1),
+            top: top.clone(),
+        };
+        Ok(())
+    }
+}
+
+impl Knowledge {
+    pub(crate) fn for_seat(&self, seat: crate::Side) -> crate::observation::StackObservation {
+        self.known[seat as usize].clone()
+    }
+
+    pub(crate) fn changed(&mut self) {
+        self.moved();
+        for known in &mut self.known {
+            // Private, unannounced operations on an unknown stack must not
+            // supply a count of unseen movements to the opposing policy.
+            if !known.top.is_empty() {
+                known.cursor = known.cursor.wrapping_add(1);
+                known.top.clear();
+            }
+        }
+    }
+
+    pub(crate) fn drew(&mut self, count: usize) {
+        self.moved();
+        for known in &mut self.known {
+            known.cursor = known.cursor.wrapping_add(1);
+            known.top.drain(..count.min(known.top.len()));
+        }
+    }
+
+    fn moved(&mut self) {
+        self.changes = self.changes.wrapping_add(1);
+        self.disclosed = false;
+    }
+
+    pub(crate) fn revealed(&mut self) {
+        if !self.disclosed {
+            self.moved();
+            self.disclosed = true;
+        }
+    }
+
+    /// Only called for an explicitly ordered look or reveal. Search results
+    /// and cards revealed in hand cannot establish an order.
+    pub(crate) fn learn(&mut self, seat: crate::Side, prefix: &[crate::PrintId]) {
+        if prefix.is_empty() {
+            return;
+        }
+        let known = &mut self.known[seat as usize];
+        let prefix = &prefix[..prefix.len().min(8)];
+        known.cursor = known.cursor.wrapping_add(1);
+        if !known.top.starts_with(prefix) {
+            known.top.clear();
+            known.top.extend_from_slice(prefix);
+        }
+    }
+}
+
 pub fn targets(g: &Game, source: Uid, search: Search) -> impl Iterator<Item = &Piece> {
     let eligible = g
         .piece(source)
@@ -336,8 +429,7 @@ pub(crate) fn offer(
         .take(count.into())
         .map(|p| (p.uid, p.id))
         .collect();
-    let ids = sample.iter().map(|&(_, id)| id).collect();
-    g.reveal_group(Runner, ids, Some(crate::Location::Deck), true);
+    g.reveal_top_cards(Runner, Runner, sample.len(), true);
     let mut remaining = Vec::new();
     for (uid, id) in sample {
         if free(id) {

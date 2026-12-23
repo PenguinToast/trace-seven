@@ -18,6 +18,10 @@ pub(super) struct Visits {
     reset: Option<Encounter>,
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<Encounter>,
+    /// A swap rotates the opaque handle and can restart the access,
+    /// so an accepted replacement is scoped to the breached server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replacement: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -55,7 +59,9 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
     }
     if a.kind == "select" || (a.kind == "choice" && a.card_pick) {
         return v.offers.iter().position(|o| {
-            o.kind == "choice" && matches!(o.mode.as_deref(), Some("decline" | "done"))
+            o.kind == "choice"
+                && (matches!(o.mode.as_deref(), Some("decline" | "done"))
+                    || o.answer == Some(false))
         });
     }
     None
@@ -78,21 +84,15 @@ fn restarts(v: &Observation, a: &Offer) -> bool {
     } else {
         None
     };
-    ice.and_then(|c| c.id)
-        .and_then(definition)
+    ice.is_some_and(resets_run)
+}
+
+pub(super) fn resets_run(ice: &Seen) -> bool {
+    ice.id.and_then(definition)
         .and_then(|d| d.ice)
-        .is_some_and(|i| {
-            i.subs.iter().any(|s| {
-                matches!(
-                    s,
-                    Subroutine::Resolve([
-                        Effect::RedirectOutside(Outside::Same),
-                        Effect::OfferJackOut { .. },
-                        Effect::DerezSelf
-                    ])
-                )
-            })
-        })
+        .is_some_and(|i| i.subs.iter().any(|s| {
+            matches!(s, Subroutine::Resolve(effects) if effects.iter().any(|effect|matches!(effect,Effect::RedirectOutside(Outside::Same))))
+        }))
 }
 
 // An optional encounter can reinstall its source under another opaque handle.
@@ -121,6 +121,10 @@ fn reinstall<'a>(v: &'a Observation, a: &'a Offer) -> Option<Reinstall<'a>> {
         ice,
         remaining: v.access_total.map(|n| n.saturating_sub(v.access_index)),
     })
+}
+
+pub(crate) fn access_ice(v: &Observation, a: &Offer) -> bool {
+    reinstall(v, a).is_some()
 }
 
 // Separate renewable credit and power from the rest of the physical board.
@@ -290,6 +294,20 @@ fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u6
 }
 
 impl Visits {
+    pub(crate) fn accepted_replacement(&self, site: &str) -> bool {
+        self.replacement.as_deref() == Some(site)
+    }
+    pub(super) fn record_replacement(&mut self, v: &Observation, choice: &Offer) {
+        if v.run.is_none() && v.accessing.is_none() {
+            self.replacement = None;
+        } else if choice.pick_purpose == Some("accessReplacement") && choice.answer == Some(true) {
+            self.replacement = v
+                .access_server
+                .clone()
+                .or_else(|| v.run.as_ref().map(|r| r.server.clone()));
+        }
+    }
+
     pub(super) fn avoid(&mut self, v: &Observation, _level: u8, preferred: usize) -> usize {
         if self.turn != v.turn {
             *self = Self {
@@ -445,3 +463,8 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod decisions;
+#[cfg(test)]
+mod loops;

@@ -29,7 +29,7 @@ impl Raid {
     }
 
     pub(super) fn targets<'a>(&self, g: &'a Game) -> Vec<&'a str> {
-        if g.winner.is_some() || self.job() == Hq {
+        if g.is_finished() || self.job() == Hq {
             return vec![];
         }
         if self.audit() {
@@ -213,7 +213,7 @@ impl Game {
 
     pub(crate) fn raid_exit(&mut self) {
         let Some(raid) = &self.heist else { return };
-        if self.winner.is_some() || !raid.complete() {
+        if self.is_finished() || !raid.complete() {
             return;
         }
         if raid.secured_audit() {

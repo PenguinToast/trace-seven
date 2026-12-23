@@ -20,6 +20,14 @@ pub(super) use installed::offer;
 const INVALID: &str = "Invalid breach replacement";
 const TYPES: [Kind; 4] = [Kind::Asset, Kind::Ice, Kind::Operation, Kind::Upgrade];
 
+impl super::Run {
+    /// A replacement can be paid for by a different installed copy from
+    /// the run source. Its handle survives a last-counter self-trash.
+    pub fn replacement_source(&self) -> Option<crate::Source> {
+        self.breach_owner?.origin.cause.source()
+    }
+}
+
 impl Game {
     /// Commit a public replacement only after its optional offer is accepted.
     /// A run event owns its own effects across choices. An installed source
@@ -61,9 +69,7 @@ impl Game {
             target,
             power,
         });
-        if target.is_some()
-            && let Some(run) = &mut self.run
-        {
+        if let Some(run) = &mut self.run {
             run.breach_owner = replacement;
         }
         // The replacement names the copy that started the run. A later
@@ -106,7 +112,7 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
         return Ok(false);
     }
     if !r.successful
-        || !r.success_target()
+        || !r.success_target(g)
         || (r.spec.target == trace7_cards::Target::Remote && super::central(&r.server))
     {
         return Ok(false);
@@ -223,10 +229,6 @@ fn unadvanced_non_ice(g: &Game) -> impl Iterator<Item = Uid> + '_ {
         .map(|p| p.uid)
 }
 
-pub fn named(index: i16) -> Option<Kind> {
-    TYPES.get(index as usize).copied()
-}
-
 pub(crate) fn copies(g: &Game) -> impl Iterator<Item = Uid> + '_ {
     let source = g
         .run
@@ -280,7 +282,6 @@ pub fn maximum(g: &Game, rule: Instead) -> i16 {
             .map_or(0, |p| p.advancement.min(i16::from(limit))),
         PayToDrain => g.prompt.map_or(0, |p| pay::ability(g, p.source)),
         TrashPerClick => i16::from(g.runner.clicks),
-        RevealAndTrash { .. } => TYPES.len() as i16 - 1,
         _ => 0,
     }
 }
@@ -323,7 +324,7 @@ pub(crate) fn options(g: &Game, rule: Instead, out: &mut Vec<Action>) {
         | RevealHq
         | ShuffleRoot
         | OrderRd(_) => out.extend([Action::Answer(true), Action::Answer(false)]),
-        RevealAndTrash { .. } => out.extend((0..=max).map(amount)),
+        RevealAndTrash { .. } => out.extend(runner::type_choices(&TYPES)),
         RestoreAndTrash(_) => out.extend(
             g.corp
                 .discard
@@ -571,14 +572,15 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             Ok(())
         }
         (ShuffleRoot, Action::Answer(true)) => root(g, true),
-        (RevealAndTrash { count, reward }, Action::Runner(Amount(n))) => {
-            let kind = TYPES.get(n as usize).ok_or(INVALID)?;
+        (RevealAndTrash { count, reward }, Action::Runner(runner::Choice::Type(kind)))
+            if TYPES.contains(&kind) =>
+        {
             let mut hits = Vec::new();
             let mut ids = Vec::new();
             for uid in g.sample_hq(count.into()) {
                 let print = g.piece(uid).ok_or(INVALID)?.id;
                 ids.push(print);
-                if print.card().kind == *kind {
+                if print.card().kind == kind {
                     hits.push(uid);
                 }
             }

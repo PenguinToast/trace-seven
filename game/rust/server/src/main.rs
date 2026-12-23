@@ -40,6 +40,12 @@ async fn interrupted() -> io::Result<()> {
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if native::check_saves_cli().await {
+        return Ok(());
+    }
+    if native::puzzle_cli().await.map_err(io::Error::other)? {
+        return Ok(());
+    }
     let network = Network::from_env()?;
     if native::import_cli(network.public()).await? {
         return Ok(());

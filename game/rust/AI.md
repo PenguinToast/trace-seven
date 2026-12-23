@@ -34,6 +34,27 @@ until that run ends. A successful-run reward can pay access costs but
 cannot fund the encounter before it. After each decision the planner
 rechecks the public defenses and remaining budget.
 
+The [Corp planner](ai/src/tactics/dig.rs) checks whether cards from R&D
+could complete an affordable score or damage sequence. It treats remembered
+cards at the top of R&D as fixed. For the remaining draws it samples
+without replacement and counts each winning hand once, even when it
+supports multiple plans. It rechecks the actual cards after each draw.
+When deciding whether to [rez ice](ai/src/corp/defense/reserve.rs), the
+Corp weighs the chance of a winning steal against what it needs to spend
+to protect and finish its own agenda.
+
+For an advanced remote behind an access restriction, the
+[Runner](ai/src/runner/access_trace.rs) compares beating the trace now
+with trashing the upgrade and returning. Both plans pay for passage and
+the possible steals from the same starting balance. When the defending
+prints are known, the [planning code](ai/src/runner/planning/replies.rs)
+checks up to 32 affordable combinations of ice and upgrades. More
+complex or concealed defenses fall back to the general route forecast.
+The [tag evaluation](ai/src/runner/tags.rs) considers both a score on
+the next Corp turn and retaliation at the end of this run. A Runner
+facing lethal retaliation needs a way to win or remove its source before
+the run ends.
+
 ## Independent decisions
 
 From `game/rust/` compare the same typed offers and seat-visible inputs
@@ -46,32 +67,40 @@ Use both reports before claiming policy equivalence.
 
 ```sh
 cargo build --locked -p trace7-ai --example compare_policy
-node --experimental-strip-types ai/comparison.mjs 8 160
+node --experimental-strip-types ai/comparison.mjs 8 161
 node --experimental-strip-types ai/comparison.mjs 2 80 --teacher-force
-node --experimental-strip-types ai/comparison.mjs 8 160 --teacher-force
+node --experimental-strip-types ai/comparison.mjs 8 161 --teacher-force
 ```
 
-### Comparison during the port
+### Eight-seed comparison
 
-The two-seed run matched all 875 decisions across both seats, two deck
-pairs and three difficulties. With eight seeds the policies agreed on
-6,164 of 6,170 decisions before stopping each game at its first disagreement.
-All six disagreements came from Hard Runner, three on each deck pair.
-Hard Runner matched 1,093 of 1,099 choices. Of the 90 games that stayed in
-agreement, 47 finished and 43 reached the 160-step cap.
+Two deck pairs, three difficulties and both seats give 96 runs. The cap is
+161 steps so the comparison includes the decision after step 160, when
+a Runner may return to a remote that no longer exists.
 
-Following the reference choices for all 96 games gave 6,377 matching
-decisions out of 6,387. Hard Runner matched 1,306 of 1,316, including
-678 of 682 with Starter and 628 of 634 with Boosted. Hard Corp matched
-all 964 decisions. Easy and Medium Runner matched all 2,354 decisions.
-Forty-eight games finished and 48 reached the cap.
+| Comparison | Matching decisions | Hard Runner | Games finished | At cap | Stopped at first difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Independent | 6,276 / 6,280 | 1,188 / 1,192 | 47 | 45 | 4 |
+| Following the reference choices | 6,405 / 6,411 | 1,317 / 1,323 | 48 | 48 | 0 |
 
-The compared boards, menus and observed memory fields agreed throughout
-these runs. The comparison covers nine Runner memory fields at every
-difficulty and additional card knowledge on Hard. It excludes private
-intentions, including [plans for later visits](ai/src/runner/closing/visits.rs).
-Native self-play checks completion separately. A finished game can still
-contain different choices.
+Following the reference choices, all 2,728 Corp decisions matched, as
+did all 2,360 Easy and Medium Runner decisions. The compared boards,
+menus and observed memory fields agreed throughout both runs. The check
+covers nine Runner memory fields at every difficulty and additional
+card knowledge on Hard. It excludes private intentions, including
+[plans for later visits](ai/src/runner/closing/visits.rs). Native
+self-play checks completion separately.
+
+All six differences concerned [Whitespace](cards/src/system_gateway/ice.rs).
+Passing without breaking its subroutines costs three credits, then ends
+the run below seven. Passing two copies needs 13 credits. The seven
+remaining credits are available to spend after passage. When reusing
+a route at a lower balance, the reference planner dropped that reserve.
+Retaining it in a separate reference run brought the choices into
+agreement on the same observations and policy rolls. The unchanged
+reference differs on Starter `compare-2/71`, `compare-3/67`,
+`compare-3/137` and `compare-5/105`, plus Boosted `compare-6/121` and
+`compare-6/122`. The table reports the unchanged reference.
 
 ## Checks
 

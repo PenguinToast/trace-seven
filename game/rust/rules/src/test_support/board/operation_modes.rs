@@ -13,6 +13,7 @@ use crate::{
 
 mod action_cards;
 mod amounts;
+mod batches;
 mod choices;
 mod corp;
 mod modes;

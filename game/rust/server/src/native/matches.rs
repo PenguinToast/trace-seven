@@ -12,7 +12,7 @@ mod language;
 pub(super) mod lifecycle;
 mod rewards;
 mod wire;
-use lifecycle::{DecisionPoint, Deck, FreeRewind, LastRewind, Players, Proposal, Score, Votes};
+use lifecycle::{Deck, FreeRewind, LastRewind, Players, Proposal, Score, Votes};
 mod legacy;
 pub(in crate::native) mod lessons;
 pub(super) mod links;
@@ -22,7 +22,9 @@ mod perspective;
 mod plan;
 mod playback;
 mod puzzles;
-pub(super) use puzzles::{author_play, check_scripts};
+pub(super) use puzzles::{author_play, check_scripts, diagnostic_options, valid_solver_move};
+#[cfg(test)]
+pub(super) use puzzles::{sample_position, solved_shortcut, solver_key};
 pub(super) mod profile;
 mod quota;
 mod receipts;
@@ -32,6 +34,7 @@ mod selective;
 pub(super) mod spectator;
 mod store;
 mod timeline;
+pub(crate) use timeline::preflight;
 mod timing;
 mod transcript;
 
@@ -44,7 +47,7 @@ pub(super) use store::lobby;
 use timeline::{Input, Point};
 use timing::Timing;
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Binding, ManualMatch, Pair, Side};
+use trace7_live::manual::{Binding, GameResult, ManualMatch, Pair, Side};
 
 const SIDES: [Side; 2] = [Side::Corp, Side::Runner];
 
@@ -85,9 +88,26 @@ fn reply(value: Value) -> Update {
 
 // Puzzle history counts solver turns from the authored opening on turn 5.
 // A Corp turn before the Runner's first decision is still turn zero.
-fn puzzle_turn(view: &Value, side: &str) -> Result<i64> {
-    Ok(view["turn"].as_i64().ok_or(ARCHIVE)? - 5
-        + i64::from(side != "runner" || view["active"] != "corp"))
+fn solver_turn(turn: i64, solver: Side, active: Side) -> i64 {
+    turn - 5 + i64::from(solver != Side::Runner || active != Side::Corp)
+}
+
+pub(super) fn puzzle_turn(view: &Value, side: &str) -> Result<i64> {
+    let solver = if side == "runner" {
+        Side::Runner
+    } else {
+        Side::Corp
+    };
+    let active = if view["active"] == "corp" {
+        Side::Corp
+    } else {
+        Side::Runner
+    };
+    Ok(solver_turn(
+        view["turn"].as_i64().ok_or(ARCHIVE)?,
+        solver,
+        active,
+    ))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -105,7 +125,7 @@ pub(super) struct Match {
     head: i32,
     score: Score,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) winner: Option<Side>,
+    pub(super) winner: Option<GameResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     win_condition: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -116,8 +136,6 @@ pub(super) struct Match {
     reopen_expires_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rewind: Option<Proposal>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rewind_private: Option<DecisionPoint>,
     #[serde(skip_serializing_if = "Option::is_none")]
     free_rewind: Option<FreeRewind>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -193,7 +211,7 @@ impl Match {
         self.settings.get(key).unwrap_or(&Value::Null)
     }
     pub(super) fn rewind_pending(&self) -> bool {
-        self.rewind.is_some() && self.reopen_expires_at.is_none_or(|end| end > now())
+        self.rewind.is_some() && self.reopen_deadline().is_none_or(|end| end > now())
     }
     fn binding(&self, step: i32) -> Binding<'_> {
         Binding {
@@ -224,12 +242,16 @@ impl Match {
         #[cfg(feature = "native-metrics")]
         super::metrics::game::rewound(self);
         self.track(game);
+        self.resume_solo_level(now());
+        if let Some(last) = &mut self.last_rewind {
+            last.turn = Some(self.score.turn);
+        }
     }
     fn track(&mut self, game: &ManualMatch) {
         let state = game.trusted_game();
         let at = now();
         self.last_active_at = Some(at);
-        self.winner = state.winner;
+        self.winner = state.result();
         self.win_condition = state.reason.clone();
         self.score = Score {
             turn: state.turn,
@@ -237,18 +259,10 @@ impl Match {
             runner: state.runner.points,
         };
         self.guest_expires_at = self.guest_expires_at.map(|_| at + 30 * DAY);
-        let short = self.option("room").is_null()
-            && !self.is_heist()
-            && ["puzzle", "lesson", "chapter", "campaign", "runId"]
-                .iter()
-                .any(|key| !self.option(key).is_null());
-        self.open_expires_at = self
-            .winner
-            .is_none()
-            .then_some(at + if short { 7 } else { 30 } * DAY);
+        self.open_expires_at = self.winner.is_none().then(|| self.open_deadline(at));
         self.reopen_expires_at = self.winner.map(|_| at + REOPEN);
         self.replay_expires_at = self.winner.map(|_| at + 90 * DAY);
-        if let Some(winner) = self.winner {
+        if let Some(GameResult::Won(winner)) = self.winner {
             // A solve remains on the owner's record after undo or a loss on
             // a different branch. Only an actual solver win marks a solve.
             if self.option("puzzle").is_string() && self.owner(winner) != "AI" {
@@ -270,10 +284,10 @@ impl Match {
             "level":self.option("level"),"score":self.score,"winner":self.winner,"winCondition":self.win_condition,
             "runId":self.option("runId"),"chapter":self.option("chapter"),"campaign":self.option("campaign"),
             "mission":self.option("mission"),"fullGame":self.option("fullGame"),
-            "lesson":self.option("lesson"),"storyFlags":self.option("storyFlags"),
+            "lesson":self.option("lesson"),"storyFlags":self.story_flags(),
             "puzzle":self.option("puzzle"),"solved":self.option("solved"),
             "puzzleSolvedAt":self.option("puzzleSolvedAt"),
-            "guestExpiresAt":self.guest_expires_at,"openExpiresAt":self.open_expires_at,"reopenExpiresAt":self.reopen_expires_at,
+            "guestExpiresAt":self.guest_expires_at,"openExpiresAt":self.open_expires_at,"reopenExpiresAt":self.reopen_deadline(),
             "replayExpired":expired.then_some(true),"totals":self.scorecard(),
             "replayExpiresAt":self.guest_expires_at.filter(|_|self.winner.is_some())
                 .or(self.replay_expires_at),
@@ -282,6 +296,15 @@ impl Match {
             "share":!expired && self.shares.has(side),"rematch":!expired && self.votes.has(side),"rematched":self.votes.both(),
             "swapSides":self.swap_sides,"grantedView":access.granted
         });
+        for side in SIDES {
+            if let Some(id) = &self.deck(side).identity
+                && let Some(pins) = &self.seats[side].style.printings
+                && let Some(code) = pins[id].as_str()
+                && crate::native::rooms::deck::is_printing(id, code)
+            {
+                result["identityPrintings"][id] = code.into();
+            }
+        }
         board::omit_nulls(&mut result);
         result
     }
@@ -299,7 +322,9 @@ impl Match {
         side: Side,
         mut view: Value,
     ) -> Value {
-        timing.expose(side, &mut view);
+        if self.winner.is_none() {
+            timing.expose(side, &mut view);
+        }
         if self.winner.is_none() && self.allow_turn_pass() {
             let turns = game.trusted_game().kept_turns(side);
             if !turns.is_empty() {
@@ -322,6 +347,11 @@ impl Match {
             {
                 view["archivesQuote"] = quote.into();
             }
+            if let Some(hint) =
+                trace7_live::manual::view::approach_hint(game.trusted_game(), side, game.menu(side))
+            {
+                view["pickHintMessage"] = hint;
+            }
             if let Some(reason) = timing.pause(game, side) {
                 view["pause"] = trace7_live::manual::view::pause(reason, &mut offers);
             }
@@ -338,6 +368,9 @@ impl Match {
         {
             view["unavailable"] = hints;
         }
+        if side == Side::Runner {
+            board::mask_access(&mut view);
+        }
         view
     }
 
@@ -351,14 +384,14 @@ impl Match {
         let puzzle = self.option("puzzle").is_string();
         let through = self.option("puzzleOpeningThrough").as_i64().unwrap_or(0);
         let undo = if puzzle {
-            i64::from(self.head) > through && self.reopen_expires_at.is_none_or(|t| t > now())
+            i64::from(self.head) > through && self.reopen_deadline().is_none_or(|t| t > now())
         } else {
             self.rewind.is_none() && self.can_take_back(point, side)
         };
         let mut result = json!({
             "brief":self.brief(side),"view":view,"decklist":self.deck(side).cards,
             "step":self.head,"recordedAt":point.at,"undo":undo,
-            "lastDecisionBy":point.decision.as_ref().map(|d| d.by), "rewind":self.rewind,
+            "lastDecisionBy":point.decision.as_ref().map(|d| d.by), "rewind":self.rewind.as_ref().zip(point.review.as_ref()).map(|(vote, review)|review.for_seat(vote, side)),
             "lastRewind":self.last_rewind,"livePointers":self.option("livePointers")
         });
         if side == Side::Runner {
@@ -372,13 +405,12 @@ impl Match {
                 result["spectatorNames"] = json!(names);
             }
         }
-        if self.rewind.is_some()
-            && let Some(private) = &self.rewind_private
-            && private.side == side
-        {
-            result["rewind"]["point"] = json!(private);
-        }
-        if self.option("openDecklists") == true {
+        let visible_list = if self.option("room").is_string() {
+            self.option("openDecklists") == true
+        } else {
+            self.practice(side.other())
+        };
+        if visible_list {
             result["opponentDecklist"] = json!(self.deck(side.other()).cards);
         }
         if self.owner(side.other()) == "AI" {
@@ -415,18 +447,7 @@ impl Match {
     }
     fn chat_lines(&self, out: &mut Value, owner: &str) {
         if let Some(lines) = self.option("messages").as_array() {
-            out["chat"] = lines
-                .iter()
-                .map(|line| {
-                    let mut public = json!({"n":line["n"],"at":line["at"],"text":line["text"],
-                        "name":line["name"],"side":line["side"]});
-                    if line["owner"] == owner {
-                        public["mine"] = true.into();
-                    }
-                    board::omit_nulls(&mut public);
-                    public
-                })
-                .collect();
+            out["chat"] = super::rooms::chat_lines(lines, owner);
         }
     }
     fn chat(&mut self, sender: &Identity, side: Option<Side>, p: &Value) -> Result<Value> {
@@ -436,48 +457,30 @@ impl Match {
         if self.votes.both() {
             return Err("Table chat closes when you both agree to a rematch.".into());
         }
-        let text = super::rooms::chat_text(&p["text"])?;
         let name = match side {
             Some(seat) => Some(self.seats[seat].name.as_str()),
             None => sender.user.as_deref(),
         }
         .ok_or(UNAVAILABLE)?;
         let at = now();
-        if side.is_some() && self.winner.is_none() {
-            self.last_active_at = Some(at);
-        }
-        let mut msg = json!({"text":text,"name":name,"owner":sender.owner,"side":side,"at":at});
-        board::omit_nulls(&mut msg);
         let messages = self
             .settings
             .entry("messages")
             .or_insert_with(|| json!([]))
             .as_array_mut()
             .ok_or(ARCHIVE)?;
-        if side.is_none() {
-            let recent = messages.iter().filter(|m| {
-                m["side"].is_null()
-                    && m["at"]
-                        .as_u64()
-                        .is_some_and(|t| t > at.saturating_sub(10_000))
-            });
-            if recent.clone().count() >= 32
-                || recent.filter(|m| m["owner"] == sender.owner).count() >= 6
-            {
-                return Err("Spectator chat is busy. Try again in a few seconds.".into());
-            }
+        let line = super::rooms::append_chat(
+            messages,
+            &sender.owner,
+            name,
+            side.map(lifecycle::room_side),
+            &p["text"],
+            at,
+        )?;
+        if side.is_some() && self.winner.is_none() {
+            self.last_active_at = Some(at);
         }
-        let n = messages
-            .last()
-            .and_then(|m| m["n"].as_u64())
-            .unwrap_or_default()
-            + 1;
-        msg["n"] = n.into();
-        messages.push(msg);
-        if messages.len() > 64 {
-            messages.remove(0);
-        }
-        Ok(n.into())
+        Ok(line)
     }
 }
 
@@ -515,7 +518,9 @@ pub(super) async fn start_solo(
     opening: Opening,
 ) -> Result<Update> {
     let (m, game, point) = deal(tx, seats, title, settings, opening, None).await?;
-    Ok(m.publish(&game, &point, json!(m.id), true))
+    let mut update = m.publish(&game, &point, json!(m.id), true);
+    update.new_deal = true;
+    Ok(update)
 }
 
 async fn deal(
@@ -550,7 +555,6 @@ async fn deal(
         open_expires_at: None,
         reopen_expires_at: None,
         rewind: None,
-        rewind_private: None,
         free_rewind: None,
         last_rewind: None,
         shares: Votes::default(),
@@ -689,7 +693,23 @@ pub(super) async fn handle(
     } else {
         None
     };
-    let (mut game, mut point) = m.position(tx, m.head).await?;
+    let (mut game, mut point) = match m.position(tx, m.head).await {
+        Ok(head) => head,
+        Err(e) if e == ARCHIVE && m.is_heist() && m.winner.is_none() && side == Side::Runner => {
+            let (game, point) = m.retired_heist(tx).await?;
+            if op == "watch" {
+                m.check_recording()?;
+                return Ok(reply(m.paused_heist(&game, &point)));
+            }
+            // There are no executable choices at a retired head. A stamped
+            // concession may append a terminal step through the normal path.
+            if !request.as_ref().is_some_and(|r| r.key == "concede") {
+                return Err(heist::RETIRED.into());
+            }
+            (game, point)
+        }
+        Err(e) => return Err(e),
+    };
     if op == "watch" {
         m.check_recording()?;
         return Ok(Update {
@@ -732,7 +752,7 @@ pub(super) async fn handle(
                     return Err("Undo locked".into());
                 }
                 m.bump()?;
-                FreeRewind::fork(&mut m.free_rewind, side, point.parent, false);
+                m.fork_timeline(side, point.parent, 1, false)?;
                 point.parent
             };
             (game, point) = m.position(tx, target).await?;
@@ -752,7 +772,6 @@ pub(super) async fn handle(
             m.cancel_click(side, key)?;
             let choice = if key == "concede" {
                 m.rewind = None;
-                m.rewind_private = None;
                 Input::Concede
             } else if key == "cancel-order" {
                 Input::CancelOrder
@@ -808,16 +827,15 @@ pub(super) async fn handle(
                 m.rewind_guide(target);
                 m.branch += 1;
                 m.track_rewind(&game);
-                if let Some(last) = &mut m.last_rewind {
-                    last.turn = Some(m.score.turn);
-                }
+            } else {
+                point.review = m.rewind_review(tx).await?;
             }
         }
         "opponentSteps" if m.owner(side.other()) == "AI" && m.winner.is_none() => {
             value = Some(Value::Null);
             m.settings.insert(
                 "opponentSteps".into(),
-                p["enabled"].as_bool().ok_or(INVALID)?.into(),
+                p["enabled"].as_bool().ok_or("Invalid request")?.into(),
             );
         }
         "chat" => value = Some(m.chat(identity, Some(side), p)?),

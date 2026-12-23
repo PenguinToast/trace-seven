@@ -173,6 +173,7 @@ impl Seat<'_> {
             || v.run.is_some()
             || self.clicks <= 0
             || !near_win(&v.runner, 3)
+            || (selected.kind == "draw" && self.refill_for_retry().is_some())
             || self.winning_run().is_some()
         {
             return None;
@@ -302,6 +303,12 @@ impl Seat<'_> {
             }
             let mut previous = None;
             for visits in 1..=max {
+                if prep.first == trip.run
+                    && trip.alternative.is_none()
+                    && !self.can_repeat_layers(trip.site, visits)
+                {
+                    break;
+                }
                 let Some(value) = self.line_value(trip, prep, visits) else {
                     break;
                 };

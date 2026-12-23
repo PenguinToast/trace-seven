@@ -40,6 +40,7 @@ fn declining_to_find_a_valid_card_preserves_other_costs_tags_and_steals() {
                 .or_else(|| offered(Site("hq")))
                 .or_else(|| offered(Mode("install-a-program-from-the-stack")))
                 .or_else(|| offered(Answer(true)))
+                .or_else(|| offered(Area(trace7_cards::selection::ProgramArea::Stack)))
                 .or_else(|| offered(Number(0)))
                 .or_else(|| offered(Kind("continue")))
                 .or_else(|| (options.len() == 1).then_some(0))
@@ -231,7 +232,7 @@ fn compile_can_decline_before_choosing_a_pile_and_leave_both_intact_through_turn
     let agenda = hand(&mut b, "project_atlas");
     start(&mut b, Runner);
     let stack = hand_ids(&b.game.runner.deck);
-    let card = resolve(&mut b, "compile", &[Site("hq"), Number(2), Mode("pay")]);
+    let card = resolve(&mut b, "compile", &[Site("hq"), Decline, Mode("pay")]);
     assert!(has(&b.game.runner.scored, agenda));
     assert!(b.installs.is_empty());
     for end in [false, true] {
@@ -250,7 +251,15 @@ fn compile_can_decline_after_looking_but_cannot_bypass_an_ice_wall() {
     live(&mut b, "ice_wall", "hq");
     let t = top(&mut b, "corroder");
     start(&mut b, Runner);
-    resolve(&mut b, "compile", &[Site("hq"), Number(0), Mode("decline")]);
+    resolve(
+        &mut b,
+        "compile",
+        &[
+            Site("hq"),
+            Area(trace7_cards::selection::ProgramArea::Stack),
+            Mode("decline"),
+        ],
+    );
     assert!(has(&b.game.runner.deck, t));
     assert!(b.game.rig.is_empty());
     assert!(b.game.successful.is_empty());
@@ -308,12 +317,11 @@ fn declining_the_only_stack_target_keeps_it_there_during_the_successful_breach()
         if print == "compile" {
             answer(&mut b, Site("hq"));
             until(&mut b, |b| {
-                b.offers()
-                    .iter()
-                    .enumerate()
-                    .any(|(i, row)| Number(0).offered(b, row, i))
+                b.offers().iter().enumerate().any(|(i, row)| {
+                    Area(trace7_cards::selection::ProgramArea::Stack).offered(b, row, i)
+                })
             });
-            answer(&mut b, Number(0));
+            answer(&mut b, Area(trace7_cards::selection::ProgramArea::Stack));
         }
         b.finish_script(
             print,

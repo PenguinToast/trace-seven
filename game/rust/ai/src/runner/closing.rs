@@ -3,7 +3,20 @@
 use super::*;
 use crate::prizes::{combinations, prize};
 use trace7_rules::cards::Target;
+mod access;
+mod goals;
+mod pairs;
 mod visits;
+
+/// Only early receipts can fund the steal. Both early and end-of-run
+/// receipts matter when deciding whether a speculative trip drains the bank.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Receipts {
+    pub bank: i64,
+    pub tax: f64,
+    pub success: i64,
+    pub after_run: i64,
+}
 
 #[derive(Clone, Copy)]
 enum Pile {
@@ -78,7 +91,7 @@ impl Seat<'_> {
 
     /// Resolution and opening estimates use the same public access count.
     pub(super) fn access_width(&self, rd: bool, access: Access, via: Option<PrintId>) -> i64 {
-        let mut width = 1 + match access {
+        let width = 1 + match access {
             Access::Virus => self
                 .rig()
                 .find(|p| p.id == via)
@@ -89,11 +102,21 @@ impl Seat<'_> {
             }
             _ => 0,
         };
-        for m in self.rig().filter_map(rules).flat_map(|d| d.modifiers) {
+        width
+            + self.installed_multiaccess(rd, self.memory.runs.visits("hq") == 0)
+            + self.width_from_viruses(rd)
+    }
+
+    pub(super) fn installed_multiaccess(&self, rd: bool, first_hq: bool) -> i64 {
+        let mut width = 0;
+        for m in self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .flat_map(|d| d.modifiers)
+        {
             match *m {
-                Modifier::FirstBreachHq(n) if !rd && self.memory.runs.visits("hq") == 0 => {
-                    width += i64::from(n)
-                }
+                Modifier::FirstBreachHq(n) if !rd && first_hq => width += i64::from(n),
                 Modifier::ExtraBreach(Target::Rd, n) if rd => width += i64::from(n),
                 Modifier::ExtraBreach(Target::Hq, n) if !rd => width += i64::from(n),
                 _ => (),
@@ -102,13 +125,42 @@ impl Seat<'_> {
         width
     }
 
+    pub(super) fn hq_win_density(&self, site: &Server) -> f64 {
+        self.payable_hq_density(site, self.credits, self.clicks, self.hand.len() as i64)
+    }
+
+    /// Expected winning draws use the cash and time actually left at access.
+    /// Do not apply known HQ or R&D prints to a second unknown slot.
+    pub(super) fn payable_hq_density(
+        &self,
+        site: &Server,
+        cash: i64,
+        clicks: i64,
+        grip: i64,
+    ) -> f64 {
+        let v = self.view;
+        if self.opponent.is_none()
+            || v.corp.hand_size == 0
+            || v.corp.deck == 0
+            || !near_win(&v.runner, 3)
+        {
+            return 0.;
+        }
+        let hq = Pile::Hq {
+            size: v.corp.hand_size,
+            held: self.memory.knowledge.known_hq().count(),
+        };
+        self.prize_pool(site, cash, clicks, grip)
+            .map_or(0., |p| p.win(hq, 1))
+    }
+
     pub(super) fn closing_pressure(
         &self,
         site: &Server,
         access: Access,
         via: Option<PrintId>,
         after: &Approach,
-        clicks: i64,
+        income: Receipts,
     ) -> f64 {
         let v = self.view;
         let name = site.id.as_str();
@@ -133,14 +185,33 @@ impl Seat<'_> {
         } else {
             Pile::Hq { size, held }
         };
-        let width = self.access_width(rd, access, via);
+        let spent = after.drained.max(income.bank - after.credits);
+        let permanent = income.bank - spent + income.success;
+        let mut width = self.access_width(rd, access, via);
+        for p in self.rig().filter(|p| !p.suppressed) {
+            if rules(p).is_some_and(|d| {
+                d.ai.iter().any(|h| {
+                    matches!(
+                        h,
+                        Hint::Optional(trace7_rules::cards::ai::Optional::TagForAccess)
+                    )
+                })
+            }) && self.can_clear_tag_after(after.clicks, permanent - self.steal_taxes(site).pool)
+            {
+                width += 1;
+            }
+        }
         let width = size.min(width.max(0) as usize);
         if width == 0 {
             return 0.;
         }
-        let Some(pool) = self.prize_pool(site, after.credits, clicks, after.grip) else {
+        let access_cash = after.credits + income.success;
+        let Some(pool) = self.prize_pool(site, access_cash, after.clicks, after.grip) else {
             return 0.;
         };
+        if self.can_remove_prize(site, via) {
+            return 0.;
+        }
         let win = pool.win(pile, width);
         let block = pile.central_hit(pool.slots, pool.blocks, width, pool.placed_block);
         if win == 0.
@@ -150,14 +221,27 @@ impl Seat<'_> {
         {
             return 0.;
         }
+        let remaining = permanent + income.after_run;
         if block == 0.
             && width == 1
-            && (after.credits < self.credits || after.grip < 3)
+            && (remaining < self.credits || after.grip < 3)
             && self.wider_breach_available()
         {
             return 0.;
         }
-        12.5 * win.max(0.6 * block) + win * (0.6 * after.drained.clamp(0, 5) as f64)
+        let mut pressure = 12.5 * win.max(0.6 * block) + win * (0.6 * income.tax).clamp(0., 3.);
+        // The threatened remote itself can consume the last winning
+        // copy. A desperate central run needs a second physical prize.
+        if after.clicks == 0 && pool.wins > 1 && win > 0. && near_win(&v.corp, 3) {
+            let loss = v
+                .servers
+                .iter()
+                .filter(|s| s.root.iter().any(|p| p.counters.advancement > 0))
+                .map(|s| self.score_window(s).wins)
+                .fold(0., f64::max);
+            pressure += 20. * loss * win;
+        }
+        pressure
     }
 
     fn prize_pool(&self, site: &Server, cash: i64, clicks: i64, grip: i64) -> Option<Pool> {
@@ -212,10 +296,13 @@ impl Seat<'_> {
         // Face-down ice and additional root slots cannot contain agendas.
         let mut placement: Option<f64> = None;
         for server in &v.servers {
-            slots = slots.saturating_sub(server.ice.iter().filter(|p| p.id.is_none()).count());
+            slots = slots.checked_sub(access::Reserve::on(server).count())?;
             let remote = !matches!(server.id.as_str(), "rd" | "hq" | "archives");
-            let hidden = server.root.iter().filter(|p| p.id.is_none()).count();
-            slots = slots.saturating_sub(hidden.saturating_sub(usize::from(remote)));
+            let hidden = server
+                .root
+                .iter()
+                .filter(|p| p.id.or(p.seen_id).is_none())
+                .count();
             if remote && hidden > 0 {
                 let agenda = self.remote_forecast(server).map_or(0., |f| f.agenda);
                 placement = Some(placement.unwrap_or_default().max(agenda));
@@ -292,6 +379,7 @@ mod tests {
             let mut memory = Memory::default();
             memory.knowledge.observe(v, ARCHITECT, true);
             let after = Approach {
+                corp_credits: 0,
                 credits,
                 drained: 5,
                 grip: 3,
@@ -300,7 +388,17 @@ mod tests {
                 pending_install: false,
                 clicks: 1,
             };
-            Seat::new(v, &memory, ctx).closing_pressure(&rd, access, via, &after, 1)
+            Seat::new(v, &memory, ctx).closing_pressure(
+                &rd,
+                access,
+                via,
+                &after,
+                Receipts {
+                    bank: credits + after.drained,
+                    tax: 5.,
+                    ..Receipts::default()
+                },
+            )
         };
         assert_eq!(quote(&v, 4, Access::None), 0.);
         let single = quote(&v, 5, Access::None);
@@ -340,6 +438,59 @@ mod tests {
         assert_eq!(certain, 15.5);
         assert!((single / certain - 1. / 40.).abs() < 1e-9);
         assert!((triple / certain - 3. / 40.).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_income_received_before_access_can_pay_a_winning_steal_fee() {
+        let mut v = position(Runner, "action");
+        v.runner.points = 4;
+        v.runner.credits = 6;
+        v.corp.deck = 2;
+        v.rig.push(card("conduit"));
+        let rd = Server {
+            id: "rd".into(),
+            ..Default::default()
+        };
+        let list = List::from([(id("hedge_fund").unwrap(), 1), (id("bellona").unwrap(), 1)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        };
+        let mut memory = Memory::default();
+        memory.knowledge.observe(&v, ARCHITECT, true);
+        let seat = Seat::new(&v, &memory, ctx);
+        let quote = |credits, success, after_run| {
+            let after = Approach {
+                corp_credits: 0,
+                credits,
+                drained: 0,
+                grip: 4,
+                risk: 0,
+                anonymous: 0,
+                pending_install: false,
+                clicks: 2,
+            };
+            seat.closing_pressure(
+                &rd,
+                Access::None,
+                None,
+                &after,
+                Receipts {
+                    bank: 6,
+                    tax: 0.,
+                    success,
+                    after_run,
+                },
+            )
+        };
+        // A single access that depletes the pool can wait for a wider
+        // breach. Replacing the spend makes the attempt attractive again.
+        assert_eq!(quote(5, 0, 0), 0.);
+        assert!(quote(5, 0, 1) > 0.);
+        assert!(quote(4, 2, 0) > 0.);
+        assert_eq!(quote(4, 0, 2), 0.);
     }
 
     #[test]

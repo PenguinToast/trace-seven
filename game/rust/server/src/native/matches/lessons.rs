@@ -172,7 +172,7 @@ impl Lesson {
             timing.settle(&mut game)?;
         }
         let continues = matches!(self.key.as_str(), "corpGame" | "runnerGame" | "runnerTerms");
-        if game.trusted_game().winner != (!continues).then_some(self.side) {
+        if game.trusted_game().result() != (!continues).then_some(self.side.into()) {
             return Err(format!("{} ended with unexpected outcome", self.key));
         }
         Ok(())
@@ -230,7 +230,9 @@ impl Match {
     }
 
     fn guide(&self) -> Option<Guide> {
-        if self.option("runId") != "lessons"
+        // Before lessons became a separate mode, a campaign could carry
+        // its own signed guide. Keep its cues without opening either hand.
+        if self.retired_chapter()
             || self.option("unguided") == true
             || !self.option("room").is_null()
         {
@@ -304,7 +306,7 @@ impl Match {
             self.leave_guide();
             return Ok(Progress::Unchanged);
         }
-        if allowed && option.break_quote && choice.break_subs().is_none() {
+        if allowed && option.break_quote.is_some() && choice.break_subs().is_none() {
             return Err("Select subroutines to break".into());
         }
         if !step.keep.is_empty() {
@@ -373,7 +375,8 @@ impl Match {
         }
         let step = guide.step();
         out["independent"] = false.into();
-        let open = guide.lesson.open_hands && self.winner.is_none();
+        let open =
+            guide.lesson.open_hands && self.option("runId") == "lessons" && self.winner.is_none();
         out["openHands"] = open.into();
         if guide.lesson.open_hands {
             out["lessonBoard"] = guide

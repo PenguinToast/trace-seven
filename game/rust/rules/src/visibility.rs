@@ -1,6 +1,6 @@
 //! Which physical copies and printed subroutines a seat can identify.
 //! Shared by the board renderer, causal history and opponent observation.
-use crate::{Game, Kind, Piece, PrintId, Side, definition};
+use crate::{Game, Kind, Piece, PrintId, Side, definition, run};
 
 /// Face-up, installed and known rezzed are different visibility grants.
 /// In particular, the non-owner cannot identify a card via a strength field.
@@ -60,6 +60,21 @@ impl Board<'_> {
             )
     }
 
+    /// A remembered print does not disclose live stats. For visible cards the
+    /// strength evaluator handles both printed numbers and variable strengths.
+    pub fn strength(
+        &self,
+        p: &Piece,
+        zone: Zone,
+        observe: impl FnMut(run::StrengthSource<'_>, i16),
+        encounter_delta: Option<&mut i64>,
+    ) -> Option<i16> {
+        if zone != Zone::Installed || !self.visible(p, zone) {
+            return None;
+        }
+        run::observed_strength(self.g, p, observe, encounter_delta).or(p.id.card().strength)
+    }
+
     pub fn hand_visible(&self, owner: Side) -> impl Fn(&Piece) -> bool {
         let g = self.g;
         let open_grip = owner == Side::Runner
@@ -76,8 +91,9 @@ impl Board<'_> {
         let seen = g
             .run
             .as_ref()
-            .filter(|r| owner == Side::Corp && r.server == "hq" && r.phase.name() == "breach");
-        move |p| open_grip || seen.is_some_and(|r| r.seen_hq.contains(&p.uid))
+            .filter(|_| owner == Side::Corp)
+            .map_or(&[][..], crate::run::Run::known_hq);
+        move |p| open_grip || seen.contains(&p.uid)
     }
 
     /// A card deferred until the end of a breach is still private after its

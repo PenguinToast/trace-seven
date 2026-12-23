@@ -48,13 +48,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Source("Trash {0} for 3 credits and a possible swap?")),
-                    yes: Branch::new(Label::Preview(crate::ability::Text::Key("Trash")), |g| {
-                        g.queue(&[
-                            Effect::TrashSelf,
-                            Effect::Gain(3),
-                            selection(Selection::SwapApproached),
-                        ])
-                    }),
+                    yes: Branch::steps(
+                        Label::Preview(crate::ability::Text::Key("Trash")),
+                        const {
+                            &[
+                                Effect::TrashSelf,
+                                Effect::Gain(3),
+                                selection(Selection::SwapApproached),
+                            ]
+                        },
+                    ),
                     no: Branch::new(
                         Label::Preview(crate::ability::Text::Key("Keep upgrade")),
                         |_| Ok(()),

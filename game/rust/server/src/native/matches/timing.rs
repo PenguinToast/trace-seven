@@ -119,12 +119,33 @@ impl Timing {
         self.configure_start(game, preserve);
     }
 
-    pub(super) fn reconfigure(&self, game: &mut ManualMatch, key: &str) {
+    pub(super) fn reconfigure(
+        &mut self,
+        game: &mut ManualMatch,
+        actor: Side,
+        key: &str,
+    ) -> Result<()> {
         if key == "windows" || key.starts_with("stop/start-window/") {
             self.configure_start(game, None);
         } else {
             self.configure(game);
         }
+        // A combined click menu includes the uncommitted response window.
+        // Reconsider its automatic passes under the new preferences, keeping
+        // the active seat's first priority and any explicit pass intact.
+        let state = game.trusted_game();
+        let responder = state.active.other();
+        // A hold claims the owner's next paid window. In a combined menu
+        // this is still the current window, unless the responder has
+        // already passed back and cannot claim priority again.
+        if (key == "windows" || key.starts_with("stop/response/") || key == "hold")
+            && state.combined()
+            && self.can_request(responder)
+        {
+            game.reopen_response(responder)?;
+            self.settle_move(game, Some(actor))?;
+        }
+        Ok(())
     }
 
     fn configure_start(&self, game: &mut ManualMatch, preserve: Option<(Side, bool)>) {
@@ -136,6 +157,7 @@ impl Timing {
         game.set_window_policy(WindowPolicy {
             manual: SIDES.map(|side| self.0[side as usize].manual),
             start_smart: Some(start),
+            encounter_smart: Some(SIDES.map(|side| self.0[side as usize].smart("encounter-ice"))),
             review_programs: runner.review_programs,
             always_review_programs: runner.mode("program-install") == Mode::Always,
         });
@@ -222,6 +244,16 @@ impl Timing {
 
     pub(super) fn expose(&self, side: Side, view: &mut Value) {
         let seat = &self.0[side as usize];
+        // After a responder returns priority the active player can still
+        // use paid abilities. The opponent no longer has an open window.
+        if view["phase"] == "action"
+            && view["window"] == "response"
+            && SIDES.iter().any(|s| self.0[*s as usize].closed)
+        {
+            view.as_object_mut()
+                .expect("player projection")
+                .remove("window");
+        }
         view["manualWindows"] = seat.manual.into();
         view["holding"] = seat.hold.into();
         view["manualFunding"] = seat.manual_funding.into();
@@ -320,7 +352,9 @@ impl Timing {
                     .and_then(|s| s.split_once('/'))
                     .ok_or(INVALID)?;
                 let mode = serde_json::from_value(raw.into()).map_err(|_| INVALID)?;
-                if !valid_mode(side, name, mode) || seat.mode(name) == mode {
+                // A client may set the default explicitly, including in a puzzle
+                // that starts with its own timing and never writes account stops.
+                if !valid_mode(side, name, mode) {
                     return Err(INVALID.into());
                 }
                 if name == "payment" {
@@ -392,7 +426,7 @@ impl Timing {
             // Installation consumes this once, after any host choice and
             // before reactions that can themselves install another program.
             self.0[Side::Runner as usize].review_programs = state.runner_state.review_programs;
-            if state.winner.is_some() {
+            if state.is_finished() {
                 return Ok(played);
             }
             let side = state.side;
@@ -423,15 +457,21 @@ impl Timing {
                 .and_then(|name| seat.stops.get(name))
                 .copied()
                 .unwrap_or_default();
-            let both_smart = mode == Mode::Smart
-                && window == Some("response")
-                && self
-                    .0
-                    .iter()
-                    .all(|s| s.smart("response") && s.prepared.is_none());
+            // Folding a prospective pass into the active click menu is
+            // independent of closing the opportunity to respond. A previous
+            // explicit pass, by contrast, cannot be taken back here.
+            let other = &self.0[side.other() as usize];
+            let allow_response = !other.manual && !other.hold && other.prepared.is_none();
+            let responder = if allow_response {
+                other.mode("response")
+            } else {
+                Mode::Always
+            };
             let decision = prepared
                 .or_else(|| approach.map(Decision::Pass))
-                .unwrap_or_else(|| priority::policy(state, game.menu(side), mode, both_smart));
+                .unwrap_or_else(|| {
+                    priority::policy_with_responder(state, game.menu(side), mode, responder)
+                });
             let passed = state.passed;
             let policy = if prepared == Some(Decision::Stop) {
                 Mode::Always
@@ -458,7 +498,7 @@ impl Timing {
                 }
                 Decision::Combine => {
                     self.0[side.other() as usize].closed = passed;
-                    game.combine()?;
+                    game.combine_with(responder)?;
                     return Ok(played);
                 }
                 Decision::Pass(i) => {

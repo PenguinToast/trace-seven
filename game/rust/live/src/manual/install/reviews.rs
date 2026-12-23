@@ -3,6 +3,7 @@
 use super::super::tests::starter;
 use super::*;
 use Side::{Corp, Runner};
+use trace7_rules::cards::selection::ProgramArea;
 use trace7_rules::runner::{Choice, Pending, memory};
 
 const SEED: &str = "program-reviews";
@@ -355,7 +356,7 @@ fn a_program_cannot_replace_its_only_host_even_in_manual_windows() {
         let incoming = heap_program(&mut m);
         click_install(&mut m, host);
         m.set_priority([false, manual], false, !manual);
-        choose(&mut m, Choice::Amount(1)); // Heap
+        choose(&mut m, Choice::Area(ProgramArea::Heap));
         choose(&mut m, Choice::Pick(incoming));
         assert!(board(&m, Runner)["programInstall"].is_null());
         assert!(installed(&m, incoming));
@@ -406,7 +407,7 @@ fn a_later_replacement_removes_the_hosted_program_together_with_its_host() {
     let later = m.game.runner.hand[1].uid;
     let incoming = heap_program(&mut m);
     click_install(&mut m, muse);
-    choose(&mut m, Choice::Amount(1));
+    choose(&mut m, Choice::Area(ProgramArea::Heap));
     let pick = index(&m, Choice::Pick(incoming));
     assert_eq!(
         view::action(&m.game, &m.menu[pick])["programInstall"],

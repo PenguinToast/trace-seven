@@ -155,7 +155,7 @@ async fn rollback_and_receipt_replay_never_count_a_second_game_or_finished_resul
     .await
     .unwrap();
     game.concede(Side::Runner).unwrap();
-    table.winner = Some(Side::Corp);
+    table.winner = Some(Side::Corp.into());
     observe::operation(Some(&metrics), None, async {
         game::moved(&table, &game, 1, Side::Runner, false);
         Ok::<_, ()>(())
@@ -194,4 +194,72 @@ async fn rollback_and_receipt_replay_never_count_a_second_game_or_finished_resul
     assert_eq!(stats.commit[&[]].buckets.iter().sum::<u64>(), 2);
     assert_eq!(stats.restored[&["cold"]], 1);
     assert_eq!(stats.steps[&["log_page", "cold"]], 5);
+}
+mod collector;
+
+impl Metrics {
+    pub(in crate::native) fn for_game_test() -> Arc<Metrics> {
+        measurements()
+    }
+    pub(in crate::native) fn verify_scoring_branch(&self, final_head: i32) {
+        let snapshot = self.data.lock().unwrap();
+        let stats = &snapshot.games;
+        assert_eq!(stats.commit[&[]].buckets.iter().sum::<u64>(), 5);
+        assert!(stats.restored[&["cached"]] > 0 && stats.restored[&["cold"]] > 0);
+        assert_eq!(
+            stats.restored[&["error"]],
+            1,
+            "the authenticated wrong deal must fail closed"
+        );
+        assert_eq!(stats.restored[&["incremental"]], 0);
+        let paths = stats
+            .recovery
+            .iter()
+            .filter(|(_, h)| h.buckets.iter().any(|n| *n > 0))
+            .map(|(key, _)| key[0])
+            .collect::<Vec<_>>();
+        assert_eq!(paths, ["cached", "cold"]);
+        fn active<const N: usize>(series: &Series<N, i64>) -> Series<N, i64> {
+            series
+                .iter()
+                .filter(|(_, n)| **n > 0)
+                .map(|(k, v)| (*k, *v))
+                .collect()
+        }
+        let mode = "skirmish";
+        assert_eq!(
+            active(&stats.reads),
+            Series::from([(["history", "cold"], 2), (["log", "cold"], 1)])
+        );
+        assert_eq!(
+            active(&stats.steps),
+            Series::from([
+                (["history", "cold"], i64::from(final_head) + 2),
+                (["log", "cold"], 1)
+            ])
+        );
+        assert_eq!(active(&stats.started), Series::from([([mode], 1)]));
+        assert_eq!(active(&stats.rewinds), Series::from([([mode], 1)]));
+        assert_eq!(
+            active(&stats.finished),
+            Series::from([([mode, "medium", "corp", "runner", "played"], 1)])
+        );
+        assert_eq!(
+            active(&stats.endings),
+            Series::from([([mode, "points"], 1)])
+        );
+        assert_eq!(
+            active(&stats.matchups),
+            Series::from([([mode, "neutral_corp", "neutral_runner", "runner"], 1)])
+        );
+        assert_eq!(
+            active(&stats.runs),
+            Series::from([([mode, "human", "rd", "success"], 3)])
+        );
+        assert_eq!(
+            active(&stats.moves),
+            Series::from([([mode, "ai", "corp"], 6), ([mode, "human", "runner"], 10)])
+        );
+        collector::gameplay_wire(&snapshot);
+    }
 }

@@ -201,6 +201,7 @@ fn a_bad_credit_quote_cannot_resume_live_or_commit_even_one_debit() {
             _ => unreachable!(),
         }
         let before = serde_json::to_vec(&invalid).unwrap();
+        assert!(validate_commitment(&invalid).is_err(), "saved {fault}");
         invalid.bind_recording("production-rules", formats).unwrap();
         assert!(
             invalid.bind("production-rules", formats).is_err(),
@@ -277,5 +278,107 @@ fn a_mid_run_search_can_save_stealth_for_the_incoming_breaker_after_each_resume(
         assert_eq!(paid.runner.credits, 2 + spend);
         assert_eq!(paid.piece(mantle).unwrap().credits, 1);
         assert_eq!(stealth(&paid, found), 3 - spend);
+    }
+}
+
+#[test]
+fn a_resumed_window_can_review_the_next_search_without_reopening_a_paid_one() {
+    let mut window = table();
+    window.runner.credits = 3;
+    let first = loaded(&mut window, "mantle", 1);
+    let second = loaded(&mut window, "mantle", 1);
+    let code = put(&mut window, "self_modifying_code");
+    let bank = loaded(&mut window, "paladin_poemu", 1);
+    let found = window.runner.deck[0].uid;
+    window.runner.deck[0].id = crate::id("mantle").unwrap();
+    window.phase = crate::Phase::Response;
+    let activate = Action::Ability {
+        uid: code,
+        index: 0,
+    };
+    let mut fresh = restore(&window);
+    fresh.manual_funding[Runner as usize] = true;
+    fresh.apply(activate.clone()).unwrap();
+    assert_eq!(fresh.funding.as_ref().unwrap().cost, 2);
+    fresh.apply(Action::Funding(0)).unwrap();
+    let mut fresh = restore(&fresh);
+    fresh.apply(Action::Funding(0)).unwrap();
+    assert_eq!(fresh.runner.credits, 1);
+    assert_eq!(
+        [first, second].map(|u| fresh.piece(u).unwrap().credits),
+        [1, 1]
+    );
+
+    window.manual_funding[Runner as usize] = false;
+    window.apply(activate).unwrap();
+    let mut paid = restore(&window);
+    paid.runner_state.review_programs = true;
+    assert!(paid.funding.is_none());
+    assert_eq!(paid.runner.credits, 3);
+    assert_eq!(
+        [first, second].map(|u| paid.piece(u).unwrap().credits),
+        [0, 0]
+    );
+    paid.apply(Action::Runner(Pick(found))).unwrap();
+    let mut next = restore(&paid);
+    next.apply(Action::Runner(crate::runner::Choice::Keep))
+        .unwrap();
+    assert_eq!(
+        [first, second, bank, found].map(|id| next.piece(id).unwrap().credits),
+        [0, 0, 0, 1]
+    );
+    assert_eq!(next.runner.credits, 3);
+}
+
+#[test]
+fn an_ability_payment_cannot_claim_a_corp_cause_or_turn_into_a_steal() {
+    let mut g = search(true, true);
+    g.apply(Action::Funding(1)).unwrap();
+    let funding = g.funding.as_ref().unwrap();
+    let code = g.rig[2].uid;
+    assert_eq!(funding.purpose, Purpose::Ability(code));
+    assert_eq!(funding.cost, 2);
+    assert_eq!(
+        funding.committed_action(),
+        Some(&Action::Ability {
+            uid: code,
+            index: 0
+        })
+    );
+    assert_eq!(funding.target(&g).unwrap().uid, code);
+    assert!(!funding.is_steal());
+    let encoded = serde_json::to_value(funding).unwrap();
+    // These former flags have no authority. Unknown extensions are
+    // tolerated, but only the bound activation decides who paid for what.
+    for (name, value) in [
+        ("causedBy", serde_json::json!("corp")),
+        ("stealFee", serde_json::json!(true)),
+    ] {
+        assert!(encoded.get(name).is_none());
+        let mut position = g.clone();
+        let mut modified = encoded.clone();
+        modified[name] = value;
+        position.funding = Some(serde_json::from_value(modified).unwrap());
+        validate_commitment(&position).unwrap();
+        let mut resumed = restore(&position);
+        assert!(!resumed.funding.as_ref().unwrap().is_steal());
+        resumed.apply(Action::Funding(1)).unwrap();
+        assert_eq!(resumed.corp.credits, 8);
+        assert_search(&resumed, 1, 1);
+    }
+    for action in [
+        Action::Encounter(crate::run::Choice::Steal),
+        Action::Ability {
+            uid: g.corp.identity.uid,
+            index: 0,
+        },
+    ] {
+        let mut forged = g.clone();
+        forged.funding.as_mut().unwrap().resume = Resume::Action(action);
+        assert!(validate_commitment(&forged).is_err());
+        let formats = [g.formats[0].as_str(), g.formats[1].as_str()];
+        assert!(forged.bind("production-rules", formats).is_err());
+        assert!(forged.apply(Action::Funding(1)).is_err());
+        assert_eq!((forged.corp.credits, forged.runner.credits), (8, 3));
     }
 }

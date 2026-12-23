@@ -8,6 +8,7 @@ mod choices;
 mod counter_break_fees;
 mod funding;
 mod group_pick;
+mod order;
 
 fn fixture() -> Match {
     KEY.get_or_init(|| [42; 32]);

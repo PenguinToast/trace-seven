@@ -14,7 +14,13 @@ impl Game {
         if let Some(uid) = self.lockdown().map(|p| p.uid) {
             self.chosen_servers.retain(|(source, _)| *source != uid);
             let lockdown = self.take(uid)?;
+            let card = crate::Source::from(&lockdown);
             self.discard_card(lockdown);
+            let enclosing = self.queue.suspend();
+            let play = self.queue.take_lockdown(uid);
+            self.queue.resume(play);
+            self.record_resolution(card, None, 0);
+            self.queue.resume(enclosing);
         }
         Ok(())
     }

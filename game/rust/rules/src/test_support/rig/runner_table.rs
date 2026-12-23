@@ -25,6 +25,9 @@ pub(in crate::test_support) enum Pick<'a> {
     Branch(bool),
     BreakWith(Uid),
     Number(i16),
+    CardType(crate::Kind),
+    Decline,
+    Area(trace7_cards::selection::ProgramArea),
     Site(&'a str),
     Sub(usize),
     Card(Uid),
@@ -50,6 +53,15 @@ impl Pick<'_> {
             Self::Branch(yes) => b.game.actions()[index] == crate::Action::Answer(yes),
             Self::BreakWith(source) => {
                 matches!(b.game.actions()[index], crate::Action::Encounter(run::Choice::Break { uid, .. }) if uid == source)
+            }
+            Self::CardType(kind) => {
+                b.game.actions()[index] == crate::Action::Runner(crate::runner::Choice::Type(kind))
+            }
+            Self::Decline => {
+                b.game.actions()[index] == crate::Action::Runner(crate::runner::Choice::Decline)
+            }
+            Self::Area(area) => {
+                b.game.actions()[index] == crate::Action::Runner(crate::runner::Choice::Area(area))
             }
             Self::Number(n) => {
                 row["mode"] == n

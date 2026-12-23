@@ -1,6 +1,7 @@
 use crate::ice::{AfterDamage, Hit, InstallFrom, Trash};
 use crate::shared::prelude::*;
 
+const PHAROS_THRESHOLD: u8 = 3;
 const WHITESPACE_LOSS: i16 = 3;
 const WHITESPACE_RESERVE: i16 = 7;
 
@@ -97,7 +98,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "pharos",
         &Definition {
             advanceable: true,
-            strength: Some(|p| if p.advancement() >= 3 { 5 } else { 0 }),
+            ai: &[Hint::StrengthThreshold(PHAROS_THRESHOLD)],
+            strength: Some(|p| {
+                if p.advancement() >= i16::from(PHAROS_THRESHOLD) {
+                    5
+                } else {
+                    0
+                }
+            }),
             ice: Some(ice(&[
                 Subroutine::Tag(1),
                 Subroutine::EndRun,

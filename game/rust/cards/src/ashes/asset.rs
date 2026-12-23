@@ -16,7 +16,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ice.rezzed && ice.runner.faces_net_damage()
                 })),
                 before_encounter: true,
-                smart_rez: Some(|w| w.name == "encounter-ice" && w.runner.faces_net_damage()),
                 ..Timing::DEFAULT
             },
             triggers: &[on(
@@ -25,7 +24,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             abilities: &[crate::ability::cash_out(
                 Cost::ClickAndTrash(2),
-                |p| Effect::Damage(Damage::Net, p.power.clamp(0, 255) as u8),
+                |p| Effect::Damage(Damage::Net, p.power.max(0) as u16),
                 |p| Offer {
                     cost: Some(Key("Trash this card")),
                     badge: Badge::Verb(Key("Trash")),
@@ -48,10 +47,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 },
             )
             .once()],
-            triggers: &[on(
-                Event::TrashedRezzedByRunner,
-                order(Orders::InstallFrom(Origin::Hand)),
-            )],
+            triggers: &[crate::on_site(Event::TrashedRezzedByRunner, |site| {
+                order(Orders::InstallFrom(Origin::HandExceptRoot(site)))
+            })],
             order_rule: Some(&crate::orders::Rule::InstallOrExpend {
                 install: crate::orders::Install {
                     optional: false,
@@ -63,7 +61,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: "Install from HQ ignoring costs?",
                     destination: Some("Choose a server"),
                     quote: true,
-                    except_attacked_root: true,
                     price: crate::orders::InstallPrice::Free,
                     ..crate::orders::Install::DEFAULT
                 },
@@ -93,6 +90,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "wall_to_wall",
         &Definition {
+            ai: &[crate::ai::Hint::TrashPriority],
             order_rule: Some(&crate::orders::Rule::Modes(Menu {
                 public_trigger: Some(Event::TurnStarted),
                 count: Count::MoreIfOnlyAsset {
@@ -121,6 +119,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "daily_quest",
         &Definition {
+            ai: &[Hint::ActionPhaseRez],
             rez_restriction: Some(|s| {
                 (!s.corp_action_phase).then_some("Only during your action phase.")
             }),
@@ -251,11 +250,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "csr_campaign",
         &Definition {
-            triggers: &[when(Event::TurnStarted, |_| {
-                crate::campaigns::public_question(Key("Draw a card?"), |g| {
-                    g.queue(&[Effect::Draw(1)])
-                })
-            })],
+            ai: &[crate::ai::Hint::OptionalStartDraw(1)],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::Draw(1),
+                |_| {
+                    crate::campaigns::public_question(Key("Draw a card?"), |g| {
+                        g.queue(&[Effect::Draw(1)])
+                    })
+                },
+            )],
             reactions: &[crate::campaigns::optional_draw_order(Event::TurnStarted)],
             ..Definition::EMPTY
         },

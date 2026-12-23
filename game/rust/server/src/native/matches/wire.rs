@@ -43,6 +43,24 @@ fn face(card: &mut Value) {
     each(card, "hosted", face);
 }
 
+/// Rewind points carry the same viewer-safe event as the journal. Neither
+/// labels nor their consequences need a second, pre-rendered transcript.
+pub(super) fn history_event(mut entry: Value) -> Value {
+    omit(&mut entry, &[("raw", "message")]);
+    entry
+}
+
+/// A compact history and a live board carry the same localized captions.
+/// Preserve independent labels from older tapes without structured messages.
+pub(super) fn history(view: &mut Value) {
+    each(view, "cascades", |c| each(c, "rows", label));
+    each(view, "events", |event| match event["kind"].as_str() {
+        Some("psi" | "prevent") => omit(event, &[("effect", "effectMessage")]),
+        Some("trace") => omit(event, &[("consequence", "consequenceMessage")]),
+        _ => (),
+    });
+}
+
 /// Subscriber and RPC paths share this final step. A live board is
 /// self-contained. Historical tape compression also factors out links.
 pub(super) fn live(view: &mut Value) {
@@ -97,12 +115,7 @@ pub(super) fn live(view: &mut Value) {
     each(view, "pickSteps", |p| {
         omit(p, &[("task", "taskMessage"), ("zone", "zoneMessage")])
     });
-    each(view, "cascades", |c| each(c, "rows", label));
-    each(view, "events", |event| match event["kind"].as_str() {
-        Some("psi" | "prevent") => omit(event, &[("effect", "effectMessage")]),
-        Some("trace") => omit(event, &[("consequence", "consequenceMessage")]),
-        _ => (),
-    });
+    history(view);
     for (key, pairs) in [
         (
             "pickGroup",

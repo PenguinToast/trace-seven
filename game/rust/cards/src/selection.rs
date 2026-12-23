@@ -3,6 +3,153 @@ use crate::{CorpEffect, Effect};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
+pub mod batch;
+
+/// A card's uninstalled contents. Installed attachments use their normal
+/// program or ice host requirements and count toward the installed limit.
+#[derive(Clone, Copy, Debug)]
+pub struct Storage {
+    pub choices: &'static [StorageChoice],
+    pub install: Option<StorageInstall>,
+    pub batch: Option<StorageBatch>,
+    pub side: trace7_catalog::Side,
+    pub limit: usize,
+    pub distinct: bool,
+    pub faceup: Option<bool>,
+    pub accepts: fn(trace7_catalog::PrintId, trace7_catalog::PrintId) -> bool,
+}
+impl Storage {
+    pub const RUNNER: Self = Self {
+        choices: &[],
+        install: None,
+        batch: None,
+        side: trace7_catalog::Side::Runner,
+        limit: usize::MAX,
+        distinct: false,
+        faceup: Some(true),
+        accepts: |_, _| true,
+    };
+    pub const CORP: Self = Self {
+        side: trace7_catalog::Side::Corp,
+        ..Self::RUNNER
+    };
+    pub const EQUIPMENT: Self = Self {
+        accepts: |_, child| {
+            matches!(
+                child.card().kind,
+                trace7_catalog::Kind::Program | trace7_catalog::Kind::Hardware
+            )
+        },
+        ..Self::RUNNER
+    };
+    pub const PROGRAMS: Self = Self {
+        accepts: |_, child| child.card().kind == trace7_catalog::Kind::Program,
+        ..Self::RUNNER
+    };
+}
+
+/// The semantic address of one of the source's choices. Its position in
+/// the definition and its localized question do not affect restoration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StorageStep {
+    Host,
+    SpendPower,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StorageArea {
+    Grip,
+    Held,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct StorageChoice {
+    pub step: StorageStep,
+    pub area: StorageArea,
+    pub prompt: crate::ability::Text,
+    pub hint: Option<crate::ability::Text>,
+    pub repeat: Option<crate::ability::Text>,
+    pub purpose: &'static str,
+    pub focus: bool,
+    pub accept: fn(trace7_catalog::PrintId, i16) -> bool,
+    pub auto_single: bool,
+    pub resolve: fn(&mut dyn SelectedCard) -> crate::behavior::Result,
+}
+
+impl StorageChoice {
+    pub const fn host(prompt: crate::ability::Text) -> Self {
+        Self {
+            step: StorageStep::Host,
+            area: StorageArea::Grip,
+            prompt,
+            hint: None,
+            repeat: None,
+            purpose: "",
+            focus: true,
+            accept: |_, _| true,
+            auto_single: false,
+            resolve: |card| card.host(true),
+        }
+    }
+}
+
+/// Called at offer and activation. The granted discount is then frozen
+/// through target selection and installation, including payment prompts.
+#[derive(Clone, Copy, Debug)]
+pub struct StorageInstall {
+    pub prompt: crate::ability::Text,
+    pub mark_used: bool,
+    pub discount: fn(InstallContext<'_>) -> i16,
+}
+
+pub struct InstallContext<'a> {
+    pub own_turn: bool,
+    pub used: bool,
+    pub rig: &'a mut dyn Iterator<Item = trace7_catalog::PrintId>,
+}
+
+/// An optional set of physical copies selected together. No card changes
+/// zones until the entire selection has been checked against the source.
+#[derive(Clone, Copy, Debug)]
+pub struct StorageBatch {
+    pub area: BatchArea,
+    pub limit: usize,
+    pub prompt: crate::ability::Text,
+    pub decline: fn(usize) -> crate::ability::Text,
+    pub hint: fn(Option<trace7_catalog::PrintId>) -> Option<crate::ability::Text>,
+    pub group: Option<&'static str>,
+    pub focus: bool,
+    pub resolve: fn(&mut dyn SelectedCards) -> crate::behavior::Result,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchArea {
+    Grip,
+    Stack,
+    Reveal(usize),
+}
+
+/// The selected copies have left the origin pile together. A card may
+/// shuffle before or after hosting them. A declining choice is an empty set.
+pub trait SelectedCards {
+    fn host(&mut self) -> crate::behavior::Result;
+    fn shuffle(&mut self);
+    fn draw(&mut self, count: usize) -> crate::behavior::Result;
+    fn is_empty(&self) -> bool;
+}
+
+/// Mutations and queries on the single revalidated physical choice. The
+/// card supplies both the order of operations and any resulting condition.
+pub trait SelectedCard {
+    fn print(&self) -> trace7_catalog::PrintId;
+    fn host(&mut self, faceup: bool) -> crate::behavior::Result;
+    fn add_power(&mut self, n: i16) -> crate::behavior::Result;
+    fn spend_power(&mut self, n: u8) -> crate::behavior::Result<i16>;
+    fn can_install_free(&self) -> bool;
+    fn install_free(&mut self) -> crate::behavior::Result;
+    fn trash(&mut self) -> crate::behavior::Result;
+}
+
 /// A private deck filter. The chosen prints annotate the two completed
 /// stages even after their physical copies change zones and handles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,12 +200,20 @@ impl BoardAction {
     }
 }
 
+/// Time range in which a board selection is legal after a successful run.
+#[derive(Clone, Copy, Debug)]
+pub enum BoardTiming {
+    Any,
+    ThisTurn(&'static str),
+    Response(&'static str),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BoardTarget {
     pub side: trace7_catalog::Side,
     pub filter: fn(BoardCard) -> bool,
     pub action: BoardAction,
-    pub after_hq: bool,
+    pub timing: BoardTiming,
     pub prompt: &'static str,
     pub unavailable: &'static str,
 }
@@ -116,6 +271,13 @@ pub enum ProgramArea {
 
 impl ProgramArea {
     pub const ALL: [Self; 3] = [Self::Stack, Self::Heap, Self::Grip];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Stack => "stack",
+            Self::Heap => "heap",
+            Self::Grip => "grip",
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Stack => "Stack",
@@ -166,6 +328,7 @@ impl ProgramHost {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Program {
+    Caissa,
     Virus,
     Deva,
     NonVirus,
@@ -176,6 +339,7 @@ impl Program {
         let card = id.card();
         card.kind == trace7_catalog::Kind::Program
             && match self {
+                Self::Caissa => card.has_subtype("caissa"),
                 Self::Virus => card.has_subtype("virus"),
                 Self::NonVirus => !card.has_subtype("virus"),
                 Self::Deva => card.has_subtype("deva"),
@@ -191,6 +355,8 @@ pub struct Rewards {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Reward {
+    /// Printed choice, independent of its order, presentation and price.
+    pub key: crate::modes::Key,
     pub label: crate::ability::Text,
     pub mode: Option<&'static str>,
     pub power: u8,
@@ -199,8 +365,13 @@ pub struct Reward {
 }
 
 impl Reward {
-    pub(crate) const fn new(label: crate::ability::Text, effect: crate::Effect) -> Self {
+    pub(crate) const fn new(
+        key: crate::modes::Key,
+        label: crate::ability::Text,
+        effect: crate::Effect,
+    ) -> Self {
         Self {
+            key,
             label,
             effect: Some(effect),
             power: 0,
@@ -210,6 +381,7 @@ impl Reward {
     }
 
     pub(crate) const fn power(
+        key: crate::modes::Key,
         mode: &'static str,
         label: crate::ability::Text,
         effect: crate::Effect,
@@ -217,7 +389,7 @@ impl Reward {
         Self {
             mode: Some(mode),
             power: 1,
-            ..Self::new(label, effect)
+            ..Self::new(key, label, effect)
         }
     }
 
@@ -230,6 +402,7 @@ impl Reward {
 
     pub(crate) const fn decline(mode: Option<&'static str>) -> Self {
         Self {
+            key: crate::modes::Key::Decline,
             mode,
             label: crate::ability::Text::Key("Decline"),
             power: 0,
@@ -243,41 +416,15 @@ impl Reward {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct RigTrade {
-    pub prompt: &'static str,
-    pub exchange: Exchange,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Exchange {
-    TrashFor(i16),
-    TrashForReward,
-    TrashForPrice { draw: u8 },
-    ReturnNonVirusTrojan { store: i16 },
-}
-
-impl Exchange {
-    pub fn accepts(self, print: trace7_catalog::PrintId) -> bool {
-        match self {
-            Self::TrashFor(_) | Self::TrashForReward | Self::TrashForPrice { .. } => true,
-            Self::ReturnNonVirusTrojan { .. } => {
-                print.card().has_subtype("trojan") && !print.card().has_subtype("virus")
-            }
-        }
-    }
-
-    pub fn returns(self) -> bool {
-        matches!(self, Self::ReturnNonVirusTrojan { .. })
-    }
-}
+pub mod trade;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RunBoost {
     Link(i16),
     NextRun(i16),
     Strength(i16),
-    TrashForGrip,
+    /// The ability binds its target before paying its own ordered cost.
+    Bind(crate::Event),
     TurnStrength(i16),
 }
 
@@ -348,7 +495,10 @@ impl StackChoice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GripInstall {
     JustFound(u32),
-    RevealedTop(u32),
+    RevealedTop {
+        uid: u32,
+        trash_if_uninstalled: bool,
+    },
     ReinstallProgram,
     Copy(trace7_catalog::PrintId),
     Connection,
@@ -369,6 +519,18 @@ pub enum GripInstall {
 }
 
 impl GripInstall {
+    /// Apply the same consequence whether no installation was legal or the
+    /// Runner skipped the offered installation.
+    pub fn trash_on_skip(self) -> Option<u32> {
+        match self {
+            Self::RevealedTop {
+                uid,
+                trash_if_uninstalled: true,
+            } => Some(uid),
+            _ => None,
+        }
+    }
+
     pub fn next_install(self) -> Option<Self> {
         match self {
             Self::UpTo(n) if n > 1 => Some(Self::UpTo(n - 1)),
@@ -383,7 +545,7 @@ impl GripInstall {
             self,
             Self::JustFound(_)
                 | Self::OptionalEquipment
-                | Self::RevealedTop(_)
+                | Self::RevealedTop { .. }
                 | Self::Hardware
                 | Self::UpTo(_)
                 | Self::ProgramsUpTo(_)
@@ -570,24 +732,9 @@ pub enum VirusGrant {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DoubleFor {
-    Directive,
-}
-
-impl DoubleFor {
-    pub fn subtype(self) -> &'static str {
-        match self {
-            Self::Directive => "directive",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RunnerPile {
     StoreFacedown(u8),
-    StoreNonProgram,
-    HostEquipment,
-    HostFromStack,
+    Storage(StorageStep),
     RetrieveHosted(u32),
     ForfeitForPoints(i16),
     CounterForfeit(i16),
@@ -599,10 +746,7 @@ pub enum RunnerPile {
     CorpRez,
     ReturnInstalled(u32),
     InstallProgramFree(u32),
-    HostPrograms,
-    StartProject,
-    AdvanceProject(u32),
-    TrashToInstall,
+    Trade,
     ReturnUnrezzed(trace7_catalog::Side),
     ExposeOptional,
     InstallFacedown,
@@ -614,12 +758,6 @@ pub enum RunnerPile {
     ExtraEvent,
     RecoverFaction,
     SwapStolen(u32),
-    TrashEquipmentForDraw {
-        cards: u8,
-        credits: i16,
-    },
-    TrashOtherForAccess(u8),
-    TrashHardwareToStore(i16),
     PlayHeld,
     ShuffleHeld(u8),
     TakeHeld,
@@ -630,7 +768,10 @@ pub enum RunnerPile {
         count: u16,
     },
     ShuffleFromGrip,
-    TrashCopies(u8),
+    MoveCards {
+        movement: batch::Movement,
+        limit: Option<u8>,
+    },
     TakeProgram(u8),
     OrderPrefix {
         count: u8,
@@ -639,7 +780,6 @@ pub enum RunnerPile {
     TrashPrefix(u8),
     SwapUnrezzedIce,
     HostOnResource,
-    ScrapEquipment,
     AgendaOrPeek(u8),
     RevealSubtype(ResourceSubtype),
     OfferHeapPair,
@@ -669,11 +809,6 @@ pub enum RunnerPile {
     TrashGrip(u8),
     TrashOne,
     TrashToWeakenIce(i16),
-    TrashPrograms {
-        limit: u8,
-        base: i16,
-        per_program: i16,
-    },
     Forfeit,
     DerezIce,
     DerezMany(u8),
@@ -683,7 +818,6 @@ pub enum RunnerPile {
     TrashPassedIce,
     VirusOnEmpty(i16),
     VirusOnCorp,
-    BottomAndDraw,
     TrashAsCost(u8),
     TrashConnection,
     VirusOnGains(i16),
@@ -698,10 +832,6 @@ pub enum RunnerPile {
     BlockRemoteRez,
     WatchRez,
     ForceRez,
-    TrashForDraw {
-        limit: u8,
-        double_for: DoubleFor,
-    },
     Expose,
     ExposeRoot,
     ExposeIce,
@@ -1100,6 +1230,8 @@ pub enum Selection {
     PenaltyFor(u32, Penalty),
     /// CR 7.4.6a. The Runner decides whether a new root joins this breach.
     IncludeInBreach,
+    /// The new root replaced the card the Runner just accessed.
+    IncludeReplacement,
 }
 
 pub(crate) const fn selection(effect: Selection) -> Effect {

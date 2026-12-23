@@ -1,0 +1,316 @@
+//! Hard Corp: with open centrals, race rather than wait for a wall
+//! that cannot be drawn. Keep tutors, installs, and recycling on a single
+//! valuation of the same public card effects.
+use super::*;
+use trace7_rules::cards::{
+    Condition, CorpEffect, Event, Selection, effects, orders::Rule, selection::Destination,
+};
+
+fn funds_rez(id: PrintId, d: &Definition) -> bool {
+    id.card().kind == Kind::Asset
+        && d.bonuses.recurring.is_some_and(|r| {
+            (r.accepts)(trace7_rules::cards::bonuses::Spend::Rez {
+                card: id,
+                here: false,
+            })
+        })
+}
+
+fn searches_alliance(id: PrintId) -> bool {
+    definition(id).is_some_and(|d| {
+        d.abilities.iter().any(|a| {
+            a.effects().iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::Corp(CorpEffect::SelectCards(Selection::Alliance))
+                )
+            })
+        })
+    })
+}
+
+fn recycler(id: PrintId) -> bool {
+    effects(id, Event::TurnStarted)
+        .any(|e| matches!(e, Effect::Corp(CorpEffect::RecycleIfChosen(_))))
+}
+
+fn publicity_income(id: PrintId) -> bool {
+    definition(id).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::PublicityIncome)))
+}
+
+pub(super) fn public_transfer(d: &Definition) -> Option<i64> {
+    let Rule::Target(pick) = d.order_rule? else {
+        return None;
+    };
+    let Destination::MoveAdvancement(amount) = pick.destination else {
+        return None;
+    };
+    Some(i64::from(amount))
+}
+
+fn hit(id: PrintId) -> bool {
+    definition(id).is_some_and(|d| {
+        d.requires
+            .iter()
+            .any(|r| matches!(r, Condition::RunnerTagged))
+            && d.play.iter().any(|e| matches!(e, Effect::Damage(_, 4..)))
+    })
+}
+
+fn tag_trace(id: PrintId) -> bool {
+    definition(id).is_some_and(|d| {
+        d.requires
+            .iter()
+            .any(|r| matches!(r, Condition::SuccessfulLastTurn))
+            && d.trace
+                .is_some_and(|t| t.success.iter().any(|e| matches!(e, Effect::Tag(1..))))
+    })
+}
+
+impl Seat<'_> {
+    fn ice_free(&self) -> bool {
+        self.own.is_some_and(|list| {
+            !list.is_empty()
+                && list
+                    .iter()
+                    .all(|(id, &count)| count == 0 || id.card().kind != Kind::Ice)
+        })
+    }
+
+    fn investment(&self, id: PrintId) -> Option<i64> {
+        let d = definition(id)?;
+        let roots = || self.view.servers.iter().flat_map(|s| &s.root);
+        let copies = roots().filter(|p| p.id == Some(id)).count();
+        if copies > 0 && id.card().unique {
+            return Some(-10);
+        }
+        let corp = &self.view.corp;
+        if funds_rez(id, d) {
+            return Some(if copies == 0 {
+                90
+            } else if self.credits < 6 {
+                60
+            } else {
+                20
+            });
+        }
+        if recycler(id) {
+            return Some(if corp.deck < 8 || corp.discard.iter().any(agenda) {
+                110
+            } else {
+                60
+            });
+        }
+        if searches_alliance(id) {
+            return Some(if copies > 0 { 10 } else { 80 });
+        }
+        None
+    }
+
+    fn alliance_value(&self, source: PrintId, id: PrintId) -> i64 {
+        if !id.card().has_subtype("alliance") {
+            return -10;
+        }
+        if source == id || self.hand.iter().any(|p| p.id == Some(id)) {
+            return 0;
+        }
+        self.investment(id).unwrap_or(30)
+    }
+
+    pub(super) fn alliance_plan(&self, a: &Offer, id: PrintId) -> Option<i64> {
+        let d = definition(id)?;
+        let identity = definition(self.view.corp.active_identity?)?;
+        if !identity
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::RemoteAccessCost(_)))
+        {
+            return None;
+        }
+        if self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
+            return None;
+        }
+        if a.kind == "ability" && searches_alliance(id) {
+            if self.view.corp.deck <= 1 || self.clicks == 0 {
+                return Some(0);
+            }
+            let pool = self.remaining_corp_deck()?;
+            return Some(
+                pool.keys()
+                    .map(|&print| self.alliance_value(id, print))
+                    .max()
+                    .unwrap_or(0)
+                    .max(0),
+            );
+        }
+        if a.kind == "rez" && funds_rez(id, d) {
+            return Some(180);
+        }
+        if a.kind == "play" && id.card().kind == Kind::Asset {
+            let value = self.investment(id)?;
+            return Some(if a.server.as_deref() == Some("new") {
+                value
+            } else {
+                0
+            });
+        }
+        None
+    }
+
+    pub(super) fn horizontal_offer(&self, a: &Offer) -> Option<i64> {
+        if !matches!(a.kind, "advance" | "play" | "ability" | "rez") {
+            return None;
+        }
+        let id = a.id?;
+        let d = definition(id)?;
+        if self.view.phase != "action" || !self.view.active.is_corp() {
+            return None;
+        }
+        if self.ice_free() && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
+            let access = d.ai.iter().find_map(|h| match h {
+                Hint::AccessDamage {
+                    per_advance,
+                    installed_only,
+                    ..
+                } => Some((*per_advance, *installed_only)),
+                _ => None,
+            });
+            let new = a.kind == "play" && a.server.as_deref() == Some("new");
+            if id.card().kind == Kind::Asset {
+                if a.kind == "play" && matches!(access, Some((_, false))) {
+                    return Some(0);
+                }
+                if matches!(access, Some((1.., true)))
+                    && self.own?.keys().any(|&id| {
+                        definition(id).is_some_and(|d| {
+                            matches!(
+                                d.order_rule,
+                                Some(Rule::Transfer {
+                                    ice_only: false,
+                                    amount_limit: Some(_),
+                                    ..
+                                })
+                            )
+                        })
+                    })
+                    && !self
+                        .view
+                        .servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .any(|p| p.counters.advancement >= 2)
+                {
+                    if a.kind == "advance" && self.credits >= 4 {
+                        return Some(100);
+                    }
+                    if new && self.clicks >= 3 && self.credits >= 5 {
+                        return Some(90);
+                    }
+                }
+            }
+            if new && agenda(a) && publicity_income(id) {
+                let need = i64::from(id.card().advancement?);
+                if need <= 3
+                    && self.credits >= need
+                    && !near_win(&self.view.runner, i64::from(id.card().points?))
+                {
+                    return Some(110);
+                }
+            }
+        }
+        self.alliance_plan(a, id)
+    }
+
+    /// A zero-card R&D lets a recurring recycler choose the mandatory
+    /// draw. Secure the two damage sources before bringing back the tag.
+    fn keep_for_kill(&self, id: PrintId, discard: bool) -> Option<i64> {
+        let list = self.own?;
+        if self.view.corp.deck > 0
+            || !list.keys().any(|&id| tag_trace(id))
+            || !list.iter().any(|(&id, &n)| n >= 2 && hit(id))
+        {
+            return None;
+        }
+        let hits = self
+            .hand
+            .iter()
+            .filter_map(|p| p.id)
+            .filter(|&id| hit(id))
+            .count();
+        if discard {
+            return (hit(id)
+                && hits <= 2
+                && self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .any(|p| p.rezzed && !p.suppressed && p.id.is_some_and(recycler)))
+            .then_some(-10);
+        }
+        ((hit(id) && hits < 2)
+            || (tag_trace(id) && hits >= 2 && !self.hand.iter().any(|p| p.id == Some(id))))
+        .then_some(180)
+    }
+
+    pub(super) fn asset_choice(&self, a: &Offer) -> Option<i64> {
+        if let Some(value) = self.start_resource_choice(a) {
+            return Some(value);
+        }
+        if let Some(value) = self.recycle_choice(a) {
+            return Some(value);
+        }
+        if a.kind == "discard" || a.pick_purpose == Some("discard") {
+            return self.keep_for_kill(a.id?, true);
+        }
+        let source = self.view.focus.as_ref()?.id?;
+        if let Some(server) = a.server.as_deref()
+            && source.card().kind == Kind::Asset
+            && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda)
+            && let Some(value) = self.investment(source)
+        {
+            return Some(if server == "new" && value > 0 {
+                100 + value
+            } else {
+                0
+            });
+        }
+        if publicity_income(source) && self.ice_free() {
+            return a.amount.map(|n| 10 + 10 * n);
+        }
+        if a.kind != "select" || a.server.is_some() {
+            return None;
+        }
+        let id = a.id?;
+        if recycler(source) {
+            if let Some(rank) = self.keep_for_kill(id, false) {
+                return Some(rank);
+            }
+            return Some(if agenda(a) {
+                200
+            } else {
+                self.investment(id).unwrap_or(20)
+            });
+        }
+        if definition(source).and_then(public_transfer).is_some() {
+            let copy = self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .find(|p| Some(&p.uid) == a.card.as_ref())?;
+            return Some(if agenda(copy) && left(copy) > 0 {
+                220 - 10 * left(copy)
+            } else {
+                0
+            });
+        }
+        if searches_alliance(source) {
+            // The chooser's neutral decline is 96. Keep the installation
+            // valuation relative to that baseline on the second menu.
+            let score = self.alliance_value(source, id);
+            return Some(if score > 0 { 96 + score } else { 0 });
+        }
+        None
+    }
+}

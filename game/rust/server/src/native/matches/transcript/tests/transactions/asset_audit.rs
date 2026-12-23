@@ -111,10 +111,34 @@ fn the_winning_borehole_receipt_names_the_sixth_use_of_the_same_copy() {
             .iter()
             .rfind(|line| line["kind"] == "result")
             .unwrap();
+        // The payout and counter removal share an invocation. Only the
+        // counter removal owns the victory, even if the payout comes last.
+        let debit = view["boardReceipts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| {
+                r["kind"] == "counter"
+                    && r["counter"] == "badPub"
+                    && r["uid"] == handle
+                    && r["amount"] == -1
+            })
+            .unwrap();
+        let event = debit["event"].as_str().unwrap();
+        assert_eq!(result["cause"], json!({"kind":"event","event":event}));
+        assert_eq!(view["resultCause"], result["cause"]);
+        let owner = view["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["eventId"] == event)
+            .unwrap();
         assert_eq!(
-            result["cause"],
+            owner["cause"],
             json!({"kind":"card","id":"superdeep_borehole","uid":handle})
         );
+        assert_eq!(owner["action"], view["resultAction"]);
+        assert_eq!(debit["action"], view["resultAction"]);
         // Alternate win conditions use a print identifier, so every seat
         // can render the same title in their own locale.
         assert_eq!(

@@ -3,6 +3,9 @@ use crate::shared::prelude::*;
 
 use crate::orders::{Benefit, Install, Rule};
 
+const OUTSIDE_HQ_COUNTERS: u8 = 1;
+const OUTSIDE_HQ_CREDITS: i16 = 2;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "lightning_laboratory",
@@ -61,7 +64,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[crate::limits::TurnLimit::new(
                 "Archives recovery",
-                crate::limits::Usage::Source,
+                crate::limits::Usage::AgendaCounter,
             )],
             timing: crate::eligibility::Timing {
                 smart_stop: Some(|w| {
@@ -199,6 +202,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "kingmaking",
         &Definition {
+            ai: &[crate::ai::Hint::DrawForAgenda(1)],
             amount: Some(&crate::orders::Amount {
                 play_cost: false,
                 confirm_zero: false,
@@ -288,8 +292,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "stoke_the_embers",
         &Definition {
+            ai: &[crate::ai::Hint::OutsideHqBonus {
+                counters: OUTSIDE_HQ_COUNTERS,
+                credits: OUTSIDE_HQ_CREDITS,
+            }],
             triggers: &[
-                on(Event::Scored, order(Orders::Place(1))),
+                on(Event::Scored, order(Orders::PlaceAnywhere(1))),
                 on(Event::Scored, Effect::Gain(3)),
                 when(Event::InstalledOutsideHq, |_| {
                     Decision::Choose(Choice {
@@ -297,7 +305,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                         prompt: Prompt::Message(Source("Reveal {0}?")),
                         yes: Branch::new(Label::Answer, |game| {
                             game.reveal_source()?;
-                            game.queue(&[order(Orders::Place(1)), Effect::Gain(2)])
+                            game.queue(&[
+                                order(Orders::PlaceAnywhere(OUTSIDE_HQ_COUNTERS)),
+                                Effect::Gain(OUTSIDE_HQ_CREDITS),
+                            ])
                         }),
                         no: Branch::new(Label::Answer, |_| Ok(())),
                     })

@@ -63,6 +63,7 @@ impl Game {
             for print in self.starting_cards().filter(|id| *id != omitted) {
                 let mut card = self.create_copy(print)?;
                 card.faceup = true;
+                self.runner_state.opening_extras.push(print);
                 card.installed = self.serial;
                 self.rig.push(card);
             }

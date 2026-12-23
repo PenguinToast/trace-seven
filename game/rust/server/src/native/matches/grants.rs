@@ -60,6 +60,26 @@ impl Match {
         }
     }
 
+    /// A report may attach the reporter's own position or a replay view
+    /// they are currently entitled to open. Don't infer grants from a brief.
+    pub(in crate::native) async fn report_seat(
+        &self,
+        tx: &Transaction<'_>,
+        owner: &str,
+        perspective: &Value,
+        replay: bool,
+    ) -> Result<Side> {
+        let side = self.seat(owner)?;
+        let access = self.recording_access(tx, side).await?;
+        if perspective != side.name() {
+            if !replay {
+                return Err(super::UNAVAILABLE.into());
+            }
+            access.authorize(perspective)?;
+        }
+        Ok(side)
+    }
+
     pub(super) async fn recording_access(
         &self,
         tx: &Transaction<'_>,

@@ -7,6 +7,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "word_on_the_street",
         &Definition {
             modifiers: &[Modifier::PenaltyOnSameTurnScore(-1)],
+            reactions: &[Reaction::when(Event::Scored, |g| {
+                !g.subject_installed_this_turn()
+            })],
             triggers: &[
                 on(Event::Scored, Effect::TrashSelf),
                 on(Event::Scored, Effect::Gain(4)),
@@ -56,19 +59,32 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "underdome_irregulars",
         &Definition {
-            triggers: &[crate::behavior::when(Event::RunnerActionPhaseEnded, |g| {
-                use crate::behavior::Decision;
-                if g.ice_rezzed {
-                    Decision::Apply(|g| g.queue(&[Effect::Runner(RunnerEffect::Reward)]))
-                } else {
-                    Decision::Apply(|g| g.trash_source())
-                }
-            })],
+            triggers: &[crate::Trigger::preview_if(
+                Event::RunnerActionPhaseEnded,
+                crate::TurnQuestion::Reward,
+                |g| g.ice_rezzed,
+                |g| {
+                    use crate::behavior::Decision;
+                    if g.ice_rezzed {
+                        Decision::Apply(|g| g.queue(&[Effect::Runner(RunnerEffect::Reward)]))
+                    } else {
+                        Decision::Apply(|g| g.trash_source())
+                    }
+                },
+            )],
             rewards: Some(crate::selection::Rewards {
                 prompt: None,
                 options: &[
-                    crate::selection::Reward::new(Key("Draw 2 cards"), Effect::Draw(2)),
-                    crate::selection::Reward::new(Key("Remove 1 tag"), Effect::RemoveTags(1)),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::Draw,
+                        Key("Draw 2 cards"),
+                        Effect::Draw(2),
+                    ),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::RemoveTags,
+                        Key("Remove 1 tag"),
+                        Effect::RemoveTags(1),
+                    ),
                 ],
             }),
             ..Definition::EMPTY

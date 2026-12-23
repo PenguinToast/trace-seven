@@ -86,7 +86,10 @@ fn mandatory_attachment_charges_memory_while_trojans_keep_their_ice_target() {
     let trojan = g.runner.hand[3].uid;
     let program = play(&mut g, "muse");
     let mut g = restore(&g);
-    g.apply(Action::Runner(Choice::Amount(2))).unwrap();
+    g.apply(Action::Runner(Choice::Area(
+        trace7_cards::selection::ProgramArea::Grip,
+    )))
+    .unwrap();
     assert_eq!(g.actions(), [pick(item), pick(trojan)]);
     let mut hosted = restore(&g);
     let before = memory(&g);
@@ -333,4 +336,73 @@ fn a_designated_server_tax_survives_replacing_the_only_ice() {
     g.apply(Action::Select(ice)).unwrap();
     assert_eq!(g.corp.credits, 0);
     assert_eq!(g.server("hq").unwrap().ice[0].uid, uid);
+}
+
+#[test]
+fn searching_for_distinct_titles_preserves_the_first_copy_until_both_answers_commit() {
+    let mut g = table();
+    for (index, p) in g.runner.deck.iter_mut().enumerate() {
+        p.id = id(match index {
+            0 | 1 => "imp",
+            2 => "revolver",
+            _ => "sure_gamble",
+        })
+        .unwrap();
+    }
+    let (first, duplicate, other) = (
+        g.runner.deck[0].uid,
+        g.runner.deck[1].uid,
+        g.runner.deck[2].uid,
+    );
+    let source = play(&mut g, "asmund_pudlat");
+    assert!(g.actions().contains(&pick(duplicate)));
+    g.apply(pick(first)).unwrap();
+    let g = restore(&g);
+    assert_eq!(g.runner.deck[0].uid, first);
+    assert!(!g.actions().contains(&pick(duplicate)));
+    assert!(g.actions().contains(&pick(other)));
+    assert!(!g.hosted.iter().any(|p| p.host == Some(source)));
+    for take_second in [false, true] {
+        let mut branch = restore(&g);
+        branch
+            .apply(if take_second {
+                pick(other)
+            } else {
+                Action::Runner(Choice::Pass)
+            })
+            .unwrap();
+        let chosen = branch
+            .hosted
+            .iter()
+            .filter(|p| p.host == Some(source))
+            .map(|p| p.uid)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            chosen,
+            if take_second {
+                vec![first, other]
+            } else {
+                vec![first]
+            }
+        );
+        assert!(branch.runner.deck.iter().any(|p| p.uid == duplicate));
+    }
+}
+
+#[test]
+fn a_missing_revealed_copy_cannot_be_replaced_with_a_new_one_on_resume() {
+    let mut g = table();
+    for piece in g.runner.deck.iter_mut().take(6) {
+        piece.id = id("corroder").unwrap();
+    }
+    let first = g.runner.deck[0].uid;
+    let later = g.runner.deck[5].uid;
+    let source = play(&mut g, "customized_secretary");
+    g.apply(pick(first)).unwrap();
+    let mut g = restore(&g);
+    g.runner.deck.swap(0, 5);
+    assert!(!g.actions().contains(&pick(later)));
+    assert!(g.apply(Action::Runner(Choice::Pass)).is_err());
+    assert_eq!(g.runner.deck[5].uid, first);
+    assert!(!g.hosted.iter().any(|p| p.host == Some(source)));
 }

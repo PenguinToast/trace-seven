@@ -1,6 +1,6 @@
 use crate::ability::Text;
 use crate::behavior::{
-    Branch, Choice, Context, Damage, Decision, Detail, Label, ModeTerms, Prompt, when,
+    Branch, Choice, Context, Damage, Decision, Detail, Label, ModeTerms, Prompt, Victory, when,
 };
 use crate::campaigns::{income, public_question};
 use crate::eligibility::Timing;
@@ -16,6 +16,47 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "moon_pool",
         &Definition {
+            ai: &[crate::ai::Hint::AdvanceFromArchives(2)],
+            batch: Some(|step| {
+                use crate::{batches::Plan, orders::Batch};
+                match step {
+                    Batch::TrashHq { .. } => Plan {
+                        hint: Some(Text::Key(
+                            "Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.",
+                        )),
+                        after: Some(|_| {
+                            Ok(Some(Effect::Corp(CorpEffect::Batch(
+                                Batch::RevealFacedownAndShuffle(2),
+                            ))))
+                        }),
+                        ..Plan::DEFAULT
+                    },
+                    Batch::RevealFacedownAndShuffle(_) => Plan {
+                        prompt: Some(Text::Key("Reveal up to 2 facedown cards from Archives")),
+                        hint: Some(Text::Key(
+                            "Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.",
+                        )),
+                        after: Some(|result| {
+                            let total = u8::try_from(
+                                result
+                                    .targets
+                                    .iter()
+                                    .filter(|p| p.id.card().kind == trace7_catalog::Kind::Agenda)
+                                    .count(),
+                            )
+                            .map_err(|_| "Too many agendas")?;
+                            Ok((total > 0).then_some(Effect::Corp(CorpEffect::SelectCards(
+                                crate::Selection::AwardAdvancement {
+                                    total,
+                                    remaining: total,
+                                },
+                            ))))
+                        }),
+                        ..Plan::DEFAULT
+                    },
+                    _ => Plan::DEFAULT,
+                }
+            }),
             timing: Timing {
                 smart_rez: Some(|w| {
                     w.name == "approach-server"
@@ -36,7 +77,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[action(
                 Cost::RemoveSelf,
                 &[Effect::Corp(CorpEffect::Batch(
-                    crate::orders::Batch::ConcealForRecycle(2),
+                    crate::orders::Batch::TrashHq {
+                        max: Some(2),
+                        purpose: true,
+                    },
                 ))],
                 |_| Offer {
                     cue: Some("remove"),
@@ -124,11 +168,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gaslight",
         &Definition {
-            triggers: &[when(Event::TurnStarted, |_| {
-                public_question(Source("Trash {0} to search for an operation?"), |g| {
-                    g.queue(&[Effect::TrashSelf, selection(Selection::SearchMatching)])
-                })
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::TrashForOperation,
+                |_| {
+                    public_question(Source("Trash {0} to search for an operation?"), |g| {
+                        g.queue(&[Effect::TrashSelf, selection(Selection::SearchMatching)])
+                    })
+                },
+            )],
             order_rule: Some(&crate::orders::Rule::FindAndReveal {
                 shuffle_only: true,
                 prompt: "Reveal an operation",
@@ -142,18 +190,20 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 when(Event::Rezzed, |_| {
-                    Decision::Apply(|g| {
-                        g.change_bad_publicity_counters(6)?;
-                        Ok(())
-                    })
+                    Decision::Apply(|g| g.change_bad_publicity_counters(6, None))
                 }),
                 on(Event::TurnStarted, Effect::BadPublicity(1)),
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
-                        if g.change_bad_publicity_counters(-1)? == 0 {
-                            g.win(Side::Corp, "superdeep_borehole");
-                        }
-                        Ok(())
+                        g.change_bad_publicity_counters(
+                            -1,
+                            Some(|_, remaining| {
+                                Ok((remaining == 0).then_some(Victory {
+                                    winner: Side::Corp,
+                                    reason: "superdeep_borehole",
+                                }))
+                            }),
+                        )
                     })
                 }),
             ],
@@ -184,6 +234,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hostile_architecture",
         &Definition {
+            ai: &[crate::ai::Hint::GlobalThreat],
             turn_limits: &[TurnLimit::new(
                 "Meat damage",
                 Usage::InstalledCorpCardTrashedByRunner,
@@ -248,11 +299,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 threatens_start: Some(|_| true),
                 ..Timing::DEFAULT
             },
-            triggers: &[when(Event::TurnStarted, |_| {
-                public_question(Number("Trash to do {0} net damage?", 2), |g| {
-                    g.queue(&[Effect::TrashSelf, Effect::Damage(Damage::Net, 2)])
-                })
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::TrashForNetDamage(2),
+                |_| {
+                    public_question(Number("Trash to do {0} net damage?", 2), |g| {
+                        g.queue(&[Effect::TrashSelf, Effect::Damage(Damage::Net, 2)])
+                    })
+                },
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -280,7 +335,24 @@ pub(crate) const CARDS: crate::Definitions = &[
                     g.gain(Side::Corp, count)
                 })
             })],
-            reactions: &[Reaction::fixed(Event::TurnStarted).quoted(|g| income(g.advancement()))],
+            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+                (!g.pending_advancement()).then_some(crate::reactions::Hint::FIXED)
+            })
+            .quoted(|g| {
+                let amount = g.advancement();
+                if g.pending_advancement() {
+                    Quote {
+                        parts: smallvec::smallvec![Text::Number(
+                            "Gain {0}₡ now. Each advancement on this card is worth 1₡.",
+                            amount.into()
+                        )],
+                        income: None,
+                        review: None,
+                    }
+                } else {
+                    income(amount)
+                }
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -301,6 +373,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "drago_ivanov",
         &Definition {
+            ai: &[crate::ai::Hint::GlobalThreat],
             advanceable: true,
             timing: Timing {
                 smart_stop: Some(|_| false),
@@ -318,6 +391,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nightmare_archive",
         &Definition {
+            ai: &[Hint::CoreOrPoint {
+                core: "damage",
+                point: "score",
+            }],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::Accessed, nightmare_archive)],
             ..Definition::EMPTY

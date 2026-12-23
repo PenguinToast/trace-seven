@@ -429,14 +429,19 @@ fn repeated_draw_filters_share_one_batch_and_cannot_return_a_previous_hq_card() 
     g.side = Side::Corp;
     g.active = Side::Corp;
     g.corp.clicks = 3;
-    install(&mut g, "daily_business_show");
-    install(&mut g, "daily_business_show");
+    let first = install(&mut g, "daily_business_show");
+    let second = install(&mut g, "daily_business_show");
     let previous = g.corp.hand[0].uid;
     let before = g.corp.hand.len();
     let targets: Vec<_> = g.corp.deck.iter().take(3).map(|p| p.uid).collect();
     g.draw(Side::Corp, 1).unwrap();
     g.settle().unwrap();
     assert_eq!(g.corp.hand.len(), before + 3);
+    // Both copies react to the same batch before choosing the returns.
+    let sources = g.trigger_order();
+    assert!(sources.contains(&first) && sources.contains(&second));
+    let mut g = restore(&g);
+    g.apply(Action::Select(second)).unwrap();
     for uid in targets.iter().copied().take(2) {
         assert!(!g.actions().contains(&Action::Select(previous)));
         g = restore(&g);

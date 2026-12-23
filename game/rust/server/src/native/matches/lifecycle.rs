@@ -165,10 +165,7 @@ pub(super) struct DecisionPoint {
     pub free: bool,
     pub phase: String,
     pub side: Side,
-    pub label: String,
     pub label_message: Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_message: Option<Value>,
 }
@@ -179,7 +176,9 @@ pub(super) struct Proposal {
     pub by: Side,
     pub to: i32,
     pub count: usize,
-    pub point: DecisionPoint,
+    /// Child revision of the move being reviewed. The target and the
+    /// child are both needed across a gap in branch revision numbers.
+    pub first: i32,
 }
 
 #[derive(Deserialize, Serialize)]

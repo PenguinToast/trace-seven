@@ -16,6 +16,7 @@ pub enum ModeId {
     Gain,
     GainClick,
     GainCredits,
+    Grip,
     InstallIceForFree,
     InstallNonAgenda,
     PlaceAdvancement,
@@ -23,6 +24,7 @@ pub enum ModeId {
     Reinstall,
     RemoveVirus,
     Return,
+    Stack,
 }
 
 impl ModeId {
@@ -36,6 +38,8 @@ impl ModeId {
             Self::DrawAndShuffle => "draw-and-shuffle",
             Self::Gain => "gain",
             Self::GainClick => "gain-1-click",
+            Self::Grip => "grip",
+            Self::Stack => "stack",
             Self::GainCredits => "gain-2-credits",
             Self::InstallNonAgenda => "install-a-non-agenda",
             Self::InstallIceForFree => "install-ice-for-free",
@@ -87,15 +91,15 @@ impl Menu {
                 assert!(usize::from(maximum) <= crate::modes::MAX_CHOICES);
             }
             Count::TwoDifferent => assert!(self.rows.len() >= 2),
-            Count::One => assert!(!self.rows.is_empty()),
+            Count::One(_) => assert!(!self.rows.is_empty()),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub enum Count {
-    /// A single untitled card choice, with or without terms on each offer.
-    One,
+    /// One effect. Use the printed card title when no prompt is supplied.
+    One(Option<&'static str>),
     TwoDifferent,
     SecondAtThreat(i16),
     /// One mandatory choice with another rezzed asset, several optional
@@ -114,8 +118,21 @@ pub enum Target {
     Virus,
 }
 
+/// Select a public pile, never a hidden physical copy. Sampling a hand
+/// consumes randomness only after the chosen benefit commits.
+#[derive(Debug, Clone, Copy)]
+pub enum RevealSource {
+    RandomHand(trace7_catalog::Side),
+    TopOfDeck(trace7_catalog::Side),
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum Benefit {
+    Reveal {
+        from: RevealSource,
+        effect: &'static str,
+        detail: &'static str,
+    },
     Targeted {
         label: &'static str,
         empty: &'static str,

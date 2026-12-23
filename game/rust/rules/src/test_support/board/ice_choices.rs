@@ -63,7 +63,7 @@ fn candidate(a: &Action) -> Option<Uid> {
     match a {
         Action::Select(uid)
         | Action::Discard(uid)
-        | Action::Trash(uid)
+        | Action::Trash { uid, .. }
         | Action::CorpChoice(Order::Revealed(uid))
         | Action::Install {
             uid, server: None, ..
@@ -143,3 +143,5 @@ fn pick_sub(a: &[Action], index: usize) -> Option<Action> {
         })
         .cloned()
 }
+
+mod historical;

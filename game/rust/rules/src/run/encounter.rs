@@ -1,5 +1,7 @@
 //! Enter the encountered ice and fire each unbroken row in order.
 //! Subroutine choices keep the current row marked fired until they resume.
+mod offer;
+
 use super::breakers::{live, long_pump};
 use super::*;
 use trace7_cards::ice::{AfterDamage, Penalty};
@@ -94,9 +96,13 @@ impl Game {
         {
             return None;
         }
-        r.assigned
-            .iter()
-            .find_map(|source| self.rig.iter().find(|p| p.uid == *source && p.faceup))
+        // Suspending an encounter does not end the assignment. Its
+        // replacement applies to rows in a nested encounter as well.
+        self.runner_state.assignments.iter().find_map(|assignment| {
+            let source = assignment.source;
+            (!self.suppressed(source) && r.resolving_assignment(source))
+                .then(|| self.rig.iter().find(|p| p.uid == source && p.faceup))?
+        })
     }
 }
 
@@ -123,8 +129,15 @@ pub(super) fn passed(g: &mut Game, uid: Uid) -> Result<()> {
         g.trigger_attacked_roots(Event::PassedAllIceHere)?;
     }
     g.trigger_conditions(uid, Event::HostPassed)?;
-    super::at_pass::notify(g, uid)?;
-    g.pass_ice_reactions(uid)
+    // Register against the passed copy before a swap can change its server.
+    // The active side resolves first on the LIFO effect stack.
+    if g.active == Side::Runner {
+        g.pass_ice_reactions(uid)?;
+        super::at_pass::notify(g, uid)
+    } else {
+        super::at_pass::notify(g, uid)?;
+        g.pass_ice_reactions(uid)
+    }
 }
 
 pub(super) fn enter(g: &mut Game) -> Result<()> {
@@ -134,7 +147,10 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         current(g)?.movement(Some(uid));
         return passed(g, uid);
     }
-    let encounter = g.record_occurrence(crate::Occurrence::Encountered(crate::Source::from(p)));
+    let encounter = g.record_occurrence(crate::Occurrence::Encountered {
+        ice: crate::Source::from(p),
+        forced: active(g)?.forced_encounter(),
+    });
     current(g)?.trigger_parent = encounter;
     g.runner_state.encounter_count = g
         .runner_state
@@ -142,8 +158,10 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         .checked_add(1)
         .ok_or("Too many encounters")?;
     current(g)?.last_encountered = Some(uid);
-    grants::entering(current(g)?, uid);
-    grants::entering_prefixes(g, uid)?;
+    let r = current(g)?;
+    grants::entering(r, uid);
+    r.encounters = r.encounters.checked_add(1).ok_or("Too many encounters")?;
+    r.encounter_index = r.encounters;
     let p = g.piece(uid).ok_or("Missing ice")?;
     let mut next = g.next_row;
     let rows = layout(g, p, true)
@@ -202,40 +220,6 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             return routes::pass_bypassed(g, uid);
         }
     }
-    if active(g)?.retry_ice == Some(uid) && routes::can_bypass(g, uid) {
-        return routes::pass_bypassed(g, uid);
-    }
-    if let Some(spec) = active(g)?
-        .source
-        .and_then(|id| g.piece(id))
-        .and_then(|p| definition(p.id))
-        .and_then(|d| d.run_notes.automatic)
-        && routes::can_bypass(g, uid)
-    {
-        use trace7_cards::BypassAt;
-        let r = active(g)?;
-        let matched = match spec {
-            BypassAt::First(n) => r.encounters <= n,
-            BypassAt::Innermost => g
-                .server(&r.server)
-                .and_then(|s| s.ice.first())
-                .is_some_and(|p| p.uid == uid),
-        };
-        if matched {
-            return routes::pass_bypassed(g, uid);
-        }
-    }
-    if let Some(rule) = g.run_bypass()
-        && routes::can_bypass(g, uid)
-    {
-        let Some((cost, _)) = rule.click_prompt else {
-            return routes::pass_bypassed(g, uid);
-        };
-        if g.runner.clicks >= cost {
-            let source = active(g)?.source.ok_or("Missing run event")?;
-            return g.ask(Side::Runner, Side::Runner, source, Effect::ClickToBypass);
-        }
-    }
     ordinary_encounter(g, uid)
 }
 
@@ -252,7 +236,7 @@ impl Game {
     pub(crate) fn answer_bypass(&mut self, yes: bool) -> Result<()> {
         let uid = active(self)?.ice.ok_or("Missing ice")?;
         if !yes {
-            return ordinary_encounter(self, uid);
+            return routes::next_bypass(self);
         }
         let (cost, _) = self
             .run_bypass()
@@ -267,7 +251,7 @@ fn ordinary_encounter(g: &mut Game, uid: Uid) -> Result<()> {
     if routes::offer_bypass(g, uid)? {
         return Ok(());
     }
-    start_triggers(g, uid)
+    start_triggers(g, uid, true)
 }
 
 fn new_sub(next: &mut u64, origin: grants::RowOrigin, row: Row) -> Result<Sub> {
@@ -275,7 +259,7 @@ fn new_sub(next: &mut u64, origin: grants::RowOrigin, row: Row) -> Result<Sub> {
     Ok(Sub {
         id: RowId(*next),
         origin,
-        granted: !matches!(row.label, trace7_cards::ice::RowLabel::Printed(_)),
+        granted: row.is_granted(),
         ..Sub::default()
     })
 }
@@ -344,30 +328,30 @@ pub(super) fn refresh_rows(g: &mut Game) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
+pub(super) fn start_triggers(g: &mut Game, uid: Uid, include_hosts: bool) -> Result<()> {
     let encounter = current(g)?.trigger_parent.take();
-    g.during_event(encounter, |g| encounter_reactions(g, uid))
+    g.during_event(encounter, |g| encounter_reactions(g, uid, include_hosts))
 }
 
-fn encounter_reactions(g: &mut Game, uid: Uid) -> Result<()> {
+fn encounter_reactions(g: &mut Game, uid: Uid, include_hosts: bool) -> Result<()> {
     g.trigger_conditions(uid, Event::HostEncountered)?;
-    breakers::on_encounter(g, uid)?;
-    g.trigger_ice_roots(uid, Event::EncounteredHere)?;
-    if g.piece(uid)
-        .is_some_and(|p| g.matches_trigger(p, Event::Encountered))
-    {
-        current(g)?.encounter_prevented = false;
-        g.queue.push(crate::effects::Task::EncounterAbility(uid));
-        crate::runner::notify_on(g, Event::BeforeEncounterAbility, Some(uid))?;
+    current(g)?.breaks.begin_encounter();
+    // Push the inactive player's reactions first. On Corp turns a Grail
+    // reveal can add rows before Runner abilities count them.
+    for side in [g.active.other(), g.active] {
+        if side == Side::Runner {
+            crate::runner::notify_encounter(g, uid, include_hosts)?;
+        } else {
+            g.trigger_ice_roots(uid, Event::EncounteredHere)?;
+            if g.piece(uid)
+                .is_some_and(|p| g.matches_trigger(p, Event::Encountered))
+            {
+                current(g)?.encounter_prevented = false;
+                g.queue.push(crate::effects::Task::EncounterAbility(uid));
+                crate::runner::notify_on(g, Event::BeforeEncounterAbility, Some(uid))?;
+            }
+        }
     }
-    crate::runner::notify_on(g, Event::EncounteredIce, Some(uid))?;
-    if g.run
-        .as_ref()
-        .is_some_and(|r| r.rezzed_on_approach.contains(&uid))
-    {
-        crate::runner::notify_on(g, Event::EncounterAfterRez, Some(uid))?;
-    }
-    // Hosted Runner reactions already shared the bypass order.
     Ok(())
 }
 
@@ -381,14 +365,15 @@ impl Run {
     }
 
     pub(super) fn movement(&mut self, passed: Option<Uid>) {
+        self.no_end = None;
         self.added_types.clear();
         self.card_types.clear();
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
         if let Some(uid) = passed {
             self.passed += 1;
             if self.bypassed != Some(uid)
-                && !self.subs.is_empty()
-                && self.subs.iter().all(|s| s.broken)
+                && self.last_encountered == Some(uid)
+                && self.full_break_triggered
                 && !self.broken_ice.contains(&uid)
             {
                 self.broken_ice.push(uid);
@@ -547,16 +532,23 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     Ok(())
 }
 
+impl Run {
+    /// The replacement still holds the approached position but was never
+    /// encountered. Keep priority open without identifying it as a target.
+    pub fn replacement_in_place<'g>(&self, g: &'g Game) -> Option<&'g crate::Piece> {
+        let replacement = self.replacement_ice?;
+        let piece = g
+            .server(&self.server)?
+            .ice
+            .get(self.position.checked_sub(1)?)?;
+        (crate::Source::from(piece) == replacement).then_some(piece)
+    }
+}
+
 pub(super) fn leave(g: &mut Game) -> Result<()> {
     let r = active(g)?;
     let (uid, rezzed) = if let Some(replacement) = r.replacement_ice {
-        // A further move can remove or reinstall even the same physical copy.
-        let present = r
-            .position
-            .checked_sub(1)
-            .and_then(|i| g.server(&r.server)?.ice.get(i))
-            .filter(|p| crate::Source::from(*p) == replacement)
-            .map(|p| p.rezzed);
+        let present = r.replacement_in_place(g).map(|p| p.rezzed);
         let r = current(g)?;
         r.replacement_ice = None;
         r.ice = present.map(|_| replacement.uid);
@@ -587,23 +579,10 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
     if !r.forced.is_empty() {
         return super::forced::resume(g);
     }
-    let source = r.subs.first().and_then(|row| row.by);
-    let fully_broken = r.last_encountered == Some(uid)
-        && !r.subs.is_empty()
-        && r.subs.iter().all(|row| row.broken);
+
     r.movement(installed.then_some(uid));
     if installed {
         passed(g, uid)?;
-    }
-    if rezzed == Some(true) && fully_broken {
-        g.trigger(uid, Event::PassedFullyBroken)?;
-    }
-    if rezzed == Some(true)
-        && !source
-            .and_then(|source| g.piece(source))
-            .is_some_and(|p| p.id.card().has_subtype("decoder"))
-    {
-        g.trigger(uid, Event::PassedWithoutDecoder)?;
     }
     Ok(())
 }
@@ -806,7 +785,7 @@ pub(super) fn resolve_row(
             r.next_copies = r.next_copies.checked_add(1).ok_or("Too many copied rows")?;
         }
         LoseClicks(n) => g.lose_clicks(crate::Side::Runner, n)?,
-        TrashThisIce => g.trash(uid)?,
+        TrashThisIce => g.trash_by(Side::Corp, uid)?,
         Resolve(effects) => g.effects(Side::Corp, uid, effects)?,
         PayOr { credits, penalty } => offer_payment(g, uid, credits, penalty)?,
         NetUnlessJackOut(amount) if active(g)?.jack_locked() || !active(g)?.can_afford_exit(g) => {

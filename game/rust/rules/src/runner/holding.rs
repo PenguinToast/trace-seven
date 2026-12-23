@@ -1,10 +1,14 @@
 //! Held Runner cards are outside the rig, stack and grip until released.
 //! Preserve chosen order and identity when a decision is interrupted.
 use super::{
-    Action, Choice, Game, INVALID, Kind, Pending, Result, Runner, Uid, ask, finish, install,
+    Action, Choice, Game, INVALID, Pending, Result, Runner, Uid, finish, install,
     installable_hosted, interrupt,
 };
 use crate::effects::Task;
+use trace7_cards::selection::{SelectedCard, Storage, StorageArea, StorageChoice, StorageStep};
+mod batch;
+pub use batch::batch_rule;
+pub(super) use batch::begin as begin_batch;
 
 pub(super) fn host_copy(g: &mut Game, source: Uid) -> Result<()> {
     let id = g.piece(source).ok_or(INVALID)?.id;
@@ -17,16 +21,6 @@ pub(super) fn host_copy(g: &mut Game, source: Uid) -> Result<()> {
         .uid;
     let copy = g.take(uid)?;
     g.host_card(copy, source, true)
-}
-
-pub(super) fn offer_draw(g: &mut Game, source: Uid, limit: u8) -> Result<()> {
-    if !g.runner.hand.is_empty()
-        && g.rig.iter().any(|p| p.uid == source && p.faceup)
-        && g.hosted.iter().filter(|p| p.host == Some(source)).count() < usize::from(limit)
-    {
-        interrupt(g, Pending::HoldFromGrip { source })?;
-    }
-    Ok(())
 }
 
 fn detach_held(g: &mut Game, host: Uid) -> Result<Vec<crate::Piece>> {
@@ -54,46 +48,125 @@ pub(super) fn release(g: &mut Game, host: Uid) -> Result<()> {
     g.trash_as_cost(host)
 }
 
-pub(super) fn reveal(g: &mut Game, source: Uid, count: u8) -> Result<()> {
-    let mut candidates = Vec::new();
-    g.reveal_top(crate::Side::Runner, crate::Side::Runner, usize::from(count));
-    for card in g.runner.deck.iter().take(usize::from(count)) {
-        if card.id.card().kind == Kind::Program {
-            candidates.push(card.uid);
+impl Game {
+    fn storage_host(&self, source: Uid) -> Option<(crate::PrintId, &'static Storage)> {
+        let p = self.rig.iter().find(|p| p.uid == source && p.faceup)?;
+        Some((p.id, crate::definition(p.id)?.storage.as_ref()?))
+    }
+
+    pub fn storage_choice(&self, source: Uid, step: StorageStep) -> Option<&'static StorageChoice> {
+        self.storage_host(source)?
+            .1
+            .choices
+            .iter()
+            .find(|c| c.step == step)
+    }
+
+    pub fn storage_targets(
+        &self,
+        source: Uid,
+        step: StorageStep,
+    ) -> impl Iterator<Item = Uid> + '_ {
+        let host = self.storage_host(source);
+        let rule = host.and_then(|(_, s)| s.choices.iter().find(|c| c.step == step));
+        let pile = match rule.map(|c| c.area) {
+            Some(StorageArea::Grip) => self.runner.hand.as_slice(),
+            Some(StorageArea::Held) => self.hosted.as_slice(),
+            None => &[],
+        };
+        pile.iter()
+            .filter(move |p| {
+                rule.is_some_and(|c| {
+                    let eligible = match c.area {
+                        StorageArea::Grip => host.is_some_and(|(print, s)| {
+                            (s.accepts)(print, p.id)
+                                && (!s.distinct
+                                    || !self
+                                        .hosted
+                                        .iter()
+                                        .any(|q| q.host == Some(source) && q.id == p.id))
+                                && (s.limit == usize::MAX
+                                    || self
+                                        .hosted
+                                        .iter()
+                                        .filter(|q| q.host == Some(source))
+                                        .count()
+                                        < s.limit)
+                        }),
+                        StorageArea::Held => p.host == Some(source),
+                    };
+                    eligible && (c.accept)(p.id, p.power)
+                })
+            })
+            .map(|p| p.uid)
+    }
+
+    pub(crate) fn resolve_storage(
+        &mut self,
+        source: Uid,
+        step: StorageStep,
+        uid: Uid,
+    ) -> Result<()> {
+        if !self.storage_targets(source, step).any(|p| p == uid) {
+            return Err(INVALID);
         }
-    }
-    if candidates.is_empty() || !g.rig.iter().any(|p| p.uid == source && p.faceup) {
-        g.shuffle(Runner);
-        return Ok(());
-    }
-    candidates.sort_by_key(|uid| g.piece(*uid).map(|p| p.id.name()));
-    interrupt(
-        g,
-        Pending::HoldPrograms {
+        let rule = self.storage_choice(source, step).ok_or(INVALID)?;
+        let print = self.piece(uid).ok_or(INVALID)?.id;
+        (rule.resolve)(&mut ChoiceTarget {
+            g: self,
             source,
-            candidates,
-            picked: Vec::new(),
-        },
-    )
+            uid,
+            print,
+        })
+    }
 }
 
-/// The last counter installs the completed card without paying its printed cost.
-/// If legality has changed, the card goes to the heap instead.
-pub(crate) fn complete_project(g: &mut Game, uid: Uid) -> Result<()> {
-    if !g.piece(uid).is_some_and(|p| install::eligible_free(g, p)) {
-        return g.trash(uid);
+struct ChoiceTarget<'g> {
+    g: &'g mut Game,
+    source: Uid,
+    uid: Uid,
+    print: crate::PrintId,
+}
+
+impl SelectedCard for ChoiceTarget<'_> {
+    fn print(&self) -> crate::PrintId {
+        self.print
     }
-    let mut p = g.take(uid)?;
-    p.host = None;
-    g.runner_state.free_install = true;
-    g.runner_state.return_to = Some((g.phase, g.side));
-    install::begin(g, p, crate::Location::Hosted)
+    fn host(&mut self, faceup: bool) -> Result<()> {
+        let p = self.g.take(self.uid)?;
+        self.g.host_card(p, self.source, faceup)
+    }
+    fn add_power(&mut self, n: i16) -> Result<()> {
+        self.g.add_power(self.uid, n)
+    }
+    fn spend_power(&mut self, n: u8) -> Result<i16> {
+        self.g.spend_power(self.uid, n)?;
+        Ok(self.g.piece(self.uid).ok_or(INVALID)?.power)
+    }
+    fn can_install_free(&self) -> bool {
+        self.g
+            .piece(self.uid)
+            .is_some_and(|p| p.host == Some(self.source) && install::eligible_free(self.g, p))
+    }
+    fn install_free(&mut self) -> Result<()> {
+        if !self.can_install_free() {
+            return Err(INVALID);
+        }
+        let mut p = self.g.take(self.uid)?;
+        p.host = None;
+        self.g.runner_state.free_install = true;
+        self.g.runner_state.return_to = Some((self.g.phase, self.g.side));
+        install::begin(self.g, p, crate::Location::Hosted)
+    }
+    fn trash(&mut self) -> Result<()> {
+        self.g.trash(self.uid)
+    }
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Grant {
-    Equipment {
-        connections: bool,
+    Storage {
+        mark_used: bool,
     },
     Required,
     Optional,
@@ -101,10 +174,26 @@ pub enum Grant {
     Detached(Vec<Uid>),
 }
 
-pub fn can_release(g: &Game, source: Uid, discount: i16) -> bool {
+/// Resolve a release against the same held set that will detach when its
+/// source is trashed. These cards may be facedown, unlike storage choices.
+pub(crate) fn release_offers(
+    g: &Game,
+    source: Uid,
+    discount: i16,
+) -> impl Iterator<Item = (&crate::Piece, i16)> {
     g.hosted
         .iter()
-        .any(|p| p.host == Some(source) && install::eligible_with(g, p, discount))
+        .filter(move |p| p.host == Some(source) && install::eligible_with(g, p, discount))
+        .map(move |p| {
+            (
+                p,
+                (install::cost(g, p) - discount).max(install::extra_cost(g, p)),
+            )
+        })
+}
+
+pub fn can_release(g: &Game, source: Uid, discount: i16) -> bool {
+    release_offers(g, source, discount).next().is_some()
 }
 
 fn choices<'a>(
@@ -156,27 +245,33 @@ fn start_chosen(g: &mut Game, mut card: crate::Piece) -> Result<()> {
     install::begin(g, card, crate::Location::Hosted)
 }
 
-fn connection_discount(g: &Game, host: &crate::Piece) -> i16 {
-    if g.active != Runner || host.used == Some(g.serial) {
-        return 0;
-    }
-    g.rig
-        .iter()
-        .filter(|p| p.faceup && p.id.card().unique && p.id.card().has_subtype("connection"))
-        .count() as i16
+pub fn storage_install(host: &crate::Piece) -> Option<trace7_cards::selection::StorageInstall> {
+    crate::definition(host.id)?.storage?.install
 }
 
-pub fn equipment<'a>(
+fn discount(g: &Game, host: &crate::Piece, rule: trace7_cards::selection::StorageInstall) -> i16 {
+    (rule.discount)(trace7_cards::selection::InstallContext {
+        own_turn: g.active == Runner,
+        used: host.used == Some(g.serial),
+        rig: &mut g.rig.iter().filter(|p| p.faceup).map(|p| p.id),
+    })
+}
+
+pub fn install_offers<'a>(
     g: &'a Game,
     host: &crate::Piece,
-    connections: bool,
     activation: i16,
 ) -> impl Iterator<Item = (&'a crate::Piece, i16)> + Clone {
-    let discount = if connections {
-        connection_discount(g, host)
-    } else {
-        0
-    };
+    let discount = storage_install(host).map_or(0, |rule| discount(g, host, rule));
+    quoted_install_offers(g, host, activation, discount)
+}
+
+fn quoted_install_offers<'a>(
+    g: &'a Game,
+    host: &crate::Piece,
+    activation: i16,
+    discount: i16,
+) -> impl Iterator<Item = (&'a crate::Piece, i16)> + Clone {
     let source = host.uid;
     g.hosted.iter().filter_map(move |p| {
         if p.host != Some(source) || !p.faceup {
@@ -193,14 +288,11 @@ pub fn equipment<'a>(
     })
 }
 
-pub(super) fn offer_equipment(g: &mut Game, source: Uid, connections: bool) -> Result<()> {
+pub(super) fn offer_storage_install(g: &mut Game, source: Uid) -> Result<()> {
     let host = g.piece(source).ok_or(INVALID)?;
-    let discount = if connections {
-        connection_discount(g, host)
-    } else {
-        0
-    };
-    if equipment(g, host, connections, 0).next().is_none() {
+    let rule = storage_install(host).ok_or(INVALID)?;
+    let discount = discount(g, host, rule);
+    if quoted_install_offers(g, host, 0, discount).next().is_none() {
         return Ok(());
     }
     g.runner_state.install_discount = discount;
@@ -208,7 +300,9 @@ pub(super) fn offer_equipment(g: &mut Game, source: Uid, connections: bool) -> R
         g,
         Pending::InstallHeld {
             source,
-            grant: Grant::Equipment { connections },
+            grant: Grant::Storage {
+                mark_used: rule.mark_used,
+            },
         },
     )
 }
@@ -241,21 +335,11 @@ pub(super) fn offer_install(
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     let pick = |uid| Action::Runner(Choice::Pick(uid));
     match pending {
-        Pending::HoldFromGrip { .. } => {
-            out.extend(g.runner.hand.iter().map(|p| pick(p.uid)));
-            out.push(Action::Runner(Choice::Pass));
-        }
-        Pending::HoldPrograms {
-            candidates, picked, ..
-        } => {
-            out.extend(
-                candidates
-                    .iter()
-                    .filter(|p| !picked.contains(p))
-                    .map(|p| pick(*p)),
-            );
-            out.push(Action::Runner(Choice::Pass));
-        }
+        Pending::SelectForStorage {
+            source,
+            candidates,
+            picked,
+        } => batch::options(g, *source, candidates, picked, out),
         Pending::InstallHeld { source, grant } => {
             out.extend(choices(g, *source, grant).map(|p| pick(p.uid)));
             if matches!(grant, Grant::Optional) {
@@ -268,44 +352,14 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
 
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
-        (Pending::HoldFromGrip { source }, Choice::Pick(uid)) => {
-            g.host_hidden(source, *uid)?;
-            finish(g)?;
-            g.draw(Runner, 1)
-        }
-        (Pending::HoldFromGrip { .. }, Choice::Pass) => finish(g),
         (
-            Pending::HoldPrograms {
+            Pending::SelectForStorage {
                 source,
                 candidates,
-                mut picked,
+                picked,
             },
-            reply,
-        ) => {
-            match reply {
-                Choice::Pick(uid) if candidates.contains(uid) && !picked.contains(uid) => {
-                    picked.push(*uid);
-                    if picked.len() < candidates.len() {
-                        return ask(
-                            g,
-                            Pending::HoldPrograms {
-                                source,
-                                candidates,
-                                picked,
-                            },
-                        );
-                    }
-                }
-                Choice::Pass => {}
-                _ => return Err(INVALID),
-            }
-            for uid in picked {
-                let card = g.take(uid)?;
-                g.host_card(card, source, true)?;
-            }
-            g.shuffle(Runner);
-            finish(g)
-        }
+            answer,
+        ) => batch::resume(g, source, candidates, picked, answer),
         (
             Pending::InstallHeld {
                 grant: Grant::Optional,
@@ -320,7 +374,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if choices(g, source, &grant).any(|p| p.uid == *uid) =>
         {
             let card = g.take(*uid)?;
-            if matches!(grant, Grant::Equipment { connections: true }) {
+            if matches!(grant, Grant::Storage { mark_used: true }) {
                 let serial = g.serial;
                 g.piece_mut(source).ok_or(INVALID)?.used = Some(serial);
             }

@@ -1,19 +1,20 @@
 //! A selection travels with its original command. Resolve every referenced
 //! copy and every choice against the *same* private position before applying
 //! anything. The regular board validator owns costs, ordering and eligibility.
+mod archives;
 use super::{
     BoardChoice, ManualMatch, Result, Step, UNAVAILABLE,
-    author::encode,
-    location,
+    menu::Menu,
     plan::{Plan, Target},
-    slot_of,
 };
+#[cfg(test)]
+use super::{author::encode, location, slot_of};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use trace7_command::board_move;
 use trace7_live::manual::{Side, TriggerPlan};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CopyRef {
     slot: String,
@@ -22,7 +23,17 @@ pub(super) struct CopyRef {
 }
 
 impl CopyRef {
-    fn capture(view: &Value, uid: &str) -> Option<Self> {
+    fn capture(menu: &Menu<'_>, uid: &str) -> Option<Self> {
+        let slot = menu.slot_of(uid)?;
+        let face = menu.location(&slot)?;
+        (face.uid == uid).then(|| Self {
+            slot,
+            id: face.print.map(|p| p.name().to_owned()),
+        })
+    }
+
+    #[cfg(test)]
+    fn capture_wire(view: &Value, uid: &str) -> Option<Self> {
         let slot = slot_of(view, &Value::from(uid))?;
         let face = location(view, &slot)?;
         (face["uid"] == uid).then(|| Self {
@@ -31,12 +42,21 @@ impl CopyRef {
         })
     }
 
-    fn resolve(&self, view: &Value) -> Option<String> {
+    #[cfg(test)]
+    fn resolve_wire(&self, view: &Value) -> Option<String> {
         let face = location(view, &self.slot)?;
         if face["id"].as_str() != self.id.as_deref() {
             return None;
         }
         Some(face["uid"].as_str()?.to_owned())
+    }
+
+    pub(super) fn resolve(&self, menu: &Menu<'_>) -> Option<String> {
+        let face = menu.location(&self.slot)?;
+        if face.print.map(|p| p.name()) != self.id.as_deref() {
+            return None;
+        }
+        Some(face.uid.to_owned())
     }
 }
 
@@ -56,10 +76,49 @@ pub(super) enum Selection<C = CopyRef, K = Value> {
     PickKeys(Vec<K>),
     RunServer(String),
     IceHost(C),
+    RigHost(C),
+    Archives(Vec<archives::Pick>),
+    GripBreak {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ice: Option<C>,
+        cards: Vec<C>,
+        subs: Vec<usize>,
+    },
     ReviewPrograms(Review<C>),
     TrashInstalled(Vec<C>),
     Discards(Vec<C>),
-    BreakPlan { ice: C, subs: Vec<usize> },
+    BreakPlan {
+        ice: C,
+        subs: Vec<usize>,
+    },
+}
+
+/// The wire adapter checks nesting before decoding child commands. Once
+/// accepted, a script keeps typed steps across replay and live dispatch.
+pub(super) type Bundle = Selection<CopyRef, Step>;
+
+pub(super) fn decode<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Bundle>, D::Error> {
+    let wire = Selection::<CopyRef, Value>::deserialize(d)?;
+    if matches!(&wire,Selection::OrderKeys(keys)|Selection::PickKeys(keys) if !(1..=512).contains(&keys.len()))
+    {
+        return Err(serde::de::Error::custom("Invalid puzzle selection size"));
+    }
+    wire.map(
+        |copy| Some(copy.clone()),
+        |m| {
+            if m.get("bundle").is_some()
+                || m.get("resumeTiming").is_some()
+                || m.get("remaining").is_some()
+            {
+                return None;
+            }
+            Step::deserialize(m).ok()
+        },
+    )
+    .map(Some)
+    .ok_or_else(|| serde::de::Error::custom("Invalid grouped puzzle decision"))
 }
 
 impl<C, K> Selection<C, K> {
@@ -74,6 +133,16 @@ impl<C, K> Selection<C, K> {
             PickKeys(keys) => PickKeys(keys.iter().map(action).collect::<Option<_>>()?),
             RunServer(server) => RunServer(server.clone()),
             IceHost(ice) => IceHost(copy(ice)?),
+            RigHost(host) => RigHost(copy(host)?),
+            Archives(rows) => Archives(rows.clone()),
+            GripBreak { ice, cards, subs } => GripBreak {
+                ice: match ice {
+                    Some(i) => Some(copy(i)?),
+                    None => None,
+                },
+                cards: cards.iter().map(copy).collect::<Option<_>>()?,
+                subs: subs.clone(),
+            },
             ReviewPrograms(Review::All(true)) => ReviewPrograms(Review::All(true)),
             ReviewPrograms(Review::All(false)) => return None,
             ReviewPrograms(Review::Program(target)) => {
@@ -89,13 +158,83 @@ impl<C, K> Selection<C, K> {
     }
 }
 
-pub(super) fn record(view: &Value, index: usize, plan: &Map<String, Value>) -> Option<Value> {
+#[cfg(test)]
+pub(in super::super) fn record(
+    view: &Value,
+    index: usize,
+    plan: &Map<String, Value>,
+) -> Option<Value> {
     let actions = view["actions"].as_array()?;
-    use board_move::Plan as Wire;
     let key = actions.get(index)?["key"].as_str()?;
-    let copy = |uid| CopyRef::capture(view, uid);
-    let action = |key| encode::record(view, actions.iter().position(|a| a["key"] == key)?);
-    let portable: Selection = match board_move::detached(view["side"] == "runner", key, plan)? {
+    let wire = board_move::detached(view["side"] == "runner", key, plan)?;
+    let portable = encode_bundle(
+        wire,
+        |uid| CopyRef::capture_wire(view, uid),
+        |key| encode::record(view, actions.iter().position(|a| a["key"] == key)?),
+        |ice, subs| {
+            let rows = location(view, &ice.slot)?["subs"].as_array()?;
+            subs.into_iter()
+                .map(|handle| rows.iter().position(|row| row["rowId"] == handle))
+                .collect()
+        },
+        |entries| {
+            if view["archivesQuote"] != entries.quote {
+                return None;
+            }
+            entries
+                .picks
+                .into_iter()
+                .map(|r| archives::Pick::record(view, r))
+                .collect()
+        },
+    )?;
+    serde_json::to_value(portable).ok()
+}
+
+/// Record only the authenticated player's offered commands and visible
+/// locations. Prices, sources and eligible targets are rechecked by offered().
+pub(super) fn selected(menu: &Menu<'_>, key: &str, plan: &Map<String, Value>) -> Option<Bundle> {
+    let wire = board_move::detached(menu.seat.side == Side::Runner, key, plan)?;
+    encode_bundle(
+        wire,
+        |uid| CopyRef::capture(menu, uid),
+        |key| menu.record(menu.key_index(key)?),
+        |ice, subs| {
+            // Translate live row handles once against the current encounter.
+            // Portable scripts address positions within this authored ice.
+            if menu.seat.run.as_ref()?.ice.as_ref()?.uid != ice.resolve(menu)? {
+                return None;
+            }
+            let run = menu.game.trusted_game().run.as_ref()?.displayed();
+            let handles = subs.into_iter().map(str::to_owned).collect::<Vec<_>>();
+            menu.game
+                .break_rows(&handles)?
+                .into_iter()
+                .map(|id| run.row_index(id))
+                .collect()
+        },
+        |entries| {
+            if menu.archives_quote() != entries.quote {
+                return None;
+            }
+            entries
+                .picks
+                .into_iter()
+                .map(|pick| archives::Pick::selected(menu, pick))
+                .collect()
+        },
+    )
+}
+
+fn encode_bundle<K>(
+    wire: board_move::Plan<'_>,
+    copy: impl Fn(&str) -> Option<CopyRef>,
+    action: impl Fn(&str) -> Option<K>,
+    positions: impl Fn(&CopyRef, Vec<&str>) -> Option<Vec<usize>>,
+    archives: impl FnOnce(board_move::Archives<'_>) -> Option<Vec<archives::Pick>>,
+) -> Option<Selection<CopyRef, K>> {
+    use board_move::Plan as Wire;
+    Some(match wire {
         Wire::Order(keys) => {
             Selection::OrderKeys(keys.into_iter().map(action).collect::<Option<_>>()?)
         }
@@ -112,53 +251,94 @@ pub(super) fn record(view: &Value, index: usize, plan: &Map<String, Value>) -> O
         Wire::Discards(ids) => {
             Selection::Discards(ids.into_iter().map(copy).collect::<Option<_>>()?)
         }
+        Wire::RigHost(host) => Selection::RigHost(copy(host)?),
+        Wire::Archives(entries) => Selection::Archives(archives(entries)?),
+        Wire::GripBreak { ice, cards, subs } => {
+            let cards = cards.into_iter().map(&copy).collect::<Option<_>>()?;
+            let (ice, subs) = match ice {
+                Some(handle) => {
+                    let ice = copy(handle)?;
+                    let rows = positions(&ice, subs)?;
+                    (Some(ice), rows)
+                }
+                None if subs.is_empty() => (None, Vec::new()),
+                _ => return None,
+            };
+            Selection::GripBreak { ice, cards, subs }
+        }
         Wire::Break { ice, subs } => {
-            // A portable script addresses the rows of one authored position.
-            // Live handles belong only to the particular attempt being played.
             let ice = copy(ice)?;
-            let rows = location(view, &ice.slot)?["subs"].as_array()?;
-            let subs = subs
-                .into_iter()
-                .map(|handle| rows.iter().position(|row| row["rowId"] == handle))
-                .collect::<Option<Vec<_>>>()?;
+            let subs = positions(&ice, subs)?;
             Selection::BreakPlan { ice, subs }
         }
         _ => return None,
-    };
-    serde_json::to_value(portable).ok()
+    })
 }
 
 impl Step {
-    pub(in super::super) fn selection(
-        &self,
-        game: &ManualMatch,
-        view: &Value,
-    ) -> Result<BoardChoice> {
-        let index = self.index(view).ok_or(UNAVAILABLE)?;
+    pub(in super::super) fn selection(&self, game: &ManualMatch) -> Result<BoardChoice> {
+        let menu = super::menu::Menu::new(game, self.actor).ok_or(UNAVAILABLE)?;
+        self.offered(&menu)
+    }
+    pub(in super::super) fn offered(&self, menu: &super::menu::Menu<'_>) -> Result<BoardChoice> {
+        let game = menu.game;
+        let index = menu.index(self).ok_or(UNAVAILABLE)?;
         if let super::Command::Pay { remaining, .. } = &self.command {
             if self.bundle.is_some() {
                 return Err(UNAVAILABLE.into());
             }
             if let Some(rest) = remaining {
-                let parts = super::payment::resolve(view, self.credits.ok_or(UNAVAILABLE)?, rest)
+                let parts = super::payment::resolve(menu, self.credits.ok_or(UNAVAILABLE)?, rest)
                     .ok_or(UNAVAILABLE)?;
                 return BoardChoice::planned(game, self.actor, index, Plan::Funding(parts));
             }
+        }
+        if let super::Command::Break { subroutines, .. } = &self.command {
+            if self.bundle.is_some() {
+                return Err(UNAVAILABLE.into());
+            }
+            let g = game.trusted_game();
+            let terms = g.action_terms(&game.menu(self.actor)[index]);
+            if terms.full_break.is_some() {
+                return Ok(index.into());
+            }
+            let quote = terms.breaks.ok_or(UNAVAILABLE)?;
+            let ice = menu
+                .seat
+                .run
+                .as_ref()
+                .and_then(|r| r.ice.as_ref())
+                .ok_or(UNAVAILABLE)?
+                .uid
+                .clone();
+            let r = g.run.as_ref().ok_or(UNAVAILABLE)?.displayed();
+            let subs = subroutines
+                .iter()
+                .map(|&i| r.row_id(i).map(|id| g.row_handle(id)))
+                .collect::<Option<Vec<_>>>()
+                .ok_or(UNAVAILABLE)?;
+            if !quote.accepts(subroutines) {
+                return Err(UNAVAILABLE.into());
+            }
+            game.check_break(self.actor, index, &ice, &subs)?;
+            return BoardChoice::planned(game, self.actor, index, Plan::Break { ice, subs });
         }
         let Some(bundle) = &self.bundle else {
             return Ok(index.into());
         };
         let plan = bundle
-            .map(
-                |copy| copy.resolve(view),
-                |m| {
-                    if m.get("bundle").is_some() || m.get("resumeTiming").is_some() {
-                        return None;
-                    }
-                    Step::deserialize(m).ok()?.resolve(view)
-                },
-            )
+            .map(|copy| copy.resolve(menu), |m| menu.index(m))
             .ok_or(UNAVAILABLE)?;
+        let handles = |subs: Vec<usize>| {
+            let g = game.trusted_game();
+            subs.into_iter()
+                .map(|i| {
+                    let run = g.run.as_ref()?.displayed();
+                    run.row_id(i).map(|id| g.row_handle(id))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or(UNAVAILABLE)
+        };
         use Selection::*;
         let plan = match plan {
             PickKeys(ids) => Plan::group(game, self.actor, index, ids, TriggerPlan::Collect)?,
@@ -171,16 +351,13 @@ impl Step {
             ReviewPrograms(Review::All(true)) => Plan::Review(None),
             ReviewPrograms(Review::All(false)) => return Err(UNAVAILABLE.into()),
             ReviewPrograms(Review::Program(uid)) => Plan::Review(Some(uid)),
-            BreakPlan { ice, subs } => {
-                let g = game.trusted_game();
-                let run = g.run.as_ref().ok_or(UNAVAILABLE)?.displayed();
-                let subs = subs
-                    .into_iter()
-                    .map(|i| run.row_id(i).map(|id| g.row_handle(id)))
-                    .collect::<Option<_>>()
-                    .ok_or(UNAVAILABLE)?;
-                Plan::Break { ice, subs }
-            }
+            RigHost(uid) => Plan::Target(Target::Rig(uid)),
+            BreakPlan { ice, subs } => Plan::Break {
+                ice,
+                subs: handles(subs)?,
+            },
+            GripBreak { ice, cards, subs } => Plan::grip(ice, cards, handles(subs)?),
+            Archives(rows) => archives::order(game, menu, index, rows)?,
         };
         BoardChoice::planned(game, self.actor, index, plan)
     }
@@ -211,7 +388,7 @@ fn a_recorded_encounter_order_resolves_each_duplicate_copy_against_the_new_offer
     }
     let Selection::OrderKeys(keys) = bundle
         .map(
-            |copy| copy.resolve(&board),
+            |copy| copy.resolve_wire(&board),
             |m| {
                 let index = Step::deserialize(m).ok()?.resolve(&board)?;
                 board["actions"][index]["key"].as_str()
@@ -258,7 +435,7 @@ fn archives_bundle_round_trips_tool_titles_and_both_identical_discards_without_l
     view["actions"].as_array_mut().unwrap().reverse();
     let resolve = |v: &Value| {
         bundle.map(
-            |copy| copy.resolve(v),
+            |copy| copy.resolve_wire(v),
             |m| {
                 let i = Step::deserialize(m).ok()?.resolve(v)?;
                 v["actions"][i]["key"].as_str().map(str::to_owned)

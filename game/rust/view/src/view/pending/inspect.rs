@@ -104,7 +104,7 @@ pub(in crate::view) fn choice(g: &Game, choice: &Choice) -> Value {
         });
         return row;
     }
-    breach::card_type(Some(kind))
+    breach::card_type(kind)
 }
 
 pub(super) fn target_card(g: &Game, p: &Piece, step: Inspection) -> Value {

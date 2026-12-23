@@ -1,8 +1,35 @@
 //! Immediate breach risk using only the Corp's hand and its accounted
 //! deck list. Repeat-run events influence placement, not this sample.
 use super::*;
+mod cover;
+mod dive;
+pub(super) mod forecast;
+mod split;
+mod tools;
 use crate::prizes::{combinations, prize};
 use trace7_rules::cards::{Access, Event, RunnerEffect, Target, effects};
+
+/// A proposed install moves exactly one physical card from HQ and pays
+/// the surcharge once, even when attacks use multiple servers.
+#[derive(Clone, Copy)]
+struct Placement<'a> {
+    site: &'a Server,
+    ice: &'a Seen,
+}
+
+impl<'a> Placement<'a> {
+    fn price(self) -> i64 {
+        self.site.ice.len() as i64
+    }
+
+    fn change(self, site: &Server) -> defense::Layer<'a> {
+        if self.site.id == site.id {
+            defense::Layer::Outside(self.ice)
+        } else {
+            defense::Layer::Current
+        }
+    }
+}
 
 /// Return the chances of finding any agenda and of finding a winning
 /// combination. Each physical copy occupies one position in the pile.
@@ -60,7 +87,7 @@ impl Seat<'_> {
         self.central_access_width(name, false) as f64
     }
 
-    fn central_access_width(&self, name: &str, purged: bool) -> i64 {
+    pub(super) fn central_access_width(&self, name: &str, purged: bool) -> i64 {
         let (breach, count) = match name {
             "rd" => (Event::RdBreach, Event::RdAccessCount),
             "hq" => (Event::HqBreach, Event::HqAccessCount),
@@ -243,19 +270,19 @@ impl Seat<'_> {
         let Some(hq) = self.view.servers.iter().find(|site| site.id == "hq") else {
             return false;
         };
-        if agendas as i64 >= self.view.corp.limit
-            && agendas == self.hand.len()
-            && tax >= 3.
-            && !self
-                .hand
-                .iter()
-                .filter_map(|p| p.id.and_then(|id| prize(id, false)))
-                .any(|n| n < points)
-        {
+        if agendas as i64 >= self.view.corp.limit && agendas == self.hand.len() {
+            // Every HQ access is a hit. Only expose the smallest prize
+            // behind comparable protection. A one-use bypass already
+            // spent reaching it cannot also justify a larger sacrifice.
             let central = self.coverage_after(hq, funds, None);
-            if !central.stop && central.tax <= tax {
-                return true;
-            }
+            return tax >= 3.
+                && !central.stop
+                && central.tax <= tax
+                && !self
+                    .hand
+                    .iter()
+                    .filter_map(|p| p.id.and_then(|id| prize(id, false)))
+                    .any(|n| n < points);
         }
         if agendas < 2 || advances < 2 || tax < (r.credits + 1).max(3) as f64 {
             return false;
@@ -307,10 +334,17 @@ impl Seat<'_> {
     }
 
     pub(super) fn hq_risk(&self, removed: Option<&Seen>, draws: usize) -> (f64, f64) {
+        match removed {
+            None => self.hq_risk_without(&[], draws),
+            Some(p) => self.hq_risk_without(&[&p.uid], draws),
+        }
+    }
+
+    pub(super) fn hq_risk_without(&self, removed: &[&str], draws: usize) -> (f64, f64) {
         let mut size = 0;
         let mut prizes = Vec::new();
         for card in self.hand {
-            if !removed.is_some_and(|p| card.uid == p.uid) {
+            if !removed.contains(&card.uid.as_str()) {
                 size += 1;
                 prizes.extend(card.id.and_then(|id| prize(id, false)));
             }
@@ -319,14 +353,118 @@ impl Seat<'_> {
     }
 
     pub(super) fn rd_risk(&self, draws: usize) -> Option<(f64, f64)> {
+        self.rd_risk_for(draws, |_| true)
+    }
+
+    /// While running, an inaccessible agenda is a blank in the sample.
+    /// Keep it in the denominator even when a click or payment is missing.
+    pub(super) fn purchasable_breach(&self, site: &Server) -> Option<(f64, f64)> {
+        let draws = self.installed_accesses(&site.id) as usize;
+        let fees = self.steal_taxes(site);
+        let r = &self.view.runner;
+        let cash = r.credits + self.view.run.as_ref()?.credits;
+        let payable = |id| {
+            definition(id).is_none_or(|d| {
+                r.clicks >= fees.clicks + i64::from(d.steal_clicks)
+                    && cash >= fees.pool + i64::from(d.steal_fee)
+                    && r.hand_size as i64 >= fees.grip + i64::from(d.steal_net)
+                    && (d.steal_trash.is_none()
+                        || self
+                            .rig()
+                            .any(|p| printed(p).is_some_and(|f| f.kind == Kind::Program)))
+            })
+        };
+        self.breach_risk(site, draws, payable)
+    }
+
+    /// In Archives or a remote every card in the relevant pile or root
+    /// is accessible. Their agendas cannot bleed into other servers.
+    pub(super) fn breach_risk(
+        &self,
+        site: &Server,
+        draws: usize,
+        payable: impl Fn(PrintId) -> bool,
+    ) -> Option<(f64, f64)> {
+        match site.id.as_str() {
+            "rd" => self.rd_risk_for(draws, payable),
+            "hq" => {
+                let prizes: Vec<_> = self
+                    .hand
+                    .iter()
+                    .filter_map(|p| prize(p.id.filter(|&id| payable(id))?, false))
+                    .collect();
+                Some(sample(self.hand.len(), draws, &prizes, self.needed()))
+            }
+            _ => {
+                let archives = site.id == "archives";
+                let contents = if archives {
+                    &self.view.corp.discard
+                } else {
+                    &site.root
+                };
+                let points = contents
+                    .iter()
+                    .filter_map(|p| prize(p.id.filter(|&id| payable(id))?, archives))
+                    .sum::<usize>();
+                Some((
+                    f64::from(u8::from(points > 0)),
+                    f64::from(u8::from(points >= self.needed())),
+                ))
+            }
+        }
+    }
+
+    /// Recycled cards change membership and invalidate the remembered
+    /// order. Keep spent cards and the score out of the unseen sample.
+    pub(super) fn shuffled_risk(
+        &self,
+        payment: &recycle::Recycle<'_>,
+        draws: usize,
+    ) -> Option<(f64, f64)> {
+        let mut pool = self.remaining_corp_deck()?;
+        for card in payment.from_hand.iter().chain(&payment.from_archives) {
+            *pool.entry(card.id?).or_default() += 1;
+        }
+        let size = (self.view.corp.deck + payment.total()) as usize;
+        let mut prizes = Vec::new();
+        for (id, copies) in pool {
+            if let Some(n) = prize(id, false) {
+                prizes.extend(std::iter::repeat_n(n, usize::from(copies)));
+            }
+        }
+        Some(sample(size, draws, &prizes, self.needed()))
+    }
+
+    fn rd_risk_for(&self, draws: usize, payable: impl Fn(PrintId) -> bool) -> Option<(f64, f64)> {
+        self.rd_risk_after(0, draws, payable)
+    }
+
+    // A planned draw moves only known cards. Those cards are still
+    // excluded from the unknown sample below the access window.
+    fn rd_risk_after(
+        &self,
+        skip: usize,
+        draws: usize,
+        payable: impl Fn(PrintId) -> bool,
+    ) -> Option<(f64, f64)> {
         let size = self.view.corp.deck.max(0) as usize;
-        let draws = draws.min(size);
+        let draws = draws.min(size.checked_sub(skip)?);
         let mut picks = 0;
         let mut points = 0;
         let mut hit = false;
-        for id in self.memory.knowledge.prefix().take(draws) {
+        for &id in self
+            .memory
+            .knowledge
+            .depths()
+            .iter()
+            .skip(skip)
+            .take(draws)
+            .flatten()
+        {
             picks += 1;
-            if let Some(n) = prize(id, false) {
+            if payable(id)
+                && let Some(n) = prize(id, false)
+            {
                 points += n;
                 hit = true;
             }
@@ -341,14 +479,16 @@ impl Seat<'_> {
         // as a random draw. If the registered pool is inconsistent, abstain.
         let mut pool = self.remaining_corp_deck()?;
         let mut unseen = size;
-        for id in self.memory.knowledge.prefix() {
+        for &id in self.memory.knowledge.depths().iter().flatten() {
             let count = pool.get_mut(&id)?;
             *count = count.checked_sub(1)?;
             unseen = unseen.checked_sub(1)?;
         }
         let mut prizes = Vec::new();
         for (id, copies) in pool {
-            if let Some(points) = prize(id, false) {
+            if payable(id)
+                && let Some(points) = prize(id, false)
+            {
                 prizes.extend(std::iter::repeat_n(points, usize::from(copies)));
             }
         }
@@ -360,9 +500,13 @@ impl Seat<'_> {
 /// Across separate breaches HQ can show the same cards again. Within
 /// each breach a fresh sample excludes cards just accessed in that breach.
 fn hq_samples(size: usize, first: usize, repeat: usize, runs: usize) -> Vec<f64> {
+    unique_hq(size, first, (1..runs).map(|_| repeat))
+}
+
+fn unique_hq(size: usize, first: usize, further: impl Iterator<Item = usize>) -> Vec<f64> {
     let mut mass = vec![0.; size + 1];
     mass[first.min(size)] = 1.;
-    for _ in 1..runs {
+    for repeat in further {
         for j in 0..repeat.min(size) {
             for seen in (j..size).rev() {
                 let new = mass[seen] * (size - seen) as f64 / (size - j) as f64;
@@ -378,6 +522,16 @@ impl Seat<'_> {
     /// Count ordinary breaches available to the visible rig next turn.
     /// Spend hosted money once and refresh bad publicity on each run.
     fn funded_breaches(&self, site: &Server, wall: defense::Guard) -> usize {
+        self.breaches_after_install(site, wall, None)
+    }
+
+    fn breaches_after_install(
+        &self,
+        site: &Server,
+        wall: defense::Guard,
+        tool: Option<i64>,
+    ) -> usize {
+        let available = 4 - i64::from(tool.is_some());
         if wall.stop {
             return 0;
         }
@@ -387,9 +541,9 @@ impl Seat<'_> {
         let mut best = 0;
         for (spent, tax) in wall.passages() {
             let per_run = 1 + spent;
-            let max = if site.id == "rd" { 1 } else { 4 / per_run };
+            let max = available / per_run;
             'attempt: for runs in (best + 1..=max).rev() {
-                let spare = 4 - runs * per_run;
+                let spare = available - runs * per_run;
                 if spare < 0 {
                     continue;
                 }
@@ -401,7 +555,11 @@ impl Seat<'_> {
                 let clicked = (tax - bad_pub as f64).max(0.);
                 let paid = (tax + gate as f64 - bad_pub as f64).max(0.);
                 for gates in 0..=options {
-                    let money = self.contest_bank(spare - gates * clicks) + shared;
+                    let bank = self.contest_bank(spare - gates * clicks) - tool.unwrap_or_default();
+                    if bank < 0 {
+                        continue;
+                    }
+                    let money = bank + shared;
                     if money as f64 >= gates as f64 * clicked + (runs - gates) as f64 * paid {
                         best = runs;
                         break 'attempt;
@@ -418,19 +576,64 @@ impl Seat<'_> {
         wall: defense::Guard,
         removed: Option<&Seen>,
     ) -> Option<(f64, f64)> {
+        if self.opponent.is_some()
+            && self.view.active.is_corp()
+            && matches!(site.id.as_str(), "hq" | "rd")
+        {
+            return self
+                .central_turn_exposure(site, wall, removed)
+                .map(|line| (line.hit, line.win));
+        }
         let runs = self.funded_breaches(site, wall);
         if runs == 0 {
             return Some((0., 0.));
         }
         let width = self.installed_accesses(&site.id) as usize;
         if site.id == "rd" {
-            // An ordinary repeat R&D breach starts at the same top card.
-            return self.rd_risk(width);
+            // Ordinary runs see the same top card. Count growth only on the
+            // route that can actually use each previous run's new counters.
+            let depth = if runs > 1 {
+                self.rig()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(|p| p.id)
+                    .filter_map(|id| {
+                        let d = definition(id)?;
+                        d.abilities.iter().flat_map(|a| a.effects()).any(|e| {
+                            matches!(e, Effect::StartRun(spec) if matches!(spec.target, Target::Rd)
+                                && matches!(spec.extra_access, Access::Virus))
+                        }).then_some(id)
+                    })
+                    .flat_map(|id| effects(id, Event::SuccessfulRdEnded))
+                    .filter_map(|e| match e {
+                        Effect::OptionalVirus(n) => Some(usize::from(n)),
+                        _ => None,
+                    })
+                    .max()
+                    .unwrap_or_default()
+            } else {
+                0
+            };
+            return self.rd_risk(width + (runs - 1) * depth);
         }
+        Some(self.hq_odds(runs, removed, None))
+    }
+
+    fn hq_odds(&self, runs: usize, removed: Option<&Seen>, drawn: Option<usize>) -> (f64, f64) {
+        let width = self.installed_accesses("hq") as usize;
         let size = self
             .hand
             .len()
-            .saturating_sub(usize::from(removed.is_some()));
+            .saturating_sub(usize::from(removed.is_some()))
+            + usize::from(drawn.is_some());
+        let mut prizes: Vec<_> = self
+            .hand
+            .iter()
+            .filter(|p| !removed.is_some_and(|r| r.uid == p.uid))
+            .filter_map(|p| prize(p.id?, false))
+            .collect();
+        if let Some(points) = drawn.filter(|n| *n > 0) {
+            prizes.push(points);
+        }
         let once: usize = self
             .rig()
             .filter(|p| !p.suppressed)
@@ -448,12 +651,12 @@ impl Seat<'_> {
             .enumerate()
         {
             if p > 0. {
-                let (hit, win) = self.hq_risk(removed, seen);
+                let (hit, win) = sample(size, seen, &prizes, self.needed());
                 odds.0 += p * hit;
                 odds.1 += p * win;
             }
         }
-        Some(odds)
+        odds
     }
 
     pub(super) fn central_relief(&self, site: &Server, ice: &Seen, cash: i64) -> Option<f64> {
@@ -471,3 +674,6 @@ impl Seat<'_> {
         })
     }
 }
+
+#[cfg(test)]
+mod sightings;

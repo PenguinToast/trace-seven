@@ -11,8 +11,30 @@ use trace7_cards::behavior::Damage;
 mod swaps;
 pub(crate) use swaps::{exchange, swap_ice};
 
+/// Delayed text belongs to one invocation even when a copy leaves
+/// play or is played again. The current zone cannot supply its old handle.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Delayed {
+    source: crate::Source,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) program: Option<Uid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    play: Option<crate::Origin>,
+}
+
+impl Delayed {
+    fn trigger(self, g: &Game, event: Event, subject: Option<Uid>) -> Option<Trigger> {
+        let piece = g.piece(self.source.uid)?;
+        let mut trigger = Trigger::new(g, piece, event, self.program.or(subject))?;
+        trigger.delayed = Some(self);
+        Some(trigger)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Trigger {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    delayed: Option<Delayed>,
     pub(crate) binding: crate::triggers::Binding,
     pub source: Uid,
     pub event: Event,
@@ -28,6 +50,18 @@ pub struct Trigger {
 }
 
 impl Trigger {
+    pub fn original_source(&self) -> Option<crate::Source> {
+        self.delayed.map(|d| d.source)
+    }
+
+    pub(crate) fn receipts(&self) -> impl Iterator<Item = crate::Receipt> {
+        self.parent.into_iter().flat_map(EventRef::receipts).chain(
+            self.delayed
+                .and_then(|d| d.play)
+                .map(|o| crate::Receipt::Invocation(o.invocation)),
+        )
+    }
+
     /// Distinguish repeated instructions without disclosing the identity
     /// of a concealed target through an order caption or queued preview.
     pub fn public_subject<'g>(&self, g: &'g Game) -> Option<&'g Piece> {
@@ -58,6 +92,7 @@ impl Trigger {
         }
         Some(Self {
             binding: Default::default(),
+            delayed: None,
             source: p.uid,
             event,
             target,
@@ -71,12 +106,32 @@ impl Trigger {
             g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
         }
         g.during_event(self.parent, |g| {
-            g.trigger_on(self.source, self.event, self.target)
+            g.schedule_trigger(
+                self.source,
+                self.event,
+                self.target,
+                None,
+                self.delayed.and_then(|d| d.play),
+            )
         })
     }
 }
 
 impl Game {
+    pub(crate) fn delay_effect(&mut self, source: Uid, program: Option<Uid>) -> Result<()> {
+        let card = crate::Source::from(self.piece(source).ok_or(INVALID)?);
+        let play = self
+            .queue
+            .origin()
+            .filter(|o| matches!(o.cause, crate::Cause::Play(p) if p.uid == source));
+        self.runner_state.delayed.push(Delayed {
+            source: card,
+            program,
+            play,
+        });
+        Ok(())
+    }
+
     pub(crate) fn pending_trigger_receipts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
         let pending = self.runner_pending.as_ref();
         let reveal = match pending {
@@ -91,8 +146,14 @@ impl Game {
         };
         reveal
             .into_iter()
-            .chain(triggers.iter().filter_map(|t| t.parent))
             .flat_map(EventRef::receipts)
+            .chain(triggers.iter().flat_map(Trigger::receipts))
+            .chain(
+                self.runner_state
+                    .delayed
+                    .iter()
+                    .filter_map(|d| Some(crate::Receipt::Invocation(d.play?.invocation))),
+            )
     }
 }
 
@@ -149,8 +210,7 @@ pub(crate) fn agenda_accessed(g: &mut Game, uid: Uid) -> Result<()> {
         .filter_map(|source| Trigger::new(g, g.piece(source)?, Event::AgendaAccessed, Some(uid)))
         .collect();
     for source in std::mem::take(&mut g.runner_state.delayed) {
-        let piece = g.piece(source).ok_or(INVALID)?;
-        if let Some(t) = Trigger::new(g, piece, Event::DelayedAgendaAccess, None) {
+        if let Some(t) = source.trigger(g, Event::DelayedAgendaAccess, None) {
             pending.push(t);
         } else {
             g.runner_state.delayed.push(source);
@@ -165,9 +225,8 @@ pub(crate) fn agenda_accessed(g: &mut Game, uid: Uid) -> Result<()> {
 pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
     let mut pending = Vec::new();
     // Delayed instructions survive the physical copy leaving play.
-    for uid in std::mem::take(&mut g.runner_state.delayed) {
-        let piece = g.piece(uid).ok_or(INVALID)?;
-        pending.extend(Trigger::new(g, piece, Event::DelayedTurnEnd, None));
+    for delayed in std::mem::take(&mut g.runner_state.delayed) {
+        pending.extend(delayed.trigger(g, Event::DelayedTurnEnd, None));
     }
     if g.active == Runner && g.successful.len() >= 3 && !g.heap_locked() {
         pending.extend(
@@ -183,9 +242,6 @@ pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
             add(Event::DiscardEnded);
             if g.trashed_corp_this_turn {
                 add(Event::TurnEndedAfterTrash);
-            }
-            if g.runner.hand.len() == g.corp.hand.len() {
-                add(Event::TurnEndsWithEqualHands);
             }
         }
         if p.used == Some(g.serial) {
@@ -285,7 +341,7 @@ pub(crate) fn access_left(g: &mut Game, uid: Uid) -> Result<bool> {
     if pending.is_empty() {
         return Ok(false);
     }
-    g.queue.push(crate::effects::Task::CloseAccess(uid));
+    g.defer_access_end(uid);
     queue(g, pending)?;
     Ok(true)
 }
@@ -395,9 +451,25 @@ pub(crate) fn passed_ice(
 }
 
 pub(crate) fn notify_on(g: &mut Game, event: Event, subject: Option<Uid>) -> Result<()> {
+    notify_group(g, event, subject, false)
+}
+
+pub(crate) fn notify_encounter(g: &mut Game, ice: Uid, include_hosts: bool) -> Result<()> {
+    notify_group(g, Event::EncounteredIce, Some(ice), include_hosts)
+}
+
+fn notify_group(
+    g: &mut Game,
+    event: Event,
+    subject: Option<Uid>,
+    include_hosts: bool,
+) -> Result<()> {
     let mut pending = Vec::new();
     let mut split = false;
     for p in active(g) {
+        if include_hosts && p.host == subject {
+            pending.extend(Trigger::new(g, p, Event::HostEncountered, subject));
+        }
         let Some(trigger) = Trigger::new(g, p, event, subject) else {
             continue;
         };
@@ -467,32 +539,40 @@ pub(crate) fn notify_on(g: &mut Game, event: Event, subject: Option<Uid>) -> Res
                 .filter_map(|p| Trigger::new(g, p, Event::ScoreFromHeap, subject)),
         );
     }
-    if event == Event::EncounteredIce
-        && let Some(p) = g
-            .run
-            .as_ref()
-            .and_then(|r| r.source)
-            .and_then(|uid| g.piece(uid))
-    {
-        pending.extend(Trigger::new(g, p, Event::OwnEncounter, subject));
-        if g.run.as_ref().is_some_and(|r| r.encounters == 1) {
-            pending.extend(Trigger::new(g, p, Event::OwnFirstEncounter, subject));
+    if event == Event::EncounteredIce {
+        collect_encounter(g, subject, &mut pending);
+    }
+    queue(g, pending)
+}
+
+/// Conditions on one encounter select instructions within the same timing
+/// window. Keep the individual event for card callbacks and saved choices.
+fn collect_encounter(g: &Game, ice: Option<Uid>, pending: &mut Vec<Trigger>) {
+    let run = g.run.as_ref();
+    let first = g.active_run().is_some_and(|r| r.encounters == 1);
+    let after_rez = run.is_some_and(|r| ice.is_some_and(|id| r.rezzed_on_approach.contains(&id)));
+    if let Some(source) = run.and_then(|r| r.source).and_then(|uid| g.piece(uid)) {
+        pending.extend(Trigger::new(g, source, Event::OwnEncounter, ice));
+        if first {
+            pending.extend(Trigger::new(g, source, Event::OwnFirstEncounter, ice));
         }
     }
-    if event == Event::EncounteredIce && g.run.as_ref().is_some_and(|r| r.encounters == 1) {
-        pending.extend(
-            active(g).filter_map(|p| Trigger::new(g, p, Event::FirstEncounterThisRun, subject)),
-        );
+    for (matches, event) in [
+        (first, Event::FirstEncounterThisRun),
+        (after_rez, Event::EncounterAfterRez),
+    ] {
+        if matches {
+            pending.extend(active(g).filter_map(|p| Trigger::new(g, p, event, ice)));
+        }
     }
-    if event == Event::EncounteredIce && !g.heap_locked() {
+    if !g.heap_locked() {
         pending.extend(
             g.runner
                 .discard
                 .iter()
-                .filter_map(|p| Trigger::new(g, p, Event::EncounterFromHeap, subject)),
+                .filter_map(|p| Trigger::new(g, p, Event::EncounterFromHeap, ice)),
         );
     }
-    queue(g, pending)
 }
 
 /// Encounter-end abilities match once per installed source, even on a
@@ -632,10 +712,8 @@ pub(super) fn installed(
     let mut pending = Vec::new();
     pending.extend(own(Event::Installed));
     if paid_print {
-        for &source in &g.runner_state.delayed {
-            if let Some(q) = g.piece(source) {
-                pending.extend(Trigger::new(g, q, Event::NonzeroCostInstall, Some(uid)));
-            }
+        for &delayed in &g.runner_state.delayed {
+            pending.extend(delayed.trigger(g, Event::NonzeroCostInstall, Some(uid)));
         }
     }
     if from_heap {
@@ -802,13 +880,13 @@ pub(crate) fn collect_observers(
 
 pub(crate) enum TrashBatch<'a> {
     Cards(Option<crate::Side>, &'a [(Uid, EventRef)]),
-    Damage(Damage, Option<EventRef>),
+    Damage(Damage, crate::Side, Option<EventRef>),
 }
 
 pub(crate) fn trash_reactions(g: &mut Game, start: usize, batch: TrashBatch<'_>) -> Result<()> {
-    let (damage, hit) = match batch {
-        TrashBatch::Damage(kind, event) => (Some(kind), event),
-        TrashBatch::Cards(_, _) => (None, None),
+    let (damage, actor, hit) = match batch {
+        TrashBatch::Damage(kind, actor, event) => (Some(kind), Some(actor), event),
+        TrashBatch::Cards(actor, _) => (None, actor, None),
     };
     if g.can_replace_heap() {
         g.runner_state
@@ -845,9 +923,7 @@ pub(crate) fn trash_reactions(g: &mut Game, start: usize, batch: TrashBatch<'_>)
     for (index, p) in g.runner.discard[start..].iter().enumerate() {
         let before = pending.len();
         pending.extend(Trigger::new(g, p, Event::GripOrDeckTrash, None));
-        if matches!(batch, TrashBatch::Cards(Some(Runner), _))
-            && p.id.card().kind == crate::Kind::Hardware
-        {
+        if actor == Some(Runner) && p.id.card().kind == crate::Kind::Hardware {
             pending.extend(active(g).filter_map(|observer| {
                 Trigger::new(g, observer, Event::RunnerTrashedHardware, Some(p.uid))
             }));
@@ -913,6 +989,16 @@ fn host_conditions(g: &Game) -> impl Iterator<Item = Trigger> + '_ {
         let host = super::virus::vulnerable_host(g, p)?;
         Trigger::new(g, p, Event::HostThreshold, Some(host))
     })
+}
+
+/// Operation costs can change the strength of a host, and the operation
+/// itself may immediately change it again. Schedule that threshold now,
+/// before resolving the text, without checking end-of-batch conditions.
+pub(crate) fn check_host_costs(g: &mut Game) -> Result<()> {
+    if g.rig.iter().any(|p| p.host.is_some()) {
+        queue(g, Vec::new())?;
+    }
+    Ok(())
 }
 
 /// Strength can fall in a paid window without an event being emitted.
@@ -988,12 +1074,23 @@ pub(crate) fn archive_replacements(g: &mut Game, target: Uid) -> Result<bool> {
 }
 
 pub(crate) fn queue(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
+    if let Some(Task::CostObservers(batch)) = g.queue.last_mut() {
+        batch.append(&mut pending);
+        return Ok(());
+    }
     if !pending.iter().any(|e| e.event == Event::HostThreshold) {
         pending.extend(host_conditions(g));
     }
     match pending.as_slice() {
         [] => Ok(()),
-        [t] => t.resolve(g),
+        // A pending replacement can remove the source from the heap, and
+        // simultaneous Corp rez instructions can blank a Runner observer.
+        // In both cases defer even one trigger so it is revalidated.
+        [t] if g.runner_state.heap_targets.is_empty()
+            && (t.event != Event::RootRezzed || g.active == Runner) =>
+        {
+            t.resolve(g)
+        }
         _ => {
             g.queue.push(Task::RunnerTriggers(pending));
             Ok(())
@@ -1168,13 +1265,13 @@ fn installable(g: &Game, p: &Piece, hardware_or_resource: bool) -> bool {
 
 pub(super) fn access_credits(g: &mut Game, source: Uid) -> Result<()> {
     let Some(run) = &g.run else { return Ok(()) };
-    if run.index == 0
+    if run.actual_accesses == 0
         || !matches!(run.server.as_str(), "hq" | "rd")
         || g.piece(source).is_none_or(|p| p.used == Some(g.serial))
     {
         return Ok(());
     }
-    let amount = i16::try_from(run.index).map_err(|_| INVALID)?;
+    let amount = i16::try_from(run.actual_accesses).map_err(|_| INVALID)?;
     interrupt(g, Pending::AccessCredits { source, amount })
 }
 
@@ -1458,7 +1555,15 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
         (Pending::MarkIce { source }, Choice::Pick(uid)) => {
-            slot(g, *uid)?;
+            let (server, position) = slot(g, *uid)?;
+            let target = &g.servers[server].ice[position];
+            g.record_reminder(crate::Occurrence::IceMarked {
+                source: g.piece(source).ok_or(INVALID)?.into(),
+                target: target.into(),
+                server: g.servers[server].id.clone(),
+                position: position + 1,
+                public: g.public_piece(*uid).is_some(),
+            });
             g.runner_state.marked_ice.push((source, Some(*uid)));
             finish(g)
         }

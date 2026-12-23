@@ -47,6 +47,7 @@ pub(super) const THREAT_LEVEL_ALPHA: Definition = Definition {
 pub(crate) const fn midseason_replacements<const BASE: i16>() -> Definition {
     const {
         Definition {
+            ai: &[crate::ai::Hint::TraceMarginTags],
             requires: &[Condition::StoleLastTurn(
                 "Play only if the Runner stole an agenda during their last turn.",
             )],

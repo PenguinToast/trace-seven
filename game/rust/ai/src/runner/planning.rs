@@ -3,6 +3,18 @@
 //! legal click is committed. Reassess the position at every new menu.
 use super::*;
 use economy::Income;
+mod bypass;
+pub(super) mod dig;
+mod earn;
+#[cfg(test)]
+mod grinder;
+pub(super) mod heap;
+mod install;
+mod pair;
+mod parameters;
+pub(super) mod recycle;
+mod replies;
+mod reserves;
 mod sequence;
 
 #[derive(Clone, Copy, Default)]
@@ -38,6 +50,29 @@ impl Seat<'_> {
             return 0;
         }
         let mut best = 0;
+        if self.level == ARCHITECT
+            && self.opponent.is_some()
+            && near_win(&self.view.runner, 3)
+            && let Some(run) =
+                self.view.offers.iter().find(|a| {
+                    a.kind == "run" && a.server.as_deref() == Some("hq") && !a.early_answer
+                })
+        {
+            let now = self.offered_route(run, "hq");
+            for n in 1..=2.min(self.clicks - run.click_cost) {
+                let line = self.route(
+                    "hq",
+                    None,
+                    cost(run),
+                    run.click_cost,
+                    None,
+                    Launch::AfterCredits(n),
+                ) - 10 * n;
+                if line > now {
+                    best = best.max(line);
+                }
+            }
+        }
         for id in self.hand.iter().filter_map(|p| p.id) {
             let card = id.card();
             if card.kind != Kind::Event || card.has_subtype("priority") {
@@ -102,6 +137,16 @@ impl Seat<'_> {
         (p.points > 0).then_some((p.spend.credits, p.spend.clicks, p.spend.cards))
     }
 
+    pub(super) fn known_steal_cost(&self, site: &Server) -> Option<Spend> {
+        let prize = self.prize(site);
+        (prize.points > 0).then_some(prize.spend)
+    }
+
+    pub(super) fn visible_win(&self, site: &Server) -> bool {
+        let points = self.prize(site).points;
+        points > 0 && near_win(&self.view.runner, points)
+    }
+
     fn prize(&self, site: &Server) -> Prize {
         self.steal_cost(site, None)
     }
@@ -137,47 +182,59 @@ impl Seat<'_> {
     /// The same visible taxes apply to a real steal and to the question
     /// "could this breach score any of the remaining agendas?".
     fn steal_cost(&self, site: &Server, candidate: Option<PrintId>) -> Prize {
-        let mut prize = Prize::default();
-        let mut count = 0;
-        let mut tax = Spend::default();
-        let mut per_advancement = 0;
-        let mut copy = false;
-        for m in site
-            .root
-            .iter()
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-        {
-            match *m {
-                Modifier::StealCreditsHere(n) => tax.credits += i64::from(n),
-                Modifier::StealClicksHere(n) => tax.clicks += i64::from(n),
-                Modifier::StealNetHere(n) | Modifier::StealGripHere(n) => tax.cards += i64::from(n),
-                Modifier::StealRequiresCopy => copy = true,
-                _ => (),
-            }
-        }
-        for m in self
-            .view
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed)
-            .chain(&self.view.corp.scored)
-            .chain(self.rig())
+        let local = if self.view.run.is_some() {
+            prizes::SiteTax::active(site)
+        } else {
+            prizes::SiteTax::forecast(site, self.view.corp.credits)
+        };
+        self.priced_steal(site, candidate.map(|id| (id, 0)), local)
+    }
+
+    pub(super) fn return_steal(
+        &self,
+        site: &Server,
+        agenda: (PrintId, i64),
+        local: prizes::SiteTax,
+    ) -> Option<Spend> {
+        let p = self.priced_steal(site, Some(agenda), local);
+        (p.points > 0).then_some(p.spend)
+    }
+
+    fn priced_steal(
+        &self,
+        site: &Server,
+        candidate: Option<(PrintId, i64)>,
+        local: prizes::SiteTax,
+    ) -> Prize {
+        self.price_with_rig(site, candidate, local, false)
+    }
+
+    pub(crate) fn prevents_net_costs(&self) -> bool {
+        self.rig()
             .filter(|p| !p.suppressed)
             .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-        {
-            match *m {
-                Modifier::StealTax(n) => tax.credits += i64::from(n),
-                Modifier::StealTaxPerAdvancement(n) => per_advancement += i64::from(n),
-                _ => (),
-            }
+            .any(|d| d.modifiers.contains(&Modifier::PreventNetDamageCosts))
+    }
+
+    fn price_with_rig(
+        &self,
+        site: &Server,
+        candidate: Option<(PrintId, i64)>,
+        local: prizes::SiteTax,
+        additional_program: bool,
+    ) -> Prize {
+        let mut prize = Prize::default();
+        let limits = &self.view.runner.steal_limits;
+        if limits.all || (site.id != "archives" && limits.outside_archives) {
+            return prize;
         }
+        let mut count = 0;
+        let taxes = self.taxes_with_local(local);
+        let copy = local.copy;
         let mut add = |id: PrintId, advancement: i64, active: bool| {
             let card = id.card();
             if card.kind != Kind::Agenda
+                || limits.denied.contains(&id)
                 || (copy && !self.view.runner.scored.iter().any(|p| p.id == Some(id)))
             {
                 return;
@@ -185,16 +242,32 @@ impl Seat<'_> {
             let Some(d) = definition(id) else {
                 return;
             };
-            // The hypothetical rig must stay intact through the second
-            // run. A sacrifice or shuffle needs an explicit choice first.
-            if active && (d.steal_trash.is_some() || d.steal_shuffle.is_some()) {
+            if active && d.steal_net > 0 && self.prevents_net_costs() {
+                return;
+            }
+            // Preserve the hypothetical rig for a second run unless
+            // sacrificing a faceup program wins immediately.
+            if active
+                && (d.steal_shuffle.is_some()
+                    || d.steal_trash.is_some()
+                        && (!prizes::prize(id, false)
+                            .is_some_and(|points| near_win(&self.view.runner, points as i64))
+                            || !additional_program
+                                && !self
+                                    .rig()
+                                    .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Program))))
+            {
                 return;
             }
             count += 1;
-            prize.points += i64::from(card.points.unwrap_or(0));
-            prize.spend.credits += tax.credits + advancement * per_advancement;
-            prize.spend.clicks += tax.clicks;
-            prize.spend.cards += tax.cards;
+            prize.points += if active {
+                prizes::prize(id, site.id == "archives").unwrap_or_default() as i64
+            } else {
+                i64::from(card.points.unwrap_or(0))
+            };
+            prize.spend.credits += taxes.pool + advancement * taxes.advancement;
+            prize.spend.clicks += taxes.clicks;
+            prize.spend.cards += taxes.grip;
             if active {
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
@@ -216,8 +289,8 @@ impl Seat<'_> {
                 }
             }
         };
-        if let Some(print) = candidate {
-            add(print, 0, true);
+        if let Some((print, advances)) = candidate {
+            add(print, advances, true);
             prize.spend.credits = prize.spend.credits.max(0);
             return prize;
         }
@@ -426,19 +499,50 @@ impl Seat<'_> {
     }
 
     fn route_cost(&self, run: &Run<'_>, breaker: Option<&Seen>, combined: bool) -> Option<Spend> {
+        if !combined
+            && run.prize.points > 0
+            && let Some(mut spend) = self.defended_steal(run.server, breaker)
+        {
+            let offer = &self.view.offers[run.action];
+            spend.clicks += offer.click_cost.max(1);
+            spend.credits += cost(offer);
+            return Some(spend);
+        }
+        if self.level == ARCHITECT
+            && !combined
+            && breaker.is_none()
+            && let Some(trace) = self.trace_crossing(run.server)
+            && run
+                .server
+                .ice
+                .iter()
+                .all(|layer| self.route_price(layer).is_none())
+        {
+            let offer = &self.view.offers[run.action];
+            let mut spend = run.prize.spend;
+            spend.clicks += offer.click_cost.max(1);
+            spend.credits = cost(offer) + (trace + spend.credits - self.view.corp.bad_pub).max(0);
+            return Some(spend);
+        }
         // Unpriced defenses are left to ordinary risk scoring or to the
         // sequence planner, which must cover both Corp replies.
-        if self.view.corp.credits > 0 && run.server.ice.iter().any(|p| !p.rezzed) {
+        if self.view.corp.credits > 0
+            && run.server.ice.iter().any(|p| !p.rezzed)
+            && !self.open_after_bid(run.server, self.view.corp.credits, &self.available_guards())
+        {
             return None;
         }
         let offer = &self.view.offers[run.action];
         let mut spend = run.prize.spend;
         spend.clicks += offer.click_cost.max(1);
-        for ice in run.server.ice.iter().filter(|p| p.rezzed) {
-            let pass = self.cross_layer(ice, breaker, combined || run.server.ice.len() > 1)?;
-            spend.credits += pass.credits;
-            spend.clicks += pass.clicks;
-            spend.cards += pass.cards;
+        self.price_layers(run.server, breaker, combined, &mut spend)?;
+        if run.prize.points > 0
+            && let Some((_, base)) = access_trace::guard(run.server)
+        {
+            spend.credits += (base + self.view.corp.credits + self.corp_trace_accounts()
+                - self.view.runner.link
+                - self.trace_accounts())
+            .max(0);
         }
         for (price, clicks) in site_tolls(run.server) {
             let paid = spend.credits - run.prize.spend.credits;
@@ -461,7 +565,59 @@ impl Seat<'_> {
         Some(spend)
     }
 
+    pub(super) fn return_crossing(&self, site: &Server) -> Option<Spend> {
+        if site_tolls(site).next().is_some() || site.ice.iter().any(|p| !p.rezzed) {
+            return None;
+        }
+        let mut cost = Spend {
+            clicks: 1,
+            ..Spend::default()
+        };
+        self.price_layers(site, None, true, &mut cost)?;
+        Some(cost)
+    }
+
+    fn price_layers(
+        &self,
+        site: &Server,
+        breaker: Option<&Seen>,
+        combined: bool,
+        spend: &mut Spend,
+    ) -> Option<()> {
+        let mut uncovered = vec![];
+        for ice in site.ice.iter().rev().filter(|p| p.rezzed) {
+            let mut pass = self.cross_layer(ice, breaker, combined || site.ice.len() > 1);
+            if !combined
+                && pass.is_some_and(|fee| fee.clicks > 0 && spend.clicks + fee.clicks > self.clicks)
+                && self.power_bypass(site, &[ice])
+            {
+                pass = None;
+            }
+            let Some(pass) = pass else {
+                if combined {
+                    return None;
+                }
+                uncovered.push(ice);
+                continue;
+            };
+            spend.credits += pass.credits;
+            spend.clicks += pass.clicks;
+            spend.cards += pass.cards;
+        }
+        self.power_bypass(site, &uncovered).then_some(())
+    }
+
     fn cross_layer(&self, ice: &Seen, breaker: Option<&Seen>, repeatable: bool) -> Option<Spend> {
+        self.cross_layer_at(ice, breaker, repeatable, None)
+    }
+
+    fn cross_layer_at(
+        &self,
+        ice: &Seen,
+        breaker: Option<&Seen>,
+        repeatable: bool,
+        strength: Option<i64>,
+    ) -> Option<Spend> {
         let mut spend = Spend::default();
         if ice.subs.iter().all(|row| self.threat(row) == 0) {
             return Some(Spend::default());
@@ -484,19 +640,16 @@ impl Seat<'_> {
                         )
                 })
             })
-            .filter_map(|tool| self.breaker_price(tool, ice))
+            .filter_map(|tool| match strength {
+                Some(n) => self.breaker_price_at(tool, ice, n, self.breaks_needed(ice)),
+                None => self.breaker_price(tool, ice),
+            })
             .min();
         if let Some(n) = price {
             spend.credits += n;
-        } else if let Some(bioroid) = rules(ice)
-            .and_then(|d| d.ice)
-            .filter(|i| i.break_clicks > 0)
-        {
-            let n = ice
-                .subs
-                .len()
-                .div_ceil(usize::from(bioroid.break_count.max(1)));
-            spend.clicks += n as i64 * i64::from(bioroid.break_clicks);
+        } else if let Some((clicks, credits)) = printed_break(ice) {
+            spend.clicks += clicks;
+            spend.credits += credits;
         } else if ice.subs.iter().all(|row| {
             self.threat(row) == 0
                 || row.effect.damage.is_some() && row.effect.end.is_none() && !row.effect.no_steal
@@ -575,7 +728,13 @@ impl Seat<'_> {
                 consider(Some((index, e)));
             }
         }
-        best
+        best.or_else(|| {
+            self.earn(Spend {
+                credits: spend.credits + self.credits - cash,
+                cards: spend.cards + self.hand.len() as i64 - grip,
+                clicks: self.clicks - spare,
+            })
+        })
     }
 
     fn prize_runs(&self) -> Vec<Run<'_>> {
@@ -603,6 +762,11 @@ impl Seat<'_> {
             return None;
         }
         let runs = self.prize_runs();
+        if runs.len() > 1
+            && let Some((action, _)) = self.trace_detour()
+        {
+            return Some(action);
+        }
         if runs.iter().map(|r| r.prize.points).sum::<i64>() < need {
             return None;
         }
@@ -668,86 +832,6 @@ impl Seat<'_> {
         }
         best.map(|(_, first)| first)
             .or_else(|| self.sequence(&runs, need).map(|line| line.first))
-    }
-}
-
-impl Seat<'_> {
-    /// If this is the last safe opportunity to clear the tags, do not
-    /// spend it on a non-winning run. Price only public threats that can
-    /// still be present and include the Corp's ability to bank before them.
-    pub(super) fn clear_tags(&self) -> Option<usize> {
-        use trace7_rules::cards::Condition;
-        let tags = self.view.runner.tags;
-        let know = &self.memory.knowledge;
-        if tags <= 0 || !know.tag_plan(self.opponent) {
-            return None;
-        }
-        let choices = &self.view.offers;
-        let remove = choices
-            .iter()
-            .position(|a| a.kind == "remove-tag" && !a.early_answer);
-        let alt = choices.iter().position(|a| {
-            a.kind == "ability" && !a.early_answer && a.ability_mode == Some("remove-tag")
-        });
-        if self.clicks == 1 && tags == 1 && (alt.is_some() || remove.is_some()) {
-            return alt.or(remove);
-        }
-        let price = remove.map_or(2, |i| cost(&choices[i]));
-        let clears = tags + (tags * price - self.credits).max(0);
-        if clears < self.clicks {
-            return None;
-        }
-        let cash = self.view.corp.credits;
-        let mut danger = 0;
-        for &id in self.opponent?.keys() {
-            let Some(d) = definition(id) else {
-                continue;
-            };
-            if id.card().kind != Kind::Operation {
-                continue;
-            }
-            let needs_tags = d
-                .requires
-                .iter()
-                .any(|r| matches!(r, Condition::RunnerTagged | Condition::MinimumTags(..)))
-                || d.ai
-                    .iter()
-                    .any(|h| matches!(h, Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. }));
-            if !needs_tags
-                || d.requires
-                    .iter()
-                    .any(|r| matches!(r,Condition::MinimumTags(n,_) if tags<i64::from(*n)))
-                || !know.threat(self.opponent, id.name(), false)
-            {
-                continue;
-            }
-            let fee = i64::from(id.card().cost.unwrap_or(0));
-            let clicks = 1 + i64::from(d.extra_play_clicks);
-            if fee + clicks > cash + 3 {
-                continue;
-            }
-            let visible = Seen {
-                id: Some(id),
-                ..Default::default()
-            };
-            danger = danger.max(self.strike(&visible, d, tags).damage);
-        }
-        if danger <= self.hand.len() as i64 {
-            return None;
-        }
-        if clears > self.clicks && self.basic_cards(self.clicks) + self.hand.len() as i64 >= danger
-        {
-            return choices
-                .iter()
-                .position(|a| a.kind == "draw" && !a.early_answer);
-        }
-        alt.or(remove)
-            .or_else(|| choices.iter().position(|a| self.profitable_ability(a)))
-            .or_else(|| {
-                choices
-                    .iter()
-                    .position(|a| a.kind == "credit" && !a.early_answer)
-            })
     }
 }
 

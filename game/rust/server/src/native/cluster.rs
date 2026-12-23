@@ -134,6 +134,14 @@ impl Cluster {
         let (listener, rx) = trace7_database::native::listener()
             .await
             .map_err(io::Error::other)?;
+        let cluster = Self::subscribe(lease, listener).await?;
+        GAME_CHANNEL
+            .set(cluster.game.clone())
+            .map_err(|_| io::Error::other("Already listening."))?;
+        Ok((cluster, rx))
+    }
+
+    pub(super) async fn subscribe(lease: &Client, listener: Client) -> io::Result<Self> {
         let failed = |_| io::Error::other("Cannot start game notifications.");
         let expected: String = lease
             .query_one("SELECT current_schema()", &[])
@@ -169,19 +177,13 @@ impl Cluster {
             .query_one("SELECT pg_notify($1, '?')", &[&watch])
             .await
             .map_err(failed)?;
-        GAME_CHANNEL
-            .set(game.clone())
-            .map_err(|_| io::Error::other("Already listening."))?;
-        Ok((
-            Self {
-                listener,
-                game,
-                account,
-                watch,
-                pid: row.get(1),
-            },
-            rx,
-        ))
+        Ok(Self {
+            listener,
+            game,
+            account,
+            watch,
+            pid: row.get(1),
+        })
     }
 
     pub(super) async fn publish(&self, tx: &Transaction<'_>, update: &Update) -> Result<(), Error> {
@@ -216,7 +218,7 @@ impl Cluster {
         audience::announce(&self.listener, &self.watch, self.pid, notices).await
     }
 
-    fn receive(&self, state: &State, notice: Notification, listeners: &mut HashSet<i32>) {
+    async fn receive(&self, state: &State, notice: Notification, listeners: &mut HashSet<i32>) {
         if notice.process_id() == self.pid {
             return;
         }
@@ -225,7 +227,7 @@ impl Cluster {
                 if change.presence_only {
                     listeners.insert(notice.process_id());
                 }
-                registry::remote(state, change);
+                registry::remote(state, change).await;
             }
         } else if notice.channel() == self.account
             && let Some((topic @ ("profile" | "sessions"), owner)) =
@@ -297,7 +299,7 @@ pub(super) async fn listen(
                     audience::receive(&cluster.listener,state,&notice,cluster.pid).await
                         .map_err(|_| io::Error::other("Spectator notification session lost"))?;
                 } else {
-                    cluster.receive(state, notice, &mut listeners);
+                    cluster.receive(state, notice, &mut listeners).await;
                 }
             }
             _ = presence.tick() => {
@@ -318,14 +320,24 @@ pub(super) async fn present<'a>(
     db: &(impl GenericClient + Sync),
     owners: &[&'a str],
 ) -> Result<HashSet<&'a str>, Error> {
+    present_on(db, owners, GAME_CHANNEL.get().map(String::as_str)).await
+}
+
+// The AI is a continuously available seat without a browser lease.
+async fn present_on<'a>(
+    db: &(impl GenericClient + Sync),
+    owners: &[&'a str],
+    channel: Option<&str>,
+) -> Result<HashSet<&'a str>, Error> {
     if owners.is_empty() {
-        return Ok(HashSet::new());
+        return Ok(HashSet::from(["AI"]));
     }
-    let Some(channel) = GAME_CHANNEL.get() else {
+    let Some(channel) = channel else {
         return Ok(owners
             .iter()
             .copied()
             .filter(|o| registry::online(o))
+            .chain(["AI"])
             .collect());
     };
     let keys: Vec<_> = owners.iter().map(|o| presence_key(channel, o)).collect();
@@ -343,5 +355,14 @@ pub(super) async fn present<'a>(
         .iter()
         .zip(keys)
         .filter_map(|(&owner, key)| active.contains(&key).then_some(owner))
+        .chain(["AI"])
         .collect())
+}
+
+#[cfg(test)]
+impl Cluster {
+    /// Tests use schema-specific listeners in a shared process.
+    pub(super) async fn present<'a>(&self, db: &Client, owners: &[&'a str]) -> HashSet<&'a str> {
+        present_on(db, owners, Some(&self.game)).await.unwrap()
+    }
 }

@@ -11,6 +11,10 @@ pub(super) use profile::visible_portrait;
 mod seats;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(in crate::native) use tests::earned::GuestAward;
+#[cfg(all(test, feature = "native-push"))]
+pub(super) use tests::logout;
 
 use super::{Identity, Reply, Request, outbound};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -142,10 +146,20 @@ pub async fn hello(
     })
 }
 
+/// An unavailable credential store must fail closed without claiming the
+/// login has expired. Its socket can reconnect and recover any receipts.
+#[derive(Debug)]
+pub(super) struct Unavailable;
+
 /// Ask the primary for the remaining lease, keeping host clock skew out of
-/// WebSocket deadlines. A concurrent rename, revocation or DB error closes
-/// the signed-in socket. Renewal extends the timer on its next recheck.
-pub async fn lifetime(db: &(impl GenericClient + Sync), identity: &Identity) -> Option<Duration> {
+/// WebSocket deadlines. Renewal extends the timer on its next recheck.
+pub(super) async fn lifetime(
+    db: &(impl GenericClient + Sync),
+    identity: &Identity,
+) -> std::result::Result<Option<Duration>, Unavailable> {
+    let (Some(session), Some(user)) = (&identity.session, &identity.user) else {
+        return Ok(None);
+    };
     let row = db
         .query_typed_opt(
             "SELECT ceil(extract(epoch FROM (expires-statement_timestamp())) * 1000)::bigint
@@ -153,22 +167,31 @@ pub async fn lifetime(db: &(impl GenericClient + Sync), identity: &Identity) -> 
          WHERE owner=$1 AND token=$2 AND username=$3 AND expires>statement_timestamp()",
             &[
                 (&identity.owner, Type::TEXT),
-                (identity.session.as_ref()?, Type::TEXT),
-                (identity.user.as_ref()?, Type::TEXT),
+                (session, Type::TEXT),
+                (user, Type::TEXT),
             ],
         )
         .await
-        .ok()??;
-    let millis: i64 = row.try_get(0).ok()?;
-    Some(Duration::from_millis(millis.try_into().ok()?))
+        .map_err(|_| Unavailable)?;
+    let Some(row) = row else { return Ok(None) };
+    let millis: i64 = row.try_get(0).map_err(|_| Unavailable)?;
+    Ok(Some(Duration::from_millis(
+        millis.try_into().map_err(|_| Unavailable)?,
+    )))
 }
 
 /// Recheck the owner captured at hello before private reads or game writes.
-pub async fn valid(db: &(impl GenericClient + Sync), identity: &Identity) -> bool {
+pub(super) async fn valid(
+    db: &(impl GenericClient + Sync),
+    identity: &Identity,
+) -> std::result::Result<bool, Unavailable> {
     if identity.session.is_none() {
-        identity.user.is_none() && matches!(claimed(db, &identity.owner).await, Ok(false))
+        Ok(identity.user.is_none()
+            && !claimed(db, &identity.owner)
+                .await
+                .map_err(|_| Unavailable)?)
     } else {
-        lifetime(db, identity).await.is_some()
+        Ok(lifetime(db, identity).await?.is_some())
     }
 }
 
@@ -204,10 +227,12 @@ fn session_name(req: &Request) -> &'static str {
 // Only the raw cookies required for renewal, logout or a provider flow
 // survive duplicate and syntax checks in http/account.rs.
 fn raw_cookie<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
-    req.headers.get("cookie")?.split("; ").find_map(|part| {
-        let (key, value) = part.split_once('=')?;
+    let mut values = req.headers.get("cookie")?.split(';').filter_map(|part| {
+        let (key, value) = part.trim_start().split_once('=')?;
         (key == name).then_some(value)
-    })
+    });
+    let value = values.next()?;
+    values.next().is_none().then_some(value)
 }
 
 fn set_cookie(req: &Request, response: &mut Reply, name: &str, token: &str, seconds: u32) {
@@ -222,8 +247,7 @@ async fn signed_out(db: &Client, req: &Request) -> Result<Reply> {
     let mut response = reply(200, json!({"user": null}));
     providers(&mut response.body);
     if public(req) {
-        response.body["registration"] =
-            json!(std::env::var("PUBLIC_REGISTRATION").as_deref() == Ok("1"));
+        response.body["registration"] = registration(req).into();
         let value = match (&req.client.access.guest, raw_cookie(req, GUEST)) {
             (Some(owner), Some(old)) if !claimed(db, owner).await? => old.to_owned(),
             _ => secret()?,
@@ -530,6 +554,10 @@ pub(in crate::native) fn profile_art(profile: &Value) -> Value {
 }
 
 fn registration(req: &Request) -> bool {
+    #[cfg(test)]
+    if let Ok(setting) = tests::REGISTRATION.try_with(|v| *v) {
+        return !public(req) || setting;
+    }
     !public(req) || std::env::var("PUBLIC_REGISTRATION").as_deref() == Ok("1")
 }
 

@@ -1,9 +1,6 @@
 use super::{browser::*, *};
 use crate::native::{
-    matches::retention::maintain_at,
-    now,
-    rooms::deck::opponent,
-    testdb::{clustered, replicas},
+    matches::retention::maintain_at, now, rooms::deck::opponent, testdb::replicas,
 };
 use trace7_command::Side;
 
@@ -63,7 +60,7 @@ async fn sweep(db: &mut Client, game: &Value) {
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn guest_deal_renews_on_play_and_claim_retains_only_live_matches_and_their_recordings() {
-    clustered(|mut db, left, right| async move {
+    kdf::clustered(|mut db, left, right| async move {
         let guest_cookie = public_site(&left).account("").await.guest();
         let owner = digest(&format!(
             "guest\0https://example.test\0{}",

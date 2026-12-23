@@ -6,6 +6,35 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use trace7_formats::profile_card;
 
+/// The builder accepts incomplete prose and selectors left over from
+/// a previous position. Verification and publication must check the clues
+/// against the newly selected cards, without invalidating a playable prefix.
+pub(super) fn check_details(p: &Value) -> Result<(), &'static str> {
+    if p["title"].as_str().is_none_or(|s| s.trim().is_empty()) {
+        return Err("Add a title to your puzzle.");
+    }
+    let incomplete = p["intel"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .any(|note| {
+            note.trim().is_empty()
+                || note.split('{').skip(1).any(|tail| {
+                    tail.split_once('}').is_some_and(|(token, _)| {
+                        !token.is_empty()
+                            && token
+                                .bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    })
+                })
+        });
+    if incomplete || listing::summary(p).is_none() {
+        return Err("Check the starting intel.");
+    }
+    Ok(())
+}
+
 pub(super) fn description(p: &Value) -> bool {
     p["title"].as_str().is_some_and(|s| plain(s, 120, false))
         && matches!(p["difficulty"].as_u64(), Some(1..=4))
@@ -57,8 +86,8 @@ struct Setup<'a> {
     replies: Option<[(); 0]>,
     #[serde(rename = "alternatives")]
     _alternatives: Option<[(); 0]>,
-    #[serde(rename = "abilitiesUsed")]
-    _abilities_used: Option<[(); 0]>,
+    #[serde(default)]
+    abilities_used: Vec<serde::de::IgnoredAny>,
     defense: Option<bool>,
 }
 
@@ -138,9 +167,11 @@ struct Placed<'a> {
     faceup: Option<bool>,
     marks: Option<HashMap<&'a str, u8>>,
     counters: Option<HashMap<&'a str, u8>>,
+    #[serde(default)]
+    hosted: Vec<Slot<'a>>,
 }
 
-fn server(id: &str) -> bool {
+pub(in crate::native) fn server(id: &str) -> bool {
     matches!(id, "hq" | "rd" | "archives")
         || id.strip_prefix("remote").is_some_and(|s| {
             (1..=2).contains(&s.len())
@@ -184,6 +215,7 @@ impl Slot<'_> {
                 Self::Name(_) => true,
                 Self::Card(slot) => {
                     slot.rezzed.is_none()
+                        && slot.hosted.is_empty()
                         && slot.installed.is_none()
                         && slot.faceup.is_none()
                         && slot.counters.is_none()
@@ -191,7 +223,13 @@ impl Slot<'_> {
                 }
             }
     }
+    fn needs_placement(&self) -> bool {
+        matches!(self,Self::Card(p) if !p.hosted.is_empty() || p.marks.as_ref().is_some_and(|m|!m.is_empty()))
+    }
     fn installed(&self, side: &str, kinds: &[&str], serial: u8) -> bool {
+        self.placed(side, kinds, serial, 0)
+    }
+    fn placed(&self, side: &str, kinds: &[&str], serial: u8, depth: u8) -> bool {
         let Some((printed, kind)) = profile_card(self.id()) else {
             return false;
         };
@@ -200,8 +238,19 @@ impl Slot<'_> {
             && match self {
                 Self::Name(_) => true,
                 Self::Card(slot) => {
-                    slot.faceup.is_none()
-                        && slot.marks.as_ref().is_none_or(HashMap::is_empty)
+                    (depth != 0 || slot.faceup.is_none())
+                        && slot
+                            .marks
+                            .as_ref()
+                            .is_none_or(|m| m.iter().all(|(k, v)| *k == "used" && *v == serial))
+                        && slot.hosted.len() <= 50
+                        && slot.hosted.iter().all(|p| {
+                            depth < 4
+                                && profile_card(p.id()).is_some_and(|(child, kind)| {
+                                    kind != "identity"
+                                        && p.placed(child, &[kind], serial, depth + 1)
+                                })
+                        })
                         && slot.installed.is_none_or(|n| n == serial)
                         && (slot.rezzed.is_none() || side == "corp" && kind != "agenda")
                         && slot
@@ -235,6 +284,7 @@ impl Seat<'_> {
                         Slot::Name(_) => true,
                         Slot::Card(slot) => {
                             side == "corp"
+                                && slot.hosted.is_empty()
                                 && slot.installed.is_none()
                                 && slot.rezzed.is_none()
                                 && slot.marks.is_none()
@@ -281,14 +331,12 @@ impl Target<'_> {
     }
 }
 
-fn flag(name: &str, value: u16) -> bool {
-    if name == "actions" {
-        return value <= 99 * 13;
-    }
-    value <= 99
+fn flag(name: &str, value: u16, named: usize) -> bool {
+    trace7_live::manual::puzzle::valid_history_count(name, value, named)
         && (matches!(
             name,
             "acted"
+                | "actions"
                 | "distinct"
                 | "mark:hq"
                 | "mark:rd"
@@ -431,6 +479,39 @@ fn complete(v: &Value) -> bool {
     }
 }
 
+fn opening_serial(side: &str, active: Option<&str>) -> u8 {
+    10 - u8::from(side == "corp") - u8::from(active.is_some_and(|a| a != side))
+}
+
+fn rig_card(card: &Slot<'_>, serial: u8) -> bool {
+    card.installed("runner", &["program", "hardware", "resource"], serial)
+}
+
+/// Report catalog field failures separately while sharing the same typed
+/// placement and selector checks with the draft editor.
+pub(super) fn catalog_fields(p: &Value) -> Result<(), &'static str> {
+    let side = p["side"].as_str().ok_or("side")?;
+    if !Target::deserialize(&p["target"]).is_ok_and(|target| target.valid(side)) {
+        return Err("target kind or details");
+    }
+    if let Some(rig) = p.get("rig") {
+        let serial = opening_serial(side, p["active"].as_str());
+        if !rig.as_array().is_some_and(|slots| {
+            slots
+                .iter()
+                .all(|v| Slot::deserialize(v).is_ok_and(|card| rig_card(&card, serial)))
+        }) {
+            return Err("rig card");
+        }
+    }
+    if let Some(intel) = p.get("intel")
+        && !intel.as_array().is_some_and(|rows| rows.iter().all(clue))
+    {
+        return Err("intel");
+    }
+    Ok(())
+}
+
 pub(super) fn valid(p: &Value) -> bool {
     if !complete(p) {
         return false;
@@ -461,7 +542,10 @@ pub(super) fn valid(p: &Value) -> bool {
         || s.rig.len() > 30
         || s.intel.len() > 24
         || !s.intel.iter().all(clue)
-        || !s.flags.iter().all(|(&key, &n)| flag(key, n))
+        || !s
+            .flags
+            .iter()
+            .all(|(&key, &n)| flag(key, n, s.abilities_used.len()))
         || s.timing.is_some_and(|t| {
             t.corp.is_some_and(|c| !c.valid(false)) || t.runner.is_some_and(|r| !r.valid(true))
         })
@@ -471,14 +555,20 @@ pub(super) fn valid(p: &Value) -> bool {
     let (Some(c), Some(r)) = (s.corp.count("corp"), s.runner.count("runner")) else {
         return false;
     };
-    let serial = 10 - u8::from(s.side == "corp") - u8::from(s.active.is_some_and(|a| a != s.side));
-    if !s
-        .rig
-        .iter()
-        .all(|card| card.installed("runner", &["program", "hardware", "resource"], serial))
-    {
+    let serial = opening_serial(s.side, s.active);
+    if !s.rig.iter().all(|card| rig_card(card, serial)) {
         return false;
     }
+    let needs_placement = !s.abilities_used.is_empty()
+        || s.flags.contains_key("distinct")
+        || s.rig
+            .iter()
+            .chain(
+                s.servers
+                    .iter()
+                    .flat_map(|site| site.ice.iter().chain(&site.root)),
+            )
+            .any(Slot::needs_placement);
     let mut installed = s.rig.len();
     let mut seen = HashSet::new();
     for site in s.servers {
@@ -511,5 +601,9 @@ pub(super) fn valid(p: &Value) -> bool {
         }
         installed += site.ice.len() + site.root.len();
     }
-    installed <= 50 && c + r + installed <= 200
+    // The engine owns host eligibility, installed versus held limits, and
+    // references to physical copies. No authored actions execute on load.
+    installed <= 50
+        && c + r + installed <= 200
+        && (!needs_placement || trace7_live::manual::ManualMatch::from_puzzle(p).is_ok())
 }

@@ -88,6 +88,11 @@ function decisionTrace(view) {
     delete row[text]
     delete row[message]
   }, action => {
+    // The offline pilot cannot submit a private approach-pass plan.
+    // Native Match attaches the control after the rules projection.
+    // Its presence, authentication and recovery are checked in
+    // transcript/tests/transactions/shortcuts/approaches.rs.
+    delete action.passOnApproach
     delete action.costExplanation
     if (action.terms) {
       delete action.terms.effect

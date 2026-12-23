@@ -33,7 +33,7 @@ fn check_windows(mut game: ManualMatch, shortcut: impl Fn(&Action) -> bool) {
     assert!(!legal.iter().any(&shortcut));
     for (actor, smart) in [(other, true), (seat, false), (other, false), (seat, true)] {
         timing.update(actor, "windows").unwrap();
-        timing.reconfigure(&mut game, "windows");
+        timing.reconfigure(&mut game, actor, "windows").unwrap();
         assert_eq!(game.revision(), revision);
         assert_eq!(game.trusted_game().side, seat);
         assert_eq!(game.trusted_game().legal_actions(), legal);
@@ -106,7 +106,7 @@ fn hold_reveals_the_entire_order_and_its_actions_only_to_the_deciding_seat() {
     ] {
         if let Some(actor) = toggle {
             timing.update(actor, "hold").unwrap();
-            timing.reconfigure(&mut game, "hold");
+            timing.reconfigure(&mut game, actor, "hold").unwrap();
         }
         let g = game.trusted_game();
         assert_eq!(g.legal_actions(), legal);
@@ -149,4 +149,87 @@ fn grouped_decline_follows_runner_windows_without_changing_archives_targets() {
     check_windows(game, |a| {
         matches!(a, Action::Encounter(RunChoice::SkipFaceup(_)))
     });
+}
+
+fn interrupted_break(seat: Side) -> ManualMatch {
+    use crate::native::matches::selective::{position, rows};
+    let mut game = match seat {
+        Corp => position("pharos", json!(["cleaver"]), 1, true, false),
+        Runner => position(
+            "endless_eula",
+            json!(["corroder", "e3_feedback_implants"]),
+            20,
+            false,
+            false,
+        ),
+    };
+    Timing::smart().configure(&mut game);
+    let index = game
+        .menu(Runner)
+        .iter()
+        .position(|action| {
+            matches!(
+                (seat, action),
+                (Corp, Action::Encounter(RunChoice::Pump { .. }))
+                    | (Runner, Action::Encounter(RunChoice::Break { .. }))
+            )
+        })
+        .unwrap();
+    rows(
+        &mut game,
+        index,
+        if seat == Corp { &[1, 2] } else { &[0, 1] },
+    );
+    assert_eq!(game.trusted_game().side, seat);
+    assert!(game.trusted_game().group_break_declines());
+    game
+}
+
+#[test]
+fn repeated_break_answers_require_that_seats_consent_even_after_resume() {
+    let warning = "{0} ({1} skips repeats during this break.)";
+    for seat in SIDES {
+        let initial = interrupted_break(seat);
+        let legal = initial.trusted_game().legal_actions();
+        let other = seat.other();
+        assert_eq!(board(&initial, seat)["promptMessage"]["key"], warning);
+        for setting in ["stop/encounter-ice/able", "hold", "windows"] {
+            let mut game = initial.clone();
+            let mut timing = Timing::smart();
+            for actor in [other, seat] {
+                let private = board(&game, actor.other());
+                timing.update(actor, setting).unwrap();
+                timing.reconfigure(&mut game, actor, setting).unwrap();
+                assert_eq!(game.trusted_game().legal_actions(), legal);
+                assert_eq!(game.trusted_game().group_break_declines(), actor != seat);
+                assert_eq!(board(&game, actor.other()), private);
+                assert_eq!(
+                    board(&game, seat)["promptMessage"]["key"] == warning,
+                    actor != seat
+                );
+            }
+
+            // The first No is local. A later Smart setting may only group
+            // subsequent decisions after another explicit authorization.
+            let b = binding(&game);
+            let (_, frame) = b.save_step(&game, &timing, None).unwrap();
+            let (mut resumed, settings) = b.resume_step::<Timing>(&frame).unwrap();
+            settings.resume_pending(&mut resumed).unwrap();
+            assert!(!resumed.trusted_game().group_break_declines());
+            assert_eq!(resumed.trusted_game().legal_actions(), legal);
+            choose(&mut resumed, Action::Answer(false));
+            assert_eq!(resumed.trusted_game().side, seat);
+            assert!(resumed.menu(seat).contains(&Action::Answer(true)));
+            Timing::smart().configure(&mut resumed);
+            assert!(resumed.trusted_game().group_break_declines());
+            assert!(resumed.menu(seat).contains(&Action::Answer(false)));
+        }
+
+        let mut smart = initial;
+        choose(&mut smart, Action::Answer(false));
+        let state = smart.trusted_game();
+        assert_eq!(state.side, Runner);
+        let encounter = state.run.as_ref().unwrap();
+        assert_eq!(encounter.subs.iter().filter(|row| row.broken).count(), 2);
+    }
 }

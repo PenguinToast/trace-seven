@@ -17,7 +17,7 @@ pub(super) fn starter_kit(signature: PrintId, kit_count: u8) -> Loadout {
         runner: Runner::Criminal,
         signature,
         loot: vec![],
-        kit_count,
+        kit_count: Some(kit_count),
         guests: vec![],
         suppliers: vec![],
         lender: None,

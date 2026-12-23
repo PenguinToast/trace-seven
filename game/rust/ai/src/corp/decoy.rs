@@ -32,7 +32,10 @@ fn ambush(p: &impl Visible) -> Option<Ambush> {
 // Only use the registered pool when the observed zones completely account
 // for it. No inference depends on the identity of a sealed or unseen card.
 fn exclude(pool: &mut List, p: &Seen) -> Option<()> {
-    if let Some(id) = p.id.filter(|id| id.card().side.is_corp()) {
+    if let Some(id) =
+        p.id.filter(|id| id.card().side.is_corp())
+            .and_then(trace7_rules::cards::deck_print)
+    {
         let copies = pool.get_mut(&id)?;
         *copies = copies.checked_sub(1)?;
     }
@@ -43,7 +46,7 @@ fn exclude(pool: &mut List, p: &Seen) -> Option<()> {
 }
 
 impl Seat<'_> {
-    pub(super) fn remaining_corp_deck(&self) -> Option<List> {
+    pub(crate) fn remaining_corp_deck(&self) -> Option<List> {
         let v = self.view;
         let c = &v.corp;
         let mut pool = self.own?.clone();
@@ -227,7 +230,7 @@ impl Seat<'_> {
                 return if armed && self.asset_cover(card, true) {
                     46
                 } else if hit.core {
-                    0
+                    -10
                 } else {
                     27
                 };

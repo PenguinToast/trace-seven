@@ -1,6 +1,12 @@
 //! Decide only the first action in a damage line. Damage prevention,
 //! changed trace funds and tag avoidance may invalidate the next step.
 use super::*;
+pub(crate) mod dig;
+pub(crate) mod discovery;
+mod draw;
+pub(crate) mod response;
+mod scoring;
+pub(crate) mod search;
 use trace7_rules::cards::{Condition, Event, ability::Cost, behavior::Damage, effects, prevention};
 
 #[derive(Default, Clone, Copy)]
@@ -58,7 +64,7 @@ fn conditions(d: &Definition, tags: i64, offered: bool) -> bool {
 }
 
 impl Seat<'_> {
-    fn meat_shield(&self) -> i64 {
+    pub(super) fn meat_shield(&self) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed)
             .filter_map(|p| {
@@ -82,7 +88,7 @@ impl Seat<'_> {
             .sum()
     }
 
-    fn flatline_blocked(&self) -> bool {
+    pub(super) fn flatline_blocked(&self) -> bool {
         self.view.corp.face > 0
             && self
                 .view
@@ -113,6 +119,10 @@ impl Seat<'_> {
                     hit.tags -= i64::from(spend);
                 }
                 Hint::TagUnlessPay(n) if i64::from(n) > r.credits => hit.tags += 1,
+                Hint::MeatPerTag(n) => {
+                    hit.damage += tags * i64::from(n);
+                    hit.meat += tags * i64::from(n);
+                }
                 Hint::DamagePerTag { cap, .. } => hit.damage += tags.min(i64::from(cap)),
                 Hint::DamagePerPointScored
                     if card.damage_play() || self.view.corp.scored_this_turn > 0 =>
@@ -127,26 +137,29 @@ impl Seat<'_> {
             }
         }
         if hit.meat > 0 {
-            let extra = self
-                .view
-                .corp
-                .scored
-                .iter()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
-                .flat_map(|d| d.modifiers)
-                .map(|m| {
-                    if let Modifier::MeatDamageBonus(n) = m {
-                        i64::from(*n)
-                    } else {
-                        0
-                    }
-                })
-                .sum::<i64>();
+            let extra = self.meat_bonus();
             hit.meat += extra;
             hit.damage += extra;
         }
         hit
+    }
+
+    fn meat_bonus(&self) -> i64 {
+        self.view
+            .corp
+            .scored
+            .iter()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .flat_map(|d| d.modifiers)
+            .map(|m| {
+                if let Modifier::MeatDamageBonus(n) = m {
+                    i64::from(*n)
+                } else {
+                    0
+                }
+            })
+            .sum()
     }
 
     pub(super) fn strike(&self, card: &impl Visible, d: &Definition, tags: i64) -> Strike {
@@ -160,10 +173,42 @@ impl Seat<'_> {
         hit
     }
 
+    /// A scored agenda may forfeit itself to give a tag. Evaluate
+    /// the resulting damage line after the forfeiture, when operations
+    /// cannot yet be in the current decision menu.
+    pub(super) fn lethal_after_tag(&self) -> bool {
+        let mut state = self.race();
+        state.tags += 1;
+        !self.flatline_blocked() && self.hits(state, 1, false).is_some()
+    }
+
+    /// Follow a legal enabling action through the same sequence of
+    /// distinct, payable attacks as an already tagged Runner.
+    pub(super) fn lethal_after_replay(&self, replay: &Offer, tags: i64) -> bool {
+        let mut race = self.race();
+        race.tags += tags;
+        race.funds -= cost(replay);
+        race.clicks -= replay.click_cost.max(1);
+        !self.flatline_blocked() && self.hits(race, 1, false).is_some()
+    }
+
+    /// During upkeep the action menu does not exist yet. Price the
+    /// visible operation sequence with printed costs and the basic
+    /// credits the Corp can still click for.
+    pub(super) fn funded_from_hand(&self) -> bool {
+        let state = self.race();
+        state.tags > 0 && !self.flatline_blocked() && self.hits(state, 1, false).is_some()
+    }
+
+    pub(super) fn lethal_on_current_tags(&self) -> bool {
+        let state = self.race();
+        state.tags > 0
+            && !self.flatline_blocked()
+            && (self.hits(state, 1, false).is_some() || self.hits(state, 0, true).is_some())
+    }
+
     pub(super) fn lethal_score(&self, p: &impl Visible) -> bool {
-        let runner = &self.view.runner;
-        !self.flatline_blocked() && rules(p).is_some_and(|d|d.ai.iter().any(|h|
-            matches!(h,Hint::ScoreDamageIfTagged(n) if runner.tags>0 && usize::from(*n)>runner.hand_size)))
+        self.lethal_score_after(p, self.credits)
     }
 
     /// Untapped, already-legal tag counters. One card can fund repeated
@@ -273,13 +318,78 @@ impl Seat<'_> {
         None
     }
 
+    fn draw_for_known_hit(&self) -> Option<usize> {
+        let id = self.memory.knowledge.top()?;
+        let face = id.card();
+        let d = definition(id)?;
+        if face.kind != Kind::Operation || !conditions(d, self.view.runner.tags, false) {
+            return None;
+        }
+        let piece = Seen {
+            id: Some(id),
+            ..Default::default()
+        };
+        let mut race = self.race();
+        let play = if face.has_subtype("triple") {
+            3
+        } else if face.has_subtype("double") {
+            2
+        } else {
+            1
+        };
+        let credits = (i64::from(face.cost.unwrap_or_default()) - self.credits).max(0);
+        if self.clicks < 1 + play + credits {
+            return None;
+        }
+        race.apply(self.shot(&piece, d, race.tags));
+        if race.grip >= 0 {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.early_answer)
+    }
+
     pub(super) fn damage_plan(&self) -> Option<usize> {
-        if self.clicks <= 0
-            || self.flatline_blocked()
-            || !self
-                .hand
-                .iter()
-                .any(|p| printed(p).is_some_and(|f| f.kind == Kind::Operation))
+        if self.clicks <= 0 || self.flatline_blocked() {
+            return None;
+        }
+        if let Some(i) = self.lethal_response() {
+            return Some(i);
+        }
+        // If an immediately lethal sequence needs funding, take only
+        // its shortfall before paying for the first attack.
+        if self.level == ARCHITECT
+            && self.clicks >= 2
+            && self.hits(self.race(), 0, false).is_none()
+            && self.hits(self.race(), 0, true).is_some()
+            && self.hand.iter().any(|p| {
+                rules(p).is_some_and(|d| {
+                    d.ai.iter()
+                        .any(|h| matches!(h, Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. }))
+                })
+            })
+            && let Some(i) = self.view.offers.iter().position(|a| a.kind == "credit")
+        {
+            return Some(i);
+        }
+        if let Some(win) = self.damage_discovery() {
+            return Some(win.first);
+        }
+        if let Some(draw) = self.damage_draw() {
+            return Some(draw);
+        }
+        if self.level == ARCHITECT
+            && self.hits(self.race(), 0, false).is_none()
+            && let Some(draw) = self.draw_for_known_hit()
+        {
+            return Some(draw);
+        }
+        if !self
+            .hand
+            .iter()
+            .any(|p| printed(p).is_some_and(|f| f.kind == Kind::Operation))
         {
             return None;
         }
@@ -315,7 +425,7 @@ impl Seat<'_> {
         }
         let mut race = self.race();
         race.apply(self.shot(p, d, race.tags));
-        if race.grip < 0 || self.hits(race, 1, false).is_some() {
+        if race.grip < 0 || self.hits(race, 1, false).is_some() || self.spends_last_turns(1) {
             self.view
                 .offers
                 .iter()

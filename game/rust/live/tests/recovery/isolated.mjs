@@ -7,7 +7,18 @@
 // Triggers and paid abilities use the saved physical subject. Cold runs
 // cover their interrupted encounter and all branches to the next action or
 // victory. Nested decisions requiring other earlier effects remain separate.
+import { transfers } from './transfers.mjs'
+import { installs } from './installs.mjs'
+import { early } from './early.mjs'
+import { later } from './later.mjs'
+import { first } from './first.mjs'
+import { second } from './second.mjs'
+import { distinctOutcomes } from './distinct.mjs'
+import { physical } from './physical.mjs'
+import { settlements } from './synchronous/settlements.mjs'
 import assert from 'node:assert/strict'
+import { def, printed } from '../../../../engine/pieces.ts'
+import { registry } from '../../../../engine/api.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
@@ -135,14 +146,20 @@ function changes(before, g, next) {
 // Within a branch the historical engine can rotate a public handle while
 // moving the very same card to a new zone. Anchor each reference to that
 // physical object at the checkpoint, including duplicates of one print.
-function copies(g) {
+function copies(g, index) {
   const seats = ['runner', 'corp'].flatMap(side => {
     const p = g[side]
     return [p.identity, ...p.deck, ...p.hand, ...p.discard, ...p.scored, ...p.other]
   })
   const all = [...seats, ...g.rig, ...g.servers.flatMap(s => [...s.root, ...s.ice])]
   const inventory = new Map(all.map(p => [p, p.uid]))
+  let opening = true
   return step => {
+    if (opening && index !== undefined) {
+      opening = false
+      const facts = physical(index, g, inventory)
+      if (facts) step.physical = facts
+    }
     const changed = new Map()
     for (const [p, key] of inventory) if (p.uid !== key) changed.set(p.uid, key)
     const original = ref => changed.get(ref) ?? ref
@@ -159,26 +176,88 @@ function copies(g) {
   }
 }
 
+// Identical copies lead to identical payment menus. Capture the source
+// still awaiting consent, including the second copy after a zero spend.
+function selectedPrevention(index, step, game) {
+  const encounter = index === 189 && step === 0
+  const damage = (index === 258 || index === 308) && step < 2
+  if (!encounter && !damage) return
+  const { selection, choice } = game.decisionState()
+  assert.equal(selectionKey(choice), encounter
+    ? 'airbladex_jsrf_ed/prevent-encounter-ability'
+    : 'airbladex_jsrf_ed/prevent-net-damage')
+  assert.equal(selection.p.id, 'airbladex_jsrf_ed')
+  return { subject: [encounter ? 'prevent-encounter' : 'prevent-damage', selection.p.uid] }
+}
+
 function branch(index) {
   const sample = fixtures[index]
   const { expected } = cases[index]
   const paths = sample.paths.map((path, b) => {
     const { game } = openBoundary(sample)
-    const anchor = copies(game)
+    const anchor = copies(game, index)
+    const install = selectedInstall(index, game)
     return path.map((token, t) => {
       const before = material(game)
       const offsets = visibility.has(index) && ['corp', 'runner'].map(side =>
         game.transcript.project(side).events?.at(-1)?.at ?? -1)
       const pick = game.menu().findIndex((_, k) => inputId(game, k) === token)
       assert.ok(pick >= 0)
+      const selected = install && t === 0 ? game.current.options[pick].card : undefined
       applyUninterrupted(game, game.wireKey(pick))
+      // As in the original cold replay helper, the two World Tree memory
+      // payments predate the private confirmation of an empty search.
+      if (cases[index].ids[0] === '/free-memory' &&
+          cases[index].ids.includes('world_tree') && path.length === 1) {
+        assert.equal(selectionKey(game.decisionState().choice), 'world_tree/install-card')
+        assert.deepEqual(game.project('runner').actions.map(a => a.mode), ['decline'])
+        applyUninterrupted(game, game.wireKey(0))
+      }
       const receipt = expected.answers[b][t]
       assert.equal(position(game), receipt)
-      return anchor({ token, receipt, pick, ...changes(before, game, game.winner ? null : game.current),
+      // Two allocations can leave the same menu and balances. Preserve
+      // explicit zero assignments and the physical account at the cursor.
+      const split = !game.winner && cases[index].ids[0] === '/funding-source'
+        ? game.decisionState().selection : undefined
+      const account = source => typeof source === 'string' ? source : source.uid
+      const allocation = split?.payment && split.assigned.length ? {
+        assigned: split.assigned.map(({ source, used }) => [account(source), used]),
+        remaining: split.remaining.map(account),
+      } : undefined
+      return anchor({ token, receipt, pick,
+        ...install?.(t, selected),
+        ...changes(before, game, game.winner ? null : game.current),
+        ...(allocation && { allocation }),
+        ...selectedPrevention(index, t, game),
         ...(offsets && { information: information(game, offsets) }) })
     })
   })
   return { ...header(index, openBoundary(sample).game), paths }
+}
+
+// Both campaign copies can have the same title and the same legal
+// destinations. Store the pre-install handle even when play rotates it.
+function selectedInstall(index, game) {
+  if (![33, 39, 1118, 1120].includes(index)) return
+  const references = new Map([...game.corp.hand, ...game.corp.discard].map(p => [p, p.uid]))
+  return (step, selected) => {
+    if ((step === 0 && index !== 1118) || (step === 2 && index === 1120)) {
+      const { choice, selection } = game.decisionState()
+      assert.equal(choice.choose, 'install-destination')
+      const uid = references.get(selection.p) ?? selection.p.uid
+      if (step === 0) assert.equal(uid, selected)
+      return { subject: ['destination', uid] }
+    }
+    if (index === 1118 || index === 1120 || index === 39) {
+      const installed = game.servers.flatMap(site =>
+        site.root.flatMap((copy, slot) =>
+          references.has(copy) ? [[site.id, slot, references.get(copy)]] : []))
+      assert.equal(installed.length, 1)
+      const [rootCopy] = installed
+      if (step === 0) assert.equal(rootCopy[2], selected)
+      return { rootCopy }
+    }
+  }
 }
 
 // These v0 runs omit expiring boosts at movement. First replay the
@@ -240,7 +319,9 @@ function information(g, offsets) {
     const revealed = updates.filter(e => e.kind === 'reveal').flatMap(e => e.ids)
     return { choices, hosted, looks, revealed }
   })
-  return { seats, suppressed: g.rig.filter(p => p.marks.suppressHost).map(p => p.uid) }
+  // A faceup Runner card can lose its abilities to a host or a turn
+  // declaration. Consult the same effective definition the engine uses.
+  return { seats, suppressed: g.rig.filter(p => printed(p) && def(p) !== registry[p.id]).map(p => p.uid) }
 }
 
 // The source leaving play alone cannot prove the intended ice was marked.
@@ -292,6 +373,26 @@ function printedMark(index, target, g, value) {
 const stops = [670, 671, 672, 694, 698, 701, 710, 961, 1008, 1013, 1017, 1019, 1568]
 // Some paid and optional instructions change only a once-per-turn flag,
 // a particular copy's position, or the remaining encounter's instructions.
+// A common follow-up menu can hide a different installation, subroutine
+// owner or penalty target. Check the selected physical copy independently.
+function pendingSubject(index, game, selected) {
+  if (![473, 611, 699, 911, 955, 977, 1346, 1358, 1386, 1408, 1462, 1489, 1552].includes(index)) return
+  const { choice, selection } = game.decisionState()
+  const uid = (selection.t ?? selection.p).uid
+  assert.equal(uid, selected)
+  switch (choice.choose) {
+    case 'install-destination':
+    case 'remote':
+    case 'site':
+    case 'server': return ['destination', uid]
+    case 'install-replacement': return ['replacement', uid]
+    case 'ice-position': return ['position', uid]
+    case 'fire-copied-subroutine': return ['subroutine', uid]
+    case 'tags': return ['penalty', uid]
+    default: assert.fail('unexpected follow-up for position ' + index)
+  }
+}
+
 function checkpointFact(index, g, original, priorTarget) {
   if (![654, 804, 1256, 901, 1165, 1172, 1196, 1219, 1243, 1253, 1390, 1397, 1419, 1434].includes(index)) return
   const { p } = original.decisionState().selection
@@ -333,6 +434,43 @@ function checkpointFact(index, g, original, priorTarget) {
   }
 }
 
+// Equal balances and piles can still conceal different committed instructions.
+// Use the archived actor's choice and the facts emitted by the reference rule.
+function resolution(index, before, fork, pick) {
+  if (![604, 1160, 1181, 1431].includes(index)) return
+  const { p } = before.decisionState().selection
+  const facts = fork.transcript.project('runner').events.slice(
+    before.transcript.project('runner').events.length)
+  switch (index) {
+    case 604: {
+      const replacement = facts.filter(e => e.kind === 'run' && e.replacement)
+      const breached = !!fork.flags['breach:hq']
+      assert.equal(replacement.length, +!breached)
+      return { breached, replacements: replacement.map(e => [e.replacement.server, e.replacement.source.uid]) }
+    }
+    case 1160: {
+      const hits = facts.filter(e => e.kind === 'damage')
+      const left = hits.reduce((sum, e) => sum + e.amount, 0)
+      const prevented = before.flags['damage:core'] - left
+      assert.deepEqual(facts.filter(e => e.kind === 'prevent').map(e => e.uid), prevented ? [p.uid] : [])
+      assert.ok(hits.every(e => e.type === 'core'))
+      return { prevented, core: left, lethal: !!fork.winner }
+    }
+    case 1181: {
+      const paid = fork.rig.find(q => q.uid === p.uid)
+      const servers = fork.servers.filter(s => paid.marks['pay:' + s.id] === 1)
+      assert.equal(servers.length, 1)
+      return { designated: [p.uid, servers[0].id] }
+    }
+    case 1431: {
+      const type = before.current.options[pick].mode
+      const granted = fork.run.gainedSubs[p.uid].length
+      assert.equal(granted, before.runner.hand.filter(q => q.card.type === type).length)
+      return { type, ice: p.uid, granted }
+    }
+  }
+}
+
 function capture(index) {
   const sample = fixtures[index]
   const { expected, ids } = cases[index]
@@ -354,10 +492,10 @@ function capture(index) {
   const ranks = legacy[key]?.map(j => sorted[j]) ?? sorted
   const answers = Object.entries(expected.answers).map(([rank, receipt]) => {
     const fork = decision(sample)
-    const anchor = copies(fork)
+    const anchor = copies(fork, index)
     const pick = fork.menu().indexOf(ranks[rank])
     assert.ok(pick >= 0)
-    const offsets = visibility.has(index) && ['corp', 'runner'].map(side =>
+    const offsets = (visibility.has(index) || index === 1225 || index === 1409) && ['corp', 'runner'].map(side =>
       fork.transcript.project(side).events?.at(-1)?.at ?? -1)
     const priorTarget = fork.decisionState().selection.t
     const target = fork.current.options[pick].card
@@ -374,8 +512,14 @@ function capture(index) {
     const outcome = position(fork, next)
     assert.deepEqual(res.done && res.value !== undefined ? { outcome, result: res.value } : outcome, receipt)
     const settlement = changes(before, fork, next)
+    const resolved = resolution(index, g, fork, pick)
+    if (resolved) settlement.resolution = resolved
     const fact = checkpointFact(index, fork, g, priorTarget)
     if (fact) settlement.fact = fact
+    if (next && target) {
+      const subject = pendingSubject(index, fork, target)
+      if (subject) settlement.subject = subject
+    }
     if (stops.includes(index)) {
       assert.equal(ids[1], '@subroutine')
       assert.ok(!next && fork.run)
@@ -561,7 +705,15 @@ for (let i = 580; i < 1718; i++) {
 }
 
 const groups = new Set()
-for (const [name, records] of [
+const suites = { recovery: installs, transfers, early, later, first, second, s: settlements }
+const selected = process.argv.includes('--lane') && process.argv[process.argv.indexOf('--lane') + 1]
+if (selected !== false) assert.ok(Object.hasOwn(suites, selected), 'unknown fixture suite')
+const inputs = { information, changes, copies, visibility, continuation, instruction, material, hash, menu, fixtures, cases, branch, capture, bindChoices }
+const batches = Object.entries(suites)
+  .filter(([lane]) => !selected || lane === selected)
+  .flatMap(([, generate]) => generate(inputs))
+for (const [name, records] of selected ? batches : [
+  ...batches,
   ...reviewed({ visibility, continuation, instruction, material, hash, menu, fixtures, cases }),
   // answerQuestion yields raw follow-up selections, including a sole
   // mandatory target which the live Smart policy would select itself.
@@ -588,6 +740,7 @@ for (const [name, records] of [
 ]) {
   assert(!groups.has(name), 'duplicate fixture group ' + name)
   groups.add(name)
+  for (const record of records) distinctOutcomes(record)
   const rows = records.map(r => '  ' + JSON.stringify(r))
   const target = new URL(name + '.json', import.meta.url)
   const output = '[\n' + rows.join(',\n') + '\n]\n'

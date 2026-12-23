@@ -109,6 +109,43 @@ fn the_powered_heap_shuffle_only_recycles_a_selected_card() {
     }
 }
 
+#[test]
+fn heap_return_is_committed_before_the_next_optional_pick() {
+    let mut b = deal(
+        &["the_back"],
+        &[],
+        json!({"runner":{"discard":["clone_chip","simulchip"]},"rigPower":{"the_back":1}}),
+    );
+    act(&mut b, "the_back");
+    let first = b
+        .game
+        .runner
+        .discard
+        .iter()
+        .find(|p| p.id.name() == "clone_chip")
+        .unwrap()
+        .uid;
+    let cursor = b.game.random_index;
+    select(&mut b, "clone_chip", true);
+    assert_eq!(b.game.runner.deck[0].uid, first);
+    assert_eq!(b.game.random_index, cursor);
+    assert!(!b.game.actions().contains(&Action::Select(first)));
+    select(&mut b, "simulchip", false);
+    ready(&mut b, Runner);
+    assert!(b.game.random_index > cursor);
+    assert!(
+        b.game
+            .runner
+            .discard
+            .iter()
+            .any(|p| p.id.name() == "simulchip")
+    );
+    assert_eq!(
+        b.game.runner.deck.iter().filter(|p| p.uid == first).count(),
+        1
+    );
+}
+
 // resourcesRig:62
 #[test]
 fn a_program_trashed_as_payment_can_be_reinstalled_by_the_same_ability() {

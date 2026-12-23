@@ -13,6 +13,8 @@ use sha2::Sha256;
 use tokio_postgres::{GenericClient, types::Json};
 use trace7_heist::{Attempt, Job, setup::Deal};
 
+pub(super) const RETIRED: &str = "This heist used earlier rules and cannot resume. To end it, open Match or Menu and choose Concede.";
+
 mod brief;
 
 pub(in crate::native) struct Opening {
@@ -32,6 +34,18 @@ fn game_seed(private: &str, id: &str) -> String {
 }
 
 impl Match {
+    pub(super) fn paused_heist(&self, game: &super::ManualMatch, point: &super::Point) -> Value {
+        let side = Side::Runner;
+        let mut brief = self.brief(side);
+        self.add_heist(&mut brief, game);
+        let mut view = point.views[side as usize].clone();
+        super::playback::populate_log(&mut view);
+        json!({
+            "brief": brief, "view": view, "decklist": self.deck(side).cards,
+            "step": self.head, "recordedAt": point.at, "undo": false, "botError": RETIRED,
+        })
+    }
+
     pub(in crate::native) fn is_heist(&self) -> bool {
         self.option("heistSeed").is_string() || self.option("heistResult").is_object()
     }
@@ -75,7 +89,7 @@ impl Match {
         }
     }
 
-    fn abandoned(&self) -> bool {
+    pub(super) fn abandoned(&self) -> bool {
         self.option("heistAbandoned") == true || self.open_expired(now())
     }
 
@@ -185,6 +199,7 @@ async fn latest(tx: &Transaction<'_>, owner: &str) -> Result<Option<Match>> {
     {
         return Err(INVALID.into());
     }
+    m.check_result()?;
     if m.option("heistResult").is_null() {
         m.private_deal()?;
     }
@@ -207,6 +222,9 @@ pub(super) async fn abandon_expired(
             .is_some_and(|n| (0..=i64::from(m.revision)).contains(&n))
     {
         return Err(STALE.into());
+    }
+    if m.open_expired(now()) {
+        m.check_recording()?;
     }
     if m.abandoned() {
         return Err("This heist has already ended.".into());
@@ -255,7 +273,7 @@ fn next(m: &Match, prev: Attempt, p: &Value) -> Result<Attempt> {
     }
     let reward = optional(p, "reward", "Choose a reward from this job.")?;
     let job = optional(p, "job", "Choose a reachable site.")?;
-    let mut h = prev.advance(m.winner == Some(Side::Runner), job, reward)?;
+    let mut h = prev.advance(m.winner == Some(Side::Runner.into()), job, reward)?;
     if let Some(id) = optional(
         p,
         "lead",
@@ -374,3 +392,6 @@ fn expired_prep_remains_redeemable_only_with_original_owner_and_attempt() {
     m.settings.get_mut("heistResult").unwrap()["route"]["bonus"] = true.into();
     assert!(m.verify_result().is_err());
 }
+
+#[cfg(test)]
+mod tests;

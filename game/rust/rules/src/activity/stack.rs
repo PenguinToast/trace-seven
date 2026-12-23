@@ -21,7 +21,15 @@ pub(crate) struct Scope {
     click_target: Option<crate::Uid>,
     /// A subroutine selection or its prevention may interrupt a paid break.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    break_paid: u16,
+    break_paid: BreakPrice,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum BreakPrice {
+    #[default]
+    Free,
+    Credits(u16),
+    Clicks(u8),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -37,6 +45,10 @@ pub(crate) struct Stack {
     pub(crate) cascades: Option<Box<crate::run::cascade::Log>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pending: Vec<Pending>,
+    /// A lockdown resolves at the following Corp turn, after its final
+    /// instruction has left the queue. Keep the play and its parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lockdown: Option<Box<Scope>>,
     /// Only a granted play still awaiting its announcement needs to
     /// remember the authorizing instruction across payment prompts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -45,6 +57,10 @@ pub(crate) struct Stack {
     /// may own a delayed cleanup. Usually at most one play is resolving.
     #[serde(skip)]
     resolutions: Vec<(u64, EventId)>,
+    /// Only one priority answer can be outstanding. This resolution
+    /// confirms that it actually ran, even when it produced no effect.
+    #[serde(skip)]
+    pub(crate) answer_committed: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     sequence: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -173,7 +189,7 @@ impl Scope {
             announced: false,
             play_clicks: 0,
             click_target: None,
-            break_paid: 0,
+            break_paid: BreakPrice::Free,
         }
     }
 }
@@ -181,6 +197,7 @@ impl Scope {
 impl Stack {
     pub(super) fn reset_resolutions(&mut self) {
         self.resolutions.clear();
+        self.answer_committed = false;
     }
 
     pub(super) fn resolved_by(&mut self, event: EventRef) {
@@ -239,6 +256,20 @@ impl Stack {
         )
     }
 
+    pub(crate) fn retain_lockdown(&mut self, uid: crate::Uid) {
+        self.lockdown = self
+            .current
+            .filter(|s| matches!(s.origin.cause,Cause::Play(card) if card.uid == uid))
+            .map(Box::new);
+    }
+
+    pub(crate) fn take_lockdown(&mut self, uid: crate::Uid) -> Option<Scope> {
+        self.lockdown
+            .take()
+            .map(|s| *s)
+            .filter(|s| matches!(s.origin.cause,Cause::Play(card) if card.uid == uid))
+    }
+
     pub(crate) fn current_parent(&self) -> Option<EventId> {
         self.current.and_then(|scope| scope.parent)
     }
@@ -269,15 +300,30 @@ impl Stack {
         if let Some(scope) = &mut self.current
             && matches!(scope.origin.cause, Cause::Card(source) if source.uid == uid)
         {
-            scope.break_paid = amount;
+            scope.break_paid = BreakPrice::Credits(amount);
         }
     }
 
-    pub(crate) fn take_break_price(&mut self, source: Source) -> u16 {
-        self.current
+    pub(crate) fn paid_click_break(&mut self, uid: crate::Uid, clicks: u8) {
+        if let Some(scope) = &mut self.current
+            && matches!(scope.origin.cause, Cause::Card(source) if source.uid == uid)
+        {
+            scope.break_paid = BreakPrice::Clicks(clicks);
+        }
+    }
+
+    pub(crate) fn take_break_price(&mut self, source: Source) -> (u16, u8) {
+        match self
+            .current
             .as_mut()
             .filter(|scope| scope.origin.cause == Cause::Card(source))
-            .map_or(0, |scope| std::mem::take(&mut scope.break_paid))
+            .map_or(BreakPrice::Free, |scope| {
+                std::mem::take(&mut scope.break_paid)
+            }) {
+            BreakPrice::Credits(n) => (n, 0),
+            BreakPrice::Clicks(n) => (0, n),
+            BreakPrice::Free => (0, 0),
+        }
     }
 
     // Variable costs and funding can suspend an action between spending its
@@ -392,6 +438,7 @@ impl Stack {
         self.current
             .iter()
             .chain(self.pending.iter().filter_map(|p| p.scope.as_ref()))
+            .chain(self.lockdown.as_deref())
             .flat_map(Scope::receipts)
             .chain(
                 self.grants
@@ -402,12 +449,13 @@ impl Stack {
                 self.pending
                     .iter()
                     .filter_map(|p| match &p.task {
-                        Task::RunnerTriggers(triggers) => Some(triggers.as_slice()),
+                        Task::RunnerTriggers(triggers) | Task::CostObservers(triggers) => {
+                            Some(triggers.as_slice())
+                        }
                         _ => None,
                     })
                     .flatten()
-                    .filter_map(|trigger| trigger.parent)
-                    .flat_map(EventRef::receipts),
+                    .flat_map(crate::runner::Trigger::receipts),
             )
             .chain(
                 self.pending
@@ -563,13 +611,23 @@ impl Stack {
         self.pending[depth..].rotate_right(1);
     }
 
-    /// Schedule these already queued reactions before the work pushed
-    /// after them. The surrounding continuation stays below both groups.
-    /// Preserve LIFO order and each task's captured invocation in both.
-    pub(crate) fn prioritize(&mut self, tasks: std::ops::Range<usize>) {
-        if !tasks.is_empty() {
-            self.pending[tasks.start..].rotate_left(tasks.len());
+    /// Pay the entire cost before resolving payment observers. An event
+    /// with additional costs queues AnnouncePlay below those costs. Keep
+    /// those tasks on top while moving the observers above the announcement.
+    pub(crate) fn before_play(&mut self, tasks: std::ops::Range<usize>) {
+        if tasks.is_empty() {
+            return;
         }
+        let end = if self
+            .pending
+            .get(tasks.end)
+            .is_some_and(|p| matches!(p.task, Task::AnnouncePlay { .. }))
+        {
+            tasks.end + 1
+        } else {
+            self.pending.len()
+        };
+        self.pending[tasks.start..end].rotate_left(tasks.len());
     }
 
     pub(crate) fn insert(&mut self, index: usize, task: Task) {

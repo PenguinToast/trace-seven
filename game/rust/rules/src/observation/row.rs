@@ -15,12 +15,21 @@ pub struct Consequence {
     pub self_trash: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub safe_to_fire: bool,
+    /// Risk depends on which installed cards could receive advancement.
+    #[serde(skip)]
+    pub advance: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tag: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub trash: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage: Option<i64>,
+    /// Internal typing for preventive decisions. Leave the wire preview unchanged.
+    #[serde(skip)]
+    pub net_damage: bool,
+    /// An offered alternate payment for this consequence.
+    #[serde(skip)]
+    pub pay_instead: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub credit_loss: Option<i64>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -62,7 +71,7 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
             end: Some("run"),
             ..Default::default()
         },
-        Copy(trace7_cards::ice::CopyScope::Class(_)) => return None,
+        Copy(trace7_cards::ice::CopyScope::Class { .. }) => return None,
         Copy(_) => Consequence {
             copy_sub: true,
             ..Default::default()
@@ -72,7 +81,7 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
             safe_to_fire: true,
             ..Default::default()
         },
-        PayOr { penalty, .. } => match penalty {
+        PayOr { penalty, credits } => match penalty {
             Penalty::EndRun => Consequence {
                 end: Some("unless"),
                 ..Default::default()
@@ -86,6 +95,7 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                 ..Default::default()
             },
             Penalty::NetDamage(n) => Consequence {
+                pay_instead: Some(i64::from(credits)),
                 damage: Some(i64::from(n)),
                 ..Default::default()
             },
@@ -294,6 +304,7 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
         Damage(hit) => {
             let mut risk = Consequence {
                 damage: Some(i64::from(hit.amount)),
+                net_damage: hit.kind == trace7_cards::behavior::Damage::Net,
                 ..Default::default()
             };
             if let Some(amount) = definition(id)

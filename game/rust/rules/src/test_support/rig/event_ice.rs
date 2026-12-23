@@ -20,11 +20,7 @@ fn falsified_credentials_pays_only_for_the_type_actually_exposed() {
         let mut t = Table::new("falsified_credentials");
         let target = t.put("pad_campaign", "new", false);
         t.put("project_atlas", "new", false);
-        let index = crate::effects::pile::PREDICTIONS
-            .iter()
-            .position(|&k| k == kind)
-            .unwrap();
-        t.play_with(&[Number(index as i16), Card(target)]);
+        t.play_with(&[CardType(kind), Card(target)]);
         assert_eq!(
             t.b.game.runner.credits,
             t.balance + if kind == Asset { 5 } else { 0 }

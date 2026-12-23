@@ -81,24 +81,10 @@ pub(super) fn entering(run: &mut Run, uid: Uid) {
     }
 }
 
-pub(super) fn entering_prefixes(g: &mut Game, uid: Uid) -> Result<()> {
+pub(super) fn add_prefix(g: &mut Game, ice: Uid, by: PrintId) -> Result<()> {
     let r = current(g)?;
-    r.encounters = r.encounters.checked_add(1).ok_or("Too many encounters")?;
-    r.encounter_index = r.encounters;
-    let index = r.encounter_index;
-    if g.runner_state.encounter_count == 1 {
-        let grants = crate::runner::active(g)
-            .filter(|p| {
-                definition(p.id).is_some_and(|d| {
-                    d.modifiers
-                        .contains(&trace7_cards::Modifier::PrefixOnFirstEncounter)
-                })
-            })
-            .map(|p| Grant::Prefix(uid, index, p.id))
-            .collect::<Vec<_>>();
-        current(g)?.grants.extend(grants.into_iter().rev());
-    }
-    Ok(())
+    r.grants.push(Grant::Prefix(ice, r.encounter_index, by));
+    encounter::refresh_rows(g)
 }
 
 /// Rezzed root effects precede the printed group on every matching ice.

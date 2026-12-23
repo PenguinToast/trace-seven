@@ -22,13 +22,35 @@ impl SignedMenu {
         Self::sign(m, game, side, game.menu(side))
     }
 
+    /// Produce a real signature for a previous rule's offer. Used only to
+    /// check that a new menu cannot reinterpret a changed price or effect.
+    #[cfg(test)]
+    pub(in crate::native::matches) fn earlier_offer(
+        m: &Match,
+        game: &ManualMatch,
+        side: Side,
+        offer: Action,
+    ) -> String {
+        Self::sign(m, game, side, &[offer]).key(0)
+    }
+
     fn sign(m: &Match, game: &ManualMatch, side: Side, legal: &[Action]) -> Self {
+        Self::sign_with(signing_key(), m, game, side, legal)
+    }
+
+    fn sign_with(
+        key: &[u8; 32],
+        m: &Match,
+        game: &ManualMatch,
+        side: Side,
+        legal: &[Action],
+    ) -> Self {
         let mut scratch = Vec::with_capacity(384);
         game.write_decision(&mut scratch);
         // A declined vote changes the wire revision without changing head.
         // A successful fork changes the branch even at an identical head.
         let scope = tag(
-            signing_key(),
+            key,
             b"decision/v2",
             &[
                 m.id.as_bytes(),

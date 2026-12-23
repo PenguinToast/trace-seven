@@ -1,12 +1,13 @@
 //! Rehosting is a move of an installed copy, not another installation.
 //! Resolve the current relative positions after each swap or redirect.
 use super::{
-    Action, Choice, Effect, Game, INVALID, Pending, Piece, Result, Runner, RunnerEffect, Uid,
-    definition, finish, install, interrupt, modifiers, run,
+    Action, Choice, Game, INVALID, Pending, Piece, Result, Uid, definition, finish, install,
+    interrupt, modifiers, run,
 };
 use trace7_cards::{
     Modifier,
-    ice::{HostMove, Site},
+    ice::{HostMove, HostMovement, Site},
+    selection::Program,
 };
 
 fn positions(g: &Game) -> impl Iterator<Item = (Site, &Piece)> {
@@ -54,8 +55,20 @@ fn legal_host(p: &Piece) -> bool {
 
 pub(crate) fn targets(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
     let program = g.rig.iter().find(|p| p.faceup && p.uid == uid);
-    let rule = program.and_then(|p| definition(p.id)?.host_move);
-    let host = program.and_then(|p| p.host);
+    destinations(g, program.map(|p| p.id), program.and_then(|p| p.host))
+}
+
+/// Price a prospective install against the same host positions as the
+/// installed program. Resolve again after installation effects settle.
+pub(crate) fn destinations(
+    g: &Game,
+    program: Option<crate::PrintId>,
+    host: Option<Uid>,
+) -> impl Iterator<Item = &Piece> {
+    let rule = program.and_then(|id| definition(id)?.host_move);
+    let on_ice = host
+        .and_then(|uid| g.piece(uid))
+        .is_some_and(|p| p.id.card().kind == crate::Kind::Ice);
     let from = host.and_then(|uid| {
         positions(g)
             .find(|(_, p)| p.uid == uid)
@@ -70,7 +83,13 @@ pub(crate) fn targets(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
             .rig
             .iter()
             .any(|p| p.host == Some(ice.uid) && p.id.card().has_subtype("caissa"));
-        accepts(HostMove { from, to, occupied }).then_some(ice)
+        accepts(HostMove {
+            on_ice,
+            from,
+            to,
+            occupied,
+        })
+        .then_some(ice)
     })
 }
 
@@ -89,41 +108,52 @@ pub(crate) fn offer(g: &mut Game, source: Uid, program: Uid, optional: bool) -> 
     )
 }
 
-pub(super) fn advance(g: &mut Game, source: Uid) -> Result<()> {
-    let Some(host) = g.rig.iter().find(|p| p.uid == source).and_then(|p| p.host) else {
-        return Ok(());
+pub(crate) fn advance(g: &mut Game, source: Uid) -> Result<HostMovement> {
+    let Some(host) = g
+        .rig
+        .iter()
+        .find(|p| p.uid == source)
+        .and_then(|p| p.host)
+        .filter(|uid| {
+            g.piece(*uid)
+                .is_some_and(|p| p.id.card().kind == crate::Kind::Ice)
+        })
+    else {
+        return Ok(HostMovement::NoHost);
     };
-    let Some((site, _)) = positions(g).find(|(_, p)| p.uid == host) else {
-        return Ok(());
-    };
-    if let Some(previous) = site.index.checked_sub(1)
+    let position = positions(g)
+        .find(|(_, p)| p.uid == host)
+        .map(|(site, _)| site);
+    if let Some(site) = position
+        && let Some(previous) = site.index.checked_sub(1)
         && legal_host(&g.servers[site.server].ice[previous])
     {
         let uid = g.servers[site.server].ice[previous].uid;
-        return g.rehost_on_ice(source, uid);
+        g.rehost_on_ice(source, uid)?;
+        return Ok(HostMovement::Moved);
     }
-    // Finish reactions to the trash before offering a discounted install.
-    g.effects(Runner, source, &[Effect::Runner(RunnerEffect::Promote)])?;
-    g.trash_by(Runner, source)
+    Ok(HostMovement::Blocked)
 }
 
-fn promotions(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
+fn programs(g: &Game, source: Uid, filter: Program) -> impl Iterator<Item = &Piece> {
     g.runner
         .hand
         .iter()
-        .chain(&g.runner.discard)
-        .filter(move |p| {
-            p.uid != source && p.id.card().has_subtype("caissa") && install::eligible(g, p)
-        })
+        .chain(
+            (!g.heap_locked())
+                .then_some(&g.runner.discard)
+                .into_iter()
+                .flatten(),
+        )
+        .filter(move |p| p.uid != source && filter.accepts(p.id) && install::eligible_free(g, p))
 }
 
-pub(super) fn promote(g: &mut Game, source: Uid) -> Result<()> {
-    g.runner_state.free_install = true;
-    if promotions(g, source).next().is_none() {
-        g.runner_state.free_install = false;
+pub(super) fn offer_program(g: &mut Game, source: Uid, filter: Program) -> Result<()> {
+    if programs(g, source, filter).next().is_none() {
         return Ok(());
     }
-    interrupt(g, Pending::Promote { source })
+    g.runner_state.free_install = true;
+    interrupt(g, Pending::InstallOtherProgram { source, filter })
 }
 
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
@@ -137,7 +167,9 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 out.push(Action::Runner(Choice::Pass));
             }
         }
-        Pending::Promote { source } => out.extend(promotions(g, *source).map(pick)),
+        Pending::InstallOtherProgram { source, filter } => {
+            out.extend(programs(g, *source, *filter).map(pick))
+        }
         _ => (),
     }
 }
@@ -154,12 +186,9 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             g.rehost_on_ice(program, *target)?;
             finish(g)
         }
-        (Pending::Promote { source }, Choice::Pick(uid))
-            if promotions(g, source).any(|p| p.uid == *uid) =>
+        (Pending::InstallOtherProgram { source, filter }, Choice::Pick(uid))
+            if programs(g, source, filter).any(|p| p.uid == *uid) =>
         {
-            if g.runner.discard.iter().any(|p| p.uid == *uid) {
-                g.runner_state.heap_install = Some(*uid);
-            }
             let from = g.location_before_move(*uid);
             let mut card = g.take(*uid)?;
             card.faceup = true;

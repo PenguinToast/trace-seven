@@ -23,6 +23,29 @@ fn first(g: &Game, choices: impl Iterator<Item = (Uid, Event)> + Clone) -> Optio
     available.nth(next).map(|(index, _)| index)
 }
 
+fn corp_order(g: &Game, event: Event, menu: &[Action]) -> Option<Action> {
+    let choices = g.corp_instructions();
+    let first_choice = choices.first()?;
+    if g.matching_window().is_some() {
+        return Some(first_choice.action());
+    }
+    if let Some(i) = first(g, choices.iter().map(|t| (t.source, t.event))) {
+        return choices.get(i).map(|t| t.action());
+    }
+    // The first payout can open an intervening decision. When the
+    // whole order picker is one group, advance just one instruction.
+    if event == Event::TurnStarted
+        || g.has_schedule()
+        || !choices
+            .iter()
+            .all(|t| t.event == event && t.target.is_none() && g.trigger_available(t.source, event))
+    {
+        return None;
+    }
+    let groups = g.interchangeable(Side::Corp, menu);
+    (groups.first()?.len() == choices.len()).then(|| first_choice.action())
+}
+
 fn runner_order(g: &Game, pending: &[runner::Trigger]) -> Option<usize> {
     let trigger = pending.first()?;
     if trigger.event != Event::TurnStarted
@@ -59,15 +82,7 @@ pub(crate) fn take_reaction(g: &mut Game, menu: &[Action]) -> Result<bool> {
                 return Ok(false);
             };
             match prompt.effect {
-                Effect::Order(_) if g.side == Side::Corp => {
-                    let choices = g.corp_instructions();
-                    let i = if g.matching_window().is_some() {
-                        Some(0)
-                    } else {
-                        first(g, choices.iter().map(|t| (t.source, t.event)))
-                    };
-                    i.and_then(|i| choices.get(i)).map(|t| t.action())
-                }
+                Effect::Order(event) if g.side == Side::Corp => corp_order(g, event, menu),
                 Effect::Resolve(event)
                     if g.side == prompt.owner
                         && super::decline_trigger(g, prompt.source, event) =>

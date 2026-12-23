@@ -27,10 +27,7 @@ macro_rules! dividends {
                 crate::behavior::when(Event::Scored, |_| {
                     crate::behavior::Decision::Apply(|g| g.set_excess_counters())
                 }),
-                crate::on(
-                    Event::DiscardEnded,
-                    Effect::Corp(CorpEffect::SpendDividend($benefit)),
-                ),
+                crate::Trigger::question(Event::DiscardEnded, CorpEffect::SpendDividend($benefit)),
             ],
             ..Definition::EMPTY
         }

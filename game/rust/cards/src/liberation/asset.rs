@@ -8,6 +8,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hearts_and_minds",
         &Definition {
+            timing: crate::eligibility::Timing {
+                changes_advancement_at_start: Some(|f| f.can_shift_advancement()),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             reactions: &[Reaction::optional(Event::TurnStarted, |f| {
                 f.can_shift_advancement()
             })],
@@ -43,27 +47,35 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             advanceable: true,
             timing: Timing {
+                funds_rez: true,
+                smart_stop: Some(|w| {
+                    w.name == "approach-server" && w.runner.approach_funding(w.uid)
+                }),
                 uses_advancement_at_start: true,
                 ..Timing::DEFAULT
             },
             reactions: &[Reaction::optional(Event::TurnStarted, |f| {
                 f.advancement() > 0
             })],
-            triggers: &[when(Event::TurnStarted, |ctx| {
-                use crate::behavior::{Branch, Choice, Label, Prompt};
-                if ctx.advancement == 0 {
-                    return Decision::Done;
-                }
-                Decision::Choose(Choice {
-                    side: Side::Corp,
-                    prompt: Prompt::Message(Key("Remove an advancement to gain 4 and draw 1?")),
-                    yes: Branch::new(Label::PublicPurpose("draw"), |g| {
-                        g.spend_advancement(1)?;
-                        g.queue(&[Effect::Gain(4), Effect::Draw(1)])
-                    }),
-                    no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
-                })
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::SpendAdvancementForCreditsAndDraw(1, 4, 1),
+                |ctx| {
+                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    if ctx.advancement == 0 {
+                        return Decision::Done;
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Key("Remove an advancement to gain 4 and draw 1?")),
+                        yes: Branch::new(Label::PublicPurpose("draw"), |g| {
+                            g.spend_advancement(1)?;
+                            g.queue(&[Effect::Gain(4), Effect::Draw(1)])
+                        }),
+                        no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
+                    })
+                },
+            )],
             abilities: &[action(Cost::TrashAndAdvance(1), &[Effect::Gain(3)], |_| {
                 Offer {
                     cue: Some("credits"),
@@ -144,6 +156,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cybersand_harvester",
         &Definition {
+            ai: &[Hint::collect(u8::MAX)],
             timing: Timing {
                 smart_stop: Some(|w| {
                     w.name == "approach-server" && w.runner.approach_funding(w.uid)
@@ -170,6 +183,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cohort_guidance_program",
         &Definition {
+            timing: crate::eligibility::Timing {
+                changes_advancement_at_start: Some(|f| f.facedown_archive()),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             triggers: &[on(Event::TurnStarted, selection(Selection::TrashOrReveal))],
             order_rule: Some(&Rule::TrashOrReveal {
                 trash: &[Effect::Gain(2), Effect::Draw(1)],
@@ -189,6 +206,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "behold",
         &Definition {
+            ai: &[crate::ai::Hint::AccessTags { cost: 4, tags: 2 }],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::AccessedOutsideArchives, |_| {
                 crate::behavior::paid_trigger(Side::Corp, 4, |g| g.tag(2))
@@ -232,17 +250,24 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ],
                 prompt: "Predict the type of the top card of R&D",
             }),
-            triggers: &[on(Event::TurnStarted, order(Orders::Predict(2)))],
+            triggers: &[crate::Trigger::question(
+                Event::TurnStarted,
+                CorpEffect::Orders(Orders::Predict(2)),
+            )],
             ..Definition::EMPTY
         },
     ),
     (
         "federal_fundraising",
         &Definition {
+            ai: &[crate::ai::Hint::OptionalStartDraw(1)],
             order_rule: Some(&Rule::Reorder(|result| {
                 (!result.protected).then_some(Orders::DrawIfBare(result.looked))
             })),
-            triggers: &[on(Event::TurnStarted, order(Orders::Look(3)))],
+            triggers: &[crate::Trigger::question(
+                Event::TurnStarted,
+                CorpEffect::Orders(Orders::Look(3)),
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -265,6 +290,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "wage_workers",
         &Definition {
+            ai: &[Hint::TrashPriority, Hint::RepeatClick(3)],
             reactions: &[Reaction::fixed(Event::CorpAction).only_if(|g| g.action_count() == 3)],
             triggers: &[on(Event::CorpAction, Effect::GainClicks(1))],
             ..Definition::EMPTY

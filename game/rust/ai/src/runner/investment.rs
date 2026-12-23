@@ -1,0 +1,302 @@
+//! Value the same install when offered as a basic action or an end-of-turn
+//! opportunity. Never count a power payout or a discount from a spent source.
+use super::*;
+use trace7_rules::{
+    Event,
+    cards::{
+        behavior::{Count, Damage},
+        bonuses::Facts,
+        effects,
+    },
+};
+
+fn power_income(id: PrintId, d: &Definition) -> Option<i64> {
+    let initial = effects(id, Event::Installed).find_map(|e| match e {
+        Effect::Runner(RunnerEffect::Power(n)) => Some(i64::from(n)),
+        _ => None,
+    })?;
+    d.abilities
+        .iter()
+        .find_map(|a| match (a.cost, a.effects()) {
+            (Cost::Power(n), [Effect::Gain(value)]) if n > 0 => {
+                Some((initial / i64::from(n)) * i64::from(*value))
+            }
+            _ => None,
+        })
+}
+
+impl Seat<'_> {
+    pub(crate) fn install_core(&self, id: PrintId) -> i64 {
+        effects(id, Event::Installed)
+            .map(|e| match e {
+                Effect::Damage(Damage::Core, n) => i64::from(n),
+                _ => 0,
+            })
+            .sum::<i64>()
+    }
+
+    fn discard_kinds(&self) -> Option<[Kind; 2]> {
+        definition(self.view.runner.active_identity?)?
+            .modifiers
+            .iter()
+            .find_map(|m| match *m {
+                Modifier::InstallDiscarded(kinds) => Some(kinds),
+                _ => None,
+            })
+    }
+
+    pub(crate) fn end_turn_install(&self, a: &Offer) -> Option<i64> {
+        self.opponent?;
+        if self.view.runner.tags > 0
+            && a.id?.card().has_subtype("connection")
+            && self.view.runner.active_identity.is_some_and(|id| {
+                effects(id, Event::TaggedFromZero)
+                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::DiscountInstall { .. })))
+            })
+        {
+            let left = self.hand.len() as i64 - 1;
+            let exposed = self.response_risk(left, self.credits - cost(a), self.steal_threat());
+            return Some(if exposed { 0 } else { 124 });
+        }
+        let kinds = self.discard_kinds()?;
+        let id = a.id?;
+        let card = id.card();
+        let d = rules(a)?;
+        if !kinds.contains(&card.kind) || card.has_subtype("trojan") {
+            return None;
+        }
+        let discount = self.worth_discount(card, d);
+        if self.installed(&card.id) && !discount && !self.refresh_income(id, d) {
+            return None;
+        }
+        if card.has_subtype("console")
+            && self
+                .rig()
+                .filter_map(|p| p.id)
+                .any(|p| p.card().has_subtype("console"))
+        {
+            return None;
+        }
+        let r = &self.view.runner;
+        let mut price = i64::from(card.cost.unwrap_or_default());
+        if card.kind == Kind::Program {
+            price -= self.program_discount(true);
+            let released = self
+                .rig()
+                .filter_map(|p| {
+                    let key = p.id?;
+                    (p.counters.power == 0 && power_income(key, rules(p)?).is_some())
+                        .then(|| i64::from(key.card().memory.unwrap_or(0)))
+                })
+                .sum::<i64>();
+            if r.memory + i64::from(card.memory.unwrap_or(0)) > r.max_memory + released {
+                return None;
+            }
+        }
+        if price > r.credits {
+            return None;
+        }
+        let rank = if discount {
+            86
+        } else if d.breaker.is_some() {
+            60
+        } else {
+            self.install_investment(a, card, d).unwrap_or(48)
+        };
+        (rank > 0).then_some(150 + rank)
+    }
+
+    fn refresh_income(&self, id: PrintId, d: &Definition) -> bool {
+        power_income(id, d).is_some()
+            && !self.rig().any(|p| p.id == Some(id) && p.counters.power > 0)
+    }
+
+    pub(super) fn install_investment(&self, a: &Offer, card: &Card, d: &Definition) -> Option<i64> {
+        let id = a.id?;
+        let grip = self.hand.len() as i64;
+        let r = &self.view.runner;
+        let core = self.install_core(id);
+        if core > 0 && grip <= core {
+            return Some(-200);
+        }
+        if core > 0
+            && d.modifiers
+                .iter()
+                .any(|m| matches!(m,Modifier::MaxHand(n) if i64::from(*n)>=core))
+            && !self.installed(&card.id)
+        {
+            return Some(94);
+        }
+        self.opponent?;
+        if d.ai
+            .iter()
+            .any(|h| matches!(h, Hint::DrawBy(Count::RunnerClicks)))
+        {
+            let draws = r.deck.min(self.clicks - a.click_cost);
+            return Some(
+                if draws < 2 || (grip > r.limit && self.discard_kinds().is_none()) {
+                    0
+                } else if draws >= 3 {
+                    95
+                } else {
+                    66
+                },
+            );
+        }
+        if let Some(amount) = power_income(id, d)
+            && amount > i64::from(card.cost.unwrap_or(0))
+        {
+            return Some(
+                if r.memory + i64::from(card.memory.unwrap_or(0)) > r.max_memory
+                    || !self.refresh_income(id, d)
+                {
+                    0
+                } else if r.credits < 8 {
+                    75
+                } else {
+                    55
+                },
+            );
+        }
+        let change = d.bonuses.changes?(Facts {
+            grip: grip as i16,
+            power: 0,
+            credits: r.credits as i16,
+        });
+        if change.clicks <= 0 || core == 0 {
+            return None;
+        }
+        let limit = r.limit - core + i64::from(change.hand);
+        let unsafe_install = limit < 3
+            || r.tags > 0
+            || grip < core + 2
+            || r.deck < 4
+            || self.lethal_tag_follow_up(limit, i64::MAX, 1)
+            || self.response_risk(limit, 0, i64::MAX);
+        Some(if unsafe_install {
+            -120
+        } else {
+            72 + 20 * i64::from(change.clicks)
+        })
+    }
+}
+
+impl Seat<'_> {
+    fn storage_income(&self, id: PrintId) -> bool {
+        let Some(d) = definition(id) else {
+            return false;
+        };
+        self.refresh_income(id, d)
+            && i64::from(id.card().cost.unwrap_or(0)) <= self.credits + self.program_discount(true)
+    }
+
+    pub(super) fn storage_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        self.opponent?;
+        d.storage?.install?;
+        let host = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
+        if a.ability_mode == Some("install") {
+            return Some(
+                if host.stored.iter().any(|&(id, _)| self.storage_income(id)) {
+                    97
+                } else {
+                    0
+                },
+            );
+        }
+        if a.ability_mode != Some("host")
+            || self.view.runner.tags > 0
+            || self.credits > 5
+            || self.hand.len() < 4
+            || host.stored.len() >= 2
+        {
+            return None;
+        }
+        let candidates = self
+            .hand
+            .iter()
+            .filter_map(|p| p.id)
+            .filter(|&id| {
+                id.card().kind == Kind::Program && !host.stored.iter().any(|(held, _)| *held == id)
+            })
+            .filter(|&id| {
+                self.storage_income(id) || definition(id).is_some_and(|d| d.breaker.is_some())
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        let exposed = self.exposed_to_response()
+            && self.response_risk(
+                self.hand.len() as i64 - 2,
+                self.credits,
+                self.steal_threat(),
+            );
+        Some(
+            if !exposed
+                && candidates.len() >= 2
+                && candidates.iter().any(|&id| self.storage_income(id))
+            {
+                81
+            } else {
+                0
+            },
+        )
+    }
+
+    pub(crate) fn store_choice(&self, a: &Offer) -> Option<i64> {
+        if let Some(amount) = a.amount
+            && let Some(via) = self.view.run.as_ref().and_then(|r| r.source)
+            && let Some(depth) = self.matching_depth(via, Some(amount))
+        {
+            return Some(100 + 3 * depth);
+        }
+        self.opponent?;
+        let id = a.id?;
+        let d = definition(id)?;
+        if (a.pick_purpose == Some("trash")
+            || self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
+                d.pay_extra
+                    .iter()
+                    .any(|fx| matches!(fx, Effect::TrashAsCost(Kind::Program)))
+            }))
+            && power_income(id, d).is_some()
+            && self
+                .rig()
+                .any(|p| p.counters.power == 0 && Some(&p.uid) == a.card.as_ref())
+        {
+            return Some(174);
+        }
+        let storage = self
+            .view
+            .focus
+            .as_ref()
+            .and_then(rules)
+            .and_then(|def| def.storage);
+        if a.pick_purpose == Some("host") {
+            if storage.is_some_and(|s| s.install.is_some()) {
+                return Some(if self.hand.len() <= 2 {
+                    0
+                } else if self.storage_income(id) {
+                    136
+                } else if d.breaker.is_some() {
+                    121
+                } else {
+                    0
+                });
+            }
+            if self.hand.iter().any(|p| a.card.as_ref() == Some(&p.uid))
+                && self
+                    .hand
+                    .iter()
+                    .filter_map(rules)
+                    .any(|d| self.central_payoff(d))
+            {
+                return Some(if self.central_payoff(d) { -1 } else { 105 });
+            }
+        }
+        if a.pick_purpose == Some("install")
+            && storage?.install.is_some()
+            && self.storage_income(id)
+        {
+            return Some(175);
+        }
+        None
+    }
+}

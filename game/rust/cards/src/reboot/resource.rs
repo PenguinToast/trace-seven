@@ -1,4 +1,5 @@
 use crate::bonuses::{Bonuses, Changes};
+use crate::selection::trade::{Area, Trade};
 use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
@@ -92,12 +93,26 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_karim_hamdan",
         &Definition {
+            trade: Some(&Trade {
+                accepts: |id| {
+                    matches!(
+                        id.card().kind,
+                        trace7_catalog::Kind::Hardware | trace7_catalog::Kind::Program
+                    )
+                },
+                hint: Some(crate::ability::Text::Join(
+                    &Number("Draw {0} cards", 1),
+                    &Number("Gain {0} credits", 1),
+                )),
+                ..Trade::trash(
+                    Area::Grip,
+                    "Trash a card from the grip",
+                    &[Effect::Draw(1), Effect::Gain(1)],
+                )
+            }),
             triggers: &[on(
                 Event::TurnStarted,
-                Effect::RunnerPile(crate::selection::RunnerPile::TrashEquipmentForDraw {
-                    cards: 1,
-                    credits: 1,
-                }),
+                Effect::RunnerPile(crate::selection::RunnerPile::Trade),
             )],
             ..Definition::EMPTY
         },
@@ -133,6 +148,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_lab_rat",
         &Definition {
+            ai: &[crate::ai::Hint::IncomeWithHandPenalty(5)],
             bonuses: Bonuses::continuous(|facts| Changes {
                 hand: -facts.power,
                 ..Changes::default()

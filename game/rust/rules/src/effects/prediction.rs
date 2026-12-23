@@ -56,7 +56,7 @@ pub(super) fn options(g: &Game, rule: Prediction, out: &mut Vec<Action>) {
             out.extend((0..=i16::from(max)).map(amount));
             out.push(Action::Answer(false));
         }
-        NameClass => out.extend((0..CLASSES.len() as i16).map(amount)),
+        NameClass => out.extend(runner::class_choices(&CLASSES)),
         Expose(_) => out.extend(candidates(g).map(Action::Select)),
         _ => {}
     }
@@ -70,8 +70,8 @@ pub(super) fn answer(g: &mut Game, source: Uid, rule: Prediction, a: Action) -> 
             g.run.as_mut().ok_or(INVALID)?.predictions.push((source, n));
             Ok(())
         }
-        (NameClass, Action::Runner(Amount(n))) => {
-            let class = *CLASSES.get(n as usize).ok_or(INVALID)?;
+        (NameClass, Action::Runner(choice)) => {
+            let class = runner::chosen_class(&CLASSES, &choice)?;
             begin(g, source, Expose(class))
         }
         (Expose(class), Action::Select(uid)) if candidates(g).any(|q| q == uid) => {

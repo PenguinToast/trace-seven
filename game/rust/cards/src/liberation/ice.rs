@@ -119,9 +119,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "descent",
         &Definition {
-            triggers: &[crate::behavior::when(Event::TurnStarted, |_| {
-                crate::campaigns::public_question(Source("Add {0} to HQ?"), |g| g.return_to_hand())
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::ReturnToHand,
+                |_| {
+                    crate::campaigns::public_question(Source("Add {0} to HQ?"), |g| {
+                        g.return_to_hand()
+                    })
+                },
+            )],
             abilities: &[action(
                 Cost::Expend {
                     clicks: 1,
@@ -370,6 +376,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "starlit_knight",
         &Definition {
+            ai: &[crate::ai::Hint::StopPerTagAtThreat(4)],
             reactions: &[Reaction::when(Event::Encountered, |g| g.threat() >= 4)],
             triggers: &[crate::behavior::when(Event::Encountered, |_| {
                 crate::behavior::Decision::Apply(|g| {

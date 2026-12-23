@@ -1,0 +1,465 @@
+//! Forecast one Runner turn across two distinct piles. The Corp cannot
+//! spend the same rez money twice and a hosted credit is a single balance,
+//! even if it would have been legal on either of the two visits.
+use super::*;
+use defense::Guard;
+use tools::{Entry, Tools};
+mod odds;
+
+/// Cheapest continuation per click expenditure. The zero-indexed entry
+/// means no click spent yet. Bad publicity refreshes on each run.
+pub(super) fn cross(routes: &[f64], wall: Guard, bad: f64) -> Vec<f64> {
+    let mut best = vec![f64::INFINITY; routes.len()];
+    if wall.stop {
+        return best;
+    }
+    let (gate, extra) = wall.gate.unwrap_or_default();
+    for (n, &prev) in routes.iter().enumerate().filter(|(_, v)| v.is_finite()) {
+        for (spent, tax) in wall.passages() {
+            for (paid, delay) in [(gate, 0), (0, extra)] {
+                if let Some(slot) = best.get_mut(n + 1 + (spent + delay) as usize) {
+                    *slot = slot.min(prev + (tax + paid as f64 - bad).max(0.));
+                }
+                if extra == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    best
+}
+
+struct Visit<'a> {
+    target: &'a Server,
+    via: Entry<'a>,
+    funds: i64,
+    prizes: Option<&'a odds::Prizes>,
+}
+#[derive(Default)]
+struct Frontier {
+    // Ordered by deepest R&D position seen, not number of visits.
+    samples: BTreeMap<usize, f64>,
+    best: f64,
+}
+struct Plan<'a> {
+    placed: Option<Placement<'a>>,
+    seat: &'a Seat<'a>,
+    tools: Tools,
+    bank: Vec<i64>,
+    hq: usize,
+    walls: Option<[Guard; 2]>,
+}
+
+impl<'a> Plan<'a> {
+    fn new(seat: &'a Seat<'a>, hq: usize, walls: Option<[Guard; 2]>) -> Self {
+        let tools = Tools::new(seat);
+        let bank = (0..tools.clicks)
+            .map(|n| seat.contest_bank(n as i64))
+            .collect();
+        Self {
+            placed: None,
+            seat,
+            tools,
+            bank,
+            hq,
+            walls,
+        }
+    }
+    fn guard(&self, site: &Server, budget: i64) -> Guard {
+        if let Some(walls) = self.walls
+            && let Some(index) = ["hq", "rd"].iter().position(|&s| s == site.id)
+            && budget >= walls[index].paid
+        {
+            return walls[index];
+        }
+        if let Some(placed) = self.placed {
+            return self
+                .seat
+                .price_defense(site, budget, placed.change(site), None);
+        }
+        self.seat.guard(site, budget)
+    }
+    fn evaluate(
+        &self,
+        legs: [&Visit<'_>; 2],
+        runs: [usize; 2],
+        costs: [f64; 2],
+        spare: usize,
+        result: &mut Frontier,
+    ) {
+        let [first, last] = legs;
+        let price = |visit: &Visit<'_>| visit.prizes.map_or_else(odds::Cost::default, |p| p.price);
+        let p = price(first);
+        let q = price(last);
+        let Some(spare) = spare.checked_sub(p.clicks + q.clicks) else {
+            return;
+        };
+        if p.programs + q.programs > usize::from(self.tools.program) {
+            return;
+        }
+        let one = costs[0] + p.credits as f64;
+        let two = costs[1] + q.credits as f64;
+        let needed = (one - first.funds as f64)
+            .max(two - last.funds as f64)
+            .max(one + two - first.funds.max(last.funds) as f64);
+        if needed > self.bank[spare] as f64 {
+            return;
+        }
+        let charged = |leg: &Visit<'_>, cost: f64| {
+            self.tools.charge && (leg.via.stealth || cost > 0. && leg.funds > 0)
+        };
+        let early = charged(first, costs[0]);
+        let total = self.tools.power + usize::from(early || charged(last, costs[1]));
+        let available = self.tools.power + usize::from(early);
+        let take = if matches!(first.target.id.as_str(), "hq" | "rd") {
+            available.min(self.tools.limit)
+        } else {
+            0
+        };
+        for used in 0..=take {
+            let depth = self.tools.width(first.target, first.via, runs[0], used);
+            let count = self
+                .tools
+                .width(last.target, last.via, runs[1], total - used);
+            let samples = (runs[1] > 1 && last.target.id == "hq")
+                .then(|| self.tools.sample_hq(self.hq, count, runs[1], total - used));
+            if let (Some(a), Some(b)) = (first.prizes, last.prizes) {
+                let chance = |n| a.paired(depth, b, n, self.seat.needed());
+                let win = samples.map_or_else(
+                    || chance(count),
+                    |distribution| {
+                        distribution
+                            .into_iter()
+                            .enumerate()
+                            .filter(|(_, p)| *p > 0.)
+                            .map(|(n, p)| p * chance(n))
+                            .sum()
+                    },
+                );
+                result.best = result.best.max(win);
+            } else {
+                let (rd, hq) = if first.target.id == "rd" {
+                    (depth, count)
+                } else {
+                    (count, depth)
+                };
+                let rd = rd.min(self.seat.view.corp.deck.max(0) as usize);
+                let seen = samples.map_or_else(
+                    || hq.min(self.hq) as f64,
+                    |distribution| {
+                        distribution
+                            .into_iter()
+                            .enumerate()
+                            .map(|(n, p)| p * n as f64)
+                            .sum()
+                    },
+                );
+                let best = result.samples.entry(rd).or_default();
+                *best = best.max(seen);
+            }
+        }
+    }
+    fn sequence(&self, first: &Visit<'_>, last: &Visit<'_>, result: &mut Frontier) {
+        // A redirect and a direct attack can be paired. The same
+        // once-per-turn route cannot open both centrals.
+        if !first.via.direct && !last.via.direct {
+            return;
+        }
+        let clicks = self.tools.clicks;
+        let bad = self.seat.view.corp.bad_pub as f64;
+        let budget = self.seat.credits - self.placed.map_or(0, Placement::price);
+        let start = self.guard(first.via.site, budget);
+        if start.stop {
+            return;
+        }
+        let reserve = if first.via.site.id == last.via.site.id {
+            budget
+        } else {
+            budget - start.paid
+        };
+        let end = self.guard(last.via.site, reserve);
+        if end.stop {
+            return;
+        }
+        let routes = |visit: &Visit<'_>, wall: Guard| {
+            let mut line = vec![f64::INFINITY; clicks];
+            if let Some(x) = line.get_mut(visit.via.clicks.saturating_sub(1)) {
+                *x = 0.;
+            }
+            cross(&line, wall, bad)
+        };
+        let mut a = routes(first, start);
+        let mut n = 1;
+        loop {
+            let mut b = routes(last, end);
+            let mut m = 1;
+            loop {
+                for (i, &cost_a) in a.iter().enumerate().filter(|(_, v)| v.is_finite()) {
+                    for (j, &cost_b) in b
+                        .iter()
+                        .enumerate()
+                        .take(clicks + 1 - i)
+                        .filter(|(_, v)| v.is_finite())
+                    {
+                        self.evaluate(
+                            [first, last],
+                            [n, m],
+                            [cost_a, cost_b],
+                            clicks - i - j,
+                            result,
+                        );
+                    }
+                }
+                if !last.via.direct || !self.tools.grows(last.target) || m + n >= clicks {
+                    break;
+                }
+                b = cross(&b, end, bad);
+                if b.iter().all(|p| !p.is_finite()) {
+                    break;
+                }
+                m += 1;
+            }
+            if !first.via.direct
+                || first.target.id != "rd"
+                || !self.tools.grows(first.target)
+                || n + 2 >= clicks
+            {
+                break;
+            }
+            a = cross(&a, start, bad);
+            if a.iter().all(|p| !p.is_finite()) {
+                break;
+            }
+            n += 1;
+        }
+    }
+    /// The scheduling horizon also needs the two all-in alternatives.
+    /// Price them with the same gates, account balances and growth as a split.
+    fn single(&self, visit: &Visit<'_>) -> f64 {
+        let clicks = self.tools.clicks;
+        let mut paths = vec![f64::INFINITY; clicks + 1];
+        let Some(start) = paths.get_mut(visit.via.clicks.saturating_sub(1)) else {
+            return 0.;
+        };
+        *start = 0.;
+        let mut best = 0_f64;
+        let guard = self.guard(visit.via.site, self.seat.credits);
+        for k in 1..=clicks {
+            paths = cross(&paths, guard, self.seat.view.corp.bad_pub as f64);
+            let Some(cost) = paths
+                .iter()
+                .enumerate()
+                .skip(1)
+                .filter(|(spent, cost)| **cost <= (visit.funds + self.bank[clicks - spent]) as f64)
+                .map(|(_, cost)| *cost)
+                .next()
+            else {
+                break;
+            };
+            let power = self.tools.power
+                + usize::from(
+                    self.tools.charge && (visit.via.stealth || cost > 0. && visit.funds > 0),
+                );
+            let width = self.tools.width(visit.target, visit.via, k, power);
+            let seen = if visit.target.id == "hq" {
+                self.tools
+                    .sample_hq(self.hq, width, k, power)
+                    .iter()
+                    .enumerate()
+                    .map(|(n, p)| n as f64 * p)
+                    .sum::<f64>()
+            } else {
+                width as f64
+            };
+            best = best.max(seen);
+            if !visit.via.direct || !self.tools.grows(visit.target) {
+                break;
+            }
+        }
+        best
+    }
+    fn forecast(&self, inspect: bool) -> Frontier {
+        let mut result = Frontier::default();
+        if self.tools.clicks < 2 && self.walls.is_none() {
+            return result;
+        }
+        let sources = self
+            .seat
+            .view
+            .servers
+            .iter()
+            .filter(|s| !inspect || matches!(s.id.as_str(), "hq" | "rd"))
+            .map(|s| {
+                (
+                    s,
+                    if inspect {
+                        vec![]
+                    } else {
+                        odds::targets(self.seat, s, self.placed.map(|p| p.ice))
+                    },
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut visits = vec![];
+        for (site, prices) in &sources {
+            if !inspect && prices.is_empty() {
+                continue;
+            }
+            let funds = self.seat.next_run_funds(site);
+            for via in self.seat.entries(site) {
+                let mut visit = |prizes| {
+                    visits.push(Visit {
+                        target: site,
+                        via,
+                        funds,
+                        prizes,
+                    })
+                };
+                if inspect {
+                    visit(None);
+                } else {
+                    for p in prices {
+                        visit(Some(p));
+                    }
+                }
+            }
+        }
+        for first in &visits {
+            if self.walls.is_some() {
+                let solo = self.single(first);
+                if first.target.id == "hq" {
+                    let best = result.samples.entry(0).or_default();
+                    *best = best.max(solo);
+                } else if solo > 0. {
+                    result.samples.entry(solo as usize).or_default();
+                }
+            }
+
+            for last in &visits {
+                if first.target.id != last.target.id {
+                    self.sequence(first, last, &mut result);
+                    if result.best >= 1. {
+                        return result;
+                    }
+                }
+            }
+        }
+        result
+    }
+}
+impl Seat<'_> {
+    pub(super) fn paired_risk(&self, placed: Option<Placement<'_>>) -> f64 {
+        if self.opponent.is_none() || !self.view.active.is_corp() || !self.corp() {
+            return 0.;
+        }
+        let mut plan = Plan::new(
+            self,
+            self.hand
+                .len()
+                .saturating_sub(usize::from(placed.is_some())),
+            None,
+        );
+        plan.placed = placed;
+        plan.forecast(false).best
+    }
+    pub(in crate::corp) fn split_access(
+        &self,
+        size: usize,
+        walls: Option<[Guard; 2]>,
+    ) -> Vec<(usize, f64)> {
+        let mut best = if walls.is_some() { -1. } else { 0. };
+        Plan::new(self, size, walls)
+            .forecast(true)
+            .samples
+            .into_iter()
+            .rev()
+            .filter(|&(rd, hq)| {
+                if (walls.is_none() && rd == 0) || hq <= best {
+                    return false;
+                }
+                best = hq;
+                true
+            })
+            .collect()
+    }
+    pub(in crate::corp) fn redirected_exposure(&self, site: &Server) -> (f64, f64) {
+        let mut best = (0_f64, 0_f64);
+        for path in self.entries(site).into_iter().filter(|p| !p.direct) {
+            let (hit, win, _) = self.alternate_breach_risk(site, path);
+            best.0 = best.0.max(hit);
+            best.1 = best.1.max(win);
+        }
+        best
+    }
+    fn alternate_breach_risk(&self, site: &Server, path: Entry<'_>) -> (f64, f64, usize) {
+        let mut best = (0_f64, 0_f64, 0);
+
+        let guard = self.guard(path.site, self.credits);
+        if guard.stop {
+            return best;
+        }
+        let tools = Tools::new(self);
+        let mut routes = vec![f64::INFINITY; tools.clicks + 1];
+        let Some(zero) = routes.get_mut(path.clicks.saturating_sub(1)) else {
+            return best;
+        };
+        *zero = 0.;
+        let funds = self.next_run_funds(site);
+        for (n, cost) in cross(&routes, guard, self.view.corp.bad_pub as f64)
+            .into_iter()
+            .enumerate()
+        {
+            if !cost.is_finite()
+                || cost > (funds + self.contest_bank((tools.clicks - n) as i64)) as f64
+            {
+                continue;
+            }
+            let stock =
+                tools.power + usize::from(tools.charge && (path.stealth || cost > 0. && funds > 0));
+            let width = tools.width(site, path, 1, stock);
+            let (hit, win) = if site.id == "rd" {
+                self.rd_risk(width).unwrap_or_default()
+            } else {
+                self.hq_risk(None, width)
+            };
+            best = (hit, win, width);
+            break;
+        }
+        best
+    }
+
+    /// A redirected breach leaves the pile's own ice irrelevant. Protect
+    /// the entry server when this layer materially raises its price.
+    pub(in crate::corp) fn protect_approach(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        bank: i64,
+    ) -> Option<f64> {
+        if self.opponent.is_none() || self.view.phase != "action" {
+            return None;
+        }
+        let mut risk: Option<f64> = None;
+        for pile in ["hq", "rd"] {
+            let target = self.server(pile);
+            for entry in self
+                .entries(target)
+                .into_iter()
+                .filter(|p| !p.direct && p.site.id == site.id)
+            {
+                let (hit, win, n) = self.alternate_breach_risk(target, entry);
+                if hit > 0. && (win > 0. || n > 1) {
+                    risk = Some(risk.unwrap_or(0.).max(win));
+                }
+            }
+        }
+        let win = risk?;
+        let before = self.coverage_after(site, bank, None);
+        if before.stop || before.tax > self.view.runner.credits as f64 + 2. {
+            return None;
+        }
+        let after = self.coverage_after(site, bank - site.ice.len() as i64, Some(ice));
+        (after.stop || after.tax >= before.tax + 2.)
+            .then_some(10. + 2. * win + 0.15 * after.tax.min(8.))
+    }
+}

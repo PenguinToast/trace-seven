@@ -136,6 +136,9 @@ pub(super) fn unavailable(offer: &fees::Offer<'_>) -> Message {
     } else {
         cost
     });
+    if let Some(cost) = offer.commitment {
+        lines.push(Message::from_text(cost, None));
+    }
     join(lines, "\n")
 }
 
@@ -197,5 +200,15 @@ pub(super) fn prompt(g: &Game, id: &str) -> Message {
     let prompt = pair(question, cost, server(id));
     group(fees::sources(g, site, false))
         .into_iter()
-        .fold(prompt, |msg, (id, _)| msg.join(" · ", printed(id)))
+        .fold(prompt, |msg, (id, _)| {
+            let identity = &g.corp.identity;
+            let source = if id == identity.id {
+                Message {
+                    fields: message::identity_title(id, identity.face),
+                }
+            } else {
+                printed(id)
+            };
+            msg.join(" · ", source)
+        })
 }

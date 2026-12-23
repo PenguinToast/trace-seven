@@ -84,6 +84,13 @@ impl Game {
             return Err("Invalid host");
         }
         let mut p = self.detach(card)?;
+        // Hosting does not trash the accessed card. A persistent access
+        // restriction therefore ends when its source leaves the root.
+        if let Some(run) = &mut self.run
+            && run.one_other.is_some_and(|(source, _)| source == card)
+        {
+            run.one_other = None;
+        }
         p.host = Some(host.uid);
         p.faceup = true;
         p.rezzed = false;
@@ -161,7 +168,34 @@ impl Game {
         if !self.archives_quick() {
             return None;
         }
-        self.archive_terms(uid, run)
+        let mut offer = self.archive_terms(uid, run)?;
+        // Keep the legal trigger set intact for ordinary and manual play.
+        // Smart orders only the representative of an interchangeable group,
+        // so quoting another physical copy would sign an unreachable choice.
+        for replace in [true, false] {
+            let mut sources = offer
+                .tools
+                .iter()
+                .filter(|tool| tool.replace == replace)
+                .map(|tool| tool.source);
+            let Some((first, second)) = sources.next().zip(sources.next()) else {
+                continue;
+            };
+            // Ordinary paid host abilities are not simultaneous triggers.
+            if !replace && !self.agenda_hosts(uid).any(|source| source == first) {
+                continue;
+            }
+            let ids = [first, second]
+                .into_iter()
+                .chain(sources)
+                .collect::<Vec<_>>();
+            if self.equivalent_order(Side::Runner, Some(uid), &ids) {
+                offer
+                    .tools
+                    .retain(|tool| tool.replace != replace || tool.source == first);
+            }
+        }
+        Some(offer)
     }
 
     fn archive_terms(&self, uid: Uid, run: &super::Run) -> Option<ArchiveOffer> {
@@ -171,7 +205,12 @@ impl Game {
             .iter()
             .find(|p| p.uid == uid && p.faceup)?;
         let agenda = p.id.card().kind == Kind::Agenda;
-        let known = !self.matches_trigger(p, Event::Accessed)
+        let predictable = super::instructions::matching_offer(self, uid).is_none();
+        let bypass = self.runner_state.remove_on_access.contains(&p.id)
+            || (agenda && run.free_steals.iter().any(|(named, _)| *named == p.id));
+        let known = predictable
+            && !bypass
+            && !self.matches_trigger(p, Event::Accessed)
             && !self.matches_trigger(p, Event::AccessedUninstalled)
             && !(agenda && self.matches_trigger(&self.corp.identity, Event::FaceupAgendaAccessed));
         let steal = if known && agenda && !run.locked {
@@ -195,7 +234,7 @@ impl Game {
             false
         };
         let mut tools = Vec::new();
-        for (source, price) in self.hosts_on_access(p) {
+        for (source, price) in self.hosts_on_access(p).filter(|_| !bypass) {
             tools.push(ArchiveTool {
                 source,
                 print: self.piece(source)?.id,
@@ -205,7 +244,8 @@ impl Game {
                 safe: known,
             });
         }
-        for (source, action) in self.archive_replacements(uid) {
+        // A competing unquoted replacement needs a real ordering decision.
+        for (source, action) in self.archive_replacements(uid).filter(|_| predictable) {
             tools.push(ArchiveTool {
                 source,
                 print: self.piece(source)?.id,
@@ -215,7 +255,7 @@ impl Game {
                 safe: true,
             });
         }
-        if agenda {
+        if agenda && !bypass {
             for source in self.agenda_hosts(uid) {
                 tools.push(ArchiveTool {
                     source,
@@ -228,9 +268,7 @@ impl Game {
             }
         }
         Some(ArchiveOffer {
-            safe: known
-                && (!agenda || steal)
-                && super::instructions::matching_offer(self, uid).is_none(),
+            safe: known && (!agenda || steal),
             steal,
             tools,
         })
@@ -253,6 +291,40 @@ impl Game {
                     && (r.continuing_picks
                         || crate::runner::active(self).any(|p| self.may_decline_archives(p.id)))
             })
+    }
+
+    /// Preserve a final choice once there were competing access choices.
+    /// A declared decline can restore an ordinary forced access to one
+    /// agenda followed by inert discards. In that case a newly trashed
+    /// card must get its own replacement prompt, not a second order.
+    pub(super) fn starts_archive_order(&self, run: &super::Run) -> bool {
+        if !self.can_order_archives() {
+            return false;
+        }
+        let mut competing = false;
+        for &choice in &run.choices {
+            if let Choice::Archives(uid) = choice
+                && let Some(card) = self.piece(uid).filter(|p| p.faceup)
+            {
+                if self.before_archives_access(uid).next().is_some()
+                    || self.agenda_hosts(uid).next().is_some()
+                    || self.hosts_on_access(card).next().is_some()
+                {
+                    return true;
+                }
+                if card.id.card().kind != Kind::Agenda
+                    && !self.matches_trigger(card, Event::Accessed)
+                    && !self.matches_trigger(card, Event::AccessedUninstalled)
+                {
+                    continue;
+                }
+            }
+            if competing {
+                return true;
+            }
+            competing = true;
+        }
+        false
     }
 
     pub(super) fn decline_options(&self, out: &mut Vec<Action>) {

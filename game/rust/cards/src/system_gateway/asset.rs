@@ -1,5 +1,5 @@
 use crate::ability::PassCoverage;
-use crate::behavior::{Branch, Choice, Context, Damage, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Context, Damage, Decision, Label, Prompt};
 use crate::eligibility::{Timing, Window};
 use crate::shared::prelude::*;
 
@@ -7,36 +7,46 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "clearinghouse",
         &Definition {
-            ai: &[Hint::TrashPriority],
+            ai: &[Hint::TrashPriority, Hint::StartDamagePerAdvancement(1)],
             timing: Timing {
                 uses_advancement_at_start: true,
                 threatens_start: Some(|w| w.advancement > 0),
                 ..Timing::DEFAULT
             },
             advanceable: true,
-            triggers: &[when(Event::TurnStarted, |source| {
-                Decision::Choose(Choice {
-                    side: Side::Corp,
-                    prompt: Prompt::NumberAndSource(
-                        "Trash {1} to do {0} meat damage?",
-                        source.advancement,
-                    ),
-                    yes: Branch::new(
-                        Label::Preview(crate::ability::Text::Number(
-                            "Trash to do {0} meat damage",
-                            source.advancement as i32,
-                        )),
-                        |game| {
-                            let amount = game.context().advancement;
-                            game.trash_source()?;
-                            game.damage(amount, Damage::Meat)
-                        },
-                    ),
-                    no: Branch::new(Label::Preview(crate::ability::Text::Key("Decline")), |_| {
-                        Ok(())
-                    }),
-                })
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::TrashForMeatPerAdvancement,
+                |source| {
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::NumberAndSource(
+                            "Trash {1} to do {0} meat damage?",
+                            source.advancement,
+                        ),
+                        yes: Branch::new(
+                            Label::Preview(crate::ability::Text::Number(
+                                "Trash to do {0} meat damage",
+                                source.advancement as i32,
+                            )),
+                            |game| {
+                                // Trashing can open another ability before damage.
+                                // Freeze the counters while the asset is installed.
+                                let amount = u16::try_from(game.context().advancement)
+                                    .map_err(|_| "Invalid advancement count")?;
+                                game.queue(&[
+                                    Effect::TrashSelf,
+                                    Effect::Damage(Damage::Meat, amount),
+                                ])
+                            },
+                        ),
+                        no: Branch::new(
+                            Label::Preview(crate::ability::Text::Key("Decline")),
+                            |_| Ok(()),
+                        ),
+                    })
+                },
+            )],
             ..Definition::EMPTY
         },
     ),

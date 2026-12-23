@@ -48,7 +48,7 @@ pub(super) fn read(index: usize, sample: &Value, pos: &Position) -> (Game, Alias
     let saved = Checkpoint::load(pos).unwrap();
     let root = saved.root;
     let number = |field| root.get(field).unwrap().as_i64().unwrap();
-    let mut g = if sample["match"]["job"].is_string() {
+    let mut g = if sample["match"]["job"] == "warehouse" {
         super::super::opening(sample, pos).trusted_game().clone()
     } else {
         super::super::smart_opening(shell(sample))
@@ -176,8 +176,33 @@ pub(super) fn read(index: usize, sample: &Value, pos: &Position) -> (Game, Alias
     g.turn = number("turn").try_into().unwrap();
     g.goal = number("goal").try_into().unwrap();
     g.random_index = number("randomIndex").try_into().unwrap();
+    // A previous choice may already have blanked a faceup Runner card
+    // for the rest of this turn. Keep the exact copy across the reload.
+    let mut muted = Vec::new();
+    for p in pieces.iter() {
+        let Some(until) = pieces
+            .marks(p)
+            .and_then(|marks| marks.get("muted"))
+            .and_then(Node::as_i64)
+        else {
+            continue;
+        };
+        let uid = copies[p.key].uid;
+        if until == i64::from(g.serial) && g.rig.iter().any(|card| card.uid == uid) {
+            muted.push((uid, g.serial));
+        }
+    }
+    if !muted.is_empty() {
+        let mut state = json!(g.runner_state);
+        state["muted"] = json!(muted);
+        g.runner_state = serde_json::from_value(state).unwrap();
+    }
     context(&mut g, root);
-    g.bind(seed, ["starter"; 2]).unwrap();
+    if sample["match"]["job"].is_string() {
+        super::raids::restore(&mut g, &sample["match"], &saved);
+    }
+    let formats = g.formats.clone();
+    g.bind(seed, [&formats[0], &formats[1]]).unwrap();
     let names = pieces.iter().map(|p| p.uid.to_owned()).collect();
     (g, aliases, names)
 }
@@ -285,6 +310,7 @@ fn physical_copies<'a>(g: &mut Game, saved: &Checkpoint<'a>) -> (HashMap<&'a str
         let face = |key| raw.get(key).and_then(Node::as_bool).unwrap();
         let mut piece: Piece = serde_json::from_value(json!({
             "uid":slot,"handle":handle,"id":p.id,
+            "created":pieces.marks(p).and_then(|m|m.get("created")).is_some(),
             "host":pieces.host(p).map(|h|uid[h.key].0),
             "rezzed":face("rezzed"),"faceup":face("faceup"),"installed":p.installed.max(0),
             "credits":counter("credit"),"advancement":counter("advancement"),

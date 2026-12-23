@@ -1,11 +1,11 @@
 //! Only an authorized seat can request a completed branch's totals. Walk
 //! authenticated frames once, retaining no boards or private card data.
-use super::{ARCHIVE, Activity, Command, Facts, Match, Played, Result, Side, Transaction};
+use super::{ARCHIVE, Activity, Command, Facts, Match, Result, Side, Transaction};
 use serde::Serialize;
 use serde_json::{Value, json};
 use trace7_live::manual::{Action, Cause, Game, Occurrence, Pool, Rule};
 
-#[derive(Default, Serialize)]
+#[derive(Clone, Copy, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Seat {
     basic_draw: u64,
@@ -18,7 +18,7 @@ struct Seat {
     agendas: u64,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Totals {
     seats: [Seat; 2],
     runs: usize,
@@ -47,14 +47,15 @@ impl Totals {
         &mut self,
         prev: Cursor,
         current: Cursor,
-        played: &Played,
-        activity: Activity,
+        by: Side,
+        command: &Command,
+        activity: &Activity,
     ) -> Result<()> {
         if current.turn < prev.turn || current.serial < prev.serial {
             return Err(ARCHIVE.into());
         }
-        let actor = played.by as usize;
-        match &played.command {
+        let actor = by as usize;
+        match command {
             Command::Move(selected) => match selected.action {
                 Action::Credit => self.seats[actor].basic_credit += 1,
                 Action::Draw => self.seats[actor].basic_draw += 1,
@@ -69,10 +70,10 @@ impl Totals {
         // A redraw, the first turn and the first compulsory draw can all
         // belong to the same action. Resolve their order as recorded.
         let mut turn = prev.turn;
-        for entry in activity.events {
+        for entry in &activity.events {
             match entry.fact {
                 Occurrence::Turn { turn: n, .. } => turn = n,
-                Occurrence::Draw { side, cards }
+                Occurrence::Draw { side, ref cards }
                     if turn > 0
                         && !matches!(
                             entry.origin.cause,
@@ -100,7 +101,7 @@ impl Totals {
                 Occurrence::Played { card, .. } => {
                     self.seats[card.print.card().side as usize].plays += 1
                 }
-                Occurrence::Broken { indices, .. } => self.broken += indices.len(),
+                Occurrence::Broken { ref indices, .. } => self.broken += indices.len(),
                 Occurrence::Fired { .. } => self.fired += 1,
                 _ => (),
             }
@@ -118,6 +119,44 @@ impl Totals {
     }
 }
 
+/// Running totals are a disposable companion to a verified head. A missing
+/// prefix makes the total unavailable until we have read the whole branch.
+#[derive(Clone, Copy)]
+pub(in crate::native::matches) struct Progress {
+    totals: Totals,
+    cursor: Cursor,
+}
+
+impl Progress {
+    pub(super) fn record(
+        previous: Option<Self>,
+        state: &Game,
+        facts: &Facts<&Command, &Activity>,
+    ) -> Option<Self> {
+        let cursor = Cursor::at(state);
+        let mut totals = Totals::default();
+        if let Some(played) = &facts.decision {
+            let prior = previous?;
+            totals = prior.totals;
+            let empty = Activity::default();
+            totals
+                .advance(
+                    prior.cursor,
+                    cursor,
+                    played.by,
+                    played.command,
+                    facts.activity.unwrap_or(&empty),
+                )
+                .ok()?;
+        }
+        Some(Self { totals, cursor })
+    }
+
+    pub(in crate::native::matches::timeline) fn finish(self) -> Value {
+        self.totals.finish()
+    }
+}
+
 impl Match {
     pub(in crate::native::matches) async fn match_totals(
         &self,
@@ -131,14 +170,20 @@ impl Match {
             let (game, facts): (_, Facts) =
                 self.binding(rev).read_step(&frame).map_err(|_| ARCHIVE)?;
             let state = game.trusted_game();
-            if state.winner != (if rev == self.head { self.winner } else { None }) {
+            if state.result() != (if rev == self.head { self.winner } else { None }) {
                 return Err(ARCHIVE.into());
             }
             let here = Cursor::at(state);
             match (last, &facts.decision) {
                 (None, None) if rev == 0 => (),
                 (Some(prior), Some(played)) => {
-                    totals.advance(prior, here, played, facts.activity.unwrap_or_default())?;
+                    totals.advance(
+                        prior,
+                        here,
+                        played.by,
+                        &played.command,
+                        &facts.activity.unwrap_or_default(),
+                    )?;
                 }
                 _ => return Err(ARCHIVE.into()),
             }

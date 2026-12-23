@@ -12,6 +12,7 @@ pub(in super::super) struct Tape {
     messages: Vec<Value>,
     labels: Vec<Value>,
     expanded: usize,
+    encoded: usize,
     last: Option<(i32, Value)>,
     positions: usize,
     legacy_move: Option<usize>,
@@ -41,6 +42,7 @@ impl Tape {
             messages: Vec::new(),
             labels: Vec::new(),
             expanded: 0,
+            encoded: 1024, // The final envelope also checks its exact serialized size.
             last: None,
             positions: 0,
             legacy_move,
@@ -90,12 +92,19 @@ impl Tape {
             };
             if playback {
                 // Even a tiny delta restores an entire board in the browser.
-                self.charge(byte_len(&current)? + b",\"actions\":[]".len())?;
+                self.charge(expanded_bytes(&current)?)?;
                 let private = kind == "private";
                 let mut entry = json!({});
                 entry["move"] = movement;
-                self.entries
-                    .push(append(&mut self.previous, current, entry, at, private));
+                let entry = append(&mut self.previous, current, entry, at, private);
+                // Move facts, especially historical captions, can dwarf the
+                // board delta. Bound retained entries before final assembly.
+                let bytes = byte_len(&entry)? + usize::from(!self.entries.is_empty());
+                if bytes > MAX_BYTES - self.encoded {
+                    return Err(TOO_LARGE.into());
+                }
+                self.encoded += bytes;
+                self.entries.push(entry);
             } else {
                 let (caption, message) = legacy_caption(actor, side, &label, opening);
                 self.charge(byte_len(&current)? + byte_len(&caption)? + byte_len(&message)? + 3)?;
@@ -137,6 +146,7 @@ impl Tape {
         brief: &Value,
         side: &str,
         clicks: Option<(usize, usize)>,
+        prints: RecordingPrints,
     ) -> Result<Value, String> {
         let (rev, winner) = self.last.ok_or(INCOMPLETE)?;
         if (brief["archivedBranch"] != true && winner != brief["winner"])
@@ -148,6 +158,7 @@ impl Tape {
             "formatVersion":self.format as u8, "perspective":side, "branch":brief["branch"],
             "version":brief["version"].as_str().unwrap_or("native"),
         });
+        prints.attach(&mut tape);
         for name in ["deckFormats", "cardBacks", "cardAnimations"] {
             if !brief[name].is_null() {
                 tape[name] = brief[name].clone();
@@ -214,3 +225,17 @@ fn byte_len(value: &impl Serialize) -> Result<usize, String> {
     serde_json::to_writer(&mut size, value).map_err(|_| INCOMPLETE)?;
     Ok(size.0)
 }
+
+// Browser reconstruction always adds an empty actions array. An empty
+// board needs no leading comma and an existing actions member is replaced.
+fn expanded_bytes(board: &Board) -> Result<usize, String> {
+    let bytes = byte_len(board)?;
+    if let Some(actions) = board.get("actions") {
+        Ok(bytes - byte_len(actions)? + b"[]".len())
+    } else {
+        Ok(bytes + usize::from(!board.is_empty()) + br#""actions":[]"#.len())
+    }
+}
+
+#[cfg(test)]
+mod tests;

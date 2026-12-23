@@ -31,10 +31,14 @@ pub(super) fn position(
 }
 
 pub(super) fn midway(ice: &str, rig: Value, credits: i16, archived: bool) -> ManualMatch {
+    midway_at(ice, rig, credits, archived.then_some(8))
+}
+
+pub(super) fn midway_at(ice: &str, rig: Value, credits: i16, recorded: Option<u8>) -> ManualMatch {
     let hq = json!({"id":"hq","ice":[ice],"root":[{"id":"midway_station_grid","rezzed":true}]});
     let mut setup = puzzle(hq, rig, credits, false);
-    let mut game = if archived {
-        setup["solutionPool"] = 8.into();
+    let mut game = if let Some(pool) = recorded {
+        setup["solutionPool"] = pool.into();
         setup["solutionVersion"] = 10.into();
         ManualMatch::from_recorded_puzzle(&setup)
     } else {

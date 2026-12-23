@@ -127,7 +127,7 @@ impl Stats {
                     }
                 }
             }
-            for winner in SIDES {
+            for winner in ["corp", "runner", "draw"] {
                 if matches!(mode, "multiplayer" | "skirmish") {
                     for &c in &corp {
                         for &r in &runner {
@@ -244,7 +244,7 @@ fn level(m: &Match) -> Label {
 
 fn reason(key: Option<&str>) -> Label {
     match key {
-        Some("points") => "points",
+        Some("points" | "simultaneousPoints") => "points",
         Some("flatline") => "flatline",
         Some("exhaustion") => "exhaustion",
         Some("concession") => "concession",

@@ -30,7 +30,7 @@ pub enum Finish {
 }
 
 impl Game {
-    fn result_of(&self, detail: Finish, entry: Option<EventRef>) -> Box<Outcome> {
+    pub(crate) fn result_of(&self, detail: Finish, entry: Option<EventRef>) -> Box<Outcome> {
         Box::new(Outcome {
             origin: entry.map(|e| e.origin).or_else(|| self.queue.origin()),
             receipt: entry.map(|e| e.id),
@@ -68,10 +68,12 @@ impl Game {
     }
 
     pub(crate) fn fatal_hand_size(&mut self, limit: i16) {
+        self.start_rule(crate::Rule::Discard);
+        let check = self.record_occurrence(crate::Occurrence::HandLimit(limit));
         self.finish(
             Side::Corp,
             "flatline",
-            self.result_of(Finish::HandSize(limit), None),
+            self.result_of(Finish::HandSize(limit), check),
         );
     }
 

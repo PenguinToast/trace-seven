@@ -7,8 +7,17 @@ use trace7_cards::{
 
 impl Offer {
     pub(super) fn answer(&mut self, g: &Game, yes: bool) {
-        if g.prevention.is_some() {
-            self.pick_purpose = Some("preventDamage");
+        if let Some(pending) = &g.prevention {
+            self.pick_purpose = Some(
+                if matches!(
+                    pending.inspection,
+                    Some(crate::prevention::Inspection::Offer)
+                ) {
+                    "inspectGrip"
+                } else {
+                    "preventDamage"
+                },
+            );
             self.answer = Some(yes);
             return;
         }
@@ -18,6 +27,25 @@ impl Offer {
             return;
         }
         match g.prompt.map(|p| p.effect) {
+            Some(Effect::Corp(CorpEffect::Orders(Orders::Reveal(gain)))) => {
+                self.answer = Some(yes);
+                self.pick_purpose = Some("revealForCredits");
+                self.amount = Some(i64::from(gain) * i64::from(yes));
+            }
+            Some(Effect::Corp(CorpEffect::Orders(Orders::PayToSearch(price)))) => {
+                self.answer = Some(yes);
+                self.credit_cost = i64::from(price) * i64::from(yes);
+                self.pick_purpose = Some("payToSearch");
+            }
+            Some(Effect::Corp(CorpEffect::OptionalTagForCredits { credits, .. })) => {
+                self.pick_purpose = Some("optional");
+                self.answer = Some(yes);
+                self.credit_cost = i64::from(credits) * i64::from(yes);
+            }
+            Some(Effect::Corp(CorpEffect::CounterOnScored(_))) if yes => {
+                self.answer = Some(true);
+                self.interaction = Some(Interaction::AddCounters(1));
+            }
             Some(Effect::OptionalVirus(n)) if yes => {
                 self.answer = Some(true);
                 self.interaction = Some(Interaction::AddCounters(n.into()));
@@ -30,9 +58,16 @@ impl Offer {
                 self.pick_purpose = Some("draw");
                 self.answer = Some(yes);
             }
-            Some(Effect::ReplaceBreach(Instead::Transfer { .. })) => {
+            Some(Effect::ReplaceBreach(Instead::Transfer { .. } | Instead::PayToDrain)) => {
                 self.pick_purpose = Some("replace");
                 self.answer = Some(yes);
+            }
+            Some(Effect::ClickToBypass) => {
+                self.answer = Some(yes);
+                if yes && let Some((clicks, _)) = g.run_bypass().and_then(|r| r.click_prompt) {
+                    self.interaction = Some(Interaction::Bypass);
+                    self.click_cost = i64::from(clicks);
+                }
             }
             Some(Effect::Resolve(event)) => {
                 self.answer = Some(yes);
@@ -40,19 +75,33 @@ impl Offer {
                     self.card_answer(g, prompt.source, event, yes);
                 }
             }
+            Some(Effect::ExtraAccessForHost { cost, count }) => {
+                self.answer = Some(yes);
+                self.credit_cost = i64::from(cost) * i64::from(yes);
+                self.interaction = Some(Interaction::PaidAccess { extra: count });
+            }
             Some(Effect::OfferExtraBreak(_)) => {
                 self.answer = Some(yes);
-                if yes && let Some(quote) = g.offered_break() {
-                    self.credit_cost = quote.price.into();
+                if let Some(quote) = &self.break_quote {
                     self.interaction = Some(Interaction::ExtraBreak {
-                        eligible: quote.eligible,
+                        eligible: quote.eligible.clone(),
                     });
                 }
             }
             None if g.phase == Phase::Run => {
                 self.answer = Some(yes);
                 if let Some(r) = &g.run {
-                    if let Some(rule) = r.bypass(g) {
+                    if let run::Window::RootFee { price, .. } = r.phase {
+                        self.interaction = Some(Interaction::AccessFee);
+                        self.credit_cost = if yes { i64::from(price) } else { 0 };
+                    } else if r.phase == run::Window::AdditionalAccess {
+                        self.interaction = Some(Interaction::AccessCount);
+                        self.amount = if yes {
+                            r.additional_access(g).map(i64::from)
+                        } else {
+                            Some(0)
+                        };
+                    } else if let Some(rule) = r.bypass(g) {
                         self.pick_purpose = Some("optional");
                         if yes {
                             use trace7_cards::ice::BypassCost::*;
@@ -74,11 +123,27 @@ impl Offer {
                     }
                 }
             }
+            Some(Effect::Corp(CorpEffect::SelectCards(Selection::DamageOrPoints {
+                damage,
+                ..
+            }))) => {
+                self.answer = Some(yes);
+                self.pick_purpose = Some("damageOrPoints");
+                self.amount = Some(i64::from(damage));
+            }
+            Some(Effect::Corp(CorpEffect::SelectCards(
+                Selection::AccessReplacement(_) | Selection::IncludeReplacement,
+            ))) => {
+                self.answer = Some(yes);
+                self.pick_purpose = Some("accessReplacement");
+            }
             Some(Effect::Corp(CorpEffect::SelectCards(Selection::IncludeInBreach))) => {
                 self.answer = Some(yes);
-                if g.run.as_ref().is_some_and(|r| r.locked) {
-                    self.pick_purpose = Some("accessLimit");
-                }
+                self.pick_purpose = Some(if g.run.as_ref().is_some_and(|r| r.locked) {
+                    "accessLimit"
+                } else {
+                    "includeInBreach"
+                });
             }
             Some(Effect::GainOrDraw { .. }) => self.mode(if yes { "gain" } else { "draw" }),
             Some(
@@ -105,13 +170,37 @@ impl Offer {
         let Ok(Decision::Choose(choice)) = g.decision_for(uid, event) else {
             return;
         };
+        self.question = g
+            .piece(uid)
+            .and_then(|p| crate::definition(g.ability_print(p)))
+            .and_then(|d| d.triggers.iter().find(|t| t.on == event))
+            .and_then(|t| t.preview_key());
         let branch = choice.branch(yes);
         self.credit_cost = branch.price.credits.into();
         self.click_cost = branch.price.clicks.into();
+        if let Some(effects) = branch.instructions()
+            && let Some(target) = effects.iter().find_map(|e| match e {
+                Effect::DerezTarget(uid) => Some(*uid),
+                _ => None,
+            })
+        {
+            self.interaction = Some(Interaction::Derez {
+                effective: g.piece(target).is_some_and(|p| p.rezzed),
+            });
+        }
+        self.toll = match branch.instructions() {
+            Some([Effect::Tag(n)]) => Some(Toll::Tags(*n)),
+            Some([Effect::Damage(trace7_cards::behavior::Damage::Meat, n)]) => {
+                Some(Toll::MeatDamage(*n))
+            }
+            _ => None,
+        };
         match &branch.label {
             Label::Purpose(k) | Label::PublicPurpose(k) | Label::PurposeChoice(k, _) => {
                 self.pick_purpose = Some(*k)
             }
+            Label::EndRun(_) => self.toll = Some(Toll::EndRun),
+            Label::Tag => self.toll = Some(Toll::Tags(1)),
             Label::Optional => self.pick_purpose = Some("optional"),
             Label::Mode { id, .. } => {
                 self.answer = None;
@@ -133,15 +222,91 @@ impl Offer {
                 if let Some(benefit) = source
                     .and_then(|source| orders::modes::menu(g, source))
                     .and_then(|menu| menu.benefit(*id))
-                    && !matches!(benefit, trace7_cards::orders::modes::Benefit::Labeled(..))
+                    && !matches!(
+                        benefit,
+                        trace7_cards::orders::modes::Benefit::Labeled(..)
+                            | trace7_cards::orders::modes::Benefit::Reveal { .. }
+                    )
                 {
                     self.mode(id.name());
                 }
             }
+            Subroutine(i) => {
+                if let Some(uid) = g.external_firing_ice() {
+                    self.fire_sub(b, uid, usize::from(*i));
+                }
+            }
+            SearchPile(pile) => {
+                use trace7_cards::Origin;
+                let mode = match pile {
+                    Some(Origin::Hand) => "hq",
+                    Some(Origin::Deck) => "rd",
+                    Some(Origin::Archives) => "archives",
+                    None => "decline",
+                    _ => return,
+                };
+                self.mode(mode);
+                self.pick_purpose = Some("searchAgendaPile");
+            }
+            HandOrBottom(bottom) => {
+                self.mode(if *bottom { "bottom" } else { "hq" });
+                self.pick_purpose = Some("placeRevealed");
+                // The print was revealed, but a searched deck copy must
+                // never convey its position or physical handle.
+                self.id = g.prompt.and_then(|p| g.piece(p.source)).map(|p| p.id);
+            }
+            Reverse(id) => {
+                self.id = Some(*id);
+                self.card_pick = true;
+                self.pick_purpose = Some("reverse");
+            }
+            Partition(mask) | ChooseGroup(mask) => {
+                self.interaction = Some(Interaction::EffectsGroup(*mask))
+            }
+            GainTypes(mask) => {
+                self.pick_purpose = Some("gainTypes");
+                self.ice_types = Some(*mask);
+            }
             OrderPart(uid, _) => self.target(b, *uid),
-            SkipWindow { .. } => self.mode("decline"),
+            SkipWindow { .. } => self.mode("skip-window"),
+            Predict(kind) => {
+                self.mode(kind.name());
+                self.pick_purpose = Some("predict");
+            }
             Type(kind) => self.mode(kind.name()),
-            Amount(amount) => self.amount = Some((*amount).into()),
+            Amount(amount) => {
+                self.amount = Some((*amount).into());
+                if let Some(prompt) = g.prompt
+                    && matches!(
+                        prompt.effect,
+                        Effect::Corp(CorpEffect::Orders(Orders::ChooseAmount))
+                    )
+                    && let Some((spec, budget)) = orders::amount(g, prompt.source)
+                {
+                    let quote = (spec.quote)(budget, *amount);
+                    self.pick_purpose = if quote.pay.is_none()
+                        && matches!(quote.then.as_slice(), [Effect::RemoveBadPublicity(_)])
+                    {
+                        Some("removeBadPublicity")
+                    } else {
+                        Some(spec.purpose)
+                    };
+                } else if g.prompt.is_some_and(|p| {
+                    matches!(
+                        p.effect,
+                        Effect::Corp(CorpEffect::Orders(Orders::PlaceCounters(..)))
+                    )
+                }) {
+                    self.pick_purpose = Some("grantCounters");
+                } else if g.prompt.is_some_and(|p| {
+                    matches!(
+                        p.effect,
+                        Effect::Corp(CorpEffect::Orders(Orders::PriceSearch))
+                    )
+                }) {
+                    self.pick_purpose = Some("priceSearch");
+                }
+            }
             Pay(n) => {
                 self.mode("pay");
                 self.credit_cost = (*n).into();
@@ -149,6 +314,7 @@ impl Offer {
             KeepRemote(server) | MoveTo(server) => self.server = Some(server.clone()),
             Server(server) => self.mode(server.id()),
             Gain(_) => self.mode("gain"),
+            Different => self.mode("action"),
             Done => self.mode("done"),
             Decline => self.mode("decline"),
             Revealed(uid) => self.target(b, *uid),
@@ -245,8 +411,23 @@ impl Offer {
                     _ => (),
                 }
             }
-            Install(yes) => self.answer = Some(*yes),
+            Install(yes) => {
+                self.answer = Some(*yes);
+                if let Some(Pending::Searched { found, .. }) = pending {
+                    // The tutor already revealed this physical copy. It is
+                    // still set aside until the Runner answers the install.
+                    self.id = Some(found.id);
+                    if *yes
+                        && let Some((_, price)) =
+                            runner::install_price(g, &crate::Action::Runner(c.clone()))
+                    {
+                        self.credit_cost = i64::from(price);
+                    }
+                }
+            }
             Subtype(name) => self.mode(name),
+            Type(kind) => self.mode(kind.name()),
+            Area(area) => self.mode(area.name()),
             Assign(site) => {
                 if matches!(
                     pending,
@@ -272,56 +453,87 @@ impl Offer {
                     && let Some(option) = progress.option(g, *key)
                 {
                     self.mode(option.id);
-                }
-            }
-            Amount(n) => {
-                if let Some(Pending::Reward { source }) = pending
-                    && let Some(mode) = g
-                        .rewards(*source)
-                        .and_then(|r| r.options.get(*n as usize))
-                        .and_then(|reward| reward.mode)
+                } else if let Some(Pending::Reward { source }) = pending
+                    && let Some(reward) = g.reward(*source, *key)
                 {
-                    self.mode(mode);
-                    self.pick_purpose = Some("mode");
-                } else {
-                    self.amount = Some((*n).into());
-                    self.interaction = match (pending, g.prompt.map(|p| p.effect)) {
-                        (Some(Pending::CounterRewards { each, .. }), _) => Some(
-                            Interaction::AddCounters(i16::from(*each).saturating_mul(*n)),
-                        ),
-                        (Some(Pending::CombinedPump { fee, .. }), _) => {
-                            Some(Interaction::CombinedPump { fee: *fee })
-                        }
-                        (Some(Pending::DerezPower { target, .. }), _) => Some(Interaction::Derez {
-                            effective: *n >= run::strength(g, *target).unwrap_or(0),
-                        }),
-                        (_, Some(Effect::ReplaceBreach(Instead::PayForTagAccess))) => {
-                            Some(Interaction::AccessCount)
-                        }
-                        (_, Some(Effect::ReplaceBreach(Instead::Transfer { .. }))) => {
-                            self.pick_purpose = Some("replace");
-                            None
-                        }
-                        (_, Some(Effect::TrashForRun { per_access, .. })) if per_access > 0 => {
-                            Some(Interaction::TrashForAccess {
-                                extra: i64::from(*n / i16::from(per_access)),
-                            })
-                        }
+                    if let Some(mode) = reward.mode {
+                        self.mode(mode);
+                        self.pick_purpose = Some("mode");
+                    }
+                    self.interaction = match reward.effect {
+                        Some(Effect::Gain(n)) => Some(Interaction::GainCredits(n)),
+                        Some(Effect::Draw(n)) => Some(Interaction::Draw(n)),
                         _ => None,
                     };
                 }
             }
+            Amount(n) => {
+                self.amount = Some((*n).into());
+                self.interaction = match (pending, g.prompt.map(|p| p.effect)) {
+                    (Some(Pending::CounterRewards { each, .. }), _) => Some(
+                        Interaction::AddCounters(i16::from(*each).saturating_mul(*n)),
+                    ),
+                    (Some(Pending::CombinedPump { fee, .. }), _) => {
+                        Some(Interaction::CombinedPump { fee: *fee })
+                    }
+                    (Some(Pending::DerezPower { target, .. }), _) => Some(Interaction::Derez {
+                        effective: *n >= run::strength(g, *target).unwrap_or(0),
+                    }),
+                    (Some(Pending::AccessPower { .. } | Pending::AccessVirus { .. }), _)
+                    | (_, Some(Effect::ReplaceBreach(Instead::PayForTagAccess))) => {
+                        Some(Interaction::AccessCount)
+                    }
+                    (
+                        _,
+                        Some(Effect::ReplaceBreach(Instead::Transfer { .. } | Instead::PayToDrain)),
+                    ) => {
+                        self.pick_purpose = Some("replace");
+                        None
+                    }
+                    (_, Some(Effect::TrashForRun { per_access, .. })) if per_access > 0 => {
+                        Some(Interaction::TrashForAccess {
+                            extra: i64::from(*n / i16::from(per_access)),
+                        })
+                    }
+                    _ => None,
+                };
+            }
             Pick(uid) => {
                 let purpose = match pending {
-                    Some(Pending::MarkIce { .. }) => Some("markIce"),
-                    Some(Pending::HoldFromGrip { .. }) => Some("host"),
-                    Some(Pending::TradeRig { source }) => g.rig_trade(*source).map(|t| {
-                        if t.exchange.returns() {
-                            "recover"
-                        } else {
-                            "trash"
+                    Some(Pending::Protection(offer)) => match offer.step {
+                        runner::protect::Step::Protect => Some("preventTrash"),
+                        runner::protect::Step::TrashFromGrip(_) => Some("trash"),
+                        runner::protect::Step::Fund(_) => None,
+                    },
+                    Some(Pending::MoveHost { program, .. }) => {
+                        if let Some(p) = g.piece(*program) {
+                            self.interaction = Some(Interaction::MoveHost {
+                                program: p.id,
+                                targets: vec![g.uid(*uid)],
+                            });
                         }
-                    }),
+                        Some("host")
+                    }
+                    Some(Pending::InstallOtherProgram { .. }) => {
+                        if let Some(p) = g.piece(*uid)
+                            && trace7_cards::definition(p.id).is_some_and(|d| d.host_move.is_some())
+                        {
+                            self.interaction = Some(Interaction::MoveHost {
+                                program: p.id,
+                                targets: runner::hosting::destinations(g, Some(p.id), None)
+                                    .map(|ice| g.handle(ice))
+                                    .collect(),
+                            });
+                        }
+                        Some("install")
+                    }
+                    Some(Pending::MarkIce { .. }) => Some("markIce"),
+                    Some(Pending::SelectForStorage { source, .. }) => {
+                        crate::runner::holding::batch_rule(g, *source)
+                            .filter(|r| r.group.is_none())
+                            .map(|_| "host")
+                    }
+                    Some(Pending::TradeRig { source }) => g.trade(*source).and_then(|t| t.intent()),
                     Some(Pending::Stack {
                         search: StackChoice::InstallFromTop { .. },
                         ..
@@ -338,7 +550,6 @@ impl Offer {
                         | Pending::HeapBatch { .. }
                         | Pending::StackInstall { .. }
                         | Pending::Stack { .. }
-                        | Pending::Promote { .. }
                         | Pending::HostFromPile { .. }
                         | Pending::InstallHeld { .. },
                     ) => Some("install"),

@@ -3,10 +3,16 @@ use crate::bonuses::{Bonuses, Changes};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+const WAKE_ACCESS_LIMIT: u8 = 3;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "virtuoso",
         &Definition {
+            timing: crate::eligibility::Timing {
+                first_mark_breach: Some(crate::Central::Hq),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             modifiers: &[Modifier::Memory(1)],
             turn_limits: &[TurnLimit::new("Extra HQ access", Usage::SuccessfulMark)],
             reactions: &[
@@ -65,6 +71,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "wake_implant_v2a_jrj",
         &Definition {
+            ai: &[crate::ai::Hint::HqReward {
+                power_cap: Some(WAKE_ACCESS_LIMIT),
+            }],
             reactions: &[
                 Reaction::fixed(Event::SuccessfulHq),
                 Reaction::when(Event::RdBreach, |g| g.power() > 0),
@@ -74,7 +83,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::SuccessfulHq, Effect::Runner(RunnerEffect::Power(1))),
                 on(
                     Event::RdBreach,
-                    Effect::Runner(RunnerEffect::ExtraAccessForPower(3)),
+                    Effect::Runner(RunnerEffect::ExtraAccessForPower(WAKE_ACCESS_LIMIT)),
                 ),
             ],
             ..Definition::EMPTY

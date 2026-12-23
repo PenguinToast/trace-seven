@@ -8,9 +8,25 @@ use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 use trace7_live::manual::{Action, Game, PrintId};
 
+#[cfg(test)]
+mod attempt;
+#[cfg(test)]
+pub(in crate::native) use attempt::{sample_position, solved_shortcut};
+
+#[cfg(test)]
+pub(in crate::native) fn solver_key(view: &Value, movement: &Value) -> Value {
+    let step = solution::Step::deserialize(movement).unwrap();
+    let i = step
+        .resolve(view)
+        .unwrap_or_else(|| panic!("missing move {movement} from {}", view["actions"]));
+    view["actions"][i]["key"].clone()
+}
+mod condition;
+mod script;
+use condition::Condition;
 mod moments;
 mod solution;
-pub(in crate::native) use solution::author_play;
+pub(in crate::native) use solution::{author_play, diagnostic_options};
 
 /// A public address identifies a publication, not a shuffle seed. Only
 /// authenticated community snapshots carry an author and a separate seed.
@@ -41,6 +57,11 @@ pub(super) fn solution(m: &Match, side: Side, p: &Value) -> Result<Value> {
     } else {
         m.option("puzzleLine").as_u64().unwrap_or(0) as usize
     };
+    let definition = if m.option("puzzleAuthor").is_null() {
+        solution::catalog(definition)
+    } else {
+        definition
+    };
     solution::tape(definition, side, line, p)
 }
 
@@ -55,8 +76,19 @@ impl Match {
     }
 }
 
+pub(in crate::native) fn valid_solver_move(side: &Value, movement: &Value) -> bool {
+    solution::Step::deserialize(movement).is_ok_and(|m| side == m.actor.name())
+}
+#[cfg(test)]
+pub(in crate::native) fn solver_options(v: &Value) -> Vec<Value> {
+    (0..v["actions"].as_array().map_or(0, Vec::len))
+        .filter_map(|i| solution::record_action(v, i))
+        .collect()
+}
+
 pub(in crate::native) fn check_scripts(def: &Value, publish: bool) -> Result<()> {
     let side = Side::deserialize(&def["side"]).map_err(|_| UNAVAILABLE)?;
+    script::validate(def, side, publish)?;
     Plan::load(def)?;
     if publish && lines(def).all(|l| l["defense"] == true) {
         return Err(UNAVAILABLE.into());
@@ -112,7 +144,7 @@ struct Cursor {
 #[serde(rename_all = "camelCase")]
 struct Script {
     #[serde(default)]
-    replies: Vec<Reply>,
+    replies: Vec<LegacyReply>,
     #[serde(default)]
     decisions: Vec<moments::Decision>,
     prefer_when: Option<Condition>,
@@ -122,7 +154,7 @@ struct Script {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Reply {
+struct LegacyReply {
     turn: u32,
     clicks: u8,
     #[serde(rename = "move")]
@@ -205,96 +237,13 @@ impl Recorded {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
-enum Condition {
-    All {
-        all: Vec<Condition>,
-    },
-    Any {
-        any: Vec<Condition>,
-    },
-    Count {
-        zone: Zone,
-        server: Option<String>,
-        card: PrintId,
-        counter: Option<Counter>,
-        #[serde(flatten)]
-        comparison: Comparison,
-    },
-}
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Zone {
-    Rig,
-    Ice,
-    Root,
-}
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Counter {
-    Advancement,
-}
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Comparison {
-    Equals(i32),
-    AtLeast(i32),
-    AtMost(i32),
-}
-
-impl Condition {
-    // Only this predicate can inspect the trusted board. It returns a
-    // boolean, never private cards or solver-side information to the AI.
-    fn matches(&self, g: &Game) -> bool {
-        match self {
-            Self::All { all } => all.iter().all(|c| c.matches(g)),
-            Self::Any { any } => any.iter().any(|c| c.matches(g)),
-            Self::Count {
-                zone,
-                server,
-                card,
-                counter,
-                comparison,
-            } => {
-                let pile = match zone {
-                    Zone::Rig => &g.rig,
-                    Zone::Ice | Zone::Root => {
-                        let Some(site) = g.servers.iter().find(|s| Some(&s.id) == server.as_ref())
-                        else {
-                            return false;
-                        };
-                        if matches!(zone, Zone::Ice) {
-                            &site.ice
-                        } else {
-                            &site.root
-                        }
-                    }
-                };
-                let value: i32 = pile
-                    .iter()
-                    .filter(|p| p.id == *card && p.host.is_none())
-                    .map(|p| match counter {
-                        Some(Counter::Advancement) => p.advancement.into(),
-                        None => 1,
-                    })
-                    .sum();
-                match comparison {
-                    Comparison::Equals(n) => value == *n,
-                    Comparison::AtLeast(n) => value >= *n,
-                    Comparison::AtMost(n) => value <= *n,
-                }
-            }
-        }
-    }
-}
-
 impl Plan {
     fn load(def: &Value) -> Result<Option<Self>> {
         let mut scripts = vec![];
         for item in lines(def) {
             let script = Script::deserialize(item).map_err(|_| UNAVAILABLE)?;
-            if !script.decisions.iter().all(|d| d.valid(&def["side"]))
+            if script.prefer_when.as_ref().is_some_and(|w| !w.valid())
+                || !script.decisions.iter().all(|d| d.valid(&def["side"]))
                 || script
                     .replies
                     .iter()
@@ -406,21 +355,70 @@ pub(super) fn init(m: &mut Match) -> Result<()> {
     Ok(())
 }
 
+/// A scripted timing control consumes a recorded instruction but never
+/// selects an action, advances policy memory or spends a game resource.
+#[derive(PartialEq, Eq)]
+pub(super) enum Reply {
+    Move(BoardChoice),
+    Control(Control),
+}
+
+impl From<usize> for Reply {
+    fn from(index: usize) -> Self {
+        Self::Move(index.into())
+    }
+}
+
+#[cfg(test)]
+impl Reply {
+    fn into_move(self) -> BoardChoice {
+        match self {
+            Self::Move(choice) => choice,
+            Self::Control(_) => panic!("expected a gameplay choice"),
+        }
+    }
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum Control {
+    Preference { key: String, enabled: Option<bool> },
+    CancelOrder,
+}
+
+impl Control {
+    pub(super) fn validate(&self, timing: &super::Timing, actor: Side) -> Result<()> {
+        if let Self::Preference { key, enabled } = self {
+            if let Some(desired) = enabled {
+                if timing.paused(actor, key).ok_or(UNAVAILABLE)? == *desired {
+                    return Err(UNAVAILABLE.into());
+                }
+            } else if timing.paused(actor, "windows") == Some(true) {
+                return Err(UNAVAILABLE.into());
+            }
+        }
+        Ok(())
+    }
+
+    fn apply(self, game: &mut ManualMatch, timing: &mut super::Timing) -> Result<()> {
+        let actor = game.trusted_game().side;
+        self.validate(timing, actor)?;
+        match self {
+            Self::CancelOrder => game.cancel_order(actor).map_err(Into::into),
+            Self::Preference { key, .. } => {
+                timing.update(actor, &key)?;
+                timing.reconfigure(game, actor, &key)
+            }
+        }
+    }
+}
+
 impl Match {
-    pub(super) fn puzzle_reply(&mut self, game: &ManualMatch) -> Result<Option<BoardChoice>> {
+    pub(super) fn puzzle_reply(&mut self, game: &ManualMatch) -> Result<Option<Reply>> {
         let Some(plan) = &mut self.puzzle_plan else {
             return Ok(None);
         };
         let revision = self.revision.checked_add(1).ok_or(ARCHIVE)?;
-        if plan.scripts.iter().any(|s| !s.decisions.is_empty()) {
-            // Authored scripts can match a localized prompt key.
-            let side = game.trusted_game().side;
-            let view = solution::with_modes(game, side, game.acting_view(side).ok_or(ARCHIVE)?);
-            plan.choose(game, &view, revision)
-        } else {
-            let g = game.trusted_game();
-            Ok(plan.reply(g, game.menu(g.side), revision).map(Into::into))
-        }
+        plan.choose(game, revision)
     }
     pub(super) fn puzzle_branch(&mut self, to: i32, restart: bool) -> Result<()> {
         if self.option("puzzle").is_null() {

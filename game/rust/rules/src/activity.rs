@@ -90,9 +90,17 @@ pub enum Cause {
     /// activation. Applies before a play cost is paid and to instructions
     /// retained after the source has left play.
     PrintOnly(Source),
+    /// Expend announces a print from HQ. The cause remains public after
+    /// trashing it, but the hand handle never belongs to that announcement.
+    Expend(Source),
 }
 
 impl Cause {
+    /// Even an authorized viewer may only cite the title in an attribution.
+    pub fn print_only(self) -> bool {
+        matches!(self, Self::PrintOnly(_) | Self::Expend(_))
+    }
+
     pub fn source(self) -> Option<Source> {
         match self {
             Self::Rule(_) => None,
@@ -101,7 +109,8 @@ impl Cause {
             | Self::Access(card)
             | Self::Play(card)
             | Self::Subroutine(card)
-            | Self::PrintOnly(card) => Some(card),
+            | Self::PrintOnly(card)
+            | Self::Expend(card) => Some(card),
         }
     }
 }
@@ -264,14 +273,23 @@ pub enum TagPurpose {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CounterPurpose {
+    /// An advance action. Its parent is the chosen account's debit.
+    Advance,
     /// An initial balance and a later placement can share a parent.
     Load,
+    /// Compound cost of a power counter and possibly zero stealth credits.
+    PayWithStealth { credits: i16 },
     /// A draw can be prevented after the last counter has been spent.
     /// Keep each physical debit separate from the authorized total.
     Draw {
         requested: u8,
         cost: u8,
         remaining: u8,
+    },
+    /// Allowance bought at the current breach, even if fewer cards remain.
+    Access {
+        count: u8,
+        server: trace7_cards::Central,
     },
     /// A reserve left play while its copy was still facedown. The movement
     /// itself can reveal the print without exposing the former bank handle.
@@ -299,7 +317,7 @@ pub enum ForcedPrompt {
     ReturnToHq,
     ReturnToGrip,
     ReturnCardToGrip,
-    TrashGrip,
+    Trade(PrintId),
     TrashIce,
     RunnerInstall,
     BoardTarget(PrintId),
@@ -325,6 +343,7 @@ pub enum ForcedPrompt {
 pub enum ShuffleBatch {
     Hand(usize),
     Discard(usize),
+    Hosted(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -356,6 +375,13 @@ pub enum Occurrence {
         #[serde(default, skip_serializing_if = "crate::is_default")]
         revealed: bool,
     },
+    /// A copy identified during this breach was installed before HQ
+    /// visibility expired. The title survives, but no hand handle does.
+    KnownHqInstall(PrintId),
+    /// A selection from an inspected R&D prefix discloses the position
+    /// before any install replacements, draws, or shuffles.
+    RdInstallDepth(usize),
+    RdTrashDepth(usize),
     /// A private look at a hand, in order, prior to resolving a selection.
     /// No card handle or deck-prefix knowledge is granted.
     InspectHand {
@@ -372,6 +398,13 @@ pub enum Occurrence {
     },
     /// These restrictions have no payment event of their own. Record each
     /// declaration at resolution, including what was public at that moment.
+    IceMarked {
+        source: Source,
+        target: Source,
+        server: String,
+        position: usize,
+        public: bool,
+    },
     BreaksPrevented {
         target: Source,
         public: bool,
@@ -405,6 +438,19 @@ pub enum Occurrence {
     /// face at the instant of the quote, before any such reaction.
     RunToll {
         sources: Vec<(Source, u8)>,
+    },
+    /// A private refusal grants no public information about the selected server.
+    RunRefused {
+        server: String,
+        credits: i16,
+        clicks: u8,
+        unaffordable: bool,
+        sources: Vec<(Source, u8)>,
+    },
+    /// Public price for a steal or trash. The sampled hand cards stay private.
+    GripCost {
+        count: u8,
+        sources: Vec<Source>,
     },
     NextClicks {
         side: Side,
@@ -454,6 +500,7 @@ pub enum Occurrence {
         side: Side,
         turn: u32,
     },
+    HandLimit(i16),
     Discard {
         side: Side,
         count: usize,
@@ -475,14 +522,24 @@ pub enum Occurrence {
     Bypassed {
         ice: Source,
         public: bool,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        payment: Option<crate::run::BypassCharge>,
     },
-    Encountered(Source),
+    Encountered {
+        ice: Source,
+        /// Ordinary movement through a server is distinct from a card
+        /// forcing an encounter, even within a run created by a card.
+        forced: bool,
+    },
     SuccessfulRun(String),
     BreachReplaced {
         server: String,
         target: Option<trace7_cards::Central>,
         power: u8,
     },
+    /// The unused run-only balance clears when the run-end window opens,
+    /// after any first-failure interruptions. Its parent owns the receipt.
+    RunCreditsExpired(i16),
     RunEnded {
         successful: bool,
         // A breach that did not count as a success can still end normally.
@@ -516,14 +573,17 @@ pub enum Occurrence {
     StealDeclined {
         id: PrintId,
         restrictions: Vec<crate::run::Restriction>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Location>,
     },
     ForcedChoice {
         side: Side,
         id: PrintId,
         prompt: ForcedPrompt,
     },
-    ExtraAccess(u8),
+    ExtraAccess(usize),
     StandaloneBreach(trace7_cards::Central),
+    RunSuccessSuppressed(String),
     ArchivesRevealed,
     /// Both prints and the new attachment are public at this instant.
     HostedFaceup {
@@ -639,6 +699,8 @@ pub enum Occurrence {
         live: usize,
         full: bool,
         #[serde(default, skip_serializing_if = "crate::is_default")]
+        clicks: u8,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
         paid: u16,
     },
     Fired {
@@ -672,6 +734,7 @@ pub enum Occurrence {
         card: Source,
         hand: Option<Source>,
         public: bool,
+        /// A swap or batch shuffle owns the caption for silent returns.
         reported: bool,
     },
     /// A hand placement outside a shuffle. The old hand handle is private.
@@ -739,6 +802,11 @@ pub enum Occurrence {
         bid: i16,
         guess: WagerGuess,
     },
+    /// An encounter ability was prevented before any subroutines fired.
+    EncounterAbilityPrevented {
+        card: Source,
+        ice: Source,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -797,9 +865,22 @@ pub enum PaymentReason {
     /// depend on whether there is currently an ice to match.
     Pump(i16),
     Break,
+    /// The paid protection applies to subroutines of this encounter only.
+    /// A hidden ice must not become public when the receipt is rendered.
+    PreventSubroutineEnd {
+        ice: Option<Source>,
+    },
+    /// Its exact result cites this debit, including every funding share.
+    Bypass,
+    /// Debit combined with the named counter payment, even across a choice.
+    PowerAndStealth(Uid),
     /// The physical copy being bought. A Corp install rotates its public
     /// handle and a Runner payment may be interrupted before placement.
     Install(Uid),
+    /// Paid on approach, independently of any fee for declaring the run.
+    ApproachToll(Source),
+    /// A payout after an activation. Do not net it against the debit.
+    Refund,
 }
 
 impl PaymentReason {
@@ -808,7 +889,12 @@ impl PaymentReason {
     pub fn included(self) -> bool {
         matches!(
             self,
-            Self::Trace | Self::Psi | Self::Break | Self::Install(_)
+            Self::Trace
+                | Self::Psi
+                | Self::Break
+                | Self::Bypass
+                | Self::Install(_)
+                | Self::PowerAndStealth(_)
         )
     }
 }
@@ -848,6 +934,20 @@ pub struct ClickChange {
 /// resolving it. Two copies of a program may both affect the same ice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModifierChange {
+    /// Public contributions to the HQ requirement. Selected copies are
+    /// private and recorded separately at the time they leave the hand.
+    TrashFromHand {
+        receipt: EventId,
+        source: Source,
+        count: u16,
+    },
+    /// This public receipt can be issued only once the paying card rezzes.
+    AdditionalRez {
+        receipt: EventId,
+        base: i16,
+        paid: i16,
+        cost: AdditionalRez,
+    },
     /// A contribution to the actual charge. Never reconstruct the
     /// discount later from the post-resolution zones or credit pools.
     Price {
@@ -869,6 +969,24 @@ pub enum ModifierChange {
         origin: Option<Origin>,
         receipt: Option<EventId>,
     },
+}
+
+/// Public non-credit rez payments. Secret discards have no public label.
+/// Record each explicitly revealed card in a multi-card payment separately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AdditionalRez {
+    /// A forfeited agenda can replace part of the printed charge. Its
+    /// credit contribution is separate from an ordinary required forfeit.
+    ForfeitDiscount {
+        agenda: PrintId,
+        amount: i16,
+    },
+    Derez(PrintId),
+    Forfeit(PrintId),
+    Trash(PrintId),
+    RevealTrash(PrintId),
+    BadPublicity,
+    RemoveTag,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1161,7 +1279,9 @@ impl Game {
                 Effect::RunnerPile(RunnerPile::TrashAsCost(n)) => {
                     Some(ForcedPrompt::TrashInstalled(n))
                 }
-                Effect::RunnerPile(RunnerPile::TrashToInstall) => Some(ForcedPrompt::TrashGrip),
+                Effect::RunnerPile(RunnerPile::Trade) => {
+                    Some(ForcedPrompt::Trade(self.piece(request.source)?.id))
+                }
                 Effect::ToGrip(trace7_cards::selection::ToGrip::Installed { .. }) => {
                     Some(ForcedPrompt::ReturnCardToGrip)
                 }
@@ -1234,13 +1354,17 @@ impl Game {
     /// Selection reminders are local to the player. They must not become
     /// the parent of a later public payment, movement, trigger or result.
     pub(crate) fn record_reminder(&mut self, fact: Occurrence) {
+        let run = self
+            .run
+            .as_ref()
+            .filter(|r| matches!(fact, Occurrence::ExtraAccess(_)) && r.breach_target.is_none())
+            .and_then(|r| r.started);
+        self.remind_from(fact, run);
+    }
+
+    pub(crate) fn remind_from(&mut self, fact: Occurrence, owner: Option<EventRef>) {
         if let Some(activity) = &mut self.activity {
-            let run = self
-                .run
-                .as_ref()
-                .filter(|r| matches!(fact, Occurrence::ExtraAccess(_)) && r.breach_target.is_none())
-                .and_then(|r| r.started);
-            let mut entry = self.queue.reminder(fact, run);
+            let mut entry = self.queue.reminder(fact, owner);
             entry.attribute_identity(&self.corp.identity, &self.runner.identity);
             activity.events.push(entry);
         }
@@ -1267,15 +1391,14 @@ impl Game {
         // Run results belong to the originating run, even if a nested card
         // or another seat happened to complete it. Leave their scopes intact.
         let run = match fact {
-            Encountered(_) => self
+            Encountered { forced: false, .. } => self
                 .run
                 .as_ref()
-                .filter(|run| {
-                    !run.forced_encounter()
-                        && matches!(
-                            self.queue.origin().map(|o| o.cause),
-                            Some(Cause::Rule(Rule::Run))
-                        )
+                .filter(|_| {
+                    matches!(
+                        self.queue.origin().map(|o| o.cause),
+                        Some(Cause::Rule(Rule::Run))
+                    )
                 })
                 .and_then(|run| run.started),
             ref result if result.outcome_of_run() => self.run.as_ref().and_then(|r| r.started),
@@ -1314,6 +1437,9 @@ impl Game {
     /// Record a modifier's own cause without changing the interrupted
     /// instruction or creating an activation for a passive allowance.
     pub(crate) fn record_modifier(&mut self, cause: Cause, fact: Occurrence) {
+        if self.activity.is_none() {
+            return;
+        }
         let activation = self.activation(cause);
         if let Some(activity) = &mut self.activity {
             activity
@@ -1519,6 +1645,12 @@ impl Game {
         }
     }
 
+    /// An interruption clears the pending answer without committing it.
+    /// This marker belongs to the current recording span only.
+    pub fn answer_committed(&self) -> bool {
+        self.queue.answer_committed
+    }
+
     pub fn activity(&self) -> &Activity {
         static EMPTY: Activity = Activity::EMPTY;
         self.activity.as_ref().unwrap_or(&EMPTY)
@@ -1534,32 +1666,35 @@ impl Game {
             return;
         }
         *credits += delta;
-        let activation = self.activation(Cause::Card(source));
-        if let Some(activity) = &mut self.activity {
-            let fact = Occurrence::Credits(Transaction {
+        self.record_modifier(
+            Cause::Card(source),
+            Occurrence::Credits(Transaction {
                 side,
                 pool: Pool::Credits,
                 delta,
                 loss: false,
                 purpose: None,
-            });
-            activity
-                .events
-                .push(self.queue.record_modifier(activation, fact));
-        }
-    }
-
-    pub(crate) fn record_gain(&mut self, side: Side, delta: i16) {
-        self.record_income(side, Pool::Credits, delta);
+            }),
+        );
     }
 
     pub(crate) fn record_income(&mut self, side: Side, pool: Pool, delta: i16) -> Option<EventRef> {
+        self.record_income_for(side, pool, delta, None)
+    }
+
+    pub(crate) fn record_income_for(
+        &mut self,
+        side: Side,
+        pool: Pool,
+        delta: i16,
+        purpose: Option<PaymentReason>,
+    ) -> Option<EventRef> {
         let entry = self.record_credits(Transaction {
             side,
             pool,
             delta,
             loss: delta < 0,
-            purpose: None,
+            purpose,
         });
         if delta > 0 {
             self.resolved_by(entry);
@@ -1704,14 +1839,11 @@ mod tests {
             let source = Source::from(g.piece(uid).unwrap());
             let top = Source::from(&g.runner.deck[0]);
             g.begin_recording();
-            g.apply(Action::Runner(runner::Choice::Amount(index)))
-                .unwrap();
+            let kind = trace7_cards::selection::CARD_TYPES[index];
+            g.apply(Action::Runner(runner::Choice::Type(kind))).unwrap();
             let events = &g.activity().events;
             let (named, events) = events.split_first().unwrap();
-            assert_eq!(
-                named.fact,
-                Occurrence::NamedType(trace7_cards::selection::CARD_TYPES[index as usize])
-            );
+            assert_eq!(named.fact, Occurrence::NamedType(kind));
             assert_eq!(named.origin, events[0].origin);
             assert_eq!(events[0].origin.cause, Cause::Card(source));
             assert_eq!(
@@ -2094,6 +2226,102 @@ mod tests {
         assert!(entries[1].loss && !entries[1].is_payment());
         assert!(entries[2].loss && !entries[2].is_payment());
         assert_eq!(entries[2].delta, -2);
+    }
+
+    #[test]
+    fn each_active_ixodidae_owns_one_reward_under_the_same_loss() {
+        let mut g = table();
+        let lamprey = install(&mut g, "lamprey");
+        let a = install(&mut g, "ixodidae");
+        let facedown = install(&mut g, "ixodidae");
+        let b = install(&mut g, "ixodidae");
+        g.piece_mut(facedown).unwrap().faceup = false;
+        let balance = g.runner.credits;
+        g.begin_recording();
+        g.start_card(lamprey);
+        g.pay(Corp, 1).unwrap();
+        assert_eq!(g.runner.credits, balance);
+        assert_eq!(g.lose_credits(Corp, 2), 2);
+        assert_eq!(g.runner.credits, balance + 2);
+        let mut credits = g
+            .activity()
+            .events
+            .iter()
+            .filter(|e| matches!(e.fact, Occurrence::Credits(_)));
+        let paid = credits.next().unwrap();
+        let loss = credits.next().unwrap();
+        assert_eq!(paid.origin, loss.origin);
+        assert_eq!(loss.origin.cause.source().unwrap().uid, lamprey);
+        let first = credits.next().unwrap();
+        let second = credits.next().unwrap();
+        assert!(credits.next().is_none());
+        assert_ne!(first.origin.invocation, second.origin.invocation);
+        for (entry, uid) in [(first, a), (second, b)] {
+            assert_eq!(entry.origin.cause.source().unwrap().uid, uid);
+            assert_eq!(entry.parent, Some(loss.id));
+            assert!(matches!(
+                entry.fact,
+                Occurrence::Credits(Transaction {
+                    delta: 1,
+                    side: Runner,
+                    pool: Pool::Credits,
+                    ..
+                })
+            ));
+        }
+    }
+
+    #[test]
+    fn order_of_sol_identifies_the_payment_or_loss_that_emptied_the_pool() {
+        for pay in [true, false] {
+            let mut g = table();
+            let source = install(&mut g, "order_of_sol");
+            let bank = g.runner.credits;
+            g.begin_recording();
+            if pay {
+                g.pay(Runner, bank).unwrap();
+            } else {
+                assert_eq!(g.lose_credits(Runner, bank), bank);
+            }
+            assert_eq!(g.runner.credits, 1);
+            g.pay(Runner, 1).unwrap();
+            assert_eq!(g.runner.credits, 0);
+            let credits = g
+                .activity()
+                .events
+                .iter()
+                .filter(|e| matches!(e.fact, Occurrence::Credits(_)))
+                .collect::<Vec<_>>();
+            assert_eq!(credits.len(), 3);
+            assert!(matches!(&credits[0].fact, Occurrence::Credits(t) if t.is_payment() == pay));
+            assert_eq!(credits[1].parent, Some(credits[0].id));
+            assert_eq!(credits[1].origin.cause.source().unwrap().uid, source);
+            assert_ne!(credits[1].origin.invocation, credits[2].origin.invocation);
+        }
+    }
+
+    #[test]
+    fn losing_unused_bad_publicity_credits_does_not_empty_the_runners_pool() {
+        let mut g = table();
+        let source = install(&mut g, "order_of_sol");
+        g.bad_pub = 2;
+        g.runner.credits = 0;
+        g.begin_recording();
+        g.apply(Action::Run("hq".into())).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().credits, 2);
+        crate::run::finish(&mut g).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.runner.credits, 0);
+        assert!(
+            !g.activity().events.iter().any(|e| e
+                .origin
+                .cause
+                .source()
+                .is_some_and(|s| s.uid == source))
+        );
+        g.gain(Runner, 1).unwrap();
+        g.pay(Runner, 1).unwrap();
+        assert_eq!(g.runner.credits, 1);
     }
 
     #[test]

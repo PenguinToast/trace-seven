@@ -75,22 +75,32 @@ fn a_restored_split_pump_links_strength_to_the_authorized_payment() {
         .iter()
         .find(|e| matches!(e.fact, Occurrence::Credits(t) if t.pool == Pool::Run && t.delta == -1))
         .unwrap();
-    assert!(entries.iter().any(|e| {
-        matches!(e.fact, Occurrence::Credits(t) if t.pool == Pool::Credits && t.delta == -1)
-    }));
+
     let boost = entries
         .iter()
         .find(|e| matches!(e.fact, Occurrence::Boost { source, .. } if source.uid == program))
         .unwrap();
     assert_eq!(boost.parent, Some(debit.id));
     assert_eq!(boost.origin, debit.origin);
+    // Two debits fund exactly one pump, even after reopening the quote.
+    // The pool share must point to the same payment as the strength gain.
+    let parts = entries
+        .iter()
+        .filter_map(|e| match e.fact {
+            Occurrence::Credits(t) => Some((t.pool, t.delta, t.purpose)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
     assert_eq!(
-        entries
-            .iter()
-            .filter(|e| matches!(e.fact, Occurrence::Credits(t)
-        if t.purpose == Some(crate::PaymentReason::Pump(1))))
-            .count(),
-        2
+        parts,
+        [
+            (Pool::Run, -1, Some(crate::PaymentReason::Pump(1))),
+            (
+                Pool::Credits,
+                -1,
+                Some(crate::PaymentReason::FundingShare(debit.id)),
+            ),
+        ]
     );
 }
 
@@ -1167,7 +1177,8 @@ fn zero_on_entry_trashes_the_host_but_reaching_zero_mid_encounter_does_not() {
         p.virus = initial;
         g.apply(Action::Run("hq".into())).unwrap();
         if initial > 0 {
-            pass(&mut g, Window::Displaced);
+            // Chisel destroys the ice before paid priority ever opens.
+            pass(&mut g, Window::Movement);
             assert!(g.corp.discard.iter().any(|p| p.uid == host));
             assert!(g.runner.discard.iter().any(|p| p.uid == chisel));
         } else {
@@ -2125,6 +2136,74 @@ fn shared_counter_effects_track_the_physical_pool_through_payout_and_purge() {
     g.purge().unwrap();
     assert_eq!(g.piece(held).unwrap().credits, 1);
     assert_eq!(strength(&g, breaker), Some(0));
+}
+
+#[test]
+fn a_self_trashed_edge_break_waits_for_the_draw_then_follows_its_original_row() {
+    let mut g = table();
+    install(&mut g, "eli_1_0");
+    let warden = install(&mut g, "warden_fatuma");
+    g.derez(warden).unwrap();
+    install(&mut g, "reaver");
+    install(&mut g, "the_class_act");
+    let source = install(&mut g, "kongamato");
+    encounter(&mut g, "hq");
+    let chosen = active(&g).unwrap().row_id(0).unwrap();
+    let hand = g.runner.hand.len();
+
+    g.begin_recording();
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    let cost = g
+        .activity()
+        .events
+        .iter()
+        .find(|entry| {
+            matches!(
+                entry.fact, crate::Occurrence::Trash { card, .. } if card.uid == source
+            )
+        })
+        .unwrap()
+        .origin;
+    assert_eq!(cost.cause.source().unwrap().uid, source);
+    assert!(active(&g).unwrap().subs.iter().all(|s| !s.broken));
+    assert_eq!(g.runner.hand.len(), hand);
+    let bottom = g.runner.deck[0].uid;
+    assert!(
+        g.actions().contains(&Action::Select(bottom)),
+        "{:?}",
+        g.actions()
+    );
+
+    // Exercise the same free rez a card can grant during the cost. This
+    // inserts a row in front of the one selected on activation.
+    g.rez(warden, 0).unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Select(bottom)).unwrap();
+    assert_eq!(g.runner.hand.len(), hand + 1);
+    let r = active(&g).unwrap();
+    assert_eq!(r.row_index(chosen), Some(1));
+    assert_eq!(
+        r.subs.iter().map(|s| s.broken).collect::<Vec<_>>(),
+        [false, true, false]
+    );
+    assert_eq!(r.subs[1].by, Some(source));
+    let entries = &g.activity().events;
+    assert!(
+        entries
+            .iter()
+            .all(|e| !matches!(e.fact, crate::Occurrence::Trash { .. }))
+    );
+    let breaks = entries
+        .iter()
+        .filter(|e| matches!(e.fact, crate::Occurrence::Broken { .. }))
+        .map(|e| e.origin)
+        .collect::<Vec<_>>();
+    assert_eq!(breaks, [cost]);
 }
 
 #[test]

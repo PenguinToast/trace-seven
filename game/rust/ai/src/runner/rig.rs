@@ -4,10 +4,37 @@
 use super::*;
 use trace7_rules::cards::BreakTarget;
 
+/// Quote the shared grip needed for a full encounter, including the
+/// payment to break each batch after reaching strength. Only the visible
+/// grip size is needed, even when evaluating an opponent's rig.
+pub(super) fn grip_required(d: &Definition, gap: i64, rows: usize) -> Option<i64> {
+    use trace7_rules::cards::ice::{Interface, InterfaceCost};
+    let price = |t: Interface, amount: i64| match t.cost {
+        InterfaceCost::TrashGrip(cards) if t.amount != 0 => {
+            let batch = i64::from(t.amount);
+            Some((amount + batch - 1) / batch * i64::from(cards))
+        }
+        _ => None,
+    };
+    let mut breaks = None;
+    let mut pumps = None;
+    for modifier in d.modifiers {
+        match *modifier {
+            Modifier::ManualBreak(t) => breaks = price(t, rows as i64),
+            Modifier::ManualPump(t) => pumps = price(t, gap),
+            _ => {}
+        }
+    }
+    Some(breaks? + pumps?)
+}
+
 struct Layer<'a> {
+    installation_host: Option<&'a str>,
     site: &'a Server,
     ice: &'a Seen,
     tool: &'a Seen,
+    used_elsewhere: bool,
+    infect: bool,
 }
 
 impl BreakTarget for Layer<'_> {
@@ -24,12 +51,18 @@ impl BreakTarget for Layer<'_> {
         self.site.marked
     }
     fn protects_host_server(&self) -> bool {
+        if let Some(host) = self.installation_host {
+            return self.site.ice.iter().any(|ice| ice.uid == host);
+        }
         self.site
             .ice
             .iter()
             .any(|i| i.hosted.iter().any(|t| t.uid == self.tool.uid))
     }
     fn on_host(&self) -> bool {
+        if let Some(host) = self.installation_host {
+            return host == self.ice.uid;
+        }
         self.ice.hosted.iter().any(|t| t.uid == self.tool.uid)
     }
     fn hosts(&self, kind: &str) -> bool {
@@ -42,6 +75,9 @@ impl BreakTarget for Layer<'_> {
         printed(self.ice).and_then(|p| p.cost).unwrap_or(0)
     }
     fn virus_counters(&self) -> i16 {
+        if self.infect {
+            return 1;
+        }
         self.ice.counters.virus as i16
     }
     fn subroutine_count(&self) -> usize {
@@ -62,9 +98,7 @@ impl BreakTarget for Layer<'_> {
         unchanged + current.len()
     }
     fn broke_other_ice(&self) -> bool {
-        // An approach estimate starts before any activation. In the
-        // actual encounter, the live offers decide what can still break.
-        false
+        self.used_elsewhere
     }
 }
 
@@ -97,6 +131,10 @@ impl Seat<'_> {
         {
             return cost;
         }
+        self.break_surcharge(ice)
+    }
+
+    pub(super) fn break_surcharge(&self, ice: &Seen) -> i64 {
         self.view
             .servers
             .iter()
@@ -112,7 +150,30 @@ impl Seat<'_> {
             })
             .sum()
     }
-    pub(super) fn supports_layer(&self, tool: &Seen, ice: &Seen, d: &Definition) -> bool {
+    pub(super) fn supports_layer(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        d: &Definition,
+        used_elsewhere: bool,
+        installation_host: Option<&str>,
+    ) -> bool {
+        if !tool.blocked_servers.is_empty()
+            && self.view.servers.iter().any(|site| {
+                site.ice.iter().any(|p| p.uid == ice.uid)
+                    && tool.blocked_servers.contains(&match site.id.as_str() {
+                        "rd" | "hq" | "archives" => site.id.as_str(),
+                        _ => "remote",
+                    })
+            })
+        {
+            return false;
+        }
+        if let Some(mark) = &tool.marked_server
+            && !self.server(mark).ice.iter().any(|p| p.uid == ice.uid)
+        {
+            return false;
+        }
         if let Some(restrict) = d.breaker_target {
             let Some(site) = self
                 .view
@@ -122,7 +183,16 @@ impl Seat<'_> {
             else {
                 return false;
             };
-            if restrict(&Layer { site, ice, tool }).is_some() {
+            if restrict(&Layer {
+                installation_host,
+                site,
+                ice,
+                tool,
+                used_elsewhere,
+                infect: super::infection(d, ice).is_some(),
+            })
+            .is_some()
+            {
                 return false;
             }
         }
@@ -271,11 +341,173 @@ impl Seat<'_> {
     }
 }
 
+/// A declaration fixes the breaker class for this copy. Read the repeat
+/// rate from the same ability the engine offers in the encounter.
+pub(super) fn declared_breaker(
+    d: &Definition,
+    class: Class,
+) -> Option<trace7_rules::cards::Breaker> {
+    use trace7_rules::cards::{
+        Breaker,
+        ability::{BreakClasses, Encounter},
+    };
+    d.abilities.iter().find_map(|a| {
+        let (
+            Cost::Pay(credits),
+            Encounter::BreakType {
+                class: BreakClasses::Declared,
+                count,
+            },
+        ) = (a.cost, a.encounter()?)
+        else {
+            return None;
+        };
+        Some(Breaker {
+            class,
+            payment: BreakPayment::Credits,
+            break_cost: credits,
+            break_count: count,
+            fixed_batch: false,
+            target_strength: Default::default(),
+            pump_cost: 0,
+            pump: Pump::Fixed(0),
+            trash_after_run: false,
+        })
+    })
+}
+
+impl Seat<'_> {
+    /// A server assignment is binding before any hidden ice can be
+    /// inspected. Price the support gained against the same public mix
+    /// used for planning, excluding the copy currently being assigned.
+    pub(crate) fn coverage_gain(
+        &self,
+        site: &Server,
+        tool: &Seen,
+        unassigned: Option<&str>,
+    ) -> i64 {
+        if site.ice.is_empty() {
+            return 0;
+        }
+        let unseen = self.available_guards();
+        let gain = |ice: &Seen| {
+            let Some(cost) = self.breaker_price(tool, ice) else {
+                return 0;
+            };
+            let prior = self
+                .rig()
+                .filter(|p| Some(p.uid.as_str()) != unassigned)
+                .filter_map(|p| self.breaker_price(p, ice))
+                .min()
+                .unwrap_or(12);
+            (prior.min(12) - cost).max(0)
+        };
+        site.ice
+            .iter()
+            .map(|ice| {
+                if ice.rezzed {
+                    return 100 * gain(ice);
+                }
+                if let Some(id) = ice.print() {
+                    return 100 * gain(&horizon::possible_layer(ice, id, &site.id));
+                }
+                let mut total = 0;
+                let mut savings = 0;
+                for (&id, &copies) in &unseen {
+                    total += i64::from(copies);
+                    if i64::from(id.card().cost.unwrap_or_default()) <= self.view.corp.credits {
+                        savings +=
+                            gain(&horizon::possible_layer(ice, id, &site.id)) * i64::from(copies);
+                    }
+                }
+                100 * savings / total.max(1)
+            })
+            .sum()
+    }
+
+    pub(super) fn declaration(&self, id: PrintId) -> Option<Class> {
+        use trace7_rules::cards::{Event, effects};
+        let classes = effects(id, Event::Installed).find_map(|fx| match fx {
+            Effect::Runner(RunnerEffect::DeclareClass(types)) => Some(types),
+            _ => None,
+        })?;
+        // Commit before the ice is revealed. A known gap on an urgent
+        // agenda remote matters more than common subtypes elsewhere.
+        classes.into_iter().rev().max_by_key(|&class| {
+            let candidate = Seen {
+                id: Some(id),
+                declared: Some(class),
+                ..Default::default()
+            };
+            let mut urgency = 0;
+            let mut known = 0;
+            for site in &self.view.servers {
+                let opened = site
+                    .ice
+                    .iter()
+                    .filter(|ice| {
+                        ice.rezzed
+                            && self.breaker_price(&candidate, ice).is_some()
+                            && self.route_price(ice).is_none()
+                    })
+                    .count();
+                known += opened;
+                if opened > 0
+                    && !site.root.is_empty()
+                    && !matches!(site.id.as_str(), "hq" | "rd" | "archives")
+                {
+                    let window = self.score_window(site);
+                    urgency = urgency.max((window.wins * 2000. + window.points * 100.) as i64);
+                }
+            }
+            let copies = self
+                .opponent
+                .into_iter()
+                .flat_map(|list| list.iter())
+                .filter(|(id, _)| class.subtype().is_some_and(|s| id.card().has_subtype(s)))
+                .map(|(_, n)| u32::from(*n))
+                .sum::<u32>();
+            (urgency, known, copies)
+        })
+    }
+    pub(super) fn choose_class(&self) -> Option<usize> {
+        let class = self.declaration(self.view.focus.as_ref()?.id?)?;
+        self.view
+            .offers
+            .iter()
+            .position(|a| a.mode.as_deref() == class.subtype())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tests::position;
     use trace7_rules::{Side::Runner, id};
+
+    // rebootRunnerPatches:24
+    #[test]
+    fn the_printed_discard_rate_reserves_cards_for_both_the_pump_and_the_break() {
+        let wall = Seen {
+            id: Some(id("ice_wall").unwrap()),
+            ..Default::default()
+        };
+        for (name, needed) in [("faust", 2), ("reboot_faust", 4)] {
+            let breaker = Seen {
+                id: Some(id(name).unwrap()),
+                strength: Some(2),
+                ..Default::default()
+            };
+            assert_eq!(grip_required(rules(&breaker).unwrap(), 2, 1), Some(needed));
+            let mut v = position(Runner, "action");
+            for size in [needed - 1, needed] {
+                v.runner.hand_size = size as _;
+                let cost = Seat::new(&v, &Memory::default(), Context::default())
+                    .breaker_price_at(&breaker, &wall, 4, 1);
+                assert_eq!(cost, (size == needed).then_some(0), "{name}: {size}");
+            }
+        }
+    }
 
     #[test]
     fn price_a_facedown_guard_by_the_fraction_the_corp_can_afford_and_the_runner_cannot_break() {

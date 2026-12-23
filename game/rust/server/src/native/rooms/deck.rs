@@ -56,6 +56,10 @@ pub(crate) fn preset_side(id: &str) -> Option<&'static str> {
     LIBRARY.get(id)?["side"].as_str()
 }
 
+pub(super) fn preset_identity(id: &str) -> Option<&'static str> {
+    LIBRARY.get(id)?["identity"].as_str()
+}
+
 // Resolve a preference once, when opening the room. Older clients can
 // still supply Gateway and Core as deck formats without a ruleChoice.
 pub(in crate::native) fn resolve_choice(value: &Value, allow_fixed: bool) -> Option<&str> {
@@ -217,11 +221,16 @@ fn printing_pins(deck: &Value, input: Option<&Value>) -> Result<Option<Value>> {
             pins[id] = code.clone();
         }
     }
-    Ok((pins != json!({})).then_some(pins))
+    // A submitted empty map explicitly clears inherited art on rematch.
+    Ok(Some(pins))
 }
 
 impl Style {
-    pub(super) async fn select(db: &Transaction<'_>, seat: &Seat, p: &Value) -> Result<Self> {
+    pub(in crate::native) async fn select(
+        db: &Transaction<'_>,
+        seat: &Seat,
+        p: &Value,
+    ) -> Result<Self> {
         let deck = seat.deck.as_ref().ok_or("Choose a legal deck first")?;
         let mut style = Self {
             printings: printing_pins(deck, p.get("printings"))?,
@@ -282,4 +291,19 @@ pub(crate) fn animation_reward(id: &str, name: &str) -> Option<&'static str> {
         ("orbital_superiority", "Kinetic strike") => "ground_control",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod presets;
+
+#[test]
+fn a_pinned_draft_cannot_be_submitted_as_current_standard() {
+    let edition = "history:standard-elevation:standard_ban_list_25_10";
+    let mut saved = LIBRARY["docklands"].clone();
+    saved["format"] = edition.into();
+    assert_eq!(
+        clean(&saved, Side::Runner, Some(edition)).unwrap()["format"],
+        edition
+    );
+    assert!(clean(&saved, Side::Runner, Some("standard")).is_err());
 }

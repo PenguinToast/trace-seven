@@ -53,14 +53,22 @@ impl Game {
         if self.runner.identity.uid == uid {
             return self.identity_suppressor(Side::Runner).is_some();
         }
-        self.current_modifiers()
-            .any(|m| m == Modifier::BlankUniqueNonRegion)
-            && self.servers.iter().flat_map(|s| &s.root).any(|p| {
-                p.uid == uid
-                    && p.id.card().unique
-                    && matches!(p.id.card().kind, crate::Kind::Asset | crate::Kind::Upgrade)
-                    && !p.id.card().has_subtype("region")
-            })
+        self.current.is_some()
+            && self
+                .piece(uid)
+                .is_some_and(|p| self.current_blanks_print(p.id))
+    }
+
+    /// Some currents blank printed rules in every zone. A cost quote can
+    /// precede installation, and an accessed card can still be in R&D.
+    pub(crate) fn current_blanks_print(&self, print: crate::PrintId) -> bool {
+        let card = print.card();
+        card.unique
+            && matches!(card.kind, crate::Kind::Asset | crate::Kind::Upgrade)
+            && !card.has_subtype("region")
+            && self
+                .current_modifiers()
+                .any(|m| m == Modifier::BlankUniqueNonRegion)
     }
 
     pub(crate) fn copy_scored_text(&mut self, source: Uid, target: Uid) -> Result<()> {

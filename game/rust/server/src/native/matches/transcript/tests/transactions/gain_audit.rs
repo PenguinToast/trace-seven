@@ -30,7 +30,7 @@ fn setup(t: Table, prepare: impl FnOnce(&mut Game)) -> Table {
     Table::new(ManualMatch::opened(g))
 }
 
-fn before(t: &Table) -> Frame {
+pub(super) fn before(t: &Table) -> Frame {
     let snapshot = Frame {
         seats: SIDES.map(|s| board::view(&t.game, s)),
         observers: None,
@@ -54,7 +54,7 @@ fn before(t: &Table) -> Frame {
 
 // The reference also exercises direct mutations without an intervening player
 // action. Reopen their journal as a separate authenticated native frame.
-fn project(t: &Table, game: Game, history: &Activity) -> Frame {
+pub(super) fn project(t: &Table, game: Game, history: &Activity) -> Frame {
     let next = ManualMatch::opened(game);
     let at = binding(&next);
     let (_, saved) = at.save_step(&next, history, None).unwrap();
@@ -75,7 +75,7 @@ fn project(t: &Table, game: Game, history: &Activity) -> Frame {
     }
 }
 
-fn journal(facts: impl IntoIterator<Item = (Cause, Fact)>) -> Activity {
+pub(super) fn journal(facts: impl IntoIterator<Item = (Cause, Fact)>) -> Activity {
     let mut history = Activity::default();
     for (i, (cause, fact)) in facts.into_iter().enumerate() {
         let invocation = i as u64 + 1;
@@ -107,7 +107,7 @@ fn advance(t: &mut Table) {
     panic!("no payout")
 }
 
-fn verify(
+pub(super) fn verify(
     previous: &Frame,
     next: &Frame,
     mut assertions: impl FnMut(&str, &Value, &[Value], &dyn Fn(&[Value])),
@@ -393,7 +393,7 @@ fn heist_failure_income_belongs_to_the_system_not_the_runner_ending_the_turn() {
                 runner: Pilot::Criminal,
                 signature,
                 loot: vec![],
-                kit_count: 0,
+                kit_count: Some(0),
                 guests: vec![],
                 suppliers: vec![],
                 lender: None,

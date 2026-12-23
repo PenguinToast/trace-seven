@@ -1,7 +1,7 @@
 use super::*;
 
 impl Writer<'_> {
-    fn parent_of(&self, entry: &JournalEntry) -> Option<&JournalEntry> {
+    pub(super) fn parent_of(&self, entry: &JournalEntry) -> Option<&JournalEntry> {
         let journal = &self.events.journal;
         let i = journal
             .binary_search_by_key(&entry.parent?, |e| e.id)
@@ -52,6 +52,15 @@ impl Writer<'_> {
         self.action = self
             .origin(entry)
             .and_then(|source| outcome::action(self.g, entry.origin, self.uid(source)));
+    }
+
+    pub(in crate::native::matches) fn expire_run_credits(
+        &mut self,
+        entry: &JournalEntry,
+        amount: i16,
+    ) {
+        self.use_owner(entry, entry.parent);
+        self.resource(entry, Side::Runner, "runCredits", -amount, None, false);
     }
 
     /// A card leaving play takes its remaining balance with it. A run

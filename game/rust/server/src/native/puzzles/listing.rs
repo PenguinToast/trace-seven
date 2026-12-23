@@ -240,3 +240,61 @@ fn clue(p: &Value, entry: &Value) -> Option<Value> {
     }
     Some(fact)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pressure_test_intel_discloses_only_selected_cards_order_and_counters() {
+        let mut puzzle: Value =
+            serde_json::from_str::<Vec<Value>>(include_str!("../../../../../puzzles/catalog.json"))
+                .unwrap()
+                .into_iter()
+                .find(|p| p["id"] == "pressure-test")
+                .unwrap();
+        puzzle["intel"] = json!([
+            {"zone":"rd","start":5,"count":1},{"zone":"hq","show":"count"},
+            {"zone":"rd","count":4,"show":"types"},
+            {"zone":"ice","server":"hq","counter":"advancement"},
+            {"side":"runner","resource":"credits"}
+        ]);
+        let intel = |p: &Value| summary(p).unwrap()["intel"].clone();
+        let facts = intel(&puzzle);
+        assert_eq!(facts[0]["kind"], "cards");
+        assert_eq!(facts[0]["start"], 5);
+        assert_eq!(facts[0]["ids"], json!(["offworld_office"]));
+        assert_eq!(facts[1]["kind"], "count");
+        assert_eq!(facts[1]["count"], 1);
+        assert_eq!(facts[2]["kind"], "types");
+        assert_eq!(
+            facts[2]["types"],
+            json!(["ice", "ice", "operation", "operation"])
+        );
+        assert_eq!(facts[3]["kind"], "counter");
+        assert_eq!(facts[3]["value"], 0);
+        for hidden in ["hedge_fund", "orbital_superiority", "palisade", "ballista"] {
+            assert!(!facts.to_string().contains(hidden));
+        }
+
+        puzzle["corp"]["deck"][4] = "bellona".into();
+        puzzle["servers"][0]["ice"][0] =
+            json!({"id":"pharos","counters":{"advancement":2,"power":3}});
+        puzzle["runner"]["credits"] = 5.into();
+        let updated = intel(&puzzle);
+        assert_eq!(updated[0]["kind"], "cards");
+        assert_eq!(updated[0]["ids"], json!(["bellona"]));
+        assert_eq!(updated[3]["kind"], "counter");
+        assert_eq!(updated[3]["value"], 2);
+        assert_eq!(updated[4]["kind"], "resource");
+        assert_eq!(updated[4]["value"], 5);
+        assert!(!updated.to_string().contains("power"));
+
+        puzzle["intel"] = json!([{"zone":"rd","show":"contents"},{"zone":"rd"}]);
+        let before = intel(&puzzle);
+        puzzle["corp"]["deck"].as_array_mut().unwrap().reverse();
+        let reversed = intel(&puzzle);
+        assert_eq!(before[0], reversed[0]);
+        assert_ne!(before[1], reversed[1]);
+    }
+}

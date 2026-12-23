@@ -94,7 +94,7 @@ fn shuffle(g: &mut Game, side: Side) -> Result<()> {
     for uid in picked {
         let mut card = g.take(uid)?;
         card.faceup = false;
-        g.player_mut(side).deck.insert(0, card);
+        g.edit_deck(side).insert(0, card);
     }
     g.shuffle(side);
     Ok(())

@@ -2,7 +2,7 @@
 //! copy from the shuffled pile, preserving the relative order of every
 //! other card. Opening placements do not fire install or access abilities.
 use super::{Game, Kind, Piece, PrintId, Result, Server, Side};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Default, Deserialize)]
@@ -16,7 +16,7 @@ pub struct Setup {
     pub shuffle_roots: bool,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Placement {
     pub hand: Vec<PrintId>,
@@ -26,7 +26,7 @@ pub struct Placement {
     pub ready_ice_index: Option<usize>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Site {
     pub id: String,
@@ -38,8 +38,23 @@ fn take(deck: &mut Vec<Piece>, id: PrintId) -> Option<Piece> {
     deck.iter().position(|p| p.id == id).map(|i| deck.remove(i))
 }
 
+/// Only retain the unprocessed seat's instructions across an interrupted
+/// opening. Placed copies and both deck orders already live in Game.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub enum Preset {
+    Corp {
+        placement: Placement,
+        servers: Vec<Site>,
+    },
+    Runner {
+        placement: Placement,
+        rig: Vec<PrintId>,
+        rig_power: BTreeMap<PrintId, i16>,
+    },
+}
+
 impl Setup {
-    pub(crate) fn deal(mut self, g: &mut Game) -> Result<()> {
+    fn presets(mut self, g: &mut Game) -> [Preset; 2] {
         if self.shuffle_roots {
             // The scenario draws each root from a shrinking pool before
             // either deck shuffle. Even the final draw advances the stream.
@@ -52,49 +67,84 @@ impl Setup {
                 site.root = pool.remove(g.random(pool.len()));
             }
         }
-        g.shuffle_deck(Side::Corp);
-        for site in self.servers {
-            g.ensure_server(&site.id)?;
-            let ready = self.corp.ready_ice.as_ref() == Some(&site.id);
-            let server = g
-                .servers
-                .iter_mut()
-                .find(|s| s.id == site.id)
-                .ok_or("Missing scenario server")?;
-            for id in site.ice {
-                let Some(mut p) = take(&mut g.corp.deck, id) else {
-                    continue;
-                };
-                if id.card().kind != Kind::Ice {
-                    return Err("Expected ice");
-                }
-                p.rezzed = ready
-                    && self
-                        .corp
-                        .ready_ice_index
-                        .is_none_or(|i| i == server.ice.len());
-                server.ice.push(p);
-            }
-            for id in site.root {
-                if let Some(p) = take(&mut g.corp.deck, id) {
-                    server.root.push(p);
-                }
-            }
+        [
+            Preset::Corp {
+                placement: self.corp,
+                servers: self.servers,
+            },
+            Preset::Runner {
+                placement: self.runner,
+                rig: self.rig,
+                rig_power: self.rig_power,
+            },
+        ]
+    }
+
+    pub(crate) fn enqueue(self, g: &mut Game) {
+        for seat in self.presets(g).into_iter().rev() {
+            g.queue
+                .push(crate::effects::Task::OpeningPreset(Box::new(seat)));
         }
-        self.corp.deal(g, Side::Corp)?;
-        g.shuffle_deck(Side::Runner);
-        for id in self.rig {
-            if let Some(mut p) = take(&mut g.runner.deck, id) {
-                p.faceup = true;
-                p.power = self.rig_power.get(&id).copied().unwrap_or_default();
-                g.rig.push(p);
-            }
-        }
-        self.runner.deal(g, Side::Runner)
     }
 }
+
+impl Preset {
+    pub(crate) fn prepare(self, g: &mut Game) -> Result<Side> {
+        match self {
+            Self::Corp { placement, servers } => {
+                g.shuffle_deck(Side::Corp);
+                for site in servers {
+                    g.ensure_server(&site.id)?;
+                    let ready = placement.ready_ice.as_ref() == Some(&site.id);
+                    let server = g
+                        .servers
+                        .iter_mut()
+                        .find(|s| s.id == site.id)
+                        .ok_or("Missing scenario server")?;
+                    for id in site.ice {
+                        let Some(mut p) = take(&mut g.corp.deck, id) else {
+                            continue;
+                        };
+                        if id.card().kind != Kind::Ice {
+                            return Err("Expected ice");
+                        }
+                        p.rezzed = ready
+                            && placement
+                                .ready_ice_index
+                                .is_none_or(|i| i == server.ice.len());
+                        server.ice.push(p);
+                    }
+                    for id in site.root {
+                        if let Some(p) = take(&mut g.corp.deck, id) {
+                            server.root.push(p);
+                        }
+                    }
+                }
+                placement.prepare(g, Side::Corp)?;
+                Ok(Side::Corp)
+            }
+            Self::Runner {
+                placement,
+                rig,
+                rig_power,
+            } => {
+                g.shuffle_deck(Side::Runner);
+                for id in rig {
+                    if let Some(mut p) = take(&mut g.runner.deck, id) {
+                        p.faceup = true;
+                        p.power = rig_power.get(&id).copied().unwrap_or_default();
+                        g.rig.push(p);
+                    }
+                }
+                placement.prepare(g, Side::Runner)?;
+                Ok(Side::Runner)
+            }
+        }
+    }
+}
+
 impl Placement {
-    fn deal(self, g: &mut Game, side: Side) -> Result<()> {
+    fn prepare(self, g: &mut Game, side: Side) -> Result<()> {
         if let Some(credits) = self.credits {
             if credits < 0 {
                 return Err("Invalid opening credits");
@@ -115,7 +165,7 @@ impl Placement {
             .filter_map(|id| take(deck, id))
             .collect();
         deck.splice(..0, hand);
-        g.draw(side, g.opening_size(side))
+        Ok(())
     }
 }
 
@@ -222,7 +272,12 @@ impl Game {
             shuffle_roots: false,
         };
         g.heist = Some(crate::heist::Raid::new(attempt, setup.heist_intel));
-        board.deal(&mut g)?;
+        // Fixed Heist loadouts place their systems after both opening
+        // hands, before the raid-specific mulligan rules take over.
+        for preset in board.presets(&mut g) {
+            let side = preset.prepare(&mut g)?;
+            g.draw(side, g.opening_size(side))?;
+        }
         let mut issued = std::collections::BTreeSet::new();
         for (uid, card) in (first_uid..).zip(setup.system_cards) {
             let id = card.id;

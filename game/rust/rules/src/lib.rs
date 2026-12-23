@@ -5,9 +5,10 @@ pub use trace7_cards as cards;
 mod access;
 mod activity;
 pub use activity::{
-    Activity, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId, EventRef,
-    ForcedPrompt, JournalEntry, Location, ModifierChange, Occurrence, Origin, PaymentReason, Pool,
-    Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction, WagerGuess,
+    Activity, AdditionalRez, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId,
+    EventRef, ForcedPrompt, JournalEntry, Location, ModifierChange, Occurrence, Origin,
+    PaymentReason, Pool, Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction,
+    WagerGuess,
 };
 mod behavior;
 mod bonus;
@@ -23,6 +24,8 @@ mod lockdown;
 pub mod mission;
 mod outcome;
 pub use outcome::{Finish, Outcome};
+mod result;
+pub use result::GameResult;
 pub mod pay;
 pub mod prevention;
 pub mod priority;
@@ -32,10 +35,12 @@ pub mod runner;
 pub use runner::resource;
 pub mod setup;
 mod state;
+pub use state::printed_play_clicks;
 mod triggers;
 pub use triggers::{InstructionId, TriggerPlan};
 pub mod psi;
 mod start;
+pub use start::Question as StartQuestion;
 pub mod terms;
 pub mod trace;
 mod turn_pass;
@@ -82,6 +87,10 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 struct EmptyCounters {
     #[serde(skip_serializing_if = "is_default")]
     advancement: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    agenda: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    publicity: bool,
     #[serde(skip_serializing_if = "is_default")]
     credits: bool,
     #[serde(skip_serializing_if = "is_default")]
@@ -194,6 +203,23 @@ pub enum Phase {
     RaidPayout,
 }
 
+/// Declining an optional discount is a distinct choice, even on the same target.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TrashRate {
+    Minimum,
+    Full,
+}
+
+impl Action {
+    pub fn trash(uid: Uid) -> Self {
+        Self::Trash {
+            uid,
+            rate: TrashRate::Minimum,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Action {
@@ -221,7 +247,10 @@ pub enum Action {
     },
     Advance(Uid),
     Score(Uid),
-    Trash(Uid),
+    Trash {
+        uid: Uid,
+        rate: TrashRate,
+    },
     Ability {
         uid: Uid,
         /// Stable ID on the source's effective print, independent of display order.
@@ -286,6 +315,7 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub objective: Option<puzzle::Objective>,
     pub goal: i16,
+    /// The winning seat only. Use result() and is_finished() for draws.
     pub winner: Option<Side>,
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -321,6 +351,8 @@ pub struct Game {
     pub score_locks: Vec<ScoreLock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) repeats: Option<Vec<corp::history::Repeat>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) repeat_spend: Vec<corp::history::Spend>,
     pub operation_played: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) operation_window: bool,
@@ -329,7 +361,8 @@ pub struct Game {
     pub(crate) power_boosts: Vec<(Uid, Uid)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) revealed_access: Option<Uid>,
-    pub(crate) different_action: bool,
+    #[serde(default)]
+    pub(crate) distinct_action_from: Option<Source>,
     pub secret_server: Option<cards::Central>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret_face: Option<u8>,
@@ -408,6 +441,10 @@ pub struct Game {
     pub stolen_last_turn: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub acted: bool,
+    /// The action is paid for, but its nested instructions still count as
+    /// being played in the same action until priority returns.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) first_action_open: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub traced: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -474,10 +511,16 @@ pub struct Game {
     turn_passes: turn_pass::Passes,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     response_pass: Option<Box<turn_pass::ResponsePass>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    corp_response_pass: Option<Box<turn_pass::CorpResponse>>,
     #[serde(default, skip_serializing_if = "is_default")]
     start_interrupted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     start_smart: Option<[bool; 2]>,
+    /// Private permission to reuse a decline in this seat's break plan.
+    /// Neither eligibility nor action terms depend on this preference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    encounter_smart: Option<[bool; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     start_answer: Option<Box<start::Answer>>,
     #[serde(default)]

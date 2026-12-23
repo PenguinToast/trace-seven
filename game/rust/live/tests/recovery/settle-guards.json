@@ -1,0 +1,8 @@
+[
+  {"index":523,"owner":"airbladex_jsrf_ed","resume":{"step":"PowerRemains"},"receipt":"ojQ_w0AaMOhyAqY2nvNssg","initial":"AGN8ebGquJbQcb1FexfN_Q5Dp9oHyWIxc6aaFctXF8o","delta":{},"settlement":{"Power":{"copy":"test458","amount":3}}},
+  {"index":579,"owner":"lightning_laboratory","resume":{"step":"FinishLease"},"receipt":"9B90Dng85qznr5T-vkC_yr","initial":"r5dz935AA_lHgBC_FhaTQoPTZ56fX5MOwleqxWQJYEA","delta":{},"settlement":{"LeaseExpired":{"source":"86UT8AlWwvFZes","server":"rd"}}},
+  {"index":1034,"owner":"cyber_threat","resume":{"step":"RunDenied"},"receipt":"u5jsb34livLF2RAI11PzJa","initial":"mbjELhyvBmee95n4Y4jftbXhP-oFPhvQ1bqZrwoQKFI","delta":{},"settlement":{"RunDenied":{"ice":"TyMPvhkaP0NR8N","server":"hq"}}},
+  {"index":1680,"owner":"exploit","resume":{"step":"DerezRemainder"},"receipt":"hfiXj9762_X6YP9wBlHcLW","initial":"XVPlXVuIN1mIm8TXvMhCTsxEf9jjZFcTxoWCUqFGZlU","delta":{},"settlement":{"NoRezzedTargets":["zvok6i-24EdmwX"]}},
+  {"index":1699,"owner":"leave_no_trace","resume":{"step":"DerezRemainder"},"receipt":"rWw-ncLMhleqYDNXkt2_CS","initial":"BepLBznnShD4yV7WmxvHXQMUQfhzDGMc4VW2_KtcGyw","delta":{},"settlement":{"NoRezzedTargets":[]}},
+  {"index":1805,"owner":"reboot_psychomagnetic_pulse","resume":{"step":"NoModesLeft"},"receipt":"VdzLf30fE3oyh5-9WMDXAx","initial":"H_ILzstb77t4Ie94YANI7elE942MHAjTtXzkAXCwbGA","delta":{},"settlement":{"CompletedModes":"ronG3H8AqqH2IF"}}
+]

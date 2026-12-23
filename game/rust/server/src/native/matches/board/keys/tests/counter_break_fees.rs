@@ -237,7 +237,7 @@ fn a_hosted_virus_breaks_only_the_selected_ansel_row_after_reconnect() {
         "runner":{"identity":"the_catalyst_convention_breaker","credits":4,
                   "hand":["sure_gamble","carmen"],"deck":["creative_commission"]},
         "rig":[{"id":"fermenter","counters":{"virus":2}},"marrow","ghosttongue"],
-        "servers":[{"id":"rd","root":[],"ice":[{"id":"ansel_2_0","rezzed":true,
+        "servers":[{"id":"rd","root":[],"ice":[{"id":"ansel_2_0","rezzed":false,
           "hosted":[{"id":"botulus","counters":{"virus":1}}]}]}]
     }))
     .unwrap();
@@ -251,6 +251,10 @@ fn a_hosted_virus_breaks_only_the_selected_ansel_row_after_reconnect() {
         let index = menu
             .iter()
             .position(|a| matches!(a, Action::Run(id) if id == "rd"))
+            .or_else(|| {
+                menu.iter()
+                    .position(|a| matches!(a, Action::Rez { cost: 8, .. }))
+            })
             .or_else(|| menu.iter().position(|a| *a == Action::Continue))
             .unwrap();
         game.apply(actor, game.revision(), index).unwrap();
@@ -258,13 +262,60 @@ fn a_hosted_virus_breaks_only_the_selected_ansel_row_after_reconnect() {
     let action = offer(&m, &game, |v| {
         v["id"] == "botulus" && v["breakQuote"].is_object()
     });
+    assert_eq!(game.trusted_game().corp.credits, 2);
     let request = plan(&game, &action, &[0]);
+    let check = |game: &ManualMatch| {
+        let v = game.observation(Runner).unwrap();
+        let selected = v
+            .offers
+            .iter()
+            .find(|a| a.id.is_some_and(|id| id.name() == "botulus") && a.direct_break().is_some())
+            .unwrap();
+        let q = selected.direct_break().unwrap();
+        assert_eq!(q.rate.payment.counter(), Some(("virus", 1)));
+        assert_eq!(
+            (
+                q.rate.credits,
+                q.rate.clicks,
+                q.rate.per,
+                q.max,
+                q.rows.len()
+            ),
+            (0, 0, 1, 1, 4)
+        );
+        assert_eq!(action["breakQuote"]["max"], q.max);
+        assert_eq!(action["breakQuote"]["per"], q.rate.per);
+        assert_eq!(action["breakQuote"]["eligible"], json!([0, 1, 2, 3]));
+        assert_eq!(request["breakPlan"]["ice"], q.ice);
+        assert_eq!(
+            plan(game, &action, &[0, 1, 2, 3])["breakPlan"]["subs"],
+            json!(q.rows)
+        );
+        assert!(game.observation(Corp).is_err());
+    };
+    check(&game);
     let mut game = restore(&game);
+    check(&game);
+    let over = plan(&game, &action, &[0, 1]);
+    let revision = game.revision();
+    if let Ok(selection) = Request::parse(Runner, &over)
+        .unwrap()
+        .resolve(&m, &game, Runner)
+    {
+        assert!(selection.apply(&mut game, Runner).is_err());
+    }
+    assert_eq!(game.revision(), revision);
+    check(&game);
+    let bank = (
+        game.trusted_game().runner.credits,
+        game.trusted_game().runner.clicks,
+    );
     let events = play(&mut m, &mut game, &request);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["source"]["id"], "botulus");
     assert_eq!(events[0]["indices"], json!([0]));
     let g = game.trusted_game();
+    assert_eq!(bank, (g.runner.credits, g.runner.clicks));
     let viruses = |name| g.rig.iter().find(|p| p.id.name() == name).unwrap().virus;
     assert_eq!((viruses("botulus"), viruses("fermenter")), (0, 2));
     let run = g.run.as_ref().unwrap();
@@ -272,4 +323,85 @@ fn a_hosted_virus_breaks_only_the_selected_ansel_row_after_reconnect() {
         run.subs.iter().map(|s| s.broken).collect::<Vec<_>>(),
         [true, false, false, false]
     );
+}
+
+// server/position:57. The catalog is pinned independently of the settlement.
+#[test]
+fn a_pool_nine_break_resumes_after_the_first_debit_before_the_second() {
+    let mut m = fixture();
+    let mut game = crate::native::matches::selective::midway_at(
+        "rototurret",
+        json!([revolver(),{"id":"ghost_runner","counters":{"credit":1}}]),
+        2,
+        Some(9),
+    );
+    let all = offer(&m, &game, full);
+    assert_eq!(all["creditCost"], 2);
+    assert!(activate(&mut m, &mut game, &all).is_empty());
+    let first = offer(&m, &game, |a| a["mode"] == 0);
+    assert_eq!(
+        activate(&mut m, &mut game, &first)[0]["indices"],
+        json!([0])
+    );
+    assert_eq!(game.trusted_game().runner.credits, 1);
+    let mut cold = restore(&game);
+    assert_eq!(
+        board::menu(&m, &game, Runner),
+        board::menu(&m, &cold, Runner)
+    );
+    let second = offer(&m, &cold, |a| a["mode"] == 1);
+    assert_eq!(
+        activate(&mut m, &mut cold, &second)[0]["indices"],
+        json!([1])
+    );
+    let g = cold.trusted_game();
+    assert_eq!(g.runner.credits, 1);
+    assert_eq!(g.rig[0].power, 1);
+    assert_eq!(
+        g.runner
+            .discard
+            .iter()
+            .filter(|p| p.id.name() == "ghost_runner")
+            .count(),
+        1
+    );
+    assert!(g.run.as_ref().unwrap().subs.iter().all(|r| r.broken));
+    assert_eq!(g.pool_version, 9);
+    assert_eq!(game.trusted_game().rig[0].power, 2);
+}
+
+// server/position:79. Old pools now use today's price even on a rewind.
+// A real signed offer for a free pair must not be accepted in its place.
+#[test]
+fn unpaid_revolver_quotes_reject_the_free_price_and_every_pre_fork_key() {
+    let base = midway("rototurret", json!([revolver()]), 2, true);
+    let before = board::view(&base, Runner);
+    let mut previous = None;
+    for branch in [0, 1] {
+        let mut m = fixture();
+        m.branch = branch;
+        let untaxed =
+            crate::native::matches::selective::encounter("rototurret", json!([revolver()]), 2);
+        let free = offer(&m, &untaxed, full);
+        assert_eq!(free["creditCost"].as_i64().unwrap_or_default(), 0);
+        let mut game = restore(&base);
+        let price = offer(&m, &game, full);
+        assert_eq!(price["creditCost"], 2);
+        for stale in std::iter::once(&free["key"]).chain(previous.as_ref()) {
+            assert!(
+                SignedMenu::new(&m, &game, Runner)
+                    .authorize(stale.as_str().unwrap())
+                    .is_err()
+            );
+        }
+        previous = Some(price["key"].clone());
+        assert_eq!(activate(&mut m, &mut game, &price).len(), 2);
+        let g = game.trusted_game();
+        assert_eq!(
+            (g.runner.credits, g.rig[0].power, g.pool_version),
+            (0, 1, 8)
+        );
+        assert_eq!(board::view(&restore(&base), Runner), before);
+        assert_eq!(base.trusted_game().runner.credits, 2);
+    }
 }

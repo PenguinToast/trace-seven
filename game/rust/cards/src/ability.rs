@@ -102,6 +102,7 @@ pub enum Requirement {
     OwnRun,
     OwnTagged,
     DuringRun,
+    AvailableMode(&'static str),
     RevealFromHqDuringRun(u8),
     DuringRunOn(&'static str),
     OutsideRun,
@@ -151,8 +152,7 @@ pub enum Requirement {
     GripEquipment,
     HeldCards(u8),
     GripProgram,
-    ReadyHostedProgram,
-    HostedEquipment,
+    InstallHeld { affordable: bool },
     ProgramInGrip(crate::selection::Program),
     SelectedServer,
     Virus(u8),
@@ -167,8 +167,18 @@ pub enum PassCoverage {
     Counters,
     /// A search of the entire stack also depends on install discounts.
     StackInstall,
+    /// A top-card offer depends on the last stack change or disclosure.
+    TopInstall,
+    /// A changed sacrifice cost renews the offer even at the same price.
+    ProgramTrade,
     /// A pending draw can introduce new stack or heap targets.
     BeforeDraw,
+    /// The opportunity to remove a tag declined before a new Corp turn.
+    TagRemoval,
+    /// The shortfall against publicly affordable damage prevention.
+    EmergencyCredits,
+    /// An installation offer with a public set of hosted targets.
+    HostedInstall,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -333,6 +343,12 @@ pub struct Ability {
 pub type ActivationWarning = fn(&dyn crate::reactions::Facts) -> Option<&'static str>;
 
 impl Ability {
+    /// Expend resolves a printed instruction from HQ. Revealing the print
+    /// never authorizes a link to the physical copy in the player's hand.
+    pub const fn is_expend(&self) -> bool {
+        matches!(self.cost, Cost::Expend { .. })
+    }
+
     /// The terms of an activation for a particular copy. This deliberately
     /// excludes text, display order and function pointers. The named mode
     /// and permanent ID distinguish offers with the same visible costs.
@@ -531,7 +547,7 @@ impl Ability {
         matches!(
             self.effects(),
             [Effect::Runner(crate::RunnerEffect::RunBoost(
-                RunBoost::TrashForGrip
+                RunBoost::Bind(_)
             ))]
         )
     }
@@ -651,6 +667,7 @@ pub enum Text {
     Numbers(&'static str, i32, i32),
     GainAndDraw { credits: i16, cards: i16 },
     WithNumber(&'static str, &'static Text, i32),
+    NumberAndSource(&'static str, i32),
     Card(&'static str, trace7_catalog::PrintId),
     Source(&'static str),
     Alias(&'static str),
@@ -687,6 +704,15 @@ pub enum Quick {
     Trash,
 }
 
+/// When a disabled quick action still belongs on the current ice.
+/// An offer can be relevant even when the owner cannot yet pay it.
+#[derive(Clone, Copy, Debug)]
+pub enum QuickTarget {
+    Encounter,
+    Matching(crate::Class),
+    PumpToBreak,
+}
+
 /// Strength offers have different lifetimes even when they share the
 /// pump action on the board.
 #[derive(Clone, Copy, Debug)]
@@ -711,6 +737,7 @@ pub struct Offer {
     pub regain_clicks: bool,
     pub stores: Option<&'static str>,
     pub quick: Option<Quick>,
+    pub blocked_at_ice: Option<QuickTarget>,
     pub dynamic: Option<&'static str>,
     pub pump: Option<PumpOffer>,
     /// Expose a separate credit quote for clients planning a paid ability.
@@ -732,6 +759,7 @@ impl Offer {
             regain_clicks: false,
             stores: None,
             quick: None,
+            blocked_at_ice: None,
             dynamic: None,
             pump: None,
             quote_credits: true,

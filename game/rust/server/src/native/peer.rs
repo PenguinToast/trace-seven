@@ -134,6 +134,14 @@ impl Peer {
         })
     }
 
+    // An error response would acknowledge the request and discard it
+    // client-side. Reconnect so a committed receipt can be recovered, or
+    // the original request can be retried if the transaction rolled back.
+    fn reconnect(&self) -> bool {
+        self.state.close(self.id, 1012, "Please reconnect.");
+        false
+    }
+
     fn revoked(&self) {
         if self.identity.user.is_some() && tokio::time::Instant::now() >= self.expiry {
             self.state.close(self.id, 4001, "Session expired");
@@ -142,19 +150,26 @@ impl Peer {
         }
     }
 
-    async fn deadline(
-        db: &tokio_postgres::Client,
-        identity: &Identity,
-    ) -> Option<tokio::time::Instant> {
+    async fn deadline(&self, db: &tokio_postgres::Client) -> Option<tokio::time::Instant> {
         let interval = Duration::from_secs(30);
-        let next = if identity.session.is_some() {
-            account::lifetime(db, identity).await?.min(interval)
-        } else if account::valid(db, identity).await {
-            interval
+        let remaining = if self.identity.session.is_some() {
+            account::lifetime(db, &self.identity).await
         } else {
-            return None;
+            account::valid(db, &self.identity)
+                .await
+                .map(|ok| ok.then_some(interval))
         };
-        Some(tokio::time::Instant::now() + next)
+        match remaining {
+            Ok(Some(time)) => Some(tokio::time::Instant::now() + time.min(interval)),
+            Ok(None) => {
+                self.revoked();
+                None
+            }
+            Err(_) => {
+                self.reconnect();
+                None
+            }
+        }
     }
 
     fn board(&mut self, board: &Board) {
@@ -189,7 +204,11 @@ impl Peer {
             }
             saved
         });
-        registry::follow(self.id, frame.and_then(|p| p["match"].as_str()));
+        registry::follow(
+            self.id,
+            frame.and_then(|p| p["match"].as_str()),
+            self.following.as_ref().is_some_and(|f| f["admin"] == true),
+        );
     }
 
     async fn observe(&mut self) -> bool {
@@ -216,6 +235,7 @@ impl Peer {
                 }
                 true
             }
+            Err(commands::Error::Unavailable) => self.reconnect(),
             Err(commands::Error::Expired) => {
                 self.revoked();
                 false
@@ -253,6 +273,7 @@ impl Peer {
                     self.waiting_room(update.value, update.waiting)
                 }
                 Ok(_) => {}
+                Err(commands::Error::Unavailable) => return self.reconnect(),
                 Err(commands::Error::Expired) => {
                     self.revoked();
                     return false;
@@ -266,14 +287,18 @@ impl Peer {
                 commands::read_snapshot(&self.state, &self.client(), "inspect", &request).await;
             let (value, preview) = match result {
                 Ok(update) => (update.value, update.preview),
+                Err(commands::Error::Unavailable) => return self.reconnect(),
                 Err(commands::Error::Expired) => {
                     self.revoked();
                     return false;
                 }
                 Err(commands::Error::Message(_)) => (Value::Null, None),
             };
-            self.state
-                .send(self.id, &json!({"roomPreview":{"id":room,"value":value}}));
+            let mut message = json!({"id": room});
+            if !value.is_null() {
+                message["value"] = value;
+            }
+            self.state.send(self.id, &json!({"roomPreview":message}));
             self.preview = preview;
         }
         true
@@ -294,6 +319,7 @@ impl Peer {
                 }
                 true
             }
+            Err(commands::Error::Unavailable) => self.reconnect(),
             Err(commands::Error::Expired) => {
                 self.revoked();
                 false
@@ -312,6 +338,20 @@ impl Peer {
         let lobby = matches!(event, Event::Lobby | Event::Audience(_));
         if lobby && !first && change.is_none() {
             registry::start_refresh(self.id);
+        }
+        if let Event::Demoted(game) = event {
+            if self
+                .following
+                .as_ref()
+                .is_some_and(|f| f["admin"] == true && f["match"] == game.as_ref())
+            {
+                self.follow(None);
+                self.state.send(self.id, &json!({"role":"player"}));
+            }
+            return true;
+        }
+        if let Event::Reconnect = event {
+            return self.reconnect();
         }
         if let Event::Observe = event {
             return self.observe().await;
@@ -345,8 +385,7 @@ impl Peer {
                 .map(|chat| Cow::Owned(json!({"lobbyChat":chat}))),
             Event::Board(snapshot) => Ok(Cow::Borrowed(&snapshot.wire)),
             Event::Account { profile } => {
-                let Some(expiry) = Self::deadline(&db, &self.identity).await else {
-                    self.revoked();
+                let Some(expiry) = self.deadline(&db).await else {
                     return false;
                 };
                 self.expiry = expiry;
@@ -365,14 +404,15 @@ impl Peer {
                 }
                 return true;
             }
-            Event::Observe | Event::Seat(_) => unreachable!(),
+            Event::Demoted(_) | Event::Reconnect | Event::Observe | Event::Seat(_) => {
+                unreachable!()
+            }
         };
-        let Some(expiry) = Self::deadline(&db, &self.identity).await else {
-            self.revoked();
+        let Some(expiry) = self.deadline(&db).await else {
             return false;
         };
         self.expiry = expiry;
-        let Ok(output) = output else {
+        let Ok(mut output) = output else {
             return false;
         };
         drop(db);
@@ -386,6 +426,11 @@ impl Peer {
                 if first {
                     self.state.send(self.id, &json!({"lobby": output.as_ref()}));
                 } else {
+                    // Guests receive only personal game updates. The empty
+                    // room directory is part of the hello, never a live feed.
+                    if self.identity.user.is_none() {
+                        output.to_mut().as_object_mut().unwrap().remove("rooms");
+                    }
                     self.state.send(self.id, output.as_ref());
                 }
             }
@@ -455,6 +500,9 @@ impl Peer {
         let result = dispatch.await;
         #[cfg(feature = "native-metrics")]
         if let Some(t) = &mut timing {
+            if op == "solo" {
+                t.solo(&frame);
+            }
             t.dispatched(
                 op,
                 result.as_ref().err(),
@@ -466,6 +514,7 @@ impl Peer {
         }
         let mut update = match result {
             Ok(update) => update,
+            Err(commands::Error::Unavailable) => return self.reconnect(),
             Err(commands::Error::Expired) => {
                 self.revoked();
                 return false;
@@ -532,7 +581,7 @@ impl Peer {
         if opening {
             registry::opening(self.id, None);
         }
-        let value = registry::deliver(&self.state, update, &self.identity.owner, self.id, op);
+        let value = registry::deliver(&self.state, update, &self.identity.owner, self.id, op).await;
         // The client reads its personalized transcript as soon as either
         // request resolves. Other tabs are notified through their own queues.
         if self.in_lobby
@@ -542,7 +591,17 @@ impl Peer {
             return false;
         }
         if !self.subscriptions(false).await {
+            #[cfg(feature = "native-metrics")]
+            if let Some(t) = &mut timing {
+                t.delivery_failed();
+            }
             return false;
+        }
+        #[cfg(feature = "native-metrics")]
+        if self.disconnected.load(Ordering::Acquire)
+            && let Some(t) = &mut timing
+        {
+            t.delivery_failed();
         }
         self.state.send(self.id, &Response { id, value: &value });
         true
@@ -555,9 +614,10 @@ impl Peer {
             super::metrics::observe::operation(self.state.telemetry.as_ref(), None, Box::pin(job));
         match job.await {
             Ok(Some(update)) => {
-                registry::deliver(&self.state, update, &self.identity.owner, self.id, "bot");
+                registry::deliver(&self.state, update, &self.identity.owner, self.id, "bot").await;
             }
             Ok(None) => {} // A competing tab or replica already advanced it.
+            Err(commands::Error::Unavailable) => return self.reconnect(),
             Err(commands::Error::Expired) => {
                 self.revoked();
                 return false;
@@ -605,8 +665,7 @@ impl Peer {
                 }
                 _ = tokio::time::sleep_until(self.expiry) => {
                     let Ok(db) = self.state.games.acquire().await else {return};
-                    let Some(expiry)=Self::deadline(&db,&self.identity).await else {
-                        self.revoked(); return;
+                    let Some(expiry)=self.deadline(&db).await else { return;
                     };
                     self.expiry=expiry;
                 }
@@ -648,7 +707,10 @@ pub(super) async fn serve(
         };
         if joined {
             let notifications = registry::connect(&state, id, &peer.identity, peer.initial_speed);
-            peer.listen(&mut rx, notifications).await;
+            state
+                .audience
+                .project(peer.listen(&mut rx, notifications))
+                .await;
             peer.subscriptions(true).await;
             if let Some(cluster) = lease {
                 let _ = cluster.presence(&peer.identity.owner, false).await;

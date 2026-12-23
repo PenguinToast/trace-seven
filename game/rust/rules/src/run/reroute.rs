@@ -42,25 +42,25 @@ pub(super) fn redirect_inside(g: &mut Game, server: &str) -> Result<()> {
 }
 
 /// Revisit the installed copy, even if a nested install changed its position.
-pub(crate) fn reapproach(g: &mut Game, source: Uid, ice: Uid) -> Result<()> {
-    repeat(g, source, ice, true)
-}
-
-pub(crate) fn repeat(g: &mut Game, source: Uid, ice: Uid, named: bool) -> Result<()> {
-    let Some(r) = &g.run else { return Ok(()) };
+pub(crate) fn repeat(g: &mut Game, ice: Uid) -> Result<bool> {
+    let Some(r) = &g.run else { return Ok(false) };
     let Some(index) = g
         .server(&r.server)
         .and_then(|s| s.ice.iter().position(|p| p.uid == ice))
     else {
-        return Ok(());
+        return Ok(false);
     };
     let r = current(g)?;
     r.position = index + 1;
     r.redirecting = Some(Arrival::Approach);
     r.moving = None;
     r.early = None;
-    if !named || r.approached_ice {
-        g.effects(Corp, source, &[Effect::OfferJackOut { named }])?;
+    Ok(true)
+}
+
+pub(crate) fn repeat_and_offer(g: &mut Game, owner: Side, source: Uid, ice: Uid) -> Result<()> {
+    if repeat(g, ice)? {
+        g.effects(owner, source, &[Effect::OfferJackOut { named: false }])?;
     }
     Ok(())
 }
@@ -155,8 +155,8 @@ pub(crate) fn offer_move(g: &mut Game, source: Uid, effect: Effect) -> Result<()
     Ok(())
 }
 
-/// A fresh approach to the server encounters the innermost interceptor
-/// directly after all simultaneous approach abilities have resolved.
+/// Moving the interceptor in front of the Runner ends this approach.
+/// Passing it opens a new approach, with a fresh set of eligible interceptors.
 pub(crate) fn intercept(g: &mut Game, uid: Uid) -> Result<()> {
     let Some(r) = &g.run else { return Ok(()) };
     if r.phase == Window::RunEnd || g.server(&r.server).is_none() {
@@ -177,6 +177,7 @@ pub(crate) fn intercept(g: &mut Game, uid: Uid) -> Result<()> {
         .ice
         .insert(0, piece);
     let r = current(g)?;
+    r.clear_pending();
     r.position = 1;
     r.redirecting = Some(Arrival::Encounter);
     r.moving = None;
@@ -223,7 +224,7 @@ pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> 
         public,
     });
     if trash {
-        g.trash(source)?;
+        g.trash_by(crate::Side::Corp, source)?;
     }
     Ok(())
 }

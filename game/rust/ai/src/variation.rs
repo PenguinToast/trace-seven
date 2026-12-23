@@ -153,4 +153,63 @@ mod tests {
         v.servers[0].root[0].counters.advancement = 1;
         assert_eq!(pick(&v, 0.99), 0);
     }
+
+    #[test]
+    fn tied_closed_list_runs_vary_only_during_seeded_practice() {
+        let mut p = crate::tests::pilot::Pilot::open(serde_json::json!({
+            "side":"runner","clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":30,"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":30,"deck":vec!["sure_gamble";8],"hand":vec!["sure_gamble";5]},
+            "servers":[{"id":"remote1","root":["offworld_office"]},{"id":"remote2","root":["spin_doctor"]}]
+        }));
+        p.until_action();
+        let mut v = p.observe();
+        v.offers.retain(|a| {
+            a.kind == "run" && a.server.as_ref().is_some_and(|s| s.starts_with("remote"))
+        });
+        assert_eq!(v.offers.len(), 2);
+        for turn in [1, 2] {
+            v.turn = turn;
+            for tier in [0., 0.5, 1., 1.5, 2.] {
+                let level = planning_depth(tier, &v);
+                let pick = |roll, practice| {
+                    decide(
+                        &v,
+                        &Memory::default(),
+                        Context {
+                            level,
+                            practice,
+                            roll,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap()
+                    .index
+                };
+                assert_ne!(
+                    pick(Some(0.), true),
+                    pick(Some(0.99), true),
+                    "tier {tier} on turn {turn}"
+                );
+                assert_eq!(pick(None, true), pick(Some(0.), true));
+                assert_eq!(pick(Some(0.), false), pick(Some(0.99), false));
+            }
+        }
+    }
+
+    #[test]
+    fn reactions_keep_the_previous_runner_plan_until_the_runner_turn_begins() {
+        let mut v = crate::tests::position(Side::Runner, "action");
+        for (turn, active, expected) in [
+            (1, Side::Runner, 1),
+            (2, Side::Corp, 1),
+            (2, Side::Runner, 2),
+            (3, Side::Corp, 2),
+        ] {
+            v.turn = turn;
+            v.active = active;
+            assert_eq!(planning_depth(1.5, &v), expected);
+            assert_eq!(planning_depth(0.5, &v), expected - 1);
+        }
+    }
 }

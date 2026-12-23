@@ -75,14 +75,17 @@ fn breach_replacement_distinguishes_spending_zero_from_accessing_the_agenda() {
 
 #[test]
 fn embezzle_pays_for_each_matching_hq_copy_only() {
-    for (value, kind) in ["asset", "ice", "operation", "upgrade"]
-        .into_iter()
-        .enumerate()
-    {
+    for value in [
+        crate::Kind::Asset,
+        crate::Kind::Ice,
+        crate::Kind::Operation,
+        crate::Kind::Upgrade,
+    ] {
+        let kind = value.name();
         let mut t = Table::new("embezzle");
         let a = t.add("hedge_fund");
         let b = t.add("ice_wall");
-        t.play_with(&[Number(value as i16)]);
+        t.play_with(&[CardType(value)]);
         for (p, expected) in [(a, "operation"), (b, "ice")] {
             assert_eq!(t.in_archives(p), kind == expected);
             assert_eq!(hq(&t, p), kind != expected);

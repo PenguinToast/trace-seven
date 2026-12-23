@@ -15,7 +15,14 @@ pub struct Facts {
     pub during_run: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// The printed order within one trash payment also determines heap order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TrashPart {
+    Source,
+    Grip,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cost {
     Free,
     Trash,
@@ -25,7 +32,7 @@ pub enum Cost {
     PayToKeep(i16),
     Power,
     TrashAndMill,
-    TrashAndGrip,
+    TrashBatch(&'static [TrashPart]),
     TrashInstalled,
     TrashProgram,
 }

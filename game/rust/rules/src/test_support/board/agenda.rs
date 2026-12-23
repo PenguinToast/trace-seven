@@ -769,6 +769,36 @@ fn research_exchanges_keep_each_selected_card_in_its_intended_zone() {
 }
 
 #[test]
+fn stoke_can_place_advancement_on_the_rig_after_scoring_or_revealing() {
+    let scored = score("stoke_the_embers");
+    let mut position = setup("architect_deployment_test");
+    position["corp"]["deck"] = json!(["stoke_the_embers", "ice_wall"]);
+    let mut installed = score_position(position);
+    pick(&mut installed, "stoke_the_embers");
+    pick(&mut installed, "new");
+    answer(&mut installed, true);
+    for (mut b, credits) in [(scored, 23), (installed, 22)] {
+        let mut restored = b.reopen();
+        for state in [&mut b, &mut restored] {
+            assert_eq!(state.game.side, Side::Corp);
+            let target = state
+                .game
+                .rig
+                .iter()
+                .find(|p| p.id.name() == "corroder")
+                .unwrap()
+                .uid;
+            assert!(state.game.actions().contains(&Action::Select(target)));
+            assert!(!state.game.actions().contains(&Action::Answer(false)));
+            assert_eq!(state.game.corp.credits, 20);
+            pick(state, "corroder");
+            assert_eq!(state.game.piece(target).unwrap().advancement, 1);
+            assert_eq!(state.game.corp.credits, credits);
+        }
+    }
+}
+
+#[test]
 fn architect_reveals_the_install_even_when_the_optional_expend_is_declined() {
     for yes in [true, false] {
         let mut position = setup("architect_deployment_test");

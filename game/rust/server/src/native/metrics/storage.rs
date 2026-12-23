@@ -43,17 +43,21 @@ impl Usage {
     async fn read(db: &Client) -> Result<Self, tokio_postgres::Error> {
         let row = db.query_one(QUERY, &[&TABLES]).await?;
         let sizes: Vec<Option<i64>> = row.try_get(1)?;
-        let mut bytes = vec![("database", row.try_get(0)?)];
+        Ok(Self::sizes(row.try_get(0)?, sizes))
+    }
+
+    pub(super) fn sizes(total: i64, sizes: Vec<Option<i64>>) -> Self {
+        let mut bytes = vec![("database", total)];
         bytes.extend(
             TABLES
                 .iter()
                 .zip(sizes)
                 .filter_map(|(&table, n)| n.map(|bytes| (table, bytes))),
         );
-        Ok(Self {
+        Self {
             at: Instant::now(),
             bytes,
-        })
+        }
     }
 }
 

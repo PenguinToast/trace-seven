@@ -3,6 +3,8 @@
 // before retaining compact, independently reproducible consequences.
 import assert from 'node:assert/strict'
 import { position } from '../../../../tests/recovery/continuation.mjs'
+import { extraFact } from './synchronous/facts.mjs'
+import { pointTotal } from '../../../../engine/playerStats.ts'
 import { settleActivity } from '../../../../engine/effects.ts'
 import { restoreBoard } from '../../../../engine/restore/engineState.ts'
 import { PositionLinks } from '../../../../engine/restore/positionLinks.ts'
@@ -168,6 +170,7 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
   const state = links.read(progress)
   validateProgress(owner, state)
   const before = material(game)
+  const openingTop = resume.passStart && game.corp.deck[0]
   const activeRun = game.run && !game.run.ended
   const observeRun = runEffects.some(([i]) => i === index) || paidInteractions.some(([i]) => i === index)
   const priorRun = observeRun && {
@@ -190,7 +193,16 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
   if (next) game.current = next
   const receipt = position(game, next)
   assert.deepEqual(expected, { settled: receipt })
-  const delta = Object.fromEntries(Object.entries(material(game)).filter(
+  const after = material(game)
+  // A TS settleActivity checkpoint predates the end-of-step stats refresh.
+  // Native score-area mutations refresh points immediately.
+  if ([573, 575, 1825].includes(index)) {
+    const seat = index === 1825 ? 'corp' : 'runner'
+    assert.equal(before[seat][3], after[seat][3])
+    assert.notDeepEqual(before[seat + '.scored'], after[seat + '.scored'])
+    after[seat][3] = pointTotal(game, game[seat])
+  }
+  const delta = Object.fromEntries(Object.entries(after).filter(
     ([key, value]) => JSON.stringify(before[key]) !== JSON.stringify(value)
   ))
   let stop
@@ -237,7 +249,7 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
       runFact = { Boost: { source, amount } }
     }
   }
-  let settlement
+  let settlement = extraFact(index,state)
   if (index === 495 || index === 1055) {
     assert.equal(state.p.marks.removed, 1)
     assert.equal(state.p.zone, 'other')
@@ -260,6 +272,24 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
   assert.ok(Object.keys(delta).length || next || stop || runFact || settlement)
   const initial = hash(Object.entries(before).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
   const actions = next && menu(next)
+  if (index === 1619) {
+    // Paid moves now require a destination. Preserve both choices from
+    // this older checkpoint and reject the obsolete decline option.
+    assert.deepEqual(actions.map(a => a.mode), ['rd', 'archives', 'decline'])
+    actions.pop()
+  }
+  if (index === 754) {
+    assert.deepEqual(actions.map(a => a.value), [0, 1, 'decline'])
+    actions[2].value = false
+  }
+  if (index === 729 || index === 1033) {
+    const values = index === 729 ? ['no', 'trash', 'pay'] : ['draw', 'remove']
+    assert.deepEqual(actions.map(a => a.value), values)
+    const ids = index === 729
+      ? { no: false, trash: 0, pay: 1 }
+      : { draw: 'draw', remove: 'remove-tag' }
+    for (const a of actions) a.value = ids[a.value]
+  }
   if (index === 1048) {
     assert.deepEqual(actions.map(a => a.value), ['damage', 'agenda'])
     for (const a of actions) a.value = a.value === 'damage'
@@ -291,7 +321,39 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
     assert.deepEqual(before.servers.slice(3), [['remote1', [], []]])
     delta.servers = before.servers.slice(0, 3)
   }
-  return { index, owner: owner.card ?? '@' + owner.mechanic, resume, receipt, initial, delta, stop, runFact, settlement,
+  if (index === 556) {
+    // Hosting the final root also removes the vacated remote at checkpoint.
+    assert.equal(state.t.host, state.p)
+    assert.deepEqual(delta.servers.slice(3), [['remote1', [], []]])
+    delta.servers = delta.servers.slice(0, 3)
+  }
+  if (index === 742) {
+    // Installed hosted ice belongs to the native server root alongside
+    // its host. The archive keeps that exact (rezzed, hosted) copy in other.
+    assert.equal(state.t.host, state.p)
+    assert.equal(state.t.rezzed, true)
+    assert.deepEqual(game.corp.other, [state.t])
+    const servers = structuredClone(after.servers)
+    servers.find(([site]) => site === state.p.server)[2].push(after['corp.other'][0])
+    delta.servers = servers
+    delta['corp.other'] = []
+  }
+  if (index === 1828) {
+    // Native settlement removes the vacated remote before offering install
+    // sites. The TS inline checkpoint had not yet done this cleanup.
+    assert.deepEqual(before.servers.slice(3), [['remote1', [], []]])
+    assert.deepEqual(after.servers, before.servers)
+    assert.deepEqual(actions.map(a => a.server), ['hq', 'rd', 'archives', 'remote1', 'new'])
+    actions.splice(3, 1)
+    delta.servers = before.servers.slice(0, 3)
+  }
+  let openingDraw
+  if (resume.passStart) {
+    assert.deepEqual(game.corp.hand, [openingTop])
+    openingDraw = openingTop.uid
+    assert.ok(actions.some(a => a.card === openingDraw && a.id === openingTop.id))
+  }
+  return { index, openingDraw, owner: owner.card ?? '@' + owner.mechanic, resume, receipt, initial, delta, stop, runFact, settlement,
     next: next ? [next.side, next.phase, actions] : undefined,
   }
 }

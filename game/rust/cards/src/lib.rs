@@ -6,6 +6,7 @@
 pub mod ability;
 pub use ability::{Ability, AbilityMode, Cost};
 pub mod ai;
+pub mod batches;
 pub mod behavior;
 pub mod bonuses;
 mod campaigns;
@@ -17,11 +18,12 @@ pub mod ice;
 pub mod limits;
 pub mod modes;
 pub mod orders;
+pub mod payment;
 pub mod prevention;
 pub mod psi;
 pub mod reactions;
 mod reboot;
-pub use reboot::rule_print;
+pub use reboot::{deck_print, rule_print};
 mod registry;
 pub mod rez;
 mod run;
@@ -34,8 +36,8 @@ pub use run::{
 };
 mod shared;
 pub use registry::{
-    after_discard_defenses, before_approach_defenses, before_steal_defenses, definition,
-    encounter_defenses, preventable_damage, purge_defenses,
+    after_discard_defenses, before_approach_defenses, before_steal_defenses, damage_operations,
+    definition, encounter_defenses, preventable_damage, purge_defenses,
 };
 pub mod selection;
 pub use orders::{Orders, Origin};
@@ -141,12 +143,13 @@ pub struct Definition {
     pub decline_window: Option<reactions::Decline>,
     pub modes: Option<&'static modes::Menu>,
     pub order_rule: Option<&'static orders::Rule>,
+    pub batch: Option<fn(orders::Batch) -> batches::Plan>,
     pub amount: Option<&'static orders::Amount>,
     pub requirement: Option<fn(behavior::Stats) -> i16>,
     pub bonuses: bonuses::Bonuses,
     /// Spend an existing hosted balance without a recurring refill.
     pub rewards: Option<selection::Rewards>,
-    pub rig_trade: Option<selection::RigTrade>,
+    pub trade: Option<&'static selection::trade::Trade>,
     pub hosted_credits: Option<fn(bonuses::Spend) -> bool>,
     pub prevention: Option<prevention::Rule>,
     pub heap_install: Option<&'static ability::HeapInstall>,
@@ -163,6 +166,8 @@ pub struct Definition {
     pub steal_shuffle: Option<(u8, &'static str)>,
     /// Paid after credits and before the card becomes active.
     pub pay_extra: &'static [Effect],
+    /// Resolve the payment-dependent instruction before the static play body.
+    pub after_payment: Option<payment::AfterPayment>,
     /// Completing this event removes it from the game instead of trashing it.
     pub remove_after_play: Option<Removal>,
     pub extra_play_clicks: u8,
@@ -205,6 +210,9 @@ pub struct Definition {
     pub breaker_target: Option<run::Restriction>,
     pub host_move: Option<fn(ice::HostMove) -> bool>,
     pub program_host: Option<selection::ProgramHost>,
+    pub storage: Option<selection::Storage>,
+    /// Receives the settled copies from a Runner group selection.
+    pub after_runner_batch: Option<batches::FollowUp>,
     pub break_mode: Option<ability::AbilityMode>,
     pub bypass: Option<ice::Bypass>,
     pub assignment: Option<&'static ice::Assignment>,
@@ -250,11 +258,12 @@ impl Definition {
         decline_window: None,
         modes: None,
         order_rule: None,
+        batch: None,
         amount: None,
         requirement: None,
         bonuses: bonuses::Bonuses::NONE,
         rewards: None,
-        rig_trade: None,
+        trade: None,
         hosted_credits: None,
         prevention: None,
         heap_install: None,
@@ -268,6 +277,7 @@ impl Definition {
         steal_trash: None,
         steal_shuffle: None,
         pay_extra: &[],
+        after_payment: None,
         remove_after_play: None,
         extra_play_clicks: 0,
         play: &[],
@@ -299,6 +309,8 @@ impl Definition {
         breaker_target: None,
         host_move: None,
         program_host: None,
+        storage: None,
+        after_runner_batch: None,
         break_mode: None,
         bypass: None,
         assignment: None,
@@ -450,6 +462,7 @@ pub enum Event {
     HostedAiAfterInstall,
     GeneticsSuccess,
     CorpCardDrawn,
+    BasicCorpCardDrawn,
     RunnerCardInstalled,
     FirstRunnerInstall,
     NonzeroCostInstall,
@@ -475,7 +488,10 @@ pub enum Event {
     FirstInterference,
     FirstRunHardwareUse,
     TrashedRezzedByRunner,
-    RunnerTrashedHere,
+    /// Once per simultaneous instruction. Other trash observers can
+    /// instead use the per-card event below.
+    #[serde(alias = "RunnerTrashedHere")]
+    RunnerTrashBatchHere,
     RunnerTrashedContentHere,
     JackOutPayment,
     InstalledTrashedByRunner,
@@ -547,7 +563,6 @@ pub enum Event {
     ArchivesFlipped,
     FirstSuccessfulRun,
     FirstFailedRun,
-    TurnEndsWithEqualHands,
     PassedIce,
     PassedFullyBroken,
     Subroutine,
@@ -718,6 +733,8 @@ pub enum Event {
     FirstTag,
     TraceSuccess,
     SuccessfulTraceDuringRun,
+    /// First successful run satisfying the identity's reaction predicate.
+    FirstMatchingSuccess,
 }
 
 /// Both ordinary instructions and callbacks participate in the same
@@ -732,14 +749,80 @@ pub struct Trigger {
 enum Body {
     Instruction(Effect),
     SecretBid(fn(psi::Bids) -> Option<Effect>),
-    PublicQuestion(CorpEffect),
+    PublicQuestion(Effect),
+    PublicCallback(
+        TurnQuestion,
+        behavior::Callback,
+        Option<fn(&behavior::Context) -> bool>,
+    ),
+    Site(fn(selection::Site) -> Effect),
     Subject(fn(u32) -> Effect),
     PrintedSubject(fn(u32, PrintId) -> Option<Effect>),
     Printed(fn(PrintId) -> Option<Effect>),
     Callback(behavior::Callback),
 }
 
+/// Stable semantic identity for a card-owned question that is safe to
+/// preview before both seats have passed. No arbitrary trigger is probed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TurnQuestion {
+    AssignServer,
+    Draw(u8),
+    ReturnToHand,
+    TrashForOperation,
+    TrashForNetDamage(u8),
+    TrashForMeatPerAdvancement,
+    TrashForCreditSwing,
+    SpendAdvancementForCreditsAndDraw(u8, i16, u8),
+    EqualCreditsReward(i16),
+    EqualHandsDraw(u8),
+    Reward,
+    Instruction(Effect),
+    SpendPowerToFilterRd(u8, u8),
+    HostBadPublicityForCreditsAndDraw(i16, u8),
+    SpendVirusForContestedDraw(u8, u8),
+    TrashForCreditLoss(i16),
+    ScoreAsAssassination,
+    RandomTrashToKeep,
+    PayToKeep(i16),
+    SpendPowerToSabotage(u8, u8),
+}
+
 impl Trigger {
+    pub(crate) const fn preview(on: Event, key: TurnQuestion, resolve: behavior::Callback) -> Self {
+        Self {
+            on,
+            body: Body::PublicCallback(key, resolve, None),
+        }
+    }
+
+    pub(crate) const fn preview_if(
+        on: Event,
+        key: TurnQuestion,
+        available: fn(&behavior::Context) -> bool,
+        resolve: behavior::Callback,
+    ) -> Self {
+        Self {
+            on,
+            body: Body::PublicCallback(key, resolve, Some(available)),
+        }
+    }
+
+    pub fn preview_guard(&self) -> Option<fn(&behavior::Context) -> bool> {
+        match self.body {
+            Body::PublicCallback(_, _, guard) => guard,
+            _ => None,
+        }
+    }
+
+    pub fn preview_key(&self) -> Option<TurnQuestion> {
+        match self.body {
+            Body::PublicCallback(key, _, _) => Some(key),
+            Body::PublicQuestion(effect) => Some(TurnQuestion::Instruction(effect)),
+            _ => None,
+        }
+    }
+
     const fn secret_bid(bind: fn(psi::Bids) -> Option<Effect>) -> Self {
         Self {
             on: Event::SecretBid,
@@ -751,15 +834,19 @@ impl Trigger {
     /// This declaration is the trigger itself, so the preview and resolution
     /// cannot point at different instructions.
     pub(crate) const fn question(on: Event, effect: CorpEffect) -> Self {
+        Self::question_effect(on, Effect::Corp(effect))
+    }
+
+    pub(crate) const fn question_effect(on: Event, effect: Effect) -> Self {
         Self {
             on,
             body: Body::PublicQuestion(effect),
         }
     }
 
-    pub fn public_question(&self) -> Option<CorpEffect> {
+    pub fn at_site(&self, site: selection::Site) -> Option<Effect> {
         match self.body {
-            Body::PublicQuestion(effect) => Some(effect),
+            Body::Site(bind) => Some(bind(site)),
             _ => None,
         }
     }
@@ -767,10 +854,10 @@ impl Trigger {
     fn effect(&self, subject: Option<u32>) -> Option<Effect> {
         match self.body {
             Body::Instruction(effect) => Some(effect),
-            Body::PublicQuestion(effect) => Some(Effect::Corp(effect)),
-            Body::Callback(_) => Some(Effect::Resolve(self.on)),
+            Body::PublicQuestion(effect) => Some(effect),
+            Body::Callback(_) | Body::PublicCallback(_, _, _) => Some(Effect::Resolve(self.on)),
             Body::Subject(bind) => subject.map(bind),
-            Body::Printed(_) | Body::PrintedSubject(_) | Body::SecretBid(_) => None,
+            Body::Site(_) | Body::Printed(_) | Body::PrintedSubject(_) | Body::SecretBid(_) => None,
         }
     }
 }
@@ -797,7 +884,7 @@ impl Definition {
 
     pub fn callback(&self, event: Event) -> Option<behavior::Callback> {
         self.triggers.iter().find_map(|t| match t.body {
-            Body::Callback(f) if t.on == event => Some(f),
+            Body::Callback(f) | Body::PublicCallback(_, f, _) if t.on == event => Some(f),
             _ => None,
         })
     }
@@ -813,6 +900,11 @@ pub enum CompanionSpend {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modifier {
+    /// Refund the first action type on which this copy observes the threshold.
+    RepeatActionRefund {
+        threshold: u8,
+        clicks: u8,
+    },
     PenaltyOnSameTurnScore(i16),
     HeldAsHand,
     TrashForDiscount(i16),
@@ -821,6 +913,9 @@ pub enum Modifier {
         draw: u8,
     },
     HostsIdentity,
+    /// Bad publicity moved from the Corp returns to its pool when the
+    /// active host leaves play. Printed bad publicity counters stay inert.
+    HostsBadPublicity,
     BuyPower {
         per_credit: u8,
         prefer_draw: bool,
@@ -1048,6 +1143,7 @@ pub enum Modifier {
     DiscountAfterHq(i16),
     CompanionReward,
     InstalledSpendReward,
+    RunHardwareSpendReward,
     CompanionCredits {
         spend: CompanionSpend,
         upkeep: i16,
@@ -1084,7 +1180,6 @@ pub enum Modifier {
     },
     AgendaRequirement(i16),
     ExtraCentralWhenTagged(u8),
-    RevealBasicCorpDraw,
     RefundLostClicks(u8),
     PoolEmptyReward(i16),
     LastResourceOnly,
@@ -1133,7 +1228,6 @@ pub enum Modifier {
     ChooseDamage,
     ChooseFirstNet,
     RemoveBeforeHeap,
-    EncounterBoostPerSubroutine(Class),
     ProgramDiscount(i16),
     FromHeapDiscount(i16),
     InstallForVirus(i16),
@@ -1232,6 +1326,15 @@ const fn on_printed_subject(on: Event, bind: fn(u32, PrintId) -> Option<Effect>)
     }
 }
 
+/// Capture the source's server when an instruction is earned. It can
+/// already have left the installed area by the time it resolves.
+const fn on_site(on: Event, bind: fn(selection::Site) -> Effect) -> Trigger {
+    Trigger {
+        on,
+        body: Body::Site(bind),
+    }
+}
+
 const fn on_subject(on: Event, bind: fn(u32) -> Effect) -> Trigger {
     Trigger {
         on,
@@ -1255,7 +1358,7 @@ mod tests {
     fn check_print(name: &str) {
         let print = id(name).unwrap();
         let d = definition(print).unwrap_or_else(|| panic!("Missing rules for {name}"));
-        let playable = !d.play.is_empty() || d.variable_play_cost();
+        let playable = !d.play.is_empty() || d.after_payment.is_some() || d.variable_play_cost();
         if print.card().kind != Kind::Identity {
             assert!(
                 d.requirement.is_some()

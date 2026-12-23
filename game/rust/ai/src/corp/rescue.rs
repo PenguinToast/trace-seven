@@ -1,0 +1,229 @@
+//! Distinguish a win-threatening HQ access from mere pressure. Some
+//! assets can recycle only facedown agendas, so reserve space for them
+//! before choosing how many additional copies to move from HQ.
+use super::*;
+use trace7_rules::cards::{Event, effects};
+
+impl Seat<'_> {
+    pub(super) fn rescue_from_hq(&self, capacity: u8) -> Vec<&str> {
+        let waiting = self
+            .view
+            .corp
+            .discard
+            .iter()
+            .filter(|p| p.facedown_in_archives && agenda(*p))
+            .count();
+        let slots = usize::from(capacity).saturating_sub(waiting);
+        let draws = self.installed_accesses("hq").max(1.) as usize;
+        let mut risk = self.hq_risk(None, draws).1;
+        if slots == 0 || risk == 0. {
+            return Vec::new();
+        }
+        let mut prizes: Vec<_> = self
+            .hand
+            .iter()
+            .filter_map(|p| Some((p.uid.as_str(), crate::prizes::prize(p.id?, false)?)))
+            .collect();
+        prizes.sort_by_key(|(_, points)| std::cmp::Reverse(*points));
+        let mut hidden = Vec::new();
+        let mut count = 0;
+        for (id, _) in prizes.into_iter().take(slots) {
+            hidden.push(id);
+            let after = self.hq_risk_without(&hidden, draws).1;
+            if after < risk {
+                count = hidden.len();
+                risk = after;
+                if risk == 0. {
+                    break;
+                }
+            }
+        }
+        hidden.truncate(count);
+        hidden
+    }
+
+    fn needed_in_archives(&self) -> bool {
+        let discard = &self.view.corp.discard;
+        if !discard.iter().any(agenda) {
+            return false;
+        }
+        if self.hand.iter().any(|card| self.recover_next_turn(card)) {
+            return true;
+        }
+        let extra = discard
+            .iter()
+            .filter(|p| p.facedown_in_archives && agenda(*p))
+            .count() as i64;
+        let roots = || self.view.servers.iter().flat_map(|s| &s.root);
+        let pool = roots()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .filter_map(recycle::capacity)
+            .max()
+            .unwrap_or_default();
+        let usable = extra.min(i64::from(pool));
+        usable > 0
+            && self
+                .hand
+                .iter()
+                .filter(agenda)
+                .any(|target| left(target) > 2 && left(target) <= 2 + usable)
+    }
+
+    pub(super) fn archive_response(&self, a: &Offer) -> Option<i64> {
+        if !matches!(a.kind, "ability" | "rez") || self.level != ARCHITECT {
+            return None;
+        }
+        let d = rules(a)?;
+        let rez = a.kind == "rez";
+        let c = &self.view.corp;
+        if let Some(cap) = recycle::capacity(d) {
+            if let Some(run) = &self.view.run {
+                if run.phase != "approach-server" {
+                    return Some(0);
+                }
+                if rez
+                    && self
+                        .view
+                        .servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .any(|p| p.rezzed && !p.suppressed && p.id == a.id)
+                {
+                    return Some(0);
+                }
+                let protect = match run.server.as_str() {
+                    "hq" => !self.rescue_from_hq(cap).is_empty(),
+                    "archives" => c
+                        .discard
+                        .iter()
+                        .any(|p| p.facedown_in_archives && agenda(p)),
+                    _ => false,
+                };
+                return Some(if protect { 190 } else { 0 });
+            }
+            if self.view.active.is_corp() && self.view.phase == "response" {
+                for target in self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .filter(agenda)
+                {
+                    if left(target) > 0 && self.recycling_plan(target, cap).total() >= left(target)
+                    {
+                        return Some(190);
+                    }
+                }
+            }
+            return None;
+        }
+        let slots = research::recycler(d)?;
+        let waiting = c.discard.iter().any(agenda);
+        if !rez && waiting && self.view.run.is_none() && self.needed_in_archives() {
+            return Some(0);
+        }
+        if rez {
+            let draws = effects(a.id?, Event::Rezzed)
+                .filter_map(|e| match e {
+                    Effect::Draw(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .sum::<i64>();
+            if c.deck < draws || c.deck == draws && c.discard.is_empty() {
+                return Some(0);
+            }
+            if let Some(run) = &self.view.run {
+                let threatened = self
+                    .server(&run.server)
+                    .root
+                    .iter()
+                    .any(|p| a.card.as_ref() == Some(&p.uid));
+                return Some(
+                    if run.phase == "approach-server"
+                        && (run.server == "archives" && waiting || threatened)
+                    {
+                        165
+                    } else {
+                        0
+                    },
+                );
+            }
+            if self.view.active.is_corp()
+                && self.clicks > 0
+                && self.view.phase == "response"
+                && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+                && self.hand.iter().filter(agenda).count() > slots
+            {
+                return Some(if !waiting && c.deck > draws + 4 {
+                    85
+                } else {
+                    0
+                });
+            }
+        }
+        None
+    }
+
+    /// A cap on remote servers can leave an occupied room as the only
+    /// place to stage a prize. Check the actual install offer, not a
+    /// speculative empty room, then clear its recycler if it is safe.
+    pub(super) fn limited_install(&self) -> Option<usize> {
+        if self.opponent.is_none()
+            || self.clicks == 0
+            || !self
+                .view
+                .corp
+                .identity
+                .and_then(definition)?
+                .modifiers
+                .contains(&Modifier::RemoteLimit(1))
+        {
+            return None;
+        }
+        let room = self.view.servers.iter().find(|s| remote(s))?;
+        if !self.guard(room, self.credits).stop || room.root.iter().any(agenda) {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                a.kind == "play" && a.server.as_deref() == Some(&room.id) && agenda(*a) && legal(a)
+            })
+            .max_by_key(|(_, a)| printed(*a).and_then(|p| p.points))
+            .map(|(i, _)| i)
+    }
+
+    /// Before installing over a recycler, take any cost-free shuffle
+    /// that can replace the cards drawn on rez. Otherwise just install.
+    pub(super) fn clear_recycler(&self, action: usize) -> Option<usize> {
+        let a = self.view.offers.get(action)?;
+        let c = &self.view.corp;
+        if self.opponent.is_none() || a.kind != "play" || !agenda(a) || c.discard.is_empty() {
+            return None;
+        }
+        let room = self.server(a.server.as_deref()?);
+        let asset = room
+            .root
+            .iter()
+            .find(|p| !p.suppressed && rules(*p).and_then(research::recycler).is_some())?;
+        let slots = research::recycler(rules(asset)?)?;
+        if self.needed_in_archives() {
+            return None;
+        }
+        if asset.rezzed {
+            return self.offer("ability", asset);
+        }
+        let draw = effects(asset.id?, Event::Rezzed).find_map(|e| match e {
+            Effect::Draw(n) => Some(n as usize),
+            _ => None,
+        })?;
+        let i = self.offer("rez", asset)?;
+        (cost(&self.view.offers[i]) == 0
+            && c.deck >= draw as i64
+            && slots.min(c.discard.len()) >= draw)
+            .then_some(i)
+    }
+}

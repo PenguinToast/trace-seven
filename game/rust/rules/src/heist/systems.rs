@@ -42,6 +42,9 @@ impl Systems {
     }
 }
 
+mod simulation;
+pub(crate) use simulation::open_headquarters;
+
 pub(super) fn bind(g: &mut Game) -> Result<()> {
     let raid = g.heist.as_mut().ok_or("Missing Heist attempt")?;
     raid.systems.host = raid.attempt().probe_host();
@@ -66,13 +69,25 @@ struct Physical {
 impl Physical {
     /// A reward belongs to the active system. The paid command that
     /// brought it online or ended the turn resumes with its own cause.
-    fn reward(self, g: &mut Game, credits: i16) -> Result<()> {
+    fn source(self, g: &Game) -> Result<crate::Cause> {
         let source = self
             .active
             .and_then(|uid| g.piece(uid))
             .ok_or("Inactive Heist system")?;
-        let cause = crate::Cause::CardOnly(source.into());
-        g.with_source(cause, |g| g.gain(self.print.card().side, credits))
+        Ok(crate::Cause::CardOnly(source.into()))
+    }
+
+    fn reward(self, g: &mut Game, credits: i16) -> Result<()> {
+        g.with_source(self.source(g)?, |g| g.gain(self.print.card().side, credits))
+    }
+
+    fn fund_run(self, g: &mut Game, amount: i16) -> Result<()> {
+        g.with_source(self.source(g)?, |g| {
+            let run = g.run.as_mut().ok_or("Missing run")?;
+            run.credits = run.credits.checked_add(amount).ok_or("Run credit limit")?;
+            g.record_income(Runner, crate::Pool::Run, amount);
+            Ok(())
+        })
     }
 }
 
@@ -205,8 +220,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<()> {
             _ => return Ok(()),
         };
         if claim(g, p, Limit::Ordinal).is_some() {
-            let r = g.run.as_mut().ok_or("Missing run")?;
-            r.credits = r.credits.checked_add(bonus).ok_or("Run credit limit")?;
+            p.fund_run(g, bonus)?;
         }
         Ok(())
     })
@@ -274,7 +288,12 @@ pub(crate) fn runner_install(g: &mut Game, kind: Kind) -> Result<()> {
             if let Boon::ProgramInstall { credits, cards } = p.text.boon
                 && let Some(uid) = claim(g, p, Limit::Ordinal)
             {
-                g.effects(Runner, uid, &[Effect::Gain(credits), Effect::Draw(cards)])?;
+                // The draw is the second half of this reward. Keep its
+                // exact payment across a replacement or a private selection.
+                g.with_source(p.source(g)?, |g| {
+                    let reward = g.card_income(uid, Runner, credits, crate::Pool::Credits)?;
+                    g.during_event(reward, |g| g.effects(Runner, uid, &[Effect::Draw(cards)]))
+                })?;
             }
             Ok(())
         })?;
@@ -308,7 +327,7 @@ pub(crate) fn collected(g: &mut Game, first_steal: bool) -> Result<()> {
             if let Threat::FirstSteal { net } = p.text.threat
                 && let Some(uid) = p.active
             {
-                g.effects(Corp, uid, &[Effect::Damage(Damage::Net, net)])?;
+                g.effects(Corp, uid, &[Effect::Damage(Damage::Net, net.into())])?;
             }
             Ok(())
         })?;
@@ -437,7 +456,7 @@ pub(super) fn system_view(g: &Game) -> SystemsView<'_> {
             if side == Corp {
                 out.corp.push(key);
                 if g.active == Runner
-                    && g.winner.is_none()
+                    && !g.is_finished()
                     && let Some(amount) = payout(g, p.text.threat)
                 {
                     out.end_credits.insert(key, amount);
@@ -488,13 +507,11 @@ pub(crate) fn advancement(g: &Game, uid: Uid) -> i16 {
         .sum()
 }
 
-pub(crate) fn ice_discount(g: &Game) -> i16 {
-    active(g, Corp)
-        .filter_map(|p| match p.text.threat {
-            Threat::IceRezDiscount(n) => Some(n),
-            _ => None,
-        })
-        .sum()
+pub(crate) fn ice_discounts(g: &Game) -> impl Iterator<Item = (Uid, i16)> + '_ {
+    active(g, Corp).filter_map(|p| match p.text.threat {
+        Threat::IceRezDiscount(n) => Some((p.active?, n)),
+        _ => None,
+    })
 }
 
 pub(crate) fn strength(

@@ -12,22 +12,33 @@ use trace7_live::manual::{
     view,
 };
 
+mod afterimage;
 mod agenda_audit;
 mod asset_audit;
 mod avoidance;
 mod cascades;
+mod continuations;
 mod gain_audit;
+mod heist;
+mod history;
 mod history_links;
 mod ice_identity;
 mod ice_targets;
+mod interactions;
 mod ledger;
 mod operation_modes;
 mod payment_audit;
+mod prior;
 mod program_install;
 mod resource_information;
 mod roots;
+mod rulings;
+mod run_path;
 mod runner_events;
 mod stat_changes;
+mod temporary_ice;
+mod ui_contracts;
+mod ui_sources;
 
 struct Frame {
     seats: [Value; 2],
@@ -76,7 +87,25 @@ impl Table {
     fn apply(&mut self, a: Action) {
         self.apply_in(a, binding(&self.game));
     }
-    fn apply_in(&mut self, a: Action, mut at: Binding<'_>) {
+    fn apply_in(&mut self, a: Action, at: Binding<'_>) {
+        self.submit(a, at, None);
+    }
+    fn submit(&mut self, a: Action, at: Binding<'_>, selection: Option<(&str, &[String])>) {
+        self.commit(a, at, |game, actor, i| {
+            if let Some((ice, rows)) = selection {
+                game.apply_break(actor, game.revision(), i, ice, rows)
+                    .unwrap();
+            } else {
+                game.apply(actor, game.revision(), i).unwrap();
+            }
+        });
+    }
+    fn commit(
+        &mut self,
+        a: Action,
+        mut at: Binding<'_>,
+        execute: impl FnOnce(&mut ManualMatch, trace7_live::manual::Side, usize),
+    ) {
         let game = &mut self.game;
         let g = game.trusted_game();
         let actor = g.side;
@@ -88,24 +117,43 @@ impl Table {
         let offer = view::action(g, &a);
         let slots = Slots::capture(game);
         game.begin_recording();
-        game.apply(actor, game.revision(), i).unwrap();
+        execute(game, actor, i);
         if let Some(policy) = &mut self.timing {
             policy.settle_move(game, Some(actor)).unwrap();
         }
         at.step = game.revision() as u32;
-        let (_, frame) = at
-            .save_step(game, game.trusted_game().activity(), None)
+        self.checkpoint(at, None, &slots, actor, offer["kind"].as_str().unwrap());
+    }
+
+    fn checkpoint(
+        &mut self,
+        at: Binding<'_>,
+        parent: Option<&trace7_live::manual::Frame>,
+        slots: &Slots,
+        actor: Side,
+        kind: &str,
+    ) -> trace7_live::manual::Frame {
+        let game = &mut self.game;
+        let (bytes, _) = at
+            .save_step(game, game.trusted_game().activity(), parent)
             .unwrap();
+        assert_eq!(
+            trace7_live::manual::Frame::is_delta(&bytes),
+            parent.is_some()
+        );
+        if parent.is_some() {
+            assert!(at.open_step(&bytes, None).is_err());
+        }
+        let frame = at.open_step(&bytes, parent).unwrap();
         let (resumed, activity) = at.resume_step::<Activity>(&frame).unwrap();
         assert_eq!(game.trusted_game().activity(), &activity);
         let render = |game: &ManualMatch, mut facts: Events| {
-            facts.bind_slots(&slots);
+            facts.bind_slots(slots);
             facts.anchors = self.links.clone();
             if let Some(prev) = self.frames.last() {
                 facts.offsets(&prev.seats)
             }
             let mut next = [Anchors::default(), Anchors::default()];
-            let kind = offer["kind"].as_str().unwrap();
             let mut sparse = self.tracks.is_some();
             let frames = SIDES.map(|seat| {
                 let mut board = board::view(game, seat);
@@ -133,18 +181,30 @@ impl Table {
             render(&resumed, Events::derive(&resumed, &activity));
         assert_eq!(watchers, observers);
         self.tracks = tracks;
-        for (left, right) in current.iter().zip(&restored) {
-            for field in [
-                "boardReceipts",
-                "resources",
-                "events",
-                "clickChanges",
-                "statChanges",
-                "archivesRevealed",
-                "logMessages",
-                "log",
-            ] {
-                assert_eq!(left[field], right[field], "{field} after {a:?}");
+        assert_eq!(game.revision(), resumed.revision());
+        for seat in SIDES {
+            assert_eq!(game.menu(seat), resumed.menu(seat), "menu after {kind}");
+            let before = &current[seat as usize];
+            let after = &restored[seat as usize];
+            if self.frames.is_empty() && kind != "opening" {
+                // Standalone puzzle fixtures may enter under an ad-hoc
+                // seed, then adopt the shared test binding. Verify their
+                // receipts here, then every handle once bound. Full games
+                // start with their real opening binding and check all steps.
+                for field in [
+                    "boardReceipts",
+                    "resources",
+                    "events",
+                    "clickChanges",
+                    "statChanges",
+                    "archivesRevealed",
+                    "logMessages",
+                    "log",
+                ] {
+                    assert_eq!(before[field], after[field], "{field} after {kind}");
+                }
+            } else {
+                assert_eq!(before, after, "{seat:?} board after {kind}");
             }
         }
         *game = resumed;
@@ -153,6 +213,7 @@ impl Table {
             seats: restored,
             observers,
         });
+        frame
     }
     fn choose(&mut self, pick: impl Fn(&Action) -> bool) {
         for _ in 0..32 {

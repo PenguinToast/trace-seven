@@ -157,6 +157,11 @@ impl Selection {
             })
     }
 
+    pub(super) fn check(&self, game: &ManualMatch, index: usize) -> Result<()> {
+        self.validate(game, game.menu(Runner).get(index).ok_or(INVALID)?)?;
+        Ok(())
+    }
+
     pub(super) async fn play(
         self,
         m: &mut Match,
@@ -165,41 +170,72 @@ impl Selection {
         previous: &Point,
         index: usize,
     ) -> Result<Point> {
-        let g = game.trusted_game();
-        let action = game.menu(Runner).get(index).ok_or(INVALID)?;
-        let (first, encounter) = self.validate(game, action)?;
-        let source = g.uid(first.source);
-        let reserve = 2 * self.cards.len() - usize::from(encounter.is_none());
+        let mut sequence = Sequence::new(game, self, index)?;
+        let reserve =
+            2 * sequence.selection.cards.len() - usize::from(sequence.encounter.is_none());
         quota::recording(m.revision, u8::try_from(reserve).map_err(|_| INVALID)?)?;
         let mut point = m
             .advance_one(tx, game, previous, Runner, Input::Move(index.into()))
             .await?;
-        for (i, card) in self.cards.iter().enumerate() {
-            let Some(pick) = payment_index(game, &source, card) else {
-                break;
-            };
+        while let Some(choice) = sequence.next(game) {
             point = m
-                .advance_one(tx, game, &point, Runner, Input::Move(pick.into()))
-                .await?;
-            let Some(intent) = &encounter else {
-                break;
-            };
-            if game.trusted_game().activity().events.iter().any(|e| {
-                matches!(
-                    e.fact,
-                    Occurrence::RunStarted { .. } | Occurrence::RunEnded { .. }
-                )
-            }) {
-                break;
-            }
-            let Some(next) = self.follow(game, &first, intent, &self.cards[i + 1..]) else {
-                break;
-            };
-            point = m
-                .advance_one(tx, game, &point, Runner, Input::Move(next))
+                .advance_one(tx, game, &point, Runner, Input::Move(choice))
                 .await?;
         }
         Ok(point)
+    }
+}
+
+/// A selected pump alternates payment with the next activation or break.
+/// The editor, demonstration and live timeline stop at the same interruption.
+pub(super) struct Sequence {
+    selection: Selection,
+    first: Box<GripPump>,
+    encounter: Option<Encounter>,
+    source: String,
+    paid: usize,
+    awaiting_payment: bool,
+}
+
+impl Sequence {
+    pub(super) fn new(game: &ManualMatch, selection: Selection, index: usize) -> Result<Self> {
+        let action = game.menu(Runner).get(index).ok_or(INVALID)?;
+        let (first, encounter) = selection.validate(game, action)?;
+        let source = game.trusted_game().uid(first.source);
+        Ok(Self {
+            selection,
+            first,
+            encounter,
+            source,
+            paid: 0,
+            awaiting_payment: true,
+        })
+    }
+
+    pub(super) fn next(&mut self, game: &ManualMatch) -> Option<Choice> {
+        if self.awaiting_payment {
+            let card = self.selection.cards.get(self.paid)?;
+            let pick = payment_index(game, &self.source, card)?;
+            self.paid += 1;
+            self.awaiting_payment = false;
+            return Some(pick.into());
+        }
+        let intent = self.encounter.as_ref()?;
+        if game.trusted_game().activity().events.iter().any(|e| {
+            matches!(
+                e.fact,
+                Occurrence::RunStarted { .. } | Occurrence::RunEnded { .. }
+            )
+        }) {
+            return None;
+        }
+        self.awaiting_payment = true;
+        self.selection.follow(
+            game,
+            &self.first,
+            intent,
+            &self.selection.cards[self.paid..],
+        )
     }
 }
 
@@ -300,3 +336,6 @@ mod tests {
         assert!(g.run.as_ref().unwrap().subs.iter().all(|s| s.broken));
     }
 }
+
+#[cfg(test)]
+mod cases;

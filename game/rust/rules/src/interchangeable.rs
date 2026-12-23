@@ -65,7 +65,7 @@ impl Game {
                 r.source == Some(uid)
                     || r.used_breakers.contains(&uid)
                     || r.marked_programs.contains(&uid)
-                    || r.cannot_break.contains(&uid)
+                    || r.break_lock(uid).is_some()
                     || r.archive_uses.contains(&uid)
                     || r.boosts
                         .iter()
@@ -149,12 +149,20 @@ impl Game {
                 let Some(Task::Triggers { event, subject, .. }) = self.queue.last() else {
                     return vec![];
                 };
-                if *event == Event::TurnStarted
-                    || self.order_occurrences().any(|(_, e)| e != *event)
-                {
+                if *event == Event::TurnStarted {
                     return vec![];
                 }
-                self.groups(*subject, self.order_occurrences().map(|(uid, _)| (uid, ())))
+                // The agenda, scored observers and local upgrades can
+                // react to the same score with different event kinds. Only
+                // compare bindings within each print in the offered menu.
+                self.groups(
+                    *subject,
+                    menu.iter().filter_map(|action| {
+                        let t = self.ordered_instruction(action)?;
+                        let target = t.target.map(|target| (target.uid, target.movement));
+                        Some((t.source, (t.event, target, t.binding.part())))
+                    }),
+                )
             }
             Phase::Run => {
                 let Some(run) = &self.run else { return vec![] };

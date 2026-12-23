@@ -60,10 +60,10 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
     })
 }
 
-impl Seat<'_> {
+impl<'a> Seat<'a> {
     // A seat may inspect its own public ability, including target availability
     // in its private zones. Bind the handle to the actual copy before asking.
-    fn ability_source(&self, slot: &str, print: PrintId) -> Option<&trace7_live::manual::Piece> {
+    fn ability_source(&self, slot: &str, print: PrintId) -> Option<&'a trace7_live::manual::Piece> {
         let owner = self.game.player(print.card().side);
         self.game
             .installed()
@@ -112,11 +112,12 @@ impl Seat<'_> {
             }
             Requirement::CopyInGrip => msg("Requires a copy in your grip."),
             Requirement::FaceupHostedCopy => msg("Requires a faceup hosted copy."),
-            Requirement::HeldCards(_) => msg("Requires a hosted card."),
+            Requirement::HeldCards(1) => msg("Requires a hosted card."),
+            Requirement::HeldCards(n) => amount("Requires {0} hosted cards.", n.into()),
             Requirement::GripProgram => msg("No eligible program"),
             Requirement::GripEquipment => msg("No eligible hardware or program in your grip."),
-            Requirement::ReadyHostedProgram => msg("No card can be installed now"),
-            Requirement::HostedEquipment | Requirement::HostedPile => {
+            Requirement::InstallHeld { affordable: true } => msg("No card can be installed now"),
+            Requirement::InstallHeld { affordable: false } | Requirement::HostedPile => {
                 msg("Requires a hosted card.")
             }
             Requirement::InstallHostedProgram => msg("No eligible installed card"),
@@ -173,6 +174,7 @@ impl Seat<'_> {
                     msg("Only during a run.")
                 }
             }
+            Requirement::AvailableMode(reason) => msg(reason),
             Requirement::RevealFromHqDuringRun(n) => {
                 if self.game.run.is_none() {
                     msg("Only during a run.")
@@ -302,7 +304,28 @@ impl Seat<'_> {
         print: PrintId,
         a: &Ability,
         host: Option<&Value>,
+        strength_gap: &mut bool,
     ) -> Option<Value> {
+        if let Some(p) = self.ability_source(slot, print) {
+            if let Some(hosted) = self.game.host_suppressor(p.uid) {
+                return Some(
+                    json!({"key":"{0} · Only printed subroutines remain while hosted","args":{"0":view::printed_title(hosted.id)}}),
+                );
+            }
+            if a.cost.clicks().is_some()
+                && let Some(source) =
+                    self.game
+                        .repeated_action_source(&trace7_live::manual::Action::Ability {
+                            uid: p.uid,
+                            index: a.id,
+                        })
+            {
+                return Some(super::named_reason(
+                    source.print,
+                    "Requires a different action this turn.",
+                ));
+            }
+        }
         if piece["suppressed"]["until"] == "run"
             && let Some(source) = piece["suppressed"]["source"]
                 .as_str()
@@ -391,6 +414,7 @@ impl Seat<'_> {
                     return Some(reason);
                 }
                 if piece["strength"].as_i64()? < ice["strength"].as_i64()? {
+                    *strength_gap = true;
                     return Some(amount("Requires strength {0}.", ice["strength"].as_u64()?));
                 }
             }
@@ -408,6 +432,11 @@ impl Seat<'_> {
                 }
             }
             Some(Encounter::Break { host_only, .. }) => {
+                if matches!(a.requirement, Some(Requirement::MarkedIce(_)))
+                    && let Some(reason) = self.source_requirement(slot, piece, print, a)
+                {
+                    return Some(reason);
+                }
                 if host_only && host.is_none_or(|h| self.view["run"]["ice"] != h["uid"]) {
                     return Some(msg("Only on the ice hosting this card."));
                 }
@@ -553,30 +582,52 @@ impl Seat<'_> {
         print: PrintId,
         host: Option<&Value>,
     ) {
-        if self.view["side"] != print.card().side.name() {
-            return;
-        }
+        let actor = match self.view["side"].as_str() {
+            Some("corp") => trace7_live::manual::Side::Corp,
+            Some("runner") => trace7_live::manual::Side::Runner,
+            _ => return,
+        };
         let Some(d) = definition(print) else { return };
         let Some(source) = self.ability_source(slot, print) else {
             return;
         };
         let counters = self.game.ability_counters(source);
         for a in d.abilities {
-            if !a.usable(print.card().side, print.card().side)
+            if !a.usable(print.card().side, actor)
+                || a.requirement.is_some_and(|r| {
+                    matches!(r, Requirement::Face(_)) && !self.game.requirement_met(source, r)
+                })
                 || matches!(a.cost, Cost::Expend { .. })
             {
                 continue;
             }
+            let is_break = matches!(
+                a.encounter(),
+                Some(
+                    Encounter::Break { .. }
+                        | Encounter::BreakType { .. }
+                        | Encounter::Interface(_)
+                        | Encounter::Sweep
+                        | Encounter::BreakExcept
+                        | Encounter::PerRow(_)
+                        | Encounter::BreakEdge(_)
+                        | Encounter::ManualBreak(_)
+                )
+            );
             let mode = view::ability_mode(a);
             if self.menu().iter().any(|row| {
                 row["card"] == slot
                     && row["kind"] == "ability"
+                    && (!is_break || row["breakCount"].is_number())
                     && row["abilityMode"].as_str() == mode.map(|(name, _)| name)
             }) {
                 continue;
             }
-            let target = self.printed_requirement(slot, piece, print, a, host);
-            let can_highlight = target.is_none() && self.priority && self.phase == "encounter-ice";
+            let mut strength_gap = false;
+            let target = self.printed_requirement(slot, piece, print, a, host, &mut strength_gap);
+            let can_highlight = (target.is_none() || strength_gap)
+                && self.priority
+                && self.phase == "encounter-ice";
             let viruses = counters.viruses;
             let Some(reason) = target
                 .or_else(|| match a.cost {
@@ -601,20 +652,13 @@ impl Seat<'_> {
             if terms.is_null() {
                 continue;
             }
-            let is_break = matches!(
-                a.encounter(),
-                Some(
-                    Encounter::Break { .. }
-                        | Encounter::BreakType { .. }
-                        | Encounter::Interface(_)
-                        | Encounter::Sweep
-                        | Encounter::BreakExcept
-                        | Encounter::PerRow(_)
-                        | Encounter::BreakEdge(_)
-                        | Encounter::ManualBreak(_)
-                )
-            );
             let ice = &self.view["run"]["ice"];
+            let highlight = self.priority
+                && self.phase == "encounter-ice"
+                && self
+                    .game
+                    .blocked_quick_target(source, (a.quote)(counters).blocked_at_ice)
+                    .is_some_and(|target| ice == &self.game.handle(target));
             let hint = self.add(slot, if is_break { "break" } else { "" }, terms, reason);
             if let Some((name, _)) = mode {
                 hint["abilityMode"] = name.into();
@@ -622,16 +666,10 @@ impl Seat<'_> {
             if let Some(order) = a.mode.and_then(|mode| mode.order) {
                 hint["abilityOrder"] = order.into();
             }
-            if can_highlight && ice.is_string() {
-                if is_break {
-                    hint["encounterBreak"] = ice.clone();
-                } else if matches!(
-                    a.encounter(),
-                    Some(Encounter::GrantSubtype | Encounter::Weaken(_))
-                ) && matches!(a.cost, Cost::Virus(_))
-                {
-                    hint["encounterAbility"] = ice.clone();
-                }
+            if can_highlight && ice.is_string() && is_break {
+                hint["encounterBreak"] = ice.clone();
+            } else if highlight {
+                hint["encounterAbility"] = ice.clone();
             }
         }
     }

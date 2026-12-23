@@ -110,6 +110,8 @@ pub enum Key {
     Install,
     RemoveTags,
     TrashBudget,
+    Load,
+    Decline,
 }
 
 #[derive(Clone, Copy, Debug)]

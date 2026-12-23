@@ -2,6 +2,9 @@ use crate::behavior::{Branch, Choice, Count, Decision, Label as SelectionLabel, 
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+const PASS_GAIN: u8 = 1;
+const KEEP_THROUGH: u8 = 1;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "banner",
@@ -15,6 +18,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Encounter::PreventEnd(Class::Barrier),
                 |_| Offer {
                     cost: Some(Number("Pay {0}₡", 2)),
+                    blocked_at_ice: Some(crate::ability::QuickTarget::Matching(Class::Barrier)),
                     badge: Badge::Verb(crate::ability::Text::Join(
                         &Key("Prevent"),
                         &Number("{0}₡", 2),
@@ -98,6 +102,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "heliamphora",
         &Definition {
+            storage: Some(crate::selection::Storage::CORP),
             decline_archives: true,
             reactions: &[
                 Reaction::new(Event::BeforeArchivesAccess, |_| None).quoted(|_| {
@@ -123,6 +128,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cupellation",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                limit: 1,
+                accepts: |_, child| child.card().kind != trace7_catalog::Kind::Agenda,
+                ..crate::selection::Storage::CORP
+            }),
             decline_archives: true,
             modifiers: &[Modifier::HostAccess(1)],
             triggers: &[on(
@@ -218,6 +228,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "coalescence",
         &Definition {
+            ai: &[crate::ai::Hint::EconomyAction {
+                mode: None,
+                payout: crate::ai::Payout::Fixed(2),
+            }],
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
             reactions: &[Reaction::fixed(Event::Installed)],
             timing: crate::eligibility::Timing {
@@ -229,6 +243,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[action(Cost::Power(1), &[Effect::Gain(2)], |_| Offer {
                 label: Label::Custom(Key("Spend 1 power counter to gain 2 credits")),
                 quick: Some(Quick::SpendForCredits),
+                blocked_at_ice: Some(crate::ability::QuickTarget::Encounter),
                 ..Offer::gain(2)
             })
             .requires(Requirement::OwnTurn)],
@@ -238,6 +253,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pichacao",
         &Definition {
+            ai: &[crate::ai::Hint::PassClicks {
+                gain: PASS_GAIN,
+                keep_through: KEEP_THROUGH,
+            }],
             timing: crate::eligibility::Timing {
                 before_rez: true,
                 ..crate::eligibility::Timing::DEFAULT
@@ -252,8 +271,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Runner,
                     prompt: Prompt::Message(Source("Gain 1 click from {0}?")),
                     yes: Branch::new(SelectionLabel::Answer, |g| {
-                        g.gain_clicks(Side::Runner, 1)?;
-                        if g.count(Count::ClickGainsDuringRuns) > 1 {
+                        g.gain_clicks(Side::Runner, PASS_GAIN)?;
+                        if g.count(Count::ClickGainsDuringRuns) > i16::from(KEEP_THROUGH) {
                             g.return_to_hand()?;
                         }
                         Ok(())

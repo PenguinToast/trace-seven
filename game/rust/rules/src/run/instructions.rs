@@ -425,13 +425,6 @@ pub(super) fn accessed(g: &mut Game, uid: Uid, kind: Kind) -> Result<()> {
             g.trigger_on(actor, event, Some(uid))?;
         }
     }
-    if !g.runner_state.access_from_heap.is_empty() && !g.corp.discard.iter().any(|p| p.uid == uid) {
-        for source in g.runner_state.access_from_heap.clone() {
-            if g.runner.discard.iter().any(|p| p.uid == source) {
-                g.trigger_on(source, Event::AccessFromHeap, Some(uid))?;
-            }
-        }
-    }
     Ok(())
 }
 
@@ -492,15 +485,23 @@ fn install_selected(g: &mut Game) -> Result<()> {
 }
 
 pub fn rig_costs(g: &Game, limit: u8) -> std::collections::BTreeMap<i16, u8> {
+    matching_costs(
+        g.rig.iter().filter(|p| p.faceup).map(|p| p.id),
+        g.corp.deck.len(),
+        limit,
+    )
+}
+
+/// Only the printed cost matters. Callers supply the visible installed
+/// rig, including installed attachments and excluding inactive contents.
+pub fn matching_costs(
+    rig: impl Iterator<Item = crate::PrintId>,
+    deck: usize,
+    limit: u8,
+) -> std::collections::BTreeMap<i16, u8> {
     let mut choices = std::collections::BTreeMap::new();
-    let max = g.corp.deck.len().min(usize::from(limit)) as u8;
-    for price in g
-        .rig
-        .iter()
-        .filter(|p| p.faceup)
-        .filter_map(|p| p.id.card().cost)
-        .filter(|&n| n > 0)
-    {
+    let max = deck.min(usize::from(limit)) as u8;
+    for price in rig.filter_map(|id| id.card().cost).filter(|&n| n > 0) {
         let n = choices.entry(price).or_insert(0u8);
         *n = n.saturating_add(1).min(max);
     }

@@ -53,7 +53,7 @@ fn access_ice_is_public_in_rd_and_never_springs_in_archives() {
                                 assert_eq!(from, server);
                                 public = true;
                             }
-                            Occurrence::Encountered(source)
+                            Occurrence::Encountered { ice: source, .. }
                                 if source.print.name() == print && !seen.contains(&e.id) =>
                             {
                                 seen.push(e.id)

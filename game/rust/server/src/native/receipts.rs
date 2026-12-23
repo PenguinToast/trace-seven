@@ -190,4 +190,83 @@ mod tests {
         assert!(retry(&legacy, &player, false));
         assert!(!retry(&legacy, &player, true));
     }
+
+    // receipts:7
+    #[test]
+    fn a_signed_start_expires_but_can_still_identify_its_original_request() {
+        let player = Identity {
+            owner: "one".into(),
+            user: Some("pilot".into()),
+            session: Some("private".into()),
+        };
+        let current = connection_id(&player).unwrap();
+        assert!(retry(&json!(current), &player, true));
+        let (uuid, rest) = current.split_once('.').unwrap();
+        let issued = rest.split_once('.').unwrap().0;
+        let yesterday = issued.parse::<u64>().unwrap() - 24 * 3_600_000;
+        let nonce = format!("{uuid}.{yesterday}");
+        let tag = signature(&player, &nonce).finalize().into_bytes();
+        let old = format!("{nonce}.{}", URL_SAFE_NO_PAD.encode(tag));
+        assert!(!retry(&json!(old), &player, true));
+        assert!(!retry(
+            &json!(old.replace(&yesterday.to_string(), issued)),
+            &player,
+            true
+        ));
+        assert!(retry(&json!(old), &player, false));
+    }
+
+    // receipts:19
+    #[tokio::test]
+    #[ignore = "requires checkout-local PostgreSQL"]
+    async fn receipt_eviction_prunes_at_most_one_batch_and_respects_owner_boundaries() {
+        crate::native::testdb::isolated(|mut db| async move {
+            db.batch_execute(
+                "INSERT INTO receipts(owner,id,hash,result,created_at)
+                SELECT 'player', n::text, 'hash', '{}', now() - n * interval '1 second'
+                FROM generate_series(1,1026) n
+                UNION ALL SELECT 'other', '1', 'hash', '{}', now() - interval '30 minutes'",
+            )
+            .await
+            .unwrap();
+            for (id, count) in [("first", 1026 - 512 + 1), ("second", 512)] {
+                let tx = db.transaction().await.unwrap();
+                save(&tx, "player", id, "hash", &json!({"id":id}), None)
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+                let retained: i32 = db
+                    .query_one(
+                        "SELECT count(*)::int FROM receipts WHERE owner='player'",
+                        &[],
+                    )
+                    .await
+                    .unwrap()
+                    .get(0);
+                assert_eq!(retained, count);
+            }
+            let rows = db
+                .query(
+                    "SELECT id FROM receipts WHERE owner='player' ORDER BY created_at DESC",
+                    &[],
+                )
+                .await
+                .unwrap();
+            let expected = ["second".to_string(), "first".to_string()]
+                .into_iter()
+                .chain((1..=510).map(|n| n.to_string()));
+            assert!(rows.iter().map(|r| r.get::<_, String>(0)).eq(expected));
+            assert_eq!(
+                db.query("SELECT id FROM receipts WHERE owner='other'", &[])
+                    .await
+                    .unwrap()
+                    .len(),
+                1
+            );
+        })
+        .await;
+    }
 }
+
+mod cleanup;
+pub(super) use cleanup::sweep_transient;

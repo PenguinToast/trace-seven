@@ -6,8 +6,8 @@ pub(crate) mod corp;
 use super::{Action, Game, Result, Side::Runner, Uid, definition, run::Choice};
 use crate::terms::same_offers;
 pub(crate) use accounts::Account;
-pub use accounts::Source;
-use accounts::{Purpose, accounts, suggest};
+pub use accounts::{Purpose, Source};
+use accounts::{accounts, suggest};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use trace7_cards::{Cost, Effect, behavior::Decision};
@@ -174,6 +174,33 @@ impl Game {
 fn available(g: &Game, purpose: Purpose) -> i16 {
     accounts(g, purpose).fold(0i16, |n, a| n.saturating_add(a.total))
 }
+
+/// Same eligible balances as the actual debit. A lock on the Runner's
+/// pool does not explain a shortfall for a Stealth-only expense.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Shortfall {
+    pub available: i16,
+    pub pool_lock: Option<crate::PrintId>,
+}
+
+pub fn shortfall(g: &Game, purpose: Purpose, cost: i16) -> Option<Shortfall> {
+    let available = available(g, purpose);
+    (available < cost).then(|| {
+        let pool_lock = if g.runner.credits > 0
+            && !matches!(purpose, Purpose::Stealth(_))
+            && !accounts::blocked(g)
+        {
+            g.locked_pool_event().map(|card| card.id)
+        } else {
+            None
+        };
+        Shortfall {
+            available,
+            pool_lock,
+        }
+    })
+}
+
 pub(crate) fn trace(g: &Game) -> i16 {
     available(g, Purpose::Trace)
 }
@@ -309,6 +336,27 @@ pub fn trash_pay(g: &mut Game, n: i16) -> Result<()> {
 pub fn ability_pay(g: &mut Game, uid: Uid, n: i16) -> Result<()> {
     charge(g, Purpose::Ability(uid), n)
 }
+pub(crate) fn bypass(
+    g: &mut Game,
+    uid: Uid,
+    amount: i16,
+    stealth: bool,
+) -> Result<Option<crate::run::BypassCharge>> {
+    let purpose = if stealth {
+        Purpose::Stealth(uid)
+    } else {
+        Purpose::Ability(uid)
+    };
+    let paid = settle_for(g, purpose, amount, Some(crate::PaymentReason::Bypass))?;
+    Ok(paid
+        .receipt
+        .map(|receipt| crate::run::BypassCharge::Credits {
+            first: receipt.id,
+            amount: amount.unsigned_abs(),
+            stealth,
+        }))
+}
+
 pub fn stealth_pay(g: &mut Game, uid: Uid, n: i16) -> Result<()> {
     charge(g, Purpose::Stealth(uid), n)
 }
@@ -484,8 +532,7 @@ pub struct Pending {
     pub cost: i16,
     pub sources: Vec<Account>,
     pub assigned: Vec<i16>,
-    /// An interrupted psi contest has already collected the first payment.
-    /// Older pending bids carried neither payment and still owe both.
+    /// A split psi bid starts after collection of the first payment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) paid_corp_bid: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -498,7 +545,24 @@ pub struct Advice {
     needs_consent: bool,
 }
 
+/// A client's allocation in the committed account order. Forced debits
+/// appear in playback but require no further decision from the player.
+pub struct Split {
+    pub contributions: Vec<(Source, i16)>,
+    pub decisions: Vec<i16>,
+}
+
 impl Pending {
+    pub(crate) fn installation_site(&self) -> Option<&str> {
+        let Resume::Corp(bill, _) = &self.resume else {
+            return None;
+        };
+        match bill.as_ref() {
+            corp::Bill::Install(plan) => Some(&plan.server),
+            _ => None,
+        }
+    }
+
     // Both seats present the same order and balances to the player and to
     // automation. A recommendation never bypasses validation or payment.
     fn offer(mut self, g: &mut Game, side: crate::Side) -> Result<()> {
@@ -524,6 +588,16 @@ impl Pending {
                 _ => None,
             },
             Resume::Debit => None,
+        }
+    }
+
+    /// A rez can collect a separate answer (forfeit, derez or take bad
+    /// publicity) before funding. The copy being rezzed owns the bill
+    /// even if that answer has its own target or no target at all.
+    pub(crate) fn bill_owner(&self) -> Option<Uid> {
+        match &self.resume {
+            Resume::Corp(bill, _) => Some(bill.source()),
+            _ => None,
         }
     }
 
@@ -570,6 +644,15 @@ impl Pending {
     /// currently being allocated. Never link another seat's private card
     /// (e.g. a card accessed from HQ or R&D) through the payment panel.
     pub fn target<'g>(&self, g: &'g Game) -> Option<&'g crate::Piece> {
+        if matches!(
+            self.resume,
+            Resume::Action(Action::Encounter(Choice::Pay(_)))
+        ) {
+            let uid = g.run.as_ref()?.focus?;
+            return g
+                .piece(uid)
+                .filter(|p| p.rezzed && p.id.card().side.is_corp());
+        }
         let uid = match (&self.resume, self.purpose) {
             (Resume::Corp(bill, _), _) => bill.source(),
             (_, Purpose::Ability(uid) | Purpose::Stealth(uid)) => uid,
@@ -664,8 +747,8 @@ impl Pending {
 
     /// Stable source identities, including zero commitments, remain bound to
     /// the quoted prompt. The first unresolved amount must match its MAC.
-    pub fn plan(&self, g: &Game, chosen: i16, parts: &[(String, i16)]) -> Result<Vec<i16>> {
-        let remaining = &self.sources[self.assigned.len()..];
+    pub fn plan(&self, g: &Game, chosen: i16, parts: &[(String, i16)]) -> Result<Split> {
+        let remaining = self.sources.get(self.assigned.len()..).ok_or(INVALID)?;
         if parts.len() != remaining.len() {
             return Err(INVALID);
         }
@@ -675,6 +758,7 @@ impl Pending {
             .collect::<HashMap<_, _>>();
         let mut owed = self.owed();
         let mut decisions = Vec::new();
+        let mut contributions = Vec::with_capacity(remaining.len());
         let mut available = remaining.iter().map(|a| i32::from(a.total)).sum::<i32>();
         for (i, a) in remaining.iter().enumerate() {
             let used = entries.remove(a.name(g).as_str()).ok_or(INVALID)?;
@@ -684,13 +768,17 @@ impl Pending {
             if owed > 0 && available > i32::from(owed) && i + 1 < remaining.len() {
                 decisions.push(used);
             }
+            contributions.push((a.source, used));
             available -= i32::from(a.total);
             owed -= used;
         }
         if owed != 0 || decisions.first() != Some(&chosen) {
             return Err(INVALID);
         }
-        Ok(decisions)
+        Ok(Split {
+            contributions,
+            decisions,
+        })
     }
 }
 
@@ -798,7 +886,7 @@ fn review(g: &mut Game, purpose: Purpose, cost: i16, action: Option<&Action>) ->
 /// Check untrusted lengths and assignments before any menu indexes or sums
 /// them. The current source is the next entry in the *saved* quote. Live
 /// cards can change traversal order without moving a single commitment.
-fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive<i16>> {
+fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive<i16>> {
     if pending.cost <= 0 || pending.assigned.len() >= pending.sources.len() {
         return Err(INVALID);
     }
@@ -817,10 +905,11 @@ fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive
         }
         owed -= used;
     }
-    if let Some(paid) = pending.paid_corp_bid
-        && (!matches!(pending.resume, Resume::Action(Action::Bid(_)))
-            || !matches!(g.prompt.map(|p| p.effect), Some(Effect::Psi(Some(n))) if n == paid))
-    {
+    let paid = match (&pending.resume, g.prompt.map(|p| p.effect)) {
+        (Resume::Action(Action::Bid(_)), Some(Effect::Psi(Some(n)))) => Some(n),
+        _ => None,
+    };
+    if pending.paid_corp_bid != paid {
         return Err(INVALID);
     }
     let live = match &pending.resume {
@@ -838,13 +927,32 @@ fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive
     if !live {
         return Err(INVALID);
     }
+    if let Resume::Action(action) = &pending.resume
+        && price(g, action) != Some((pending.purpose, pending.cost))
+    {
+        return Err(INVALID);
+    }
     let bounds = pending.bounds();
     if bounds.start() >= bounds.end() {
         return Err(INVALID);
     }
+    Ok(bounds)
+}
+
+/// Refuse to authenticate corrupt account identities, balances, or
+/// reservations. The live validation below also checks the parent action
+/// after temporarily removing the funding question.
+pub fn validate_commitment(g: &Game) -> Result<()> {
+    if let Some(pending) = &g.funding {
+        validate_accounts(g, pending)?;
+    }
+    Ok(())
+}
+
+fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive<i16>> {
+    let bounds = validate_accounts(g, pending)?;
     if let Resume::Action(action) = &pending.resume
-        && (!g.actions().contains(action)
-            || price(g, action) != Some((pending.purpose, pending.cost)))
+        && !g.actions().contains(action)
     {
         return Err(INVALID);
     }
@@ -942,9 +1050,13 @@ pub(crate) fn pump(
     price: i16,
     amount: i16,
 ) -> Result<Option<crate::EventRef>> {
-    g.pay_for(crate::PaymentReason::Pump(amount), |g| {
-        settle(g, Purpose::Ability(uid), price).map(|payment| payment.receipt)
-    })
+    settle_for(
+        g,
+        Purpose::Ability(uid),
+        price,
+        Some(crate::PaymentReason::Pump(amount)),
+    )
+    .map(|payment| payment.receipt)
 }
 
 #[derive(Default)]

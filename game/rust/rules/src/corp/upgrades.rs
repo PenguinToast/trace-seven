@@ -2,6 +2,12 @@
 use super::*;
 use cards::Modifier;
 
+pub(super) enum Placement {
+    Effect,
+    Paid(crate::EventRef),
+    Moved(crate::Source),
+}
+
 impl Game {
     /// Virtual counters affect printed ice text, never removal costs or
     /// eligibility to move a physical counter.
@@ -45,23 +51,22 @@ impl Game {
     }
 
     pub(crate) fn spend_advancement(&mut self, uid: Uid, count: u8) -> Result<()> {
+        self.remove_advancements(uid, i16::from(count))
+    }
+
+    pub(crate) fn remove_advancements(&mut self, uid: Uid, count: i16) -> Result<()> {
         let p = self.piece_mut(uid).ok_or("Missing advancement source")?;
-        p.spend_advancement(i16::from(count))?;
+        p.spend_advancement(count)?;
         let card = crate::Source::from(&*p);
         let remaining = p.advancement;
-        self.record_counter(
-            card,
-            crate::CounterKind::Advancement,
-            -i16::from(count),
-            remaining,
-        );
+        self.record_counter(card, crate::CounterKind::Advancement, -count, remaining);
         Ok(())
     }
 
     /// A placement can come from a basic action, a paid ability, or an
     /// effect moving counters. Only a basic advance fires Advanced.
     pub(crate) fn place_advancement(&mut self, uid: Uid, amount: i16) -> Result<()> {
-        self.place_from(uid, amount, None)
+        self.place_from(uid, amount, Placement::Effect)
     }
 
     pub(crate) fn move_advancement(&mut self, from: Uid, to: Uid, amount: i16) -> Result<()> {
@@ -78,10 +83,10 @@ impl Game {
         let donor = self.piece_mut(from).ok_or("Missing advancement source")?;
         donor.spend_advancement(amount)?;
         let card = crate::Source::from(&*donor);
-        self.place_from(to, amount, Some(card))
+        self.place_from(to, amount, Placement::Moved(card))
     }
 
-    fn place_from(&mut self, uid: Uid, amount: i16, donor: Option<crate::Source>) -> Result<()> {
+    pub(super) fn place_from(&mut self, uid: Uid, amount: i16, source: Placement) -> Result<()> {
         let p = self.piece_mut(uid).ok_or("Missing advancement target")?;
         p.advancement = p
             .advancement
@@ -90,16 +95,29 @@ impl Game {
         let is_ice = p.id.card().kind == Kind::Ice;
         let card = crate::Source::from(&*p);
         let remaining = p.advancement;
-        if let Some(from) = donor {
-            let entry = self.record_occurrence(crate::Occurrence::AdvancementMoved {
+        let entry = match source {
+            Placement::Moved(from) => self.record_occurrence(crate::Occurrence::AdvancementMoved {
                 from,
                 to: card,
                 amount,
                 remaining,
-            });
+            }),
+            Placement::Paid(payment) => self.record_child(
+                Some(payment),
+                crate::Occurrence::Counter {
+                    card,
+                    kind: crate::CounterKind::Advancement,
+                    delta: amount,
+                    remaining,
+                    purpose: Some(crate::CounterPurpose::Advance),
+                },
+            ),
+            Placement::Effect => {
+                self.record_counter(card, crate::CounterKind::Advancement, amount, remaining)
+            }
+        };
+        if !matches!(source, Placement::Effect) {
             self.resolved_by(entry);
-        } else {
-            self.record_counter(card, crate::CounterKind::Advancement, amount, remaining);
         }
         if amount <= 0 || is_ice {
             return Ok(());
@@ -135,6 +153,9 @@ impl Game {
     }
 
     pub(crate) fn corp_has_type(&self, card: &Piece, kind: &str) -> bool {
+        if card.id.card().kind == Kind::Identity {
+            return card.identity_has_subtype(kind);
+        }
         if card.id.card().kind == Kind::Ice {
             return self.ice_has_type(card, kind);
         }
@@ -185,6 +206,14 @@ impl Game {
     }
 
     pub fn root_rez_cost(&self, p: &Piece) -> Option<i16> {
+        self.root_rez_cost_with(p, |_, _| {}).map(|n| n.max(0))
+    }
+
+    pub(super) fn root_rez_cost_with(
+        &self,
+        p: &Piece,
+        mut contribute: impl FnMut(Option<Uid>, i16),
+    ) -> Option<i16> {
         let mut price = p.id.card().cost?;
         if let Some(host) = p.host.and_then(|uid| self.piece(uid))
             && host.rezzed
@@ -193,6 +222,7 @@ impl Game {
         {
             for modifier in def.modifiers {
                 if let Modifier::HostAssets { discount, .. } = *modifier {
+                    contribute(Some(host.uid), -discount);
                     price -= discount;
                 }
             }
@@ -202,21 +232,26 @@ impl Game {
         {
             for modifier in rule.modifiers {
                 if let Modifier::RezDiscountAfterAgenda(amount) = *modifier {
+                    contribute(Some(p.uid), -amount);
                     price -= amount;
                 }
             }
         }
-        for m in self.local_modifiers(p, false) {
+        for (source, m) in self.local_modifier_sources(p, false) {
             match m {
-                Modifier::RootRezDiscountHere(n) => price -= n,
+                Modifier::RootRezDiscountHere(n) => {
+                    contribute(Some(source.uid), -n);
+                    price -= n;
+                }
                 Modifier::RootRezDiscountAtThreat { minimum, amount }
                     if self.corp.points.max(self.runner.points) >= minimum =>
                 {
+                    contribute(Some(source.uid), -amount);
                     price -= amount
                 }
                 _ => {}
             }
         }
-        Some(price.max(0))
+        Some(price)
     }
 }

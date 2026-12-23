@@ -4,6 +4,34 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, Cost, Event, Run, ability::Requirement, effects};
 
+/// Some ice offers its own paid break. Blanking removes that
+/// permission without suppressing any of the printed subroutines.
+pub(super) fn printed_price(ice: &Seen, count: usize) -> Option<(i64, i64)> {
+    if ice.suppressed || count == 0 {
+        return None;
+    }
+    let d = rules(ice)?;
+    let printed = d.ice?;
+    if printed.break_clicks > 0 {
+        let uses = count.div_ceil(usize::from(printed.break_count.max(1)));
+        return Some((uses as i64 * i64::from(printed.break_clicks), 0));
+    }
+    d.modifiers.iter().find_map(|m| match m {
+        Modifier::BreakWithCredits(n) => Some((0, i64::from(*n) * count as i64)),
+        _ => None,
+    })
+}
+
+pub(crate) fn printed_break(ice: &Seen) -> Option<(i64, i64)> {
+    printed_price(
+        ice,
+        ice.subs
+            .iter()
+            .filter(|row| !row.broken && !row.fired && !row.effect.safe_to_fire)
+            .count(),
+    )
+}
+
 /// Public resources still available after initiating the run. Discarding
 /// the event changes both grip size and possible damage results.
 #[derive(Clone, Copy)]
@@ -75,13 +103,122 @@ pub(super) fn success_income(via: Option<PrintId>) -> i64 {
     )
 }
 
+/// The same success projection applies before agreeing to a final
+/// encounter toll and after passing the ice. End-of-run credits protect
+/// the Runner from responses but cannot fund a steal in this breach.
+pub(super) struct SuccessBudget {
+    pub funds: access::Funding,
+    pub bank: i64,
+    pub drawn: i64,
+}
+
+/// Observations include the source copy but do not disambiguate several
+/// different ways to initiate a run with it. Only price a unique plan.
+pub(super) fn source_run(via: PrintId) -> Option<&'static Run> {
+    let d = definition(via)?;
+    let mut plans = d
+        .play
+        .iter()
+        .chain(d.abilities.iter().flat_map(|a| a.effects()))
+        .filter_map(|e| match e {
+            Effect::StartRun(plan) => Some(plan),
+            _ => None,
+        });
+    let plan = plans.next()?;
+    plans.next().is_none().then_some(plan)
+}
+
+impl Seat<'_> {
+    /// A successful-run draw only covers damage at the destination.
+    /// Earlier costs still need real cards, including the toll to pass ice.
+    pub(crate) fn access_cover(&self, setup_draws: i64) -> i64 {
+        let remaining = (self.view.runner.deck - setup_draws).max(0);
+        self.first_success_draw().min(remaining) + self.raid_access_cover()
+    }
+
+    fn first_success_draw(&self) -> i64 {
+        if self.memory.runs.successful() || !self.view.central_runs.is_empty() {
+            0
+        } else {
+            self.rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| p.id)
+                .flat_map(|id| effects(id, Event::FirstSuccessfulRun))
+                .map(|e| match e {
+                    Effect::Draw(n) => i64::from(n),
+                    _ => 0,
+                })
+                .sum()
+        }
+    }
+
+    pub(super) fn success_budget(&self, grip: i64) -> Option<SuccessBudget> {
+        use trace7_rules::cards::modes::Reward;
+        let run = self.view.run.as_ref()?;
+        let plan = run.source.and_then(source_run);
+        let first_success = self.first_success_draw();
+        let choice = run
+            .source
+            .filter(|id| {
+                effects(*id, Event::SuccessfulRun)
+                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
+            })
+            .and_then(definition)
+            .and_then(|d| d.modes)
+            .map_or(&[][..], |m| m.choices);
+        let bonus = choice
+            .iter()
+            .filter_map(|o| match o.reward {
+                Reward::Draw(n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        let drawn = (first_success + bonus + plan.map_or(0, |p| i64::from(p.draw_on_success)))
+            .min(self.view.runner.deck);
+        let stored = run
+            .source_handle
+            .as_ref()
+            .and_then(|uid| self.rig().find(|p| p.uid == *uid))
+            .map_or(0, |p| {
+                p.counters
+                    .credit
+                    .min(plan.map_or(0, |r| i64::from(r.take_on_success)))
+            });
+        let cash = self.credits
+            + self.successful_run_income()
+            + self.designated_income(&run.server)
+            + success_income(run.source)
+            + stored;
+        let after = plan.map_or(0, |p| {
+            i64::from(p.gain_after) + i64::from(p.gain_after_success)
+        });
+        Some(SuccessBudget {
+            drawn,
+            bank: cash + after,
+            funds: access::Funding {
+                cash: if run.no_spend { 0 } else { cash },
+                temporary: run.credits,
+                cards: grip + drawn,
+                ..Default::default()
+            },
+        })
+    }
+}
+
 impl Entry<'_> {
     pub(super) fn loss(&self, ice: &Seen, budget: i64) -> Option<i64> {
         let (loss, reserve) = pass_loss(ice)?;
         (self.cash.min(budget) >= loss + reserve).then_some(loss)
     }
 
-    pub(super) fn unbroken(&mut self, seat: &Seat<'_>, ice: &Seen, grip: i64) -> Option<i64> {
+    pub(super) fn unbroken(
+        &mut self,
+        seat: &Seat<'_>,
+        ice: &Seen,
+        grip: i64,
+        break_cost: Option<i64>,
+    ) -> Option<i64> {
         let consequences = || {
             ice.subs
                 .iter()
@@ -89,6 +226,11 @@ impl Entry<'_> {
                 .map(|r| &r.effect)
         };
         if odd_cost_stop(ice) {
+            // Gamble on a random discard only when the rig has no
+            // solution. Otherwise plan to fund the guaranteed break.
+            if break_cost.is_some() {
+                return None;
+            }
             let mut played = self.event;
             // The reference planner treats a speculative draw as a
             // card with no printed cost. Never inspect the draw pile.
@@ -106,18 +248,13 @@ impl Entry<'_> {
             return (grip >= 3 && even).then_some(20);
         }
         let stops = consequences()
-            .filter(|fx| fx.end.is_some() || fx.no_steal)
+            .filter(|fx| {
+                (fx.end.is_some() && !(fx.end == Some("unless") && fx.damage.is_some()))
+                    || fx.no_steal
+            })
             .count();
         if stops > 0 {
-            let rule = rules(ice)?.ice?;
-            if rule.break_clicks == 0 {
-                return None;
-            }
-            let clicks = |count: usize| {
-                count.div_ceil(usize::from(rule.break_count.max(1))) as i64
-                    * i64::from(rule.break_clicks)
-            };
-            let spent = clicks(stops);
+            let (spent, _) = printed_price(ice, stops).filter(|(clicks, _)| *clicks > 0)?;
             if spent > self.clicks {
                 return None;
             }
@@ -127,7 +264,7 @@ impl Entry<'_> {
                 fx.install_from.is_some()
                     && (fx.ice_only != Some("inward") || seat.possible_inward_ice())
             });
-            let all = clicks(stops + usize::from(install));
+            let (all, _) = printed_price(ice, stops + usize::from(install))?;
             if all <= self.clicks {
                 self.clicks -= all;
                 return Some(12 * all);
@@ -150,6 +287,78 @@ impl Entry<'_> {
 }
 
 impl Seat<'_> {
+    fn printed_break_limit(&self, ice: &Seen) -> Option<usize> {
+        if ice.suppressed {
+            return None;
+        }
+        rules(ice)?
+            .modifiers
+            .iter()
+            .filter_map(|m| match *m {
+                Modifier::LimitHqBreaks(n)
+                    if self.view.servers.iter().any(|s| {
+                        s.id == "hq" && s.ice.iter().any(|p| !p.uid.is_empty() && p.uid == ice.uid)
+                    }) =>
+                {
+                    Some(usize::from(n))
+                }
+                Modifier::LimitPrintedBreaks { limit, advancement }
+                    if ice.counters.advancement >= i64::from(advancement) =>
+                {
+                    Some(usize::from(limit))
+                }
+                _ => None,
+            })
+            .min()
+            .map(|n| n.saturating_sub(ice.subs.iter().filter(|s| s.broken && !s.granted).count()))
+    }
+
+    pub(crate) fn breaks_needed(&self, ice: &Seen) -> usize {
+        let mut limit = self.printed_break_limit(ice).unwrap_or(usize::MAX);
+        ice.subs
+            .iter()
+            .filter(|s| {
+                if s.broken || s.fired || s.effect.safe_to_fire || self.no_clicks_to_lose(s) {
+                    return false;
+                }
+                if !s.granted {
+                    if limit == 0 {
+                        return false;
+                    }
+                    limit -= 1;
+                }
+                true
+            })
+            .count()
+    }
+
+    /// A printed cap can leave the least dangerous subroutines firing.
+    /// Their loss follows a paid break and cannot consume hosted funds.
+    pub(super) fn break_drain(&self, ice: &Seen) -> i64 {
+        let Some(limit) = self.printed_break_limit(ice) else {
+            return 0;
+        };
+        let mut live = ice
+            .subs
+            .iter()
+            .filter(|s| !s.granted && !s.broken && !s.fired)
+            .collect::<Vec<_>>();
+        live.sort_by_key(|s| std::cmp::Reverse(self.threat(s)));
+        live.into_iter()
+            .skip(limit)
+            .map(|s| s.effect.credit_loss.unwrap_or(0))
+            .sum()
+    }
+
+    /// Only unconditional installed income arrives before the breach.
+    /// Event income and run-specific rewards are priced by their caller.
+    pub(crate) fn successful_run_income(&self) -> i64 {
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .map(|p| gain_on(p.id, Event::SuccessfulRun))
+            .sum()
+    }
+
     /// A tag taken on encounter is available to the Corp before a
     /// successful run. Removing it on a later click won't save the run.
     pub(super) fn tag_stops_run(&self, site: &str) -> bool {
@@ -170,31 +379,135 @@ impl Seat<'_> {
             })
     }
 
+    /// Passing can expose the Runner to a paid end-the-run effect.
+    /// A bypass does not satisfy a requirement to break with a decoder.
+    pub(crate) fn needs_decoder(&self, site: &str, ice: &Seen) -> bool {
+        Self::pass_without_decoder(ice) && self.tag_stops_run(site)
+    }
+
+    pub(crate) fn pass_without_decoder(ice: &Seen) -> bool {
+        !ice.suppressed
+            && ice.print().is_some_and(|id| {
+                effects(id, Event::PassedWithoutDecoder).any(|e| matches!(e, Effect::Tag(1..)))
+            })
+    }
+
+    /// Printed ice is observed before its encounter trigger grants extra
+    /// rows. Once the encounter starts use its actual live row identities.
+    pub(super) fn project_tag_rows(&self, ice: &Seen, site: &str, tags: i64) -> Option<Seen> {
+        use trace7_rules::observation::{Consequence, Row};
+        if tags <= 0
+            || ice.suppressed
+            || self.view.run.as_ref().is_some_and(|r| {
+                r.ice.as_ref().is_some_and(|p| p.uid == ice.uid) && r.phase != "approach-ice"
+            })
+        {
+            return None;
+        }
+        let threat = self.view.runner.points.max(self.view.corp.points);
+        if !rules(ice)?.ai.iter().any(|hint| {
+            matches!(hint,
+            trace7_rules::cards::ai::Hint::StopPerTagAtThreat(n) if threat >= i64::from(*n))
+        }) {
+            return None;
+        }
+        let mut projected = horizon::possible_layer(ice, ice.print()?, site);
+        projected.rezzed = ice.rezzed;
+        projected.strength = ice.strength;
+        projected.subs.extend((0..tags).map(|_| Row {
+            granted: true,
+            effect: Consequence {
+                end: Some("run"),
+                ..Default::default()
+            },
+            ..Default::default()
+        }));
+        Some(projected)
+    }
+
     /// An exposed or previously accessed root is priced using the
     /// current counters on the same opaque handle. Other roots still
     /// carry independent uncertainty.
     pub(crate) fn known_access_damage(&self, site: &Server) -> i64 {
-        site.root
-            .iter()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| {
-                let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
-                if id.card().kind == Kind::Agenda {
-                    return None;
-                }
-                definition(id)?.ai.iter().find_map(|h| match *h {
-                    Hint::AccessDamage {
-                        cost,
-                        base,
-                        per_advance,
-                        ..
-                    } if i64::from(cost) <= self.view.corp.credits => {
-                        Some(i64::from(base) + i64::from(per_advance) * p.counters.advancement)
+        self.faceup_damage(site)
+            + site
+                .root
+                .iter()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| {
+                    let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
+                    if id.card().kind == Kind::Agenda {
+                        return None;
                     }
-                    _ => None,
+                    Some(self.single_access_damage(id, p.counters.advancement))
                 })
+                .sum::<i64>()
+    }
+
+    pub(super) fn single_access_damage(&self, id: PrintId, advancement: i64) -> i64 {
+        definition(id)
+            .into_iter()
+            .flat_map(|d| d.ai)
+            .find_map(|h| match *h {
+                Hint::AccessDamage {
+                    cost,
+                    base,
+                    per_advance,
+                    ..
+                } if i64::from(cost) <= self.view.corp.credits => {
+                    Some(i64::from(base) + i64::from(per_advance) * advancement)
+                }
+                _ => None,
             })
-            .sum()
+            .unwrap_or_else(|| {
+                effects(id, Event::Accessed)
+                    .map(|e| match e {
+                        Effect::Damage(_, n) => i64::from(n),
+                        _ => 0,
+                    })
+                    .sum()
+            })
+    }
+
+    /// Reveal several cards and choose a single access. Unlike multiaccess,
+    /// extra depth only improves the choice of which card to access.
+    pub(crate) fn matching_depth(&self, via: PrintId, price: Option<i64>) -> Option<i64> {
+        use trace7_rules::cards::selection::{Instead, RunInstruction};
+        self.opponent?;
+        let Instead::Execute(RunInstruction::MatchRigCosts(limit)) =
+            definition(via)?.run_notes.instead.as_ref()?
+        else {
+            return None;
+        };
+        let counts = trace7_rules::run::instructions::matching_costs(
+            self.rig().filter_map(|p| p.id),
+            self.view.corp.deck.max(0) as usize,
+            *limit,
+        );
+        Some(i64::from(
+            counts
+                .into_iter()
+                .filter(|&(p, _)| price.is_none_or(|n| n == i64::from(p)))
+                .map(|(_, n)| n)
+                .max()
+                .unwrap_or(0),
+        ))
+    }
+
+    pub(super) fn pass_tag_lethal(&self, site: &Server, grip: i64, cash: i64, clicks: i64) -> bool {
+        !self.can_clear_tag_after(clicks, cash)
+            && site.ice.iter().any(|p| {
+                !p.suppressed
+                    && p.print().is_some_and(|id| {
+                        effects(id, Event::PassedWithoutDecoder)
+                            .any(|e| matches!(e, Effect::Tag(1..)))
+                    })
+                    && !self.rig().any(|tool| {
+                        tool.id.is_some_and(|id| id.card().has_subtype("decoder"))
+                            && self.breaker_price(tool, p).is_some_and(|c| c <= cash)
+                    })
+            })
+            && self.lethal_tag_follow_up(grip, self.view.corp.credits, self.view.runner.tags + 1)
     }
 
     pub(super) fn menu_score(&self, offer: &Offer) -> i64 {
@@ -202,7 +515,15 @@ impl Seat<'_> {
             .unwrap_or_else(|| self.rank(offer) * 10)
     }
 
-    pub(super) fn route_menu(&self) -> Option<usize> {
+    pub(crate) fn runner_scores(&self) -> Vec<i64> {
+        self.view
+            .offers
+            .iter()
+            .map(|a| self.menu_score(a))
+            .collect()
+    }
+
+    pub(super) fn route_menu(&self, menu: &crate::Menu) -> Option<usize> {
         let v = self.view;
         let choosing = v
             .offers
@@ -211,7 +532,7 @@ impl Seat<'_> {
         if v.phase != "action" && !choosing {
             return None;
         }
-        let scores: Vec<_> = v.offers.iter().map(|a| self.menu_score(a)).collect();
+        let scores = menu.runner.get_or_init(|| self.runner_scores());
         let best = (0..scores.len()).rev().max_by_key(|&i| scores[i])?;
         // Hard has already compared multi-click preparations with the menu.
         if self.level != ARCHITECT
@@ -270,7 +591,7 @@ impl Seat<'_> {
 
     /// Only the current balance can be used here. A spent or suppressed
     /// source cannot pay for a later purchase on the same turn.
-    pub(super) fn trash_credits(&self, target: PrintId) -> i64 {
+    pub(crate) fn trash_credits(&self, target: PrintId) -> i64 {
         use trace7_rules::cards::bonuses::Spend;
         let runner = &self.view.runner;
         let identity = runner
@@ -337,8 +658,18 @@ impl Seat<'_> {
         if fee > cash && via.is_none() {
             return None;
         }
-        let mut penalty = (87 * fee + 5) / 10;
-        if fee > 0 && self.trash_score(value, fee, cash) < 75 {
+        // During a raid the whole purchase competes with the next run.
+        // In a normal match denial offsets most of the price (85%).
+        let rate = if self.level == ARCHITECT { 58 } else { 36 };
+        let mut penalty = if self.view.heist.is_some() {
+            rate * fee
+        } else {
+            (rate * 15 * fee + 50) / 100
+        };
+        if self.opponent.is_some() && fee > 0 && self.trash_score(value, fee, cash) <= 75 {
+            if via.is_none() && !self.trash_payoff() {
+                return None;
+            }
             penalty += value * if self.trash_payoff() { 95 } else { 75 } / 20;
         }
         Some(penalty)
@@ -352,20 +683,6 @@ impl Seat<'_> {
         passage: i64,
         mut reward: i64,
     ) -> i64 {
-        let Some(p) = plan else {
-            return reward;
-        };
-        let extra = match p.extra_access {
-            Access::Extra(n) => i64::from(n),
-            Access::Virus => self
-                .rig()
-                .find(|t| t.id == via)
-                .map_or(0, |t| t.counters.virus),
-            _ => 0,
-        };
-        let hard = self.level == ARCHITECT;
-        reward += (if hard { 145 } else { 190 }) * extra.min(3)
-            + i64::from(p.extra_access == Access::Virus) * 80;
         let repeated = site.id == "rd"
             && self.memory.runs.repeated(
                 self.view,
@@ -374,6 +691,35 @@ impl Seat<'_> {
                 self.opponent.is_some(),
                 false,
             );
+        // A permanent interface adds fresh cards to one R&D breach and
+        // to every HQ sample. Count only cards that actually exist. The
+        // first-HQ-breach modifier is already in the opening reward.
+        let size = match site.id.as_str() {
+            "rd" if !repeated => self.view.corp.deck,
+            "hq" => self.view.corp.hand_size as i64,
+            _ => 0,
+        };
+        let width = if size > 1 {
+            self.installed_multiaccess(site.id == "rd", false)
+                .min(size - 1)
+        } else {
+            0
+        };
+        let hard = self.level == ARCHITECT;
+        let access_value = if hard { 145 } else { 190 };
+        let Some(p) = plan else {
+            return reward + access_value * width.min(3);
+        };
+        let extra = width
+            + match p.extra_access {
+                Access::Extra(n) => i64::from(n),
+                Access::Virus => self
+                    .rig()
+                    .find(|t| t.id == via)
+                    .map_or(0, |t| t.counters.virus),
+                _ => 0,
+            };
+        reward += access_value * extra.min(3) + i64::from(p.extra_access == Access::Virus) * 80;
         if repeated && extra > 0 {
             // A deeper repeat reveals fresh cards but the prefix has
             // already paid out. Do not award it all over again.

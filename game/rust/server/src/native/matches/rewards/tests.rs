@@ -103,8 +103,31 @@ fn double_dip_needs_two_steals_from_the_same_resolving_play() {
     step(&mut g, &mut p, 5, Action::Encounter(RunChoice::Steal));
     assert_eq!(g.winner, Some(Runner));
     assert_eq!(p.pending[0].goal, "double_dip");
-    p.rewind(2);
+    // A replay can change its captions and offsets. Only the original
+    // resolving play, even on the same physical copy, gets this win.
+    let original = g.outcome.as_ref().unwrap().origin.unwrap().invocation;
+    assert_eq!(original, p.dives[0].0);
+    p.rewind(3);
+    g.outcome
+        .as_mut()
+        .unwrap()
+        .origin
+        .as_mut()
+        .unwrap()
+        .invocation += 1;
     p.finish(&g, Runner, 6);
+    assert!(p.pending.is_empty());
+    g.outcome
+        .as_mut()
+        .unwrap()
+        .origin
+        .as_mut()
+        .unwrap()
+        .invocation = original;
+    p.finish(&g, Runner, 7);
+    assert_eq!(p.pending[0].goal, "double_dip");
+    p.rewind(2);
+    p.finish(&g, Runner, 8);
     assert!(p.pending.is_empty());
 }
 

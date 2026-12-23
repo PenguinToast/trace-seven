@@ -1,11 +1,22 @@
 //! Puzzle commands share the same authenticated transaction and receipt as
 //! board commands. The database resolves publication grants and pinned
 //! attempts. Only the listing projection may expose a published definition.
+mod catalog;
+pub(crate) use catalog::puzzle_cli;
 mod drafts;
 pub(super) mod edition;
 mod listing;
 mod setup;
 pub(super) use drafts::confirmed;
+pub(super) use setup::server as valid_server;
+#[cfg(test)]
+pub(super) fn validate_draft(puzzle: &Value) -> Result<Value, String> {
+    drafts::author_input(&serde_json::json!({"puzzle":puzzle}))
+}
+#[cfg(test)]
+pub(super) fn intel(puzzle: &Value) -> Option<Value> {
+    Some(listing::summary(puzzle)?["intel"].take())
+}
 #[cfg(test)]
 mod tests;
 
@@ -113,6 +124,19 @@ fn query(op: &str, p: &Value) -> Result<Query, &'static str> {
     })
 }
 
+pub(super) fn author_recording(p: &Value) -> Result<Value, String> {
+    let puzzle = drafts::author_input(p)?;
+    let details = setup::check_details(&puzzle);
+    let mut value = super::matches::author_play(p, puzzle)?;
+    if value["verified"] == true
+        && let Err(reason) = details
+    {
+        value["verified"] = false.into();
+        value["error"] = serde_json::json!({"key":reason});
+    }
+    Ok(value)
+}
+
 pub(super) async fn handle(
     tx: &Transaction<'_>,
     identity: &Identity,
@@ -120,8 +144,7 @@ pub(super) async fn handle(
     p: &Value,
 ) -> Result<Update, String> {
     if op == "puzzleAuthorPlay" {
-        let puzzle = drafts::author_input(p)?;
-        let value = super::matches::author_play(p, puzzle)?;
+        let value = author_recording(p)?;
         return Ok(Update {
             value,
             ..Update::default()

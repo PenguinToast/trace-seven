@@ -35,6 +35,40 @@ impl Automation<'_> {
     /// Only the owner sees this menu. Public timing must use the separate
     /// concealed-target check in `smart_ability`.
     pub fn useful_offer(&self, action: &Action) -> bool {
+        // The amount picker spans every combination of these identical
+        // rewards. A hold can still answer the next instruction on its own.
+        if self.smart(Side::Runner)
+            && matches!(
+                self.game.runner_pending,
+                Some(runner::Pending::CounterRewards { .. })
+            )
+            && matches!(action, Action::Runner(runner::Choice::Confirm(_)))
+        {
+            return false;
+        }
+        // A single indistinguishable copy has no meaningful decline of
+        // its own when the menu offers a decline for this exact group.
+        // Keep the individual answer legal for manual play and recovery.
+        if *action == Action::Answer(false)
+            && self.smart(Side::Corp)
+            && matches!(
+                self.game.matching_window(),
+                Some((trace7_cards::reactions::Decline::Copies(_), _))
+            )
+        {
+            return false;
+        }
+        if *action == Action::Answer(true)
+            && self
+                .game
+                .start_question()
+                .is_some_and(|q| !q.enabled(self.game))
+        {
+            return false;
+        }
+        if let Action::Encounter(run::Choice::Archives(uid)) = *action {
+            return !self.game.deferred_discard(uid);
+        }
         if let Some(t) = self.game.ordered_instruction(action) {
             return self.useful_order(t.source, t.event);
         }
@@ -90,12 +124,12 @@ impl Automation<'_> {
             [Action::Runner(runner::Choice::Mode(_))] => {
                 matches!(g.runner_pending, Some(runner::Pending::Modes(ref progress)) if !progress.picked.is_empty())
             }
-            [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
-                runner::forced(g, *uid)
-            }
             [Action::Runner(runner::Choice::Resource(runner::resource::Choice::Card(_)))] => {
                 matches!(g.runner_pending.as_ref(), Some(runner::Pending::Resource(p))
-                        if matches!(p.question, runner::resource::Question::Recover { top:true }))
+                    if matches!(p.question, runner::resource::Question::Recover { top: true }))
+            }
+            [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
+                runner::forced(g, *uid)
             }
             [Action::Select(_)] if g.phase == Phase::Run => g.run.as_ref().is_some_and(|r| {
                 matches!(
@@ -107,7 +141,9 @@ impl Automation<'_> {
                         )
                 )
             }),
-            [Action::Select(_)] => g.prompt.is_some_and(|p| p.forced_target(g)),
+            [Action::Select(_)] => g
+                .prompt
+                .is_some_and(|p| crate::effects::Prompt::forced_target_for(g, p.source, p.effect)),
             [
                 Action::Install {
                     uid,

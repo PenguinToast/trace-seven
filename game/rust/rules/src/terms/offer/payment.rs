@@ -3,6 +3,23 @@
 //! unrelated live menu fields must not invalidate it on a cold resume.
 use super::*;
 
+/// Keep unselected targets out of the committed price. A later target
+/// choice signs its own physical copy, paid values and bound effect.
+#[derive(Serialize)]
+pub(super) struct Additional {
+    costs: &'static [Effect],
+    consequence: Option<(Option<trace7_cards::payment::Value>, Effect)>,
+}
+
+impl Additional {
+    pub(super) fn for_play(d: &trace7_cards::Definition) -> Option<Self> {
+        (!d.pay_extra.is_empty()).then(|| Self {
+            costs: d.pay_extra,
+            consequence: d.after_payment.map(|rule| rule.contract()),
+        })
+    }
+}
+
 /// The saved position authenticates the account allocations and the
 /// pending instruction. This check additionally binds the rules consulted
 /// again when that instruction resumes. Version the record if these terms
@@ -13,6 +30,8 @@ struct PaymentV1<'a, Price, Activation, Answer> {
     cost: i16,
     price: Price,
     source: Option<Source>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bill_owner: Option<Source>,
     clicks: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     activation: Option<Activation>,
@@ -20,6 +39,8 @@ struct PaymentV1<'a, Price, Activation, Answer> {
     answer: Option<Answer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     play: Option<&'static [Effect]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    additional: Option<Additional>,
     #[serde(skip_serializing_if = "Option::is_none")]
     install: Option<(Source, Option<Source>)>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,14 +92,7 @@ impl Game {
         let source = self.offer_source(action).and_then(|uid| self.piece(uid));
         let terms = self.action_terms(action);
         let breaks = self.run.as_ref().and_then(|run| {
-            let quote = terms.breaks.or_else(|| {
-                if matches!(action, Action::Answer(true)) {
-                    self.offered_break()
-                        .map(|b| self.break_terms(run, b.source, 1))
-                } else {
-                    None
-                }
-            })?;
+            let quote = terms.breaks?;
             Some(BreakPayment::from_terms(run, quote))
         });
         let install = self
@@ -101,7 +115,7 @@ impl Game {
             None
         };
         let play = match action {
-            Action::Play { .. } => source.and_then(|p| crate::definition(p.id)).map(|d| d.play),
+            Action::Play { .. } => source.and_then(|p| crate::definition(p.id)),
             _ => None,
         };
         PaymentV1 {
@@ -109,10 +123,17 @@ impl Game {
             cost,
             price: pay::offered_payment(self, action),
             source: source.map(Source::from),
+            bill_owner: self
+                .funding
+                .as_ref()
+                .and_then(|p| p.bill_owner())
+                .and_then(|uid| self.piece(uid))
+                .map(Source::from),
             clicks: terms.clicks,
             activation: self.activation_offer(action, source),
             answer: self.answer_terms(action),
-            play,
+            play: play.map(|d| d.play),
+            additional: play.and_then(Additional::for_play),
             install,
             encounter,
             breaks,

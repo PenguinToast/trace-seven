@@ -90,7 +90,13 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
         let board = view(&g, Runner, &g.actions());
         assert_eq!(board["run"]["server"], "archives");
         assert_eq!(board["accessing"]["from"], server);
-        assert!(g.run.as_ref().unwrap().off_run());
+        let run = g.run.as_ref().unwrap();
+        assert!(run.off_run());
+        if server == "hq" {
+            assert_eq!(run.known_hq(), [run.access.unwrap()]);
+        } else {
+            assert!(run.known_hq().is_empty());
+        }
         g.apply(Action::Encounter(Choice::Leave)).unwrap();
     }
     assert_eq!(g.breached, ["archives", "hq", "rd"]);
@@ -523,4 +529,119 @@ fn variable_event_payment_derezzes_only_an_affordable_target_after_committing_x(
     g.apply(Action::Select(cheap)).unwrap();
     assert!(!g.piece(cheap).unwrap().rezzed);
     assert!(g.piece(expensive).unwrap().rezzed);
+}
+
+#[test]
+fn a_second_central_has_its_own_disclosure_index_and_only_counts_available_cards() {
+    let mut g = table();
+    g.corp.hand.truncate(1);
+    let held = g.corp.hand[0].uid;
+    g.apply(Action::Run("rd".into())).unwrap();
+    let outer = g.run.as_mut().unwrap();
+    outer.index = 2;
+    outer.actual_accesses = 2;
+    outer.rd_accessed = 2;
+    outer.total = 3;
+    g.begin_recording();
+    crate::run::additional_breach(&mut g, "hq").unwrap();
+    g.settle().unwrap();
+    for _ in 0..6 {
+        if g.run.as_ref().is_some_and(|r| r.access == Some(held)) {
+            break;
+        }
+        let actions = g.actions();
+        let next = [
+            Action::Continue,
+            Action::Answer(false),
+            Action::Encounter(Choice::Decline),
+            Action::Encounter(Choice::Central),
+        ]
+        .into_iter()
+        .find(|a| actions.contains(a))
+        .unwrap_or_else(|| panic!("no pass at {:?} {:?}", g.phase, actions));
+        g.apply(next).unwrap();
+    }
+    assert_eq!(g.access_position(held), ("hq", 1, Some(1)));
+    let accesses: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match &e.fact {
+            crate::Occurrence::Accessed {
+                card,
+                from,
+                index,
+                total,
+                public,
+                ..
+            } => Some((card.uid, from.as_str(), *index, *total, *public)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(accesses, [(held, "hq", 1, Some(1), true)]);
+    let mut g = restore(&g);
+    for seat in [Runner, Corp] {
+        let v = view(&g, seat, &g.actions());
+        assert_eq!(v["run"]["server"], "rd");
+    }
+    g.apply(Action::Encounter(Choice::Leave)).unwrap();
+    let r = g.run.as_ref().unwrap();
+    assert_eq!(r.server, "rd");
+    assert_eq!(r.actual_accesses, 3);
+}
+
+#[test]
+fn access_order_names_only_the_exposed_root_and_never_the_central_pile() {
+    for server in ["hq", "rd"] {
+        let mut g = table();
+        let hidden = crate::test_support::install(&mut g, "manegarm_skunkworks");
+        let known = crate::test_support::install(&mut g, "anoetic_void");
+        g.piece_mut(hidden).unwrap().rezzed = false;
+        if server == "rd" {
+            let root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+            g.server_mut("rd").unwrap().root = root;
+        }
+        g.apply(Action::Run(server.into())).unwrap();
+        for _ in 0..24 {
+            if g.actions()
+                .contains(&Action::Encounter(Choice::Root(hidden)))
+            {
+                break;
+            }
+            let actions = g.actions();
+            let next = [
+                Action::Continue,
+                Action::Answer(false),
+                Action::Encounter(Choice::Decline),
+                Action::Encounter(Choice::Central),
+            ]
+            .into_iter()
+            .find(|a| actions.contains(a))
+            .unwrap_or_else(|| panic!("no pass at {:?} {:?}", g.phase, actions));
+            g.apply(next).unwrap();
+        }
+        let mut g = restore(&g);
+        let actions = g.actions();
+        let display = |action| crate::view::action(&g, &Action::Encounter(action));
+        let concealed = display(Choice::Root(hidden));
+        assert_eq!(concealed["card"], g.uid(hidden));
+        assert_eq!(concealed["cardPick"], true);
+        assert!(concealed.get("id").is_none());
+        assert!(
+            !concealed
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("manegarm")
+        );
+        assert!(actions.contains(&Action::Encounter(Choice::Root(known))));
+        let visible = display(Choice::Root(known));
+        assert_eq!(visible["card"], g.uid(known));
+        assert_eq!(visible["id"], "anoetic_void");
+        assert_eq!(actions.last(), Some(&Action::Encounter(Choice::Central)));
+        let central = display(Choice::Central);
+        for key in ["id", "card", "cardPick"] {
+            assert!(central.get(key).is_none(), "{central}");
+        }
+        g.apply(Action::Encounter(Choice::Root(hidden))).unwrap();
+    }
 }

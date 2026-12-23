@@ -24,6 +24,7 @@ struct Registry {
     purge_defenses: Vec<PrintId>,
     before_steal: Vec<PrintId>,
     preventable_damage: Vec<PrintId>,
+    damage_operations: Vec<PrintId>,
 }
 
 fn register(
@@ -83,6 +84,13 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         .collect();
     Registry {
         preventable_damage,
+        damage_operations: trace7_catalog::prints()
+            .filter(|id| {
+                by_print[id.index()].is_some_and(|d| {
+                    d.timing.damage_threat.is_some() || d.timing.preventable_damage.is_some()
+                })
+            })
+            .collect(),
         before_approach,
         after_discard: trace7_catalog::prints()
             .filter_map(|id| Some((id, by_print[id.index()]?.timing.after_discard_move?)))
@@ -114,6 +122,16 @@ impl Definition {
                     list[..i].iter().all(|prior| prior.id != ability.id),
                     "Duplicate ability ID {} for {name}",
                     ability.id
+                );
+            }
+        }
+        if let Some(menu) = self.rewards {
+            for (index, option) in menu.options.iter().enumerate() {
+                assert!(
+                    menu.options[..index]
+                        .iter()
+                        .all(|prior| prior.key != option.key),
+                    "Duplicate reward key for {name}"
                 );
             }
         }
@@ -214,6 +232,10 @@ pub fn before_steal_defenses() -> &'static [PrintId] {
 
 pub fn preventable_damage() -> &'static [PrintId] {
     &REGISTRY.preventable_damage
+}
+
+pub fn damage_operations() -> &'static [PrintId] {
+    &REGISTRY.damage_operations
 }
 
 #[test]

@@ -487,6 +487,8 @@ fn a_campaign_waits_for_the_corp_start_instead_of_rezzing_before_access() {
     v.run = None;
     v.active = Side::Corp;
     v.phase = "start-window";
+    v.window = Some("start-window");
+    v.corp.deck = 10;
     assert_eq!(seat(&v, &memory).preferred(), Some(0));
 }
 
@@ -504,10 +506,16 @@ fn a_paid_mode_can_complete_a_two_hit_line_but_a_spent_tag_cannot_be_used_twice(
         action("play", &v.hand[0], 3),
         action("play", &v.hand[1], 2),
     ];
-    assert_eq!(seat(&v, &memory).corp_plan(), Some(0));
+    assert_eq!(
+        seat(&v, &memory).corp_plan(&crate::Menu::default()),
+        Some(0)
+    );
     v.corp.credits = 5;
     v.corp.clicks = 2;
-    assert_eq!(seat(&v, &memory).corp_plan(), Some(2));
+    assert_eq!(
+        seat(&v, &memory).corp_plan(&crate::Menu::default()),
+        Some(2)
+    );
     v.hand[1] = card("end_of_the_line", "C");
     v.offers[2] = action("play", &v.hand[1], 3);
     v.corp.credits = 6;
@@ -1132,6 +1140,7 @@ fn expect_risk(actual: (f64, f64), hit: f64, win: f64) {
     assert!((actual.1 - win).abs() < 1e-10, "win: {actual:?}");
 }
 
+// agendaRisk:15
 #[test]
 fn multiaccess_can_win_with_a_pair_in_hq_but_cannot_steal_the_same_card_twice() {
     let mut v = position(Side::Corp, "action");
@@ -1155,6 +1164,7 @@ fn multiaccess_can_win_with_a_pair_in_hq_but_cannot_steal_the_same_card_twice() 
     expect_risk(x.hq_risk(None, 2), 5. / 6., 1. / 6.);
 }
 
+// agendaRisk:37
 #[test]
 fn rd_risk_uses_the_accounted_list_not_the_order_of_the_actual_deck() {
     let position: trace7_rules::puzzle::Position = serde_json::from_value(serde_json::json!({
@@ -1203,6 +1213,42 @@ fn rd_risk_uses_the_accounted_list_not_the_order_of_the_actual_deck() {
     assert_eq!(seat(&v, &memory).rd_risk(2), None);
     reversed.corp.deck += 1;
     assert_eq!(risk(&reversed, 1), None);
+}
+
+// agendaRisk:86
+#[test]
+fn archives_combines_all_agendas_but_each_remote_only_exposes_its_own_root() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.goal = 6;
+    v.runner.scored.push(card("send_a_message", "stolen"));
+    v.runner.points = 3;
+    v.corp.discard = vec![
+        card("greenmail", "discard-a"),
+        card("offworld_office", "discard-b"),
+        card("palisade", "discard-c"),
+    ];
+    let memory = Memory::default();
+    for (id, print, draws, hit, win) in [
+        ("archives", None, 1, 1., 1.),
+        ("remote1", Some("greenmail"), 3, 1., 0.),
+        ("remote2", Some("send_a_message"), 1, 1., 1.),
+        ("remote3", Some("nico_campaign"), 1, 0., 0.),
+        ("hq", None, 2, 0., 0.),
+    ] {
+        v.servers.push(Server {
+            id: id.into(),
+            root: print.map(|p| card(p, id)).into_iter().collect(),
+            ..Default::default()
+        });
+        let site = v.servers.last().unwrap();
+        expect_risk(
+            seat(&v, &memory)
+                .breach_risk(site, draws, |_| true)
+                .unwrap(),
+            hit,
+            win,
+        );
+    }
 }
 
 #[test]
@@ -1311,6 +1357,7 @@ fn draw_first_reserves_a_click_for_immediate_losses_not_for_every_bonus_access()
     assert!(!Seat::new(&v, &memory, ctx).urgent_central("rd"));
 }
 
+// agendaRisk:67
 #[test]
 fn bonus_accesses_stack_but_a_run_event_cannot_borrow_a_programs_counter_pool() {
     let mut v = position(Side::Corp, "action");
@@ -1902,3 +1949,111 @@ fn freeing_a_scoring_turn_install_requires_another_agenda_and_its_credit_reserve
     v.corp.points = 3;
     assert_eq!(rank(&v), 70);
 }
+
+mod ambush;
+mod archives;
+mod assets;
+mod copies;
+mod damage_discovery;
+mod damage_plan;
+mod discovery;
+mod exhaustion;
+mod historical;
+mod history;
+mod horizon;
+pub(crate) mod office;
+mod open;
+mod policy;
+mod pressure;
+mod raids;
+mod reboot;
+mod recycle;
+mod remote_answers;
+mod remote_payoffs;
+mod research;
+mod retry;
+mod score_again;
+mod secure;
+mod shared_breaks;
+
+#[test]
+fn a_last_click_install_reserves_two_full_turns_only_for_fixed_six_advance_agendas() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.credits = 10;
+    v.corp.clicks = 1;
+    v.corp.deck = 25;
+    v.runner.credits = 7;
+    v.servers.push(Server {
+        id: "remote1".into(),
+        ice: vec![card("palisade", "wall")],
+        ..Default::default()
+    });
+    let list = List::from([(id("sure_gamble").unwrap(), 8)]);
+    let memory = Memory::default();
+    let commits = |name: &str| {
+        let id = id(name).unwrap();
+        let seat = Seat::new(
+            &v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&list),
+                ..Default::default()
+            },
+        );
+        seat.stage_agenda(Some(id), id.card(), &v.servers[0]) > 0
+    };
+    assert!(commits("vanity_project"));
+    for name in [
+        "send_a_message",
+        "orbital_superiority",
+        "offworld_office",
+        "regulatory_capture",
+    ] {
+        assert!(!commits(name), "{name}");
+    }
+}
+mod basic_policy;
+mod combo;
+mod contest;
+mod distinct;
+mod next_window;
+mod paid_pressure;
+mod purge;
+mod race_windows;
+
+mod asset_plan;
+mod cover;
+mod dive;
+mod investments;
+mod planning;
+mod split;
+mod turn_assets;
+mod worlds;
+
+mod advanced;
+
+mod glacier;
+mod sparring;
+
+mod corp_economy;
+mod dig;
+mod follow_up;
+mod forfeit;
+mod grinder;
+mod hand_recovery;
+mod optional_defense;
+mod placement;
+mod practice;
+mod reveal_risk;
+mod rez_assets;
+mod rez_review;
+mod scouting;
+mod tag_planning;
+mod tutor;
+mod upgrades;
+
+mod tag_ice;
+
+mod central_access;

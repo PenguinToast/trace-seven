@@ -85,6 +85,11 @@ fn the_counter_payment_precedes_the_corps_veto_and_neither_caption_names_the_top
             g.corp.deck[1].id = id("offworld_office").unwrap();
         });
         decide(&mut t, true);
+        // A queued start answer waits for the Corp's purge opportunity.
+        if t.game.trusted_game().window() == Some("start-window") {
+            assert_eq!(t.game.trusted_game().side, Corp);
+            play(&mut t, Action::Continue);
+        }
         let g = t.game.trusted_game();
         let nihilist = g.rig[0].uid;
         let grip = g.runner.hand.len();

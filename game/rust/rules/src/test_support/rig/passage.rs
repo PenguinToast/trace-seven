@@ -245,11 +245,11 @@ fn all_three_hidden_targets_stay_anonymous_until_the_exposed_class_matches() {
     no.answer(false);
     assert!(installed(&no, "wari").is_some());
     assert_eq!(no.game.corp.hand.len(), 1);
-    for (name, index) in [("barrier", 2), ("code gate", 1), ("sentry", 0)] {
+    for name in ["barrier", "code gate", "sentry"] {
         let mut named = start.reopen();
         named.answer(true);
         assert!(installed(&named, "wari").is_none());
-        let action = Action::Runner(crate::runner::Choice::Amount(index));
+        let action = crate::runner::subtype_choice(name);
         let select = named
             .game
             .actions()

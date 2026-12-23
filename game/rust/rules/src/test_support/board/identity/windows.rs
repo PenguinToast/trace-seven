@@ -53,14 +53,3 @@ fn success(b: &mut Board, server: &str) {
         b.game.successful.servers().iter().any(|s| s == server)
     });
 }
-
-// Register identities with setup choices or click-action history before the
-// deal so the engine initializes the same observers as an ordinary match.
-fn deal(seed: &str, print: &str, format: &str) -> Board {
-    let mut decks = crate::test_support::rig::starter_decks();
-    let identity = id(print).unwrap();
-    let seat = if identity.card().side == Corp { 0 } else { 1 };
-    decks[seat].identity = identity;
-    decks[seat].format = format.into();
-    Board::start(crate::Game::new(seed, decks).unwrap(), seed.into())
-}

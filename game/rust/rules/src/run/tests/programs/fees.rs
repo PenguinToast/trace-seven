@@ -182,6 +182,13 @@ fn audited_virus_batches_reopen_with_distinct_targets() {
     assert_eq!(g.runner.credits, 0);
     assert_eq!(g.piece(uid).unwrap().virus, 1);
     assert_eq!(g.piece(shared).unwrap().virus, 0);
+    assert_eq!(
+        restore(&g)
+            .piece(shared)
+            .unwrap()
+            .counter(crate::CounterKind::Virus),
+        Some(0)
+    );
     assert_eq!(rows, [vec![0, 1], vec![2]]);
 }
 

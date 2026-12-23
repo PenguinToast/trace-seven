@@ -202,10 +202,7 @@ impl Facts for Context<'_> {
     }
 
     fn can_trade(&self) -> bool {
-        self.game
-            .rig_trade_targets(self.source.uid)
-            .next()
-            .is_some()
+        self.game.trade_targets(self.source.uid).next().is_some()
     }
 
     fn has_stack(&self) -> bool {
@@ -217,7 +214,15 @@ impl Facts for Context<'_> {
             .runner_state
             .tag_windows
             .last()
-            .map_or(0, |&(_, remaining)| remaining)
+            .map_or(0, |window| window.remaining)
+    }
+
+    fn first_tag_in_run(&self) -> bool {
+        self.game
+            .runner_state
+            .tag_windows
+            .last()
+            .is_some_and(|window| window.first_in_run)
     }
 
     fn bad_publicity(&self) -> u8 {
@@ -247,12 +252,7 @@ impl Facts for Context<'_> {
     }
 
     fn other_scored_copy(&self) -> bool {
-        self.game
-            .corp
-            .scored
-            .iter()
-            .chain(&self.game.runner.scored)
-            .any(|p| p.uid != self.source.uid && p.id == self.source.id)
+        self.game.other_scored_copy(self.source)
     }
 
     fn attacked_chosen_server(&self) -> bool {
@@ -265,16 +265,33 @@ impl Facts for Context<'_> {
     }
 
     fn unprotected_root(&self) -> bool {
-        self.game
-            .servers
-            .iter()
-            .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == self.source.uid))
+        self.game.in_unprotected_root(self.source.uid)
     }
 
     fn other_advanceable(&self) -> bool {
         self.game
             .corp_targets()
             .any(|p| p.uid != self.source.uid && self.game.advanceable(p))
+    }
+
+    fn target_at_same_server(&self) -> bool {
+        self.game.servers.iter().any(|s| {
+            s.root.iter().any(|p| p.uid == self.source.uid)
+                && s.root
+                    .iter()
+                    .chain(&s.ice)
+                    .any(|p| Some(p.uid) == self.target)
+        })
+    }
+
+    fn pending_advancement(&self) -> bool {
+        self.game.order_occurrences().any(|(uid, event)| {
+            event == Event::TurnStarted
+                && self
+                    .game
+                    .piece(uid)
+                    .is_some_and(|p| self.game.changes_start_advancement(p, self.source))
+        })
     }
 
     fn can_shift_advancement(&self) -> bool {
@@ -352,13 +369,10 @@ impl Facts for Context<'_> {
     }
 
     fn host_is_ice(&self) -> bool {
-        self.source.host.is_some_and(|host| {
-            self.game
-                .servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .any(|p| p.uid == host)
-        })
+        self.source
+            .host
+            .and_then(|uid| self.game.piece(uid))
+            .is_some_and(|p| p.id.card().kind == crate::Kind::Ice)
     }
     fn host_rezzed(&self) -> bool {
         self.source
@@ -385,13 +399,7 @@ impl Facts for Context<'_> {
     }
 
     fn distinct_actions(&self, count: usize) -> bool {
-        self.game.repeats.as_ref().is_some_and(|actions| {
-            actions.len() == count
-                && actions
-                    .iter()
-                    .enumerate()
-                    .all(|(i, key)| !actions[..i].contains(key))
-        })
+        self.game.distinct_actions(count)
     }
 
     fn operation_played(&self) -> bool {
@@ -501,7 +509,7 @@ impl Facts for Context<'_> {
         crate::runner::heap_installable(self.game, self.source.uid)
     }
     fn access_count(&self) -> usize {
-        self.game.run.as_ref().map_or(0, |r| r.index)
+        self.game.run.as_ref().map_or(0, |r| r.actual_accesses)
     }
     fn accessed_this_turn(&self) -> bool {
         self.game.accessed_turn == Some(self.game.serial)
@@ -539,11 +547,16 @@ impl Facts for Context<'_> {
             .and_then(|uid| self.game.piece(uid))
             .is_some_and(|p| self.game.ice_has_type(p, subtype))
     }
+    fn subject_installed_this_turn(&self) -> bool {
+        self.target
+            .and_then(|uid| self.game.piece(uid))
+            .is_some_and(|p| p.installed == self.game.serial)
+    }
     fn subject_rez_cost(&self) -> Option<i16> {
         self.game.ice_rez_cost(self.game.piece(self.target?)?)
     }
     fn attacked_server(&self) -> Option<&str> {
-        self.game.run.as_ref().map(|run| run.server.as_str())
+        self.game.run.as_ref()?.attacked_server()
     }
     fn successful_run(&self) -> bool {
         self.game.run.as_ref().is_some_and(|r| r.successful)
@@ -634,6 +647,15 @@ impl Facts for Context<'_> {
 impl Game {
     /// Check eligibility once, when the triggering event occurs. An earlier
     /// resolution can change the ordering hints without unmatching a trigger.
+    pub(crate) fn other_scored_copy(&self, source: &Piece) -> bool {
+        let print = self.ability_print(source);
+        self.corp
+            .scored
+            .iter()
+            .chain(&self.runner.scored)
+            .any(|p| p.uid != source.uid && p.id == print)
+    }
+
     pub(crate) fn matches_trigger(&self, source: &Piece, event: Event) -> bool {
         self.matches_subject(source, event, None)
     }
@@ -644,21 +666,41 @@ impl Game {
         event: Event,
         target: Option<Uid>,
     ) -> bool {
-        !self.suppressed(source.uid)
-            && definition(self.ability_print(source)).is_some_and(|d| {
-                d.triggers.iter().any(|t| t.on == event)
-                    && (!d.hand_events.contains(&event)
-                        || self.corp.hand.iter().any(|p| p.uid == source.uid))
-                    && (d.archives_event != Some(event)
-                        || self.corp.discard.iter().any(|p| p.uid == source.uid))
-                    && d.reaction(event).is_none_or(|rule| {
-                        (rule.eligible)(&Context {
-                            game: self,
-                            source,
-                            target,
-                        })
+        self.can_trigger_from(source.uid, event) && self.matches_occurrence(source, event, target)
+    }
+
+    /// A first occurrence belongs to turn history even if the identity is
+    /// blank at that instant. Never offer its effect after the fact.
+    pub(crate) fn claim_identity_occurrence(
+        &mut self,
+        owner: crate::Side,
+        event: Event,
+        target: Option<Uid>,
+    ) -> Option<Uid> {
+        let source = &self.player(owner).identity;
+        if source.used == Some(self.serial) || !self.matches_occurrence(source, event, target) {
+            return None;
+        }
+        let uid = source.uid;
+        self.player_mut(owner).identity.used = Some(self.serial);
+        self.can_trigger_from(uid, event).then_some(uid)
+    }
+
+    fn matches_occurrence(&self, source: &Piece, event: Event, target: Option<Uid>) -> bool {
+        definition(self.ability_print(source)).is_some_and(|d| {
+            d.triggers.iter().any(|t| t.on == event)
+                && (!d.hand_events.contains(&event)
+                    || self.corp.hand.iter().any(|p| p.uid == source.uid))
+                && (d.archives_event != Some(event)
+                    || self.corp.discard.iter().any(|p| p.uid == source.uid))
+                && d.reaction(event).is_none_or(|rule| {
+                    rule.eligible(&Context {
+                        game: self,
+                        source,
+                        target,
                     })
-            })
+                })
+        })
     }
 
     pub(crate) fn trigger_available(&self, uid: Uid, event: Event) -> bool {
@@ -673,6 +715,18 @@ impl Game {
                     })
                 })
         })
+    }
+
+    pub(crate) fn changes_start_advancement(&self, source: &Piece, target: &Piece) -> bool {
+        definition(self.ability_print(source))
+            .and_then(|d| d.timing.changes_advancement_at_start)
+            .is_some_and(|eligible| {
+                eligible(&Context {
+                    game: self,
+                    source,
+                    target: Some(target.uid),
+                })
+            })
     }
 
     pub(crate) fn order_hint(&self, uid: Uid, event: Event) -> Option<Hint> {

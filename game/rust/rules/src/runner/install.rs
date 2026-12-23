@@ -58,6 +58,11 @@ fn named_tax(g: &Game, id: PrintId) -> i16 {
 }
 
 pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
+    // A grant that covers all install costs differs from a discount on
+    // the card's price. The latter still owes mandatory additional costs.
+    if g.runner_state.free_install && p.id.card().kind != Kind::Event {
+        return 0;
+    }
     let mut tax = named_tax(g, p.id);
     if let Some(amount) = super::discount::virus(g, p) {
         tax = tax.saturating_sub(amount);
@@ -73,7 +78,6 @@ pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
         // cost of installing a card from there are independent effects.
         let identity = &g.runner.identity;
         if p.id.card().kind != Kind::Event
-            && !g.runner_state.free_install
             && !g.suppressed(identity.uid)
             && modifiers(identity).contains(&Modifier::HeapInstallTaxPerPower)
         {
@@ -133,7 +137,7 @@ impl Price {
 
 pub(super) fn price(g: &Game, p: &Piece) -> Price {
     Price {
-        base: (printed_cost(g, p.id) - hosts::rules(g, p).map_or(0, |r| r.discount)).max(0),
+        base: (printed_cost(g, p.id) - hosts::discount(g, p, |_, _| {})).max(0),
         additional: extra_cost(g, p),
     }
 }
@@ -146,7 +150,23 @@ pub fn printed_cost(g: &Game, id: PrintId) -> i16 {
     with_installed_breakers(g, quote(g, id))
 }
 
+pub struct HandDestinations {
+    pub unhosted: i16,
+    pub minimum: i16,
+}
+
 impl Game {
+    /// Quote all legal destinations before filtering by funds. The cheapest
+    /// host determines whether lack of credits is a blocker, but it is not
+    /// the destination the player has chosen.
+    pub fn hand_destinations(&self, p: &Piece) -> HandDestinations {
+        let unhosted = self.runner_hand_cost(p.id);
+        let minimum = hosts::destinations(self, p).fold(unhosted, |best, (_, host)| {
+            best.min(unhosted.saturating_sub(host.discount).max(0))
+        });
+        HandDestinations { unhosted, minimum }
+    }
+
     /// A standing hand action has ordinary modifiers but no permission or
     /// discount from another card's currently resolving install instruction.
     pub fn runner_hand_cost(&self, id: PrintId) -> i16 {
@@ -173,8 +193,15 @@ fn contributes(p: &Piece) -> bool {
 /// Keep the unfloored price and discount per installed breaker separate.
 /// Trashing a breaker to make room can increase the eventual price.
 fn first_discount(g: &Game, id: PrintId) -> i16 {
+    if g.suppressed(g.runner.identity.uid) {
+        return 0;
+    }
+    first_install_amount(g, id)
+}
+
+fn first_install_amount(g: &Game, id: PrintId) -> i16 {
     let source = &g.runner.identity;
-    if source.used == Some(g.serial) || g.suppressed(source.uid) {
+    if source.used == Some(g.serial) {
         return 0;
     }
     crate::bonus::printed(source)
@@ -330,9 +357,7 @@ fn fundable(
     if host.is_some_and(|p| hosts::leaving(g, p, removed, candidate)) {
         return false;
     }
-    let available = max_with_install(g, incoming)
-        - memory_cost(g, incoming)
-        - host.map_or(0, |h| memory_cost(g, h));
+    let available = free_memory_after_install(g, incoming, host);
     if available < 0 {
         return false;
     }
@@ -350,7 +375,7 @@ fn fundable(
     let (base, discount) = quote(g, incoming.id);
     let budget = crate::pay::install(g, incoming.id)
         .saturating_add(extra)
-        .saturating_add(hosts::rules(g, incoming).map_or(0, |r| r.discount));
+        .saturating_add(hosts::discount(g, incoming, |_, _| {}));
     let mut shortfall = i32::from(base) + i32::from(extra_cost(g, incoming)) - i32::from(budget);
     let mut programs = Vec::new();
     for p in g
@@ -430,21 +455,45 @@ pub(super) fn eligible(g: &Game, p: &Piece) -> bool {
     eligible_with(g, p, 0)
 }
 
+// Reserve memory for the incoming program and for its host, which cannot
+// be removed to make room. The same restriction applies to free installs.
+fn free_memory_after_install(g: &Game, incoming: &Piece, host: Option<&Piece>) -> i16 {
+    max_with_install(g, incoming) - memory_cost(g, incoming) - host.map_or(0, |h| memory_cost(g, h))
+}
+
 pub(super) fn eligible_free(g: &Game, p: &Piece) -> bool {
-    eligible_with(g, p, i16::MAX)
+    if !permitted(g, p) {
+        return false;
+    }
+    if !hosts::requires_breaker(p) {
+        let host = p.host.and_then(|uid| g.rig.iter().find(|h| h.uid == uid));
+        if p.id.card().kind != Kind::Program || free_memory_after_install(g, p, host) >= 0 {
+            return true;
+        }
+    }
+    hosts::destinations(g, p).any(|(host, _)| {
+        let mut incoming = p.clone();
+        incoming.host = Some(host.uid);
+        incoming.id.card().kind != Kind::Program
+            || free_memory_after_install(g, &incoming, Some(host)) >= 0
+    })
 }
 
 pub(super) fn eligible_with(g: &Game, p: &Piece, extra: i16) -> bool {
     can_pay(g, p, extra.saturating_add(super::discount::funding(g, p)))
 }
 
-pub(super) fn can_pay(g: &Game, p: &Piece, extra: i16) -> bool {
+fn permitted(g: &Game, p: &Piece) -> bool {
     matches!(
         p.id.card().kind,
         Kind::Program | Kind::Hardware | Kind::Resource
     ) && !blocked(g, p)
         && definition(p.id).is_some_and(|d| g.unmet_requirement(d).is_none())
         && (!hosted(p) || g.ice_hosts_for(p.id).next().is_some())
+}
+
+pub(super) fn can_pay(g: &Game, p: &Piece, extra: i16) -> bool {
+    permitted(g, p)
         && ((!hosts::requires_breaker(p) && affordable(g, p, extra))
             || hosts::choices(g, p, extra).next().is_some())
 }
@@ -524,8 +573,21 @@ pub(super) fn install_on_source(g: &mut Game, incoming: Piece) -> Result<()> {
 }
 
 pub(super) fn begin(g: &mut Game, incoming: Piece, from: crate::Location) -> Result<()> {
+    begin_reserved(g, incoming, from, None)
+}
+
+pub(super) fn begin_reserved(
+    g: &mut Game,
+    incoming: Piece,
+    from: crate::Location,
+    position: Option<super::discount::Position>,
+) -> Result<()> {
+    // The origin travels with the pending install through discount, hosting
+    // and memory choices. Heap observers use the physical origin even when
+    // the same selection also accepted cards from the grip.
+    g.runner_state.heap_install = (from == crate::Location::Discard).then_some(incoming.uid);
     g.runner_state.install_from = Some(from);
-    super::discount::offer(g, incoming, super::discount::Destination::Install)
+    super::discount::offer(g, incoming, super::discount::Destination::Install, position)
 }
 
 pub(super) fn after_discount(g: &mut Game, incoming: Piece) -> Result<()> {
@@ -567,7 +629,7 @@ impl Game {
         let terms = adjusted(self, incoming.id);
         let mut pools = Ledger::new(self);
         let memory = pools.total(self, &[]) + pools.allocate(self, incoming);
-        let host_discount = hosts::rules(self, incoming).map_or(0, |r| r.discount);
+        let host_discount = hosts::discount(self, incoming, |_, _| {});
         let programs = self
             .rig
             .iter()
@@ -665,7 +727,7 @@ fn install_pick<'a>(g: &'a Game, action: &Action) -> Option<std::borrow::Cow<'a,
                     ..
                 }
                 | Pending::ChooseSetAside { .. }
-                | Pending::Promote { .. },
+                | Pending::InstallOtherProgram { .. },
             ),
             Action::Runner(Choice::Pick(uid)),
         ) => *uid,
@@ -769,7 +831,7 @@ pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
         .iter()
         .filter(|p| contributes(p) && !hosts::leaving(g, p, &removed, None))
         .count() as i16;
-    let reduction = hosts::rules(g, incoming).map_or(0, |r| r.discount);
+    let reduction = hosts::discount(g, incoming, |_, _| {});
     Some((
         incoming.id,
         (fee - per_breaker * retained - reduction)
@@ -924,7 +986,7 @@ fn place(g: &mut Game, incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
     {
         let adjustment = adjusted(g, incoming.id)
             .0
-            .saturating_sub(hosts::rules(g, &incoming).map_or(0, |r| r.discount))
+            .saturating_sub(hosts::discount(g, &incoming, |_, _| {}))
             .saturating_add(extra_cost(g, &incoming));
         let maximum = crate::pay::install(g, incoming.id)
             .saturating_sub(adjustment)
@@ -982,10 +1044,16 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
             grant = base;
         } else {
             intrinsic = printed_discount(g, incoming.id).0;
-            let standing = install_discounts(g, incoming.id, |source, amount| {
+            let mut record = |source: &Piece, amount| {
                 discounts.push((crate::Source::from(source), amount));
-            });
-            grant = g.runner_state.install_discount.saturating_add(standing);
+            };
+            let standing = install_discounts(g, incoming.id, &mut record);
+            let host = hosts::discount(g, &incoming, record);
+            grant = g
+                .runner_state
+                .install_discount
+                .saturating_add(standing)
+                .saturating_add(host);
         }
     }
     let before = g.queue.len();
@@ -993,9 +1061,6 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
         g.pay_for(crate::PaymentReason::Install(incoming.uid), |g| {
             crate::pay::install_pay(g, incoming.id, fee)
         })?;
-    }
-    if first_discount(g, incoming.id) > 0 {
-        g.runner.identity.used = Some(g.serial);
     }
     g.runner_state.install_discount = 0;
     g.runner_state.virus_offer_resolved = None;
@@ -1044,6 +1109,11 @@ impl PaidInstall {
         let previous = incoming.credits;
         if let Some(balance) = crate::bonus::printed(&incoming).recurring {
             incoming.credits = crate::bonus::refill(g, &incoming, balance.amount);
+        }
+        // A matching installation consumes the first opportunity even if
+        // the identity was blank and contributed nothing to the price.
+        if first_install_amount(g, incoming.id) > 0 {
+            g.runner.identity.used = Some(g.serial);
         }
         let first_install = first_install(g);
         let first_of_kind = match incoming.id.card().kind {
@@ -1111,4 +1181,27 @@ pub fn enforce_memory(g: &mut Game) -> bool {
     g.side = Runner;
     g.phase = Phase::Runner;
     true
+}
+
+#[cfg(test)]
+mod grant_tests {
+    use super::*;
+    use crate::test_support::{install, table};
+    #[test]
+    fn granted_plays_waive_only_the_base_click_and_install_discounts_stack_with_host_choices() {
+        let mut g = table();
+        g.corp.clicks = 1;
+        let double = crate::id("corporate_hospitality").unwrap();
+        let price = g.play_clicks(double);
+        assert_eq!(price, 2);
+        assert!(!g.can_play(double));
+        assert!(g.can_play_with_clicks(double, price - 1));
+        g.runner.clicks = 1;
+        g.runner.credits = 2;
+        install(&mut g, "hackerspace");
+        g.runner.hand[0].id = crate::id("the_artist").unwrap();
+        let card = &g.runner.hand[0];
+        assert!(!eligible(&g, card));
+        assert!(eligible_with(&g, card, 1));
+    }
 }

@@ -5,7 +5,7 @@ use super::CorpInstruction;
 use crate::{Event, Game, Side, Uid};
 
 /// An observer removed during a single simultaneous instruction.
-pub(crate) struct LocalObserver {
+pub(crate) struct BatchObserver {
     server: String,
     source: Uid,
     event: Event,
@@ -16,7 +16,7 @@ impl Game {
         &mut self,
         uid: Uid,
         actor: Side,
-        retained: Option<&mut Vec<LocalObserver>>,
+        retained: Option<&mut Vec<BatchObserver>>,
     ) -> Vec<CorpInstruction> {
         use Event::*;
         let installed = self
@@ -57,9 +57,12 @@ impl Game {
         }
         if let (Some(site), Some(retained)) = (origin, retained) {
             // The run may also retain this source. Earn each instruction once.
-            for t in retained.iter().filter(|t| t.server == site) {
+            for t in retained
+                .iter()
+                .filter(|t| t.server == site || t.event == CorpCardTrashedByRunner)
+            {
                 let applies = match t.event {
-                    RunnerTrashedHere => actor == Side::Runner,
+                    RunnerTrashBatchHere | CorpCardTrashedByRunner => actor == Side::Runner,
                     RunnerTrashedContentHere => actor == Side::Runner && content,
                     InstalledCorpTrashHere => installed.is_some(),
                     _ => false,
@@ -76,10 +79,13 @@ impl Game {
                 if t.source == uid
                     && matches!(
                         t.event,
-                        RunnerTrashedHere | RunnerTrashedContentHere | InstalledCorpTrashHere
+                        RunnerTrashBatchHere
+                            | RunnerTrashedContentHere
+                            | InstalledCorpTrashHere
+                            | CorpCardTrashedByRunner
                     )
                 {
-                    retained.push(LocalObserver {
+                    retained.push(BatchObserver {
                         server: site.to_owned(),
                         source: uid,
                         event: t.event,
@@ -104,8 +110,21 @@ impl Game {
         // Intrinsic trash abilities precede the active sources. An ordinary
         // observer of its own departure follows the other active sources.
         let departing = self.piece(uid).filter(|p| p.rezzed);
-        if departing.is_some_and(|p| self.matches_trigger(p, TrashedRezzedByRunner)) {
-            instructions.push(CorpInstruction::new(uid, TrashedRezzedByRunner));
+        if let Some(p) = departing.filter(|p| self.matches_trigger(p, TrashedRezzedByRunner)) {
+            let event = TrashedRezzedByRunner;
+            let effect = origin
+                .and_then(trace7_cards::selection::Site::from_id)
+                .and_then(|site| {
+                    crate::definition(self.ability_print(p))?
+                        .triggers
+                        .iter()
+                        .filter(|t| t.on == event)
+                        .find_map(|t| t.at_site(site))
+                });
+            instructions.push(match effect {
+                Some(effect) => CorpInstruction::bound(uid, event, effect),
+                None => CorpInstruction::new(uid, event),
+            });
         }
         let roots = self
             .servers
@@ -125,7 +144,7 @@ impl Game {
                 (first, FirstCorpCardTrashedByRunner),
                 (first_installed, FirstInstalledCorpTrash),
                 (first && !self.stolen_this_turn, FirstInterference),
-                (here, RunnerTrashedHere),
+                (here, RunnerTrashBatchHere),
                 (here && content, RunnerTrashedContentHere),
                 (true, CorpCardTrashedByRunner),
             ] {

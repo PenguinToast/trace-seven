@@ -100,6 +100,7 @@ pub(super) fn apply(
             } else {
                 if matches!(host, Host::FacedownAgenda) {
                     let target = g.piece_mut(uid).ok_or("Missing agenda")?;
+                    target.runner_seen = true;
                     target.faceup = true;
                     let print = target.id;
                     g.reveal_by_corp(print);
@@ -298,6 +299,7 @@ mod tests {
         let mut g = restore(&g);
         let agenda = g.piece(uid).unwrap();
         assert!(agenda.faceup);
+        assert!(agenda.runner_seen);
         assert!(g.corp_has_type(agenda, "public"));
         let balance = g.corp.credits;
         g.complete_advance(ice).unwrap();

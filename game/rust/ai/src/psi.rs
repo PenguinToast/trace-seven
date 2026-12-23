@@ -8,7 +8,7 @@ mod tests;
 use super::*;
 use mix::{Matrix, decisive, draw, mix, price};
 use serde::{Deserialize, Serialize};
-use trace7_rules::cards::psi::Stakes;
+use trace7_rules::cards::{Event, Response, RunnerEffect, effects, psi::Stakes};
 use trace7_rules::observation::Psi;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,7 +28,7 @@ pub(super) struct History {
 
 impl History {
     pub(super) fn observe(&mut self, v: &Observation, level: u8) {
-        if level != ARCHITECT || v.heist || v.mission {
+        if level != ARCHITECT || v.heist.is_some() || v.mission.is_some() {
             return;
         }
         let corp = v.side.is_corp();
@@ -176,15 +176,37 @@ impl Seat<'_> {
             ChooseHq => loss(if c.hand_size > 1 { 4 } else { 0 }),
             BonusAccessRd => [Value(if c.deck >= 2 { 3. } else { 0. }), Value(0.)],
             CoreOrTag => loss(3),
-            CoreInsteadOfNet => loss(if grip == 0 {
-                0
-            } else if r.limit <= 2 {
-                8
-            } else if r.limit <= 3 || self.tag_hit(c.credits + 2) >= r.limit - 1 {
-                3
-            } else {
-                1
-            }),
+            CoreInsteadOfNet => {
+                if grip == 0 {
+                    return loss(0);
+                }
+                let cost = if r.limit <= 2 {
+                    8
+                } else if r.limit <= 3 || self.tag_hit(c.credits + 2) >= r.limit - 1 {
+                    3
+                } else {
+                    1
+                };
+                // Both hits cost a card. Only the core hit may give the
+                // Runner a first-core trigger, capped by the actual piles.
+                let reward = r
+                    .active_identity
+                    .filter(|_| r.identity_used.first() != Some(&true))
+                    .into_iter()
+                    .flat_map(|id| effects(id, Event::FirstCore))
+                    .find_map(|effect| match effect {
+                        Effect::Runner(RunnerEffect::Response(Response::DrawSabotage {
+                            draw,
+                            sabotage,
+                        })) => Some(
+                            r.deck.min(i64::from(draw))
+                                + (c.deck + c.hand_size as i64).min(i64::from(sabotage)),
+                        ),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                loss(cost - reward)
+            }
             StealUninstalled => {
                 let Some(rule) = definition(bid.id) else {
                     return loss(0);
@@ -222,19 +244,27 @@ impl Seat<'_> {
                     .filter(|r| {
                         matches!(aim, EndRun | ForceEncounter | RepeatIce)
                             && !bid.pool_locked
+                            && !r.no_spend
                             && matches!(
                                 r.phase,
                                 "movement" | "encounter" | "approach-server" | "approach-ice"
                             )
                     })
-                    .and_then(|r| definition(r.source?))
-                    .and_then(|d| {
-                        d.play.iter().find_map(|e| match e {
-                            Effect::StartRun(plan) => Some(i64::from(plan.gain_after_success)),
-                            _ => None,
-                        })
-                    })
-                    .unwrap_or(0);
+                    .map_or(0, |r| {
+                        let event = r
+                            .source
+                            .and_then(definition)
+                            .and_then(|d| {
+                                d.play.iter().find_map(|e| match e {
+                                    Effect::StartRun(plan) => {
+                                        Some(i64::from(plan.gain_after_success))
+                                    }
+                                    _ => None,
+                                })
+                            })
+                            .unwrap_or_default();
+                        self.successful_run_income() + event
+                    });
                 let prize = self.contest_value(site, remaining + income, &bid.uid);
                 let differ = match aim {
                     Redirect => {

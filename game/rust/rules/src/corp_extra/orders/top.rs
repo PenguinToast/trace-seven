@@ -132,40 +132,29 @@ pub(super) fn play(g: &mut Game, uid: Uid) -> Result<()> {
     g.play_with_costs(card, None, true, crate::Location::Deck)
 }
 
-use trace7_cards::selection::Site;
+use trace7_cards::{payment::Payment, selection::Site};
 
 // A trash cost fixes the original slot before the ice leaves play. Bind it
 // to the waiting installation, so other trash triggers cannot overwrite it
 // and an empty remote survives until that installation is resolved.
 pub(super) fn reserve(g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
-    let (site, index) = g
-        .servers
-        .iter()
-        .find_map(|site| {
-            let i = site.ice.iter().position(|p| p.uid == uid && p.rezzed)?;
-            Some((Site::from_id(&site.id)?, u16::try_from(i).ok()?))
-        })
-        .ok_or("No eligible ice")?;
-    let slot = g
-        .pending_play(source)?
-        .iter_mut()
-        .find_map(|effect| match effect {
-            Effect::Corp(CorpEffect::Orders(InstallFirstIce(slot))) if slot.is_none() => Some(slot),
-            _ => None,
-        })
-        .ok_or("Missing ice installation")?;
-    *slot = Some((site, index));
+    g.capture_play_payment(source, uid)?;
     g.trash_corp_cost(uid)
 }
 
 pub(crate) fn reserves(task: &Task, server: &str) -> bool {
-    let reserves = |effect: &Effect| {
-        matches!(effect, Effect::Corp(CorpEffect::Orders(InstallFirstIce(Some((site, _)))))
-            if Site::from_id(server) == Some(*site))
+    let Some(site) = Site::from_id(server) else {
+        return false;
     };
     match task {
-        Task::AnnouncePlay { play, .. } => play.iter().any(reserves),
-        Task::Apply { effect, .. } => reserves(effect),
+        Task::AnnouncePlay {
+            payment: Some(Payment::Vacated { site: held, .. }),
+            ..
+        } => site == *held,
+        Task::Apply {
+            effect: Effect::Corp(CorpEffect::Orders(InstallFirstIce(Some((held, _))))),
+            ..
+        } => site == *held,
         _ => false,
     }
 }

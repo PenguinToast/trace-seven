@@ -1,8 +1,9 @@
 //! Traces are independently opt-in. The queue contains only coarse static
 //! categories, aggregate timings and booleans, including on failure. Nothing
 //! here accepts raw errors, credential values, query text or match identifiers.
+pub(crate) mod capture;
 #[cfg(test)]
-mod tests;
+pub(in crate::native) mod tests;
 mod wire;
 use super::{Command, Label, Metrics, export};
 use reqwest::{Client, Url};
@@ -35,6 +36,20 @@ struct Step {
     start: Instant,
     duration: Duration,
     error: bool,
+    reader: Option<(Label, usize)>,
+    parent: Option<usize>,
+    incomplete: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Write {
+    #[default]
+    None,
+    Pending,
+    Committed,
+    Replayed,
+    RolledBack,
+    Unconfirmed,
 }
 
 #[derive(Default)]
@@ -42,21 +57,77 @@ pub(super) struct Details {
     steps: Vec<Step>,
     slow_commit: bool,
     truncated: bool,
-    pub replayed: bool,
+    pub write: Write,
+    pub retry: bool,
+    pub delivery_failure: bool,
+    pub database_failure: bool,
+    pub sql_state: Option<Label>,
+    pub solo: Option<Label>,
 }
 impl Details {
+    pub(super) fn begin(&mut self, name: Label, parent: Option<usize>) -> Option<usize> {
+        let index = self.steps.len();
+        if index >= MAX_SPANS - 2 {
+            self.truncated = true;
+            return None;
+        }
+        self.steps.push(Step {
+            name,
+            start: Instant::now(),
+            duration: Default::default(),
+            error: false,
+            reader: None,
+            parent,
+            incomplete: true,
+        });
+        Some(index)
+    }
+
+    pub(super) fn finish(&mut self, index: usize, error: bool) {
+        let step = &mut self.steps[index];
+        // A bounded batch may have replaced the last child with COMMIT.
+        if step.incomplete {
+            step.duration = step.start.elapsed();
+            step.error = error;
+            step.incomplete = false;
+        }
+    }
+
     pub fn step(&mut self, name: Label, start: Instant, duration: Duration, error: bool) {
         self.slow_commit |= name == "db.commit" && duration >= Duration::from_millis(100);
         if self.steps.len() >= MAX_SPANS - 2 {
             self.truncated = true;
-            return;
+            // A long reconstruction cannot crowd out the COMMIT that
+            // explains why the request was retained in the first place.
+            if name != "db.commit" {
+                return;
+            }
+            self.steps.pop();
         }
         self.steps.push(Step {
             name,
             start,
             duration,
             error,
+            reader: None,
+            parent: None,
+            incomplete: false,
         });
+    }
+
+    pub fn reconstruction(
+        &mut self,
+        at: Instant,
+        path: Label,
+        steps: usize,
+        parent: Option<usize>,
+    ) {
+        let len = self.steps.len();
+        self.step("game.reconstruct", at, at.elapsed(), false);
+        if let Some(step) = self.steps.get_mut(len) {
+            step.reader = Some((path, steps));
+            step.parent = parent;
+        }
     }
 }
 
@@ -87,8 +158,33 @@ struct Request {
     details: Details,
 }
 
-fn roll(rejection: bool) -> bool {
-    getrandom::u32().is_ok_and(|n| n < u32::MAX / if rejection { 100 } else { 200 })
+fn roll() -> f64 {
+    getrandom::u32().map_or(1., |n| f64::from(n) / (f64::from(u32::MAX) + 1.))
+}
+
+fn sample_http(route: Label, status: Label, ms: f64, roll: impl FnOnce() -> f64) -> bool {
+    matches!(status, "5xx" | "aborted")
+        || route != "health" && (ms > 250. || roll() < if status == "4xx" { 0.01 } else { 0.005 })
+}
+
+fn sample_command(
+    command: &Command,
+    duration: Duration,
+    important: bool,
+    roll: impl FnOnce() -> f64,
+) -> bool {
+    command.outcome == "error"
+        || important
+        || duration > Duration::from_millis(250)
+        || command.wait > Duration::from_millis(100)
+        || matches!(command.path, "history" | "log" | "rewind")
+        || command.outcome != "ok" && matches!(command.kind, "read" | "write")
+        || roll()
+            < if command.outcome == "rejected" {
+                0.01
+            } else {
+                0.005
+            }
 }
 
 impl Pending {
@@ -155,13 +251,14 @@ impl Traces {
         &self,
         method: Label,
         route: Label,
-        status: Label,
-        code: u16,
+        response: super::HttpStatus,
         ms: f64,
         operation: Option<Label>,
+        details: Details,
     ) {
+        let status = response.class();
         let error = matches!(status, "5xx" | "aborted");
-        if !error && (route == "health" || ms <= 250. && !roll(status == "4xx")) {
+        if !sample_http(route, status, ms, roll) {
             return;
         }
         let operation = if route == "api" {
@@ -179,12 +276,12 @@ impl Traces {
                     route,
                     operation,
                     status,
-                    code,
+                    code: response.0,
                 },
                 ended: Instant::now(),
                 duration,
                 error,
-                details: Details::default(),
+                details,
             },
             false,
         );
@@ -193,17 +290,12 @@ impl Traces {
         let ended = Instant::now();
         let duration = ended.duration_since(command.started);
         let error = command.outcome == "error";
-        let failed = command.outcome != "ok";
-        let important =
-            details.slow_commit || details.replayed || command.kind == "write" && failed;
-        let sample = error
-            || important
-            || duration > Duration::from_millis(250)
-            || command.wait > Duration::from_millis(100)
-            || matches!(command.path, "history" | "log" | "rewind")
-            || failed && matches!(command.kind, "read" | "write")
-            || roll(command.outcome == "rejected");
-        if !sample {
+        let important = details.slow_commit
+            || details.retry
+            || details.delivery_failure
+            || details.write == Write::Replayed
+            || command.kind == "write" && command.outcome != "ok";
+        if !sample_command(command, duration, important, roll) {
             return;
         }
         self.pending.lock().unwrap().offer(

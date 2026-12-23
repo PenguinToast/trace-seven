@@ -9,8 +9,11 @@ use trace7_rules::{
     cards::{
         Access, CorpEffect as Corp, Run, RunnerEffect as Runner,
         modes::{Count, Key, Reward},
-        orders::{Batch, Build, Orders},
-        selection::{Exchange, GripInstall, Instead, RunnerPile, StackChoice},
+        orders::{Build, Orders},
+        selection::{
+            GripInstall, Instead, RunnerPile, StackChoice,
+            batch::{GripCards, Movement},
+        },
     },
     effects::Task,
 };
@@ -391,31 +394,21 @@ impl Commitment {
                 );
                 vec![Effect::BadPublicity(1)]
             }
-            Self::RetrievedEquipment => {
-                let instruction = Body::Trigger(trace7_rules::Event::TurnStarted);
-                let effects = instruction.effects(game, source, None);
-                let [Effect::RunnerPile(RunnerPile::TrashEquipmentForDraw { cards, credits })] =
-                    effects.as_slice()
-                else {
-                    panic!("missing trash benefit")
-                };
-                assert!(progress["drawn"].is_null());
-                vec![Effect::Draw(*cards), Effect::Gain(*credits)]
+            Self::RetrievedEquipment | Self::AfterTrade => {
+                if matches!(self, Self::RetrievedEquipment) {
+                    assert!(progress["drawn"].is_null());
+                }
+                let target = progress
+                    .get("q")
+                    .filter(|q| q.get("$piece").is_some())
+                    .map(copy);
+                game.trade(source)
+                    .expect("missing trade")
+                    .benefit
+                    .effects(target)
+                    .expect("missing trade target")
+                    .into_owned()
             }
-            Self::AfterTrade => match trace7_rules::definition(id)
-                .unwrap()
-                .rig_trade
-                .unwrap()
-                .exchange
-            {
-                Exchange::TrashFor(amount) => vec![Effect::Gain(amount)],
-                Exchange::TrashForPrice { draw } => vec![
-                    Effect::GainPrintedCost(copy(&progress["q"])),
-                    Effect::Draw(draw),
-                ],
-                Exchange::ReturnNonVirusTrojan { store } => vec![Effect::Store(store)],
-                _ => panic!("missing trade benefit"),
-            },
             Self::Derez | Self::DerezIce => {
                 let uid = match self {
                     Self::Derez => copy(&progress["t"]),
@@ -464,13 +457,31 @@ impl Commitment {
                 vec![Effect::Gain(*reward)]
             }
             Self::DrawForMoved => {
-                let cards = progress["chosen"]
+                let source = trace7_rules::Source::from(game.piece(source).unwrap());
+                let targets = progress["chosen"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|piece| (copy(&piece["t"]), piece["directive"].as_bool().unwrap()))
+                    .map(|entry| {
+                        let uid = copy(&entry["t"]);
+                        let p = game.piece(uid).unwrap();
+                        // The archived flag records whether this was an active
+                        // directive *before* trash moved it out of the rig.
+                        let directive = entry["directive"].as_bool().unwrap();
+                        assert!(!directive || p.id.card().has_subtype("directive"));
+                        trace7_rules::cards::batches::Target {
+                            uid,
+                            id: p.id,
+                            faceup: if p.id.card().has_subtype("directive") {
+                                directive
+                            } else {
+                                p.faceup
+                            },
+                            installed_copy: false,
+                        }
+                    })
                     .collect();
-                return vec![Task::DrawForMoved(cards)];
+                return vec![Task::AfterRigTrash { source, targets }];
             }
             Self::NetAfterTags => {
                 return vec![Task::NetAfterTags {
@@ -539,7 +550,7 @@ impl Commitment {
                     panic!("missing post-damage action")
                 };
                 assert_eq!(progress["reset"], true);
-                vec![*after, Effect::Runner(Runner::ClearPower)]
+                vec![*after, Effect::ClearPower]
             }
             Self::Distribution => {
                 let [
@@ -594,25 +605,48 @@ impl Commitment {
                 let amount = n.unwrap();
                 assert!(amount >= 0);
                 vec![match *printed {
-                    Effect::Corp(Corp::Batch(
-                        Batch::TrashHq { per, .. } | Batch::TrashRezzed { per },
-                    )) => Effect::Gain(per.checked_mul(amount).unwrap()),
-                    Effect::Corp(Corp::Batch(Batch::TrashForTags)) => {
-                        Effect::Tag(amount.try_into().unwrap())
+                    Effect::Corp(Corp::Batch(batch)) => {
+                        let after = trace7_rules::definition(id)
+                            .unwrap()
+                            .batch_plan(batch)
+                            .after
+                            .expect("committed batch continuation");
+                        let moved = usize::try_from(amount).unwrap();
+                        after(trace7_rules::cards::batches::Outcome {
+                            selected: moved,
+                            moved,
+                            targets: &[],
+                        })
+                        .unwrap()
+                        .expect("credit or tag effect")
                     }
-                    Effect::RunnerPile(RunnerPile::TrashPrograms {
-                        limit,
-                        base,
-                        per_program,
-                    }) => {
-                        assert!(amount <= i16::from(limit));
-                        Effect::Gain(base + per_program * amount)
-                    }
-                    Effect::RunnerPile(RunnerPile::TrashCopies(rate)) => {
-                        Effect::Draw(rate * u8::try_from(amount).unwrap())
-                    }
-                    Effect::RunnerPile(RunnerPile::ScrapEquipment) => {
-                        Effect::Runner(Runner::SearchStack(StackChoice::Equipment(amount)))
+                    Effect::RunnerPile(RunnerPile::MoveCards { movement, limit }) => {
+                        let n = usize::try_from(amount).unwrap();
+                        assert!(limit.is_none_or(|max| n <= usize::from(max)));
+                        match movement {
+                            Movement::TrashGrip(GripCards::Programs) => {
+                                let then = trace7_rules::definition(id)
+                                    .unwrap()
+                                    .after_runner_batch
+                                    .unwrap();
+                                then(trace7_rules::cards::batches::Outcome {
+                                    selected: n,
+                                    moved: n,
+                                    ..Default::default()
+                                })
+                                .unwrap()
+                                .unwrap()
+                            }
+                            // The original generator had already multiplied the
+                            // draw and summed the selected equipment's prices.
+                            Movement::TrashGrip(GripCards::Any) => {
+                                Effect::Draw(n.try_into().unwrap())
+                            }
+                            Movement::TrashGrip(GripCards::Equipment) => {
+                                Effect::Runner(Runner::SearchStack(StackChoice::Equipment(amount)))
+                            }
+                            _ => panic!("unexpected grip obligation"),
+                        }
                     }
                     Effect::Runner(Runner::BuyPower) => Effect::Runner(Runner::Power(amount)),
                     Effect::Corp(Corp::Orders(Orders::BuyIcePower)) => {

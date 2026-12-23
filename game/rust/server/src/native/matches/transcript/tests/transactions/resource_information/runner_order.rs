@@ -118,6 +118,45 @@ fn until_runner_start(t: &mut Table) {
     });
 }
 
+#[test]
+fn a_breach_assignment_shows_the_reacting_copy_before_the_public_choice() {
+    for site in [None, Some("hq")] {
+        let mut t = placed(&["security_testing"], |_| {});
+        until_runner_start(&mut t);
+        let g = t.game.trusted_game();
+        let source = g.handle(&g.rig[0]);
+        let question = t.frames.last().unwrap();
+        for viewer in VIEWERS {
+            let view = question.view(viewer);
+            // The reaction banner is live decision metadata. Public
+            // recordings carry only the committed server declaration.
+            if matches!(viewer, "corp" | "runner") {
+                assert_eq!(view["reaction"], json!({"source":"security_testing"}));
+            } else {
+                assert!(view.get("reaction").is_none(), "{viewer}");
+            }
+            assert!(view.get("choices").is_none(), "{viewer}");
+        }
+        assert!(t.game.menu(Corp).is_empty());
+        play(
+            &mut t,
+            Action::Runner(Choice::Assign(site.map(String::from))),
+        );
+        for viewer in VIEWERS {
+            let view = t.frames.last().unwrap().view(viewer);
+            assert!(view.get("reaction").is_none(), "{viewer}");
+            if let Some(site) = site {
+                let choice = &view["choices"][0];
+                assert_eq!(choice["id"], "security_testing");
+                assert_eq!(choice["source"], source);
+                assert_eq!(choice["server"], site);
+            } else {
+                assert!(view.get("choices").is_none(), "{viewer}");
+            }
+        }
+    }
+}
+
 // runnerOrder:115
 #[test]
 fn three_mark_sources_identify_one_server_and_do_not_delay_income() {

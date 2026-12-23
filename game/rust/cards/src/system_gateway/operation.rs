@@ -30,6 +30,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "neurospike",
         &Definition {
+            timing: crate::eligibility::Timing {
+                damage_threat: Some(|p| p.can_draw && p.grip < p.scored.max(0) as usize),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             ai: &[Hint::DamagePerPointScored],
             warning: Some(Warning::NoScoredPoints),
             triggers: &[when(Event::Played, |_| {

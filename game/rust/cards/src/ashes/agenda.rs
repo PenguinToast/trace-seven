@@ -17,7 +17,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         ..Definition::EMPTY
     }),
     ("flower_sermon", &Definition {
-        turn_limits: &[TurnLimit::new("Reveal and draw", Usage::Source)],
+        turn_limits: &[TurnLimit::new("Reveal and draw", Usage::AgendaCounter)],
         timing: Timing {
             smart_stop: Some(|w| w.rd >= 2 && (w.name == "end-window" || w.hq < w.approach_cards
                 || w.name == "approach-server" && matches!(w.server, Some("hq" | "rd")))),
@@ -38,7 +38,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     }),
     ("transport_monopoly",&Definition{
         scoring:Some(&Scoring::CORP_EFFECT),
-        turn_limits:&[TurnLimit::new("Prevent run success",Usage::Source)],
+        turn_limits:&[TurnLimit::new("Prevent run success",Usage::AgendaCounter)],
         timing:Timing{
             smart_stop:Some(|w|w.name=="approach-server" && !w.success_blocked),
             ..Timing::DEFAULT
@@ -52,6 +52,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     ("false_lead", &Definition {
         scoring:Some(&Scoring::CORP_EFFECT),
         timing:Timing {
+            carry_from_start:true,
             smart_stop:Some(|w| w.active == Side::Runner && w.runner_clicks >= 2
                 && match w.name {
                     "start-window"=>true,
@@ -78,6 +79,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         ..Definition::EMPTY
     }),
     ("sds_drone_deployment", &Definition {
+        reactions: &[Reaction::optional(Event::Scored, |g| g.has_target())],
         order_rule: Some(&Rule::Target(crate::selection::Target {
             prompt:"Trash a program",
             ..crate::selection::Target::trash(|t| t.faceup && t.card.kind == trace7_catalog::Kind::Program)
@@ -153,9 +155,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             scoring: Some(&Scoring::COUNTER_BONUS),
             reactions: &[Reaction::optional(Event::Scored, |g| g.other_scored_copy())],
             triggers: &[when(Event::Scored, |_| Decision::Apply(|game| {
-                let copies = game.count(Count::ScoredCopies(Side::Corp))
-                    + game.count(Count::ScoredCopies(Side::Runner));
-                if copies > 1 {
+                if game.other_scored_copy() {
                     game.add_agenda_counters(Side::Corp, 1)?;
                 }
                 Ok(())

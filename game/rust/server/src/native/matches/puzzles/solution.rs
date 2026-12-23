@@ -1,22 +1,36 @@
 //! A demonstration starts from the authored position with its own bot and
 //! priority state. It cannot see live player choices, deck order or progress.
-use super::super::{Timing, board, bot, playback};
+use super::super::{Timing, board, bot, playback, timeline::PendingLog};
 mod author;
+#[cfg(test)]
+pub(super) use author::encode::diagnostic as record_action;
 mod bundle;
+#[cfg(test)]
+pub(super) use bundle::record as record_bundle;
+#[cfg(test)]
+mod books;
+mod legacy;
+#[cfg(test)]
+mod wire_tests;
+pub(super) use legacy::{catalog, legacy_question};
+#[cfg(test)]
 mod locations;
+pub(super) mod menu;
 mod payment;
 use super::super::plan::{self, Choice as BoardChoice};
-use locations::{location, slot_of};
+#[cfg(test)]
+pub(super) use locations::{location, slot_of};
 mod controls;
 use super::{ManualMatch, Plan, PrintId, Result, Side};
-pub(in crate::native) use author::author_play;
+pub(in crate::native) use author::{author_play, diagnostic_options};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 const UNAVAILABLE: &str = "This puzzle has no demonstration.";
 
-/// Only for resolving and recording portable actions. Use the normal
+/// Populate portable recording fields in editor output. Use the normal
 /// projection for every frame sent to a seat or to a replay viewer.
+#[cfg(test)]
 pub(super) fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Value {
     if let Some(rows) = view["actions"].as_array_mut() {
         for (row, action) in rows.iter_mut().zip(game.menu(side)) {
@@ -28,6 +42,7 @@ pub(super) fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Val
             }
         }
     }
+    author::encode::distinguish(game, side, &mut view);
     view
 }
 
@@ -37,30 +52,20 @@ pub(super) fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Val
 #[serde(deny_unknown_fields)]
 struct Print {
     id: PrintId,
+    #[serde(skip_serializing_if = "Option::is_none")]
     uid: Option<String>,
 }
 
-impl Print {
-    fn matches(&self, view: &Value, id: &Value, uid: &Value) -> bool {
-        id == self.id.name()
-            && self.uid.as_ref().is_none_or(|path| {
-                location(view, path).is_some_and(|face| face["uid"] == *uid && face["id"] == *id)
-            })
-    }
-
-    /// A funding account or a triggered subject carries only a handle. Resolve
-    /// its visible face first. Portable paths disambiguate duplicate prints.
-    fn visible(&self, view: &Value, uid: &Value) -> bool {
-        slot_of(view, uid)
-            .and_then(|slot| location(view, &slot))
-            .is_some_and(|face| self.matches(view, &face["id"], uid))
-    }
-
-    fn action(&self, view: &Value, action: &Value) -> bool {
-        self.matches(view, &action["id"], &action["card"])
-    }
+/// A granted fire can address another piece of ice, even outside a run.
+/// Both the author and the reader resolve the same visible subject.
+#[cfg(test)]
+fn focused_ice(view: &Value) -> Option<&Value> {
+    let focus = &view["focus"];
+    let id = trace7_live::manual::id(focus["id"].as_str()?).ok()?;
+    (id.card().kind == trace7_live::manual::Kind::Ice).then_some(focus)
 }
 
+#[cfg(test)]
 pub(super) fn current_ice(view: &Value) -> Option<&Value> {
     if view["run"]["temporaryIce"].is_object() {
         return Some(&view["run"]["temporaryIce"]);
@@ -88,18 +93,44 @@ fn resume_timing<'de, D: serde::Deserializer<'de>>(
 pub(super) struct Step {
     pub(super) actor: Side,
     #[serde(
+        default,
+        deserialize_with = "variant",
+        skip_serializing_if = "Option::is_none"
+    )]
+    variant: Option<String>,
+    #[serde(
         rename = "resumeTiming",
         default,
         deserialize_with = "resume_timing",
         skip_serializing_if = "Option::is_none"
     )]
     resume_timing: Option<u8>,
+    #[serde(
+        default,
+        deserialize_with = "bundle::decode",
+        skip_serializing_if = "Option::is_none"
+    )]
+    bundle: Option<bundle::Bundle>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    bundle: Option<bundle::Selection>,
     credits: Option<i16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     clicks: Option<u8>,
     #[serde(flatten)]
     command: Command,
+}
+
+fn variant<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    let id = String::deserialize(d)?;
+    if id.len() != 32
+        || !id
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    {
+        return Err(serde::de::Error::custom("Invalid puzzle variant"));
+    }
+    Ok(Some(id))
 }
 
 // Only interpret fields belonging to the recorded command. In particular,
@@ -121,6 +152,7 @@ enum Command {
     },
     Install {
         card: Print,
+        #[serde(skip_serializing_if = "Option::is_none")]
         server: Option<String>,
     },
     EndTurn {},
@@ -141,10 +173,12 @@ enum Command {
     },
     Bid {
         contest: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
     },
     Pay {
         account: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
         #[serde(skip_serializing_if = "Option::is_none")]
         remaining: Option<Vec<payment::Share>>,
@@ -157,6 +191,7 @@ enum Command {
     Pass {},
     Approach {
         server: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
         ice: Option<Print>,
     },
     Steal {
@@ -164,31 +199,44 @@ enum Command {
     },
     Trash {
         card: Print,
+        #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
     },
     Leave {
         card: Print,
     },
     Choice {
+        #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         purpose: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         mode: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         amount: Option<u16>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         server: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         answer: Option<bool>,
     },
     Ability {
         source: Print,
+        #[serde(skip_serializing_if = "Option::is_none")]
         target: Option<Print>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         mode: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         index: Option<usize>,
     },
     Select {
+        #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         purpose: Option<String>,
         targets: [Target; 1],
     },
     Subtypes {
+        #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
         types: Vec<String>,
     },
@@ -234,30 +282,7 @@ enum Target {
     },
 }
 
-impl Target {
-    fn matches(&self, v: &Value, action: &Value) -> bool {
-        match self {
-            Self::Card(card) => card.action(v, action),
-            Self::Slot {
-                server,
-                zone,
-                position,
-            } => {
-                let Some(index) = position.checked_sub(1) else {
-                    return false;
-                };
-                matches!(zone.as_str(), "root" | "ice")
-                    && action["card"].is_string()
-                    && v["servers"].as_array().is_some_and(|sites| {
-                        sites
-                            .iter()
-                            .any(|s| s["id"] == *server && s[zone][index]["uid"] == action["card"])
-                    })
-            }
-        }
-    }
-}
-
+#[cfg(test)]
 fn approaching(v: &Value) -> Option<&Value> {
     let position = usize::try_from(v["run"]["position"].as_u64()?)
         .ok()?
@@ -269,296 +294,119 @@ fn approaching(v: &Value) -> Option<&Value> {
         .get(position)
 }
 
-impl Command {
-    fn matches(&self, v: &Value, a: &Value) -> bool {
-        use Command::*;
-        let focus = &v["focus"];
-        let focused = |p: &Print| p.matches(v, &focus["id"], &focus["uid"]);
-        let access = |p: &Print| {
-            if v["access"]["id"].is_string() {
-                p.matches(v, &v["access"]["id"], &v["access"]["uid"])
-            } else {
-                focused(p)
-            }
-        };
-        match self {
-            Advance { card } => a["kind"] == "advance" && card.action(v, a),
-            Score { card } => a["kind"] == "score" && card.action(v, a),
-            Rez { card } => a["kind"] == "rez" && card.action(v, a),
-            Play { card } => a["kind"] == "play" && card.action(v, a),
-            Install { card, server } => {
-                // An effect may select the copy first and offer only
-                // destinations. Playback records the focused copy in that
-                // case. Never match a server alone or ignore a quoted UID.
-                let target = if a["id"].is_string() || a["card"].is_string() {
-                    (a["kind"] == "play" || a["pickPurpose"] == "install") && card.action(v, a)
-                } else {
-                    a["kind"] == "choice"
-                        && a["pickPurpose"] == "install"
-                        && a["server"].is_string()
-                        && focused(card)
-                };
-                target
-                    && server.as_deref()
-                        == a["server"]
-                            .as_str()
-                            .or(a["fixedServer"].as_str())
-                            .or(a["serverInstall"]["server"].as_str())
-            }
-            Pause { .. } | Timing { .. } | CancelOrder {} => false,
-            EndTurn {} => a["kind"] == "end-turn",
-            JackOut {} => a["kind"] == "jack-out",
-            RemoveTag {} => a["kind"] == "remove-tag",
-            Purge {} => a["kind"] == "purge",
-            Expend { card } => a["kind"] == "expend" && card.action(v, a),
-            Bid { contest, source } => {
-                a["kind"] == "choice"
-                    && a["mode"].is_number()
-                    && source.as_ref().is_none_or(focused)
-                    && match contest.as_str() {
-                        "psi" => !v["psiBid"].is_null(),
-                        "trace" => !v["traceBid"].is_null(),
-                        _ => false,
-                    }
-            }
-            Pay {
-                account, source, ..
-            } => {
-                a["kind"] == "choice"
-                    && a["mode"].is_number()
-                    && payment::unassigned(v)
-                        .next()
-                        .is_some_and(|s| payment::matches(v, s, account, source.as_ref()))
-            }
-            Credit {} => a["kind"] == "credit",
-            Draw {} => a["kind"] == "draw",
-            Run { server } => {
-                (a["kind"] == "run" && a["server"] == *server)
-                    || (a["pickPurpose"] == "run" && a["mode"] == *server)
-            }
-            Pass {} => a["kind"] == "continue",
-            Approach { server, ice } => {
-                a["kind"] == "continue"
-                    && v["run"]["server"] == *server
-                    && v["phase"] == "movement"
-                    && v["window"].is_null()
-                    && ice.as_ref().is_none_or(|p| {
-                        approaching(v).is_some_and(|q| p.matches(v, &q["id"], &q["uid"]))
-                    })
-            }
-            Steal { card } => a["access"] == "steal" && access(card),
-            Leave { card } => a["access"] == "leave" && access(card),
-            Trash { card, source } => {
-                if a["kind"] == "trash-resource" {
-                    return source.is_none() && card.action(v, a);
-                }
-                a["access"] == "trash"
-                    && access(card)
-                    && match source {
-                        None => a["accessSource"].is_null(),
-                        Some(s) => s.matches(v, &a["accessSource"], &a["accessUid"]),
-                    }
-            }
-            Choice {
-                source,
-                purpose,
-                mode,
-                amount,
-                server,
-                answer,
-            } => {
-                a["kind"] == "choice"
-                    && source.as_ref().is_none_or(|s| {
-                        if mode.as_deref() == Some("skip-faceup") {
-                            s.matches(v, &a["accessSource"], &Value::Null)
-                        } else {
-                            focused(s)
-                        }
-                    })
-                    && purpose.as_deref() == a["pickPurpose"].as_str()
-                    && *answer == a["answer"].as_bool()
-                    && match (amount, server, mode) {
-                        // The portable format normalizes decimal option keys
-                        // to numbers (engine/playbackMove.ts, playedMove).
-                        (Some(n), None, None) => {
-                            a["mode"] == *n
-                                || a["mode"].as_str().is_some_and(|s| {
-                                    (1..=6).contains(&s.len())
-                                        && s.bytes().all(|b| b.is_ascii_digit())
-                                        && s.parse::<u16>() == Ok(*n)
-                                })
-                        }
-                        (None, Some(site), None) => {
-                            a["mode"] == *site || a["server"] == *site
-                                // The portable central access choice records the attacked
-                                // server, even when the actual breach was redirected.
-                                || (purpose.as_deref() == Some("access")
-                                    && a["mode"].is_null() && a["server"].is_null()
-                                    && a["card"].is_null() && a["id"].is_null()
-                                    && a["cardPick"] != true
-                                    && v["run"]["server"] == *site)
-                        }
-                        (None, None, Some(id)) => a["mode"] == *id,
-                        (None, None, None) => a["mode"].is_null() && a["subIndex"].is_null(),
-                        _ => false,
-                    }
-            }
-            Ability {
-                source,
-                target,
-                mode,
-                index,
-            } => {
-                let offered = a["abilityMode"]
-                    .as_str()
-                    .or_else(|| (a["dynamic"] == "pump").then_some("pump"))
-                    .or_else(|| a["breakCount"].is_number().then_some("break"));
-                let subject = a.get("target").or_else(|| a.get("triggerSubject"));
-                if let Some(p) = target {
-                    let Some(uid) = subject else { return false };
-                    if !p.visible(v, uid) {
-                        return false;
-                    }
-                } else if subject.is_some() {
-                    return false;
-                }
-                matches!(
-                    a["kind"].as_str(),
-                    Some("ability" | "runner-ability" | "dynamic-ability")
-                ) && a["dynamic"] != "auto-pump-and-break"
-                    && source.action(v, a)
-                    && mode.as_deref() == offered
-                    && *index == a["abilityIndex"].as_u64().map(|n| n as usize)
-            }
-            Select {
-                source,
-                purpose,
-                targets: [target],
-            } => {
-                matches!(a["kind"].as_str(), Some("select" | "choice"))
-                    && source.as_ref().is_none_or(focused)
-                    && purpose.as_deref() == a["pickPurpose"].as_str()
-                    && target.matches(v, a)
-            }
-            Subtypes { source, types } => {
-                let message = &a["message"];
-                source.as_ref().is_none_or(focused)
-                    && !types.is_empty()
-                    && match message["kind"].as_str() {
-                        Some("iceType") => types.len() == 1 && message["type"] == types[0],
-                        Some("iceTypes") => message["types"]
-                            .as_array()
-                            .is_some_and(|v| v.iter().eq(types)),
-                        _ => false,
-                    }
-            }
-            Subroutine { ice, index, effect } => {
-                // Some effects fire a printed subroutine outside an encounter.
-                // The legal offer then belongs to the focused ice. A nested
-                // encounter can still have a different current ice.
-                if effect == "fire"
-                    && a["pickPurpose"] == "fireSub"
-                    && v["focus"]["id"]
-                        .as_str()
-                        .and_then(|s| trace7_live::manual::id(s).ok())
-                        .is_some_and(|id| id.card().kind == trace7_live::manual::Kind::Ice)
-                {
-                    return a["kind"] == "choice"
-                        && focused(ice)
-                        && a.get("subIndex").unwrap_or(&a["mode"]) == index;
-                }
-                let Some(live) = current_ice(v) else {
-                    return false;
-                };
-                let row = &live["subs"][*index];
-                a["kind"] == "choice"
-                    && match effect.as_str() {
-                        "break" => a["subIndex"] == *index && a["pickPurpose"] != "fireSub",
-                        "fire" => {
-                            a["pickPurpose"] == "fireSub"
-                                && a.get("subIndex").unwrap_or(&a["mode"]) == index
-                        }
-                        _ => false,
-                    }
-                    && ice.matches(v, &live["id"], &live["uid"])
-                    && row["broken"] == false
-                    && row["fired"] == false
-            }
-            Break {
-                ice,
-                breaker,
-                subroutines,
-                break_counter,
-                counter_boost,
-            } => {
-                let Some(live) = current_ice(v) else {
-                    return false;
-                };
-                a["kind"] == "dynamic-ability"
-                    && a["dynamic"] == "auto-pump-and-break"
-                    && a["breakCounter"] == json!(break_counter)
-                    && a["counterBoost"] == json!(counter_boost)
-                    && breaker.action(v, a)
-                    && ice.matches(v, &live["id"], &live["uid"])
-                    && !subroutines.is_empty()
-                    && live["subs"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .enumerate()
-                        .filter_map(|(i, row)| {
-                            (row["broken"] != true && row["fired"] != true).then_some(i)
-                        })
-                        .eq(subroutines.iter().copied())
-            }
-        }
-    }
+/// A puzzle log uses the same seat-filtered journal as a live decision.
+/// Keep only the latest decision on the board. The recorder can separately
+/// request all messages for the solver or the current reply author.
+fn log_tail(view: &mut Value, messages: &[Value], count: usize) {
+    // A blank live-board log must not mask an authored journal.
+    view.as_object_mut().unwrap().remove("log");
+    view["logCount"] = count.into();
+    view["logMessages"] = json!(messages);
 }
 
-impl Step {
-    pub(super) fn resolve(&self, v: &Value) -> Option<usize> {
-        if self.bundle.is_some()
-            || matches!(
-                self.command,
-                Command::Pay {
-                    remaining: Some(_),
-                    ..
-                }
-            )
-        {
-            return None;
-        }
-        self.index(v)
+/// Solver-only replay facts carry neither the authorization to run a
+/// shortcut nor the recorder's selectors for private and duplicate copies.
+/// Preserve the selected command separately from the effective move. In
+/// particular an ICE replacement can have a lower price than the offer.
+fn played_move(
+    game: &ManualMatch,
+    view: &Value,
+    movement: &Value,
+    choice: &BoardChoice,
+) -> Result<Value> {
+    let actor = game.trusted_game().side;
+    if let Some((indices, trace7_live::manual::TriggerPlan::Order)) = choice.group() {
+        let offers = indices.iter().map(|&i| view["actions"][i].clone());
+        return playback::Group::capture(view, offers, playback::Batch::Order)
+            .map(|g| g.movement(actor.name()))
+            .ok_or_else(|| UNAVAILABLE.into());
     }
+    if let Some(action) = game.menu(actor).get(choice.index)
+        && let Ok(selection) = choice.selected(action)
+        && (selection.replacements().is_some() || selection.discards().is_some())
+        && let Some(detail @ (playback::Detail::Install { .. } | playback::Detail::Discard { .. })) =
+            playback::Detail::capture(game, &selection, || std::borrow::Cow::Borrowed(view))
+    {
+        let mut fact = json!(detail);
+        fact["actor"] = json!(actor);
+        if let Some(removed) = fact["removed"].as_array_mut() {
+            for row in removed {
+                if let Some(card) = row["card"].as_object_mut() {
+                    card.remove("uid");
+                }
+            }
+        }
+        return Ok(fact);
+    }
+    let mut fact = movement.clone();
+    // An ordering command validates the complete permutation, but the last
+    // remaining card falls into place without another selection.
+    let g = game.trusted_game();
+    if matches!(
+        g.prompt.map(|p| p.effect),
+        Some(trace7_live::manual::cards::Effect::OrderRd { .. })
+    ) && let Some(choices) = choice.picks()
+        && Some(choices.len()) == g.picks_remaining()
+        && let Some(picks) = fact
+            .get_mut("bundle")
+            .and_then(|b| b.get_mut("pickKeys"))
+            .and_then(Value::as_array_mut)
+    {
+        picks.pop();
+    }
+    Ok(fact)
+}
 
-    fn index(&self, v: &Value) -> Option<usize> {
-        if v["side"] != self.actor.name() {
-            return None;
+fn playback_move(mut movement: Value) -> Value {
+    let Some(fields) = movement.as_object_mut() else {
+        return movement;
+    };
+    fields.remove("variant");
+    fields.remove("resumeTiming");
+    if let Some(bundle) = fields.remove("bundle") {
+        if fields.get("kind").and_then(Value::as_str) == Some("break")
+            && let Some(subs) = bundle["breakPlan"]["subs"].as_array()
+        {
+            fields.insert("subroutines".into(), json!(subs));
         }
-        let mut choices = v["actions"]
-            .as_array()?
-            .iter()
-            .enumerate()
-            .filter(|(_, a)| {
-                if matches!(self.command, Command::Bid { .. } | Command::Pay { .. }) {
-                    return self.credits.is_some_and(|n| n >= 0 && a["mode"] == n)
-                        && self.clicks.is_none()
-                        && self.command.matches(v, a);
-                }
-                self.credits.is_none_or(|n| {
-                    a["creditCost"]
-                        .as_i64()
-                        .or(a["installCost"].as_i64())
-                        .unwrap_or(0)
-                        == i64::from(n)
-                }) && self
-                    .clicks
-                    .is_none_or(|n| a["clickCost"].as_u64().unwrap_or(0) == u64::from(n))
-                    && self.command.matches(v, a)
-            });
-        let (i, _) = choices.next()?;
-        choices.next().is_none().then_some(i)
+        if fields.get("kind").and_then(Value::as_str) == Some("select")
+            && let Some(steps) = bundle["pickKeys"].as_array()
+            && steps
+                .iter()
+                .all(|step| step["kind"] == "select" && step["targets"].is_array())
+        {
+            let targets = steps
+                .iter()
+                .flat_map(|step| step["targets"].as_array().into_iter().flatten().cloned())
+                .collect();
+            fields.insert("targets".into(), Value::Array(targets));
+        }
     }
+    if let Some(shares) = fields.get_mut("remaining").and_then(Value::as_array_mut) {
+        for share in shares {
+            if let Some(source) = share.get_mut("source").and_then(Value::as_object_mut) {
+                source.remove("uid");
+            }
+        }
+    }
+    for key in ["card", "target", "source", "breaker", "ice"] {
+        if let Some(card) = fields.get_mut(key).and_then(Value::as_object_mut) {
+            card.remove("uid");
+        }
+    }
+    if let Some(targets) = fields.get_mut("targets").and_then(Value::as_array_mut) {
+        for target in targets.iter_mut().filter_map(Value::as_object_mut) {
+            target.remove("uid");
+        }
+    }
+    movement
+}
+
+/// Authored positions can include a title, an opposing opening turn and
+/// startup effects. Project them from the same journal as a live opening.
+fn opening_messages(game: &ManualMatch, viewer: Side) -> Vec<Value> {
+    use super::super::{events::Events, transcript};
+    transcript::render(game, viewer, Side::Corp, "opening", &Events::capture(game)).into_captions()
 }
 
 fn frame(
@@ -567,19 +415,23 @@ fn frame(
     rev: i32,
     movement: Value,
     label: String,
+    messages: &[Value],
+    count: usize,
 ) -> Result<playback::Position> {
     let mut view = board::view(game, side);
-    if rev > 0 {
-        view["log"] = json!([label]);
-    }
-    view["logCount"] = rev.into();
+    log_tail(&mut view, messages, count);
     Ok(playback::Position {
         rev,
         view: playback::compact(view)?,
         at: None,
-        movement,
+        movement: playback_move(movement),
         label,
     })
+}
+
+fn mask_answer(frame: &mut playback::Position, side: Side) {
+    frame.movement = json!({"kind":"pass","actor":side});
+    frame.label = "Pass priority".into();
 }
 
 pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Result<Value> {
@@ -613,7 +465,7 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
     if let Some(plan) = &mut plan {
         plan.tie_break = line;
     }
-    let moves = script["moves"].as_array().ok_or(UNAVAILABLE)?;
+    let moves = legacy::moves(def, script["moves"].as_array().ok_or(UNAVAILABLE)?);
     let mut used = 0;
     let mut options = json!({"perspective":side});
     for field in ["compression", "formatVersion", "legacyMove"] {
@@ -624,16 +476,25 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
     let brief = json!({"side":side,"branch":0,"winner":side});
     let mut stream = playback::Stream::new("replay", &options, &brief)?;
     let mut rev = 0;
+    let opening = opening_messages(&game, side);
+    let mut count = opening.len();
     let mut latest = frame(
         &game,
         side,
         0,
         json!({"kind":"opening"}),
         "Starting position".into(),
+        &opening,
+        count,
     )?;
     // Puzzle demonstrations have a stricter limit than full games.
     let mut scratch = Vec::new();
     let mut remaining = 16 * 1024 * 1024usize;
+    // An early answer is private until both players pass. Hold its frame
+    // (and any intervening frames) until resolution can confirm it. All
+    // frames still count against the same demonstration size bound.
+    let mut queued = Vec::new();
+    let mut defer = false;
     loop {
         scratch.clear();
         serde_json::to_writer(&mut scratch, &latest.view).map_err(|_| UNAVAILABLE)?;
@@ -641,21 +502,24 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
             .checked_sub(scratch.len())
             .ok_or("This puzzle is too large. Shorten the solution, notes or card lists.")?;
         if playback.is_some() {
-            stream.position(latest)?;
+            if defer {
+                queued.push(latest);
+            } else {
+                stream.position(latest)?;
+            }
         }
-        if game.trusted_game().winner.is_some() {
+        if game.trusted_game().is_finished() {
             break;
         }
         let actor = game.trusted_game().side;
         if defense && actor == side && used == moves.len() {
             break;
         }
-        let view = with_modes(&game, actor, game.acting_view(actor).ok_or(UNAVAILABLE)?);
         rev += 1;
         if rev as usize > moves.len() + 100 {
             return Err(UNAVAILABLE.into());
         }
-        let (choice, movement, label) = if actor == side {
+        let (choice, movement, label, pair) = if actor == side {
             let movement = moves.get(used).ok_or(UNAVAILABLE)?;
             let step = Step::deserialize(movement).map_err(|_| UNAVAILABLE)?;
             used += 1;
@@ -666,15 +530,37 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
                     rev,
                     movement.clone(),
                     "Timing preference".into(),
+                    &[],
+                    count,
                 )?;
                 continue;
             }
-            let choice = step.selection(&game, &view)?;
+            let choice = step.selection(&game)?;
+            let view = game.view(actor).ok_or(UNAVAILABLE)?;
             let label = board::caption(&view["actions"][choice.index]);
-            (choice, movement.clone(), label)
+            let pair = legacy::Pair::offered(&game, &step, choice.index, moves.get(used));
+            let fact = played_move(&game, &view, movement, &choice)?;
+            (choice, fact, label, pair)
         } else {
             let selected = match plan.as_mut() {
-                Some(p) => p.choose(&game, &view, rev)?,
+                Some(p) => p.choose(&game, rev)?,
+                None => None,
+            };
+            let selected = match selected {
+                Some(super::Reply::Control(control)) => {
+                    control.apply(&mut game, &mut timing)?;
+                    latest = frame(
+                        &game,
+                        side,
+                        rev,
+                        json!({"kind":"private","actor":actor}),
+                        "Opponent decision".into(),
+                        &[],
+                        count,
+                    )?;
+                    continue;
+                }
+                Some(super::Reply::Move(choice)) => Some(choice),
                 None => None,
             };
             let choice = bot::puzzle_decision(&game, &mut memory, selected)?;
@@ -687,12 +573,43 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
                 choice,
                 json!({"kind":"private","actor":actor}),
                 label.into(),
+                None,
             )
         };
-        timing.configure(&mut game);
-        choice.apply(&mut game, actor).map_err(|_| UNAVAILABLE)?;
-        timing.settle(&mut game)?;
-        latest = frame(&game, side, rev, movement, label)?;
+        let early = playback.is_some()
+            && actor == side
+            && game
+                .menu(actor)
+                .get(choice.index)
+                .is_some_and(|a| game.trusted_game().early_answer(a));
+        let log = PendingLog::begin(&mut game, actor, choice.index)?;
+        choice
+            .apply_scripted(&mut game, actor, &mut timing)
+            .map_err(|_| UNAVAILABLE)?;
+        if pair.is_some_and(|p| p.completed(&game)) {
+            used += 1;
+        }
+        let mut logs = Default::default();
+        log.finish(&game, &mut logs);
+        let rows = &logs[side as usize];
+        count += rows.len();
+        latest = frame(&game, side, rev, movement, label, rows, count)?;
+        if defer || early {
+            let state = game.trusted_game();
+            let committed = state.answer_committed();
+            let pending = !committed && !state.is_finished() && state.has_queued_answer();
+            if defer && !pending {
+                if !committed {
+                    mask_answer(&mut queued[0], side);
+                }
+                for position in queued.drain(..) {
+                    stream.position(position)?;
+                }
+            } else if early && !pending && !committed {
+                mask_answer(&mut latest, side);
+            }
+            defer = pending;
+        }
     }
     if (game.trusted_game().winner == Some(side)) == defense
         || used != moves.len()

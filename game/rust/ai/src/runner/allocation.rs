@@ -1,0 +1,569 @@
+//! Allocate finite encounter resources across the exposed ice, outermost
+//! first. A price forecasts the whole approach. The live decision commits
+//! only the first activation, then quotes the actual remaining board again.
+mod tools;
+mod viruses;
+use super::*;
+use tools::{Aid, Assist};
+use trace7_rules::cards::ability::Encounter;
+pub(super) use viruses::shared_price;
+
+fn uses_grip(d: &Definition) -> bool {
+    rig::grip_required(d, 0, 1).is_some()
+        || d.abilities.iter().any(|a| {
+            matches!(
+                (a.cost, a.effects()),
+                (Cost::TrashGrip, [Effect::Runner(RunnerEffect::Boost(_))])
+            )
+        })
+}
+
+pub(super) fn weakener(d: &Definition) -> bool {
+    d.abilities.iter().any(|a| {
+        matches!(
+            (a.cost, a.encounter()),
+            (Cost::Virus(1), Some(Encounter::Weaken(1)))
+        )
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Payment<'a> {
+    pub(crate) credits: i64,
+    pub(crate) grip: i64,
+    pub(crate) clicks: i64,
+    printed: bool,
+    pub(crate) virus: i64,
+    pub(crate) power: i64,
+    pub(crate) weaken: i64,
+    tool: Option<&'a str>,
+    opener: Option<&'a str>,
+    remove: Option<&'a str>,
+    partial: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Plan<'a>(Vec<(&'a str, Option<Payment<'a>>)>);
+impl<'a> Plan<'a> {
+    pub(crate) fn layer(&self, ice: &Seen) -> Option<Option<Payment<'a>>> {
+        self.0
+            .iter()
+            .find(|(uid, _)| *uid == ice.uid)
+            .map(|(_, p)| *p)
+    }
+}
+
+#[derive(Clone)]
+struct Purchase {
+    assistance: Assist,
+    tool: Option<usize>,
+    price: BreakCost,
+    weaken: i64,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+struct Balance {
+    shared: bool,
+    power: i64,
+    virus: i64,
+}
+
+#[derive(Default, Clone, Copy, PartialOrd, Ord, PartialEq, Eq)]
+struct Total {
+    blocked: usize,
+    credits: i64,
+    clicks: i64,
+    grip: i64,
+    activations: i64,
+}
+
+#[derive(Clone, Hash, PartialEq, Eq)]
+struct Pool {
+    viruses: i64,
+    aids: Vec<i64>,
+    remaining: Vec<Balance>,
+    grip: i64,
+    clicks: i64,
+    weaken: i64,
+}
+struct Budget<'a> {
+    aids: Vec<Aid<'a>>,
+    pool: Pool,
+    tools: Vec<&'a Seen>,
+}
+
+impl<'a> Budget<'a> {
+    fn options(&self, seat: &Seat<'_>, ice: &Seen) -> Vec<Purchase> {
+        let mut out = Vec::new();
+        let strength = seat.encounter_strength(ice);
+        let n = if !ice.suppressed
+            && rules(ice).is_some_and(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::CannotLower))
+            }) {
+            0
+        } else {
+            self.pool.weaken.min(strength.max(0))
+        };
+        let rows = seat.breaks_needed(ice);
+        let mut options = Assist::options(ice, rows, &self.aids, seat);
+        // Clicks, cards from grip and a second source can cover disjoint
+        // rows. The remaining resources belong to the whole approach.
+        if !ice.suppressed
+            && let Some(d) = rules(ice)
+        {
+            let click = d.ice.filter(|def| def.break_clicks > 0);
+            let trash = d.modifiers.contains(&Modifier::BreakWithGrip);
+            if click.is_some() || trash {
+                for n in 0..options.len() {
+                    let left = options[n].left(ice, rows);
+                    for count in 1..=left {
+                        let (cost, grip) = click.map_or((0, count as i64), |def| {
+                            (
+                                count.div_ceil(usize::from(def.break_count.max(1))) as i64
+                                    * i64::from(def.break_clicks),
+                                0,
+                            )
+                        });
+                        if cost > self.pool.clicks || grip > self.pool.grip {
+                            break;
+                        }
+                        options.push(options[n].printed(count, cost, grip));
+                    }
+                }
+            }
+        }
+        for assistance in options {
+            let left = assistance.left(ice, rows);
+            if left == 0 {
+                let Some(credits) = assistance.spend.iter().try_fold(0i64, |sum, &(idx, _)| {
+                    self.aids[idx]
+                        .boost_price(strength - assistance.reduction)
+                        .map(|n| sum + n)
+                }) else {
+                    continue;
+                };
+                out.push(Purchase {
+                    tool: None,
+                    price: BreakCost {
+                        grip: assistance.discards,
+                        credits,
+                        ..Default::default()
+                    },
+                    weaken: 0,
+                    assistance,
+                });
+                continue;
+            }
+            for (tool, piece) in self.tools.iter().enumerate() {
+                if assistance
+                    .spend
+                    .iter()
+                    .any(|&(i, _)| self.aids[i].power > 0 && self.aids[i].uid == piece.uid)
+                {
+                    continue;
+                }
+                let mut previous = None;
+                for weaken in 0..=n {
+                    let adjusted = strength - assistance.reduction - weaken;
+                    let quote = if self.pool.remaining[tool].shared {
+                        shared_price(piece, ice, adjusted, left).map(|virus| BreakCost {
+                            virus,
+                            ..Default::default()
+                        })
+                    } else {
+                        seat.break_cost_with_grip(
+                            piece,
+                            ice,
+                            adjusted,
+                            left,
+                            EarlierBreaks::default(),
+                            self.pool.grip,
+                        )
+                    };
+                    let Some(mut price) = quote else {
+                        continue;
+                    };
+                    price.grip += assistance.discards;
+                    if previous == Some(price) {
+                        continue;
+                    }
+                    previous = Some(price);
+                    let item = Purchase {
+                        tool: Some(tool),
+                        price,
+                        weaken,
+                        assistance: assistance.clone(),
+                    };
+                    if self.pool.affords(&item) {
+                        out.push(item);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn payment(&self, p: &Purchase) -> Payment<'a> {
+        let support = || p.assistance.spend.iter().map(|(i, _)| &self.aids[*i]);
+        let opener = support()
+            .filter(|t| !t.reduction())
+            .min_by_key(|t| t.conditional());
+        Payment {
+            tool: p.tool.map(|i| self.tools[i].uid.as_str()),
+            opener: opener
+                .filter(|t| !t.conditional() || p.tool.is_none())
+                .map(|t| t.uid),
+            printed: p.assistance.printed,
+            clicks: p.assistance.clicks,
+            partial: (opener.is_some() || p.assistance.printed) && p.tool.is_some(),
+            remove: support().find(|t| t.reduction()).map(|t| t.uid),
+            weaken: p.weaken,
+            credits: p.price.credits,
+            virus: p.price.virus,
+            power: p.price.power
+                + p.assistance
+                    .spend
+                    .iter()
+                    .map(|&(i, n)| self.aids[i].power * n as i64)
+                    .sum::<i64>(),
+            grip: p.price.grip,
+        }
+    }
+}
+impl Pool {
+    fn affords(&self, p: &Purchase) -> bool {
+        p.assistance.clicks <= self.clicks
+            && p.weaken <= self.weaken
+            && p.price.virus + p.weaken <= self.viruses
+            && p.price.grip <= self.grip
+            && p.tool.is_none_or(|i| {
+                (self.remaining[i].shared || p.price.virus <= self.remaining[i].virus)
+                    && p.price.power <= self.remaining[i].power
+            })
+            && p.assistance
+                .spend
+                .iter()
+                .all(|(i, n)| self.aids[*i] >= *n as i64)
+    }
+    fn change(&mut self, p: &Purchase, direction: i64) {
+        self.grip -= direction * p.price.grip;
+        self.clicks -= direction * p.assistance.clicks;
+        self.weaken -= direction * p.weaken;
+        self.viruses -= direction * (p.weaken + p.price.virus);
+        if let Some(i) = p.tool {
+            if !self.remaining[i].shared {
+                self.remaining[i].virus -= direction * p.price.virus;
+            }
+            self.remaining[i].power -= direction * p.price.power;
+        }
+        for (i, n) in &p.assistance.spend {
+            self.aids[*i] -= direction * (*n as i64);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Search {
+    best: Option<Total>,
+    visited: Vec<std::collections::HashMap<Pool, Total>>,
+    choices: Vec<Option<Purchase>>,
+    current: Vec<Option<Purchase>>,
+}
+
+impl Search {
+    fn visit(&mut self, budget: &mut Pool, menus: &[Vec<Purchase>], sum: Total) {
+        if self.best.is_some_and(|best| sum >= best) {
+            return;
+        }
+        let Some((next, rest)) = menus.split_first() else {
+            self.best = Some(sum);
+            self.choices.clone_from(&self.current);
+            return;
+        };
+        // Equal remaining balances at the same layer have the same
+        // continuations, independent of how earlier ice was broken.
+        if next.len() > 1 && !rest.is_empty() {
+            let visited = &mut self.visited[rest.len()];
+            if visited.get(budget).is_some_and(|&prev| prev <= sum) {
+                return;
+            }
+            visited.insert(budget.clone(), sum);
+        }
+        let mut available = false;
+        for p in next {
+            if !budget.affords(p) {
+                continue;
+            }
+            available = true;
+            budget.change(p, 1);
+            self.current.push(Some(p.clone()));
+            self.visit(
+                budget,
+                rest,
+                Total {
+                    blocked: sum.blocked,
+                    credits: sum.credits + p.price.credits,
+                    clicks: sum.clicks + p.assistance.clicks,
+                    grip: sum.grip + p.price.grip,
+                    activations: sum.activations
+                        + p.weaken
+                        + p.price.power
+                        + p.price.virus
+                        + p.assistance
+                            .spend
+                            .iter()
+                            .map(|(_, n)| *n as i64)
+                            .sum::<i64>(),
+                },
+            );
+            self.current.pop();
+            budget.change(p, -1);
+        }
+        if !available {
+            self.current.push(None);
+            self.visit(
+                budget,
+                rest,
+                Total {
+                    blocked: sum.blocked + 1,
+                    ..sum
+                },
+            );
+            self.current.pop();
+        }
+    }
+}
+
+impl Seat<'_> {
+    pub(crate) fn has_grip_breaker(&self) -> bool {
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .any(uses_grip)
+    }
+
+    pub(crate) fn allocation<'a>(
+        &'a self,
+        layers: impl Iterator<Item = &'a Seen>,
+        grip: i64,
+        available: Option<i64>,
+    ) -> Option<Plan<'a>> {
+        self.allocate_route(layers, grip, available, self.clicks)
+    }
+
+    pub(crate) fn allocate_route<'a>(
+        &'a self,
+        layers: impl Iterator<Item = &'a Seen>,
+        grip: i64,
+        available: Option<i64>,
+        clicks: i64,
+    ) -> Option<Plan<'a>> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let mut budget = Budget {
+            aids: Vec::new(),
+            tools: Vec::new(),
+            pool: Pool {
+                viruses: self.rig().map(|p| p.counters.virus).sum(),
+                grip,
+                clicks: clicks.max(0),
+                weaken: 0,
+                remaining: Vec::new(),
+                aids: Vec::new(),
+            },
+        };
+        let mut limited = false;
+        if let Some(aid) = Aid::identity(&self.view.runner) {
+            budget.pool.aids.push(aid.uses as i64);
+            budget.aids.push(aid);
+        }
+        let mut sacrifice = false;
+        for piece in self.rig().filter(|p| !p.suppressed) {
+            let Some(d) = rules(piece) else {
+                continue;
+            };
+            if weakener(d) {
+                budget.pool.weaken += piece.counters.virus;
+            }
+            if let Some(aid) = Aid::active(
+                piece,
+                d,
+                self,
+                available.unwrap_or(self.view.runner.credits),
+            ) {
+                // Every such breaker draws from one common set of sacrifices.
+                if d.modifiers.iter().any(|m| {
+                    matches!(m,Modifier::ManualBreak(x)
+                    if x.cost==trace7_rules::cards::ice::InterfaceCost::TrashInstalled)
+                }) && std::mem::replace(&mut sacrifice, true)
+                {
+                    continue;
+                }
+                budget.pool.aids.push(aid.uses as i64);
+                budget.aids.push(aid);
+            }
+            let shared = viruses::can_spend_shared(d);
+            if !shared
+                && d.breaker.is_none()
+                && piece
+                    .declared
+                    .and_then(|class| rig::declared_breaker(d, class))
+                    .is_none()
+            {
+                continue;
+            }
+            limited |= shared
+                || d.breaker.is_some_and(|b| {
+                    matches!(b.payment, BreakPayment::Power(_) | BreakPayment::Virus(_))
+                })
+                || uses_grip(d);
+            budget.tools.push(piece);
+            budget.pool.remaining.push(Balance {
+                shared,
+                virus: piece.counters.virus,
+                power: piece.counters.power,
+            });
+        }
+        let mut ordinary = budget.aids.is_empty()
+            && (!limited && budget.pool.weaken == 0 || budget.tools.is_empty());
+        let mut steps = Vec::new();
+        let mut menus = Vec::new();
+        for ice in layers.filter(|p| p.rezzed && p.id.is_some() && self.breaks_needed(p) > 0) {
+            if ordinary
+                && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
+            {
+                ordinary = false;
+            }
+            if ordinary {
+                continue;
+            }
+            let mut options = budget.options(self, ice);
+            if options.is_empty() {
+                continue;
+            }
+            if steps.is_empty()
+                && let Some(cash) = available
+                && options.iter().any(|p| p.price.credits <= cash)
+            {
+                options.retain(|p| p.price.credits <= cash);
+            }
+            steps.push(ice.uid.as_str());
+            menus.push(options);
+        }
+        if steps.is_empty() {
+            return None;
+        }
+        let mut search = Search {
+            visited: vec![Default::default(); menus.len()],
+            ..Search::default()
+        };
+        search.visit(&mut budget.pool, &menus, Total::default());
+        Some(Plan(
+            steps
+                .into_iter()
+                .zip(
+                    search
+                        .choices
+                        .into_iter()
+                        .map(|p| p.map(|p| budget.payment(&p))),
+                )
+                .collect(),
+        ))
+    }
+
+    pub(super) fn use_allocation(&self) -> Option<usize> {
+        let run = self.view.run.as_ref()?;
+        let ice = run.ice.as_ref()?;
+        let s = self.server(&run.server);
+        let inside = s.ice.iter().position(|p| p.uid == ice.uid)?;
+        let bank = self.current_break_budget()?;
+        let plan = self.allocation(
+            std::iter::once(ice).chain(s.ice[..inside].iter().rev()),
+            self.hand.len() as i64,
+            Some(bank),
+        )?;
+        let pay = plan.layer(ice)??;
+        let menu = &self.view.offers;
+        // Optional on-encounter removal resolves before paid abilities.
+        if let Some(source) = self.view.focus.as_ref()
+            && rules(source).and_then(tools::reduction).is_some()
+        {
+            return menu
+                .iter()
+                .position(|a| a.answer == Some(pay.remove == Some(source.uid.as_str())));
+        }
+        if pay.weaken > 0 {
+            // Hold counters for a funded solution. An otherwise stranded
+            // partial break can still be considered by the damage policy.
+            if pay.credits > bank {
+                return None;
+            }
+            return self
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == "ability" && rules(a).is_some_and(weakener));
+        }
+        if let Some(source) = pay.opener {
+            if run.phase != "encounter-ice" {
+                return None;
+            }
+            return menu.iter().position(|a| {
+                a.card.as_deref() == Some(source)
+                    && (a.kind == "ability" || a.auto_break)
+                    && if pay.credits > 0 && pay.power > 0 && pay.tool.is_none() {
+                        a.pump_strength > 0
+                    } else {
+                        a.pump_strength == 0 && (pay.power == 0 || a.credit_cost == 0)
+                    }
+            });
+        }
+        if pay.printed {
+            return menu.iter().position(|a| {
+                a.kind == "runner-ability"
+                    && a.card.as_deref() == Some(&ice.uid)
+                    && a.direct_break().is_some()
+            });
+        }
+        if pay.grip > 0 {
+            return self.view.offers.iter().position(|a| {
+                a.kind == "ability" && a.card.as_deref() == pay.tool && a.break_quote.is_none()
+            });
+        }
+        let source = pay.tool?;
+        if run.phase == "encounter-ice"
+            && (pay.virus > 0 || pay.power > 0 && self.extra_break_price().is_some())
+            && !menu
+                .iter()
+                .any(|a| a.auto_break && a.card.as_deref() == Some(source))
+        {
+            // A counter-funded pump can open a manual break, and the
+            // first selective break can unlock a cheaper follow-up.
+            let offered = || {
+                menu.iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.card.as_deref() == Some(source))
+            };
+            return offered()
+                .find(|(_, a)| {
+                    a.direct_break().is_some() || a.direct_ability().is_some_and(viruses::is_break)
+                })
+                .or_else(|| {
+                    offered().find(|(_, a)| {
+                        a.pump_strength > 0 || a.direct_ability().and_then(viruses::boost).is_some()
+                    })
+                })
+                .map(|(index, _)| index);
+        }
+        if pay.partial {
+            return menu
+                .iter()
+                .position(|a| a.card.as_deref() == Some(source) && a.direct_break().is_some());
+        }
+        menu.iter()
+            .position(|a| a.auto_break && a.card.as_deref() == Some(source))
+    }
+}

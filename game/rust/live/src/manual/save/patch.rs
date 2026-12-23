@@ -254,3 +254,6 @@ mod tests {
         assert!(apply(parent, &[34, 12, 33], 16).is_none());
     }
 }
+
+#[cfg(test)]
+mod state_delta;

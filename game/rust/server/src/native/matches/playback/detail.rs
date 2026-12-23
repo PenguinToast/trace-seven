@@ -1,17 +1,18 @@
 //! Typed detail for a verified move. Resolve physical cards and rows in the
 //! pre-move state. Only playback converts row identities to printed positions.
 //! A selected price describes intent. Interruptions can change the payment.
+mod ordinary;
 #[cfg(test)]
 mod tests;
 use super::super::plan::Selected;
 use super::CardRef;
 use serde::Serialize;
 use serde_json::{Value, json};
+use trace7_live::manual::breaker;
 use trace7_live::manual::{
     Action, ManualMatch, RunChoice,
     view::{counter_message, printed_title},
 };
-use trace7_live::manual::{break_plan, breaker};
 
 #[derive(Clone, Serialize)]
 #[serde(
@@ -20,13 +21,23 @@ use trace7_live::manual::{break_plan, breaker};
     rename_all_fields = "camelCase"
 )]
 pub(in super::super) enum Detail {
+    #[serde(skip)]
+    Ordinary {
+        intent: ordinary::Intent,
+        kind: &'static str,
+        message: Value,
+    },
     Choice(super::choice::Choice),
     Install {
         card: CardRef,
         server: String,
         credits: i16,
         #[serde(skip_serializing_if = "Vec::is_empty")]
-        removed: Vec<CardRef>,
+        removed: Vec<Removal>,
+    },
+    Discard {
+        targets: Vec<CardRef>,
+        end_turn: bool,
     },
     CounterPump {
         source: CardRef,
@@ -46,6 +57,16 @@ pub(in super::super) enum Detail {
         #[serde(skip_serializing_if = "Option::is_none")]
         break_counter: Option<Counters>,
     },
+}
+
+/// The actor's caption names the old slot. Playback identities and
+/// authorization always refer to the selected physical card.
+#[derive(Clone, Serialize)]
+pub(in super::super) struct Removal {
+    #[serde(flatten)]
+    card: CardRef,
+    #[serde(skip)]
+    number: usize,
 }
 
 #[derive(Clone, Serialize)]
@@ -78,14 +99,34 @@ impl Detail {
                 face: None,
             })
         };
+        if let Some(ids) = selected.discards() {
+            let hand = &g.player(g.side).hand;
+            let targets = ids
+                .iter()
+                .map(|id| {
+                    let chosen = hand.iter().find(|p| g.handle(p) == *id)?;
+                    card(chosen.uid)
+                })
+                .collect::<Option<_>>()?;
+            return Some(Self::Discard {
+                targets,
+                end_turn: matches!(selected.action, Action::EndTurn),
+            });
+        }
         if let Some(ids) = selected.replacements()
             && let Some((uid, server, cost)) = before.server_install(&selected.action)
         {
+            let row = g.installation_row(uid, server)?;
             let removed = before
                 .server_removals(uid, server, ids)
                 .ok()?
                 .into_iter()
-                .map(card)
+                .map(|removed| {
+                    Some(Removal {
+                        card: card(removed)?,
+                        number: row.iter().position(|p| p.uid == removed)? + 1,
+                    })
+                })
                 .collect::<Option<Vec<_>>>()?;
             let credits = if g.piece(uid)?.id.card().kind == trace7_live::manual::Kind::Ice {
                 g.ice_price_after(server, cost, removed.len())?
@@ -106,102 +147,103 @@ impl Detail {
         let ice = encounter.ice?;
         let handles = selected.break_rows();
         let pump = |uid| breaker(g, g.piece(uid)?.id)?.pump.counter();
-        let source = match selected.action {
-            Action::Encounter(RunChoice::Pump { uid, amount, .. }) if handles.is_none() => {
-                return Some(Self::CounterPump {
-                    source: card(uid)?,
-                    counter: pump(uid)?,
-                    amount,
-                });
+        if let Action::Encounter(RunChoice::Pump { uid, amount, .. }) = selected.action
+            && handles.is_none()
+        {
+            return Some(Self::CounterPump {
+                source: card(uid)?,
+                counter: pump(uid)?,
+                amount,
+            });
+        }
+        let terms = g.action_terms(&selected.action);
+        let (source, subroutines, payment) = if let Some(handles) = handles {
+            let quote = terms.breaks?;
+            if quote.ice != Some(ice) {
+                return None;
             }
-            Action::Encounter(RunChoice::FullBreak { uid, .. }) => uid,
-            Action::Encounter(RunChoice::Pump { uid, .. } | RunChoice::Break { uid, .. })
-            | Action::Ability { uid, .. }
-                if handles.is_some() =>
-            {
-                uid
-            }
-            Action::Answer(true) if handles.is_some() => g.offered_break()?.source,
-            _ => return None,
-        };
-        let subroutines: Vec<usize> = if let Some(handles) = handles {
-            before
+            let subs = before
                 .break_rows(handles)?
                 .into_iter()
                 .map(|id| encounter.row_index(id))
-                .collect::<Option<_>>()?
+                .collect::<Option<Vec<_>>>()?;
+            let payment = quote.cost(&subs)?;
+            (quote.source, subs, payment)
         } else {
-            encounter
-                .subs
+            let full = terms.full_break?;
+            if full.ice != ice {
+                return None;
+            }
+            let subs = full
+                .rows
                 .iter()
-                .enumerate()
-                .filter_map(|(i, s)| (!s.broken && !s.fired).then_some(i))
-                .collect()
+                .map(|&id| encounter.row_index(id))
+                .collect::<Option<Vec<_>>>()?;
+            (full.source, subs, full.cost)
         };
-        if subroutines.is_empty() {
-            return None;
-        }
-        let breaker = card(source)?;
-        let ice = card(ice)?;
-        if selected.action == Action::Answer(true) {
-            return Some(Self::Break {
-                breaker,
-                ice,
-                subroutines,
-                credits: g.offered_break()?.price,
-                clicks: None,
-                counter_boost: None,
-                break_counter: None,
-            });
-        }
-        let plan = break_plan(g, source)?;
-        let batches = subroutines
-            .len()
-            .checked_sub(1)?
-            .checked_div(usize::from(plan.per))?
-            + 1;
-        let credits = plan
-            .price
-            .checked_mul(i16::try_from(batches).ok()?)?
-            .checked_add(plan.boost)?;
-        let counter_boost = pump(source)
-            .filter(|_| plan.times > 0)
-            .map(|kind| Counters {
-                kind,
-                count: plan.times as usize,
-            });
-        let break_counter = plan.payment.counter().map(|(kind, n)| Counters {
-            kind,
-            count: batches * usize::from(n),
-        });
+        let counters = |(kind, count)| Counters { kind, count };
         Some(Self::Break {
-            breaker,
-            ice,
+            breaker: card(source)?,
+            ice: card(ice)?,
             subroutines,
-            credits,
-            clicks: Some(0),
-            counter_boost,
-            break_counter,
+            credits: payment.credits,
+            clicks: if selected.action == Action::Answer(true) {
+                None
+            } else {
+                Some(u8::try_from(payment.clicks).ok()?)
+            },
+            counter_boost: payment.counter_boost.map(counters),
+            break_counter: payment.break_counter.map(counters),
+        })
+    }
+
+    pub(in super::super) fn ordinary(
+        g: &trace7_live::manual::Game,
+        actor: trace7_live::manual::Side,
+        selected: &Selected,
+        kind: &'static str,
+        message: &Value,
+    ) -> Option<Self> {
+        Some(Self::Ordinary {
+            intent: ordinary::Intent::capture(g, actor, selected)?,
+            kind,
+            message: message.clone(),
         })
     }
 
     pub(in super::super) fn kind(&self) -> &'static str {
         match self {
+            Self::Ordinary { kind, .. } => kind,
             Self::Choice(_) => "choice",
             Self::Install { .. } => "install",
+            Self::Discard { .. } => "discard",
             Self::Break { .. } | Self::CounterPump { .. } => "ability",
         }
     }
 
-    pub(super) fn movement(&self, actor: &str) -> Value {
-        let mut v = json!(self);
+    pub(in super::super) fn movement(&self, actor: &str) -> Value {
+        let mut v = match self {
+            Self::Ordinary { intent, .. } => json!(intent),
+            _ => json!(self),
+        };
         v["actor"] = actor.into();
         v
     }
 
     pub(in super::super) fn message(&self) -> Value {
         match self {
+            Self::Ordinary { message, .. } => message.clone(),
             Self::Choice(choice) => choice.message(),
+            Self::Discard { targets, end_turn } => {
+                let titles = join(targets.iter().map(|p| printed_title(p.id)), ", ");
+                let discard = json!({"key":"Discard {0}","args":{"0":titles}});
+                if *end_turn {
+                    join([json!({"key":"End turn"}), discard], " · ")
+                } else {
+                    discard
+                }
+            }
+
             Self::Install {
                 card,
                 server,
@@ -212,8 +254,17 @@ impl Detail {
                     json!({"key":"Install {0}", "args":{"0":printed_title(card.id)}}),
                     trace7_live::manual::view::server_message(server),
                 ];
-                if !removed.is_empty() {
-                    let titles = join(removed.iter().map(|p| printed_title(p.id)), ", ");
+                if removed.is_empty() {
+                    let label = if card.id.card().kind == trace7_live::manual::Kind::Ice {
+                        "Keep all ice"
+                    } else {
+                        "Keep all root cards"
+                    };
+                    parts.push(json!({"key":label}));
+                } else {
+                    let mut ordered = removed.iter().collect::<Vec<_>>();
+                    ordered.sort_unstable_by_key(|p| p.number);
+                    let titles = join(ordered.into_iter().map(|p| json!({"key":"#{0} {1}","args":{"0":p.number,"1":printed_title(p.card.id)}})), ", ");
                     parts.push(json!({"key":"Trash {0}","args":{"0":titles}}));
                 }
                 parts.push(json!({"key":"{0}₡","args":{"0":credits}}));

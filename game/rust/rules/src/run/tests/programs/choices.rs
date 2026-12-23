@@ -122,11 +122,10 @@ fn naming_an_ice_class_requires_a_successful_matching_expose_to_return_it() {
     g.settle().unwrap();
     g.apply(Action::Answer(true)).unwrap();
     let mut miss = restore(&g);
-    miss.apply(Action::Runner(runner::Choice::Amount(0)))
-        .unwrap();
+    miss.apply(runner::subtype_choice("sentry")).unwrap();
     miss.apply(Action::Select(ice)).unwrap();
     assert!(miss.server("hq").unwrap().ice[0].runner_seen);
-    g.apply(Action::Runner(runner::Choice::Amount(2))).unwrap();
+    g.apply(runner::subtype_choice("barrier")).unwrap();
     let mut g = restore(&g);
     g.apply(Action::Select(ice)).unwrap();
     assert!(g.corp.hand.iter().any(|p| p.uid == ice));

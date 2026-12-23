@@ -1,7 +1,9 @@
 //! Bridge from an authenticated, physical source into the card API.
 //! Each choice follows the normal action, payment and trigger pipeline.
 use crate::{Action, Effect, Event, Game, Piece, Result, Side, Uid, definition, pay, run};
-use trace7_cards::behavior::{Actions, Branch, Context, Damage, Decision, Payment, Stats};
+use trace7_cards::behavior::{
+    Actions, AfterCounters, Branch, Context, Damage, Decision, HandCard, Payment, RevealBy, Stats,
+};
 use trace7_catalog::{Kind, PrintId};
 
 impl Game {
@@ -32,26 +34,17 @@ impl Game {
         }
     }
 
-    fn card_instruction(
-        &self,
-        uid: Uid,
-        event: Event,
-        owner: Side,
-        respondent: Option<Side>,
-    ) -> Result<(Context, Decision)> {
-        let piece = self.piece(uid).ok_or("Missing source")?;
-        if piece.id.card().side != owner {
-            return Err("Wrong card owner");
-        }
-        let print = if event == crate::Event::Subroutine {
-            self.instruction_print(uid).unwrap_or(piece.id)
-        } else {
-            self.ability_print(piece)
-        };
-        let hook = definition(print)
-            .and_then(|card| card.callback(event))
-            .ok_or("Unrecognized card instruction")?;
-        let facts = Context {
+    pub(crate) fn in_unprotected_root(&self, source: Uid) -> bool {
+        self.servers
+            .iter()
+            .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == source))
+    }
+
+    /// Preview guards inspect public facts, without invoking the card callback.
+    pub(crate) fn card_context(&self, piece: &crate::Piece, event: Event) -> Context {
+        let uid = piece.uid;
+        Context {
+            unprotected_root: self.in_unprotected_root(uid),
             attacked_root_size: self.attacked_root_size(),
             approach_bypass_cost: if event == Event::ApproachRezzedIce {
                 self.run
@@ -113,7 +106,29 @@ impl Game {
             } else {
                 None
             },
+        }
+    }
+
+    pub(crate) fn card_instruction(
+        &self,
+        uid: Uid,
+        event: Event,
+        owner: Side,
+        respondent: Option<Side>,
+    ) -> Result<(Context, Decision)> {
+        let piece = self.piece(uid).ok_or("Missing source")?;
+        if piece.id.card().side != owner {
+            return Err("Wrong card owner");
+        }
+        let print = if event == crate::Event::Subroutine {
+            self.instruction_print(uid).unwrap_or(piece.id)
+        } else {
+            self.ability_print(piece)
         };
+        let hook = definition(print)
+            .and_then(|card| card.callback(event))
+            .ok_or("Unrecognized card instruction")?;
+        let facts = self.card_context(piece, event);
         let decision = hook(&facts);
         // The controller can ask the other seat to pay. Never let a stale
         // checkpoint authorize the controller to answer that question.
@@ -121,6 +136,7 @@ impl Game {
             let expected = match &decision {
                 Decision::Choose(choice) => choice.side,
                 Decision::Name { .. }
+                | Decision::FromHand { .. }
                 | Decision::AssignServer
                 | Decision::CardType { .. }
                 | Decision::Identity { .. } => owner,
@@ -135,12 +151,6 @@ impl Game {
 
     pub(crate) fn public_question(&self, uid: Uid, event: Event) -> bool {
         use trace7_cards::behavior::Label;
-        if self.active == Side::Runner && event == Event::TurnStarted {
-            return matches!(
-                self.card_instruction(uid, event, Side::Runner, None),
-                Ok((_, Decision::AssignServer))
-            );
-        }
         let Ok((_, Decision::Choose(choice))) = self.card_instruction(uid, event, Side::Corp, None)
         else {
             return false;
@@ -155,9 +165,20 @@ impl Game {
     pub fn decision_for(&self, uid: Uid, event: Event) -> Result<Decision> {
         let preview = match event {
             Event::ApproachIce => run::ice_preview(self) == Some(uid),
-            Event::TurnStarted if self.prompt.is_none() => self
-                .start_question()
-                .is_some_and(|q| q.source == uid && q.effect.is_none()),
+            Event::TurnStarted
+            | Event::DiscardEnded
+            | Event::RunnerActionPhaseEnded
+            | Event::TurnEnded
+                if self.prompt.is_none() =>
+            {
+                self.start_question()
+                    .or_else(|| self.start_answer().map(|a| a.question))
+                    .is_some_and(|q| {
+                        q.source == uid
+                            && q.event == event
+                            && !matches!(q.key, trace7_cards::TurnQuestion::Instruction(_))
+                    })
+            }
             _ => false,
         };
         if preview {
@@ -165,7 +186,7 @@ impl Game {
                 .card_instruction(
                     uid,
                     event,
-                    if event == Event::TurnStarted {
+                    if event != Event::ApproachIce {
                         self.active
                     } else {
                         Side::Corp
@@ -198,8 +219,34 @@ impl Game {
             .collect())
     }
 
+    fn hand_options(
+        &self,
+        owner: Side,
+        eligible: fn(HandCard) -> bool,
+    ) -> impl Iterator<Item = Uid> + '_ {
+        self.player(owner).hand.iter().filter_map(move |p| {
+            let candidate = HandCard {
+                print: p.id,
+                can_install_at_attacked_server: owner == Side::Corp
+                    && self.run.as_ref().is_some_and(|run| {
+                        self.install_destinations(p)
+                            .any(|(site, _)| site == run.server)
+                    }),
+            };
+            eligible(candidate).then_some(p.uid)
+        })
+    }
+
     pub(crate) fn card_options(&self, uid: Uid, event: Event, out: &mut Vec<Action>) {
         match self.decision_for(uid, event) {
+            Ok(Decision::FromHand {
+                eligible, optional, ..
+            }) => {
+                out.extend(self.hand_options(self.side, eligible).map(Action::Select));
+                if optional {
+                    out.push(Action::Answer(false));
+                }
+            }
             Ok(Decision::AssignServer) => {
                 let assign = |site| Action::Runner(crate::runner::Choice::Assign(site));
                 out.extend(self.servers.iter().map(|s| assign(Some(s.id.clone()))));
@@ -212,10 +259,7 @@ impl Game {
                     }
                 }
             }
-            Ok(Decision::CardType { kinds, .. }) => out.extend(
-                (0..kinds.len() as i16)
-                    .map(|index| Action::Runner(crate::runner::Choice::Amount(index))),
-            ),
+            Ok(Decision::CardType { kinds, .. }) => out.extend(crate::runner::type_choices(kinds)),
             Ok(Decision::Identity { eligible, sort, .. }) => {
                 if let Ok(mut choices) = self.identity_options(eligible) {
                     if sort {
@@ -286,16 +330,30 @@ impl Game {
         };
         match (decision, answer.map(|(_, action)| action)) {
             (Decision::Done, None) => Ok(()),
+            (Decision::FromHand { eligible, .. }, None) => {
+                if context.game.hand_options(owner, eligible).next().is_none() {
+                    return Ok(());
+                }
+                context.game.ask(owner, owner, source, effect)
+            }
+            (Decision::FromHand { optional: true, .. }, Some(Action::Answer(false))) => Ok(()),
+            (Decision::FromHand { eligible, then, .. }, Some(Action::Select(uid))) => {
+                if !context
+                    .game
+                    .hand_options(owner, eligible)
+                    .any(|candidate| candidate == uid)
+                {
+                    return Err("Invalid hand selection");
+                }
+                then(&mut context, uid)
+            }
             (Decision::AssignServer | Decision::CardType { .. } | Decision::Name { .. }, None) => {
                 context.game.ask(owner, owner, source, effect)
             }
             (
                 Decision::CardType { kinds, then, .. },
-                Some(Action::Runner(crate::runner::Choice::Amount(index))),
-            ) => {
-                let kind = *kinds.get(index as usize).ok_or("Invalid card type")?;
-                then(&mut context, kind)
-            }
+                Some(Action::Runner(crate::runner::Choice::Type(kind))),
+            ) if kinds.contains(&kind) => then(&mut context, kind),
             (Decision::AssignServer, Some(Action::Runner(crate::runner::Choice::Assign(site)))) => {
                 if let Some(site) = site {
                     if context.game.server(&site).is_none() {
@@ -396,7 +454,7 @@ impl Resolution<'_> {
         if let Payment::RevealAndTrashRandomHq(count) = branch.payment {
             self.game.reveal_and_trash_hq(count)?;
         }
-        (branch.resolve)(self)
+        branch.resolve(self)
     }
 
     fn detach(&mut self) -> Result<Piece> {
@@ -416,7 +474,11 @@ impl Resolution<'_> {
 }
 
 impl Actions for Resolution<'_> {
-    fn change_bad_publicity_counters(&mut self, delta: i16) -> Result<i16> {
+    fn change_bad_publicity_counters(
+        &mut self,
+        delta: i16,
+        after: Option<AfterCounters>,
+    ) -> Result<()> {
         let source = self
             .game
             .piece_mut(self.source)
@@ -428,18 +490,21 @@ impl Actions for Resolution<'_> {
             .ok_or("Bad publicity counter limit")?
             .max(0);
         let remaining = source.publicity;
+        source.empty.publicity = remaining == 0 && (old > 0 || source.empty.publicity);
         let card = crate::Source::from(&*source);
-        self.game.record_counter(
+        let receipt = self.game.record_counter(
             card,
             crate::CounterKind::BadPublicity,
             remaining - old,
             remaining,
         );
-        Ok(remaining)
-    }
-
-    fn win(&mut self, side: Side, reason: &'static str) {
-        self.game.win(side, reason);
+        if let Some(after) = after
+            && let Some(victory) = after(self, remaining)?
+        {
+            self.game
+                .win_from_award(victory.winner, victory.reason, receipt);
+        }
+        Ok(())
     }
 
     fn flip(&mut self) -> Result<u8> {
@@ -465,10 +530,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn in_unprotected_root(&self) -> bool {
-        self.game
-            .servers
-            .iter()
-            .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == self.source))
+        self.game.in_unprotected_root(self.source)
     }
 
     fn queue(&mut self, effects: &[Effect]) -> Result<()> {
@@ -544,19 +606,6 @@ impl Actions for Resolution<'_> {
         }
         Ok(())
     }
-    fn waive_next_steal(&mut self, id: trace7_catalog::PrintId) -> Result<()> {
-        let print = crate::Source::from(
-            self.game
-                .piece(self.source)
-                .ok_or("Missing naming source")?,
-        );
-        let waivers = &mut self.game.run.as_mut().ok_or("No active run")?.free_steals;
-        if waivers.iter().all(|&(named, _)| named != id) {
-            waivers.push((id, print));
-        }
-        Ok(())
-    }
-
     fn name_print(&mut self, id: trace7_catalog::PrintId) {
         self.game
             .named_cards
@@ -587,19 +636,49 @@ impl Actions for Resolution<'_> {
             .record_occurrence(crate::Occurrence::NamedType(kind));
     }
 
-    fn reveal_top(&mut self, side: Side) -> Option<(Uid, PrintId)> {
+    fn reveal_stack_to_grip(&mut self) -> Result<Option<PrintId>> {
+        let Some(top) = self.game.runner.deck.first().map(|p| p.uid) else {
+            return Ok(None);
+        };
+        crate::effects::pile::reveal_to_grip(self.game, top).map(Some)
+    }
+
+    fn reveal_top(&mut self, side: Side, by: RevealBy) -> Option<(Uid, PrintId)> {
         let card = self.game.player(side).deck.first()?;
         let (uid, id) = (card.uid, card.id);
         self.game
-            .reveal_group(side, vec![id], Some(crate::Location::Deck), true);
+            .reveal_top_cards(side, side, 1, by == RevealBy::Card);
         if side == Side::Corp {
             self.game.first_corp_reveal();
         }
         Some((uid, id))
     }
 
+    fn damage_taken(&self) -> u16 {
+        self.game.runner_state.damage_points
+    }
+
+    fn trash_top(&mut self, deck: Side, by: Side, count: u16) -> Result<()> {
+        let targets: Vec<_> = self
+            .game
+            .player(deck)
+            .deck
+            .iter()
+            .take(usize::from(count))
+            .map(|p| p.uid)
+            .collect();
+        for target in targets {
+            self.game.trash_installed(Some(by), target)?;
+        }
+        Ok(())
+    }
+
     fn trash(&mut self, uid: Uid) -> Result<()> {
         self.game.trash_by(self.owner, uid)
+    }
+
+    fn rehost_inward(&mut self) -> Result<trace7_cards::ice::HostMovement> {
+        crate::runner::hosting::advance(self.game, self.source)
     }
 
     fn trash_source(&mut self) -> Result<()> {
@@ -654,12 +733,30 @@ impl Actions for Resolution<'_> {
         self.game.spend_advancement(self.source, count)
     }
 
+    fn clear_advancements(&mut self) -> Result<()> {
+        let count = self
+            .game
+            .piece(self.source)
+            .ok_or("Missing advancement source")?
+            .advancement;
+        if count > 0 {
+            self.game.remove_advancements(self.source, count)?;
+        }
+        Ok(())
+    }
+
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result<()> {
         self.game.gain_clicks(side, count)
     }
 
     fn lose_clicks(&mut self, side: Side, count: u8) -> Result<()> {
         self.game.lose_clicks(side, count)
+    }
+
+    fn other_scored_copy(&self) -> bool {
+        self.game
+            .piece(self.source)
+            .is_some_and(|source| self.game.other_scored_copy(source))
     }
 
     fn count(&self, what: trace7_cards::behavior::Count) -> i16 {
@@ -677,6 +774,15 @@ impl Actions for Resolution<'_> {
                     .as_ref()
                     .map_or(0, |run| usize::from(run.click_lost)),
                 ClickGainsDuringRuns => usize::from(game.run_click_gains()),
+                EncounteredRezCost => {
+                    return game
+                        .run
+                        .as_ref()
+                        .and_then(|run| run.ice)
+                        .and_then(|uid| game.piece(uid))
+                        .and_then(|ice| game.modified_ice_rez_cost(ice))
+                        .unwrap_or(0);
+                }
                 SourcePower => return game.piece(self.source).map_or(0, |p| p.power),
                 SourceCredits => return game.piece(self.source).map_or(0, |p| p.credits),
                 Hq => game.corp.hand.len(),
@@ -747,6 +853,13 @@ impl Actions for Resolution<'_> {
                             .filter(|p| p.rezzed && p.id.card().kind == crate::Kind::Asset)
                             .count()
                     }),
+                EncounterRows => game.run.as_ref().map_or(0, |run| run.subs.len()),
+                PrintedX => {
+                    use trace7_cards::ice::Strength;
+                    return game
+                        .piece(self.source)
+                        .map_or(0, |card| crate::run::IceContext { game, card }.printed_x());
+                }
                 ProtectingIce => game
                     .servers
                     .iter()
@@ -834,7 +947,7 @@ impl Actions for Resolution<'_> {
         let owner = card.id.card().side;
         card.faceup = false;
         self.game.rotate(&mut card);
-        self.game.player_mut(owner).deck.insert(0, card);
+        self.game.edit_deck(owner).insert(0, card);
         self.game.with_print_source(source, |g| g.shuffle(owner));
         Ok(())
     }
@@ -1031,6 +1144,21 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
+    fn approached_ice(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| r.approached_ice)
+    }
+
+    fn install_on_attacked_server(&mut self, uid: Uid, depth: usize) -> Result<()> {
+        let server = self
+            .game
+            .run
+            .as_ref()
+            .ok_or("Missing attacked server")?
+            .server
+            .clone();
+        self.game.install_inward(uid, &server, depth)
+    }
+
     fn mark_used(&mut self) -> Result<()> {
         let serial = self.game.serial;
         self.game
@@ -1193,5 +1321,58 @@ impl Actions for Resolution<'_> {
 
     fn remove_from_game(&mut self, reason: crate::cards::Removal) -> Result<()> {
         self.game.remove_with_reason(self.source, reason)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Occurrence,
+        Side::Corp,
+        test_support::{install, table},
+    };
+    use trace7_cards::behavior::Victory;
+
+    #[test]
+    fn counter_victory_stays_bound_to_the_debit_after_an_unrelated_gain() {
+        let mut game = table();
+        let source = install(&mut game, "superdeep_borehole");
+        game.piece_mut(source).unwrap().publicity = 1;
+        game.begin_recording();
+        game.start_card(source);
+        let event = Event::TurnStarted;
+        let facts = game.card_context(game.piece(source).unwrap(), event);
+        let mut action = Resolution {
+            game: &mut game,
+            source,
+            owner: Corp,
+            event,
+            facts,
+            award: None,
+        };
+        action
+            .change_bad_publicity_counters(
+                -1,
+                Some(|g, remaining| {
+                    // Both receipts have the same source and invocation.
+                    g.gain(Corp, 1)?;
+                    Ok((remaining == 0).then_some(Victory {
+                        winner: Corp,
+                        reason: "counter",
+                    }))
+                }),
+            )
+            .unwrap();
+        let [counter, credit] = game.activity().events.as_slice() else {
+            panic!("expected a counter debit followed by income");
+        };
+        assert!(matches!(
+            counter.fact,
+            Occurrence::Counter { delta: -1, .. }
+        ));
+        assert!(matches!(credit.fact, Occurrence::Credits(_)));
+        assert_eq!(credit.origin, counter.origin);
+        assert_eq!(game.outcome.as_ref().unwrap().receipt, Some(counter.id));
     }
 }

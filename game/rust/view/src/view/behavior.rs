@@ -23,7 +23,9 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
             });
         }
         Ok(Decision::CardType { prompt, .. }) => return prompt.map_or_else(title, msg),
-        Ok(Decision::Identity { prompt, .. }) => return msg(prompt),
+        Ok(Decision::FromHand { prompt, .. } | Decision::Identity { prompt, .. }) => {
+            return msg(prompt);
+        }
         Ok(Decision::Name { hint, .. }) => {
             v.selection.naming = Some(hint);
             return match hint {
@@ -103,8 +105,10 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
 }
 
 pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
-    let Ok(Decision::Choose(choice)) = g.decision_for(uid, event) else {
-        return Value::Null;
+    let choice = match g.decision_for(uid, event) {
+        Ok(Decision::FromHand { optional: true, .. }) if !yes => return actions::answer(false),
+        Ok(Decision::Choose(choice)) => choice,
+        _ => return Value::Null,
     };
     let branch = choice.branch(yes);
     match branch.label {
@@ -198,6 +202,9 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
         Label::Purpose(purpose) | Label::PublicPurpose(purpose) => {
             let mut row = actions::answer(yes);
             row["pickPurpose"] = purpose.into();
+            if yes && purpose == "purge" && !g.has_purge_effect() {
+                row["emptyPurge"] = true.into();
+            }
             row
         }
         Label::Optional => {

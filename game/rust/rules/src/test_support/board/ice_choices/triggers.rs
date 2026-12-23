@@ -214,7 +214,7 @@ fn optional_rez_instructions_can_be_declined_with_eligible_targets() {
         assert_eq!(g.runner.credits, 30);
         let r = g.run.as_ref().unwrap();
         assert!(!r.printed_limits.iter().any(|(target, _)| *target == ice));
-        assert!(!r.cannot_break.contains(&trojan));
+        assert!(r.break_lock(trojan).is_none());
         assert!(g.blocked_breaks.is_empty());
         if print == "stavka" {
             assert_eq!(
@@ -807,6 +807,39 @@ fn expending_descent_draws_even_when_both_agendas_stay_in_place() {
 }
 
 #[test]
+fn agenda_returns_prepend_in_selection_order_before_one_shuffle() {
+    let mut g = table();
+    let ice = add(&mut g, "descent");
+    let a = add(&mut g, "project_atlas");
+    let b = zone(&mut g, "offworld_office", "discard");
+    as_corp(&mut g);
+    ability(&mut g, ice);
+    let cursor = g.random_index;
+    let old = g.corp.deck[0].uid;
+    let handle = g.piece(a).unwrap().handle;
+    g.apply(Action::Select(a)).unwrap();
+    assert_eq!((g.corp.deck[0].uid, g.corp.deck[1].uid), (a, old));
+    assert_ne!(g.corp.deck[0].handle, handle);
+    assert!(!g.corp.deck[0].faceup);
+    assert_eq!(g.random_index, cursor);
+    let mut restored = super::super::ice_rows::restore(&g);
+    for pos in [&mut g, &mut restored] {
+        assert!(!pos.actions().contains(&Action::Select(a)));
+        pos.apply(Action::Select(b)).unwrap();
+        assert!(pos.random_index > cursor);
+        assert!(has(&pos.corp.deck, a) && has(&pos.corp.deck, b));
+    }
+    assert_eq!(g.random_index, restored.random_index);
+    assert!(
+        g.corp
+            .deck
+            .iter()
+            .map(|p| p.uid)
+            .eq(restored.corp.deck.iter().map(|p| p.uid))
+    );
+}
+
+#[test]
 fn expending_tocsin_allows_skipping_either_type_independently() {
     for mask in 0..4 {
         let mut g = table();
@@ -1192,6 +1225,70 @@ fn a_granted_core_hit_cannot_trigger_the_matching_net_bonus() {
     advance_until(&mut g, |g| at(g, Window::Movement), |_, _| None);
     assert_eq!(g.runner.core, 1);
     assert_eq!(g.runner.hand.len(), 4);
+}
+
+#[test]
+fn a_restored_damage_bonus_cannot_recurse_or_suppress_another_copy() {
+    // tests/engine/recovery.test.ts. Pause at the second prevention window
+    // so the first Saisentan's bonus is the pending effect when we restore.
+    let mut g = table();
+    let first = rez(&mut g, "saisentan", "hq");
+    let second = rez(&mut g, "saisentan", "rd");
+    put(&mut g, "caldera", "");
+    for _ in 0..7 {
+        add(&mut g, "sure_gamble");
+    }
+    g.begin_recording();
+    begin(&mut g, "hq");
+    advance_until(
+        &mut g,
+        |g| at(g, Window::EncounterIce),
+        |_, a| name(a, Kind::Event),
+    );
+    for row in &mut g.run.as_mut().unwrap().subs[1..] {
+        row.broken = true;
+    }
+    advance_until(&mut g, |g| g.prevention.is_some(), |_, _| None);
+    g.apply(Action::Prevent(0)).unwrap();
+    assert!(g.prevention.is_some());
+    assert_eq!(g.runner.hand.len(), 6);
+    let mut g = super::super::ice_rows::restore(&g);
+    g.begin_recording();
+    g.apply(Action::Prevent(0)).unwrap();
+    assert_eq!(g.runner.hand.len(), 5);
+    assert!(g.prevention.is_none());
+    advance_until(&mut g, |g| at(g, Window::Movement), |_, _| None);
+    run::grant(&mut g, second, crate::id("project_kusanagi").unwrap()).unwrap();
+    run::encounter_ice(&mut g, second).unwrap();
+    g.settle().unwrap();
+    advance_until(
+        &mut g,
+        |g| at(g, Window::EncounterIce),
+        |_, a| name(a, Kind::Event),
+    );
+    let run = g.run.as_mut().unwrap();
+    assert_eq!(run.ice, Some(second));
+    assert_eq!(run.subs.iter().filter(|s| s.granted).count(), 1);
+    for row in &mut run.subs {
+        row.broken = !row.granted;
+    }
+    for _ in 0..2 {
+        advance_until(&mut g, |g| g.prevention.is_some(), |_, _| None);
+        g.apply(Action::Prevent(0)).unwrap();
+    }
+    assert_eq!(g.runner.hand.len(), 3);
+    assert!(g.prevention.is_none());
+    let hits: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter(|e| matches!(e.fact, crate::Occurrence::Damage { .. }))
+        .map(|e| match e.origin.cause {
+            crate::Cause::Subroutine(ice) => ice.uid,
+            _ => panic!("damage missing its subroutine source"),
+        })
+        .collect();
+    assert_eq!(hits, [first, second, second]);
 }
 
 #[test]

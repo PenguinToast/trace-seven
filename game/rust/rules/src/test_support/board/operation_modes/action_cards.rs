@@ -154,7 +154,7 @@ fn tagged_facedown_cards_cannot_be_targeted_by_type() {
         !b.game
             .actions()
             .iter()
-            .any(|a| matches!(a, Action::Trash(_)))
+            .any(|a| matches!(a, Action::Trash { .. }))
     );
     let asset = discard(&mut b, "nico_campaign");
     for print in ["trust_operation", "retribution"] {

@@ -1,7 +1,9 @@
 use crate::ability::Text;
 use crate::limits::{TurnLimit, Usage};
+use crate::selection::trade::{Area, Payment, Trade};
 use crate::shared::prelude::*;
 
+const ARCHIVES_TAG: Text = Number("Take {0} tag", 1);
 const CREW_REDUCTION: i16 = 2;
 const CREW_TRASH_PRICE: i16 = 2;
 const CREW_TRASH_LIMIT: i16 = 0;
@@ -95,7 +97,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "eru_ayase_pessoa",
         &Definition {
             run_notes: crate::RunNotes {
-                deferred_target: true,
+                commitment: Some(ARCHIVES_TAG),
                 ..crate::RunNotes::STANDARD
             },
             turn_limits: &[TurnLimit::new("Archives run", Usage::Source)],
@@ -112,7 +114,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     dynamic: Some("resource-action"),
                     cue: Some("run"),
                     badge: Badge::Hidden,
-                    cost: Some(Number("Take {0} tag", 1)),
+                    cost: Some(ARCHIVES_TAG),
                     detail: Some(Text::Series(&[
                         Key("Once per turn"),
                         Text::Nested("Breach {0} instead", "R&D", None),
@@ -127,8 +129,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 to: crate::Central::Rd,
                 extra: 0,
             }],
-            reactions: &[Reaction::fixed(Event::RdBreach)
-                .only_if(|g| g.attacked_server() == Some("archives") && g.threat() >= 3)],
+            reactions: &[Reaction::fixed(Event::RdBreach).on_breach(crate::Central::Archives, 3)],
             triggers: &[on(
                 Event::RdBreach,
                 Effect::Runner(RunnerEffect::ExtraAccess(1)),
@@ -152,17 +153,22 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Event::CentralAccessEnded,
                     Effect::Runner(RunnerEffect::Power(1)),
                 ),
-                crate::behavior::when(Event::TurnStarted, |_| {
-                    use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
-                    Decision::Choose(Choice {
-                        side: Side::Runner,
-                        prompt: Prompt::Message(Source("Trash {0} to drain 10 credits?")),
-                        yes: Branch::new(Label::Answer, |g| {
-                            g.queue(&[Effect::TrashSelf, Effect::GainFor(Side::Corp, -10)])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
-                    })
-                }),
+                crate::Trigger::preview(
+                    Event::TurnStarted,
+                    crate::TurnQuestion::TrashForCreditLoss(10),
+                    |_| {
+                        use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
+                        Decision::Choose(Choice {
+                            side: Side::Runner,
+                            prompt: Prompt::Message(Source("Trash {0} to drain 10 credits?")),
+                            yes: Branch::steps(
+                                Label::Answer,
+                                &[Effect::TrashSelf, Effect::GainFor(Side::Corp, -10)],
+                            ),
+                            no: Branch::new(Label::Answer, |_| Ok(())),
+                        })
+                    },
+                ),
             ],
             ..Definition::EMPTY
         },
@@ -186,9 +192,17 @@ pub(crate) const CARDS: crate::Definitions = &[
             rewards: Some(crate::selection::Rewards {
                 prompt: None,
                 options: &[
-                    crate::selection::Reward::new(Number("Gain {0}₡", 2), Effect::Gain(2)),
-                    crate::selection::Reward::new(Key("Remove 1 tag"), Effect::RemoveTags(1))
-                        .if_tagged(),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::Gain,
+                        Number("Gain {0}₡", 2),
+                        Effect::Gain(2),
+                    ),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::RemoveTags,
+                        Key("Remove 1 tag"),
+                        Effect::RemoveTags(1),
+                    )
+                    .if_tagged(),
                     crate::selection::Reward::decline(None),
                 ],
             }),
@@ -261,13 +275,19 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "urban_art_vernissage",
         &Definition {
-            rig_trade: Some(crate::selection::RigTrade {
-                prompt: "Return a non-virus trojan to the grip?",
-                exchange: crate::selection::Exchange::ReturnNonVirusTrojan { store: 2 },
+            trade: Some(&Trade {
+                accepts: |id| id.card().has_subtype("trojan") && !id.card().has_subtype("virus"),
+                payment: Payment::ReturnToGrip,
+                purpose: "recover",
+                ..Trade::trash(
+                    Area::OtherInstalled,
+                    "Return a non-virus trojan to the grip?",
+                    &[Effect::Store(2)],
+                )
             }),
             hosted_credits: Some(|spend| matches!(spend, crate::bonuses::Spend::Install(_))),
             reactions: &[Reaction::optional(Event::TurnStarted, |g| g.can_trade())],
-            triggers: &[on(
+            triggers: &[crate::Trigger::question_effect(
                 Event::TurnStarted,
                 Effect::Runner(RunnerEffect::TradeRig),
             )],
@@ -348,6 +368,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "friend_of_a_friend",
         &Definition {
+            ai: &[
+                crate::ai::Hint::EconomyAction {
+                    mode: Some("take-tag"),
+                    payout: crate::ai::Payout::Fixed(9),
+                },
+                crate::ai::Hint::EconomyAction {
+                    mode: Some("remove-tag"),
+                    payout: crate::ai::Payout::Fixed(5),
+                },
+            ],
             abilities: &[
                 action(
                     Cost::ClickAndTrash(1),

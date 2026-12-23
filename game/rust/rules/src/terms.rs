@@ -6,13 +6,15 @@ mod encounter;
 mod grip;
 mod modes;
 mod offer;
+mod price;
+pub use price::{HandCost, PriceQuote};
 mod target;
-pub use encounter::BreakTerms;
+pub use encounter::{BreakCost, BreakQuote, BreakRate, BreakTerms, FullBreakTerms};
 pub use grip::{GripFollow, GripPump};
 pub use target::{BoundTarget, ClickTarget};
 #[cfg(test)]
 mod tests;
-use crate::{Action, Game, Phase, Piece, definition, run, runner};
+use crate::{Action, Game, Phase, Piece, definition, run};
 pub use click::ClickTerms;
 use serde::Serialize;
 use trace7_cards::{Ability, Cost, ability::Encounter};
@@ -46,7 +48,9 @@ pub(crate) fn same_offers<T: Eq>(quoted: &[T], current: impl IntoIterator<Item =
 pub struct ActionTerms {
     pub credits: Option<i16>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub trash_from_hq: Option<usize>,
+    pub price: Option<Box<PriceQuote>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hq_cost: Option<Box<price::HandCost>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grip_pump: Option<Box<GripPump>>,
     pub clicks: Option<u8>,
@@ -55,12 +59,14 @@ pub struct ActionTerms {
     ability: Option<Cost>,
     mode: Option<&'static str>,
     activation: bool,
-    breaks: Option<encounter::BreakTerms>,
+    pub breaks: Option<encounter::BreakTerms>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_break: Option<Box<FullBreakTerms>>,
 }
 
 impl ActionTerms {
-    pub(crate) fn has_break_quote(&self) -> bool {
-        self.breaks.is_some()
+    pub fn trash_from_hq(&self) -> Option<usize> {
+        self.hq_cost.as_deref().map(HandCost::count)
     }
 
     /// Only a printed ability or a rez may be prepared. A single
@@ -79,14 +85,16 @@ impl Game {
             return false;
         }
         use run::Choice;
-        (matches!(self.phase, Phase::Start | Phase::End)
+        (matches!(self.phase, Phase::Start | Phase::End | Phase::Action)
             && matches!(
                 action,
-                Action::CorpChoice(_)
-                    | Action::Answer(_)
-                    | Action::Runner(runner::Choice::Assign(_))
+                Action::CorpChoice(_) | Action::Answer(_) | Action::Runner(_) | Action::Select(_)
             )
-            && self.start_question().is_some())
+            && self.start_question().is_some_and(|q| {
+                let mut offers = Vec::new();
+                q.options(self, &mut offers);
+                offers.contains(action)
+            }))
             || (matches!(
                 action,
                 Action::Answer(_)
@@ -102,6 +110,10 @@ impl Game {
             ..Default::default()
         };
         match action {
+            Action::Answer(true) => {
+                t.breaks = self.offered_break();
+                t.credits = t.breaks.as_ref().map(|q| q.rate.credits);
+            }
             Action::Install { cost, .. } => t.credits = Some(*cost),
             Action::Play { uid, cost } => {
                 if let Some(p) = self.piece(*uid) {
@@ -120,16 +132,27 @@ impl Game {
                     t.secondary |= self.ability_warning(p, a).is_some();
                 }
             }
-            Action::Rez { cost, .. } => {
+            Action::Rez { uid, cost } => {
+                t.price = self
+                    .piece(*uid)
+                    .and_then(|p| self.rez_quote(p))
+                    .filter(|q| !q.parts.is_empty() && q.paid == *cost)
+                    .map(Box::new);
                 t.credits = Some(*cost);
                 t.activation = true;
             }
             Action::Encounter(c) => self.encounter_terms(*c, &mut t),
             Action::Advance(_) => t.credits = Some(1),
-            Action::Trash(uid) => {
-                t.credits = Some(self.trash_resource_price());
-                let count = self.resource_trash_hq(*uid);
-                t.trash_from_hq = (count != 0).then_some(count);
+            Action::Trash { uid, rate } => {
+                let (minimum, full) = self.resource_trash_prices();
+                t.credits = Some(match rate {
+                    crate::TrashRate::Minimum => minimum,
+                    crate::TrashRate::Full => full,
+                });
+                t.hq_cost = self
+                    .piece(*uid)
+                    .and_then(|p| self.hand_cost(p))
+                    .map(Box::new);
             }
             Action::Run(id) => {
                 if let Some(site) = self.server(id) {
@@ -174,7 +197,7 @@ impl Game {
     }
 
     fn activation_terms(&self, p: &Piece, a: &Ability, t: &mut ActionTerms) {
-        t.activation = !matches!(a.cost, Cost::Expend { .. });
+        t.activation = !a.is_expend();
         let cost = self.break_ability_cost(a);
         t.ability = Some(cost);
         t.mode = a.mode.and_then(|m| m.id);
@@ -201,10 +224,20 @@ impl Game {
             && let Some(run) = &self.run
             && run.ice.is_some()
         {
-            let max = run::tool_plan(self, p, a)
-                .filter(|plan| plan.payment.counter().is_some())
-                .map_or(usize::from(count), |plan| plan.max);
-            t.breaks = Some(self.break_terms(run, p.uid, max));
+            let plan = run::tool_plan(self, p, a);
+            let mut quote = self.break_terms(
+                run,
+                p.uid,
+                plan.as_ref().map_or(usize::from(count), |plan| plan.max),
+            );
+            quote.rate = BreakRate {
+                per: count,
+                credits: t.credits.unwrap_or_default(),
+                payment: plan.map(|p| p.payment).unwrap_or_default(),
+                ability: Some(cost),
+                ..Default::default()
+            };
+            t.breaks = Some(quote);
         }
     }
 }

@@ -1,0 +1,260 @@
+//! tests/ai/raceWindows.test.ts. These positions preserve the exact counts
+//! the pilot receives; neither side receives the other seat's physical hand.
+use super::office::{Office, pool};
+use crate::{ARCHITECT, Memory, Seat};
+use trace7_rules::{Action, Phase, Side::Runner, id};
+
+const HQ: &str = "send_a_message";
+const DAMAGE: &str = "end_of_the_line";
+const OFFICE: &str = "offworld_office";
+
+fn corp() -> Office {
+    let mut t = Office::listed(&[("sure_gamble", 8)]);
+    t.game.corp.credits = 14;
+    t.game.runner.credits = 5;
+    t
+}
+
+fn act(t: &mut Office, clicks: u8) -> &'static str {
+    t.game.corp.clicks = clicks;
+    t.pick().kind
+}
+
+#[test]
+fn a_multiaccess_threat_changes_whether_a_full_hand_digs_before_end_of_turn() {
+    let mut t = corp();
+    t.opponent.insert(id("conduit").unwrap(), 1);
+    for _ in 0..3 {
+        t.add(HQ);
+    }
+    t.add(DAMAGE);
+    assert_eq!(act(&mut t, 1), "draw");
+    t.add(DAMAGE);
+    assert_eq!(act(&mut t, 3), "credit");
+    t.rig("conduit");
+    assert_eq!(act(&mut t, 3), "draw");
+    assert_eq!(act(&mut t, 1), "credit");
+    t.add(HQ);
+    assert_eq!(act(&mut t, 3), "credit");
+}
+
+#[test]
+fn a_spare_click_can_dig_for_the_last_live_defense_if_remaining_misses_can_be_discarded() {
+    let mut t = corp();
+    let asset = "fujii_asset_retrieval";
+    t.own = pool(&[
+        (HQ, 3),
+        (asset, 1),
+        (DAMAGE, 2),
+        ("palisade", 1),
+        ("hedge_fund", 8),
+    ]);
+    for _ in 0..3 {
+        t.add(HQ);
+    }
+    t.add(asset);
+    let spare = t.add(DAMAGE);
+    let extra = t.top(DAMAGE);
+    let defense = t.top("palisade");
+    assert_eq!(act(&mut t, 2), "draw");
+    assert_eq!(act(&mut t, 1), "credit");
+    let p = t.game.corp.deck.remove(1);
+    assert_eq!(p.uid, extra);
+    t.game.corp.hand.push(p);
+    assert_eq!(act(&mut t, 3), "draw");
+    assert_eq!(act(&mut t, 2), "credit");
+    let p = t.game.corp.hand.pop().unwrap();
+    t.game.corp.deck.push(p);
+    let p = t.game.corp.deck.remove(0);
+    assert_eq!(p.uid, defense);
+    t.game.corp.discard.push(p);
+    assert_eq!(act(&mut t, 2), "credit");
+    let p = t.game.corp.discard.pop().unwrap();
+    t.game.corp.deck.push(p);
+    let p = t.game.corp.hand.remove(0);
+    assert_eq!(p.uid, spare);
+    t.game.corp.discard.push(p);
+    t.add(asset);
+    t.own.insert(id(asset).unwrap(), 2);
+    assert_eq!(act(&mut t, 2), "draw");
+}
+
+#[test]
+fn a_draw_over_the_agenda_limit_needs_two_live_answers_and_no_immediate_pair_win() {
+    let mut t = corp();
+    let low = "project_ingatan";
+    t.own = pool(&[
+        (low, 3),
+        (OFFICE, 3),
+        ("palisade", 2),
+        ("hedge_fund", 8),
+        (DAMAGE, 1),
+    ]);
+    for _ in 0..3 {
+        t.add(low);
+    }
+    for _ in 0..2 {
+        t.add(OFFICE);
+    }
+    t.add(DAMAGE);
+    t.top(OFFICE);
+    t.top("palisade");
+    t.top("palisade");
+    assert_eq!(act(&mut t, 3), "draw");
+    t.game.runner.points = 2;
+    assert_eq!(act(&mut t, 3), "credit");
+    t.game.runner.points = 0;
+    let p = t.game.corp.deck.remove(0);
+    t.game.corp.discard.push(p);
+    assert_eq!(act(&mut t, 3), "credit");
+}
+
+#[test]
+fn build_a_stronger_barrier_after_funding_the_other_central_and_the_score() {
+    let mut t = corp();
+    t.live("pharos", "hq");
+    let uid = t.put("palisade", "rd");
+    t.add(OFFICE);
+    t.add(DAMAGE);
+    t.add(DAMAGE);
+    let rez = t.piece(uid).id.card().cost.unwrap();
+    for level in [1, ARCHITECT] {
+        t.level = level;
+        for (bank, paid, expected) in [
+            (7, false, "credit"),
+            (5 + rez, false, "advance"),
+            (7, true, "advance"),
+        ] {
+            t.game.corp.credits = bank;
+            t.game.piece_mut(uid).unwrap().rezzed = paid;
+            assert_eq!(act(&mut t, 1), expected, "{level} {bank} {paid}");
+        }
+    }
+}
+
+#[test]
+fn commit_the_third_agenda_only_when_the_contest_cannot_win() {
+    let mut t = corp();
+    let ice = t.put("bran_1_0", "new");
+    let remote = Some(t.site(ice));
+    t.add(OFFICE);
+    t.add(OFFICE);
+    assert_ne!(t.pick().server, remote);
+    t.add(OFFICE);
+    assert_eq!(t.pick().server, remote);
+    t.game.runner.points = 4;
+    assert_ne!(t.pick().server, remote);
+}
+
+#[test]
+fn reserve_a_scoring_room_after_the_last_advancement_payoff_unless_income_is_held() {
+    let mut t = corp();
+    t.top("flood_the_market");
+    t.add(OFFICE);
+    t.own = pool(&[
+        ("flood_the_market", 1),
+        ("fully_operational", 2),
+        ("nico_campaign", 3),
+        ("palisade", 3),
+        ("bran_1_0", 3),
+    ]);
+    let expand = |t: &Office| {
+        let v = t.observe();
+        Seat::new(&v, &Memory::default(), t.context()).expand_remotes()
+    };
+    assert!(expand(&t));
+    let p = t.game.corp.deck.remove(0);
+    t.game.corp.discard.push(p);
+    assert!(!expand(&t));
+    t.add("fully_operational");
+    assert!(expand(&t));
+}
+
+fn runner() -> Office {
+    let mut t = Office::prepared(crate::tests::pilot::Pilot::rig(Runner));
+    t.game.active = Runner;
+    t.game.side = Runner;
+    for _ in 0..3 {
+        t.add("unity");
+    }
+    t
+}
+
+#[test]
+fn price_every_immediate_steal_before_preferring_rd_over_drawing() {
+    let attack = |target: &str, prepared: bool| {
+        let mut t = runner();
+        if prepared && target == "sds_drone_deployment" {
+            t.rig("unity");
+        }
+        t.game.runner.credits = if prepared && target == "bellona" {
+            5
+        } else {
+            4
+        };
+        t.game.runner.clicks = if prepared && target == "melies_city_luxury_line" {
+            2
+        } else {
+            1
+        };
+        t.game.runner.points = 4;
+        t.top(target);
+        t.opponent = pool(&[(target, 1), ("hedge_fund", 8)]);
+        let turn = t.game.turn;
+        t.memory.runs.prior_success(turn);
+        let a = t.pick();
+        a.server.unwrap_or_else(|| a.kind.into())
+    };
+    for target in ["melies_city_luxury_line", "bellona", "sds_drone_deployment"] {
+        assert_eq!(attack(target, false), "draw", "{target}");
+        assert_eq!(attack(target, true), "rd", "{target}");
+    }
+    assert_eq!(attack("project_vacheron", true), "draw");
+    assert_eq!(attack(OFFICE, false), "rd");
+}
+
+#[test]
+fn attack_empty_hq_to_access_rd_tracking_the_run_and_the_breach_separately() {
+    let mut t = runner();
+    let resource = "beatriz_friere_gonzalez";
+    t.rig(resource);
+    t.live("palisade", "rd");
+    t.game.runner.clicks = 2;
+    t.opponent = pool(&[("hedge_fund", 8), ("palisade", 1)]);
+    assert_eq!(t.step().id, id(resource).ok());
+    for _ in 0..60 {
+        if t.game.run.is_none() && matches!(t.game.phase, Phase::Action | Phase::Response) {
+            break;
+        }
+        if t.game.side == Runner {
+            t.step();
+        } else {
+            t.apply(Action::Continue);
+        }
+    }
+    assert!(t.game.run.is_none());
+    assert_eq!(t.game.runner.clicks, 0);
+    let v = t.observe();
+    t.memory.runs.observe(&v, ARCHITECT);
+    assert!(t.memory.runs.reached_server("hq"));
+    assert!(!t.memory.runs.reached_server("rd"));
+    assert_eq!(t.memory.runs.fresh_rd(), Some(false));
+}
+
+#[test]
+fn avoid_a_last_click_tag_if_the_list_has_tag_damage() {
+    for damage in [false, true] {
+        let mut t = runner();
+        let resource = "eru_ayase_pessoa";
+        t.rig(resource);
+        t.live("palisade", "rd");
+        t.game.runner.clicks = 1;
+        t.game.runner.points = 4;
+        t.opponent = pool(&[
+            (OFFICE, 2),
+            ("palisade", 1),
+            (if damage { DAMAGE } else { "hedge_fund" }, 3),
+        ]);
+        assert_eq!(t.pick().id == id(resource).ok(), !damage)
+    }
+}

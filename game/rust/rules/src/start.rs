@@ -1,17 +1,21 @@
 //! A public question can be answered while passing priority. The answer
 //! belongs to one physical source. Resolve it through the ordinary prompt
 //! only after both players pass and the full set of offers still agrees.
+use crate::runner::Pending;
 use crate::terms::same_offers;
 use crate::{Action, Event, Game, Phase, Result, Side::Corp, Uid, corp_extra, definition};
 use serde::{Deserialize, Serialize};
-use trace7_cards::{CorpEffect, Effect};
+use trace7_cards::{Effect, RunnerEffect, TurnQuestion, selection::RunnerPile};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Question {
     pub source: Uid,
-    // Existing orders store their typed effect. A card-owned yes/no prompt
-    // is identified by source and TurnStarted, as in Effect::Resolve.
-    pub effect: Option<CorpEffect>,
+    pub event: Event,
+    /// The declaration and effective print distinguish the same Yes/No or
+    /// server menu reused by a different instruction after a rules change.
+    pub key: TurnQuestion,
+    print: crate::PrintId,
+    advancement: i16,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -20,16 +24,122 @@ pub struct Answer {
     pub selection: Action,
     options: Vec<Action>,
     pub interrupted: bool,
+    pub changed: bool,
     pub intervened: Option<Uid>,
 }
 
 impl Question {
-    pub fn options(self, g: &Game, out: &mut Vec<Action>) {
-        if let Some(effect) = self.effect {
-            corp_extra::options(g, self.source, effect, out);
-        } else {
-            g.card_options(self.source, Event::TurnStarted, out);
+    fn for_card(g: &Game, p: &crate::Piece, event: Event) -> Option<Self> {
+        let print = g.ability_print(p);
+        let mut triggers = definition(print)?.triggers.iter().filter(|t| t.on == event);
+        let trigger = triggers.next()?;
+        if triggers.next().is_some() {
+            return None;
         }
+        let key = trigger.preview_key()?;
+        if let Some(guard) = trigger.preview_guard()
+            && !guard(&g.card_context(p, event))
+        {
+            return None;
+        }
+        Some(Self {
+            source: p.uid,
+            event,
+            key,
+            print,
+            advancement: g.advancement(p),
+        })
+    }
+
+    pub(crate) fn enabled(self, g: &Game) -> bool {
+        let Some(p) = g.piece(self.source) else {
+            return false;
+        };
+        g.matches_trigger(p, self.event) && g.trigger_available(self.source, self.event)
+    }
+
+    /// The real effect may ask directly or allocate a runner continuation.
+    /// Project the same typed value before consent. Only declared questions
+    /// are eligible, so previewing never executes an effect or exposes a draw.
+    pub fn instruction(self) -> Effect {
+        match self.key {
+            TurnQuestion::EqualHandsDraw(n) => Effect::OptionalDraw(n),
+            TurnQuestion::Reward => Effect::Runner(RunnerEffect::Reward),
+            TurnQuestion::Instruction(Effect::Runner(RunnerEffect::TakeHeld)) => {
+                Effect::RunnerPile(RunnerPile::RetrieveHosted(self.source))
+            }
+            TurnQuestion::Instruction(effect) => effect,
+            _ => Effect::Resolve(self.event),
+        }
+    }
+
+    pub fn runner_pending(self) -> Option<Pending> {
+        let source = self.source;
+        let Effect::Runner(effect) = self.instruction() else {
+            return None;
+        };
+        Some(match effect {
+            RunnerEffect::BoardTarget => Pending::BoardTarget { source },
+            RunnerEffect::TradeRig => Pending::TradeRig { source },
+            RunnerEffect::Reward => Pending::Reward { source },
+            RunnerEffect::TrashInstalled => Pending::TrashInstalled { source },
+            RunnerEffect::OptionalRun(target) => Pending::OptionalRun { source, target },
+            _ => return None,
+        })
+    }
+
+    fn matches_runner(self, g: &Game) -> bool {
+        match (self.runner_pending(), &g.runner_pending) {
+            (
+                Some(Pending::BoardTarget { source }),
+                Some(Pending::BoardTarget { source: actual }),
+            )
+            | (Some(Pending::TradeRig { source }), Some(Pending::TradeRig { source: actual }))
+            | (Some(Pending::Reward { source }), Some(Pending::Reward { source: actual }))
+            | (
+                Some(Pending::TrashInstalled { source }),
+                Some(Pending::TrashInstalled { source: actual }),
+            ) => source == *actual,
+            (
+                Some(Pending::OptionalRun { source, target }),
+                Some(Pending::OptionalRun {
+                    source: actual,
+                    target: destination,
+                }),
+            ) => source == *actual && target == *destination,
+            _ => false,
+        }
+    }
+
+    pub fn options(self, g: &Game, out: &mut Vec<Action>) {
+        // Some optional costs can be paid with no useful target. Their
+        // card-owned policy may hide the spend but cannot invalidate it.
+        let optional_spend = definition(self.print)
+            .and_then(|d| d.reaction(self.event))
+            .is_some_and(|r| r.decline_when_unavailable);
+        if !self.enabled(g) && !optional_spend {
+            out.push(Action::Answer(false));
+        } else if let Some(pending) = self.runner_pending() {
+            crate::runner::pending_options(g, &pending, out);
+        } else {
+            match self.instruction() {
+                Effect::Corp(effect) => corp_extra::options(g, self.source, effect, out),
+                Effect::OptionalDraw(_) | Effect::CompanionUpkeep => {
+                    out.extend([Action::Answer(true), Action::Answer(false)])
+                }
+                Effect::RunnerPile(rule) => {
+                    crate::effects::pile::options(g, self.source, rule, out)
+                }
+                Effect::Resolve(event) => g.card_options(self.source, event, out),
+                _ => (),
+            }
+        }
+    }
+
+    fn current(self, g: &Game) -> bool {
+        g.piece(self.source)
+            .and_then(|p| Self::for_card(g, p, self.event))
+            == Some(self)
     }
 
     pub fn queue(self, g: &Game, selection: &Action) -> Option<Box<Answer>> {
@@ -41,6 +151,7 @@ impl Question {
                 selection: selection.clone(),
                 options,
                 interrupted: false,
+                changed: false,
                 intervened: None,
             })
         })
@@ -68,72 +179,94 @@ impl Game {
         if !enabled || self.kept_start() {
             return None;
         }
-        self.legal_start_question()
+        let question = self.legal_start_question()?;
+        if crate::effects::Prompt::forced_target_for(self, question.source, question.instruction())
+        {
+            // A single mandatory target resolves through the same ordinary
+            // prompt. No extra priority stop is warranted to select it.
+            let mut options = Vec::new();
+            question.options(self, &mut options);
+            if matches!(options.as_slice(), [Action::Select(_)]) {
+                return None;
+            }
+        }
+        Some(question)
     }
 
     /// Determined entirely by the game state. Preview timing may hide
     /// this shortcut, but it cannot change the eventual trigger or answer.
     pub(crate) fn legal_start_question(&self) -> Option<Question> {
-        if self.side != self.active || self.start_answer.is_some() {
-            return None;
-        }
-        if self.phase == Phase::End {
-            // Only a single guaranteed public question may be answered now.
-            // The queued reply stays private until all priority passes finish.
-            let p = &self.corp.identity;
-            if self.active != Corp
-                || !self.matches_trigger(p, Event::DiscardEnded)
-                || !self.trigger_available(p.uid, Event::DiscardEnded)
-            {
-                return None;
-            }
-            let mut triggers = definition(p.id)?
-                .triggers
-                .iter()
-                .filter(|t| t.on == Event::DiscardEnded);
-            let effect = triggers.next()?.public_question()?;
-            return triggers.next().is_none().then_some(Question {
-                source: p.uid,
-                effect: Some(effect),
-            });
-        }
-        if self.phase != Phase::Start {
-            return None;
-        }
-        let p = if self.active == Corp {
-            let mut sources = self.corp_start_sources();
-            let source = sources.next()?;
-            if sources.next().is_some() {
-                return None;
-            }
-            source
-        } else {
-            let mut sources =
-                crate::runner::active(self).filter(|p| self.matches_trigger(p, Event::TurnStarted));
-            let source = sources.next()?;
-            if sources.next().is_some() {
-                return None;
-            }
-            source
-        };
-        if !self.trigger_available(p.uid, Event::TurnStarted) {
-            return None;
-        }
-        let mut triggers = definition(p.id)?
-            .triggers
-            .iter()
-            .filter(|t| t.on == Event::TurnStarted);
-        let effect = triggers.next()?.public_question();
-        // Multiple instructions may change the offer before it resolves.
-        if triggers.next().is_some()
-            || (effect.is_none() && !self.public_question(p.uid, Event::TurnStarted))
+        if self.side != self.active
+            || self.queued_start().is_some()
+            || self.funding.is_some()
+            || self.prevention.is_some()
         {
             return None;
         }
-        Some(Question {
-            source: p.uid,
-            effect,
-        })
+        fn single<'a>(
+            mut sources: impl Iterator<Item = (&'a crate::Piece, Event)>,
+        ) -> Option<(&'a crate::Piece, Event)> {
+            let first = sources.next()?;
+            sources.next().is_none().then_some(first)
+        }
+        let (p, event) = match (self.phase, self.active) {
+            (Phase::Start, Corp) => {
+                single(self.corp_start_sources().map(|p| (p, Event::TurnStarted)))?
+            }
+            (Phase::Start, _) => single(
+                crate::runner::active(self)
+                    .filter(|p| self.matches_trigger(p, Event::TurnStarted))
+                    .map(|p| (p, Event::TurnStarted)),
+            )?,
+            (Phase::End, Corp) => {
+                let identity = std::iter::once(&self.corp.identity)
+                    .filter(|p| self.matches_trigger(p, Event::DiscardEnded));
+                let roots = self.rezzed_root_observers(Event::TurnEnded);
+                let scored = self
+                    .corp
+                    .scored
+                    .iter()
+                    .filter(|p| p.agenda > 0 && self.matches_trigger(p, Event::DiscardEnded));
+                single(
+                    identity
+                        .chain(scored)
+                        .map(|p| (p, Event::DiscardEnded))
+                        .chain(roots.map(|p| (p, Event::TurnEnded))),
+                )?
+            }
+            (Phase::End, _) => {
+                // Keep an unavailable public draw as a decline-only shortcut
+                // if a separate paid play has already opened this window.
+                single(
+                    crate::runner::active(self)
+                        .filter(|p| {
+                            self.matches_trigger(p, Event::DiscardEnded)
+                                || (self.can_trigger_from(p.uid, Event::DiscardEnded)
+                                    && Question::for_card(self, p, Event::DiscardEnded).is_some())
+                        })
+                        .map(|p| (p, Event::DiscardEnded)),
+                )?
+            }
+            (Phase::Action, crate::Side::Runner)
+                if self.runner.clicks == 0 && self.distinct_action_from.is_none() =>
+            {
+                let event = Event::RunnerActionPhaseEnded;
+                if self.matches_trigger(&self.corp.identity, event) {
+                    return None;
+                }
+                single(
+                    crate::runner::active(self)
+                        .filter(|p| self.matches_trigger(p, event))
+                        .map(|p| (p, event)),
+                )?
+            }
+            _ => return None,
+        };
+        let q = Question::for_card(self, p, event)?;
+        if event == Event::TurnStarted && !q.enabled(self) {
+            return None;
+        }
+        Some(q)
     }
 
     pub fn queued_start(&self) -> Option<(Uid, &Action)> {
@@ -178,27 +311,50 @@ impl Game {
         if answer.interrupted {
             return Ok(());
         }
+        let question = answer.question;
+        let event = question.event;
         self.disclose();
-        let event = if self.phase == Phase::End {
-            Event::DiscardEnded
-        } else {
-            Event::TurnStarted
-        };
         self.settle()?;
-        if self.side == self.active
-            && self.prompt.is_some_and(|prompt| {
-                prompt.source == answer.question.source
-                    && prompt.event == Some(event)
-                    && prompt.effect
-                        == answer
-                            .question
-                            .effect
-                            .map_or(Effect::Resolve(event), Effect::Corp)
-            })
+        let expected = question.instruction();
+        let runner = self.phase == Phase::Runner && question.matches_runner(self);
+        let same_source = self.side == self.active
+            && (runner || self.prompt.is_some_and(|p| p.source == question.source));
+        if same_source
+            && (runner
+                || self.prompt.is_some_and(|p| {
+                    p.effect == expected
+                        && (p.event == Some(event)
+                            || matches!(
+                                expected,
+                                Effect::OptionalDraw(_)
+                                    | Effect::RunnerPile(_)
+                                    | Effect::CompanionUpkeep
+                            ))
+                }))
+            && question.current(self)
             && same_offers(&answer.options, self.actions())
         {
-            self.respond(answer.selection)?;
+            if runner {
+                crate::runner::resolve(self, &answer.selection)?;
+            } else {
+                self.respond(answer.selection)?;
+            }
+            self.queue.answer_committed = true;
+        } else if same_source {
+            let mut stale = answer;
+            stale.changed = true;
+            stale.interrupted = true;
+            self.start_answer = Some(stale);
         }
+        Ok(())
+    }
+
+    /// The Runner has already received final paid priority. End the action
+    /// phase normally, then commit only to the exact question offered there.
+    pub(super) fn end_with_answer(&mut self, answer: Box<Answer>) -> Result<()> {
+        self.advance(Action::EndTurn)?;
+        self.start_answer = Some(answer);
+        self.resolve_start_answer()?;
         Ok(())
     }
 }
@@ -354,3 +510,6 @@ mod tests {
         assert!(g.start_question().is_none());
     }
 }
+
+#[cfg(test)]
+mod confirmations;

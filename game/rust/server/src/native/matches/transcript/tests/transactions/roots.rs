@@ -521,7 +521,6 @@ fn expending_angelique_reveals_the_paid_copy_and_hyoubu_recovers_the_credit() {
     let g = t.game.trusted_game();
     let bellona = g.server("remote1").unwrap().root[0].uid;
     let card = g.corp.hand[0].uid;
-    let name = g.corp.hand[0].id.card().title.as_str();
     t.step(Action::Score(bellona));
     let before = t.game.trusted_game().corp.credits;
     t.choose(|a| matches!(a, Action::Ability { uid, .. } if *uid==card));
@@ -530,8 +529,6 @@ fn expending_angelique_reveals_the_paid_copy_and_hyoubu_recovers_the_credit() {
     assert_eq!(g.corp.clicks, 0);
     assert!(g.corp.discard.iter().any(|p| p.uid == card && p.faceup));
     assert_eq!(g.runner.hand.len(), 4);
-    let logs = t.lines("runner");
-    assert!(logs.contains(&format!("corp reveals {name}")), "{logs:?}");
     let events = t.last()[Runner as usize]["events"].as_array().unwrap();
     let reveal = events
         .iter()
@@ -541,5 +538,11 @@ fn expending_angelique_reveals_the_paid_copy_and_hyoubu_recovers_the_credit() {
         .iter()
         .position(|e| e["kind"] == "trash" && e["id"] == "angelique_garza_correa")
         .unwrap_or_else(|| panic!("{events:?}"));
-    assert!(reveal < trash);
+    let damage = events.iter().position(|e| e["kind"] == "damage").unwrap();
+    assert!(reveal < trash && trash < damage);
+    assert_eq!(events[reveal]["from"], "hand");
+    assert_eq!(events[reveal]["side"], "corp");
+    assert!(events[reveal]["eventId"].is_string());
+    assert!(events[reveal].get("uid").is_none());
+    assert_eq!(events[damage]["source"], "angelique_garza_correa");
 }

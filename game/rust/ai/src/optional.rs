@@ -9,7 +9,7 @@ impl Seat<'_> {
             return false;
         };
         let Some(ice) = &run.ice else { return false };
-        if self.ice_threat(ice) == 0 {
+        if self.ice_threat(ice) == 0 || self.needs_decoder(&run.server, ice) {
             return false;
         }
         // Credits on this run can fund a conventional break. Losing a card
@@ -29,17 +29,59 @@ impl Seat<'_> {
         })
     }
 
+    /// This is the fallback for an otherwise unclassified, cost-free
+    /// offer. Focus alone does not make a prompt the card's upkeep.
+    pub(crate) fn generic_yes(&self, a: &Offer) -> bool {
+        a.answer == Some(true)
+            && self.view.phase == "choice"
+            && (a.pick_purpose == Some("optional") || a.pick_purpose.is_none() && a.mode.is_some())
+            && a.question.is_none()
+            && a.interaction.is_none()
+            && self.view.accessing.is_none()
+            && a.credit_cost == 0
+            && a.click_cost == 0
+            && (self.view.focus.is_none()
+                || !self.corp() && a.id.is_none() && self.runner_prompt(a).is_none())
+    }
+
+    fn prefers_tags(&self) -> bool {
+        let pays = |id| {
+            definition(id).is_some_and(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)))
+            })
+        };
+        self.own.is_some_and(|list| list.keys().copied().any(pays))
+            || self.rig().filter_map(|p| p.id).any(pays)
+    }
+
+    fn accept_extra_tag(&self) -> bool {
+        self.can_clear_extra_tag()
+            || self.prefers_tags()
+                && !self.memory.knowledge.tag_plan(self.opponent)
+                && self.tag_damage(self.view.runner.tags + 1) == 0
+    }
+
     fn can_clear_extra_tag(&self) -> bool {
+        self.can_clear_tag_after(self.clicks, self.credits)
+    }
+
+    pub(super) fn can_clear_tag_after(&self, clicks: i64, credits: i64) -> bool {
         let total = self.view.runner.tags + 1;
         // Run credits expire before the Runner can click to clear a tag.
         // One extra click covers each missing credit.
-        self.clicks >= total + (2 * total - self.credits).max(0)
+        clicks >= total + (2 * total - credits).max(0)
     }
 
     pub(super) fn runner_prompt(&self, a: &Offer) -> Option<i64> {
         let take = |accept| if accept { 121 } else { 0 };
         if let Some(interaction) = &a.interaction {
             return Some(match interaction {
+                Interaction::Search { .. }
+                | Interaction::MoveHost { .. }
+                | Interaction::Recover { .. } => return None,
+                Interaction::EffectsGroup(mask) => self.partition_value(*mask)?,
                 Interaction::CombinedPump { fee } => {
                     let tool = self.view.focus.as_ref()?;
                     let ice = self.view.run.as_ref()?.ice.as_ref()?;
@@ -48,13 +90,30 @@ impl Seat<'_> {
                 }
                 Interaction::ExtraBreak { eligible } => take(self.extra_break(a, eligible)),
                 Interaction::Bypass => take(self.bypass(a)),
+                Interaction::Derez { effective } if a.answer.is_some() => {
+                    take(*effective && a.answer == Some(true))
+                }
                 Interaction::Derez { effective } => {
                     // Spend the minimum amount that succeeds, otherwise zero.
                     i64::from(*effective) * 100_000 - a.amount?
                 }
                 // The tag-based fee is already paid. Choosing fewer accesses
                 // cannot get it back, and the game caps the eligible cards.
-                Interaction::AccessCount => a.amount?,
+                Interaction::AccessCount => self.choose_additional(a.amount?),
+                Interaction::AccessFee => take(a.answer == Some(true)),
+                Interaction::PaidAccess { extra } => {
+                    if a.answer == Some(false) {
+                        return Some(50);
+                    }
+                    let run = self.view.run.as_ref()?;
+                    let site = self.server(&run.server);
+                    let cash = self.credits + run.credits + self.run_accounts(site, false);
+                    take(
+                        *extra > 0
+                            && self.view.corp.hand_size > 1
+                            && self.steal_taxes(site).pool + a.credit_cost <= cash,
+                    )
+                }
                 Interaction::GainCredits(n) => take(*n > 0),
                 Interaction::AddCounters(n) => take(*n > 0),
                 Interaction::Draw(n) => take(*n > 0 && self.view.runner.deck > 0),
@@ -70,16 +129,75 @@ impl Seat<'_> {
         if a.answer != Some(true) {
             return None;
         }
+        if let Some(trace7_rules::cards::TurnQuestion::RandomTrashToKeep) = a.question {
+            let grip = self.hand.len() as i64 - 1;
+            if grip
+                < 1.max(self.tag_damage(self.view.runner.tags))
+                    .max(self.score_exposure())
+                || self.response_risk(
+                    grip,
+                    self.credits,
+                    self.view.corp.points.max(self.view.runner.points),
+                )
+            {
+                return Some(take(false));
+            }
+            let paid_event = |id: PrintId| {
+                id.card().kind == Kind::Event && id.card().cost.is_some_and(|c| c > 0)
+            };
+            let uses = self
+                .hand
+                .iter()
+                .filter_map(|p| p.id)
+                .filter(|id| paid_event(*id))
+                .count();
+            return Some(take(
+                uses >= 2
+                    || self
+                        .remaining_stack()
+                        .is_none_or(|deck| deck.into_iter().any(|(id, n)| n > 0 && paid_event(id))),
+            ));
+        }
         if a.pick_purpose == Some("run") {
             // The earlier effect has resolved. Compare the remaining legal
             // routes against stopping, without charging the play cost twice.
             return Some(take(a.run_targets.iter().any(|site| self.run(site, 0) > 0)));
         }
+        if a.pick_purpose == Some("includeInBreach") {
+            // Including a new root does not displace a prior access.
+            return Some(take(true));
+        }
         if a.pick_purpose == Some("accessLimit") {
             return Some(0);
         }
         let source = self.view.focus.as_ref().or(self.view.accessing.as_ref())?;
+        if source.id.is_some_and(|id| {
+            trace7_rules::cards::effects(id, trace7_rules::Event::FirstCore).any(|e| {
+                matches!(
+                    e,
+                    Effect::Runner(trace7_rules::cards::RunnerEffect::Response(
+                        trace7_rules::cards::Response::DrawSabotage { .. }
+                    ))
+                )
+            })
+        }) {
+            return Some(take(true));
+        }
+        if rules(source)?.ai.iter().any(|h| {
+            matches!(
+                h,
+                Hint::Setup(trace7_rules::cards::ai::Setup::BreakerSearch)
+            )
+        }) && let Some(selected) = a.id
+            && (self.install_core(selected) > self.hand.len() as i64
+                || self.exposure_after_install(cost(a)))
+        {
+            return Some(take(false));
+        }
         rules(source)?.ai.iter().find_map(|h| {
+            if matches!(h, Hint::FirstSuccessLook) {
+                return Some(take(true));
+            }
             // Accept an offered installation immediately after the search,
             // or take the free counter increasing the next breach.
             if matches!(
@@ -97,13 +215,22 @@ impl Seat<'_> {
             Some(take(match choice {
                 Optional::PayToBypass => self.bypass(a),
                 Optional::MillToDraw(n) => self.view.runner.deck > i64::from(*n),
+                Optional::PayToAvoidTag => {
+                    let safe = self.prefers_tags()
+                        && !self.memory.knowledge.tag_plan(self.opponent)
+                        && self.tag_damage(self.view.runner.tags + 1) == 0
+                        && !self
+                            .rig()
+                            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Resource));
+                    !(safe || a.credit_cost > 2 && self.can_clear_extra_tag())
+                }
                 Optional::TagToKeepBadPublicity => {
-                    self.view.corp.bad_pub > 0 && self.can_clear_extra_tag()
+                    self.view.corp.bad_pub > 0 && self.accept_extra_tag()
                 }
                 Optional::TagForAccess => {
                     a.pick_purpose == Some("optional")
                         && self.view.run.as_ref().is_some_and(|r| !r.no_access)
-                        && self.can_clear_extra_tag()
+                        && self.accept_extra_tag()
                 }
             }))
         })

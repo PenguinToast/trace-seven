@@ -6,6 +6,13 @@ use trace7_cards::{
     ice::{BreakPayment, TrashChoice, TrashTarget},
 };
 
+/// The two printed interfaces must remain distinguishable even when their
+/// rates match and only one is currently enabled.
+pub fn interface_detail(id: PrintId, class: trace7_cards::Class) -> Option<Value> {
+    definition(id)?.alternate_break?;
+    Some(msg(class.subtype()?).fields)
+}
+
 fn alternate_target(r: &run::Run) -> Option<&'static str> {
     let rule = r
         .trash
@@ -44,21 +51,27 @@ fn grip_reason(verb: &str, sources: &[PrintId], count: u8, short: bool) -> Optio
 fn trash_terms(g: &Game, p: &Piece, cost: i16) -> Option<Message> {
     let count = g.trash_grip(p);
     let short = usize::from(count) > g.runner.hand.len();
-    let available = crate::pay::trash(g);
     let grip = if count > 0 {
         grip_reason("trash", &[p.id], count, short)
     } else {
         None
     };
-    let price = (cost > available).then(|| {
-        Message::from_text(
+    let price = crate::pay::shortfall(g, crate::pay::Purpose::Trash, cost).map(|short| {
+        let reason = Message::from_text(
             trace7_cards::ability::Text::Numbers(
                 "Trash costs {0}₡ · {1}₡ available.",
                 cost.into(),
-                available.into(),
+                short.available.into(),
             ),
             None,
-        )
+        );
+        if let Some(id) = short.pool_lock {
+            printed(id)
+                .join(" · ", msg("Credit pool locked"))
+                .join("\n", reason)
+        } else {
+            reason
+        }
     });
     grip.into_iter().chain(price).reduce(|a, b| a.join(" ", b))
 }
@@ -296,10 +309,13 @@ impl Board<'_> {
             || r.single_access
             || r.phase == Window::OtherRoot
             || crate::resource::replacing(g))
-            && let Some(source) = r.source.and_then(|uid| g.piece(uid))
+            && let Some(source) = r.replacement_source().or_else(|| {
+                r.source
+                    .and_then(|uid| g.piece(uid))
+                    .map(crate::Source::from)
+            })
         {
-            state["replacement"] =
-                json!({"server":r.server,"source":{"uid":g.handle(source),"id":source.id.name()}});
+            state["replacement"] = json!({"server":r.server,"source":{"uid":g.journal_handle(source),"id":source.print.name()}});
             if r.phase != Window::RunEnd {
                 state["phase"] = "success".into();
             }
@@ -360,7 +376,7 @@ impl Board<'_> {
                 let count = q.taxes.grip;
                 let grip = grip_reason(
                     "steal",
-                    &q.taxes.grip_sources,
+                    &q.taxes.grip_prints(),
                     count,
                     usize::from(count) > g.runner.hand.len(),
                 );
@@ -528,7 +544,7 @@ impl Board<'_> {
                         trace7_cards::ability::Text::Numbers(
                             "Choose access {0} of {1}",
                             next,
-                            r.total as i32,
+                            r.total.saturating_sub(g.deferred_archives_count()) as i32,
                         ),
                         None,
                     )
@@ -701,18 +717,7 @@ pub(super) fn stealth(cost: i16) -> Message {
     }
 }
 
-fn eligible(r: &run::Run) -> Vec<usize> {
-    r.subs
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| (!s.broken && !s.fired).then_some(i))
-        .collect()
-}
-
-pub(super) fn quote(g: &Game, r: &run::Run, source: Uid, terms: Value, max: usize) -> Value {
-    let selection = g.break_terms(r, source, max);
-    selection.attach(terms)
-}
+use crate::terms::BreakTerms;
 
 pub(super) trait BreakQuote {
     fn attach(&self, terms: Value) -> Value;
@@ -794,7 +799,7 @@ pub fn interface_quote(game: &Game, terms: trace7_cards::ice::Interface, pump: b
     fields
 }
 
-fn manual_interface(g: &Game, p: &Piece, pump: bool) -> Value {
+fn manual_interface(g: &Game, p: &Piece, pump: bool, selection: Option<&BreakTerms>) -> Value {
     use trace7_cards::ice::InterfaceCost;
     let Some(terms) = g.manual_interface(p.uid, pump) else {
         return Value::Null;
@@ -846,20 +851,13 @@ fn manual_interface(g: &Game, p: &Piece, pump: bool) -> Value {
         }
     } else {
         row["breakCount"] = terms.amount.into();
-        if single
-            && let Some(r) = &g.run
-            && let Some(ice) = r.ice
+        if let Some(q) = selection
+            && let Some(ice) = q.ice
         {
-            row["breakQuote"] = quote(
-                g,
-                r,
-                p.uid,
-                json!({
-                    "ice":g.uid(ice), "boost":0, "price":fee, "per":terms.amount,
+            row["breakQuote"] = q.attach(json!({
+                    "ice":g.uid(ice), "boost":0, "price":q.rate.credits, "per":q.rate.per,
                     "otherCostMessage":price.fields,
-                }),
-                usize::from(terms.amount),
-            );
+            }));
         }
     }
     actions::link(g, p, row)
@@ -911,9 +909,9 @@ pub fn combined_pump_offer(game: &Game, p: &Piece, fixed: Option<(i16, i16)>) ->
     (terms, fee)
 }
 
-fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
+fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTerms>) -> Value {
     if g.manual_interface(p.uid, true).is_some() {
-        return manual_interface(g, p, true);
+        return manual_interface(g, p, true, None);
     }
     if let Some(fixed) = definition(p.id).and_then(|d| {
         d.modifiers.iter().find_map(|m| match *m {
@@ -1052,29 +1050,21 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
         row["creditCost"] = cost.into();
     }
     let can_help = g.pump_can_help(p);
-    if can_help
-        && !stealth_only
-        && let Some(r) = &g.run
-        && let Some(ice) = r.ice
-        && let Some(plan) = run::break_plan(g, p.uid)
+    if let Some(q) = selection
+        && let Some(ice) = q.ice
+        && let Some((times, boost, price, per)) = q.pump
     {
-        row["breakQuote"] = quote(
-            g,
-            r,
-            p.uid,
-            json!({
-                "ice":g.uid(ice), "boost":plan.boost,
-                "price":plan.price, "per":break_count(plan.per),
-            }),
-            plan.max,
-        );
+        row["breakQuote"] = q.attach(json!({
+                "ice":g.uid(ice), "boost":boost,
+                "price":price, "per":break_count(per),
+        }));
         if let Some(kind) = counter {
-            row["breakQuote"]["counterBoost"] = json!({"type":kind,"count":plan.times});
+            row["breakQuote"]["counterBoost"] = json!({"type":kind,"count":times});
         }
         if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
             row["breakMode"] = mode.id.into();
         }
-        if let Some((kind, n)) = plan.payment.counter() {
+        if let Some((kind, n)) = q.rate.payment.counter() {
             row["breakQuote"]["breakCounter"] = json!({"type":kind,"count":n});
         }
     }
@@ -1100,10 +1090,10 @@ pub(super) fn counter_cost(n: usize, kind: &str) -> Message {
     }
 }
 
-fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
-    let Some(ice) = r.ice else { return Value::Null };
-    let live = eligible(r);
-    let count = plan.max.min(usize::from(plan.per));
+fn noncredit(g: &Game, p: &Piece, q: &BreakTerms) -> Value {
+    let Some(ice) = q.ice else { return Value::Null };
+    let count = q.per_activation();
+    let plan = q.rate;
     let effect = if count == 1 {
         number("Break {0}", 1)
     } else {
@@ -1113,13 +1103,13 @@ fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
         BreakPayment::Power(n) => counter_cost(usize::from(n), "power"),
         BreakPayment::Virus(n) => counter_cost(usize::from(n), "virus"),
         BreakPayment::TrashSelf => msg("Trash this card"),
-        BreakPayment::OncePerEncounter => number("{0}₡", plan.price),
+        BreakPayment::OncePerEncounter => number("{0}₡", plan.credits),
         BreakPayment::Credits => return Value::Null,
     };
-    let surcharge = plan.payment.counter().is_some() && plan.price > 0;
+    let surcharge = plan.payment.counter().is_some() && plan.credits > 0;
     let cost = if surcharge {
         Message {
-            fields: json!({"key":"{0}₡ + {1}", "args":{"0":plan.price, "1":cost.fields}}),
+            fields: json!({"key":"{0}₡ + {1}", "args":{"0":plan.credits, "1":cost.fields}}),
         }
     } else {
         cost
@@ -1127,7 +1117,7 @@ fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
     let terms = json!({"effect":effect.fields,"cost":cost.fields});
     let mut row = effect.join(" · ", cost).action("ability");
     if surcharge {
-        row["creditCost"] = plan.price.into();
+        row["creditCost"] = plan.credits.into();
     }
     if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
         row["breakMode"] = mode.id.into();
@@ -1138,13 +1128,8 @@ fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
     }
     row["terms"] = terms;
     row["breakCount"] = count.into();
-    row["breakQuote"] = quote(
-        g,
-        r,
-        p.uid,
-        json!({"ice":g.uid(ice),"boost":0,"price":plan.price,"per":plan.per}),
-        plan.max,
-    );
+    row["breakQuote"] =
+        q.attach(json!({"ice":g.uid(ice),"boost":0,"price":plan.credits,"per":plan.per}));
     match plan.payment {
         BreakPayment::Power(n) | BreakPayment::Virus(n) => {
             let kind = if matches!(plan.payment, BreakPayment::Power(_)) {
@@ -1153,14 +1138,14 @@ fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
                 "virus"
             };
             row["breakQuote"]["breakCounter"] = json!({"type":kind,"count":n});
-            if plan.full.is_some() && plan.max == live.len() {
+            if q.full {
                 row["fullBreakActivation"] = true.into();
             }
         }
         BreakPayment::OncePerEncounter => {
-            row["creditCost"] = plan.price.into();
+            row["creditCost"] = plan.credits.into();
             row["breakQuote"]["price"] = 0.into();
-            let price = number("{0}₡", plan.price);
+            let price = number("{0}₡", plan.credits);
             row["breakQuote"]["otherCostMessage"] = price.fields;
         }
         BreakPayment::TrashSelf => {
@@ -1181,22 +1166,32 @@ fn break_label(per: u16, fixed: bool) -> Message {
     }
 }
 
-fn activate(g: &Game, r: &run::Run, source: Uid, price: i16, per: u8, clicks: u8) -> Value {
+fn activate(
+    g: &Game,
+    r: &run::Run,
+    source: Uid,
+    rate: crate::terms::BreakRate,
+    terms: &crate::terms::ActionTerms,
+) -> Value {
     let Some(p) = g.piece(source) else {
         return Value::Null;
     };
     let Some(ice) = r.ice else { return Value::Null };
-    if source != ice
-        && definition(p.id)
-            .and_then(|d| d.breaker)
-            .is_some_and(|b| b.payment != BreakPayment::Credits)
-        && let Some(plan) = run::break_plan(g, source)
+    let selection = terms.breaks.as_ref();
+    let rate = selection.map_or(rate, |q| q.rate);
+    if let Some(q) = selection
+        && rate.payment != BreakPayment::Credits
     {
-        return noncredit(g, r, p, plan);
+        return noncredit(g, p, q);
     }
-    let live = eligible(r);
-    let (max, secondary) = g.break_activation(r, source, per, price, clicks);
-    let fixed = per > 1 && run::breaker(g, p.id).is_some_and(|b| b.fixed_batch);
+    let crate::terms::BreakRate {
+        credits: price,
+        clicks,
+        per,
+        fixed_batch: fixed,
+        ..
+    } = rate;
+    let secondary = terms.secondary;
     let per = break_count(per);
     let effect = break_label(per, fixed);
     let cost = if clicks > 0 {
@@ -1227,23 +1222,19 @@ fn activate(g: &Game, r: &run::Run, source: Uid, price: i16, per: u8, clicks: u8
         }
         row
     };
-    if source != ice && max == live.len() {
-        row["fullBreakActivation"] = true.into();
-    }
     row["terms"] = terms;
     row["breakCount"] = per.into();
-    row["breakQuote"] = quote(
-        g,
-        r,
-        source,
-        json!({"ice":g.uid(ice),"boost":0,"price":price,"per":per}),
-        max,
-    );
-    if fixed {
-        row["breakQuote"]["fixedBatch"] = true.into();
-    }
-    if clicks > 0 {
-        row["breakQuote"]["clicks"] = clicks.into();
+    if let Some(q) = selection {
+        if source != ice && q.full {
+            row["fullBreakActivation"] = true.into();
+        }
+        row["breakQuote"] = q.attach(json!({"ice":g.uid(ice),"boost":0,"price":price,"per":per}));
+        if fixed {
+            row["breakQuote"]["fixedBatch"] = true.into();
+        }
+        if clicks > 0 {
+            row["breakQuote"]["clicks"] = clicks.into();
+        }
     }
     actions::link(g, p, row)
 }
@@ -1441,27 +1432,29 @@ fn access_action(g: &Game, a: Choice) -> Value {
     }
 }
 
-fn per_row(g: &Game, uid: Uid, from: Uid, index: usize, cost: i16, count: u8) -> Option<Value> {
-    let r = g.run.as_ref()?;
+fn per_row(
+    g: &Game,
+    uid: Uid,
+    from: Uid,
+    index: usize,
+    selection: Option<&BreakTerms>,
+) -> Option<Value> {
+    let q = selection?;
+    let cost = q.rate.credits;
+    let count = q.rate.per;
     let p = g.piece(uid)?;
     let ability = run::granted::ability(g, uid, from, index)?;
     let trace7_cards::ability::Encounter::PerRow(extra) = ability.encounter()? else {
         return None;
     };
-    let ice = r.ice?;
+    let ice = q.ice?;
     let effect = number("Break {0}", count);
     let price = abilities::row_cost(Some(cost), extra);
     let terms = json!({"effect":effect.fields,"cost":price.fields});
-    let quoted = quote(
-        g,
-        r,
-        uid,
-        json!({
-            "ice":g.uid(ice),"boost":0,"price":cost,"per":count,"exact":count,
-            "otherCostMessage":price.fields,
-        }),
-        usize::from(count),
-    );
+    let quoted = q.attach(json!({
+        "ice":g.uid(ice),"boost":0,"price":cost,"per":count,"exact":count,
+        "otherCostMessage":price.fields,
+    }));
     let mut row = effect.join(" · ", price).action("ability");
     row["terms"] = terms;
     row["breakCount"] = count.into();
@@ -1478,14 +1471,24 @@ fn per_row(g: &Game, uid: Uid, from: Uid, index: usize, cost: i16, count: u8) ->
     Some(actions::link(g, p, row))
 }
 
-fn granted(g: &Game, uid: Uid, from: Uid, grant: run::Grant) -> Option<Value> {
+fn granted(
+    g: &Game,
+    uid: Uid,
+    from: Uid,
+    grant: run::Grant,
+    selection: Option<&BreakTerms>,
+) -> Option<Value> {
     use run::Grant;
     let host = g.piece(uid)?;
     let source = g.piece(from)?;
     let mut row = match grant {
-        Grant::Ability(index) => {
-            abilities::offer(g, run::granted::ability(g, uid, from, index)?, host, false)
-        }
+        Grant::Ability(index) => abilities::offer(
+            g,
+            run::granted::ability(g, uid, from, index)?,
+            host,
+            false,
+            selection,
+        ),
         Grant::Boost { cost, amount } => {
             let d = definition(source.id)?;
             if g.simple_granted_pump(source) {
@@ -1517,27 +1520,20 @@ fn granted(g: &Game, uid: Uid, from: Uid, grant: run::Grant) -> Option<Value> {
                 row["creditCost"] = cost.into();
                 row
             } else {
-                pump(g, source, cost, amount)
+                pump(g, source, cost, amount, selection)
             }
         }
-        Grant::Break { cost, count } => {
-            let r = g.run.as_ref()?;
-            // A copied interface buys one activation. The host can choose
-            // fewer rows, but cannot submit a repeated printed break plan.
-            let fixed = count > 1 && run::breaker(g, source.id)?.fixed_batch;
-            let per = break_count(count);
+        Grant::Break { .. } => {
+            let q = selection?;
+            let fixed = q.rate.fixed_batch && q.rate.per > 1;
+            let per = break_count(q.rate.per);
+            let cost = q.rate.credits;
             let effect = break_label(per, fixed);
             let price = number("{0}₡", cost);
-            let mut selection = quote(
-                g,
-                r,
-                uid,
-                json!({
-                    "ice":g.uid(r.ice?),"boost":0,"price":0,"per":per,
+            let mut selection = q.attach(json!({
+                    "ice":g.uid(q.ice?),"boost":0,"price":0,"per":per,
                     "otherCostMessage":price.fields,
-                }),
-                usize::from(count),
-            );
+            }));
             if fixed {
                 selection["fixedBatch"] = true.into();
             }
@@ -1549,8 +1545,8 @@ fn granted(g: &Game, uid: Uid, from: Uid, grant: run::Grant) -> Option<Value> {
             row["breakQuote"] = selection;
             row
         }
-        Grant::Interface => manual_interface(g, source, false),
-        Grant::PerRow { index, cost, count } => per_row(g, uid, from, index, cost, count)?,
+        Grant::Interface => manual_interface(g, source, false, selection),
+        Grant::PerRow { index, .. } => per_row(g, uid, from, index, selection)?,
     };
     // A second-level attachment is granted through the hosted program.
     if let Some(program) = source
@@ -1574,13 +1570,15 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         return access_action(g, a);
     }
     use Choice::*;
+    let terms = g.action_terms(&Action::Encounter(a));
+    let selection = terms.breaks.as_ref();
     if let Granted { uid, from, grant } = a {
-        return granted(g, uid, from, grant).unwrap_or(Value::Null);
+        return granted(g, uid, from, grant, selection).unwrap_or(Value::Null);
     }
     if let Pump { uid, cost, amount } = a {
         return g
             .piece(uid)
-            .map_or(Value::Null, |p| pump(g, p, cost, amount));
+            .map_or(Value::Null, |p| pump(g, p, cost, amount, selection));
     }
     let Some(r) = g.run.as_ref() else {
         return Value::Null;
@@ -1595,10 +1593,8 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 return Value::Null;
             };
             let base = nested("Fully break {0}", printed(ice.id));
-            let mut row = if let Some(plan) = run::break_plan(g, uid)
-                && let Some((kind, n)) = plan.payment.counter()
-            {
-                let count = eligible(r).len().div_ceil(usize::from(plan.per)) * usize::from(n);
+            let payment = terms.full_break.as_deref().map(|q| q.cost);
+            let mut row = if let Some((kind, count)) = payment.and_then(|p| p.break_counter) {
                 let label = if cost > 0 {
                     base.priced(cost).join(" + ", counter_cost(count, kind))
                 } else {
@@ -1608,18 +1604,13 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 row["creditCost"] = cost.into();
                 row["breakCounter"] = json!({"type":kind,"count":count});
                 row
-            } else if let Some(kind) = definition(p.id)
-                .and_then(|d| d.breaker)
-                .and_then(|b| b.pump.counter())
-                && let Some(plan) = run::break_plan(g, uid)
-                && plan.times > 0
-            {
+            } else if let Some((kind, times)) = payment.and_then(|p| p.counter_boost) {
                 let mut row = base
                     .priced(cost)
-                    .join(" + ", counter_cost(plan.times as usize, kind))
+                    .join(" + ", counter_cost(times, kind))
                     .action("dynamic-ability");
                 row["creditCost"] = cost.into();
-                row["counterBoost"] = json!({"type":kind,"count":plan.times});
+                row["counterBoost"] = json!({"type":kind,"count":times});
                 row
             } else {
                 actions::priced("dynamic-ability", base, cost)
@@ -1686,17 +1677,28 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["exceptSub"] = except.into();
             actions::link(g, p, row)
         }
-        PerRow {
-            uid,
-            index,
-            count,
-            cost,
-        } => per_row(g, uid, uid, index, cost, count).unwrap_or(Value::Null),
+        PerRow { uid, index, .. } => per_row(g, uid, uid, index, selection).unwrap_or(Value::Null),
         Interface(uid) => g
             .piece(uid)
-            .map_or(Value::Null, |p| manual_interface(g, p, false)),
+            .map_or(Value::Null, |p| manual_interface(g, p, false, selection)),
         Alternate { uid, cost } => {
-            let mut row = activate(g, r, uid, cost, 1, 0);
+            let mut row = activate(
+                g,
+                r,
+                uid,
+                crate::terms::BreakRate {
+                    credits: cost,
+                    per: 1,
+                    ..Default::default()
+                },
+                &terms,
+            );
+            if let Some(p) = g.piece(uid)
+                && let Some((alternate, _)) = g.alternate_break(p)
+                && let Some(detail) = interface_detail(p.id, alternate.class)
+            {
+                row["terms"]["detail"] = detail;
+            }
             if let Some(mode) = g.piece(uid).and_then(|p| definition(p.id)?.break_mode) {
                 if let Some(key) = mode.id {
                     row["abilityMode"] = key.into();
@@ -1711,22 +1713,27 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row
         }
         Break { uid, cost, count } => {
-            let mut row = activate(g, r, uid, cost, count, 0);
+            let mut row = activate(
+                g,
+                r,
+                uid,
+                crate::terms::BreakRate {
+                    credits: cost,
+                    per: count,
+                    ..Default::default()
+                },
+                &terms,
+            );
             if let Some(p) = g.piece(uid)
-                && g.preferred_break(p).is_some()
-                && let Some(fields) = row.as_object_mut()
+                && let Some(b) = definition(p.id).and_then(|d| d.breaker)
+                && let Some(detail) = interface_detail(p.id, b.class)
             {
-                fields.remove("breakQuote");
-                fields.remove("fullBreakActivation");
+                row["terms"]["detail"] = detail;
             }
             row
         }
-        ClickBreak(cost) => r.ice.map_or(Value::Null, |uid| {
-            let per = g
-                .piece(uid)
-                .and_then(|p| definition(p.id)?.ice)
-                .map_or(1, |text| text.break_count);
-            activate(g, r, uid, 0, per, cost)
+        ClickBreak(_) => r.ice.map_or(Value::Null, |uid| {
+            activate(g, r, uid, Default::default(), &terms)
         }),
         GripBreak => r
             .ice
@@ -1735,13 +1742,12 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 let effect = number("Break {0}", 1);
                 let cost = msg("Trash a card from the grip");
                 let terms = json!({"effect":effect.fields,"cost":cost.fields});
-                let quote = quote(
-                    g,
-                    r,
-                    ice.uid,
-                    json!({"ice":g.uid(ice.uid),"boost":0,"price":0,"per":1,
+                let Some(q) = selection else {
+                    return Value::Null;
+                };
+                let quote = q.attach(
+                    json!({"ice":g.uid(ice.uid),"boost":0,"price":0,"per":q.rate.per,
                 "otherCostMessage":cost.fields}),
-                    1,
                 );
                 let mut row = effect.join(" · ", cost).action("ability");
                 row["terms"] = terms;
@@ -1749,9 +1755,19 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 row["breakQuote"] = quote;
                 actions::link(g, ice, row)
             }),
-        CreditBreak(cost) => r
-            .ice
-            .map_or(Value::Null, |uid| activate(g, r, uid, cost, 1, 0)),
+        CreditBreak(cost) => r.ice.map_or(Value::Null, |uid| {
+            activate(
+                g,
+                r,
+                uid,
+                crate::terms::BreakRate {
+                    credits: cost,
+                    per: 1,
+                    ..Default::default()
+                },
+                &terms,
+            )
+        }),
         Sub(i) if r.phase == Window::CopyRow => {
             let Some(ice) = r.focus.and_then(|uid| g.piece(uid)) else {
                 return Value::Null;
@@ -1822,8 +1838,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         Pay(_) | EndRun if run::advanced_toll(g).is_some() => {
             let label = match a {
                 EndRun => msg("End the run"),
-                Pay(0) => msg("Continue run"),
-                Pay(n) => number("Pay {0}₡", n),
+                Pay(n) => advanced_toll_label(n),
                 _ => unreachable!(),
             };
             let mut row = label.action("choice");
@@ -2098,6 +2113,14 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
     }
 }
 
+pub(super) fn advanced_toll_label(price: i16) -> Message {
+    if price == 0 {
+        msg("Continue run")
+    } else {
+        number("Pay {0}₡", price)
+    }
+}
+
 pub(super) fn payment(n: i16) -> Value {
     let key = if n == 1 { "{n} credit" } else { "{n} credits" };
     let price = Message {
@@ -2117,8 +2140,10 @@ fn alternative(g: &Game, option: trace7_cards::ice::Alternative) -> Value {
             row
         }
         PayTags(n) => {
-            let mut row = if n == 1 {
-                mode(msg("Take 1 tag"), "tag")
+            let mut row = if let Some((id, label)) =
+                g.printed_choice(&Action::Encounter(Choice::Alternative(option)))
+            {
+                mode(msg(label), id)
             } else {
                 mode(msg(&format!("Take {n} tags")), "tags")
             };

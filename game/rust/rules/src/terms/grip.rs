@@ -51,7 +51,9 @@ impl Combo {
             return None;
         }
         let per = breaker.break_count;
-        let selection = g.break_terms(run, p.uid, usize::from(per) * counters as usize);
+        let mut selection = g.break_terms(run, p.uid, usize::from(per) * counters as usize);
+        selection.rate.per = per;
+        selection.rate.payment = breaker.payment;
         (selection.max != 0).then_some(Self {
             ice,
             cards,
@@ -59,17 +61,6 @@ impl Combo {
             viruses,
             selection,
         })
-    }
-}
-
-impl BreakTerms {
-    // Grip chains never include click, exact-count or fixed-batch costs.
-    fn accepts_grip(&self, rows: &[usize]) -> bool {
-        !rows.is_empty()
-            && rows.len() <= self.max
-            && rows.windows(2).all(|w| w[0] < w[1])
-            && rows.iter().all(|i| self.eligible.contains(i))
-            && rows.iter().filter(|i| self.printed.contains(i)).count() <= self.limit
     }
 }
 
@@ -83,9 +74,9 @@ impl GripPump {
     }
 
     pub fn accepts(&self, g: &Game, ice: &str, cards: usize, rows: &[usize]) -> bool {
-        self.combo.as_ref().is_some_and(|q| {
-            q.cards == cards && g.uid(q.ice) == ice && q.selection.accepts_grip(rows)
-        })
+        self.combo
+            .as_ref()
+            .is_some_and(|q| q.cards == cards && g.uid(q.ice) == ice && q.selection.accepts(rows))
     }
 
     /// The next live menu must still offer the same source, price, counter
@@ -115,7 +106,7 @@ impl GripPump {
                 && quote.cards == remaining
                 && quote.per == q.per
                 && quote.viruses == q.viruses
-                && quote.selection.accepts_grip(rows))
+                && quote.selection.accepts(rows))
             .then_some(GripFollow::Activate);
         }
         let step = match *action {
@@ -136,7 +127,7 @@ impl GripPump {
             || plan.boost != 0
             || plan.payment != BreakPayment::Virus(q.viruses)
             || plan.per != q.per
-            || !g.break_terms(run, self.source, plan.max).accepts_grip(rows)
+            || !g.break_terms(run, self.source, plan.max).accepts(rows)
         {
             return None;
         }

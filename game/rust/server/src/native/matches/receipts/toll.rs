@@ -11,29 +11,40 @@ pub(in super::super) struct Toll {
 
 impl Writer<'_> {
     pub(in super::super) fn run_toll(&self, entry: &JournalEntry) -> Option<Toll> {
-        let Occurrence::Credits(t) = entry.fact else {
-            return None;
-        };
-        if t.purpose != Some(PaymentReason::RunToll) {
-            return None;
-        }
-        let sources = self
-            .events
-            .journal
-            .iter()
-            .find_map(|e| match &e.fact {
-                Occurrence::RunToll { sources } if e.parent == Some(entry.id) => {
-                    Some(sources.as_slice())
-                }
-                _ => None,
+        let sources = match &entry.fact {
+            Occurrence::RunRefused { sources, .. } => sources.as_slice(),
+            Occurrence::Credits(trace7_live::manual::Transaction {
+                purpose: Some(PaymentReason::ApproachToll(source)),
+                ..
+            }) => return Some(self.charging_cards(std::iter::once((*source, 0)))),
+            Occurrence::Credits(trace7_live::manual::Transaction {
+                purpose: Some(PaymentReason::RunToll),
+                ..
             })
-            .unwrap_or_default();
+            | Occurrence::Clicks { spent: true, .. } => {
+                self.events.journal.iter().find_map(|e| match &e.fact {
+                    Occurrence::RunToll { sources } if e.parent == Some(entry.id) => {
+                        Some(sources.as_slice())
+                    }
+                    _ => None,
+                })?
+            }
+            _ => return None,
+        };
+        Some(self.charging_cards(sources.iter().copied()))
+    }
+
+    pub(in super::super) fn charging_cards(
+        &self,
+        sources: impl ExactSizeIterator<Item = (Source, u8)>,
+    ) -> Toll {
+        let count = sources.len();
         let mut ids = Vec::new();
         let mut causes = Vec::new();
         let mut names = Vec::new();
-        let mut hidden = sources.is_empty();
+        let mut hidden = count == 0;
         let mut single = None;
-        for &(card, face) in sources {
+        for (card, face) in sources {
             let Some(handle) = self.named(card) else {
                 hidden = true;
                 continue;
@@ -43,7 +54,7 @@ impl Writer<'_> {
                 cause["face"] = face.into();
             }
             causes.push(cause);
-            if sources.len() == 1 {
+            if count == 1 {
                 single = Some(card);
             }
             if !ids.contains(&(card.print, face)) {
@@ -59,12 +70,12 @@ impl Writer<'_> {
         } else {
             json!({"kind":"sources","sources":causes})
         };
-        Some(Toll {
+        Toll {
             cause,
             names,
             single,
             hidden,
-        })
+        }
     }
 }
 

@@ -152,10 +152,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             pay_requires: &[Condition::HardwareOrProgramInstalled],
             pay_extra: &[Effect::Runner(RunnerEffect::ReturnForDiscount)],
-            play: &[Effect::Runner(RunnerEffect::InstallEquipment {
-                discount: 0,
-                charge: false,
-            })],
+            after_payment: Some(crate::payment::AfterPayment::Amount(
+                crate::payment::Value::ReturnedPrice,
+                |discount| {
+                    Effect::Runner(RunnerEffect::InstallEquipment {
+                        discount,
+                        charge: false,
+                    })
+                },
+            )),
             ..Definition::EMPTY
         },
     ),

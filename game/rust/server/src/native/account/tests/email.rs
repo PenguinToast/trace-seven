@@ -1,7 +1,10 @@
 //! Real cookie, proof and ownership checks. The verification endpoint is
 //! confined to a loopback capture and the Google proofs are signed locally.
-use super::{browser::*, *};
-use crate::native::testdb::{clustered, replicas};
+use super::{
+    browser::*,
+    kdf::{clustered, replicas},
+    *,
+};
 
 fn last_token(msg: &Value, origin: &str, purpose: &str, email: &str) -> String {
     assert_eq!(msg["to"], json!([email]));

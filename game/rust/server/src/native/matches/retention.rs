@@ -11,6 +11,27 @@ use tokio_postgres::{Client, Transaction, types::Json};
 #[cfg(test)]
 mod tests;
 
+/// A cold read can finish after a rewind. Never let it overwrite a newer
+/// result, change the revision or extend any retention deadlines.
+pub(in crate::native) async fn backfill_totals(
+    db: &Client,
+    id: &str,
+    branch: i32,
+    totals: &Value,
+) -> Result<()> {
+    let card = json!({"branch":branch,"totals":totals});
+    db.execute(
+        "UPDATE native_matches SET data=jsonb_set(data,'{scorecard}',$3)
+                WHERE id=$1 AND data->>'branch'=($2::int)::text
+                  AND data->>'winner' IS NOT NULL
+                  AND data#>>'{scorecard,branch}' IS DISTINCT FROM ($2::int)::text",
+        &[&id, &branch, &card],
+    )
+    .await
+    .map_err(database)?;
+    Ok(())
+}
+
 pub(in crate::native) struct Worker(JoinHandle<()>);
 
 impl Drop for Worker {
@@ -53,10 +74,11 @@ const RECENT: &str = "SELECT id, true FROM native_matches
 const DAILY: &str = "SELECT id,
     coalesce((data->>'guestExpiresAt')::bigint<=$2,false) OR
     (NOT (data ? 'replayExpired') AND (
-        coalesce((data->>'openExpiresAt')::bigint<=$2,false)
-        OR coalesce((data->>'replayExpiresAt')::bigint<=$2,false)
-        OR (NOT (data ? 'playbackOnly')
-            AND coalesce((data->>'reopenExpiresAt')::bigint<=$2,false))))
+        CASE WHEN data->>'winner' IS NULL
+            THEN coalesce((data->>'openExpiresAt')::bigint,0)<=$2
+            ELSE coalesce((data->>'replayExpiresAt')::bigint,0)<=$2 END
+        OR (data ? 'winner' AND NOT (data ? 'playbackOnly')
+            AND (data->>'lastActiveAt' IS NULL OR coalesce((data->>'reopenExpiresAt')::bigint,0)<=$2))))
     FROM native_matches WHERE id>$1 ORDER BY id LIMIT 128";
 const CANDIDATE: &str = "SELECT data,owners,xmin::text FROM native_matches WHERE id=$1
     AND pg_try_advisory_xact_lock(hashtext(current_schema() || ':native-retention'), hashtext(id))";
@@ -71,6 +93,13 @@ async fn run(state: &State, at: u64, window: Option<(u64, u64)>) -> Result<()> {
     )
     .await
     .map_err(database)?;
+    crate::native::rooms::activity::sweep(&mut db, state, at as i64).await?;
+    while crate::native::receipts::sweep_transient(&mut db)
+        .await
+        .map_err(database)?
+    {
+        tokio::task::yield_now().await;
+    }
     let mut cursor = String::new();
     loop {
         let rows = if let Some((from, to)) = window {
@@ -106,12 +135,33 @@ async fn run(state: &State, at: u64, window: Option<(u64, u64)>) -> Result<()> {
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 enum Due {
+    Initialize,
     Finalize,
     Expire,
     DeleteGuest,
 }
 
 impl Match {
+    // An undated finish cannot grant a fresh rewind window. An explicit
+    // earlier cutoff (including a finalized recording) is always binding.
+    pub(super) fn reopen_deadline(&self) -> Option<u64> {
+        self.winner.map(|_| {
+            let end = self
+                .last_active_at
+                .map_or(0, |t| t.saturating_add(super::REOPEN));
+            self.reopen_expires_at.map_or(end, |t| t.min(end))
+        })
+    }
+
+    pub(super) fn open_deadline(&self, at: u64) -> u64 {
+        let short = self.option("room").is_null()
+            && !self.is_heist()
+            && ["puzzle", "lesson", "chapter", "campaign", "runId"]
+                .iter()
+                .any(|key| !self.option(key).is_null());
+        at + if short { 7 } else { 30 } * super::DAY
+    }
+
     pub(super) fn open_expired(&self, at: u64) -> bool {
         self.winner.is_none() && self.open_expires_at.is_some_and(|t| t <= at)
     }
@@ -131,20 +181,24 @@ impl Match {
         if self.replay_expired {
             return None;
         }
+        if (self.winner.is_none() && self.open_expires_at.is_none())
+            || (self.winner.is_some() && self.replay_expires_at.is_none())
+        {
+            return Some(Due::Initialize);
+        }
         if self.open_expired(at) || self.replay_expired(at) {
             return Some(Due::Expire);
         }
         (self.winner.is_some()
             && self.option("playbackOnly") != true
-            && self.reopen_expires_at.is_some_and(|t| t <= at))
+            && self.reopen_deadline().is_some_and(|t| t <= at))
         .then_some(Due::Finalize)
     }
 
     // Expired votes stop blocking rematches and shares before the sweep.
     pub(in crate::native) fn close_vote(&mut self, at: u64) {
-        if self.winner.is_some() && self.reopen_expires_at.is_some_and(|t| t <= at) {
+        if self.winner.is_some() && self.reopen_deadline().is_some_and(|t| t <= at) {
             self.rewind = None;
-            self.rewind_private = None;
         }
     }
 
@@ -154,17 +208,21 @@ impl Match {
             .then_some(&card["totals"])
     }
 
+    pub(super) fn record_totals(&mut self, totals: Value) {
+        self.settings.insert(
+            "scorecard".into(),
+            json!({"branch":self.branch,"totals":totals}),
+        );
+    }
+
     // The authenticated journal contains the same anonymous counts for
-    // both seats. Save one copy, bound to this now irreversible branch.
+    // both seats. Fill any missing scorecard before removing the recording.
     async fn result_totals(&mut self, tx: &Transaction<'_>) {
         if self.winner.is_some()
             && self.scorecard().is_none()
             && let Ok(totals) = self.match_totals(tx).await
         {
-            self.settings.insert(
-                "scorecard".into(),
-                json!({"branch":self.branch,"totals":totals}),
-            );
+            self.record_totals(totals);
         }
     }
 
@@ -217,7 +275,6 @@ impl Match {
         self.votes = Default::default();
         self.swap_sides = None;
         self.last_rewind = None;
-        self.rewind_private = None;
         self.free_rewind = None;
         self.seed.clear();
         self.reward_progress = Default::default();
@@ -263,9 +320,14 @@ async fn maintain(db: &mut Client, state: Option<&State>, id: &str, at: u64) -> 
     };
     let owners = row.try_get::<_, Vec<String>>(1).map_err(database)?;
     let xmin: &str = row.get(2);
-    if due != Due::DeleteGuest {
+    if due == Due::Finalize {
+        // Authenticate the complete branch before retiring its recovery data.
+        // A cached scorecard cannot establish the integrity of today's bytes.
+        let totals = m.match_totals(&tx).await?;
+        m.record_totals(totals);
+    } else if due == Due::Expire {
         m.result_totals(&tx).await;
-        if due == Due::Expire && m.is_heist() {
+        if m.is_heist() {
             m.retain_heist(&tx).await?;
         }
     }
@@ -283,6 +345,10 @@ async fn maintain(db: &mut Client, state: Option<&State>, id: &str, at: u64) -> 
     }
     let mut removed = false;
     match due {
+        // An earlier record may lack a reliable last move. Give it one
+        // full window from discovery, without revising its activity date.
+        Due::Initialize if m.winner.is_none() => m.open_expires_at = Some(m.open_deadline(at)),
+        Due::Initialize => m.replay_expires_at = Some(at + 90 * super::DAY),
         Due::Finalize => m.finalize(at)?,
         Due::DeleteGuest | Due::Expire => {
             if let Some(owner) = m.guest(&owners)? {
@@ -324,7 +390,12 @@ async fn maintain(db: &mut Client, state: Option<&State>, id: &str, at: u64) -> 
     }
     tx.commit().await.map_err(database)?;
     if removed && let Some(state) = state {
-        registry::remote(state, Change::expired(id));
+        registry::remote(state, Change::expired(id)).await;
     }
     Ok(())
+}
+
+#[cfg(test)]
+pub(in crate::native) async fn maintain_at(db: &mut Client, id: &str, at: u64) -> Result<()> {
+    maintain(db, None, id, at).await
 }

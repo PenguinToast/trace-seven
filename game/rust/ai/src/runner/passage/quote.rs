@@ -1,0 +1,132 @@
+//! Quote a possible guard from the exposed board and a candidate print.
+//! A visible price always wins over an estimate.
+use super::*;
+use trace7_rules::cards::{Run, rez};
+
+struct Forecast<'a, 'r> {
+    run: &'r Route<'a>,
+    layer: &'a Seen,
+}
+
+impl rez::Context for Forecast<'_, '_> {
+    fn advancement(&self) -> i16 {
+        self.layer.counters.advancement as i16
+    }
+    fn hand(&self) -> usize {
+        self.run.left.hq
+    }
+    fn installed_subtype(&self, subtype: &str) -> i16 {
+        self.run
+            .actor
+            .rig()
+            .filter(|p| {
+                printed(*p).is_some_and(|c| c.has_subtype(subtype))
+                    && !self.run.disappeared.contains(&p.uid.as_str())
+            })
+            .count() as i16
+    }
+    fn rezzed_subtype(&self, subtype: &str) -> i16 {
+        let board = self
+            .run
+            .actor
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .filter(|p| p.rezzed && printed(*p).is_some_and(|c| c.has_subtype(subtype)))
+            .count();
+        let revealed = self
+            .run
+            .exposed
+            .iter()
+            .filter(|(_, id)| id.card().has_subtype(subtype))
+            .count();
+        (board + revealed) as i16
+    }
+    fn other_unrezzed_ice(&self) -> i16 {
+        let facedown = self
+            .run
+            .actor
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .filter(|p| !p.rezzed && p.uid != self.layer.uid)
+            .count();
+        facedown.saturating_sub(self.run.exposed.len()) as i16
+    }
+}
+
+impl<'a> Route<'a> {
+    pub(super) fn instruction(&self) -> Option<Run> {
+        self.via
+            .and_then(definition)?
+            .play
+            .iter()
+            .find_map(|e| match *e {
+                Effect::StartRun(r) => Some(r),
+                _ => None,
+            })
+    }
+    pub(in crate::runner) fn estimate(&self, layer: &'a Seen, id: PrintId) -> Option<i64> {
+        self.quoted_rez(layer, id, self.exposed.is_empty())
+    }
+
+    pub(in crate::runner) fn later_price(&self, layer: &'a Seen, id: PrintId) -> Option<i64> {
+        self.quoted_rez(layer, id, false)
+    }
+
+    fn quoted_rez(&self, layer: &'a Seen, id: PrintId, first: bool) -> Option<i64> {
+        let board = &self.actor.view.runner.passage;
+        if board.outer_ice_block && self.site.ice.last().is_some_and(|p| p.uid == layer.uid) {
+            return None;
+        }
+        if first && let Some(known) = layer.rez_cost {
+            return Some(known);
+        }
+        let printed = id.card().cost?;
+        let mut price = printed;
+        let mut additional = 0;
+        if let Some(run) = self.instruction() {
+            price += run.rez_tax;
+            if run.add_printed_rez {
+                additional += printed;
+            }
+        }
+        if let Some(adjustment) = definition(id).and_then(|d| d.ice?.rez_adjustment) {
+            price += adjustment(&Forecast { run: self, layer });
+        }
+        let budget = rez::Budget {
+            first: first && !board.ice_rezzed,
+            credits: self.left.corp as i16,
+            clicks: self.left.clicks as i16,
+        };
+        for adjustment in &board.ice_modifiers {
+            if adjustment
+                .server
+                .as_ref()
+                .is_some_and(|s| s != &self.site.id)
+                || self.disappeared.contains(&adjustment.source.as_str())
+            {
+                continue;
+            }
+            match adjustment.term.amount(
+                budget,
+                |t| id.card().has_subtype(t),
+                || horizon::possible_layer(layer, id, &self.site.id).subs.len() as i16,
+            ) {
+                Some(rez::Change::Price(n)) => price += n,
+                Some(rez::Change::Additional(n)) => additional += n,
+                None => (),
+            }
+        }
+        for card in self.site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+            for m in rules(card).into_iter().flat_map(|d| d.modifiers) {
+                if let Modifier::IceRezDiscountHere(n) = *m {
+                    price -= n;
+                }
+            }
+        }
+        Some(i64::from(price.max(0) + additional))
+    }
+}

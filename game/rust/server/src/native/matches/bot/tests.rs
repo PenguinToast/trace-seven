@@ -1,3 +1,7 @@
+mod psi;
+mod saved;
+mod storage;
+mod variation;
 use super::super::fixed_game;
 use super::choose;
 use trace7_live::manual::observation::{Card as Seen, Observation, Offer, Player, Row, Server};
@@ -12,6 +16,8 @@ use trace7_live::manual::{
 
 fn position(side: Role, phase: &'static str) -> Observation {
     Observation {
+        restrictions: vec![],
+        stack: Default::default(),
         side,
         phase,
         window: None,
@@ -33,6 +39,7 @@ fn position(side: Role, phase: &'static str) -> Observation {
         central_runs: vec![],
         focus: None,
         accessing: None,
+        before_archive: None,
         run: None,
         trace: None,
         psi: None,
@@ -40,8 +47,8 @@ fn position(side: Role, phase: &'static str) -> Observation {
         access_server: None,
         access_index: 0,
         access_total: None,
-        heist: false,
-        mission: false,
+        heist: None,
+        mission: None,
         run_events: vec![],
         run_event_count: 0,
         corp_shuffles: 0,
@@ -329,6 +336,7 @@ fn route_uses_the_visible_ice_and_the_actual_breaker_budget() {
             ..Default::default()
         },
         Server {
+            lingering: vec![],
             marked: false,
             id: "remote1".into(),
             root: vec![Seen {
@@ -383,7 +391,7 @@ fn traces_defend_a_tie_and_conserve_an_unwinnable_bid() {
         base: 2,
         link: 1,
         corp: Some(1),
-        runner: None,
+        ..Default::default()
     });
     board.offers = vec![
         Offer {
@@ -410,7 +418,8 @@ fn traces_defend_a_tie_and_conserve_an_unwinnable_bid() {
         base: 1,
         link: 1,
         runner: Some(1),
-        corp: None,
+        runner_first: true,
+        ..Default::default()
     });
     // The Corp needs to exceed link, even when the Runner bids first.
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
@@ -919,4 +928,36 @@ fn priced_runs_reserve_the_played_card_and_tally_damage_across_layers() {
     }
     board.servers[0].ice.clear();
     assert_eq!(choose(&board, ARCHITECT), Ok(0));
+}
+
+#[test]
+fn hard_choices_and_memory_survive_every_private_policy_roundtrip() {
+    use trace7_ai::{Context, Memory, decide};
+    let decks: Value =
+        serde_json::from_str(include_str!("../../../../../../data/decks.json")).unwrap();
+    let lists = serde_json::to_vec(&[&decks["built"], &decks["docklands"]]).unwrap();
+    let mut game = ManualMatch::from_decks("policy", &lists).unwrap();
+    let mut memories = [Memory::default(), Memory::default()];
+    let mut steps = 0;
+    while game.trusted_game().winner.is_none() {
+        steps += 1;
+        assert!(steps < 1200);
+        let side = game.trusted_game().side;
+        let view = game.observation(side).unwrap();
+        let saved = &mut memories[side as usize];
+        let restored = serde_json::from_slice(&serde_json::to_vec(&*saved).unwrap()).unwrap();
+        let hard = || Context {
+            level: 2,
+            ..Default::default()
+        };
+        let original = decide(&view, saved, hard()).unwrap();
+        let replay = decide(&view, &restored, hard()).unwrap();
+        assert_eq!(replay.index, original.index, "{steps} {side:?}");
+        assert_eq!(
+            serde_json::to_value(replay.memory).unwrap(),
+            serde_json::to_value(&original.memory).unwrap()
+        );
+        game.apply(side, game.revision(), original.index).unwrap();
+        *saved = original.memory;
+    }
 }

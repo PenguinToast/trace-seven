@@ -238,7 +238,7 @@ async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
         .await
         .map_err(|_| ARCHIVE)??;
     let state = steps.last().ok_or(ARCHIVE)?.game.trusted_game();
-    if state.winner.is_some()
+    if state.is_finished()
         || m.score.turn != state.turn
         || m.score.corp != state.corp.points
         || m.score.runner != state.runner.points

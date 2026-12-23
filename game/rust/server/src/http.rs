@@ -1,5 +1,7 @@
 //! HTTP/1 admission, bounded account bodies, and immutable asset delivery.
 mod account;
+#[cfg(test)]
+pub(crate) mod fixture;
 
 use crate::{
     app::{self, App},
@@ -22,6 +24,30 @@ use std::{
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use trace7_assets::{Assets, Body, security_headers};
 use trace7_network::{Budget, Client, Network};
+
+struct AccountUpload {
+    save: bool,
+    limit: usize,
+}
+
+impl AccountUpload {
+    fn for_path(path: &str) -> Self {
+        let save = matches!(path, "/api/register" | "/api/profile" | "/api/email");
+        Self {
+            save,
+            limit: if save { 1024 * 1024 } else { 8192 },
+        }
+    }
+
+    fn oversized(&self) -> Response<Body> {
+        let message = if self.save {
+            "Save is too large (maximum 1 MB)."
+        } else {
+            "Request is too large."
+        };
+        reject(413, message)
+    }
+}
 
 fn full(bytes: impl Into<Bytes>) -> Body {
     Full::new(bytes.into())
@@ -175,8 +201,6 @@ impl Router {
         remote: IpAddr,
         last: bool,
     ) -> Response<Body> {
-        #[cfg(feature = "native-metrics")]
-        let start = std::time::Instant::now();
         let method = req.method().clone();
         let path = req.uri().path();
         let route = if path.starts_with("/api/") {
@@ -199,6 +223,20 @@ impl Router {
             .network
             .admit(req.headers(), remote, self.port)
             .filter(|_| req.uri().scheme().is_none() && req.uri().authority().is_none());
+        #[cfg(feature = "native-metrics")]
+        let observation = self
+            .app
+            .telemetry
+            .as_ref()
+            .filter(|_| !upgrade)
+            .map(|metrics| {
+                crate::native::metrics::capture::Http::new(
+                    metrics,
+                    method.as_str(),
+                    route,
+                    operation,
+                )
+            });
         let mut response = if upgrade {
             if let Some(client) =
                 client.filter(|_| req.uri() == "/" && req.headers().contains_key(ORIGIN))
@@ -221,7 +259,14 @@ impl Router {
             if !allowed {
                 reject(429, "Too many requests. Please wait.")
             } else if route == "api" {
-                self.account(req, &client).await
+                let account = self.account(req, &client);
+                #[cfg(feature = "native-metrics")]
+                let account = observation
+                    .as_ref()
+                    .map(|obs| obs.capture())
+                    .unwrap_or_default()
+                    .scope(account);
+                account.await
             } else if route == "health" && matches!(method, Method::GET | Method::HEAD) {
                 Response::builder()
                     .header(CONTENT_TYPE, "text/plain")
@@ -245,28 +290,20 @@ impl Router {
         }
         security_headers(response.headers_mut(), self.network.public());
         #[cfg(feature = "native-metrics")]
-        if let Some(metrics) = &self.app.telemetry {
-            metrics.http(
-                method.as_str(),
-                route,
-                response.status().as_u16(),
-                start.elapsed().as_secs_f64() * 1e3,
-                operation,
-            );
+        if let Some(obs) = observation {
+            obs.finish(response.status().as_u16());
         }
         response
     }
 
     async fn account(&self, req: Request<Incoming>, client: &Client) -> Response<Body> {
-        let save = matches!(
-            req.uri().path(),
-            "/api/register" | "/api/profile" | "/api/email"
-        );
+        let upload = AccountUpload::for_path(req.uri().path());
+        let limit = upload.limit;
         let busy = || reject(429, "The account service is busy. Try again shortly.");
         let Ok(account_slot) = self.accounts.clone().try_acquire_owned() else {
             return busy();
         };
-        let save_slot = if save {
+        let save_slot = if upload.save {
             let Ok(slot) = self.saves.clone().try_acquire_owned() else {
                 return busy();
             };
@@ -274,23 +311,12 @@ impl Router {
         } else {
             None
         };
-        let limit = if save { 1024 * 1024 } else { 8192 };
-        let oversized = || {
-            reject(
-                413,
-                if save {
-                    "Save is too large (maximum 1 MB)."
-                } else {
-                    "Request is too large."
-                },
-            )
-        };
         let declared = req.body().size_hint().lower();
         if declared > limit as u64 {
             if !req.headers().contains_key(EXPECT) {
                 discard_upload(req.into_body(), limit).await;
             }
-            return oversized();
+            return upload.oversized();
         }
         let meta = match self.policy.dispatch(&req, &client.origin) {
             Dispatch::Forward(access) => Ok(metadata(&req, client, access)),
@@ -311,15 +337,19 @@ impl Router {
             }
             Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
         };
+        #[cfg(feature = "native-metrics")]
+        let reading = crate::native::metrics::capture::step("http.read_body");
         match tokio::time::timeout(Duration::from_secs(30), read).await {
             Err(_) => return reject(408, "Request timed out."),
             Ok(Err(error)) if error.is::<http_body_util::LengthLimitError>() => {
                 discard_upload(body, 0).await;
-                return oversized();
+                return upload.oversized();
             }
             Ok(Err(_)) => return reject(400, "Invalid JSON."),
             Ok(Ok(())) => {}
         }
+        #[cfg(feature = "native-metrics")]
+        drop(reading);
         let request = match meta {
             Ok(request) => request,
             Err(response) => return response,
@@ -331,6 +361,8 @@ impl Router {
         else {
             return busy();
         };
+        #[cfg(feature = "native-metrics")]
+        let _encode = crate::native::metrics::capture::step("http.encode");
         account_reply(reply)
             .unwrap_or_else(|| reject(500, "Unable to update the account. Please retry."))
     }

@@ -31,10 +31,11 @@ fn accepting_the_run_and_paying_for_the_bypass_are_separate_decisions() {
 // hardware:chop_bot_3000
 #[test]
 fn a_sacrifice_can_pay_for_either_a_draw_or_tag_removal() {
-    for pick in [None, Some(0), Some(1)] {
+    use runner::Mode::{Draw, RemoveTags};
+    for pick in [None, Some(Draw), Some(RemoveTags)] {
         let mut plan = vec![Take(pick.is_some())];
         if let Some(n) = pick {
-            plan.push(Count(n));
+            plan.push(Reward(n));
         }
         let b = start(
             "chop_bot_3000",
@@ -42,22 +43,26 @@ fn a_sacrifice_can_pay_for_either_a_draw_or_tag_removal() {
             &plan,
         );
         assert_eq!(installed(&b, "mimic").is_some(), pick.is_none());
-        assert_eq!(b.game.runner.tags, u8::from(pick != Some(1)));
-        assert_eq!(b.game.runner.hand.len(), 3 + usize::from(pick == Some(0)));
+        assert_eq!(b.game.runner.tags, u8::from(pick != Some(RemoveTags)));
+        assert_eq!(
+            b.game.runner.hand.len(),
+            3 + usize::from(pick == Some(Draw))
+        );
     }
 }
 
 // hardware:solidarity_badge
 #[test]
 fn the_power_spend_can_be_declined_or_used_for_either_reward() {
-    for n in 0..=2 {
+    use runner::Mode::{Decline, Draw, RemoveTags};
+    for n in [Decline, Draw, RemoveTags] {
         let b = start(
             "solidarity_badge",
             json!({"rig":[{"id":"solidarity_badge","counters":{"power":3}}],"tags":1}),
-            &[Count(n)],
+            &[Reward(n)],
         );
-        assert_eq!(b.game.runner.tags, u8::from(n != 2));
-        assert_eq!(b.game.runner.hand.len(), 3 + usize::from(n == 1));
+        assert_eq!(b.game.runner.tags, u8::from(n != RemoveTags));
+        assert_eq!(b.game.runner.hand.len(), 3 + usize::from(n == Draw));
     }
 }
 

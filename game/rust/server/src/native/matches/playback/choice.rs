@@ -1,51 +1,13 @@
 //! Resolve a stable printed choice against the acting player's pre-move
 //! board. The projected button text and signed key are deliberately absent.
-use super::{CardRef, Faces};
+use super::{Faces, Reference};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::borrow::Cow;
 use trace7_live::manual::{Action, Game, view};
 #[derive(Clone, Serialize)]
-#[serde(untagged)]
-enum Source {
-    Card(CardRef),
-    Position {
-        server: String,
-        zone: &'static str,
-        position: usize,
-    },
-}
-
-impl Source {
-    fn focus(board: &Value) -> Option<Self> {
-        let focus = board.get("focus")?;
-        if let Some(card) = Faces::new(board).reference(&focus["uid"], &focus["id"]) {
-            return Some(Self::Card(card));
-        }
-        let uid = focus["uid"].as_str()?;
-        for site in board["servers"].as_array()? {
-            for zone in ["root", "ice"] {
-                if let Some(i) = site[zone]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .position(|p| p["uid"] == uid)
-                {
-                    return Some(Self::Position {
-                        server: site["id"].as_str()?.to_owned(),
-                        zone,
-                        position: i + 1,
-                    });
-                }
-            }
-        }
-        None
-    }
-}
-
-#[derive(Clone, Serialize)]
 pub(in super::super) struct Choice {
-    source: Source,
+    source: Reference,
     mode: &'static str,
     #[serde(skip)]
     label: &'static str,
@@ -59,7 +21,11 @@ impl Choice {
     ) -> Option<Self> {
         let (mode, label) = g.printed_choice(action)?;
         Some(Self {
-            source: Source::focus(&board())?,
+            source: {
+                let board = board();
+                let focus = board.get("focus")?;
+                Reference::at(&Faces::new(&board), &board, &focus["uid"], &focus["id"])?
+            },
             mode,
             label,
         })
@@ -67,10 +33,10 @@ impl Choice {
 
     pub(super) fn message(&self) -> Value {
         match &self.source {
-            Source::Card(card) => {
+            Reference::Card(card) => {
                 json!({"key":"@join","args":{"0":view::printed_title(card.id),"1":{"key":self.label},"separator":" · "}})
             }
-            Source::Position { .. } => json!({"key":"Decision"}),
+            Reference::Position { .. } | Reference::Hidden { .. } => json!({"key":"Decision"}),
         }
     }
 }
@@ -235,5 +201,64 @@ mod tests {
             )["mode"],
             "remove-virus"
         );
+    }
+
+    #[test]
+    fn a_tag_mode_uses_the_printed_verb_and_hides_the_opposing_decision() {
+        for (card, label) in [
+            ("bigger_picture", "Give 1 tag"),
+            ("seraph", "Take 1 tag"),
+            ("piranhas", "Remove 1 tag"),
+            ("valentao", "Remove 1 tag"),
+        ] {
+            let operation = card == "bigger_picture";
+            let side = if operation { Corp } else { Runner };
+            let mut game = ManualMatch::from_puzzle(&json!({
+                "id":"tagMode", "side":side, "clicks":3, "target":{"kind":"points"},
+                "corp":{"identity":"the_syndicate_profit_over_principle", "credits":20,
+                    "hand":["bigger_picture"],"deck":["hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"tags":1,
+                    "hand":["sure_gamble","dirty_laundry"],"deck":["creative_commission"]},
+                "servers":[{"id":"rd","ice":[{"id":if operation{"ice_wall"}else{card},"rezzed":card=="seraph"}]}]
+            }))
+            .unwrap();
+            let choice = (0..25).find_map(|_| {
+                let g = game.trusted_game();
+                let actor = g.side;
+                let menu = game.menu(actor);
+                if let Some(a) = menu
+                    .iter()
+                    .find(|a| g.printed_choice(a).is_some_and(|(id, _)| id == "tag"))
+                {
+                    let shown = view::action(g, a);
+                    assert_eq!(shown["labelMessage"]["key"], label, "{card}: {shown}");
+                    let choice = Choice::capture(g, a, || Cow::Owned(view::recorded(g, actor)))
+                        .unwrap_or_else(|| panic!("{card} missing replay source"));
+                    return Some((actor, choice));
+                }
+                let index = menu
+                    .iter()
+                    .position(|a| {
+                        matches!(a,Action::Run(s) if s=="rd")
+                            || operation && matches!(a, Action::Play { .. })
+                            || matches!(a, Action::Rez { .. })
+                    })
+                    .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+                    .unwrap_or_else(|| {
+                        panic!("{card}: missing tag choice after {menu:?} / {:?}", g.prompt)
+                    });
+                game.apply(actor, game.revision(), index).unwrap();
+                None
+            });
+            let (actor, choice) = choice.expect("missing tag prompt");
+            assert_eq!(actor, if card == "seraph" { Runner } else { Corp });
+            let title = &trace7_live::manual::id(card).unwrap().card().title;
+            let movement = replay(
+                actor,
+                &Detail::Choice(choice),
+                &format!("{title} · {label}"),
+            );
+            assert_eq!(movement["mode"], "tag");
+        }
     }
 }

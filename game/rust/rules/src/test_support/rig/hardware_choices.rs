@@ -80,6 +80,8 @@ enum Step<'a> {
     ById(&'a str),
     AbilityMode(&'a str),
     Count(i16),
+    Type(crate::Kind),
+    Reward(runner::Mode),
     Access(&'a str),
     Break,
 }
@@ -96,6 +98,8 @@ impl Step<'_> {
             Self::Take(true) => row["kind"] == "select",
             Self::Take(false) => row["mode"] == "decline" || row["answer"] == false,
             Self::Card(print) => row["kind"] == "select" && row["id"] == print,
+            Self::Type(kind) => *action == crate::Action::Runner(runner::Choice::Type(kind)),
+            Self::Reward(key) => *action == crate::Action::Runner(runner::Choice::Mode(key)),
             Self::Count(n) => *action == crate::Action::Runner(runner::Choice::Amount(n)),
             Self::Server(server) => {
                 matches!(action,crate::Action::Runner(runner::Choice::Run(site)) if site==server)

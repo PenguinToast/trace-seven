@@ -110,10 +110,21 @@ fn rezzing_a_second_prefix_keeps_the_break_on_the_hosted_instruction() {
     g.apply(Action::Select(ice)).unwrap();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
+    let quote =
+        |g: &Game, i| serde_json::to_vec(&g.offer_terms(&Encounter(Choice::Sub(i)))).unwrap();
     let damage = active(&g).unwrap().row_id(0).unwrap();
     let handle = g.row_handle(damage);
     g.apply(Encounter(Choice::ClickBreak(1))).unwrap();
     let mut g = restore(&g);
+    let target = quote(&g, 1);
+    let ordered = |g: &Game, i| {
+        let mut game = restore(g);
+        game.ask(Runner, Corp, ice, Effect::ChooseFiringOrder)
+            .unwrap();
+        assert!(game.actions().contains(&Encounter(Choice::Sub(i))));
+        quote(&game, i)
+    };
+    let order_target = ordered(&g, 1);
     g.apply(Encounter(Choice::Sub(0))).unwrap();
     let clicks = g.runner.clicks;
     if g.side == Runner {
@@ -132,6 +143,10 @@ fn rezzing_a_second_prefix_keeps_the_break_on_the_hosted_instruction() {
     let r = active(&g).unwrap();
     assert_eq!(r.row_index(damage), Some(1));
     assert_eq!(g.row_handle(r.row_id(1).unwrap()), handle);
+    assert_eq!(quote(&g, 2), target);
+    assert_ne!(quote(&g, 1), target);
+    assert_eq!(ordered(&g, 2), order_target);
+    assert_ne!(ordered(&g, 0), order_target);
     assert_ne!(g.row_handle(r.row_id(0).unwrap()), handle);
     assert_eq!(
         r.subs.iter().map(|row| row.broken).collect::<Vec<_>>(),
@@ -1061,6 +1076,7 @@ fn chosen_hq_access_resumes_without_rerolling_or_offering_the_first_card_twice()
         g.apply(Continue).unwrap();
     }
     assert_eq!(g.side, Corp);
+    assert!(active(&g).unwrap().known_hq().is_empty());
     let first = g.corp.hand[0].uid;
     let next = g.corp.hand[1].uid;
     let random = g.random_index;
@@ -1074,6 +1090,7 @@ fn chosen_hq_access_resumes_without_rerolling_or_offering_the_first_card_twice()
     g.apply(Action::Select(next)).unwrap();
     assert_eq!(active(&g).unwrap().access, Some(next));
     assert_eq!(g.random_index, random);
+    assert_eq!(active(&g).unwrap().known_hq(), [first, next]);
 }
 
 #[test]
@@ -1104,7 +1121,10 @@ fn hq_access_is_without_replacement_and_deterministic_across_saves() {
         state.apply(Encounter(Choice::Leave)).unwrap();
         assert_ne!(active(state).unwrap().access, first);
     }
-    assert_eq!(active(&g).unwrap().seen_hq, active(&other).unwrap().seen_hq);
+    assert_eq!(
+        active(&g).unwrap().known_hq(),
+        active(&other).unwrap().known_hq()
+    );
     assert_eq!(runner_hand_grants(&g).len(), 2);
     assert_eq!(runner_hand_grants(&g), runner_hand_grants(&other));
     assert_eq!(g.random_index, other.random_index);
@@ -1272,7 +1292,23 @@ fn a_paid_response_interrupts_an_early_answer_before_any_payment() {
     assert_eq!(g.side, Corp);
     assert_eq!(g.runner.credits, credits);
     let mut interrupted = restore(&g);
+    // A stale consent in a recovered position cannot transfer to a
+    // subsequent installation of the very same physical copy.
+    let mut changed = restore(&g);
+    let mut copy = changed.take(source).unwrap();
+    changed.rotate(&mut copy);
+    changed.server_mut("hq").unwrap().root.push(copy);
+    assert!(changed.approach_answer(Runner).is_none());
+    changed.begin_recording();
+    changed.apply(Continue).unwrap();
+    assert!(!changed.answer_committed());
+    assert_eq!(changed.runner.credits, credits);
+    assert_eq!(active(&changed).unwrap().phase, Window::ApproachCost);
+    g.begin_recording();
+    let previous = g.disclosure();
     g.apply(Continue).unwrap();
+    assert!(g.answer_committed());
+    assert!(!g.reversible_since(previous));
     assert_eq!(g.runner.credits, credits - 5);
     let rez = interrupted
         .actions()
@@ -1557,6 +1593,7 @@ fn bioroid_breaks_apply_to_next_turn_and_derezzing_can_lock_them() {
 }
 
 mod movement;
+mod printed;
 mod prior_access;
 mod programs;
 mod roots;
@@ -1575,6 +1612,10 @@ fn first_tag_prevention_is_per_run_and_never_applies_to_a_tag_paid_as_cost() {
     g.unpreventable_tag(1).unwrap();
     assert!(g.cannot_pay_tag());
     g.tag(2).unwrap();
+    // The mandatory prevention resolves through the same BeforeTag window
+    // as optional responses. Restore while the batch is still pending.
+    let mut g = restore(&g);
+    g.settle().unwrap();
     assert_eq!(g.runner.tags, 3);
     let mut g = restore(&g);
     assert!(!g.cannot_pay_tag());
@@ -1908,7 +1949,7 @@ fn identity_discount_enables_install_and_meat_damage_is_due_after_the_card_enter
 
 #[test]
 fn free_install_commits_only_one_set_aside_card_and_returns_the_rest() {
-    use crate::runner::Choice::{Amount, Pick};
+    use crate::runner::Choice::{Pick, Type};
     let mut g = table();
     let chest = install(&mut g, "the_wizards_chest");
     g.phase = crate::Phase::Response;
@@ -1924,7 +1965,7 @@ fn free_install_commits_only_one_set_aside_card_and_returns_the_rest() {
     g.runner.deck[1].id = id("cleaver").unwrap();
     g.runner.deck[3].id = id("buzzsaw").unwrap();
     g.apply(activate).unwrap();
-    g.apply(Action::Runner(Amount(1))).unwrap();
+    g.apply(Action::Runner(Type(crate::Kind::Program))).unwrap();
     assert_eq!(g.runner.deck.len(), n - 4);
     assert_eq!(g.runner_state.held_install.len(), 4);
     let mut g = restore(&g);
@@ -1980,7 +2021,9 @@ fn click_bypass_uses_its_own_runs_first_encounter_and_opens_the_heap_install_win
     g.settle().unwrap();
     g.apply(Action::Runner(Confirm(true))).unwrap();
     assert_eq!(active(&g).unwrap().source, Some(clock));
-    pass(&mut g, Window::EncounterIce);
+    // The click offer belongs to the encounter order, before priority.
+    pass(&mut g, Window::Bypass);
+    assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
     let mut g = restore(&g);
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.clicks, 2);

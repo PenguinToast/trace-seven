@@ -128,6 +128,43 @@ fn losing_a_later_source_cancels_the_entire_order_before_another_payout() {
 }
 
 #[test]
+fn an_empty_campaign_still_resolves_its_last_installment_in_the_owners_order() {
+    for (side, print, payout) in [(Corp, "nico_campaign", 3), (Runner, "daily_casts", 2)] {
+        let mut g = table();
+        let empty = install(&mut g, print);
+        let funded = install(&mut g, print);
+        g.piece_mut(funded).unwrap().credits = 6;
+        let before = g.player(side).credits;
+        let hand = g.corp.hand.len();
+        start(&mut g, side);
+        let mut g = restore(&g);
+        let menu = g.actions();
+        let choices = [empty, funded].map(|uid| {
+            if side == Corp {
+                Action::Select(uid)
+            } else {
+                Action::Runner(runner::Choice::Order(uid))
+            }
+        });
+        assert!(choices.iter().all(|action| menu.contains(action)));
+        let owner = view(&g, side, &menu);
+        let order = owner["reaction"]["order"]["cards"].as_array().unwrap();
+        assert!(order.iter().any(|uid| *uid == g.uid(empty)));
+        assert!(
+            view(&g, side.other(), &[])["reaction"]
+                .get("order")
+                .is_none()
+        );
+        g.apply_order(&choices, TriggerPlan::Order).unwrap();
+        assert!(g.player(side).discard.iter().any(|p| p.uid == empty));
+        assert_eq!(g.player(side).credits, before + payout);
+        assert_eq!(g.piece(funded).unwrap().credits, 6 - payout);
+        // Nico draws on trash, then the Corp takes the mandatory draw.
+        assert_eq!(g.corp.hand.len(), hand + if side == Corp { 2 } else { 0 });
+    }
+}
+
+#[test]
 fn runner_plans_use_physical_copies_even_if_smart_would_finish_in_rig_order() {
     let mut g = table();
     let [a, b, c] = [8, 6, 4].map(|credits| {

@@ -69,11 +69,10 @@ impl Game {
         if instructions.contains(&(identity.uid, FirstAdvertisementRez)) {
             self.corp.identity.used = Some(self.serial);
         }
-        match instructions.as_slice() {
-            [] => (),
-            [(source, event)] => return self.trigger_on(*source, *event, Some(uid)),
-            _ => self.queue_triggers_on(Rezzed, Some(uid), sources, instructions),
-        }
+        // Even a lone Corp observer must still be active after the Runner's
+        // earlier reactions have resolved. Queue it with the same liveness
+        // check as a group instead of committing its effects here.
+        self.queue_triggers_on(Rezzed, Some(uid), sources, instructions);
         Ok(())
     }
 
@@ -89,11 +88,21 @@ impl Game {
         if print.card().kind == crate::Kind::Ice && !self.ice_rez_available(0) {
             return Some("Cannot rez");
         }
+        if self.current_blanks_print(print) {
+            return None;
+        }
         let check = definition(print)?.rez_restriction?;
         check(self.stats())
     }
+    fn printed_rez_cost(&self, print: PrintId) -> Option<Cost> {
+        if self.current_blanks_print(print) {
+            return None;
+        }
+        definition(print)?.rez_cost
+    }
+
     pub fn rez_cost(&self, uid: Uid) -> Option<Cost> {
-        definition(self.piece(uid)?.id)?.rez_cost
+        self.printed_rez_cost(self.piece(uid)?.id)
     }
 
     pub(crate) fn additional_rez_cost(&self, uid: Uid) -> bool {
@@ -142,7 +151,7 @@ impl Game {
         if let Some(reason) = self.rez_restriction(print) {
             return Err(reason);
         }
-        match definition(print).and_then(|d| d.rez_cost) {
+        match self.printed_rez_cost(print) {
             Some(Cost::ForfeitOrTrashHq(n)) => (self.forfeitable_agendas().next().is_some()
                 || self.corp.hand.len() >= usize::from(n))
             .then_some(cost)
@@ -202,7 +211,12 @@ impl Game {
         if !self.corp.hand.is_empty() {
             let index = self.random(self.corp.hand.len());
             let uid = self.corp.hand[index].uid;
-            self.queue.push(Task::RevealPaid { source, paid });
+            // A face-down HQ discard never identifies the private card.
+            self.queue.push(Task::RevealPaid {
+                source,
+                paid,
+                quote: Box::default(),
+            });
             self.trash_corp_cost(uid)?;
         }
         Ok(())
@@ -277,9 +291,16 @@ impl Game {
                 Action::Select(agenda) => {
                     // An exchange resolves its reactions before charging
                     // the reduced quote. Preserve it even if a rebate leaves.
+                    let paid = discount.price(cost);
+                    let mut quote = RezPrice::capture(self, source, cost);
+                    quote.extra.push(crate::AdditionalRez::ForfeitDiscount {
+                        agenda: self.piece(agenda).ok_or("Missing forfeited agenda")?.id,
+                        amount: paid - cost,
+                    });
                     self.queue.push(Task::CompleteRez {
                         source,
-                        cost: discount.price(cost),
+                        cost: paid,
+                        quote: Box::new(quote),
                     });
                     self.forfeit(agenda)
                 }
@@ -297,17 +318,30 @@ impl Game {
         source: Uid,
         payment: Action,
         paid: i16,
+        quote: RezPrice,
     ) -> Result<()> {
+        use crate::AdditionalRez;
         let extra = self.rez_cost(source).ok_or("Missing printed rez cost")?;
-        self.queue.push(Task::RevealPaid { source, paid });
+        self.queue.push(Task::RevealPaid {
+            source,
+            paid,
+            quote: Box::new(quote),
+        });
         match (extra, payment) {
             (Cost::Forfeit { discount: None, .. }, Action::Select(uid))
                 if self.forfeit_substitutes().any(|p| p.uid == uid) =>
             {
+                self.rez_card_payment(source, uid, AdditionalRez::Trash);
                 self.trash_corp_cost(uid)
             }
-            (Cost::Forfeit { .. }, Action::Select(uid)) => self.forfeit(uid),
-            (Cost::DerezIce { .. }, Action::Select(uid)) => self.derez(uid),
+            (Cost::Forfeit { .. }, Action::Select(uid)) => {
+                self.rez_card_payment(source, uid, AdditionalRez::Forfeit);
+                self.forfeit(uid)
+            }
+            (Cost::DerezIce { .. }, Action::Select(uid)) => {
+                self.rez_card_payment(source, uid, AdditionalRez::Derez);
+                self.derez(uid)
+            }
             (Cost::ForfeitOrTrashHq(_), Action::Answer(true))
                 if self.forfeitable_agendas().next().is_some() =>
             {
@@ -332,12 +366,39 @@ impl Game {
                 )
             }
             (Cost::BadPublicityOrTag, Action::Answer(true)) => {
+                self.rez_payment(source, AdditionalRez::BadPublicity);
                 self.effects(Corp, source, &[Effect::BadPublicity(1)])
             }
             (Cost::BadPublicityOrTag, Action::Answer(false)) => {
+                self.rez_payment(source, AdditionalRez::RemoveTag);
                 self.remove_tags_for(Corp, 1, Some(crate::TagPurpose::Rez))
             }
             _ => Err("Invalid additional rez cost"),
+        }
+    }
+
+    /// A nested pick may finish on a later move. Write only to the
+    /// continuation of the same physical card, before its observers run.
+    fn rez_payment(&mut self, source: Uid, cost: crate::AdditionalRez) {
+        if let Some(Task::RevealPaid {
+            source: card,
+            quote,
+            ..
+        }) = self.queue.last_mut()
+            && source == *card
+        {
+            quote.extra.push(cost);
+        }
+    }
+
+    pub(crate) fn rez_card_payment(
+        &mut self,
+        source: Uid,
+        uid: Uid,
+        kind: fn(crate::PrintId) -> crate::AdditionalRez,
+    ) {
+        if let Some(p) = self.piece(uid) {
+            self.rez_payment(source, kind(p.id));
         }
     }
 }

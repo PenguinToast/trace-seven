@@ -1,6 +1,7 @@
 use crate::ability::Text;
 use crate::behavior::{Count, Damage, Decision, when};
 use crate::bonuses::{Balance, Bonuses, Recurring, Spend};
+use crate::selection::trade::{Area, Trade};
 use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
@@ -154,18 +155,27 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_furnace",
         &Definition {
+            trade: Some(&Trade {
+                hint: Some(Key("Access 1 additional card this breach?")),
+                objective: Some("tradeForAccess"),
+                ..Trade::trash(
+                    Area::OtherInstalled,
+                    "Trash one installed card",
+                    &[Effect::Runner(RunnerEffect::ExtraAccess(1))],
+                )
+            }),
             reactions: &[
-                Reaction::when(Event::HqBreach, |g| g.rig_size() > 1),
-                Reaction::when(Event::RdBreach, |g| g.rig_size() > 1),
+                Reaction::when(Event::HqBreach, |g| g.can_trade()),
+                Reaction::when(Event::RdBreach, |g| g.can_trade()),
             ],
             triggers: &[
                 on(
                     Event::HqBreach,
-                    Effect::RunnerPile(crate::selection::RunnerPile::TrashOtherForAccess(1)),
+                    Effect::RunnerPile(crate::selection::RunnerPile::Trade),
                 ),
                 on(
                     Event::RdBreach,
-                    Effect::RunnerPile(crate::selection::RunnerPile::TrashOtherForAccess(1)),
+                    Effect::RunnerPile(crate::selection::RunnerPile::Trade),
                 ),
             ],
             ..Definition::EMPTY
@@ -198,6 +208,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_synaptic_remodulator",
         &Definition {
+            ai: &[crate::ai::Hint::ReimburseClicksOnSuccess],
             triggers: &[
                 on(Event::Installed, Effect::Damage(Damage::Meat, 1)),
                 when(Event::SuccessfulRunEnded, |_| {

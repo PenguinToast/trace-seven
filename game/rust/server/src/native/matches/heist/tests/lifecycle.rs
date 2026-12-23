@@ -1,0 +1,263 @@
+use super::*;
+use crate::native::matches::{retention, store};
+
+const OWNER: &str = "member";
+async fn registered(db: &Client) {
+    db.batch_execute("INSERT INTO accounts(owner,username,recovery,profile) VALUES('member','Member','abc','{}')").await.unwrap();
+}
+async fn save(db: &mut Client, m: &Match) {
+    let tx = db.transaction().await.unwrap();
+    m.persist(&tx).await.unwrap();
+    tx.commit().await.unwrap();
+}
+async fn history(db: &mut Client, query: &str) -> Value {
+    command(
+        db,
+        OWNER,
+        "matchHistory",
+        json!({"query":query,"page":0,"status":0}),
+    )
+    .await
+    .unwrap()
+}
+fn latest<'a>(games: &'a [Value], id: &str) -> &'a Value {
+    let h = games.iter().find(|b| b.get("heist").is_some()).unwrap();
+    assert_eq!(h["id"], id);
+    h
+}
+fn check_restart(fresh: &Stage, warehouse: &Stage) {
+    assert_ne!(fresh.m.private_deal(), warehouse.m.private_deal());
+    assert_eq!(fresh.attempt().route.attempt, 1);
+    assert_eq!(fresh.attempt().route.stage, 1);
+    assert!(fresh.attempt().intel.is_empty());
+    assert!(fresh.attempt().loadout.loot.is_empty());
+    assert!(fresh.brief().get("heistAbandoned").is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn a_late_revision_may_retire_the_same_branch_but_never_the_next_attempt() {
+    testdb::isolated(retire_latest).await;
+}
+
+async fn retire_latest(mut db: Client) {
+    registered(&db).await;
+    let (first, request) = prep(&mut db, OWNER).await;
+    let id = start(&mut db, OWNER, request).await.unwrap();
+    let reviewed = stamp(&watch(&mut db, OWNER, &id).await);
+    Stage::step(&mut db, OWNER, &id, Action::Keep).await;
+    Stage::step(&mut db, OWNER, &id, Action::Credit).await;
+    let live = stamp(&watch(&mut db, OWNER, &id).await);
+    let rev = live["revision"].as_i64().unwrap();
+    assert!(rev > reviewed["revision"].as_i64().unwrap());
+    let mut missing = reviewed.clone();
+    missing.as_object_mut().unwrap().remove("revision");
+    denied(&mut db, OWNER, "abandonHeist", missing, "board changed").await;
+    for revision in [json!("0"), json!(-1), json!(0.5), json!(rev + 1)] {
+        denied(
+            &mut db,
+            OWNER,
+            "abandonHeist",
+            with(reviewed.clone(), json!({"revision":revision})),
+            "board changed",
+        )
+        .await;
+    }
+    denied(
+        &mut db,
+        OWNER,
+        "abandonHeist",
+        with(
+            reviewed.clone(),
+            json!({"branch":live["branch"].as_i64().unwrap()+1}),
+        ),
+        "board changed",
+    )
+    .await;
+    denied(
+        &mut db,
+        "other",
+        "abandonHeist",
+        reviewed.clone(),
+        "current heist",
+    )
+    .await;
+    command(&mut db, OWNER, "abandonHeist", reviewed.clone())
+        .await
+        .unwrap();
+    let after = watch(&mut db, OWNER, &id).await;
+    assert_eq!(after["brief"]["revision"], rev + 1);
+    assert_eq!(after["brief"]["heistAbandoned"], true);
+    assert_eq!(after["brief"]["winner"], "corp");
+    denied(&mut db, OWNER, "abandonHeist", reviewed, "already ended").await;
+    let list = history(&mut db, "abandoned").await;
+    assert_eq!(list["games"].as_array().unwrap().len(), 1);
+    assert_eq!(list["games"][0]["id"], id);
+    reject(
+        &mut db,
+        OWNER,
+        &json!({"previous":id}),
+        json!({}),
+        "cannot advance",
+    )
+    .await;
+    let retry = start(&mut db, OWNER, intro()).await.unwrap();
+    let fresh = Stage::read(&mut db, OWNER, &retry).await;
+    check_restart(&fresh, &first);
+    assert_ne!(fresh.attempt().opponent.corp, first.attempt().opponent.corp);
+    denied(&mut db, OWNER, "abandonHeist", live, "current heist").await;
+    assert!(Stage::read(&mut db, OWNER, &retry).await.m.winner.is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn the_expired_latest_raid_displaces_its_completed_prep_before_and_after_recording_cleanup() {
+    testdb::isolated(expire_latest).await;
+}
+
+async fn expire_latest(mut db: Client) {
+    registered(&db).await;
+    let (first, request) = prep(&mut db, OWNER).await;
+    let start_time = now();
+    let id = start(&mut db, OWNER, request.clone()).await.unwrap();
+    let mut raid = Stage::read(&mut db, OWNER, &id).await;
+    let lifetime = 30 * 86_400_000;
+    assert!((start_time + lifetime..=now() + lifetime).contains(&raid.m.open_expires_at.unwrap()));
+    let saved = stamp(&watch(&mut db, OWNER, &id).await);
+    let games = store::lobby(&db, OWNER).await.unwrap();
+    assert_eq!(games[0]["id"], id);
+    raid.m.open_expires_at = Some(now());
+    save(&mut db, &raid.m).await;
+    for sweep in [false, true] {
+        if sweep {
+            retention::maintain_at(&mut db, &id, now()).await.unwrap();
+        }
+        let games = store::lobby(&db, OWNER).await.unwrap();
+        let b = latest(&games, &id);
+        assert_eq!(b["heistAbandoned"], true);
+        assert!(b.get("winner").is_none());
+        assert_eq!(
+            command(&mut db, OWNER, "openMatches", json!({}))
+                .await
+                .unwrap(),
+            json!([])
+        );
+        let page = history(&mut db, "").await;
+        assert_eq!(page["counts"], json!([2, 0, 1, 1]));
+        let expired = &page["games"][0];
+        let prep = &page["games"][1];
+        assert_eq!(expired["id"], id);
+        assert!(expired.get("winner").is_none());
+        assert_eq!(prep["id"], first.m.id);
+        assert_eq!(prep["winner"], "runner");
+        assert!(prep.get("heistAbandoned").is_none());
+        assert_eq!(
+            watch(&mut db, OWNER, &first.m.id).await["view"]["winner"],
+            "runner"
+        );
+        denied(&mut db, OWNER, "watch", json!({"match":id}), "expired").await;
+        denied(
+            &mut db,
+            OWNER,
+            "move",
+            with(saved.clone(), json!({"key":"concede"})),
+            "expired",
+        )
+        .await;
+        denied(&mut db, OWNER, "abandonHeist", saved.clone(), "expired").await;
+        reject(&mut db, OWNER, &request, json!({}), "latest job").await;
+    }
+    let m = latest_match(&mut db).await;
+    assert!(m.option("heistSeed").is_null());
+    assert!(m.winner.is_none());
+    assert!(
+        !db.query_one(
+            "SELECT EXISTS(SELECT FROM native_steps WHERE id=$1)",
+            &[&id]
+        )
+        .await
+        .unwrap()
+        .get::<_, bool>(0)
+    );
+    let retry = start(&mut db, OWNER, intro()).await.unwrap();
+    check_restart(&Stage::read(&mut db, OWNER, &retry).await, &first);
+}
+
+async fn latest_match(db: &mut Client) -> Match {
+    let tx = db.transaction().await.unwrap();
+    let m = super::super::latest(&tx, OWNER).await.unwrap().unwrap();
+    tx.commit().await.unwrap();
+    m
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn a_completed_prep_can_redeem_once_with_the_same_package_after_replay_expiry() {
+    testdb::isolated(|mut db| async move {
+        registered(&db).await;
+        let (first, request) = prep(&mut db, OWNER).await;
+        assert!(first.m.open_expires_at.is_none());
+        retention::maintain_at(&mut db, &first.m.id, first.m.replay_expires_at.unwrap())
+            .await
+            .unwrap();
+        assert!(latest_match(&mut db).await.replay_expired);
+        let next = start(&mut db, OWNER, request.clone()).await.unwrap();
+        let lab = Stage::read(&mut db, OWNER, &next).await;
+        assert_eq!(lab.m.private_deal(), first.m.private_deal());
+        assert_eq!(
+            json!(lab.attempt().loadout.loot),
+            json!([request["reward"]])
+        );
+        assert_eq!(lab.attempt().route.stage, 2);
+        reject(&mut db, OWNER, &request, json!({}), "latest job").await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn abandoning_a_won_job_preserves_the_view_and_attempt_order_across_clock_skew() {
+    testdb::isolated(|mut db| async move {
+        registered(&db).await;
+        let (mut first, request) = prep(&mut db, OWNER).await;
+        first.m.at = now() + 5000;
+        save(&mut db, &first.m).await;
+        let finished = watch(&mut db, OWNER, &first.m.id).await;
+        let p = stamp(&finished);
+        command(&mut db, OWNER, "abandonHeist", p.clone())
+            .await
+            .unwrap();
+        let abandoned = watch(&mut db, OWNER, &first.m.id).await;
+        assert_eq!(abandoned["brief"]["heistAbandoned"], true);
+        assert_eq!(abandoned["brief"]["winner"], "runner");
+        assert_eq!(
+            abandoned["brief"]["revision"],
+            finished["brief"]["revision"]
+        );
+        assert_eq!(abandoned["view"], finished["view"]);
+        denied(&mut db, OWNER, "abandonHeist", p, "already ended").await;
+        reject(&mut db, OWNER, &request, json!({}), "cannot advance").await;
+        let retry = start(&mut db, OWNER, intro()).await.unwrap();
+        let fresh = Stage::read(&mut db, OWNER, &retry).await;
+        assert!(fresh.m.at > first.m.at);
+        Stage::concede(&mut db, OWNER, &retry).await;
+        let done = watch(&mut db, OWNER, &retry).await;
+        denied(
+            &mut db,
+            OWNER,
+            "abandonHeist",
+            stamp(&done),
+            "already ended",
+        )
+        .await;
+        reject(
+            &mut db,
+            OWNER,
+            &intro(),
+            json!({}),
+            "Finish your current heist",
+        )
+        .await;
+    })
+    .await;
+}

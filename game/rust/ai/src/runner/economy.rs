@@ -12,7 +12,7 @@ pub(super) struct Income {
 }
 
 impl Income {
-    fn from_print(print: PrintId, offer: Option<&Offer>) -> Option<Self> {
+    pub(super) fn from_print(print: PrintId, offer: Option<&Offer>) -> Option<Self> {
         let def = definition(print)?;
         if print.card().kind != Kind::Event
             || !def.requires.is_empty()
@@ -24,8 +24,22 @@ impl Income {
         }
         let mut credits = 0;
         let mut draw = 0;
+        if def.play.is_empty() {
+            for h in def.ai {
+                if let Hint::Refill {
+                    credits: value,
+                    draw: cards,
+                    lose_click: false,
+                } = h
+                {
+                    credits = i64::from(*value);
+                    draw = i64::from(*cards);
+                }
+            }
+        }
         for effect in def.play {
             match effect {
+                Effect::RunnerPile(trace7_rules::cards::selection::RunnerPile::VirusOnCorp) => {}
                 Effect::Gain(n) => credits += i64::from(*n),
                 Effect::Draw(n) => draw += i64::from(*n),
                 Effect::GainAndDraw { credits: n, cards } => {
@@ -36,9 +50,10 @@ impl Income {
             }
         }
         let cost = offer.map_or_else(|| i64::from(print.card().cost.unwrap_or(0)), cost);
-        let clicks = offer.map_or(1 + i64::from(def.extra_play_clicks), |a| {
-            a.click_cost.max(1)
-        });
+        let clicks = offer.map_or_else(
+            || i64::from(trace7_rules::printed_play_clicks(print)),
+            |a| a.click_cost.max(1),
+        );
         (credits > cost || draw > 0).then_some(Self {
             cost,
             credits,
@@ -117,12 +132,20 @@ impl Seat<'_> {
         count.min(self.view.runner.deck)
     }
 
-    pub(super) fn remaining_stack(&self) -> Option<List> {
+    pub(crate) fn remaining_stack(&self) -> Option<List> {
         let v = self.view;
         let runner = &v.runner;
         let mut remaining = self.own?.clone();
+        for &copy in &runner.opening_extras {
+            let count = remaining.entry(copy).or_default();
+            *count = count.checked_add(1)?;
+        }
         let mut outside = |card: &Seen| {
-            if let Some(n) = card.id.and_then(|id| remaining.get_mut(&id)) {
+            if let Some(n) = card
+                .id
+                .and_then(trace7_rules::cards::deck_print)
+                .and_then(|id| remaining.get_mut(&id))
+            {
                 *n = n.saturating_sub(1);
             }
         };
@@ -130,6 +153,9 @@ impl Seat<'_> {
             .hand
             .iter()
             .chain(self.rig())
+            .chain(v.rig.iter().filter(|p| {
+                p.orientation == Some(trace7_rules::observation::Orientation::Facedown)
+            }))
             .chain(&runner.other)
             .chain(&runner.discard)
             .chain(&runner.scored)
@@ -165,14 +191,58 @@ impl Seat<'_> {
         )
     }
 
+    /// Count damage from the installed copies the Runner has actually
+    /// seen. A replacement in the same server has a different handle.
+    pub(super) fn start_damage(&self) -> i64 {
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| {
+                let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
+                definition(id)?.ai.iter().find_map(|h| match h {
+                    Hint::StartDamagePerAdvancement(n) => {
+                        Some(p.counters.advancement * i64::from(*n))
+                    }
+                    _ => None,
+                })
+            })
+            .sum()
+    }
+
     pub(crate) fn basic_priority(&self, draw: bool) -> i64 {
+        if !draw && self.paywall() && self.credits < 5 {
+            return 73;
+        }
         let grip = self.hand.len() as i64;
         let runner = &self.view.runner;
         let safe = runner.limit.max(0);
+        if self.exposed_to_response() {
+            if let Some(score) = self.defense_click(draw) {
+                return score;
+            }
+            let threat = self.view.corp.points.max(runner.points);
+            if self.response_risk(grip, self.credits, threat) {
+                if draw && grip + runner.deck >= 4 && safe >= 4 && self.clicks <= 4 - grip {
+                    return 80;
+                }
+                if !draw && self.clicks == 1 && !self.response_risk(grip, self.credits + 1, threat)
+                {
+                    return 81;
+                }
+            }
+        }
         let defended = self.view.servers.iter().any(|s| !s.ice.is_empty());
         if draw {
             if runner.deck == 0 {
                 return 0;
+            }
+            if self.level == ARCHITECT && grip < safe {
+                let danger = self.start_damage();
+                if danger == grip + self.clicks && danger <= safe && danger <= grip + runner.deck {
+                    return 160;
+                }
             }
             if self.level != APPRENTICE
                 && self.opponent.is_none()
@@ -184,6 +254,17 @@ impl Seat<'_> {
                     .is_some_and(|id| id.card().faction == "jinteki")
             {
                 return if grip < 2 { 101 } else { 66 };
+            }
+            if self.level == ARCHITECT && self.opponent.is_some() {
+                if let Some(value) = self.draw_for_pressure() {
+                    return value;
+                }
+                if grip < safe && runner.basic_draw_rewards[0] > 0 {
+                    return 74;
+                }
+                if runner.tags > 0 && self.credits < 2 {
+                    return 0;
+                }
             }
             let exposed = self.level == ARCHITECT
                 && grip <= safe
@@ -309,6 +390,60 @@ impl Seat<'_> {
         } else {
             None
         }
+    }
+}
+
+impl Seat<'_> {
+    /// A quoted click ability that earns cash and cards with no resource or
+    /// discard cost. Such a draw can replace either basic click.
+    pub(super) fn paid_draw(&self, offer: &Offer) -> Option<Income> {
+        if offer.kind != "ability" || offer.early_answer || offer.secondary || offer.play_warning {
+            return None;
+        }
+        let source = self
+            .rig()
+            .find(|p| Some(&p.uid) == offer.card.as_ref() && !p.suppressed)?;
+        let ability = offer.direct_ability()?;
+        let mut income = Self::income_draw(ability, source.counters.power)?;
+        income.cost = cost(offer);
+        Some(income)
+    }
+
+    pub(super) fn income_draw(
+        ability: &trace7_rules::cards::ability::Ability,
+        mut power: i64,
+    ) -> Option<Income> {
+        let Cost::Click(clicks) = ability.cost else {
+            return None;
+        };
+        if ability.requirement.is_some() {
+            return None;
+        }
+        let (mut credits, mut draw) = (0, 0);
+        for effect in ability.effects() {
+            match effect {
+                Effect::Gain(n) => credits += i64::from(*n),
+                Effect::Draw(n) => draw += i64::from(*n),
+                Effect::Runner(RunnerEffect::DrawPerPower { credit_change }) => {
+                    draw += power;
+                    credits += power * i64::from(*credit_change)
+                }
+                Effect::Runner(RunnerEffect::DepletePower(n)) => {
+                    power = (power - i64::from(*n)).max(0)
+                }
+                Effect::GainAndDraw { credits: n, cards } => {
+                    credits += i64::from(*n);
+                    draw += i64::from(*cards)
+                }
+                _ => return None,
+            }
+        }
+        (draw > 0 && credits > 0).then_some(Income {
+            cost: 0,
+            credits,
+            draw,
+            clicks: i64::from(clicks),
+        })
     }
 }
 

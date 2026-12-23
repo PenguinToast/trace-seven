@@ -4,7 +4,7 @@
 use super::{
     Command, Label, Metrics,
     game::{self, Event, Stats},
-    trace::Details,
+    trace::{Details, Write},
 };
 use std::{cell::RefCell, future::Future, sync::Arc, time::Instant};
 
@@ -14,6 +14,30 @@ struct Context {
     details: RefCell<Details>,
 }
 tokio::task_local! { static CURRENT: Context; }
+tokio::task_local! { static READ_PARENT: usize; }
+
+/// Keep each child scoped to the future that issued the read. Concurrent
+/// archive requests never borrow one another's transaction or timing.
+pub(in crate::native) async fn read_span<T, E>(
+    name: Label,
+    task: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
+    let index = CURRENT
+        .try_with(|ctx| {
+            ctx.metrics.traces.as_ref()?;
+            ctx.details
+                .borrow_mut()
+                .begin(name, READ_PARENT.try_with(|p| *p).ok())
+        })
+        .ok()
+        .flatten();
+    let Some(index) = index else {
+        return task.await;
+    };
+    let result = READ_PARENT.scope(index, task).await;
+    CURRENT.with(|ctx| ctx.details.borrow_mut().finish(index, result.is_err()));
+    result
+}
 
 pub(in crate::native) async fn operation<T, E>(
     metrics: Option<&Arc<Metrics>>,
@@ -38,6 +62,9 @@ pub(in crate::native) async fn operation<T, E>(
                     for event in c.events.take() {
                         event.publish(&mut data.games);
                     }
+                }
+                if c.details.borrow().write == Write::Pending && result.is_err() {
+                    c.details.borrow_mut().write = Write::RolledBack;
                 }
                 if let Some(command) = command {
                     command.details = c.details.take();
@@ -78,11 +105,42 @@ pub(super) fn sample(name: Label, at: Instant, error: bool, record: impl FnOnce(
 }
 
 pub(in crate::native) fn replayed() {
-    let _ = CURRENT.try_with(|ctx| ctx.details.borrow_mut().replayed = true);
+    let _ = CURRENT.try_with(|ctx| ctx.details.borrow_mut().write = Write::Replayed);
+}
+
+pub(in crate::native) fn write_started() {
+    let _ = CURRENT.try_with(|ctx| ctx.details.borrow_mut().write = Write::Pending);
+}
+
+pub(in crate::native) fn retry() {
+    let _ = CURRENT.try_with(|ctx| ctx.details.borrow_mut().retry = true);
+}
+
+pub(in crate::native) fn database_failure(error: &tokio_postgres::Error) {
+    // Never retain a raw server-supplied diagnostic, query, detail or SQLSTATE.
+    let _ = CURRENT.try_with(|ctx| {
+        let mut details = ctx.details.borrow_mut();
+        details.database_failure = true;
+        details.sql_state = match error.code().map(|code| code.code()) {
+            Some("P0001") => Some("P0001"),
+            Some("23505") => Some("23505"),
+            Some("40001") => Some("40001"),
+            Some("40P01") => Some("40P01"),
+            Some("57014") => Some("57014"),
+            _ => None,
+        };
+    });
 }
 
 pub(in crate::native) fn commit(started: Option<Instant>, error: bool) {
     if let Some(started) = started {
+        let _ = CURRENT.try_with(|ctx| {
+            ctx.details.borrow_mut().write = if error {
+                Write::Unconfirmed
+            } else {
+                Write::Committed
+            }
+        });
         sample("db.commit", started, error, |stats, seconds| {
             stats
                 .commit
@@ -136,7 +194,19 @@ pub(in crate::native) fn reconstructed(
         }
         _ => return,
     };
-    sample("game.reconstruct", at, false, |_, seconds| {
+    let _ = CURRENT.try_with(|ctx| {
+        if ctx.metrics.traces.is_some() {
+            ctx.details.borrow_mut().reconstruction(
+                at,
+                path,
+                steps,
+                READ_PARENT.try_with(|p| *p).ok(),
+            );
+        }
+        if ctx.metrics.endpoint.is_none() {
+            return;
+        }
+        let seconds = at.elapsed().as_secs_f64();
         defer(|pending| {
             pending.push(Event::Reconstruction {
                 path,

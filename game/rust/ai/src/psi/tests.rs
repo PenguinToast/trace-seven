@@ -1,3 +1,4 @@
+mod decisions;
 use super::*;
 use trace7_rules::{Side, id, observation::Run};
 
@@ -106,6 +107,8 @@ fn a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid() {
     v.psi = Some(source);
     assert_eq!(bid(&v, &memory, 0.60), 1);
     assert_eq!(bid(&v, &memory, 0.80), 0);
+    assert_eq!(bid(&v, &Memory::default(), 0.4), 0);
+    assert_eq!(bid(&v, &Memory::default(), 0.6), 1);
     v.psi_result = None;
     memory.psi.observe(&v, ARCHITECT);
     assert!(memory.psi.samples.is_empty());

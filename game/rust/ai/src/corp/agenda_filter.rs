@@ -1,0 +1,349 @@
+//! Search offers can name a pile before they reveal an available agenda.
+//! Never inspect R&D here. Score known remaining prints until the actual
+//! search menu supplies the candidates, then reevaluate each copy.
+use super::*;
+
+struct Destination {
+    priority: i64,
+    keep: bool,
+}
+
+fn bury(priority: i64) -> Destination {
+    Destination {
+        priority,
+        keep: false,
+    }
+}
+fn take(priority: i64) -> Destination {
+    Destination {
+        priority,
+        keep: true,
+    }
+}
+
+impl Seat<'_> {
+    fn reveal_destination(&self, p: &Seen) -> Option<Destination> {
+        let print = printed(p)?;
+        if print.kind != Kind::Agenda {
+            return None;
+        }
+        let points = i64::from(print.points.unwrap_or_default());
+        let c = &self.view.corp;
+        let steals = near_win(&self.view.runner, points);
+        let wins = near_win(c, points);
+        let open = !self.guard(self.server("hq"), self.credits).stop;
+        if self.hand.iter().any(|f| f.uid == p.uid) {
+            if wins
+                && self.clicks > left(p)
+                && !self.blocks_same_turn_score(p)
+                && left(p) <= self.credits
+            {
+                return Some(bury(-1));
+            }
+            let (before, _) = self.hq_risk(None, 1);
+            let (after, _) = self.hq_risk(Some(p), 1);
+            if open && before > after {
+                return Some(bury(30 + points));
+            }
+            if open
+                && (steals || left(p) > 4 || self.hand.iter().filter(|c| agenda(*c)).count() > 1)
+            {
+                return Some(bury(10 + points));
+            }
+            return Some(bury(-1));
+        }
+        let archived = c.discard.iter().any(|f| f.uid == p.uid);
+        let remains = c.deck - i64::from(!archived) > 0;
+        if self.clicks > left(p)
+            && left(p) <= self.credits
+            && !self.blocks_same_turn_score(p)
+            && (wins || remains)
+        {
+            return Some(take(if wins { 100 } else { 40 + points }));
+        }
+        let available = self.clicks > 0
+            && self.view.servers.iter().filter(|s| remote(s)).any(|s| {
+                s.root
+                    .iter()
+                    .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
+                    && self.guard(s, self.credits).stop
+            });
+        if remains
+            && wins
+            && available
+            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
+            return Some(take(38));
+        }
+        if archived {
+            return Some(bury(15 + points + 20 * i64::from(steals)));
+        }
+        if remains && !steals && !open && !self.hand.iter().any(agenda) {
+            return Some(take(8 + points));
+        }
+        Some(bury(2 + points))
+    }
+
+    pub(super) fn agenda_filter(&self, a: &Offer) -> Option<i64> {
+        match a.pick_purpose? {
+            "searchAgendaPile" => {
+                let score = |p: &Seen| self.reveal_destination(p).map(|t| t.priority);
+                Some(match a.mode.as_deref()? {
+                    "rd" => match self.remaining_corp_deck() {
+                        Some(pool) => pool
+                            .keys()
+                            .filter_map(|id| {
+                                score(&Seen {
+                                    id: Some(*id),
+                                    ..Default::default()
+                                })
+                            })
+                            .max()
+                            .unwrap_or(-1),
+                        None => {
+                            if self.view.corp.deck > 0 {
+                                1
+                            } else {
+                                -1
+                            }
+                        }
+                    },
+                    "hq" => self.hand.iter().filter_map(score).max().unwrap_or(-1),
+                    "archives" => self
+                        .view
+                        .corp
+                        .discard
+                        .iter()
+                        .filter_map(score)
+                        .max()
+                        .unwrap_or(-1),
+                    "decline" => 0,
+                    _ => return None,
+                })
+            }
+            "revealAgenda" | "placeRevealed" => {
+                let seen = Seen {
+                    id: a.id,
+                    ..Default::default()
+                };
+                let uid = a
+                    .card
+                    .as_ref()
+                    .or_else(|| self.view.focus.as_ref().map(|f| &f.uid));
+                let piece = self
+                    .hand
+                    .iter()
+                    .chain(&self.view.corp.discard)
+                    .find(|p| Some(&p.uid) == uid)
+                    .unwrap_or(&seen);
+                let route = self.reveal_destination(piece)?;
+                if a.pick_purpose == Some("placeRevealed") {
+                    Some(if (a.mode.as_deref() == Some("hq")) == route.keep {
+                        100
+                    } else {
+                        -10
+                    })
+                } else {
+                    Some(if route.priority > 0 {
+                        150 + route.priority
+                    } else {
+                        route.priority
+                    })
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+use trace7_rules::cards::{CorpEffect, Event, Orders, effects, orders::AgendaSource};
+
+impl Seat<'_> {
+    /// A recycler with two slots can rescue only two physical agendas,
+    /// including those already committed to Archives.
+    pub(super) fn protected_discard(&self, a: &Offer) -> Option<i64> {
+        let id = a.id?;
+        if id.card().kind != Kind::Agenda || self.level != ARCHITECT {
+            return None;
+        }
+        let sites = || self.view.servers.iter().flat_map(|s| &s.root);
+        let slots: usize = sites()
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(rules)
+            .filter(|d| d.ai.iter().any(|h| matches!(h, Hint::UtilityAsset)))
+            .filter_map(research::recycler)
+            .max()
+            .unwrap_or_default();
+        // The discard is atomic. Earlier selected copies remain in HQ until
+        // the last choice and disappear only from the pending menu.
+        let reserved = self
+            .hand
+            .iter()
+            .filter(|p| {
+                agenda(*p)
+                    && !self
+                        .view
+                        .offers
+                        .iter()
+                        .any(|o| o.card.as_ref() == Some(&p.uid))
+            })
+            .count();
+        let committed = self.view.corp.discard.iter().filter(agenda).count() + reserved;
+        if slots <= committed {
+            return None;
+        }
+        let points = i64::from(id.card().points?);
+        let installs = sites().any(|p| {
+            p.id.is_some_and(|id| {
+                effects(id, Event::Scored).any(|e| {
+                    matches!(
+                        e,
+                        Effect::Corp(CorpEffect::Orders(Orders::AddAgenda(
+                            AgendaSource::FacedownArchives { .. }
+                        )))
+                    )
+                })
+            })
+        });
+        let fuel = sites()
+            .filter(|p| !p.suppressed)
+            .any(|p| rules(p).and_then(recycle::capacity).is_some());
+        let keep = self.hand.iter().filter(agenda).min_by_key(|p| {
+            let n = p.id.and_then(|id| id.card().points).map_or(0, i64::from);
+            (
+                i64::from(!(fuel && near_win(&self.view.corp, n) && left(p) <= 4)),
+                left(p),
+                -n,
+            )
+        })?;
+        if !installs
+            && keep.id == Some(id)
+            && self.hand.iter().filter(|p| p.id == Some(id)).count() == 1
+        {
+            return None;
+        }
+        Some(
+            240 + if installs {
+                points
+            } else {
+                left(&Seen {
+                    id: Some(id),
+                    ..Default::default()
+                })
+            },
+        )
+    }
+
+    pub(super) fn hand_exchange(&self, a: &Offer) -> Option<i64> {
+        let purpose = a.pick_purpose?;
+        if !matches!(
+            purpose,
+            "shuffleHQ" | "shuffleOptional" | "trashHQ" | "topHQ"
+        ) {
+            return None;
+        }
+        if a.unselect {
+            return Some(-100);
+        }
+        let p = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
+        let remain = || {
+            self.view
+                .offers
+                .iter()
+                .filter(|other| other.pick_purpose == Some(purpose) && !other.unselect)
+        };
+        let target = self.hand.iter().filter(agenda).min_by_key(|p| left(p));
+        let alert = target.is_some_and(|p| {
+            near_win(
+                &self.view.corp,
+                printed(p).and_then(|f| f.points).map_or(0, i64::from),
+            ) && left(p) <= self.clicks
+                && self.hand.iter().any(|f| {
+                    rules(f).is_some_and(|d| {
+                        placement_count(d.play, false).is_some()
+                            || d.play.iter().any(|e| matches!(e, Effect::GainClicks(_)))
+                    })
+                })
+        });
+        if let Some(value) = self.delayed_keep_value(p) {
+            return Some(value);
+        }
+        if purpose == "topHQ"
+            && self
+                .hand
+                .iter()
+                .any(|q| self.delayed_keep_value(q).is_some_and(|s| s < 0))
+        {
+            return Some(match printed(p)?.kind {
+                Kind::Agenda | Kind::Ice => -20,
+                Kind::Asset => 100,
+                _ => 70,
+            });
+        }
+        if agenda(p) {
+            let value = printed(p).and_then(|f| f.points).map_or(0, i64::from);
+            let surplus = remain().filter(|p| agenda(*p)).count() > 1;
+            let exposure = !self.guard(self.server("hq"), self.credits).stop;
+            if alert && target.is_some_and(|t| t.uid == p.uid) {
+                return Some(-40);
+            }
+            if purpose == "shuffleOptional" {
+                if near_win(&self.view.runner, value)
+                    && exposure
+                    && self.guard(self.server("rd"), self.credits).stop
+                {
+                    return Some(180);
+                }
+                if !exposure {
+                    let copies = remain().filter(|q| q.id == p.id).count();
+                    let pair = remain().any(|other| {
+                        other.id != p.id
+                            && agenda(other)
+                            && near_win(
+                                &self.view.corp,
+                                value + printed(other).and_then(|f| f.points).map_or(0, i64::from),
+                            )
+                    });
+                    if pair {
+                        return Some(if copies > 1 { 170 } else { -20 });
+                    }
+                }
+                return Some(if surplus { 150 + left(p) } else { -20 });
+            }
+            return Some(if purpose == "trashHQ" || (!surplus && !exposure) {
+                -20
+            } else {
+                140 + left(p)
+            });
+        }
+        if purpose == "shuffleOptional" {
+            return Some(
+                if remain().count() as i64 > self.view.corp.limit + self.clicks {
+                    120
+                } else {
+                    -10
+                },
+            );
+        }
+        let d = rules(p)?;
+        let accelerates = placement_count(d.play, false).is_some()
+            || d.play.iter().any(|e| matches!(e, Effect::GainClicks(_)))
+            || recycle::capacity(d).is_some();
+        if accelerates && target.is_some() {
+            return Some(-15);
+        }
+        // A permanent trash is an HQ discard. Preserve useful singletons
+        // and keep duplicate copies available for forced costs.
+        if purpose == "trashHQ" {
+            return Some(self.discard_from_hq(a));
+        }
+        let redundant = self.hand.iter().filter(|q| q.id == p.id).count() > 1;
+        Some(if income(d) {
+            90
+        } else if redundant {
+            80
+        } else {
+            75
+        })
+    }
+}

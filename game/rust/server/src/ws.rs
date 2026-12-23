@@ -2,6 +2,8 @@
 //! the game while the registry is locked. In particular, a slow replay reader
 //! cannot block a move on another table.
 mod admission;
+#[cfg(test)]
+pub(crate) mod capture;
 mod wire;
 
 use crate::{

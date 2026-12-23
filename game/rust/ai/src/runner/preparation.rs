@@ -28,6 +28,36 @@ impl Seat<'_> {
     /// ahead of a flexible play when it preserves the cost and timing.
     pub(super) fn draw_before_play(&self) -> Option<usize> {
         let r = &self.view.runner;
+        // A paid entry or unbroken row may consume a cover card before
+        // the breach. Budget for the combined hit even without a list.
+        if self.opponent.is_none()
+            && r.deck > 0
+            && r.tags == 0
+            && self.clicks > 1
+            && (self.hand.len() as i64) < r.limit
+            && self.view.servers.iter().any(|site| {
+                let need = self.ambush_buffer(site);
+                if need == 0
+                    || need > r.limit
+                    || !site.root.iter().any(|p| p.counters.advancement > 0)
+                {
+                    return false;
+                }
+                let spent: i64 = site
+                    .ice
+                    .iter()
+                    .filter(|guard| guard.rezzed && self.route_price(guard).is_none())
+                    .map(|guard| self.unbroken_damage(guard))
+                    .sum();
+                spent > 0 && (self.hand.len() as i64) < need + spent
+            })
+        {
+            return self
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == "draw" && !a.early_answer);
+        }
         if self.opponent.is_none()
             || self.clicks < 2
             || self.hand.len() > 2
@@ -60,12 +90,16 @@ impl Seat<'_> {
             return None;
         }
         let d = rules(best)?;
+        if self.installed(&best.id?.card().id) {
+            return None;
+        }
         if !d.requires.is_empty()
             || !d.pay_extra.is_empty()
             || d.ai.iter().any(|h| {
                 matches!(
                     h,
-                    Hint::Refill { draw: 1.., .. }
+                    Hint::DrawBy(_)
+                        | Hint::Refill { draw: 1.., .. }
                         | Hint::Refill {
                             lose_click: true,
                             ..
@@ -163,40 +197,90 @@ impl Seat<'_> {
         true
     }
 
-    pub(crate) fn ambush_shortfall(&self, site: &Server, grip: i64) -> bool {
+    /// Damage that an unseen asset could deal. Never inspect the print of
+    /// an unknown card. Use the authorized list or observed deck evidence.
+    pub(crate) fn ambush_buffer(&self, site: &Server) -> i64 {
         if matches!(site.id.as_str(), "hq" | "rd" | "archives") {
-            return false;
+            return 0;
         }
         let knowledge = &self.memory.knowledge;
-        site.root.iter().any(|p| {
-            if p.print().is_some() || knowledge.known_root(&p.uid).is_some() {
-                return false;
-            }
-            let placed = p.counters.advancement;
-            let need = self.opponent.map_or(2 + placed, |list| {
-                list.keys()
-                    .filter(|id| {
-                        id.card().kind == Kind::Asset
-                            && knowledge.possible(self.opponent, id.name()) > 0
-                    })
-                    .filter_map(|&id| definition(id))
-                    .flat_map(|d| d.ai)
-                    .filter_map(|h| match *h {
-                        Hint::AccessDamage {
-                            cost,
-                            base,
-                            per_advance,
-                            ..
-                        } if i64::from(cost) <= self.view.corp.credits => {
-                            Some(i64::from(base) + placed * i64::from(per_advance))
-                        }
-                        _ => None,
-                    })
-                    .max()
-                    .unwrap_or(0)
-            });
-            grip < need && need <= self.view.runner.limit + 2
-        })
+        let v = self.view;
+        let unknown = |p: &Seen| p.print().or_else(|| knowledge.known_root(&p.uid)).is_none();
+        if site
+            .root
+            .iter()
+            .filter_map(|p| p.print().or_else(|| knowledge.known_root(&p.uid)))
+            .any(|id| matches!(id.card().kind, Kind::Asset | Kind::Agenda))
+        {
+            return 0;
+        }
+        let Some(placed) = site
+            .root
+            .iter()
+            .filter(|p| unknown(p))
+            .map(|p| p.counters.advancement)
+            .max()
+        else {
+            return 0;
+        };
+        // Waiting for a draw is not an option on an empty stack with an
+        // immediate scoring threat. Explicitly seen assets are priced apart.
+        if v.runner.deck == 0 && placed > 0 && v.corp.points + 2 >= v.corp.goal {
+            return 0;
+        }
+        if let Some(list) = self.opponent {
+            return list
+                .keys()
+                .copied()
+                .filter(|id| knowledge.copies(Some(list), *id) > 0)
+                .filter_map(|id| {
+                    if id.card().kind == Kind::Agenda
+                        && !near_win(&v.runner, i64::from(id.card().points.unwrap_or_default()))
+                    {
+                        let copies = v.corp.scored.iter().filter(|p| p.id == Some(id)).count();
+                        return Some(
+                            (crate::tolls::retaliation(Some(id), copies)
+                                + crate::tolls::retaliation(v.corp.active_identity, 0))
+                                as i64,
+                        );
+                    }
+                    if id.card().kind != Kind::Asset {
+                        return None;
+                    }
+                    definition(id)?
+                        .ai
+                        .iter()
+                        .filter_map(|h| match *h {
+                            Hint::AccessDamage {
+                                cost,
+                                base,
+                                per_advance,
+                                ..
+                            } if i64::from(cost) <= v.corp.credits => {
+                                Some(i64::from(base) + placed * i64::from(per_advance))
+                            }
+                            _ => None,
+                        })
+                        .max()
+                })
+                .max()
+                .unwrap_or(0);
+        }
+        let supported = v
+            .corp
+            .identity
+            .is_none_or(|id| id.card().faction == "jinteki")
+            || knowledge.threat(None, "urtica_cipher", false)
+            || v.corp
+                .discard
+                .iter()
+                .any(|p| p.id.is_some_and(|id| id.name() == "urtica_cipher"));
+        if supported { 2 + placed } else { 0 }
+    }
+
+    pub(crate) fn ambush_shortfall(&self, site: &Server, grip: i64) -> bool {
+        let need = self.ambush_buffer(site);
+        grip < need && need <= self.view.runner.limit + 2
     }
 
     // Immediate scoring threats can beat a longer-term plan, but not
@@ -259,7 +343,7 @@ impl Seat<'_> {
                     return None;
                 }
                 step.income = -cost(a);
-                if d.breaker.is_some() {
+                if d.breaker.is_some() || p.id.and_then(|id| self.declaration(id)).is_some() {
                     let r = &self.view.runner;
                     if self.installed(&print.id)
                         || r.memory + i64::from(print.memory.unwrap_or(0)) > r.max_memory
@@ -356,6 +440,19 @@ impl Seat<'_> {
 
     fn prepared_route(&self, site: &Server, fee: i64, clicks: i64, step: Step<'_>) -> i64 {
         let name = &site.id;
+        let mut step = step;
+        let declared = step.install.and_then(|p| {
+            Some(Seen {
+                id: p.id,
+                uid: p.uid.clone(),
+                strength: p.strength,
+                declared: Some(self.declaration(p.id?)?),
+                ..Default::default()
+            })
+        });
+        if let Some(p) = declared.as_ref() {
+            step.install = Some(p);
+        }
         let next = Launch::Prepared(step);
         let mut line = self.route_cents(name, None, fee, clicks, None, next);
         for face in self.hand {

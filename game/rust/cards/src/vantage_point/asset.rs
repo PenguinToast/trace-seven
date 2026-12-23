@@ -5,27 +5,33 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "luana_campos",
         &Definition {
+            modifiers: &[crate::Modifier::HostsBadPublicity],
             reactions: &[Reaction::optional(Event::TurnStarted, |f| {
                 f.bad_publicity() > 0
             })],
-            triggers: &[when(Event::TurnStarted, |ctx| {
-                if ctx.stats.bad_pub == 0 {
-                    return Decision::Done;
-                }
-                Decision::Choose(Choice {
-                    side: Side::Corp,
-                    prompt: Prompt::Message(Key("Host 1 bad publicity, gain 3 and draw 1?")),
-                    yes: Branch::new(Label::PublicPurpose("draw"), |g| {
-                        g.change_bad_publicity_counters(1)?;
-                        g.queue(&[
-                            Effect::RemoveBadPublicity(1),
-                            Effect::Gain(3),
-                            Effect::Draw(1),
-                        ])
-                    }),
-                    no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
-                })
-            })],
+            triggers: &[crate::Trigger::preview_if(
+                Event::TurnStarted,
+                crate::TurnQuestion::HostBadPublicityForCreditsAndDraw(3, 1),
+                |g| g.stats.bad_pub > 0,
+                |ctx| {
+                    if ctx.stats.bad_pub == 0 {
+                        return Decision::Done;
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Key("Host 1 bad publicity, gain 3 and draw 1?")),
+                        yes: Branch::new(Label::PublicPurpose("draw"), |g| {
+                            g.change_bad_publicity_counters(1, None)?;
+                            g.queue(&[
+                                Effect::RemoveBadPublicity(1),
+                                Effect::Gain(3),
+                                Effect::Draw(1),
+                            ])
+                        }),
+                        no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
+                    })
+                },
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -62,6 +68,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "esca",
         &Definition {
+            reactions: &[Reaction::new(Event::Accessed, |g| {
+                (g.runner_credits() == 0 && !g.tagged()).then_some(OrderHint::FIXED)
+            })],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[
                 on(
@@ -82,6 +91,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "magistrate_revontulet",
         &Definition {
+            ai: &[crate::ai::Hint::GlobalThreat],
             timing: crate::eligibility::Timing {
                 before_steal: true,
                 smart_rez: Some(|w| w.name == "approach-server" && w.may_steal),

@@ -4,6 +4,35 @@ use super::*;
 use crate::run;
 use cards::orders::{Benefit, Filter, Install, Installed};
 
+/// Validate saved work before re-entering the install pipeline. A chosen
+/// copy can already have left play during an intervening reaction. Its
+/// identity must still exist, but legality is rechecked at resolution.
+pub(crate) fn validate(g: &Game, source: Uid, order: Orders) -> Result<()> {
+    let invalid = "Invalid pending installation";
+    let prior = |uid| g.piece(uid).is_some_and(|p| p.id.card().side == Corp);
+    let known = match order {
+        InstallSeveral {
+            origin: HandTogether(previous),
+            ..
+        }
+        | InstallPair {
+            first: previous, ..
+        } => previous.is_none_or(prior),
+        InstallSeveral { .. } => true,
+        FinishPair { first, second, .. } => prior(first) && second.is_none_or(prior),
+        _ => return Ok(()),
+    };
+    if !known
+        || !g
+            .instruction_print(source)
+            .and_then(definition)
+            .is_some_and(|card| card.permits_install_progress(order))
+    {
+        return Err(invalid);
+    }
+    Ok(())
+}
+
 pub fn terms(g: &Game, source: Uid) -> &'static Install {
     g.piece(source)
         .and_then(|p| definition(p.id))
@@ -15,8 +44,16 @@ fn sites<'a>(
     g: &'a Game,
     spec: &'static Install,
     p: &'a Piece,
+    except_root: Option<cards::selection::Site>,
 ) -> impl Iterator<Item = (std::borrow::Cow<'a, str>, i16)> + 'a {
-    g.install_destinations(p)
+    use crate::corp::install::Destinations;
+    let destination = if spec.remote || spec.new_remote || spec.unprotected || spec.except_attacked
+    {
+        Destinations::Servers
+    } else {
+        Destinations::Any
+    };
+    g.install_locations(p, destination)
         .filter(|(id, _)| !spec.unprotected || g.server(id).is_none_or(|s| s.ice.is_empty()))
         .filter(move |(id, cost)| {
             g.affordable_site(
@@ -29,9 +66,25 @@ fn sites<'a>(
         .filter(|(id, _)| !spec.remote || !run::central(id))
         .filter(|(id, _)| !spec.new_remote || *id == "new")
         .filter(move |(id, _)| {
-            !(spec.except_attacked || spec.except_attacked_root && p.id.card().kind != Kind::Ice)
-                || g.run.as_ref().is_none_or(|r| *id != r.server)
+            (!spec.except_attacked || g.run.as_ref().is_none_or(|r| *id != r.server))
+                && (p.id.card().kind == Kind::Ice
+                    || except_root
+                        .is_none_or(|site| cards::selection::Site::from_id(id) != Some(site)))
         })
+}
+
+/// The same location and price rules apply when an effect fixes the
+/// destination and the player chooses only a physical card.
+pub(in crate::corp_extra) fn fixed_price(
+    g: &Game,
+    source: Uid,
+    piece: &Piece,
+    server: &str,
+) -> Option<i16> {
+    let spec = terms(g, source);
+    sites(g, spec, piece, None)
+        .find(|(id, _)| *id == server)
+        .map(|(_, cost)| spec.price.fee(cost, g.designated_install_tax(server)))
 }
 
 pub fn eligible(g: &Game, spec: &'static Install, p: &Piece) -> bool {
@@ -52,7 +105,8 @@ pub fn eligible(g: &Game, spec: &'static Install, p: &Piece) -> bool {
         Filter::Root => card.kind != Kind::Ice,
     };
     // Search and reveal precede checking the restricted destinations.
-    allowed && (matches!(spec.filter, Filter::CentralIce) || sites(g, spec, p).next().is_some())
+    allowed
+        && (matches!(spec.filter, Filter::CentralIce) || sites(g, spec, p, None).next().is_some())
 }
 
 /// A suggestion for a variable-cost sequence, never a ceiling. Only count
@@ -93,7 +147,9 @@ pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Actio
     let spec = terms(g, source);
     let pick = |p: &Piece| eligible(g, spec, p).then_some(Action::Select(p.uid));
     match origin {
-        Hand | HandTogether(None) => out.extend(g.corp.hand.iter().filter_map(pick)),
+        Hand | Origin::HandExceptRoot(_) | HandTogether(None) => {
+            out.extend(g.corp.hand.iter().filter_map(pick))
+        }
         HandTogether(Some(previous)) => {
             let Some(site) = crate::corp_extra::subject_server(g, previous) else {
                 return;
@@ -102,7 +158,7 @@ pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Actio
                 g.corp
                     .hand
                     .iter()
-                    .filter(|p| sites(g, spec, p).any(|(id, _)| id == site))
+                    .filter(|p| sites(g, spec, p, None).any(|(id, _)| id == site))
                     .filter_map(pick),
             );
         }
@@ -124,14 +180,22 @@ pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Actio
     }
 }
 
-pub(super) fn destinations(g: &Game, source: Uid, uid: Uid, out: &mut Vec<Action>) {
+pub(super) fn destinations(
+    g: &Game,
+    source: Uid,
+    uid: Uid,
+    except_root: Option<cards::selection::Site>,
+    out: &mut Vec<Action>,
+) {
     let spec = terms(g, source);
     if let Some(p) = g.piece(uid) {
-        out.extend(sites(g, spec, p).map(|(server, cost)| Action::Install {
-            uid,
-            server: Some(server.to_string()),
-            cost: spec.price.quote(cost, g.designated_install_tax(&server)),
-        }));
+        out.extend(
+            sites(g, spec, p, except_root).map(|(server, cost)| Action::Install {
+                uid,
+                server: Some(server.to_string()),
+                cost: spec.price.quote(cost, g.designated_install_tax(&server)),
+            }),
+        );
     }
 }
 
@@ -144,7 +208,7 @@ pub(in crate::corp_extra) fn choose(
     let reveal = terms(g, source).reveal;
     if reveal && !matches!(origin, Deck | Search) {
         let id = g.piece(uid).ok_or("Missing revealed card")?.id;
-        if matches!(origin, Hand | HandTogether(_)) {
+        if matches!(origin, Hand | Origin::HandExceptRoot(_) | HandTogether(_)) {
             g.reveal_group(Corp, vec![id], Some(crate::Location::Hand), true);
             g.first_corp_reveal();
         } else {
@@ -155,7 +219,7 @@ pub(in crate::corp_extra) fn choose(
         let site = crate::corp_extra::subject_server(g, previous)
             .ok_or("Missing previous install")?
             .to_owned();
-        return install_at(g, source, uid, site);
+        return install_at(g, source, uid, site, None);
     }
     if origin == Score {
         let p = g.take_scored(crate::Side::Runner, uid)?;
@@ -184,9 +248,21 @@ pub(in crate::corp_extra) fn choose(
         g.effects(Corp, source, &[rule(InstallFrom(origin))])?;
     }
     if spec.new_remote {
-        return install_at(g, source, uid, "new".to_owned());
+        return install_at(g, source, uid, "new".to_owned(), None);
     }
-    ask(g, uid, DestinationFor { source })
+    let except_root = if let Origin::HandExceptRoot(site) = origin {
+        Some(site)
+    } else {
+        None
+    };
+    ask(
+        g,
+        uid,
+        DestinationFor {
+            source,
+            except_root,
+        },
+    )
 }
 
 /// A finite discount waives only credits. Preserve the printed additional
@@ -224,10 +300,11 @@ pub(in crate::corp_extra) fn install_at(
     source: Uid,
     target: Uid,
     server: String,
+    except_root: Option<cards::selection::Site>,
 ) -> Result<()> {
     let spec = terms(g, source);
     let p = g.piece(target).ok_or("Missing install target")?;
-    let (_, cost) = sites(g, spec, p)
+    let (_, cost) = sites(g, spec, p, except_root)
         .find(|(id, _)| *id == server)
         .ok_or("Invalid install destination")?;
     if spec.after.is_some() || spec.after_rez.is_some() {
@@ -322,11 +399,20 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
                 g.begin_rez(target, cost)?;
             }
         }
-        Some(Benefit::WaiveRezCredits) if !p.rezzed && g.rez_restriction(p.id).is_none() => {
-            if g.additional_rez_cost(target) {
-                ask(g, target, OfferRez)?;
-            } else {
-                g.begin_rez(target, 0)?;
+        Some(Benefit::WaiveRezCredits { reveal_if_unrezzed }) if !p.rezzed => {
+            // Additional costs can suspend the rez or change the installation.
+            // Disclose only this copy, only after the rez has finished.
+            let restricted = g.rez_restriction(p.id).is_some();
+            if reveal_if_unrezzed {
+                let copy = crate::Source::from(p);
+                g.queue.push(crate::effects::Task::RevealIfUnrezzed(copy));
+            }
+            if !restricted {
+                if g.additional_rez_cost(target) {
+                    ask(g, target, OfferRez)?;
+                } else {
+                    g.begin_rez(target, 0)?;
+                }
             }
         }
         Some(Benefit::RezFree) if !p.rezzed => {

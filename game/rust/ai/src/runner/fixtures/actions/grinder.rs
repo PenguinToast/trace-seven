@@ -1,0 +1,241 @@
+//! tests/ai/runnerGrinder.test.ts, with actual purchases and punitive
+//! damage settling through the ordinary run and access windows.
+use super::{historical_damage::listed_position, *};
+/// These references start at the actual access. Reach it through a legal
+/// run, preserving the remaining actions and explicitly passing movement.
+fn access(p: &mut Pilot, site: &str) {
+    p.game.runner.clicks += 1;
+    p.apply(Action::Run(site.to_owned()));
+    for _ in 0..16 {
+        let menu = p.game.actions();
+        if !menu.contains(&Action::Continue) || p.game.run.is_none() {
+            break;
+        }
+        p.pass();
+    }
+    settle(p);
+}
+
+const GRINDER: &[(&str, u16)] = &[
+    ("hostile_infrastructure", 2),
+    ("bio_ethics_association", 2),
+    ("neural_emp", 3),
+    ("shock", 2),
+];
+
+#[test]
+fn a_second_hostile_source_and_the_trashed_copy_each_deal_damage() {
+    let mut p = listed_position(
+        json!({"corp":{"identity":"jinteki_potential_unleashed"},"runner":{"hand":["sure_gamble"]},"servers":[{"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]},{"id":"remote2","root":[{"id":"hostile_infrastructure","rezzed":true}]}]}),
+        GRINDER,
+    );
+    let uid = p.game.server("remote1").unwrap().root[0].uid;
+    access(&mut p, "remote1");
+    assert!(p.game.installed().any(|c| c.uid == uid));
+    let mut diesel = p.game.corp.deck.pop().unwrap();
+    diesel.id = id("diesel").unwrap();
+    p.game.runner.hand.push(diesel);
+    access(&mut p, "remote1");
+    assert!(p.game.corp.discard.iter().any(|c| c.uid == uid));
+    assert!(p.game.runner.hand.is_empty());
+    assert_eq!(p.game.runner.deck.len(), 6);
+}
+
+#[test]
+fn intercept_the_engine_in_hq_before_it_can_retaliate() {
+    let list = [GRINDER, &[("fetal_ai", 2)]].concat();
+    let mut p = listed_position(
+        json!({"corp":{"identity":"jinteki_potential_unleashed","hand":["hostile_infrastructure"]},"runner":{"credits":8}}),
+        &list,
+    );
+    let uid = p.game.corp.hand[0].uid;
+    access(&mut p, "hq");
+    assert!(p.game.corp.discard.iter().any(|c| c.uid == uid));
+    assert_eq!((p.game.runner.credits, p.game.runner.deck.len()), (3, 8));
+}
+
+#[test]
+fn install_a_host_before_a_multiaccess_against_paid_steals_and_traps() {
+    let mut p = listed_position(
+        json!({"corp":{"identity":"palana_foods_sustainable_growth","hand":["obokata_protocol"]},"runner":{"hand":["film_critic","the_makers_eye","sure_gamble","sure_gamble","sure_gamble"]}}),
+        &[("obokata_protocol", 2), ("snare", 2), ("hedge_fund", 4)],
+    );
+    let host = p.game.runner.hand[0].uid;
+    let agenda = p.game.corp.hand[0].uid;
+    assert_eq!(p.step().id, id("film_critic").ok());
+    settle(&mut p);
+    access(&mut p, "hq");
+    assert!(
+        p.game
+            .hosted
+            .iter()
+            .any(|c| c.uid == agenda && c.host == Some(host))
+    );
+    assert_eq!(p.game.runner.hand.len(), 4);
+}
+
+#[test]
+fn the_spare_host_waives_an_optional_steal_but_never_an_access_hit() {
+    let mut p = listed_position(
+        json!({"corp":{"identity":"jinteki_personal_evolution","hand":["obokata_protocol"]},"runner":{"hand":vec!["sure_gamble";4]},"rig":["film_critic","medium"]}),
+        &[("obokata_protocol", 2), ("fetal_ai", 2), ("hedge_fund", 4)],
+    );
+    p.game.runner.clicks = 0;
+    let host = p.game.rig[0].uid;
+    let extra = |p: &Pilot, suppressed, n| {
+        let mut v = p.observe();
+        v.rig[0].suppressed = suppressed;
+        let x = Seat::new(&v, &p.memory, p.context());
+        x.virus_access(id("obokata_protocol").ok(), n)
+    };
+    assert!(extra(&p, false, 1) > 0);
+    assert!(extra(&p, false, 3) < 0);
+    assert!(extra(&p, true, 1) < 0);
+    access(&mut p, "hq");
+    assert!(p.game.hosted.iter().any(|c| c.host == Some(host)));
+    assert!(extra(&p, false, 1) < 0);
+}
+
+#[test]
+fn a_host_is_worth_more_when_the_server_also_charges_for_the_steal() {
+    let value = |tax| {
+        let root = if tax {
+            json!([{"id":"red_herrings","rezzed":true}])
+        } else {
+            json!([])
+        };
+        let p = listed_position(
+            json!({"servers":[{"id":"rd","root":root}],"runner":{"hand":["film_critic"]}}),
+            &[("city_works_project", 2)],
+        );
+        let v = p.observe();
+        let x = Seat::new(&v, &p.memory, p.context());
+        x.host_value()
+    };
+    assert!(value(true) > value(false));
+}
+
+#[test]
+fn prefer_the_open_hand_to_repeated_hits_on_a_wide_breach_regardless_of_the_actual_hidden_card() {
+    for hidden in ["snare", "project_atlas"] {
+        let p = listed_position(
+            json!({"corp":{"identity":"blue_sun_powering_the_future","hand":[hidden]},"runner":{"credits":4,"hand":vec!["sure_gamble";5]},"rig":["corroder","r_d_interface"],"servers":[{"id":"rd","ice":[{"id":"kakugo","rezzed":true}]}]}),
+            &[
+                ("snare", 2),
+                ("kakugo", 1),
+                ("project_atlas", 3),
+                ("hedge_fund", 4),
+            ],
+        );
+        assert_eq!(p.pick().server.as_deref(), Some("hq"));
+    }
+}
+
+#[test]
+fn replay_a_milled_refresh_instead_of_taking_the_cash() {
+    let mut heap = vec!["sure_gamble"; 10];
+    heap.push("levy_ar_lab_access");
+    let mut p = listed_position(
+        json!({"clicks":2,"corp":{"identity":"jinteki_potential_unleashed"},"runner":{"credits":5,"discard":heap},"rig":["same_old_thing"]}),
+        GRINDER,
+    );
+    let levy = p
+        .game
+        .runner
+        .discard
+        .iter()
+        .find(|c| c.id == id("levy_ar_lab_access").unwrap())
+        .unwrap()
+        .uid;
+    assert_eq!(p.step().id, id("same_old_thing").ok());
+    settle(&mut p);
+    assert!(!p.game.runner.discard.iter().any(|c| c.uid == levy));
+    assert_eq!(p.game.runner.hand.len(), 5);
+    assert!(p.game.runner.deck.len() >= 13);
+}
+
+#[test]
+fn draw_instead_of_installing_into_two_start_of_turn_hits() {
+    let p = listed_position(
+        json!({"clicks":1,"corp":{"identity":"jinteki_potential_unleashed"},"runner":{"credits":1,"hand":["desperado"]},"servers":[{"id":"remote1","root":[{"id":"bio_ethics_association","rezzed":true}]},{"id":"remote2","root":[{"id":"bio_ethics_association","rezzed":true}]}]}),
+        GRINDER,
+    );
+    assert_eq!(p.pick().kind, "draw");
+}
+
+#[test]
+fn a_central_attempt_or_required_success_opens_the_advanced_remote_in_time() {
+    for (grid, blocked) in [(false, false), (false, true), (true, false)] {
+        let mut root = vec![json!({"id":"project_atlas","counters":{"advancement":2}})];
+        let corp = if grid {
+            root.push(json!({"id":"off_the_grid","rezzed":true}));
+            "blue_sun_powering_the_future"
+        } else {
+            "jinteki_replicating_perfection"
+        };
+        let ice = |active| {
+            if active {
+                json!([{"id":"ice_wall","rezzed":true}])
+            } else {
+                json!([])
+            }
+        };
+        let mut p = listed_position(
+            json!({"clicks":2,"corp":{"identity":corp},"runner":{"hand":vec!["sure_gamble";4]},"servers":[{"id":"remote1","root":root},{"id":"rd","ice":ice(true)},{"id":"archives","ice":ice(blocked)},{"id":"hq","ice":ice(!grid)}]}),
+            &[
+                ("project_atlas", 3),
+                ("ice_wall", 2),
+                ("hedge_fund", 8),
+                ("off_the_grid", 1),
+            ],
+        );
+        let first = p.step().server.unwrap();
+        if blocked {
+            assert!(matches!(first.as_str(), "rd" | "hq" | "archives"))
+        } else {
+            assert_eq!(first, if grid { "hq" } else { "archives" })
+        }
+        settle(&mut p);
+        assert_eq!(p.game.runner.clicks, 1);
+        assert_eq!(p.pick().server.as_deref(), Some("remote1"));
+    }
+}
+
+#[test]
+fn respect_draw_limits_when_costing_the_steal_and_next_turn_response() {
+    for limited in [false, true] {
+        let mut sites = vec![json!({"id":"remote1","root":["obokata_protocol"]})];
+        if limited {
+            sites.push(json!({"id":"remote2","root":[{"id":"genetics_pavilion","rezzed":true}]}));
+        }
+        let list = [GRINDER, &[("obokata_protocol", 3)]].concat();
+        let mut p = listed_position(
+            json!({"clicks":2,"corp":{"identity":"jinteki_potential_unleashed","hand":["neural_emp"]},"runner":{"hand":vec!["sure_gamble";2]},"servers":sites}),
+            &list,
+        );
+        p.game.draw(Runner, 2).unwrap();
+        let agenda = p.game.server("remote1").unwrap().root[0].uid;
+        access(&mut p, "remote1");
+        assert_eq!(p.game.installed().any(|c| c.uid == agenda), limited);
+        assert_eq!(
+            p.game.runner.scored.iter().any(|c| c.uid == agenda),
+            !limited
+        );
+    }
+}
+
+#[test]
+fn pay_for_the_remote_from_the_pool_and_the_asset_from_recurring_credits() {
+    let mut p = listed_position(
+        json!({"corp":{"identity":"gagarin_deep_space_expanding_the_horizon"},"runner":{"identity":"whizzard_master_gamer","hand":vec!["sure_gamble";5],"credits":2},"servers":[{"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]}]}),
+        &[("hostile_infrastructure", 3)],
+    );
+    p.game.runner.identity.credits = 3;
+    let asset = p.game.server("remote1").unwrap().root[0].uid;
+    assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+    p.game.runner.credits += 1;
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert!(p.game.corp.discard.iter().any(|c| c.uid == asset));
+    assert_eq!(p.game.runner.credits, 0);
+}

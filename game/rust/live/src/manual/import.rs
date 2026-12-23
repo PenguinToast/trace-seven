@@ -234,7 +234,7 @@ impl Opening {
         require(
             g.active == Side::Corp
                 && g.turn <= 1
-                && g.winner.is_none()
+                && !g.is_finished()
                 && !g.combined()
                 && g.generation == current.revision
                 && g.bad_pub == 0

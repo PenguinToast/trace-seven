@@ -94,8 +94,40 @@ fn a_signed_split_keeps_each_identical_card_and_a_zero_reservation_across_checkp
         };
         let mut reversed = game.clone();
         let split = |parts: &[Value]| json!({"key":format!("fund/{key}"),"fundingPlan":parts});
+        let recorded = |game: &ManualMatch, parts: &[Value]| {
+            use crate::native::matches::playback::Detail;
+            let command = Request::parse(Runner, &split(parts))
+                .unwrap()
+                .resolve(&m, game, Runner)
+                .unwrap();
+            let selected = command.selected(&game.menu(Runner)[command.index]).unwrap();
+            Detail::ordinary(game.trusted_game(), Runner, &selected, "pay", &Value::Null)
+                .unwrap()
+                .movement("runner")
+        };
+        let movement = recorded(&game, &parts);
+        assert_eq!(movement["kind"], "pay");
+        let paid = std::iter::once(&movement)
+            .chain(movement["remaining"].as_array().unwrap())
+            .filter(|entry| entry["credits"] != 0)
+            .map(|entry| {
+                (
+                    entry["account"].clone(),
+                    entry["source"]["uid"].clone(),
+                    entry["credits"].clone(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            paid,
+            [
+                (json!("card"), sources[1]["uid"].clone(), json!(1)),
+                (json!("pool"), Value::Null, json!(1)),
+            ]
+        );
         submit(&m, &mut game, Runner, &split(&parts)).unwrap();
         parts.reverse();
+        assert_eq!(recorded(&reversed, &parts), movement);
         submit(&m, &mut reversed, Runner, &split(&parts)).unwrap();
         assert_eq!(game.view(Runner), reversed.view(Runner));
         let (search, _) = resume(&game, Some(&base));
@@ -163,4 +195,62 @@ fn invalid_splits_cannot_replace_an_assignment_or_change_the_pending_decision() 
         (0, 1, 2)
     );
     assert!(submit(&m, &mut game, Runner, &valid).is_err());
+}
+
+#[test]
+fn funding_advice_reserves_installed_stealth_after_a_mid_run_search_and_resume() {
+    use trace7_live::manual::RunnerChoice;
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"funding","side":"runner","target":{"kind":"points"},"clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":8},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":["afterimage"]},
+        "rig":[{"id":"mantle","counters":{"credit":1}},"self_modifying_code",{"id":"methuselah","counters":{"credit":2}}]
+    })).unwrap();
+    game.set_manual_funding([true; 2]);
+    let g = game.trusted_game();
+    let code = g.rig[1].uid;
+    let found = g.runner.deck[0].uid;
+    let step = |game: &mut ManualMatch, action: Action| {
+        for _ in 0..8 {
+            let seat = game.trusted_game().side;
+            let menu = game.menu(seat);
+            let i = menu.iter().position(|a| seat == Runner && *a == action);
+            let next = i
+                .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+                .unwrap_or_else(|| panic!("missing {action:?}: {menu:?}"));
+            game.apply(seat, game.revision(), next).unwrap();
+            if i.is_some() {
+                return;
+            }
+        }
+        panic!("missing {action:?}");
+    };
+    step(&mut game, Action::Run("hq".into()));
+    step(
+        &mut game,
+        Action::Ability {
+            uid: code,
+            index: 0,
+        },
+    );
+    for _ in 0..2 {
+        step(&mut game, Action::Funding(0));
+    }
+    assert_eq!(game.trusted_game().runner.credits, 6);
+    step(&mut game, Action::Runner(RunnerChoice::Pick(found)));
+    if game
+        .menu(Runner)
+        .contains(&Action::Runner(RunnerChoice::Keep))
+    {
+        step(&mut game, Action::Runner(RunnerChoice::Keep));
+    }
+    for g in [&game, &resume(&game, None).0] {
+        let observation = g.observation(Runner).unwrap();
+        let i = trace7_ai::choose(&observation, 2).unwrap();
+        assert_eq!(g.menu(Runner)[i], Action::Funding(0));
+        let funding = &g.view(Runner).unwrap()["funding"];
+        assert_eq!(funding["cost"], 4);
+        assert_eq!(funding["sources"][0]["suggested"], 0);
+        assert!(g.view(Corp).unwrap()["funding"].is_null());
+    }
 }

@@ -1,0 +1,216 @@
+//! Play actual prompts from the Runner's seat. A forced move or opposing
+//! decision must not count as another policy observation.
+use super::*;
+use trace7_rules::runner::Choice;
+
+fn register(p: &mut Pilot, site: &str) {
+    let v = p.observe();
+    let run = v
+        .offers
+        .iter()
+        .find(|o| o.kind == "run" && o.server.as_deref() == Some(site))
+        .unwrap();
+    p.memory.runs.observe(&v, p.level);
+    p.memory.runs.remember(&v, p.level, run);
+    p.apply(Action::Run(site.into()));
+}
+
+fn record(p: &mut Pilot) -> Observation {
+    let v = p.observe();
+    p.memory.runs.observe(&v, p.level);
+    v
+}
+
+// runRetries:93
+#[test]
+fn losing_a_psi_bid_does_not_teach_a_failed_route() {
+    for defense in ["letheia_nisei", "caprice_nisei"] {
+        let mut p = access_position(json!({
+            "servers":[{"id":"hq","root":[{"id":defense,"rezzed":true}]}]
+        }));
+        register(&mut p, "hq");
+        let mut bids = 0;
+        for _ in 0..30 {
+            if p.game.phase == Phase::Action {
+                break;
+            }
+            let v = p.observe();
+            if v.psi.is_some() {
+                p.apply(Action::Bid(bids));
+                bids += 1;
+            } else if p.game.actions().contains(&Action::Answer(true)) {
+                // Letheia redirects and the Runner jacks out. Caprice can instead
+                // end the run itself. Neither result means the route was too dear.
+                p.apply(Action::Answer(true));
+            } else {
+                p.pass();
+            }
+        }
+        assert_eq!(bids, 2);
+        assert_eq!(p.game.phase, Phase::Action);
+        let v = record(&mut p);
+        let hq = v.servers.iter().find(|s| s.id == "hq").unwrap();
+        assert!(!p.memory.runs.reached_server("hq"));
+        assert_eq!(p.memory.runs.stopped_count(), 0);
+        assert!(!p.memory.runs.repeats_stop(&v, hq, None, 1), "{defense}");
+    }
+}
+
+fn mark(p: &mut Pilot, server: &str) {
+    let uid = p
+        .game
+        .rig
+        .iter()
+        .find(|p| p.id == id("security_testing").unwrap())
+        .unwrap()
+        .uid;
+    p.game
+        .runner_state
+        .chosen_breach
+        .push((uid, server.into(), p.game.serial));
+}
+
+fn route_value(p: &Pilot, name: &str) -> i64 {
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    s.run(name, 0)
+}
+
+#[test]
+fn security_testing_keeps_success_income_and_central_charges_without_access() {
+    // RP vs Andromeda, compare-0, decision 65. The extra R&D access
+    // competes with an unobstructed Security Testing assignment.
+    let mut p = access_position(json!({
+        "runner":{"identity":"andromeda_dispossessed_ristie",
+            "credits":14,"hand":["infiltration","corroder","account_siphon"]},
+        "corp":{"identity":"jinteki_replicating_perfection",
+            "credits":3,"hand":["hedge_fund","mental_health_clinic"]},
+        "servers":[
+            {"id":"hq","ice":[{"id":"komainu","rezzed":false}]},
+            {"id":"rd","ice":[
+                {"id":"eli_1_0","rezzed":false},
+                {"id":"pup","rezzed":false},
+                {"id":"pup","rezzed":false}
+            ],"root":["caprice_nisei"]},
+            {"id":"remote1","root":[{"id":"jackson_howard","rezzed":true}]},
+            {"id":"remote2","root":[{"id":"mental_health_clinic","rezzed":true}]},
+            {"id":"remote3","root":[{"id":"sundew","rezzed":true}]}
+        ],
+        "rig":["desperado","datasucker","security_testing","r_d_interface"]
+    }));
+    p.own = registered("historical-worlds-andy");
+    p.opponent = registered("historical-worlds-rp");
+    p.roll = Some(0.8580948465969414);
+    mark(&mut p, "archives");
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    assert!(v.corp.discard.is_empty());
+    assert_eq!(
+        s.replacement_value("archives", s.breach_reward("archives").unwrap()),
+        640
+    );
+    let rd = s.server("rd");
+    assert!(rd.ice.iter().all(|p| p.print().is_none()));
+    assert_eq!(rd.root.len(), 1);
+    assert_eq!(rd.root[0].print(), None);
+    let mut baseline = p.observe();
+    baseline
+        .servers
+        .iter_mut()
+        .find(|site| site.id == "rd")
+        .unwrap()
+        .root
+        .clear();
+    let bare = Seat::new(&baseline, &p.memory, p.context());
+    // The hidden upgrade can affect passage but isn't itself a prize.
+    assert_eq!(
+        s.reward(rd, Access::None, None, None, 3),
+        bare.reward(bare.server("rd"), Access::None, None, None, 3),
+    );
+    let scores: Vec<_> = v
+        .offers
+        .iter()
+        .map(|a| (a.kind, &a.server, s.menu_score(a)))
+        .collect();
+    let selected = p.step();
+    assert_eq!(selected.kind, "run", "{scores:?}");
+    assert_eq!(selected.server.as_deref(), Some("archives"), "{scores:?}");
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 17);
+    let virus = p
+        .observe()
+        .rig
+        .into_iter()
+        .find(|p| p.id == Some(id("datasucker").unwrap()))
+        .unwrap();
+    assert_eq!(virus.counters.virus, 1);
+}
+
+// runRetries:106
+#[test]
+fn an_automatic_replacement_consumes_only_the_first_success_and_leaves_hidden_prizes() {
+    let mut p = access_position(json!({
+        "corp":{"discard":[{"id":"project_atlas","faceup":false}]},
+        "runner":{"hand":["dirty_laundry","temujin_contract"]},
+        "rig":["security_testing","desperado"]
+    }));
+    mark(&mut p, "archives");
+    let before = p.game.runner.credits;
+    let v = p.observe();
+    assert_eq!(
+        Seat::new(&v, &p.memory, p.context()).breach_reward("archives"),
+        Some(2)
+    );
+    register(&mut p, "archives");
+    for _ in 0..20 {
+        if p.game.phase == Phase::Action {
+            break;
+        }
+        p.pass();
+    }
+    assert_eq!(p.game.phase, Phase::Action);
+    let v = record(&mut p);
+    assert_eq!(p.game.runner.credits, before + 3);
+    assert!(v.corp.discard.iter().any(|c| c.id.is_none()));
+    assert_eq!(p.memory.runs.visits("archives"), 1);
+    assert!(p.memory.runs.reached_server("archives"));
+    assert!(route_value(&p, "archives") > 0);
+    register(&mut p, "archives");
+    settle(&mut p);
+    record(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+    assert_eq!(route_value(&p, "archives"), 0);
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let via = id("dirty_laundry").unwrap();
+    let plan = definition(via)
+        .unwrap()
+        .play
+        .iter()
+        .find_map(|e| match e {
+            Effect::StartRun(r) => Some(r),
+            _ => None,
+        })
+        .unwrap();
+    assert!(s.route("archives", Some(via), 2, 1, Some(plan), Launch::Now) > 0);
+    p.choose(|o| o.id == Some(id("temujin_contract").unwrap()) && o.kind == "play");
+    for _ in 0..10 {
+        let v = p.observe();
+        if v.offers
+            .iter()
+            .any(|a| a.mode.as_deref() == Some("archives"))
+        {
+            let pick = v
+                .offers
+                .iter()
+                .find(|a| a.mode.as_deref() == Some("archives"))
+                .unwrap();
+            p.memory.runs.remember(&v, p.level, pick);
+            p.apply(Action::Runner(Choice::Assign(Some("archives".to_owned()))));
+            break;
+        }
+        p.pass();
+    }
+    p.until_action();
+    assert!(route_value(&p, "archives") > 0);
+}

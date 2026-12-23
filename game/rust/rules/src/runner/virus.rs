@@ -124,17 +124,17 @@ impl Game {
     /// Attribute a transfer or cost to the physical counter holder even
     /// when several programs can spend from the same pool.
     pub(crate) fn change_virus(&mut self, uid: Uid, delta: i16) -> Result<()> {
-        self.change_virus_for(uid, delta, None)
+        self.change_virus_for(uid, delta, None).map(drop)
     }
 
-    fn change_virus_for(
+    pub(crate) fn change_virus_for(
         &mut self,
         uid: Uid,
         delta: i16,
         purpose: Option<crate::CounterPurpose>,
-    ) -> Result<()> {
+    ) -> Result<Option<crate::EventRef>> {
         if delta == 0 {
-            return Ok(());
+            return Ok(None);
         }
         let p = self.piece_mut(uid).ok_or(INVALID)?;
         let remaining = p.virus.checked_add(delta).ok_or("Counter limit")?;
@@ -148,8 +148,7 @@ impl Game {
         if note && !self.runner_state.gained_virus.contains(&uid) {
             self.runner_state.gained_virus.push(uid);
         }
-        self.record_counter_for(source, crate::CounterKind::Virus, delta, remaining, purpose);
-        Ok(())
+        Ok(self.record_counter_for(source, crate::CounterKind::Virus, delta, remaining, purpose))
     }
 
     pub(crate) fn clear_viruses(&mut self, uid: Uid) -> Result<()> {
@@ -169,7 +168,7 @@ pub(crate) enum Then {
     Draw { cost: u8, requested: u8 },
     Done,
     Break(u8),
-    Ability(Uid, usize),
+    Ability(run::PaidInteraction),
     TrashAccess(Uid),
     Swap(trace7_cards::selection::IceScope, Uid, Uid),
 }
@@ -220,6 +219,7 @@ pub struct Payment {
 }
 
 pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<()> {
+    let depth = g.queue.len();
     let n = i16::from(count);
     let p = g.piece(source).ok_or(INVALID)?;
     let own = p.virus;
@@ -254,7 +254,7 @@ pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<
         Then::Swap(_, a, b) => super::reactions::swap_ice(g, crate::Side::Runner, a, b),
         Then::TrashAccess(target) => run::trash_after_payment(g, target),
         Then::Break(rows) => run::select(g, source, rows),
-        Then::Ability(grantor, index) => run::resume_virus_ability(g, source, grantor, index),
+        Then::Ability(paid) => paid.finish(g, depth, source),
     }
 }
 

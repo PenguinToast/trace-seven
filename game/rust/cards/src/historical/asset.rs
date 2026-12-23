@@ -4,6 +4,8 @@ use crate::bonuses::{Balance, Bonuses, Recurring, Spend};
 use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
+const RESPONSE_DAMAGE: u16 = 2;
+
 fn transfer_warning(counters: i16, target: bool) -> Option<&'static str> {
     if counters == 0 {
         Some("No advancement counters")
@@ -367,6 +369,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "franchise_city",
         &Definition {
+            ai: &[crate::ai::Hint::ScoreOnAgendaAccess(1)],
             modifiers: &[Modifier::RevealAccessKind(trace7_catalog::Kind::Agenda)],
             triggers: &[when(Event::AgendaAccessed, |_| {
                 Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
@@ -1042,6 +1045,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Key("Top of stack")),
                     yes: Branch::new(Label::Optional, |g| {
                         g.queue(&[Effect::LookTop {
+                            public_count: false,
                             revealed: false,
                             pile: Side::Runner,
                             count: 1,
@@ -1232,8 +1236,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sensie_actors_union",
         &Definition {
-            reactions: &[Reaction::when(Event::TurnStarted, |f| f.unprotected_root())],
-            triggers: &[when(Event::TurnStarted, |_| {
+            triggers: &[when(Event::TurnStarted, |f| {
+                if !f.unprotected_root {
+                    return Decision::Done;
+                }
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Draw {0} cards?", 3)),
@@ -1322,12 +1328,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Source("Trash {0}")),
-                    yes: Branch::new(Label::Optional, |g| {
-                        g.queue(&[
-                            Effect::TrashSourceAsCost,
-                            order(Orders::InstallFrom(Origin::Deck)),
-                        ])
-                    }),
+                    yes: Branch::steps(
+                        Label::Optional,
+                        const {
+                            &[
+                                Effect::TrashSourceAsCost,
+                                order(Orders::InstallFrom(Origin::Deck)),
+                            ]
+                        },
+                    ),
                     no: Branch::new(Label::Optional, |_| Ok(())),
                 })
             })],
@@ -1381,15 +1390,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jeeves_model_bioroids",
         &Definition {
-            reactions: &[Reaction::when(Event::CorpAction, |f| {
-                f.action_count() == 3 && !f.used()
-            })],
-            triggers: &[when(Event::CorpAction, |_| {
-                Decision::Apply(|g| {
-                    g.mark_used()?;
-                    g.gain_clicks(Side::Corp, 1)
-                })
-            })],
+            ai: &[crate::ai::Hint::RepeatClick(3)],
+            modifiers: &[Modifier::RepeatActionRefund {
+                threshold: 3,
+                clicks: 1,
+            }],
             ..Definition::EMPTY
         },
     ),
@@ -1676,14 +1681,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         Label::AnswerTerms {
                             cost: &Key("Trash this card"),
                             effect: &Key("Trace"),
                         },
-                        |g| {
-                            g.queue(&[Effect::TrashSelf, Effect::Trace(crate::trace::Bid::ABILITY)])
-                        },
+                        &[Effect::TrashSelf, Effect::Trace(crate::trace::Bid::ABILITY)],
                     ),
                     no: Branch::new(Label::Answer, |_| Ok(())),
                 })
@@ -1813,13 +1816,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "dedicated_response_team",
         &Definition {
+            ai: &[Hint::TaggedAfterSuccess(RESPONSE_DAMAGE)],
             timing: Timing {
                 smart_rez: Some(|window| window.name == "approach-server"),
                 ..Timing::DEFAULT
             },
             triggers: &[on(
                 Event::SuccessfulRunEnded,
-                Effect::Damage(Damage::Meat, 2),
+                Effect::Damage(Damage::Meat, RESPONSE_DAMAGE),
             )],
             reactions: &[Reaction::new(Event::SuccessfulRunEnded, |_| None).only_if(|g| g.tagged())],
             ..Definition::EMPTY
@@ -1936,6 +1940,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "news_team",
         &Definition {
+            ai: &[crate::ai::Hint::TagsOrPoint(2)],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::Accessed, |_| {
                 Decision::Choose(Choice {
@@ -2315,9 +2320,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::TrashSelf, Effect::Gain(3), Effect::Draw(3)])
-                    }),
+                    yes: Branch::steps(
+                        Label::Answer,
+                        &[Effect::TrashSelf, Effect::Gain(3), Effect::Draw(3)],
+                    ),
                     no: Branch::new(Label::Answer, |_| Ok(())),
                 })
             })],

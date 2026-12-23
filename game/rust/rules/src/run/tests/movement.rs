@@ -292,6 +292,7 @@ fn vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run() 
             g.apply(Continue).unwrap();
         }
         assert!(g.run.is_none());
+        assert!(g.corp.removed.iter().any(|p| p.uid == source));
         let ended = g
             .activity()
             .events

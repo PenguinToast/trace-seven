@@ -2,6 +2,12 @@ use crate::behavior::{Branch, Choice, Context, Damage, Decision, Label, Price, P
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+const THULE_PRICE: Price = Price {
+    credits: 2,
+    clicks: 1,
+};
+const THULE_CORE: u8 = 1;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "ob_superheavy_logistics_extract_export_excel",
@@ -9,10 +15,15 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 filter: crate::orders::Filter::NonAgenda,
                 price: crate::orders::InstallPrice::Free,
-                after: Some(|_| Some(crate::orders::Benefit::WaiveRezCredits)),
+                after: Some(|_| {
+                    Some(crate::orders::Benefit::WaiveRezCredits {
+                        reveal_if_unrezzed: true,
+                    })
+                }),
                 ..crate::orders::Install::DEFAULT
             })),
             turn_limits: &[TurnLimit::new("Install and rez", Usage::Source)],
+            reactions: &[Reaction::when(Event::TrashedOwnRezzed, |g| !g.used())],
             triggers: &[crate::on_print(Event::TrashedOwnRezzed, |print| {
                 Some(Effect::Corp(CorpEffect::Build(
                     crate::orders::Build::OfferSearch(print.card().cost.unwrap_or(0) - 1),
@@ -106,6 +117,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "thule_subsea_safety_below",
         &Definition {
             triggers: &[when(Event::Stolen, thule)],
+            ai: &[crate::ai::Hint::PayOnSteal {
+                price: THULE_PRICE,
+                core: THULE_CORE,
+            }],
             ..Definition::EMPTY
         },
     ),
@@ -116,11 +131,10 @@ fn thule(_: &Context) -> Decision {
         side: Side::Runner,
         prompt: Prompt::Message(Key("Spend 1 click and 2 credits to avoid 1 core damage?")),
         yes: Branch::new(Label::Answer, |_| Ok(()))
-            .paying(Price {
-                clicks: 1,
-                credits: 2,
-            })
-            .avoiding_damage(Damage::Core, 1),
-        no: Branch::new(Label::Answer, |game| game.damage(1, Damage::Core)),
+            .paying(THULE_PRICE)
+            .avoiding_damage(Damage::Core, THULE_CORE),
+        no: Branch::new(Label::Answer, |game| {
+            game.damage(usize::from(THULE_CORE), Damage::Core)
+        }),
     })
 }

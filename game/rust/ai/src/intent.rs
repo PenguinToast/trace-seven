@@ -5,9 +5,8 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use trace7_rules::cards::{
-    ApproachOffer, Event, RunnerEffect, definition, effects,
+    Event, RunnerEffect, definition, effects,
     ice::{Budget, Defense},
-    selection::Instead,
 };
 use trace7_rules::observation::{RunEvent, Toll};
 
@@ -17,6 +16,8 @@ pub(super) struct Intent {
     turn: u32,
     goal: Option<Goal>,
     boundary: Option<Boundary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reinstall: Option<Reinstall>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,10 +43,56 @@ struct Install {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-enum Parameter {
+pub(crate) enum Parameter {
     Ice(String),
     Server(String),
     Power(i64),
+}
+
+/// An accessed upgrade can spend itself to force an encounter. Its
+/// handle changes on leaving play. Only the Corp can follow the resulting
+/// recovery and install, from the targets offered by that same encounter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Reinstall {
+    ice: String,
+    at: u64,
+    title: PrintId,
+    server: String,
+    placing: bool,
+}
+
+impl Reinstall {
+    fn plan(v: &Observation, a: &Offer) -> Option<Self> {
+        if !crate::visits::access_ice(v, a) {
+            return None;
+        }
+        Some(Self {
+            ice: a.card.clone()?,
+            at: v.run_event_count,
+            title: v.accessing.as_ref()?.id?,
+            server: v.access_server.clone()?,
+            placing: false,
+        })
+    }
+
+    fn current(&self, v: &Observation) -> bool {
+        v.side.is_corp()
+            && v.run_event_count == self.at
+            && v.run
+                .as_ref()
+                .and_then(|r| r.ice.as_ref())
+                .is_some_and(|p| p.uid == self.ice)
+    }
+
+    fn matches(&self, a: &Offer) -> bool {
+        if self.placing {
+            a.pick_purpose == Some("install") && a.server.as_ref() == Some(&self.server)
+        } else {
+            a.kind == "select"
+                && a.id == Some(self.title)
+                && matches!(a.pick_purpose, Some("recover" | "install"))
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,7 +104,7 @@ struct Boundary {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-enum Payment {
+pub(crate) enum Payment {
     Credits(i64),
     Clicks(i64),
     Breach,
@@ -178,71 +225,72 @@ impl Boundary {
             }),
         ))
     }
+}
 
-    // Reserve enough to pay each visible toll. Prefer expiring run credits
-    // and pay with clicks before draining permanent credits.
-    fn plan(s: &Seat<'_>) -> Option<Self> {
-        let v = s.view;
-        let run = v.run.as_ref()?;
-        if s.corp() || run.no_access || run.ice_ahead > 0 {
+impl Seat<'_> {
+    // A stale server choice is replanned from the current menu. Exclude
+    // this unassigned copy when finding holes in the existing rig.
+    fn best_designation(&self, id: PrintId, unassigned: Option<&str>) -> Option<String> {
+        let tool = Seen {
+            id: Some(id),
+            ..Default::default()
+        };
+        self.view
+            .servers
+            .iter()
+            .rev()
+            .filter(|site| {
+                unassigned.is_none()
+                    || self
+                        .view
+                        .offers
+                        .iter()
+                        .any(|a| server(self.view, a) == Some(site.id.as_str()))
+            })
+            .max_by_key(|site| {
+                let uncovered = site
+                    .ice
+                    .iter()
+                    .filter(|ice| {
+                        ice.rezzed
+                            && self.breaker_price(&tool, ice).is_some()
+                            && if let Some(source) = unassigned {
+                                self.rig()
+                                    .filter(|p| p.uid != source)
+                                    .all(|p| self.breaker_price(p, ice).is_none())
+                            } else {
+                                self.route_price(ice).is_none()
+                            }
+                    })
+                    .count();
+                (
+                    self.view.run.as_ref().is_some_and(|r| r.server == site.id),
+                    uncovered,
+                    self.coverage_gain(site, &tool, unassigned),
+                    self.run(&site.id, 0),
+                )
+            })
+            .map(|s| s.id.clone())
+    }
+    pub(super) fn choose_designation(&self) -> Option<usize> {
+        let v = self.view;
+        let source = v.focus.as_ref()?;
+        let id = source.id?;
+        if !v
+            .offers
+            .iter()
+            .any(|a| a.pick_purpose == Some("targetServer"))
+            || !definition(id)?
+                .modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::BreakAtDesignation(_)))
+        {
             return None;
         }
-        let site = s.server(&run.server);
-        let mut clicks = s.clicks;
-        let mut credits = s.credits + run.credits;
-        let mut choices = Vec::new();
-        for p in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
-            let Some(offer) = rules(p).and_then(|d| d.approach_offer()) else {
-                continue;
-            };
-            let (fee, spend) = match offer {
-                ApproachOffer::Runner { credits, clicks } => {
-                    (i64::from(credits), i64::from(clicks))
-                }
-                ApproachOffer::AdvancedIce(n) => (
-                    i64::from(n)
-                        * site
-                            .ice
-                            .iter()
-                            .filter(|p| p.counters.advancement > 0)
-                            .count() as i64,
-                    0,
-                ),
-                ApproachOffer::Corp { .. } => continue,
-            };
-            let cash = s.credits.min(credits);
-            let choice = if !s.pay_approach_toll(site, fee, spend, clicks, cash, credits - cash) {
-                clicks -= spend;
-                Payment::Clicks(spend)
-            } else if credits >= fee {
-                credits -= fee;
-                Payment::Credits(fee)
-            } else {
-                return None;
-            };
-            if s.unproductive_toll(site, credits) {
-                return None;
-            }
-            choices.push((p.uid.clone(), choice));
-        }
-        // A transfer grants tags even when taking zero. If the approach
-        // toll left too few clicks to clear them, retain the HQ breach.
-        if let Some(handle) = &run.source_handle
-            && let Some(Instead::Transfer { tags, .. }) = run
-                .source
-                .and_then(definition)
-                .and_then(|d| d.run_notes.instead)
-            && clicks < i64::from(tags)
-            && v.corp.hand_size > 0
-        {
-            choices.push((handle.clone(), Payment::Breach));
-        }
-        (!choices.is_empty()).then(|| Self {
-            server: run.server.clone(),
-            via: run.source_handle.clone(),
-            at: v.run_event_count,
-            choices,
-        })
+        let target = self.best_designation(id, Some(&source.uid))?;
+        v.offers
+            .iter()
+            .position(|a| server(v, a) == Some(target.as_str()))
     }
 }
 
@@ -251,6 +299,12 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
     let v = s.view;
     let current = v.run.as_ref().and_then(|r| r.ice.as_ref());
     let triggers = || effects(id, Event::Installed);
+    if current.is_none()
+        && definition.modifiers.contains(&Modifier::HostIce)
+        && let Some(target) = s.choose_host(id, credits)
+    {
+        return Some(Parameter::Ice(target));
+    }
     if definition.modifiers.contains(&Modifier::HostIce)
         || triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::MarkIce)))
     {
@@ -271,31 +325,7 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
             .map(|p| Parameter::Ice(p.uid.clone()));
     }
     if triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer))) {
-        let tool = Seen {
-            id: Some(id),
-            ..Default::default()
-        };
-        return v
-            .servers
-            .iter()
-            .rev()
-            .max_by_key(|site| {
-                let uncovered = site
-                    .ice
-                    .iter()
-                    .filter(|ice| {
-                        ice.rezzed
-                            && s.route_price(ice).is_none()
-                            && s.breaker_price(&tool, ice).is_some()
-                    })
-                    .count();
-                (
-                    v.run.as_ref().is_some_and(|r| r.server == site.id),
-                    uncovered,
-                    s.run(&site.id, 0),
-                )
-            })
-            .map(|site| Parameter::Server(site.id.clone()));
+        return s.best_designation(id, None).map(Parameter::Server);
     }
     if let Some(terms) = definition.power_purchase
         && triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::BuyPower)))
@@ -337,19 +367,25 @@ fn program(s: &Seat<'_>, id: PrintId, bank: i64) -> Option<(i64, i64)> {
         ..Default::default()
     };
     let mut value = s.runner_play(&offer, id.card(), definition(id)?);
-    if let Some(ice) = s.view.run.as_ref().and_then(|r| r.ice.as_ref())
-        && s.breaker_price(
-            &Seen {
-                id: Some(id),
-                ..Default::default()
-            },
-            ice,
-        )
-        .is_some_and(|cost| cost + price <= bank)
+    if let Some(run) = s.view.run.as_ref()
+        && let Some(ice) = run.ice.as_ref()
+        && s.installed_passage(id, ice, s.server(&run.server), None)
+            .is_some_and(|cost| cost + price <= bank)
     {
         value += 200;
     }
     (value > 0).then_some((value, bank - price))
+}
+
+impl Install {
+    fn from_heap(install: crate::runner::HeapInstall<'_>, host: &Seen) -> Self {
+        Self {
+            sacrifice: install.sacrifice.map(|p| p.uid.clone()),
+            target: Some(install.target.uid.clone()),
+            finish: Some(Parameter::Ice(host.uid.clone())),
+            title: None,
+        }
+    }
 }
 
 fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
@@ -358,11 +394,21 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     let bank = s.credits + s.view.run.as_ref().map_or(0, |r| r.credits) - a.credit_cost;
     if a.kind == "play" {
         return Some(Install {
-            finish: Some(prepare(s, id, bank)?),
+            finish: Some(
+                s.bound_install()
+                    .filter(|binding| std::ptr::eq(&s.view.offers[binding.action], a))
+                    .map(|binding| binding.choice)
+                    .or_else(|| prepare(s, id, bank))?,
+            ),
             ..Default::default()
         });
     }
     if let Some(heap) = d.heap_install {
+        if let Some((binding, host)) = s.heap_preparation()
+            && std::ptr::eq(a, &s.view.offers[binding.action])
+        {
+            return Some(Install::from_heap(binding, host));
+        }
         let (target, print, _, credits) = s
             .view
             .runner
@@ -429,6 +475,61 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     None
 }
 
+impl Seat<'_> {
+    /// Select an install from the Runner's own registered multiset. At
+    /// encounter time a necessary breaker is worth searching for only if
+    /// the search, installation and actual passage can all be funded.
+    pub(super) fn search_during_encounter(&self, offer: &Offer) -> bool {
+        if self.level != ARCHITECT || offer.kind != "ability" || self.view.phase != "encounter-ice"
+        {
+            return false;
+        }
+        let Some(run) = self.view.run.as_ref() else {
+            return false;
+        };
+        let Some(ice) = &run.ice else {
+            return false;
+        };
+        let available = self.credits + run.credits;
+        if self.ice_threat(ice) == 0
+            || self
+                .route_price(ice)
+                .is_some_and(|price| price <= available)
+        {
+            return false;
+        }
+        let Some(plan) = install(self, offer) else {
+            return false;
+        };
+        let (id, discount) = if let Some(id) = plan.title {
+            (id, 0)
+        } else if let Some(handle) = plan.target
+            && let Some(id) = self
+                .view
+                .runner
+                .discard
+                .iter()
+                .find(|p| p.uid == handle)
+                .and_then(|p| p.id)
+            && let Some(heap) = rules(offer).and_then(|d| d.heap_install)
+        {
+            (id, i64::from(heap.discount))
+        } else {
+            return false;
+        };
+        let retired = self
+            .rig()
+            .find(|p| Some(&p.uid) == plan.sacrifice.as_ref().or(offer.card.as_ref()));
+        self.installed_passage(id, ice, self.server(&run.server), retired)
+            .is_some_and(|price| {
+                price
+                    + offer.credit_cost
+                    + (i64::from(id.card().cost.unwrap_or_default()) - discount).max(0)
+                    <= available
+            })
+    }
+}
+
 impl Goal {
     fn plan(s: &Seat<'_>, a: &Offer) -> Option<Self> {
         if !matches!(a.kind, "play" | "ability") {
@@ -436,9 +537,20 @@ impl Goal {
         }
         let source = a.card.as_ref()?;
         let want = if s.corp() {
-            Want::Advance(s.corp_target(a)?)
+            if let Some(target) = s.tutor_goal(a) {
+                Want::Tutor(target)
+            } else {
+                Want::Advance(s.corp_target(a)?)
+            }
         } else if let Some(id) = s.breaker_tutor(a) {
             Want::Tutor(id)
+        } else if !a.run_targets.is_empty()
+            && rules(a).is_some_and(|d| d.run_notes.automatic.is_some())
+            && let Some((slot, site)) = s.finish_hand()
+            && s.view.offers[slot].card.as_ref() == Some(source)
+            && a.run_targets.contains(&site)
+        {
+            Want::Run(site)
         } else if !a.run_targets.is_empty() {
             // In open-list play a new destination menu is a fresh plan.
             // The event is already paid and the top of R&D may now be
@@ -465,6 +577,13 @@ impl Goal {
 }
 
 impl Intent {
+    #[cfg(test)]
+    pub(crate) fn has_tutor_goal(&self) -> bool {
+        self.goal
+            .as_ref()
+            .is_some_and(|g| matches!(g.want, Want::Tutor(_)))
+    }
+
     pub(super) fn observe(&mut self, v: &Observation, level: u8) {
         if self.turn != v.turn || level == APPRENTICE || v.phase == "action" {
             *self = Self {
@@ -475,11 +594,20 @@ impl Intent {
         if self.boundary.as_ref().is_some_and(|b| !b.current(v)) {
             self.boundary = None;
         }
+        if self.reinstall.as_ref().is_some_and(|p| !p.current(v)) {
+            self.reinstall = None;
+        }
     }
 
     pub(super) fn follow(&self, v: &Observation, level: u8) -> Option<usize> {
         if level == APPRENTICE || self.turn != v.turn {
             return None;
+        }
+        if let Some(plan) = &self.reinstall
+            && plan.current(v)
+            && let Some(index) = v.offers.iter().position(|a| plan.matches(a))
+        {
+            return Some(index);
         }
         let source = focus(v)?;
         if let Some(b) = &self.boundary
@@ -494,14 +622,58 @@ impl Intent {
             .position(|a| g.want.matches(v, a) == Some(true))
     }
 
+    /// Bind an evaluated approach to the actual run and physical source.
+    /// A new run on the same server must not consume these payments.
+    pub(crate) fn plan_exit(&mut self, v: &Observation, choices: Vec<(String, Payment)>) {
+        self.turn = v.turn;
+        self.boundary = v
+            .run
+            .as_ref()
+            .filter(|r| {
+                !choices.is_empty() && !v.side.is_corp() && !r.no_access && r.ice_ahead == 0
+            })
+            .map(|r| Boundary {
+                server: r.server.clone(),
+                via: r.source_handle.clone(),
+                at: v.run_event_count,
+                choices,
+            });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn choose_heap(
+        &mut self,
+        v: &Observation,
+        binding: crate::runner::HeapInstall<'_>,
+        host: &Seen,
+    ) {
+        assert!(binding.hosts.contains(&host.uid));
+        self.turn = v.turn;
+        self.goal = Some(Goal {
+            source: v.offers[binding.action].card.clone().unwrap(),
+            want: Want::Install(Install::from_heap(binding, host)),
+        });
+    }
+
     pub(super) fn remember_for(&mut self, s: &Seat<'_>, a: &Offer) {
         if s.level == APPRENTICE {
             return;
         }
         let v = s.view;
         self.turn = v.turn;
+        if let Some(next) = Reinstall::plan(v, a) {
+            self.reinstall = Some(next);
+        } else if let Some(plan) = &mut self.reinstall {
+            // A different selection, a decline or the destination itself
+            // consumes the plan. Do not retarget a later install prompt.
+            if plan.matches(a) && !plan.placing {
+                plan.placing = a.pick_purpose == Some("install");
+            } else if v.offers.iter().any(|o| o.pick_purpose == Some("install")) {
+                self.reinstall = None;
+            }
+        }
         if v.phase == "movement" && a.kind == "continue" {
-            self.boundary = Boundary::plan(s);
+            self.plan_exit(v, s.completion_choices().unwrap_or_default());
         } else if let Some(b) = &mut self.boundary
             && let Some((i, _)) = b.answer(v)
         {
@@ -581,7 +753,7 @@ mod tests {
                     finish: Some(Parameter::Ice("wall".into())),
                 }),
             }),
-            boundary: None,
+            ..Default::default()
         };
         let card = |uid: &str| Seen {
             uid: uid.into(),
@@ -703,13 +875,13 @@ mod tests {
         ];
         let mut intent = Intent {
             turn: v.turn,
-            goal: None,
             boundary: Some(Boundary {
                 server: "hq".into(),
                 via: Some("event".into()),
                 at: 3,
                 choices: vec![("toll".into(), Payment::Clicks(2))],
             }),
+            ..Default::default()
         };
         v.run_event_count = 4;
         v.run_events = vec![RunEvent::Bid];
@@ -722,3 +894,12 @@ mod tests {
         assert!(intent.boundary.is_none());
     }
 }
+
+#[cfg(test)]
+mod installs;
+
+#[cfg(test)]
+mod coverage;
+
+#[cfg(test)]
+mod tutor;

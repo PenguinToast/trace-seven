@@ -265,9 +265,17 @@ fn the_sixth_borehole_activation_and_no_earlier_one_owns_the_victory() {
             assert_eq!(b.game.winner, Some(Corp));
             assert_eq!(b.game.reason.as_deref(), Some("superdeep_borehole"));
             assert_eq!(
+                b.game
+                    .piece(root)
+                    .unwrap()
+                    .counter(crate::CounterKind::BadPublicity),
+                Some(0)
+            );
+            assert_eq!(
                 b.game.outcome.as_ref().unwrap().origin,
                 Some(counter.origin)
             );
+            assert_eq!(b.game.outcome.as_ref().unwrap().receipt, Some(counter.id));
         }
         b = b.reopen();
     }

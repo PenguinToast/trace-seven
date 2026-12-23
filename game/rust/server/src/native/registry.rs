@@ -22,12 +22,17 @@ pub(super) enum Event {
     Audience(Arc<audience::Event>),
     Chat,
     Observe,
+    Reconnect,
+    Demoted(Arc<str>),
     Seat(Arc<str>),
     Account { profile: bool },
     Board(Arc<Snapshot>),
 }
 
 struct Recipient {
+    // Each simulated replica owns its own sockets in the test process.
+    #[cfg(test)]
+    node: std::sync::Weak<super::Sockets>,
     owner: String,
     speed: Speed,
     speed_at: Instant,
@@ -36,6 +41,7 @@ struct Recipient {
     grant: Grant,
     portraits: Option<super::portraits::Seats>,
     following: Option<String>,
+    elevated: bool,
     opening: Option<String>,
     chat: bool,
     lobby_pending: bool,
@@ -71,6 +77,10 @@ pub(super) fn online(owner: &str) -> bool {
 // recipient while committing or delivering another player's requests.
 fn notify(state: &State, select: impl Fn(u32, &mut Recipient) -> Option<Event>) {
     for (&id, recipient) in PEERS.lock().unwrap().iter_mut() {
+        #[cfg(test)]
+        if !std::ptr::eq(recipient.node.as_ptr(), Arc::as_ptr(&state.sockets)) {
+            continue;
+        }
         let Some(event) = select(id, recipient) else {
             continue;
         };
@@ -134,7 +144,72 @@ pub(super) fn account(state: &State, owner: &str, profile: bool) {
     });
 }
 
-pub(super) fn remote(state: &State, change: Change) {
+// Stage the fallible role reads before a board reaches any recipient on
+// this node. A failed role lookup is not a demotion. Retry it once, then
+// resynchronize all affected subscriptions after the command's receipt.
+// The observer still opens a fresh authenticated snapshot on delivery.
+async fn stage_board(state: &State, game: &str, seated: impl Fn(&str) -> bool) -> bool {
+    let observers = PEERS
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|p| {
+            #[cfg(test)]
+            if !std::ptr::eq(p.node.as_ptr(), Arc::as_ptr(&state.sockets)) {
+                return false;
+            }
+            p.elevated && p.following.as_deref() == Some(game)
+        })
+        .map(|p| p.owner.clone())
+        .collect::<Vec<_>>();
+    if observers.is_empty() {
+        return true;
+    }
+    for _ in 0..2 {
+        if let Ok(db) = state.games.acquire().await
+            && let Ok(grants) = db
+                .query(
+                    "SELECT owner FROM admin_accounts WHERE owner = ANY($1)",
+                    &[&observers],
+                )
+                .await
+        {
+            // The ordinary observer path rechecks authorized readers against
+            // the current session. Drop revoked readers before any refresh.
+            notify(state, |_, p| {
+                (p.elevated
+                    && p.following.as_deref() == Some(game)
+                    && observers.contains(&p.owner)
+                    && !grants.iter().any(|row| row.get::<_, &str>(0) == p.owner))
+                .then(|| {
+                    p.elevated = false;
+                    p.following = None;
+                    p.grant.revoke();
+                    Event::Demoted(game.into())
+                })
+            });
+            return true;
+        }
+    }
+    notify(state, |_, p| {
+        (seated(&p.owner)
+            || p.following.as_deref() == Some(game)
+            || p.opening.as_deref() == Some(game))
+        .then(|| {
+            p.grant.revoke();
+            Event::Reconnect
+        })
+    });
+    false
+}
+
+pub(super) async fn remote(state: &State, change: Change) {
+    if let Some(game) = change.game.as_deref()
+        && change.private_to.is_none()
+        && !stage_board(state, game, |owner| change.seats.iter().any(|s| s == owner)).await
+    {
+        return;
+    }
     if let Some(owner) = &change.portrait_owner {
         state.portraits.invalidate(owner);
         notify(state, |_, peer| {
@@ -142,15 +217,15 @@ pub(super) fn remote(state: &State, change: Change) {
             seats.includes(owner).then(|| peer.reload(seats))
         });
     }
-    if change.rooms {
-        refresh(state);
-    }
     if change.lobby_chat {
         notify(state, |_, p| p.chat.then_some(Event::Chat));
     }
     // Expiry invalidates observers and pointers, but never asks a seat
     // to fetch an expired board. An expiry hint carries no owner IDs.
     let Some(game) = change.game.as_deref().or(change.expired_game.as_deref()) else {
+        if change.rooms {
+            refresh(state);
+        }
         return;
     };
     let key: Arc<str> = game.into();
@@ -166,9 +241,35 @@ pub(super) fn remote(state: &State, change: Change) {
             .contains(&p.owner)
             .then(|| Event::Seat(key.clone()))
     });
+    // A subscribing seat or spectator must observe the board before a lobby
+    // refresh advertising its new activity minute, just as on the writer.
+    if change.rooms {
+        refresh(state);
+    }
 }
 
-pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, op: &str) -> Value {
+pub(super) async fn deliver(
+    state: &State,
+    update: Update,
+    owner: &str,
+    sender: u32,
+    op: &str,
+) -> Value {
+    if !update.private
+        && let Some(game) = update.notifications.iter().find_map(|notice| match notice {
+            Notice::Seat { snapshot, .. } => Some(snapshot.board.id.as_str()),
+            Notice::LobbyChat => None,
+        })
+        && !stage_board(state, game, |owner| {
+            update
+                .notifications
+                .iter()
+                .any(|n| matches!(n, Notice::Seat { owner: seat, .. } if seat == owner))
+        })
+        .await
+    {
+        return update.value;
+    }
     let refresh_lobby = update.refresh_lobby && update.seating.is_none();
     if state.cluster.is_none()
         && let Some(event) = update.seating
@@ -225,7 +326,10 @@ pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, o
         let snapshot = Arc::new(snapshot);
         notify(state, |_, p| {
             p.grant.invalidate(&snapshot.board);
-            (p.owner == target).then(|| Event::Board(snapshot.clone()))
+            // A historical guest may own an old multiplayer seat. Match
+            // authenticated reads here too, before pushing any private data.
+            (p.owner == target && (p.member || !snapshot.board.room))
+                .then(|| Event::Board(snapshot.clone()))
         });
     }
     if activity {
@@ -258,9 +362,10 @@ pub(super) fn board(state: &State, id: u32, snapshot: &Board) {
         }
     }
 }
-pub(super) fn follow(id: u32, game: Option<&str>) {
+pub(super) fn follow(id: u32, game: Option<&str>, elevated: bool) {
     if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
         peer.following = game.map(String::from);
+        peer.elevated = elevated;
         peer.portraits = None;
         peer.grant.revoke();
     }
@@ -294,6 +399,8 @@ pub(super) fn connect(
     PEERS.lock().unwrap().insert(
         id,
         Recipient {
+            #[cfg(test)]
+            node: Arc::downgrade(&state.sockets),
             owner: identity.owner.clone(),
             speed,
             speed_at: Instant::now(),
@@ -302,6 +409,7 @@ pub(super) fn connect(
             grant: Grant::default(),
             portraits: None,
             following: None,
+            elevated: false,
             opening: None,
             chat: false,
             lobby_pending: false,

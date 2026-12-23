@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub mod interrupt;
 use trace7_cards::{
     behavior::{Damage, DamageFormula},
-    prevention::{Choice, Cost, Facts, Offer},
+    prevention::{Choice, Cost, Facts, Offer, TrashPart},
 };
 
 /// A prevention effect completes after its costs and their reactions.
@@ -76,6 +76,10 @@ pub struct Pending {
     corp_increase: usize,
     #[serde(default)]
     runner_net: bool,
+    /// Preserve the order of a pending source choice when the active-card
+    /// traversal changes. Prices and eligibility still come from current rules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    offered: Vec<Uid>,
     pub(crate) selected: Option<Uid>,
     pub choosing_trash: bool,
     first: bool,
@@ -136,6 +140,15 @@ impl Pending {
             .filter_map(|p| self.offer(g, p).map(|o| (p.uid, o)))
     }
 
+    /// Quotes only interrupts already offered to the Runner. Selecting
+    /// installs to trash as payment is a separate decision.
+    pub(crate) fn selection_cost(&self, g: &Game, uid: Uid) -> Option<Cost> {
+        if self.selected.is_some() || !self.offered.contains(&uid) {
+            return None;
+        }
+        self.offer(g, g.piece(uid)?).map(|o| o.cost)
+    }
+
     pub fn selection<'a>(&self, g: &'a Game) -> Option<(&'a Piece, Offer)> {
         let uid = self.selected?;
         let p = g
@@ -185,10 +198,7 @@ impl Pending {
             return g.rig.iter().map(|p| Action::Select(p.uid)).collect();
         }
         if self.selected.is_none() {
-            return self
-                .sources(g)
-                .map(|(uid, _)| Action::Select(uid))
-                .collect();
+            return self.offered.iter().copied().map(Action::Select).collect();
         }
         let Some((_, offer)) = self.selection(g) else {
             return vec![];
@@ -227,6 +237,45 @@ impl Game {
         }
         let p = self.piece(run.source?)?;
         (p.id.card().kind == crate::Kind::Event).then_some(p)
+    }
+
+    /// Preserve an in-flight ordering without letting a saved picker
+    /// invent a copy. A newly applicable source follows surviving offers.
+    pub(crate) fn refresh_prevention(&mut self) -> Result<()> {
+        let Some(p) = self.prevention.as_deref() else {
+            return Ok(());
+        };
+        if p.selected.is_some() || p.inspection.is_some() || p.selection.is_some() {
+            return if p.offered.is_empty() {
+                Ok(())
+            } else {
+                Err("Unexpected prevention sources")
+            };
+        }
+        if p.offered
+            .iter()
+            .enumerate()
+            .any(|(i, uid)| p.offered[..i].contains(uid) || self.piece(*uid).is_none())
+        {
+            return Err("Invalid offered damage prevention");
+        }
+        let mut current = p.sources(self).map(|(id, _)| id).collect::<Vec<_>>();
+        current.sort_by_key(|id| {
+            p.offered
+                .iter()
+                .position(|old| old == id)
+                .unwrap_or(usize::MAX)
+        });
+        if current.is_empty()
+            || current
+                .iter()
+                .enumerate()
+                .any(|(i, id)| current[..i].contains(id))
+        {
+            return Err("Invalid active damage prevention");
+        }
+        self.prevention.as_mut().unwrap().offered = current;
+        Ok(())
     }
 
     pub(crate) fn net_damage_cost_blocked(&self) -> bool {
@@ -298,6 +347,7 @@ impl Game {
             runner_net: false,
             first,
             asked: Vec::new(),
+            offered: Vec::new(),
             resolved: Vec::new(),
             selected: None,
             choosing_trash: false,
@@ -351,7 +401,7 @@ impl Game {
         preventable: bool,
         formula: Option<DamageFormula>,
     ) -> Result<()> {
-        if n == 0 || self.winner.is_some() {
+        if n == 0 || self.is_finished() {
             return Ok(());
         }
         if self.prevention.is_some() {
@@ -402,6 +452,7 @@ impl Game {
             }),
             first,
             asked: vec![],
+            offered: Vec::new(),
             resolved: Vec::new(),
             selected: None,
             choosing_trash: false,
@@ -442,7 +493,9 @@ impl Game {
                 if here && self.matches_trigger(p, FirstNetDamageHere) {
                     sources.push(p.uid);
                     observers.push((p.uid, FirstNetDamageHere));
-                } else if self.matches_trigger(p, BeforeNetDamage) {
+                } else if !pending.resolved.contains(&p.uid)
+                    && self.matches_trigger(p, BeforeNetDamage)
+                {
                     sources.push(p.uid);
                 }
             }
@@ -457,7 +510,7 @@ impl Game {
     /// The innermost unresolved hit remains public while another choice,
     /// such as a Corp interrupt or payment, suspends the prevention menu.
     pub fn incoming_damage(&self) -> Option<&Pending> {
-        if self.winner.is_some() {
+        if self.is_finished() {
             return None;
         }
         self.prevention.as_deref().or_else(|| {
@@ -495,6 +548,9 @@ impl Game {
         let n = amount.min(pending.remaining);
         let ice = pending.source;
         pending.remaining -= n;
+        if n > 0 {
+            pending.resolved.push(source);
+        }
         // A paid interrupt can be used again when the other seat acts.
         // A decline never enters this path. Already resolved automatic
         // interrupts remain consumed for the entire damage batch.
@@ -537,6 +593,12 @@ impl Game {
         pending.selected = None;
         pending.choosing_trash = false;
         pending.remaining -= prevented;
+        // A partial prevention is an intervention. Reoffer the other
+        // player's declined interrupts without replaying a resolved copy
+        // or a first-hit replacement.
+        if pending.kind == Damage::Net && prevented > 0 && pending.remaining > 0 {
+            pending.corp_net.get_or_insert(false);
+        }
         let (kind, remaining) = (pending.kind, pending.remaining);
         if prevented > 0 {
             self.prevent_in_cascade(card.uid, pending.source, Some((kind, prevented)));
@@ -563,12 +625,18 @@ impl Game {
             return crate::runner::notify(self, crate::Event::BeforeNetDamage);
         }
         while pending.remaining > 0 {
-            let candidate = {
-                let mut sources = pending.sources(self);
+            if pending.selected.is_none() {
+                let mut sources = pending.sources(self).map(|(uid, _)| uid);
                 let Some(first) = sources.next() else { break };
-                sources.next().is_none().then_some(first.0)
-            };
-            pending.selected = pending.selected.or(candidate);
+                if let Some(second) = sources.next() {
+                    let offered = [first, second].into_iter().chain(sources).collect();
+                    pending.offered = offered;
+                    self.stop_prevention(pending);
+                    return Ok(());
+                }
+                drop(sources);
+                pending.selected = Some(first);
+            }
             if let Some((p, offer)) = pending.selection(self)
                 && let Cost::PayToKeep(price) = offer.cost
                 && pay::ability(self, p.uid) < price
@@ -672,20 +740,31 @@ impl Game {
             .selection
             .as_ref()
             .map_or(chosen.as_slice(), |selection| &selection.cards);
-        let (report, hit) =
-            self.suffer_damage_with(pending.remaining, pending.kind, selected, pending.formula)?;
+        // Paying damage is a Runner cost even when a Corp card demands it.
+        // Capture the actor before damage can move its source to the heap.
+        let owner = pending
+            .source
+            .and_then(|uid| self.piece(uid))
+            .map(|p| p.id.card().side);
+        let actor = if matches!(pending.after, After::Cost) {
+            Side::Runner
+        } else {
+            owner.unwrap_or(Side::Corp)
+        };
+        let (report, hit) = self.suffer_damage_with(
+            pending.remaining,
+            pending.kind,
+            selected,
+            pending.formula,
+            actor,
+        )?;
         if pending.remaining > 0 {
-            if self.winner.is_some() {
+            if self.is_finished() {
                 return Ok(());
             }
-            self.during_event(hit, |g| g.after_damage(pending.kind))?;
             if matches!(pending.after, After::Cost) {
                 return Ok(());
             }
-            let owner = pending
-                .source
-                .and_then(|uid| self.piece(uid))
-                .map(|p| p.id.card().side);
             if owner == Some(Side::Corp) {
                 self.runner_state.damaged_by_corp = Some(self.serial);
                 for &id in &report.trashed {
@@ -704,7 +783,11 @@ impl Game {
                 // queue retains that hit as parent through any interruption.
                 let source = pending.source.ok_or("Missing damage source")?;
                 self.during_event(hit, |g| {
-                    g.effects(Side::Corp, source, &[Effect::Damage(pending.kind, amount)])
+                    g.effects(
+                        Side::Corp,
+                        source,
+                        &[Effect::Damage(pending.kind, amount.into())],
+                    )
                 })?;
                 self.queue.defer_last(before);
             }
@@ -780,6 +863,10 @@ impl Game {
             let Action::Select(uid) = action else {
                 return Err("Choose damage prevention");
             };
+            if !pending.offered.contains(&uid) {
+                return Err("Unavailable damage prevention");
+            }
+            pending.offered.clear();
             pending.selected = Some(uid);
             return self.continue_prevention(pending);
         }
@@ -829,9 +916,16 @@ impl Game {
                         self.trash_by(Side::Runner, uid)?
                     }
                 }
-                Cost::TrashAndGrip => {
-                    self.trash_hand(Side::Runner)?;
-                    self.trash_as_cost(uid)?;
+                Cost::TrashBatch(parts) => {
+                    // Capture payment copies before moving anything. Trash
+                    // reactions wait on the queue until all costs are paid.
+                    let grip = self.runner.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
+                    for part in parts {
+                        match part {
+                            TrashPart::Source => self.trash_as_cost(uid)?,
+                            TrashPart::Grip => self.trash_grip_cost(&grip)?,
+                        }
+                    }
                 }
                 Cost::TrashProgram => {
                     let Action::Select(target) = action else {
@@ -886,6 +980,34 @@ mod tests {
         view::view,
     };
     use Side::{Corp, Runner};
+
+    #[test]
+    fn pending_damage_keeps_the_original_copies_when_active_sources_reorder() {
+        let mut g = table();
+        let shield = install(&mut g, "airbladex_jsrf_ed");
+        let copy = install(&mut g, "airbladex_jsrf_ed");
+        g.piece_mut(shield).unwrap().power = 3;
+        g.piece_mut(copy).unwrap().power = 2;
+        g.apply(Action::Run("hq".into())).unwrap();
+        let hand = g.runner.hand.len();
+        g.offer_damage(None, 1, Damage::Net, After::Continue)
+            .unwrap();
+        let choices = [Action::Select(shield), Action::Select(copy)];
+        assert_eq!(g.actions(), choices);
+        let mut corrupt = g.clone();
+        corrupt.prevention.as_mut().unwrap().offered[1] = shield;
+        assert!(corrupt.bind("production-rules", ["starter"; 2]).is_err());
+        g.rig.reverse();
+        let mut g = restore(&g);
+        assert_eq!(g.actions(), choices);
+        g.apply(Action::Select(copy)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.actions(), [Action::Prevent(0), Action::Prevent(1)]);
+        g.apply(Action::Prevent(1)).unwrap();
+        assert_eq!(g.piece(shield).unwrap().power, 3);
+        assert_eq!(g.piece(copy).unwrap().power, 1);
+        assert_eq!(g.runner.hand.len(), hand);
+    }
 
     #[test]
     fn first_net_choice_survives_restore_and_precedes_the_runners_selection() {

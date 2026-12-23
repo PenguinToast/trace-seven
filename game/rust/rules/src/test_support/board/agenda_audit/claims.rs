@@ -308,9 +308,7 @@ fn holding_priority_exposes_legal_untargeted_spends_without_changing_the_rules()
         let mut b = board();
         hold_agendas(&mut b, print, 1, 1);
         let source = b.game.corp.scored[0].uid;
-        if print != "remastered_edition" {
-            live(&mut b, "mark_yale", "new");
-        }
+        let observer = (print != "remastered_edition").then(|| live(&mut b, "mark_yale", "new"));
         if print == "project_atlas" {
             b.game.corp.deck.clear();
         }
@@ -326,6 +324,23 @@ fn holding_priority_exposes_legal_untargeted_spends_without_changing_the_rules()
         exact(&mut b, offer.clone());
         assert_eq!(b.game.phase, Phase::Action, "{print}");
         assert_eq!(piece(&b, source).agenda, 0);
+        if let Some(observer) = observer {
+            let events = &b.game.activity().events;
+            let spent = events
+                .iter()
+                .find(|e| {
+                    matches!(e.fact, Occurrence::Counter {
+                kind: crate::CounterKind::Agenda, delta: -1, card, ..
+            } if card.uid == source)
+                })
+                .unwrap();
+            let reward = events
+                .iter()
+                .find(|e| matches!(e.fact, Occurrence::Credits(ref t) if t.delta == 1))
+                .unwrap();
+            assert_eq!(reward.origin.cause.source().unwrap().uid, observer);
+            assert_eq!(reward.parent, Some(spent.id));
+        }
         assert_eq!(
             b.game.corp.credits,
             if print == "remastered_edition" {

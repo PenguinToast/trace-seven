@@ -77,7 +77,7 @@ async fn logout_all_revokes_both_google_sessions_but_preserves_the_room_and_othe
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn upgrading_a_thirty_day_login_does_not_reset_its_credential_grace_period() {
-    replicas(|db, node, _| async move {
+    kdf::replicas(|db, node, _| async move {
         let api = provider(&node);
         let first = google_login(api, true).await.login();
         let row = db
@@ -126,7 +126,7 @@ async fn upgrading_a_thirty_day_login_does_not_reset_its_credential_grace_period
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn public_guest_cookie_is_required_rotated_on_claim_and_independent_of_signup_admission() {
-    clustered(|db, left, right| async move {
+    kdf::clustered(|db, left, right| async move {
         let mut closed = public_site(&left);
         closed.registration = false;
         let first = closed.account("").await;
@@ -213,7 +213,7 @@ async fn public_guest_cookie_is_required_rotated_on_claim_and_independent_of_sig
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn signing_into_an_existing_account_keeps_the_anonymous_seat_separate_on_another_replica() {
-    clustered(|db, left, right| async move {
+    kdf::clustered(|db, left, right| async move {
         let (a, b) = (public_site(&left), public_site(&right));
         a.call("register", signup(&db, MEDIC).await, "")
             .await

@@ -1,10 +1,23 @@
 use crate::ability::Text;
 use crate::behavior::Damage;
-use crate::behavior::{Decision, when};
+use crate::behavior::{Decision, RevealBy, when};
 use crate::bonuses::{Bonuses, Changes, Spend};
 use crate::limits::{TurnLimit, Usage};
-use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
+use crate::prevention::{Cost as PreventionCost, Offer as Prevention, TrashPart};
+use crate::selection::trade::{Area, Payment, Trade};
+use crate::selection::{RunnerPile, SelectedCard, StorageArea, StorageChoice, StorageStep};
 use crate::shared::prelude::*;
+
+fn release_equipment(card: &mut dyn SelectedCard) -> crate::behavior::Result {
+    if card.can_install_free() {
+        card.install_free()
+    } else {
+        card.trash()
+    }
+}
+
+const WORKSHOP_HOST: Effect = Effect::RunnerPile(RunnerPile::Storage(StorageStep::Host));
+const WORKSHOP_SPEND: Effect = Effect::RunnerPile(RunnerPile::Storage(StorageStep::SpendPower));
 
 pub(crate) const fn gang_member<const N: u8>() -> Definition {
     Definition {
@@ -111,13 +124,16 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             abilities: &[action(
                 Cost::TrashAndPay(0),
-                &[Effect::Runner(RunnerEffect::MillForDamage)],
+                &[Effect::Resolve(Event::Activated)],
                 |c| Offer {
                     badge: Badge::Hidden,
                     ..Offer::new(Number("Trash {0} from R&D", i32::from(c.damage_points)))
                 },
             )
             .requires(Requirement::AfterDamage)],
+            triggers: &[when(Event::Activated, |_| {
+                Decision::Apply(|g| g.trash_top(Side::Corp, Side::Corp, g.damage_taken()))
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -341,6 +357,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "street_peddler",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                limit: 3,
+                ..crate::selection::Storage::RUNNER
+            }),
             triggers: &[on(
                 Event::Installed,
                 Effect::Runner(RunnerEffect::HostStackFacedown(3)),
@@ -355,33 +375,56 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "personal_workshop",
         &Definition {
-            triggers: &[on(
-                Event::TurnStarted,
-                Effect::Runner(RunnerEffect::AdvanceProject),
-            )],
+            storage: Some(crate::selection::Storage {
+                choices: &[
+                    StorageChoice {
+                        resolve: |card| {
+                            card.host(true)?;
+                            let cost = card.print().card().cost.unwrap_or(0);
+                            if cost > 0 {
+                                card.add_power(cost)
+                            } else {
+                                release_equipment(card)
+                            }
+                        },
+                        ..StorageChoice::host(Key("Host"))
+                    },
+                    StorageChoice {
+                        step: StorageStep::SpendPower,
+                        repeat: None,
+                        hint: None,
+                        purpose: "",
+                        focus: true,
+                        area: StorageArea::Held,
+                        prompt: Number("Spend {0} power counter", 1),
+                        accept: |_, power| power > 0,
+                        auto_single: true,
+                        resolve: |card| {
+                            if card.spend_power(1)? == 0 {
+                                release_equipment(card)
+                            } else {
+                                Ok(())
+                            }
+                        },
+                    },
+                ],
+                ..crate::selection::Storage::EQUIPMENT
+            }),
+            triggers: &[on(Event::TurnStarted, WORKSHOP_SPEND)],
             reactions: &[Reaction::when(Event::TurnStarted, |g| g.held_count() > 0)],
             abilities: &[
-                click(
-                    &[Effect::RunnerPile(
-                        crate::selection::RunnerPile::StartProject,
-                    )],
-                    |_| Offer {
-                        label: Label::Brief,
-                        ..Offer::new(Key("Host"))
-                    },
-                )
+                click(&[WORKSHOP_HOST], |_| Offer {
+                    label: Label::Brief,
+                    ..Offer::new(Key("Host"))
+                })
                 .mode("host", 0)
                 .identified(0),
-                action(
-                    Cost::Pay(1),
-                    &[Effect::Runner(RunnerEffect::AdvanceProject)],
-                    |_| Offer {
-                        cost: Some(Number("{0}₡", 1)),
-                        badge: Badge::Hidden,
-                        quote_credits: false,
-                        ..Offer::new(Number("Spend {0} power counter", 1))
-                    },
-                )
+                action(Cost::Pay(1), &[WORKSHOP_SPEND], |_| Offer {
+                    cost: Some(Number("{0}₡", 1)),
+                    badge: Badge::Hidden,
+                    quote_credits: false,
+                    ..Offer::new(Number("Spend {0} power counter", 1))
+                })
                 .mode("remove-power", 1)
                 .requires(Requirement::HostedPile)
                 .identified(1),
@@ -392,14 +435,22 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_supplier",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                choices: &[StorageChoice::host(Key("Choose a card to host"))],
+                accepts: |_, child| {
+                    matches!(
+                        child.card().kind,
+                        trace7_catalog::Kind::Hardware | trace7_catalog::Kind::Resource
+                    )
+                },
+                ..crate::selection::Storage::RUNNER
+            }),
             triggers: &[on(
                 Event::TurnStarted,
                 Effect::Runner(RunnerEffect::OfferHeldInstall(2)),
             )],
             abilities: &[click(
-                &[Effect::RunnerPile(
-                    crate::selection::RunnerPile::StoreNonProgram,
-                )],
+                &[Effect::RunnerPile(RunnerPile::Storage(StorageStep::Host))],
                 |_| Offer {
                     label: Label::Brief,
                     badge: Badge::Verb(Key("Host")),
@@ -452,19 +503,24 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: "Choose a card to install",
                 trade_hint: None,
             }),
-            abilities: &[click(
-                &[Effect::RunnerPile(
-                    crate::selection::RunnerPile::TrashToInstall,
-                )],
-                |_| Offer {
-                    cost: Some(Text::Join(
-                        &Key("Trash this card"),
-                        &Key("Trash a card from the grip"),
-                    )),
-                    quick: Some(Quick::TrashAndGrip),
-                    ..Offer::new(Key("Install"))
-                },
-            )
+            trade: Some(&Trade {
+                payment: Payment::TrashBothAsCost,
+                optional: false,
+                purpose: "",
+                ..Trade::trash(
+                    Area::Grip,
+                    "Trash a card from the grip",
+                    &[Effect::Runner(RunnerEffect::InstallProgramFromHeap)],
+                )
+            }),
+            abilities: &[click(&[Effect::RunnerPile(RunnerPile::Trade)], |_| Offer {
+                cost: Some(Text::Join(
+                    &Key("Trash this card"),
+                    &Key("Trash a card from the grip"),
+                )),
+                quick: Some(Quick::TrashAndGrip),
+                ..Offer::new(Key("Install"))
+            })
             .requires(Requirement::Grip)],
             ..Definition::EMPTY
         },
@@ -474,7 +530,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             board_target: Some(&crate::selection::BoardTarget {
                 side: Side::Runner,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 filter: |p| {
                     p.faceup
                         && p.print
@@ -503,7 +559,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             board_target: Some(&crate::selection::BoardTarget {
                 side: Side::Runner,
                 filter: |p| !p.faceup,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 action: crate::selection::BoardAction::TurnFaceup,
                 prompt: "Turn faceup",
                 unavailable: "No eligible card",
@@ -841,7 +897,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 side: Side::Runner,
                 filter: |_| true,
                 action: crate::selection::BoardAction::Blank,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 prompt: "Blank a card this turn",
                 unavailable: "No eligible installed card",
             }),
@@ -859,7 +915,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 side: Side::Corp,
                 filter: |p| p.ice && p.remote && p.rezzed,
                 action: crate::selection::BoardAction::TrashToDerez,
-                after_hq: true,
+                timing: crate::selection::BoardTiming::Response("hq"),
                 prompt: "Derez",
                 unavailable: "Requires a successful run on HQ this turn.",
             }),
@@ -883,7 +939,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 side: Side::Corp,
                 filter: |p| p.rezzed,
                 action: crate::selection::BoardAction::BuyTrash,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 prompt: "Trash",
                 unavailable: "No eligible installed card",
             }),
@@ -930,7 +986,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: Some("Choose a card type"),
                 then: |g, prediction| {
                     g.announce_type(prediction);
-                    let Some((uid, print)) = g.reveal_top(Side::Runner) else {
+                    let Some((uid, print)) = g.reveal_top(Side::Runner, RevealBy::Card) else {
                         return Ok(());
                     };
                     if print.card().kind == prediction {
@@ -1215,6 +1271,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             g.queue(&[
                                 Effect::LoseClicks(Side::Runner, 1),
                                 Effect::LookTop {
+                                    public_count: false,
                                     revealed: false,
                                     pile: Side::Corp,
                                     count: 1,
@@ -1261,6 +1318,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "find_the_truth",
         &Definition {
+            ai: &[Hint::FirstSuccessLook],
             triggers: &[
                 crate::on_subject(Event::RunnerCardDrawn, Effect::RevealInGrip),
                 when(Event::FirstSuccessfulRun, |_| {
@@ -1270,6 +1328,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         prompt: Prompt::Message(Key("Look at the top card of R&D?")),
                         yes: Branch::new(Label::Answer, |g| {
                             g.queue(&[Effect::LookTop {
+                                public_count: false,
                                 revealed: false,
                                 pile: Side::Corp,
                                 count: 1,
@@ -1332,6 +1391,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Key("Top of stack")),
                     yes: Branch::new(Label::Answer, |g| {
                         g.queue(&[Effect::LookTop {
+                            public_count: false,
                             revealed: false,
                             pile: Side::Runner,
                             count: 1,
@@ -1376,6 +1436,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "film_critic",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                limit: 1,
+                accepts: |_, child| child.card().kind == trace7_catalog::Kind::Agenda,
+                ..crate::selection::Storage::CORP
+            }),
             decline_archives: true,
             triggers: &[crate::on_subject(Event::AgendaAccessed, |target| {
                 Effect::OfferAgendaHost { target }
@@ -1548,7 +1613,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Apply(|g| {
                     if g.count(crate::behavior::Count::SourcePower) >= 2 {
                         g.queue(&[
-                            Effect::Runner(RunnerEffect::ClearPower),
+                            Effect::ClearPower,
                             Effect::UnpreventableDamage(Damage::Core, 1),
                         ])
                     } else {
@@ -1601,8 +1666,16 @@ pub(crate) const CARDS: crate::Definitions = &[
             rewards: Some(crate::selection::Rewards {
                 prompt: None,
                 options: &[
-                    crate::selection::Reward::new(Key("Place 1₡"), Effect::Load(1)),
-                    crate::selection::Reward::new(Key("Draw 1 card"), Effect::Draw(1)),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::Load,
+                        Key("Place 1₡"),
+                        Effect::Load(1),
+                    ),
+                    crate::selection::Reward::new(
+                        crate::modes::Key::Draw,
+                        Key("Draw 1 card"),
+                        Effect::Draw(1),
+                    ),
                 ],
             }),
             triggers: &[on(
@@ -1681,7 +1754,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[action(
                 Cost::TrashAndPay(0),
                 &[Effect::Runner(RunnerEffect::RunBoost(
-                    crate::selection::RunBoost::TrashForGrip,
+                    crate::selection::RunBoost::Bind(Event::Activated),
                 ))],
                 |_| Offer {
                     badge: Badge::Hidden,
@@ -1689,6 +1762,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 },
             )
             .requires(Requirement::Icebreaker)],
+            triggers: &[
+                on(Event::Activated, Effect::TrashSourceAsCost),
+                crate::on_subject(Event::Activated, |target| {
+                    Effect::Runner(RunnerEffect::StrengthenByGrip(target))
+                }),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -1747,10 +1826,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "aesops_pawnshop",
         &Definition {
-            rig_trade: Some(crate::selection::RigTrade {
-                prompt: "Trash · gain 3",
-                exchange: crate::selection::Exchange::TrashFor(3),
-            }),
+            trade: Some(&Trade::trash(
+                Area::OtherInstalled,
+                "Trash · gain 3",
+                &[Effect::Gain(3)],
+            )),
             triggers: &[on(
                 Event::TurnStarted,
                 Effect::Runner(RunnerEffect::TradeRig),
@@ -1807,7 +1887,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             prevention: Some(|f| {
                 (f.kind == Damage::Meat).then_some(Prevention::confirm(
                     f.remaining,
-                    PreventionCost::TrashAndGrip,
+                    PreventionCost::TrashBatch(&[TrashPart::Source, TrashPart::Grip]),
                 ))
             }),
             ..Definition::EMPTY
@@ -2316,7 +2396,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "corporate_defector",
         &Definition {
-            modifiers: &[Modifier::RevealBasicCorpDraw],
+            triggers: &[crate::on_subject(
+                Event::BasicCorpCardDrawn,
+                Effect::RevealInHq,
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -2380,6 +2463,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "grifter",
         &Definition {
+            ai: &[crate::ai::Hint::IncomeAfterSuccessfulRun],
             triggers: &[when(Event::DiscardEnded, |c| {
                 if c.stats.successful_run {
                     Decision::Apply(|g| g.gain(Side::Runner, 1))

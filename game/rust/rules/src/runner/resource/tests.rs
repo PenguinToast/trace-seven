@@ -186,6 +186,29 @@ fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
 }
 
 #[test]
+fn a_filtered_draw_finishes_before_sabotage_even_with_no_hq_choice() {
+    let mut g = table();
+    g.runner.identity.id = crate::id("esa_afontov_eco_insurrectionist").unwrap();
+    crate::test_support::install(&mut g, "the_class_act");
+    g.corp.deck.append(&mut g.corp.hand);
+    let deck = g.corp.deck.len();
+    g.damage(1, trace7_cards::behavior::Damage::Core).unwrap();
+    g.settle().unwrap();
+    let hand = g.runner.hand.len();
+    answer(&mut g, Choice::Accept);
+    assert_eq!(g.corp.deck.len(), deck);
+    assert!(g.corp.discard.is_empty());
+    assert_eq!(g.runner.hand.len(), hand);
+    let mut g = restore(&g);
+    let bottom = g.runner.deck[0].uid;
+    g.apply(Action::Select(bottom)).unwrap();
+    assert_eq!(g.runner.hand.len(), hand + 1);
+    assert_eq!(g.runner.deck.last().unwrap().uid, bottom);
+    assert_eq!(g.corp.deck.len(), deck - 2);
+    assert_eq!(g.corp.discard.len(), 2);
+}
+
+#[test]
 fn core_damage_and_trash_reactions_share_one_restorable_order() {
     let mut g = table();
     let drive = crate::test_support::install(&mut g, "buffer_drive");

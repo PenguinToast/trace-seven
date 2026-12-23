@@ -121,17 +121,33 @@ pub struct PrintedAbilityLock {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct EncounterDrain {
+    pub advancement: u8,
+    pub credits: i16,
+}
+
+impl EncounterDrain {
+    pub fn offered(self, counters: usize) -> bool {
+        counters >= usize::from(self.advancement)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Ice {
+    pub encounter_drain: Option<EncounterDrain>,
     pub paid_lock: Option<PrintedAbilityLock>,
     pub alternatives: &'static [Alternative],
     pub subs: &'static [Subroutine],
+    /// A definition of X printed outside the subroutines. Copying a row
+    /// leaves that definition behind on its original ice.
+    pub printed_x: Option<fn(&dyn Strength) -> i16>,
     /// Damage from this ice's subroutines can cause a second hit when the
     /// first trashes the chosen type, including granted and replaced rows.
     pub chosen_damage: Option<(Damage, u8)>,
     /// Remove printed rows from the end before applying granted rows.
     pub lose_rows: Option<fn(&dyn Strength) -> usize>,
     pub extra: Option<ExtraRows>,
-    pub rez_adjustment: Option<fn(&dyn Strength) -> i16>,
+    pub rez_adjustment: Option<fn(&dyn crate::rez::Context) -> i16>,
     /// For ice whose strength depends on the protected server, emit a
     /// localized explanation even when the current adjustment is zero.
     pub server_label: Option<fn(i16) -> &'static str>,
@@ -161,8 +177,18 @@ pub struct Site {
     pub outermost: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostMovement {
+    NoHost,
+    Moved,
+    Blocked,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct HostMove {
+    /// A program may be on ice which is itself hosted. That ice has no
+    /// position in the server's approach order.
+    pub on_ice: bool,
     pub from: Option<Site>,
     pub to: Site,
     pub occupied: bool,
@@ -171,6 +197,7 @@ pub struct HostMove {
 /// Read public facts on demand. Computing a counter bonus needs no
 /// traversal of the rig, heap or servers.
 pub trait Strength {
+    fn printed_x(&self) -> i16;
     fn advancement(&self) -> i16;
     fn viruses(&self) -> i16;
     fn power(&self) -> i16;
@@ -242,6 +269,13 @@ pub struct Row {
     pub instruction: Subroutine,
 }
 
+impl Row {
+    /// Only the original printed instructions count against printed-row caps.
+    pub fn is_granted(self) -> bool {
+        !matches!(self.label, RowLabel::Printed(_))
+    }
+}
+
 /// Stable references to the immutable templates, never a live card index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Template {
@@ -306,10 +340,12 @@ impl Ice {
         Self {
             alternatives: &[],
             chosen_damage: None,
+            printed_x: None,
             lose_rows: None,
             extra: None,
             rez_adjustment: None,
             server_label: None,
+            encounter_drain: None,
             paid_lock: None,
             break_clicks: 0,
             ..self
@@ -386,7 +422,7 @@ pub enum Outside {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CopyScope {
     Other,
-    Class(Class),
+    Class { class: Class, other: bool },
     Bioroid,
     Psi,
     Ap,
@@ -396,7 +432,7 @@ impl CopyScope {
     pub fn subtype(self) -> Option<&'static str> {
         match self {
             Self::Other => None,
-            Self::Class(class) => class.subtype(),
+            Self::Class { class, .. } => class.subtype(),
             Self::Bioroid => Some("bioroid"),
             Self::Psi => Some("psi"),
             Self::Ap => Some("ap"),
@@ -404,7 +440,7 @@ impl CopyScope {
     }
 
     pub fn allows_source(self) -> bool {
-        self == Self::Psi
+        matches!(self, Self::Psi | Self::Class { other: false, .. })
     }
 }
 
@@ -803,7 +839,7 @@ impl BreakPayment {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Class {
     Barrier,
     CodeGate,

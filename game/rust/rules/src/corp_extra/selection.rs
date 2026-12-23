@@ -1,6 +1,7 @@
 //! Reserve a decision only after eligibility has been checked against the
 //! current board. Store copy ids, never menu positions, in continuations.
 use super::*;
+use crate::corp::install::BreachEntry;
 use crate::{
     Server,
     Side::Runner,
@@ -23,6 +24,19 @@ impl Game {
             self.effects(Corp, uid, &[rule(InterruptRez)])?;
         }
         Ok(())
+    }
+
+    /// Some effect picks name the card and destination in one decision.
+    /// Preserve the destination for replacement review and consent.
+    pub fn fixed_remote_install(&self, uid: Uid) -> Option<(&str, i16)> {
+        let prompt = self.prompt?;
+        let Effect::Corp(SelectCards(InstallInOtherRemote(installed))) = prompt.effect else {
+            return None;
+        };
+        let site = other_remote(self, installed)?;
+        let piece = self.corp.hand.iter().find(|p| p.uid == uid)?;
+        let price = super::orders::install::fixed_price(self, prompt.source, piece, site)?;
+        Some((site, price))
     }
 
     pub fn exposure_target(&self) -> Option<Uid> {
@@ -109,7 +123,10 @@ pub struct Placement<'a> {
 }
 
 pub fn placement(g: &Game, uid: Uid) -> Option<Placement<'_>> {
-    let site = attacked(g)?;
+    in_server(attacked(g)?, uid)
+}
+
+fn in_server(site: &Server, uid: Uid) -> Option<Placement<'_>> {
     [(false, &site.root), (true, &site.ice)]
         .into_iter()
         .find_map(|(ice, row)| {
@@ -145,9 +162,14 @@ fn root_replacements(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
             {
                 return false;
             }
-            placement(g, q.uid).is_none_or(|other| {
-                other.site.id != old.site.id && replacement(other.site, q, old.piece)
-            })
+            // Trading two installed roots doesn't uninstall either card.
+            // Replacing a root from HQ does.
+            match placement(g, q.uid) {
+                Some(other) => {
+                    other.site.id != old.site.id && replacement(other.site, q, old.piece)
+                }
+                None => !old.piece.fixed_installation(),
+            }
         })
 }
 
@@ -181,6 +203,7 @@ pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
         site.root
             .iter()
             .chain(&site.ice)
+            .filter(|p| !p.fixed_installation())
             .filter(move |p| g.corp.hand.iter().any(|q| replacement(site, p, q)))
     })
 }
@@ -644,7 +667,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                             .map(|p| Action::Select(p.uid)),
                     );
                 }
-            } else if let Some(site) = g.run.as_ref().and_then(|r| g.server(r.breach_server())) {
+            } else if let Some(site) = g.server(g.access_position(source).0) {
                 out.extend(
                     site.ice
                         .iter()
@@ -953,7 +976,9 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                     g.corp
                         .hand
                         .iter()
-                        .filter(|q| fits(q, other))
+                        .filter(|q| {
+                            super::orders::install::fixed_price(g, source, q, other).is_some()
+                        })
                         .map(|q| Action::Select(q.uid)),
                 );
             }
@@ -983,7 +1008,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         SwapIn(uid) => {
-            if let Some(old) = placement(g, uid) {
+            if let Some(old) = placement(g, uid).filter(|old| !old.piece.fixed_installation()) {
                 out.extend(
                     g.corp
                         .hand
@@ -1140,11 +1165,28 @@ pub fn approached(g: &Game) -> Option<Uid> {
 }
 
 pub(super) fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
+    swap_install(g, source, outgoing, incoming, BreachEntry::New)
+}
+
+fn swap_install(
+    g: &mut Game,
+    source: Uid,
+    outgoing: Uid,
+    incoming: Uid,
+    entry: BreachEntry,
+) -> Result<()> {
+    if g.piece(outgoing).is_some_and(Piece::fixed_installation) {
+        return Ok(());
+    }
     // The incoming card occupies the same slot without changing the number
     // of ice left to pass. Uninstalling disposes of any hosted programs.
     let Placement {
         site, ice, index, ..
-    } = placement(g, outgoing).ok_or("Missing swap target")?;
+    } = g
+        .servers
+        .iter()
+        .find_map(|s| in_server(s, outgoing))
+        .ok_or("Missing swap target")?;
     let server = site.id.clone();
     let after = definition(g.piece(source).ok_or("Missing swap source")?.id)
         .and_then(|d| d.swap())
@@ -1177,18 +1219,21 @@ pub(super) fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> R
         g.returned_card(old, previous, public, false);
     }
     let from = g.location_before_move(incoming);
+    let known = from == crate::Location::Hand && g.announce_known_install(incoming);
     let mut next = g.take(incoming)?;
     let original = crate::Source::from(&next);
     g.rotate(&mut next);
     next.installed = g.serial;
     next.faceup = next.installs_faceup();
     next.rezzed = false;
-    next.runner_seen = false;
+    next.runner_seen = known;
     let installed = crate::Source::from(&next);
     let site = g.server_mut(&server).ok_or("Missing attacked server")?;
     if ice {
         site.ice.insert(index, next);
-        if let Some(run) = &mut g.run {
+        if let Some(run) = &mut g.run
+            && run.server == server
+        {
             run.replace_ice(previous, installed);
         }
     } else {
@@ -1205,7 +1250,7 @@ pub(super) fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> R
         from_hq: !archives,
         created_remote: false,
     }
-    .finish(g, receipt)
+    .finish(g, receipt, entry)
 }
 
 pub(crate) fn apply(
@@ -1220,10 +1265,9 @@ pub(crate) fn apply(
         (SwapScored(Some(corp)), Some(Select(runner))) => g.swap_scores(corp, runner),
         (RecycleAgendas { limit, moved }, Some(choice)) => {
             if let Select(uid) = choice {
-                let mut p = g.take(uid)?;
+                let p = g.take(uid)?;
                 g.reveal_by_corp(p.id);
-                p.faceup = false;
-                g.corp.deck.push(p);
+                g.return_for_shuffle(p);
                 if moved + 1 < limit {
                     return apply(
                         g,
@@ -1283,14 +1327,17 @@ pub(crate) fn apply(
                 (TrashOrMeat(n), false) => g.effects(
                     Corp,
                     source,
-                    &[Effect::Damage(trace7_cards::behavior::Damage::Meat, n)],
+                    &[Effect::Damage(
+                        trace7_cards::behavior::Damage::Meat,
+                        n.into(),
+                    )],
                 ),
                 (TagsOrStack(n), true) => g.tag(n),
                 (TagsOrStack(_), false) => {
                     if let Some(mut p) = g.leave_play(uid)? {
                         g.rotate(&mut p);
                         p.faceup = false;
-                        g.runner.deck.insert(0, p);
+                        g.edit_deck(crate::Side::Runner).insert(0, p);
                     }
                     Ok(())
                 }
@@ -1410,12 +1457,7 @@ pub(crate) fn apply(
                 .map(|p| p.uid)
                 .collect();
             g.effects(Corp, source, &[rule(TraceDestroyed(targets.len() as i16))])?;
-            for uid in targets {
-                if g.installed().any(|p| p.uid == uid) {
-                    g.trash(uid)?;
-                }
-            }
-            Ok(())
+            g.trash_corp_group(Corp, targets, false)
         }
         (TraceDestroyed(base), None) => crate::trace::begin_at(
             g,
@@ -1454,9 +1496,11 @@ pub(crate) fn apply(
                 g.effects(Corp, source, &[rule(AccessReplacement(next))])?;
             }
             g.piece_mut(next).ok_or("Missing card in HQ")?.advancement = counters;
-            swap(g, source, source, next)
+            swap_install(g, source, source, next, BreachEntry::ReplacingAccess)
         }
-        (IncludeInBreach, Some(Answer(include))) => g.include_in_breach(source, include),
+        (IncludeInBreach | IncludeReplacement, Some(Answer(include))) => {
+            g.include_in_breach(source, include)
+        }
         (AccessReplacement(uid), None) => {
             if g.installed().any(|p| p.uid == uid) {
                 g.ask(Runner, Corp, source, rule(effect))
@@ -1511,7 +1555,7 @@ pub(crate) fn apply(
                 .ok_or("Exposure has ended")?;
             *stopped = true;
             if paid == 0 {
-                g.trash(source)
+                g.trash_by(Corp, source)
             } else {
                 g.pay(Corp, cost)
             }
@@ -1536,7 +1580,7 @@ pub(crate) fn apply(
                 .position(|&row| row == id)
                 .ok_or("Not a pending break")?;
             rows.remove(i);
-            g.trash(source)
+            g.trash_by(Corp, source)
         }
         (
             PreserveAdvancement {
@@ -1663,7 +1707,7 @@ pub(crate) fn apply(
                 g.rotate(&mut p);
                 p.faceup = false;
                 p.host = None;
-                g.runner.deck.push(p);
+                g.edit_deck(crate::Side::Runner).push(p);
             }
             Ok(())
         }
@@ -1715,7 +1759,7 @@ pub(crate) fn apply(
                 return Err("Invalid boost");
             }
             g.pay(Corp, n)?;
-            g.trash(source)?;
+            g.trash_by(Corp, source)?;
             if g.corp_targets().any(|p| p.uid == uid) {
                 g.runner_state.turn_strength.push((uid, n));
             }
@@ -1776,11 +1820,30 @@ pub(crate) fn apply(
             let mut replacement = g.take(other)?;
             g.reveal_group(Corp, vec![drawn.id, replacement.id], None, false);
             g.first_corp_reveal();
-            if g.draw_batch
+            if let Some(slot) = g.draw_replacements.iter_mut().find(|v| **v == uid) {
+                *slot = other;
+            } else if g
+                .draw_batch
                 .as_ref()
                 .is_some_and(|range| range.contains(&drawn.handle))
             {
                 g.draw_replacements.push(other);
+            }
+            // A replacement inherits this draw's pending instructions and
+            // their original causal event. An ordinary move out of HQ never
+            // redirects a pending draw to a different copy.
+            for task in g.queue.iter_mut() {
+                let crate::effects::Task::Triggers { remaining, .. } = task else {
+                    continue;
+                };
+                for instruction in remaining {
+                    if instruction.event == crate::Event::CorpCardDrawn
+                        && let Some(target) = &mut instruction.target
+                        && target.uid == uid
+                    {
+                        target.uid = other;
+                    }
+                }
             }
             g.rotate(&mut drawn);
             drawn.faceup = false;
@@ -1799,8 +1862,8 @@ pub(crate) fn apply(
             crate::runner::swap_ice(g, crate::Side::Corp, ice, other)
         }
         (TrashToRepeat(ice), Some(Answer(true))) => {
-            g.trash(source)?;
-            run::reroute::repeat(g, source, ice, false)
+            g.trash_by(Corp, source)?;
+            run::reroute::repeat_and_offer(g, Corp, source, ice)
         }
         (DerezToBoost { ice, amount }, Some(Select(other))) => {
             let serial = g.serial;
@@ -1817,13 +1880,13 @@ pub(crate) fn apply(
         }
         (EncounterLocalIce, Some(Select(ice))) => {
             g.effects(Corp, source, &[Effect::EncounterIce(ice)])?;
-            g.trash(source)
+            g.trash_by(Corp, source)
         }
         (RevealCopyToEncounter(ice), Some(Select(uid))) => {
             let print = g.piece(uid).ok_or("Missing copy")?.id;
             g.reveal_by_corp(print);
             g.effects(Corp, source, &[Effect::EncounterIce(ice)])?;
-            g.trash_from_hq(uid)
+            g.trash_private_card(uid)
         }
         (ReturnFromArchives, Some(Answer(true))) => {
             let mut p = g.take(source)?;
@@ -1841,6 +1904,7 @@ pub(crate) fn apply(
             source,
             Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::DestinationFor {
                 source,
+                except_root: None,
             })),
         ),
         (ChooseRez(discount), Some(Select(uid))) => {
@@ -2053,7 +2117,7 @@ pub(crate) fn apply(
             g.corp.deck.insert(0, p);
             g.shuffle(Corp);
             if g.piece(source).is_some_and(|s| s.power == 0) {
-                g.trash(source)?;
+                g.trash_by(Corp, source)?;
             }
             Ok(())
         }
@@ -2086,9 +2150,14 @@ pub(crate) fn apply(
             Ok(())
         }
         (FilterRd(n), Some(Select(uid))) => {
-            if !g.corp.deck.iter().take(n.into()).any(|p| p.uid == uid) {
-                return Err("Missing R&D target");
-            }
+            let index = g
+                .corp
+                .deck
+                .iter()
+                .take(n.into())
+                .position(|p| p.uid == uid)
+                .ok_or("Missing R&D target")?;
+            g.record_occurrence(crate::Occurrence::RdTrashDepth(index + 1));
             let count = g.corp.deck.len().min(n.into());
             g.trash_installed(Some(Corp), uid)?;
             for _ in 1..count {
@@ -2172,7 +2241,7 @@ pub(crate) fn apply(
                     g.effects(Corp, source, &[rule(TrashRunnerUpTo(limit))])?;
                     g.trash_installed(Some(Corp), uid)?;
                 }
-                Destination::Score => g.queue.push(crate::effects::Task::CompleteScore(uid)),
+                Destination::Score => g.award(uid, Corp)?,
                 Destination::GrantSubroutine => {
                     if p.rezzed {
                         let by = g.piece(source).ok_or("Missing granting card")?.id;
@@ -2285,7 +2354,7 @@ pub(crate) fn apply(
             let site = other_remote(g, uid)
                 .ok_or("Missing alternate server")?
                 .to_owned();
-            super::orders::install_at(g, source, next, site)
+            super::orders::install_at(g, source, next, site, None)
         }
         (Swap, Some(Select(uid))) => g.ask(Corp, Corp, source, rule(SwapIn(uid))),
         (SwapIn(old), Some(Select(next))) => swap(g, source, old, next),

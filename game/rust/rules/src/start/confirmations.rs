@@ -1,0 +1,121 @@
+//! Early priority consent is private and bound to one instruction, even
+//! when another instruction from the same physical card also offers Yes.
+use super::*;
+use crate::{
+    Action::{Answer, Continue},
+    Side::Runner,
+    corp::temporary::{DelayedDerez, DerezTarget},
+    id,
+    test_support::{install, restore, table},
+    view::view,
+};
+
+fn yes(print: &str) -> (Game, Uid) {
+    let mut g = table();
+    let uid = install(&mut g, print);
+    g.piece_mut(uid).unwrap().advancement = 2;
+    g.manual_windows = [false, true];
+    g.begin_turn(Corp).unwrap();
+    g.apply(Answer(true)).unwrap();
+    assert_eq!(g.window(), Some("start-window"));
+    assert_eq!(g.queued_start(), Some((uid, &Answer(true))));
+    (g, uid)
+}
+
+// turnWindowChoices:124
+#[test]
+fn a_stale_question_on_the_same_copy_never_reuses_the_yes_answer() {
+    let (mut g, uid) = yes("clearinghouse");
+    g.start_answer.as_mut().unwrap().question.key = TurnQuestion::Draw(1);
+    g.apply(Continue).unwrap();
+    let mut g = restore(&g);
+    let mine = &view(&g, Corp, &g.actions())["earlyChoice"];
+    assert_eq!(mine["state"], "interrupted");
+    assert_eq!(mine["changed"], true);
+    assert!(view(&g, Runner, &[])["earlyChoice"].is_null());
+    g.apply(Answer(false)).unwrap();
+    assert!(g.installed().any(|p| p.uid == uid));
+}
+
+// turnWindowChoices:144
+#[test]
+fn a_start_draw_survives_repeated_restore_but_a_changed_key_reopens_it() {
+    let (g, source) = yes("csr_campaign");
+    let mut promoted = restore(&g);
+    let answer = &promoted.start_answer.as_ref().unwrap().question;
+    assert_eq!(answer.event, Event::TurnStarted);
+    assert_eq!(answer.key, TurnQuestion::Draw(1));
+    let mut valid = restore(&promoted);
+    valid.apply(Continue).unwrap();
+    assert_eq!(valid.corp.hand.len(), g.corp.hand.len() + 2);
+    promoted.start_answer.as_mut().unwrap().question.key = TurnQuestion::Draw(2);
+    let mut stale = restore(&promoted);
+    stale.apply(Continue).unwrap();
+    assert_eq!(stale.prompt.unwrap().source, source);
+    assert_eq!(stale.corp.hand.len(), g.corp.hand.len());
+}
+
+// turnWindowChoices:94
+#[test]
+fn declining_an_inactive_draw_leaves_no_consent_on_a_delayed_derez() {
+    let mut g = table();
+    g.runner.identity.id = id("lat_ethical_freelancer").unwrap();
+    install(&mut g, "no_free_lunch");
+    g.runner.tags = 1;
+    g.runner.hand.truncate(3);
+    for _ in 0..3 {
+        install(&mut g, "palisade");
+    }
+    let mut lab = g.corp.deck.pop().unwrap();
+    lab.id = id("lightning_laboratory").unwrap();
+    lab.faceup = true;
+    let source = crate::Source::from(&lab);
+    g.corp.scored.push(lab);
+    g.deferred_derezzes.push(DelayedDerez {
+        source,
+        target: DerezTarget::Ice {
+            site: "hq".into(),
+            count: 2,
+        },
+        scope: None,
+    });
+    g.manual_windows = [false; 2];
+    g.phase = Phase::End;
+    let options = g.actions();
+    assert_eq!(
+        options
+            .iter()
+            .filter(|a| g.early_answer(a))
+            .collect::<Vec<_>>(),
+        [&Answer(false)]
+    );
+    g.apply(Answer(false)).unwrap();
+    assert!(g.queued_start().is_some());
+    g.apply(Continue).unwrap();
+    assert_eq!(
+        view(&g, Corp, &g.actions())["focus"]["uid"],
+        g.uid(source.uid)
+    );
+    assert!(view(&g, Runner, &[])["earlyChoice"].is_null());
+}
+
+// turnWindowChoices:294
+#[test]
+fn an_unmarked_callback_is_never_probed_for_a_turn_preview() {
+    let hidden = trace7_cards::behavior::when(Event::TurnStarted, |_| {
+        panic!("private callback cannot be invoked for a preview")
+    });
+    let delegated = trace7_cards::behavior::when(Event::TurnStarted, |ctx| {
+        let delegate = crate::definition(id("clearinghouse").unwrap())
+            .unwrap()
+            .callback(Event::TurnStarted)
+            .unwrap();
+        if ctx.advancement == 0 {
+            panic!("cannot probe even a wrapper around a public trigger");
+        }
+        delegate(ctx)
+    });
+    for trigger in [hidden, delegated] {
+        assert!(trigger.preview_key().is_none());
+    }
+}

@@ -5,6 +5,9 @@ use crate::orders::modes::{Benefit as Mode, Count as Modes, Menu, Progress};
 use crate::orders::{Benefit, Filter, Install, InstallPrice, Rule, Search};
 use crate::shared::prelude::*;
 
+const CLEARANCE_LIMIT: u8 = 3;
+const CLEARANCE_TYPE: &str = "next";
+
 pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_accelerated_diagnostics",
@@ -52,10 +55,26 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_next_level_clearance",
         &Definition {
-            order_rule: Some(&crate::orders::Rule::TrashIceType("next")),
+            ai: &[crate::ai::Hint::AdvanceFromIce {
+                subtype: CLEARANCE_TYPE,
+                max: CLEARANCE_LIMIT,
+            }],
             play: &[Effect::Corp(CorpEffect::Batch(
-                crate::orders::Batch::ConvertIce { max: 3 },
+                crate::orders::Batch::TrashRezzed {
+                    max: Some(CLEARANCE_LIMIT),
+                },
             ))],
+            batch: Some(|_| crate::batches::Plan {
+                prompt: Some(crate::ability::Text::Key("Trash ice")),
+                ice_subtype: Some(CLEARANCE_TYPE),
+                after: Some(|result| {
+                    Ok((result.moved > 0).then_some(order(Orders::PlaceOn {
+                        target: crate::orders::Placement::Installed,
+                        count: result.count()?,
+                    })))
+                }),
+                ..crate::batches::Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -139,7 +158,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_retrospective",
         &Definition {
-            ai: &[Hint::credits(7)],
+            ai: &[Hint::credits(7), Hint::IncomePerScoredTitle],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
                     g.gain(
@@ -154,6 +173,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_24_7_news_cycle",
         &Definition {
+            ai: &[crate::ai::Hint::ReplayScore(3)],
             // A partial forfeit still resolves, but cannot repeat a score.
             play: &[Effect::Corp(CorpEffect::Forfeit {
                 count: 3,
@@ -252,6 +272,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_microtransactions",
         &Definition {
+            ai: &[Hint::credits(8), Hint::DeductGrip],
             triggers: &[
                 on(Event::Played, Effect::Gain(8)),
                 when(Event::Played, |_| {

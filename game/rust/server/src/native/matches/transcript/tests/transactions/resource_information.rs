@@ -11,9 +11,11 @@ use trace7_rules::{
 
 mod equipment_audit;
 mod identity_outcomes;
+mod obligations;
 mod runner_cards;
 mod runner_order;
 mod runner_outcomes;
+mod turn_limits;
 
 const VIEWERS: [&str; 4] = ["corp", "runner", "public", "omni"];
 
@@ -521,3 +523,4 @@ fn the_back_recovers_two_trash_abilities_in_a_single_public_shuffle() {
         assert_eq!(shuffle["count"], 2);
     }
 }
+mod action_rulings;

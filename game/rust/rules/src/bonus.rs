@@ -10,6 +10,22 @@ pub(crate) fn printed(p: &Piece) -> Bonuses {
     definition(p.id).map_or(Bonuses::NONE, |d| d.bonuses)
 }
 
+impl Piece {
+    pub(crate) fn reverse_identity(&self) -> Option<(i16, &'static [&'static str])> {
+        if self.face == 0 {
+            return None;
+        }
+        printed(self).reverse_identity
+    }
+
+    pub(crate) fn identity_has_subtype(&self, subtype: &str) -> bool {
+        self.reverse_identity().map_or_else(
+            || self.id.card().has_subtype(subtype),
+            |(_, subtypes)| subtypes.contains(&subtype),
+        )
+    }
+}
+
 /// Dynamic recurring credits are measured when the card becomes active
 /// and when the controller refills, never midway through a payment.
 pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses::Balance) -> i16 {
@@ -54,7 +70,7 @@ impl Game {
             for m in d.modifiers {
                 match *m {
                     Modifier::FirstActionRunTrashDiscount(n)
-                        if self.runner_state.first_action_open
+                        if self.first_action_open
                             && self.run.as_ref().is_some_and(|run| !run.off_run()) =>
                     {
                         changes.trash_cost -= n

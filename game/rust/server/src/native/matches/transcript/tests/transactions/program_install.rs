@@ -128,7 +128,9 @@ fn the_hosted_install_retains_the_muse_action_and_cause_under_both_review_polici
         let mut timing = Timing::smart();
         timing.update(Runner, key).unwrap();
         timing.configure(&mut t.game);
-        t.step(Action::Runner(Choice::Amount(1)));
+        t.step(Action::Runner(Choice::Area(
+            trace7_live::manual::cards::selection::ProgramArea::Heap,
+        )));
         t.step(Action::Runner(Choice::Pick(held)));
         let g = t.game.trusted_game();
         assert_eq!(g.piece(held).unwrap().host, Some(host));

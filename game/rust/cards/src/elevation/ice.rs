@@ -15,8 +15,14 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(ice(&[
                 Subroutine::Install(InstallFrom::FreeIceFromArchives),
                 Subroutine::Resolve(&[order(Orders::DiscountIceRez(2))]),
-                Subroutine::Copy(crate::ice::CopyScope::Class(Class::Sentry)),
-                Subroutine::Copy(crate::ice::CopyScope::Class(Class::CodeGate)),
+                Subroutine::Copy(crate::ice::CopyScope::Class {
+                    class: Class::Sentry,
+                    other: false,
+                }),
+                Subroutine::Copy(crate::ice::CopyScope::Class {
+                    class: Class::CodeGate,
+                    other: true,
+                }),
             ])),
             ..Definition::EMPTY
         },

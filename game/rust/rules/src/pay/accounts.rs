@@ -6,7 +6,7 @@ use trace7_cards::Modifier::*;
 use trace7_cards::bonuses::Spend;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub(crate) enum Purpose {
+pub enum Purpose {
     Ordinary,
     RemoveTag,
     Trash,
@@ -198,11 +198,12 @@ pub(super) fn blocked(g: &Game) -> bool {
     }
     matches!(r.phase, crate::run::Window::Fire | crate::run::Window::IceToll)
         && r.ice
-        .and_then(|id| g.piece(id))
-        .and_then(|p| definition(p.id))
-        .is_some_and(|d| d.modifiers.iter().any(|m| {
-            matches!(m, BlocksSubSpending { threat } if g.runner.points.max(g.corp.points) >= *threat)
-        }))
+            .and_then(|id| g.piece(id))
+            .filter(|p| p.rezzed && !g.suppressed(p.uid))
+            .and_then(|p| definition(p.id))
+            .is_some_and(|d| d.modifiers.iter().any(|m| {
+                matches!(m, BlocksSubSpending { threat } if g.runner.points.max(g.corp.points) >= *threat)
+            }))
 }
 
 pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Account> + '_ {
@@ -322,8 +323,12 @@ fn install_tradeoff(
     let companion =
         modifiers.contains(&CompanionReward) && g.runner_state.companion != Some(g.serial);
     let installed = modifiers.contains(&InstalledSpendReward) && !g.runner_state.installed_spend;
-    let forfeits = move |a: Account| (installed || companion && a.companion) && a.installed(g);
-    if !companion && !installed
+    let hardware = modifiers.contains(&RunHardwareSpendReward);
+    let forfeits = move |a: Account| {
+        ((installed || companion && a.companion) && a.installed(g))
+            || (hardware && matches!(a.source, Source::Card(uid) if g.first_run_hardware_use(uid)))
+    };
+    if !companion && !installed && !hardware
         || sources
             .iter()
             .zip(assigned)
@@ -431,13 +436,21 @@ pub(super) fn missed_rewards<'a>(
 ) -> impl Iterator<Item = PrintId> + 'a {
     let mut companion = source.companion && g.runner_state.companion != Some(g.serial);
     let mut installed = !g.runner_state.installed_spend && source.installed(g);
-    if companion || installed {
+    let rewards_hardware =
+        |a: Account| matches!(a.source, Source::Card(uid) if g.first_run_hardware_use(uid));
+    let mut hardware = rewards_hardware(source);
+    if companion || installed || hardware {
         for (a, _) in sources.iter().zip(payment).filter(|(_, n)| *n > 0) {
             companion &= !a.companion;
             installed &= !a.installed(g);
+            hardware &= !rewards_hardware(*a);
         }
     }
-    let candidates: &[Piece] = if companion || installed { &g.rig } else { &[] };
+    let candidates: &[Piece] = if companion || installed || hardware {
+        &g.rig
+    } else {
+        &[]
+    };
     candidates
         .iter()
         .filter(move |p| {
@@ -448,6 +461,9 @@ pub(super) fn missed_rewards<'a>(
                         && p.used != Some(g.serial)
                         && d.modifiers.contains(&CompanionReward))
                         || (installed && d.modifiers.contains(&InstalledSpendReward))
+                        || (hardware
+                            && p.used != Some(g.serial)
+                            && d.modifiers.contains(&RunHardwareSpendReward))
                 })
         })
         .map(|p| p.id)

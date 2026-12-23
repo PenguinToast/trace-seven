@@ -354,20 +354,18 @@ fn point(
         before["turn"].as_i64().ok_or(ARCHIVE)?
     };
     let own = brief["side"] == actor;
-    let label = if own {
-        caption(movement)?
-    } else if actor == "corp" {
-        "Corp decision".into()
+    let label = if !own {
+        json!({"key": if actor == "corp" { "Corp decision" } else { "Runner decision" }})
+    } else if movement["kind"] == "legacy" {
+        // Historical text enters only through the archive decoder.
+        playback::messages::english(&movement["message"])?;
+        movement["message"].clone()
     } else {
-        "Runner decision".into()
+        json!({"key": caption(movement)?})
     };
-    let mut result = json!({"rev":rev, "side":actor,"turn":turn,"phase":before["phase"],
-        "label":label,"labelMessage":{"key":label}});
-    if own {
-        if movement["kind"] == "legacy" {
-            result["labelMessage"] = movement["message"].clone();
-        }
-    } else {
+    let mut result = json!({"rev":rev,"side":actor,"turn":turn,"phase":before["phase"],
+        "labelMessage":label});
+    if !own {
         let previous = before["logMessages"].as_array().ok_or(ARCHIVE)?;
         let next = after["logMessages"].as_array().ok_or(ARCHIVE)?;
         let index = playback::first_new_line(
@@ -378,8 +376,7 @@ fn point(
         );
         if let Some(item) = next.get(index).filter(|event| event.get("turn").is_none()) {
             let event = playback::messages::line(item.clone())?;
-            result["event"] = event["raw"].clone();
-            result["eventMessage"] = event;
+            result["eventMessage"] = super::wire::history_event(event);
         }
     }
     Ok(result)
@@ -460,6 +457,30 @@ mod tests {
         let mut bytes = ZlibEncoder::new(b"T7\x03".to_vec(), Compression::fast());
         bytes.write_all(&serde_json::to_vec(&row).unwrap()).unwrap();
         bytes.finish().unwrap()
+    }
+
+    // checkSaves:164
+    #[tokio::test]
+    #[ignore = "requires checkout-local PostgreSQL"]
+    async fn playback_only_boards_are_watchable_but_never_a_live_rewind_target() {
+        use crate::native::{matches::preflight, testdb};
+        testdb::replicas(|mut db,left,_| async move {
+            let player=left.peer("player").await;
+            let data=json!({"id":"old","branch":1,"head":2,"revision":2,"winner":"runner",
+                "at":8,"lastActiveAt":now(),"version":"old-build","title":"Earlier","votes":[],"shares":[],
+                "seed":"private-seed","seats":{"corp":{"owner":"AI","name":"C"},"runner":{"owner":"player","name":"R"}}});
+            db.execute("INSERT INTO matches(id,c,r,data) VALUES('old','AI','player',$1)",&[&data.to_string()]).await.unwrap();
+            db.execute("INSERT INTO steps(id,rev,parent,side,frame) VALUES ('old',0,-1,NULL,$1),('old',2,0,'corp',$2)",
+                &[&frame(true),&frame(false)]).await.unwrap();
+            assert_eq!(preflight::check(&mut db,0).await.unwrap(),preflight::Counts::default());
+            let snapshot=player.send("watch",json!({"match":"old"})).await;
+            assert_eq!(snapshot["view"]["winner"],"runner");
+            let args=json!({"match":"old","revision":2,"branch":1,"to":0});
+            assert!(player.request("rewind",args,"legacy-undo").await.is_err());
+            let after:Value=db.query_one("SELECT data::jsonb FROM matches WHERE id='old'",&[]).await.unwrap().get(0);
+            assert_eq!(after,data);
+            assert!(db.query("SELECT 1 FROM native_matches",&[]).await.unwrap().is_empty());
+        }).await;
     }
 
     // Only temporary objects, on this checkout's private socket. No supplied
@@ -565,8 +586,10 @@ mod tests {
         let point = &points["history"][0];
         assert_eq!(point["rev"], 0);
         assert_eq!(point["side"], "corp");
-        assert_eq!(point["label"], "Corp decision");
-        assert_eq!(point["event"], "Game over");
+        assert_eq!(point["labelMessage"], json!({"key":"Corp decision"}));
+        assert_eq!(point["eventMessage"]["message"], json!({"key":"Game over"}));
+        assert!(point.get("label").is_none() && point.get("event").is_none());
+        assert!(point["eventMessage"].get("raw").is_none());
         assert!(!points.to_string().contains("private"));
         assert!(point.get("free").is_none());
         m["shares"] = json!(["corp"]);

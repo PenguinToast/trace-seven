@@ -13,7 +13,7 @@ use crate::{Action, Effect, Event, Game, Piece, Result, Side, Side::Corp, Uid, e
 use serde::{Deserialize, Serialize};
 
 mod trash;
-pub(crate) use trash::LocalObserver;
+pub(crate) use trash::BatchObserver;
 
 /// A previous suggestion is only a display preference. It never authorizes
 /// a response. Capture each physical copy and its card-defined terms
@@ -188,6 +188,22 @@ impl Game {
         };
         if passed.rezzed {
             include(passed, PassedIce);
+            // Every way to pass the ice uses the same trigger collection,
+            // including bypasses. Only this encounter's break history counts.
+            let encounter = self
+                .run
+                .as_ref()
+                .filter(|r| r.last_encountered == Some(ice));
+            if encounter.is_some_and(|r| r.full_break_triggered) {
+                include(passed, Event::PassedFullyBroken);
+            }
+            if !encounter
+                .and_then(|r| r.subs.first()?.by)
+                .and_then(|uid| self.piece(uid))
+                .is_some_and(|p| p.id.card().has_subtype("decoder"))
+            {
+                include(passed, Event::PassedWithoutDecoder);
+            }
         }
         for p in server.root.iter().filter(|p| p.rezzed) {
             if passed.rezzed {
@@ -427,12 +443,19 @@ impl Game {
     ) -> Result<()> {
         // All trash instructions were earned together, before any of the
         // targeted copies left play. Subsequent batches collect fresh sources.
-        if event != Event::CorpCardTrashedByRunner {
+        if event == Event::CorpCardTrashedByRunner {
+            // A once-per-turn reaction can still be declined for one copy
+            // and used on another. Recheck it after each resolved offer.
+            remaining.retain(|t| {
+                t.event != Event::TrashedOwnRezzed
+                    || self.matches_trigger(&self.corp.identity, t.event)
+            });
+        } else {
             remaining.retain(|t| {
                 t.intrinsic()
                     || matches!(
                         t.event,
-                        Event::DelayedSuccess | Event::NextEncounterUnbroken
+                        Event::DelayedSuccess | Event::NextEncounterUnbroken | Event::Forfeited
                     )
                     || self.active_source(t.source, t.event).is_some()
             });
@@ -513,6 +536,16 @@ impl Game {
 
     pub fn ordered_source(&self, action: &Action) -> Option<Uid> {
         self.ordered_instruction(action).map(|t| t.source)
+    }
+
+    /// Disambiguate repeated instructions only by a copy that is public.
+    pub fn ordered_trigger_subject(&self, action: &Action) -> Option<&Piece> {
+        if let Action::Runner(choice) = action {
+            return self.ordered_runner_trigger(choice)?.public_subject(self);
+        }
+        let t = self.ordered_instruction(action)?;
+        t.binding.part()?;
+        self.public_piece(t.target?.uid)
     }
 
     /// A repeated reaction may name a newly drawn card only for the
@@ -659,7 +692,9 @@ impl CorpInstruction {
                     g.finish_delayed_derez()
                 }
                 Consequence::Bound(effect) => {
-                    g.enqueue(Corp, self.source, Some(self.event), &[effect]);
+                    g.during_event(self.target.and_then(|t| t.movement), |g| {
+                        g.enqueue(Corp, self.source, Some(self.event), &[effect]);
+                    });
                     Ok(())
                 }
             };

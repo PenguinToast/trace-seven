@@ -123,6 +123,48 @@ fn topan_discounts_a_breaker_and_deals_damage() {
 }
 
 #[test]
+fn hyoubu_wont_disclose_a_different_zone_if_a_reveal_choice_is_stale() {
+    use trace7_cards::orders::modes::ModeId::{Grip, Stack};
+    for remaining in [Some(Grip), Some(Stack), None] {
+        let mut b = table();
+        let me = identity(&mut b, "hyoubu_institute_absolute_clarity");
+        start(&mut b, Corp);
+        let r = &mut b.game.runner;
+        if remaining != Some(Grip) {
+            r.discard.append(&mut r.hand)
+        }
+        if remaining != Some(Stack) {
+            r.discard.append(&mut r.deck)
+        }
+        let Some(pile) = remaining else {
+            assert!(
+                !b.game
+                    .actions()
+                    .iter()
+                    .any(|a| matches!(a, Action::Ability{uid,..} if *uid==me))
+            );
+            continue;
+        };
+        choose(&mut b, me);
+        let mut b = b.reopen();
+        let stale = if pile == Grip { Stack } else { Grip };
+        let before = b.game.random_index;
+        let action = Action::CorpChoice(Choice::Mode(pile));
+        assert_eq!(b.game.actions().as_slice(), std::slice::from_ref(&action));
+        assert!(
+            b.game
+                .apply(Action::CorpChoice(Choice::Mode(stale)))
+                .is_err()
+        );
+        assert_eq!(b.game.random_index, before);
+        assert!(revealed(&b).is_empty());
+        exact(&mut b, action);
+        assert_eq!(revealed(&b).len(), 1);
+        assert_eq!(b.game.corp.credits, 6);
+    }
+}
+
+#[test]
 fn kabonesa_can_miss_then_rent_and_remove_two_different_breakers() {
     let mut b = table();
     let me = identity(&mut b, "kabonesa_wu_netspace_thrillseeker");
@@ -264,22 +306,36 @@ fn ob_distinguishes_passing_searching_installing_and_paying_additional_rez_costs
 
 #[test]
 fn hyoubu_reveals_exactly_one_print_from_the_chosen_zone() {
-    for grip in [true, false] {
+    use trace7_cards::orders::modes::ModeId::{Grip, Stack};
+    for pile in [Grip, Stack] {
         let mut b = table();
         let me = identity(&mut b, "hyoubu_institute_absolute_clarity");
         start(&mut b, Corp);
-        let pool = if grip {
+        let pool = if pile == Grip {
             &b.game.runner.hand[..]
         } else {
             &b.game.runner.deck[..1]
         };
         let expected = pool.iter().map(|p| p.id).collect::<Vec<_>>();
         choose(&mut b, me);
-        exact(&mut b, Action::CorpChoice(Choice::RevealGrip(grip)));
+        let mut b = b.reopen();
+        assert_eq!(
+            b.game.actions(),
+            [Grip, Stack].map(|pile| Action::CorpChoice(Choice::Mode(pile)))
+        );
+        exact(&mut b, Action::CorpChoice(Choice::Mode(pile)));
         assert_eq!(b.game.corp.credits, 6);
         let ids = revealed(&b);
         assert_eq!(ids.len(), 1);
         assert!(expected.contains(&ids[0]));
+        for seat in [crate::Side::Corp, crate::Side::Runner] {
+            let prefix = b.game.runner_state.stack.for_seat(seat);
+            if pile == Grip {
+                assert!(prefix.top.is_empty());
+            } else {
+                assert_eq!(prefix.top, [ids[0]]);
+            }
+        }
     }
 }
 

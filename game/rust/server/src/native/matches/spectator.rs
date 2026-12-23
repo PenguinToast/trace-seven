@@ -12,6 +12,18 @@ use tokio_postgres::{Transaction, types::Json};
 mod admin;
 pub(in crate::native) use admin::read as admin;
 
+#[cfg(test)]
+pub(in crate::native) fn render_log(view: &Value) -> Value {
+    let lines = view["logMessages"].as_array().unwrap();
+    Value::Array(
+        lines
+            .iter()
+            .cloned()
+            .map(|entry| super::playback::messages::line(entry).unwrap()["raw"].take())
+            .collect(),
+    )
+}
+
 const CHAT_CLOSED: &str = "Spectator chat is unavailable.";
 
 impl Match {
@@ -30,8 +42,19 @@ impl Match {
     }
 
     fn cosmetics(&self, out: &mut Value) {
-        out["printings"] =
+        let pins =
             perspective::printings(SIDES.map(|s| self.seats[s].style.printings.as_ref()), out);
+        out["printings"] = if pins.is_null() && self.option("room").is_string() {
+            json!({})
+        } else {
+            pins
+        };
+        self.designs(out);
+    }
+
+    // A deal freezes public cosmetic decisions. Printing choices are
+    // separately projected against the actual cards known to a viewer.
+    pub(super) fn designs(&self, out: &mut Value) {
         for side in SIDES {
             let key = side.name();
             let seat = &self.seats[side];
@@ -118,6 +141,14 @@ impl Match {
         viewer: Option<&str>,
     ) -> Result<Value> {
         let mut view = point.perspective(perspective)?;
+        // Even a spectator following an authorized seat should see only
+        // the current question. The player's queue and order are private.
+        if let Some(reaction) = view.get_mut("reaction").and_then(Value::as_object_mut) {
+            reaction.retain(|field, _| matches!(field.as_str(), "ordering" | "source" | "parent"));
+            if reaction.is_empty() {
+                view.as_object_mut().unwrap().remove("reaction");
+            }
+        }
         if perspective == "omni" {
             perspective::reveal_decks(game, &mut view);
         }
@@ -266,6 +297,17 @@ pub(in crate::native) async fn close(
 }
 
 #[cfg(test)]
+pub(super) fn watch_for_test(
+    m: &Match,
+    game: &super::ManualMatch,
+    point: &Point,
+    request: &Value,
+) -> Result<Value> {
+    let mode = m.authorize_viewer("visitor", request)?;
+    m.observer(game, point, mode, Some("visitor"))
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -305,9 +347,7 @@ mod tests {
                 assert!(elevated.get(key).is_none());
             }
             let log=board(&tx,&who,Some(&p),"adminLog",&p).await.unwrap().value;
-            let messages=elevated["view"]["logMessages"].as_array().unwrap();
-            let lines=messages.iter().cloned().map(|entry|super::super::playback::messages::line(entry).unwrap()["raw"].take()).collect();
-            assert_eq!(log,Value::Array(lines));
+            assert_eq!(log,super::render_log(&elevated["view"]));
             let tape=board(&tx,&who,None,"adminReplay",&p).await.unwrap().value;
             assert_eq!(tape["perspective"],"omni");
             for side in ["corp","runner"]{assert!(elevated["view"][side]["deckOrder"].is_array());}
@@ -351,10 +391,13 @@ mod tests {
         let m = table();
         let game = super::super::fixed_game("spectator", "starter");
         let point = Point {
+            progress: None,
+            review: None,
             memory: None,
             masked: Default::default(),
             observers: None,
             resources: Default::default(),
+            cursors: Default::default(),
             anchors: Default::default(),
             frame: trace7_live::manual::Binding {
                 id: &m.id,
@@ -368,7 +411,7 @@ mod tests {
             .1,
             timing: super::super::Timing::manual(),
             parent: -1,
-            at: 100,
+            at: Some(100),
             decision: None,
             views: SIDES.map(|s| board::view(&game, s)),
         };

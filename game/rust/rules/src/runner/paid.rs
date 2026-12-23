@@ -20,7 +20,11 @@ fn price(a: &Ability) -> Option<i16> {
 
 impl Game {
     pub(crate) fn avoidable_for_credits(&self, source: Uid, unit: i16) -> u8 {
-        let remaining = self.runner_state.tag_windows.last().map_or(0, |&(_, n)| n);
+        let remaining = self
+            .runner_state
+            .tag_windows
+            .last()
+            .map_or(0, |window| window.remaining);
         (pay::ability(self, source) / unit).clamp(0, i16::from(remaining)) as u8
     }
 
@@ -251,6 +255,7 @@ mod tests {
         assert!(!is_paid(&g, recover, 0));
         // Identical trash and credit cost, but usable only in an encounter.
         assert!(!is_paid(&g, crew, 1));
+        g.runner_state.stack.changed();
         g.runner.discard.append(&mut g.runner.deck);
         assert!(is_paid(&g, recover, 0));
         let credits = g.runner.credits;

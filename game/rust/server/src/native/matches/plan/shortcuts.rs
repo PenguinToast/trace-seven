@@ -98,3 +98,39 @@ impl Match {
         Ok(point)
     }
 }
+
+/// Resolve an authored action in the editor or a demonstration. Share the
+/// live iterators so a fresh prompt always interrupts the remaining answers.
+impl Choice {
+    pub(in super::super) fn apply_scripted(
+        self,
+        game: &mut ManualMatch,
+        side: Side,
+        timing: &mut super::super::Timing,
+    ) -> Result<()> {
+        let mut step = |game: &mut ManualMatch, choice: Choice| {
+            timing.configure(game);
+            choice.apply(game, side)?;
+            timing.settle(game)
+        };
+        match self.plan {
+            Plan::Grip(selection) if side == Side::Runner => {
+                let mut sequence = super::grip::Sequence::new(game, selection, self.index)?;
+                step(game, self.index.into())?;
+                while let Some(choice) = sequence.next(game) {
+                    step(game, choice)?;
+                }
+            }
+            Plan::Archives(order) if side == Side::Runner => {
+                let mut sequence = super::archives::Sequence::new(game, order);
+                let index = sequence.next(game).ok_or(INVALID)?;
+                step(game, index.into())?;
+                while let Some(index) = sequence.next(game) {
+                    step(game, index.into())?;
+                }
+            }
+            _ => step(game, self)?,
+        }
+        Ok(())
+    }
+}

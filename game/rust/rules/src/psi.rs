@@ -19,6 +19,35 @@ pub struct Resolution {
     pub runner: u8,
 }
 
+impl Resolution {
+    pub(super) fn validate(&self, g: &Game) -> Result<()> {
+        // Both balances have changed. Only the original commitment and
+        // its frozen terms matter, including a copied instruction.
+        if self.corp > 2
+            || self.runner > 2
+            || g.piece(self.source.uid).is_none()
+            || definition(self.template).and_then(|d| d.psi).is_none()
+        {
+            return Err("Invalid paid psi contest");
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn validate(g: &Game, source: Uid, corp: Option<i16>) -> Result<()> {
+    let bidder = if corp.is_some() { Runner } else { Corp };
+    if g.side != bidder
+        || corp.is_some_and(|n| !(0..=2).contains(&n))
+        || g.instruction_print(source)
+            .and_then(definition)
+            .and_then(|d| d.psi)
+            .is_none()
+    {
+        return Err("Invalid sealed bid");
+    }
+    Ok(())
+}
+
 pub fn limit(g: &Game) -> i16 {
     if runner::active(g)
         .any(|p| definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::NoSecretTwo)))
@@ -83,15 +112,16 @@ pub(super) fn commit(
         }
         return Ok(());
     };
+    let template = g.instruction_print(source).ok_or("Missing psi source")?;
+    if definition(template).and_then(|d| d.psi).is_none() {
+        return Err("Missing psi terms");
+    }
     match g.funding.as_ref().and_then(|f| f.paid_corp_bid) {
         Some(paid) if paid != corp => return Err("Invalid paid bid"),
         Some(_) => (),
         None => collect_corp(g, corp)?,
     }
-    let template = g.instruction_print(source).ok_or("Missing psi source")?;
-    let rule = definition(template)
-        .and_then(|d| d.psi)
-        .ok_or("Missing psi terms")?;
+    let depth = g.queue.len();
     g.pay_for(crate::PaymentReason::Psi, |g| pay::demand(g, n))?;
     let p = g.piece(source).ok_or("Missing psi source")?;
     let reveal = Resolution {
@@ -101,6 +131,25 @@ pub(super) fn commit(
         corp: corp as u8,
         runner: n as u8,
     };
+    if g.queue.len() == depth {
+        return self::reveal(g, reveal, event);
+    }
+    // The payment observers have their own causal debit. Keep the
+    // contest's scope on its continuation across nested decisions.
+    g.queue.insert(
+        depth,
+        crate::effects::Task::RevealBids {
+            result: reveal,
+            event,
+        },
+    );
+    Ok(())
+}
+
+pub(super) fn reveal(g: &mut Game, reveal: Resolution, event: Option<Event>) -> Result<()> {
+    let rule = definition(reveal.template)
+        .and_then(|d| d.psi)
+        .ok_or("Missing psi terms")?;
     let parent = g.record_occurrence(crate::Occurrence::Psi(reveal));
     let first = g
         .observed
@@ -137,15 +186,15 @@ pub(super) fn commit(
         }
         g.enqueue(
             Corp,
-            source,
+            reveal.source.uid,
             event,
-            if corp == n {
+            if reveal.corp == reveal.runner {
                 rule.on_same
             } else {
                 rule.on_different
             },
         );
-        g.queue_instructions(Event::SecretBid, Some(source), reactions);
+        g.queue_instructions(Event::SecretBid, Some(reveal.source.uid), reactions);
         Ok(())
     })
 }

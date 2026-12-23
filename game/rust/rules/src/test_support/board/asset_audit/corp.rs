@@ -214,15 +214,23 @@ fn returning_a_host_to_the_stack_trashes_its_program_by_game_rule() {
     edit(&mut b, prototype).power = 5;
     act(&mut b, Corp);
     b.game.corp.clicks = 1;
-    ability(&mut b, prototype, 1);
-    select(&mut b, prototype, cafe);
-    assert_eq!(b.game.runner.deck[0].uid, cafe);
-    assert!(has(&b.game.runner.discard, program));
-    assert!(
-        b.game
-            .activity()
-            .events
-            .iter()
-            .any(|e| matches!(e.fact,Occurrence::Trash{card,by:None,..} if card.uid==program))
-    );
+    let mut explicit = b.reopen();
+    explicit.game.manual_windows[Corp as usize] = true;
+    assert_eq!(explicit.game.actions(), b.game.actions());
+    for (mut board, review) in [(b, false), (explicit, true)] {
+        ability(&mut board, prototype, 1);
+        if review {
+            select(&mut board, prototype, cafe);
+        }
+        assert_eq!(board.game.runner.deck[0].uid, cafe);
+        assert!(has(&board.game.runner.discard, program));
+        assert!(
+            board
+                .game
+                .activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact,Occurrence::Trash{card,by:None,..} if card.uid==program))
+        );
+    }
 }

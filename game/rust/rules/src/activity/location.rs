@@ -13,6 +13,7 @@ pub enum Location {
     Resolving,
     Scored,
     Other,
+    Aside,
 }
 
 impl Location {
@@ -26,6 +27,7 @@ impl Location {
             Self::Resolving => "resolving",
             Self::Scored => "scored",
             Self::Other => "other",
+            Self::Aside => "aside",
         }
     }
 
@@ -79,6 +81,24 @@ impl Game {
 }
 
 impl Game {
+    /// Resolve from the same visibility predicate as the hand itself,
+    /// while the original copy is still in HQ.
+    pub(crate) fn announce_known_install(&mut self, uid: crate::Uid) -> bool {
+        let Some(card) = self.corp.hand.iter().find(|p| p.uid == uid) else {
+            return false;
+        };
+        if !(crate::visibility::Board {
+            g: self,
+            seat: Side::Runner,
+        })
+        .hand_visible(Side::Corp)(card)
+        {
+            return false;
+        }
+        self.record_occurrence(super::Occurrence::KnownHqInstall(card.id));
+        true
+    }
+
     /// The pre-move hand copy and new board slot may have different handles.
     /// Resolve the host now, before install abilities can move either copy.
     pub(crate) fn record_install(

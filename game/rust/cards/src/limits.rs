@@ -52,6 +52,8 @@ pub enum Usage {
     Encounter,
     /// The individual copy, including optional abilities spent on acceptance.
     Source,
+    /// A scored ability stays visible on the turn of its final use.
+    AgendaCounter,
     RootInstall,
     InstalledSource,
     FirstAdvancement,

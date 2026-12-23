@@ -31,7 +31,10 @@ pub(super) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::FrontPrint("reboot_project_genesis")],
             order_rule: Some(&super::ice::FREE_REVERSE),
             triggers: &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::Recycle(2))),
+                on(
+                    Event::Rezzed,
+                    Effect::Corp(CorpEffect::Batch(crate::orders::Batch::RecycleArchives(2))),
+                ),
                 on(Event::TurnStarted, Effect::Gain(1)),
             ],
             ..Definition::EMPTY
@@ -151,6 +154,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_cdo_portfolio",
         &Definition {
+            ai: &[crate::ai::Hint::StartTake(1)],
             transcript: &crate::TranscriptStyle::POOL_FIRST,
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Apply(|g| {
@@ -167,6 +171,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_nootropics_campaign",
         &Definition {
+            ai: &[crate::ai::Hint::StartIncomeIfLargerHq(1)],
             triggers: &[when(Event::TurnStarted, |ctx| {
                 match ctx.stats.hq.saturating_sub(ctx.stats.grip) {
                     0 => Decision::Done,

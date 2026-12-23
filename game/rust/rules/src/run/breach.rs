@@ -11,6 +11,10 @@ pub(super) struct Active {
     // already appeared earlier in this breach. Key by installation handle.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     new_roots: Vec<RootDecision>,
+    // Only a completed access confers knowledge. Keeping it in the active
+    // breach prevents a second breach of HQ from inheriting old hand grants.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    seen_hq: Vec<Uid>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -28,6 +32,26 @@ impl Run {
         self.suspended.as_deref_mut()?.breach_at_mut(server)
     }
 
+    /// Returning inspected cards to R&D makes them new access candidates
+    /// even when their order was unchanged. Keep the number of accesses and
+    /// the remaining quota intact, including under a suspended breach.
+    pub(crate) fn returned_to_rd(&mut self, cards: &[Piece]) {
+        if self.active_breach.is_some() && self.breach_server() == "rd" {
+            self.visited
+                .retain(|id| !cards.iter().any(|p| p.uid == *id));
+        }
+        if let Some(outer) = &mut self.suspended {
+            outer.returned_to_rd(cards);
+        }
+    }
+
+    pub(crate) fn known_hq(&self) -> &[Uid] {
+        std::iter::successors(Some(self), |r| r.suspended.as_deref())
+            .filter(|r| r.breach_server() == "hq")
+            .find_map(|r| r.active_breach.as_ref())
+            .map_or(&[], |breach| &breach.seen_hq)
+    }
+
     pub(crate) fn breaching(&self, server: &str) -> bool {
         std::iter::successors(Some(self), |r| r.suspended.as_deref())
             .any(|r| r.active_breach.is_some() && r.breach_server() == server)
@@ -35,6 +59,31 @@ impl Run {
 }
 
 impl Game {
+    /// Reactions to leaving an access may themselves move the inspected
+    /// card. Keep the original close below all its remaining reactions.
+    /// A suspended outer breach has its own close, even for the same copy.
+    pub(crate) fn defer_access_end(&mut self, uid: Uid) {
+        use crate::effects::Task;
+        let closing = self.queue.iter().enumerate().rev().any(|(i, task)| {
+            matches!(task, Task::CloseAccess(card) if *card == uid)
+                && self
+                    .run
+                    .as_ref()
+                    .is_none_or(|r| !r.waiting_on_access(i + 1))
+        });
+        if !closing {
+            self.queue.push(Task::CloseAccess(uid));
+        }
+    }
+
+    /// The first-trash directive is private and lasts only this Runner turn.
+    /// Accessing a trashable card counts even if it cannot be paid for.
+    pub fn trashable_access_visible_to(&self, seat: Side) -> bool {
+        seat == Side::Runner
+            && self.active == Side::Runner
+            && self.runner_state.trashable_access == Some(self.serial)
+    }
+
     pub(crate) fn include_in_breach(&mut self, uid: Uid, include: bool) -> Result<()> {
         let (server, handle) = self
             .servers
@@ -97,12 +146,17 @@ pub struct Taxes {
     pub clicks: u8,
     pub net: u8,
     pub grip: u8,
-    pub grip_sources: Vec<crate::PrintId>,
+    grip_sources: Vec<crate::Source>,
     pub requires_copy: bool,
 }
 
 impl Taxes {
-    fn add(&mut self, id: crate::PrintId) {
+    pub fn grip_prints(&self) -> Vec<crate::PrintId> {
+        self.grip_sources.iter().map(|card| card.print).collect()
+    }
+
+    fn add(&mut self, source: crate::Source) {
+        let id = source.print;
         for m in definition(id).into_iter().flat_map(|d| d.modifiers) {
             match *m {
                 Modifier::StealCreditsHere(n) => {
@@ -114,7 +168,7 @@ impl Taxes {
                 Modifier::StealRequiresCopy => self.requires_copy = true,
                 Modifier::StealGripHere(n) => {
                     self.grip = self.grip.saturating_add(n);
-                    self.grip_sources.push(id);
+                    self.grip_sources.push(source);
                 }
                 _ => {}
             }
@@ -133,7 +187,7 @@ pub struct StealQuote {
 }
 
 impl StealQuote {
-    fn payable(&self, g: &Game) -> bool {
+    pub(super) fn payable(&self, g: &Game) -> bool {
         self.fee <= self.available
             && self.clicks <= g.runner.clicks
             && (self.net == 0 || !g.net_damage_cost_blocked())
@@ -160,6 +214,14 @@ impl Game {
             .unwrap_or(0)
     }
 
+    pub(crate) fn pay_grip_cost(&mut self, count: u8, sources: Vec<crate::Source>) -> Result<()> {
+        if count > 0 {
+            self.return_random_grip(count)?;
+            self.record_occurrence(crate::Occurrence::GripCost { count, sources });
+        }
+        Ok(())
+    }
+
     /// Draw without replacement and put each physical card on the bottom
     /// in sampled order. Rotate public handles on the hidden-zone transfer.
     pub(crate) fn return_random_grip(&mut self, count: u8) -> Result<()> {
@@ -172,7 +234,7 @@ impl Game {
             self.runner_state.check_grip |= self.runner.hand.is_empty();
             piece.faceup = false;
             self.rotate(&mut piece);
-            self.runner.deck.push(piece);
+            self.edit_deck(crate::Side::Runner).push(piece);
         }
         Ok(())
     }
@@ -186,15 +248,19 @@ impl Game {
             && !self.suppressed(self.corp.identity.uid)
     }
 
+    pub(crate) fn steal_restricted_outside_archives(&self) -> bool {
+        self.stolen_outside_archives
+            && definition(self.corp.identity.id).is_some_and(|d| {
+                d.modifiers
+                    .contains(&trace7_cards::Modifier::OneNonArchivesStealPerTurn)
+            })
+            && !self.suppressed(self.corp.identity.uid)
+    }
+
     pub fn cannot_steal(&self, p: &Piece, taxes: &Taxes) -> bool {
         self.steal_restricted()
-            || (self.stolen_outside_archives
-                && !self.corp.discard.iter().any(|q| q.uid == p.uid)
-                && definition(self.corp.identity.id).is_some_and(|d| {
-                    d.modifiers
-                        .contains(&trace7_cards::Modifier::OneNonArchivesStealPerTurn)
-                })
-                && !self.suppressed(self.corp.identity.uid))
+            || (self.steal_restricted_outside_archives()
+                && !self.corp.discard.iter().any(|q| q.uid == p.uid))
             || self.protected_titles.contains(&(p.id, self.serial))
             || self
                 .run
@@ -224,12 +290,12 @@ impl Game {
         if let Some(site) = site {
             for source in &site.root {
                 if source.rezzed && !self.suppressed(source.uid) {
-                    taxes.add(source.id);
+                    taxes.add(source.into());
                 }
             }
             for (server, source) in &run.lingering {
                 if server == &site.id {
-                    taxes.add(source.print);
+                    taxes.add(*source);
                 }
             }
         }
@@ -372,10 +438,34 @@ impl Game {
     }
 }
 
-fn start_access(g: &mut Game, uid: Uid) -> Result<()> {
+fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
     g.runner_state.required_trash = None;
     // Capture the audience before an observer can leave play while resolving.
     let card = crate::Source::from(g.piece(uid).ok_or("Missing access target")?);
+    g.accessed_turn = Some(g.serial);
+    // A nested access contributes to the enclosing run, never to an older
+    // run suspended while a new one is in progress.
+    // Count actual deck accesses here, after any fee, not selected
+    // breach slots. A direct access can read the same card again.
+    let from_rd = g.corp.deck.iter().any(|p| p.uid == uid);
+    if !from_rd
+        && g.corp.hand.iter().any(|p| p.uid == uid)
+        && let Some(breach) = g.run.as_mut().and_then(|r| r.breach_at_mut("hq"))
+        && !breach.seen_hq.contains(&uid)
+    {
+        breach.seen_hq.push(uid);
+    }
+    let mut scope = g.run.as_mut();
+    while let Some(run) = scope {
+        run.actual_accesses = run.actual_accesses.checked_add(1).ok_or("Access limit")?;
+        if from_rd {
+            run.rd_accessed = run.rd_accessed.checked_add(1).ok_or("Access limit")?;
+        }
+        if !run.interrupted.is_some_and(|i| i.during_run) {
+            break;
+        }
+        scope = run.suspended.as_deref_mut();
+    }
     let print = card.print;
     let kind = print.card().kind;
     if g.run.as_ref().is_some_and(|r| r.archived_copies.is_some())
@@ -430,18 +520,67 @@ fn start_access(g: &mut Game, uid: Uid) -> Result<()> {
     } else {
         None
     };
-    g.during_event(accessed, |g| access_reactions(g, card))
+    g.during_event(accessed, |g| {
+        // A title removed on access bypasses the entire trigger window.
+        if g.runner_state.remove_on_access.contains(&print) {
+            return super::instructions::remove(g, uid);
+        }
+        // Hosting an agenda or replacing an access from the heap can end
+        // this access before the Corp resolves its own abilities. Recheck
+        // the same physical target after any suspended Runner reaction.
+        let heap = !g.runner_state.access_from_heap.is_empty()
+            && !g.corp.discard.iter().any(|p| p.uid == uid);
+        let agenda = kind == Kind::Agenda
+            && (!g.runner_state.delayed.is_empty() || g.agenda_hosts(uid).next().is_some());
+        if !agenda && !heap {
+            return continue_access(g, uid, choice);
+        }
+        g.queue
+            .push(crate::effects::Task::ContinueAccess { uid, choice });
+        if agenda {
+            crate::runner::agenda_accessed(g, uid)?;
+        }
+        if heap {
+            for source in g.runner_state.access_from_heap.clone().into_iter().rev() {
+                if g.runner.discard.iter().any(|p| p.uid == source) {
+                    g.trigger_on(source, Event::AccessFromHeap, Some(uid))?;
+                }
+            }
+        }
+        Ok(())
+    })
 }
 
-fn access_reactions(g: &mut Game, card: crate::Source) -> Result<()> {
-    let uid = card.uid;
-    let print = card.print;
-    let kind = print.card().kind;
-    // A title removed on access bypasses the entire access trigger
-    // window, after recording the access for both players.
-    if g.runner_state.remove_on_access.contains(&print) {
-        return super::instructions::remove(g, uid);
+pub(crate) fn continue_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
+    if g.accessed_card() != Some(uid) {
+        return Ok(());
     }
+    // Resolve an active player's marked access before scheduling
+    // intrinsic card abilities. A successful trash ends this access.
+    if let Some(selection) = choice
+        && let Some(source) = current(g)?.trash_next_access.take()
+        && !matches!(selection, Choice::Archives(_))
+    {
+        g.queue
+            .push(crate::effects::Task::ContinueAccess { uid, choice });
+        return g.effects(
+            Side::Runner,
+            source,
+            &[Effect::Runner(trace7_cards::RunnerEffect::TrashOnAccess(
+                uid,
+            ))],
+        );
+    }
+    let kind = g.piece(uid).ok_or("Missing access target")?.id.card().kind;
+    access_reactions(g, uid, kind)?;
+    if let Some(choice) = choice {
+        return location_reactions(g, uid, choice);
+    }
+    // Set-aside cards do not belong to a server.
+    g.trigger(uid, Event::AccessedOutsideArchives)
+}
+
+fn access_reactions(g: &mut Game, uid: Uid, kind: Kind) -> Result<()> {
     g.trigger_conditions(uid, Event::Accessed)?;
     g.trigger(uid, Event::Accessed)?;
     if kind == Kind::Agenda {
@@ -502,12 +641,20 @@ pub fn finish_access(g: &mut Game, uid: Uid) -> Result<()> {
     Ok(())
 }
 
-fn run_bonus(g: &Game, run: &Run) -> u8 {
-    if !run.success_target() {
+fn run_bonus(g: &Game, run: &Run, successful: bool) -> u8 {
+    if !run.success_target(g) {
         return 0;
     }
     match run.spec.extra_access {
-        Access::Extra(n) => n,
+        // Fixed bonuses are granted by successful-run triggers. Memory
+        // bonuses use access count, which also fires on a neutral breach.
+        Access::Extra(n) => {
+            if successful {
+                n
+            } else {
+                0
+            }
+        }
         Access::UnusedMemory(limit) => {
             crate::runner::unused_memory(g).clamp(0, i16::from(limit)) as u8
         }
@@ -515,7 +662,7 @@ fn run_bonus(g: &Game, run: &Run) -> u8 {
     }
 }
 
-fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, u8)) -> usize {
+fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, usize)) -> usize {
     let mut quota = 0;
     if matches!(server, "hq" | "rd") {
         quota += g
@@ -547,17 +694,20 @@ fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, u
             };
             quota += usize::from(n);
             if n > 0 && matches!(server, "hq" | "rd") {
-                bonus(card, n);
+                bonus(card, usize::from(n));
             }
         }
     }
     quota += match run.spec.extra_access {
         Access::None | Access::Bottom => 0,
-        Access::Extra(_) | Access::UnusedMemory(_) => usize::from(run_bonus(g, run)),
-        Access::Virus => run
-            .source
-            .and_then(|uid| g.piece(uid))
-            .map_or(0, |p| g.viruses(p).max(0) as usize),
+        Access::Extra(_) | Access::UnusedMemory(_) => 0,
+        Access::Virus => run.source.and_then(|uid| g.piece(uid)).map_or(0, |p| {
+            let amount = g.viruses(p).max(0) as usize;
+            if amount > 0 {
+                bonus(p, amount);
+            }
+            amount
+        }),
     };
     quota
 }
@@ -624,7 +774,23 @@ pub(crate) fn needs_access_credits(g: &Game) -> bool {
                     .sum()
             } else {
                 let extra = replacement.map_or(0, |(_, extra)| usize::from(extra));
-                let quota = (1 + additional(g, run, &s.id, |_, _| {}) + extra)
+                // The breach event has not yet fired. Preview paid bonuses
+                // without spending counters or reading any central card.
+                let delayed = crate::runner::active(g)
+                    .filter_map(|p| {
+                        let (server, max) = definition(p.id)?.timing.access_for_power?;
+                        (s.id == server.id())
+                            .then_some((p.power.max(0) as usize).min(usize::from(max)))
+                    })
+                    .sum::<usize>();
+                let marked =
+                    usize::from(s.id == run.server && routes::marked_breach(g, run, &s.id));
+                let quota = (1
+                    + delayed
+                    + marked
+                    + additional(g, run, &s.id, |_, _| {})
+                    + usize::from(run_bonus(g, run, true))
+                    + extra)
                     .min(central_pile(g, &s.id).len());
                 g.steal_price(5, 0).max(6).saturating_mul(quota as i16)
             };
@@ -643,7 +809,7 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
         g.record_breach_replacement(source, Some(target));
         current(g)?.breach_target = Some(target);
         if extra > 0 {
-            g.record_reminder(crate::Occurrence::ExtraAccess(extra));
+            g.record_reminder(crate::Occurrence::ExtraAccess(usize::from(extra)));
         }
         quota += usize::from(extra);
     }
@@ -655,9 +821,10 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
         }
     });
     if matches!(run.breach_server(), "hq" | "rd") {
-        let n = run_bonus(g, run);
+        let n = run_bonus(g, run, run.successful);
+        quota += usize::from(n);
         if n > 0 {
-            g.record_reminder(crate::Occurrence::ExtraAccess(n));
+            g.record_reminder(crate::Occurrence::ExtraAccess(usize::from(n)));
         }
         g.runner_state.next_main_access.clear();
     }
@@ -710,7 +877,7 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
     routes::begin(g)
 }
 
-fn unseen<'a>(
+pub(super) fn unseen<'a>(
     cards: impl IntoIterator<Item = &'a Piece>,
     run: &'a Run,
 ) -> impl Iterator<Item = &'a Piece> {
@@ -767,7 +934,7 @@ fn complete(g: &mut Game) -> Result<()> {
     let run = active(g)?;
     let after = run.source.filter(|&uid| {
         !run.off_run()
-            && run.success_target()
+            && run.success_target(g)
             && g.piece(uid)
                 .is_some_and(|p| g.matches_trigger(p, Event::AfterAttackedBreach))
     });
@@ -1120,14 +1287,11 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
-    if g.run
-        .as_ref()
-        .is_some_and(|r| r.phase == Window::SelectAccess)
-    {
+    if let Some(run) = g.run.as_ref().filter(|r| r.phase == Window::SelectAccess) {
         if let Choice::SkipFaceup(_) = choice {
             return g.apply_declines(g.archive_declines(&[Action::Encounter(choice)])?);
         }
-        if g.can_order_archives() {
+        if !run.continuing_picks && g.starts_archive_order(run) {
             current(g)?.continuing_picks = true;
         }
         return access(g, choice);
@@ -1135,8 +1299,11 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
     let uid = g.accessed_card().ok_or("Missing access")?;
     prior::remember(g, uid, choice, false)?;
     if trashes_accessed_card(choice) {
-        let grip = g.trash_grip(g.piece(uid).ok_or("Missing trash target")?);
-        g.return_random_grip(grip)?;
+        let target = g.piece(uid).ok_or("Missing trash target")?;
+        let grip = g.trash_grip(target);
+        if grip > 0 {
+            g.pay_grip_cost(grip, vec![target.into()])?;
+        }
     }
     if let Choice::RemoveAccess { uid: source, cost } = choice {
         g.queue.push(crate::effects::Task::RemoveAccess {
@@ -1151,8 +1318,11 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         g.queue.push(crate::effects::Task::PowerTrashAccess {
             source,
             target: uid,
+            credits: cost,
         });
-        return crate::pay::stealth_pay(g, source, cost);
+        return g.pay_for(crate::PaymentReason::PowerAndStealth(source), |g| {
+            crate::pay::stealth_pay(g, source, cost)
+        });
     }
     if let Choice::TrashWithVirus(source) = choice {
         use crate::runner::virus::{Then, spend};
@@ -1210,7 +1380,7 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         if taxes.clicks > 0 {
             g.spend(Side::Runner, taxes.clicks)?;
         }
-        g.return_random_grip(taxes.grip)?;
+        g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
         // Spending non-pool credits may interrupt the steal. Keep the
         // accessed agenda in its original zone until those reactions end.
         if taxes.net == 0 && fee > 0 {
@@ -1226,8 +1396,18 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         }
         return pay_printed(g, uid);
     }
-    if matches!(choice, Choice::Leave) && crate::runner::access_left(g, uid)? {
-        return Ok(());
+    if let Choice::HostAccess { uid: source, cost } = choice {
+        // A payment observer can interrupt the debit. The accessed card
+        // stays in its original zone until that window has resolved.
+        g.start_card(source);
+        g.queue.push(crate::effects::Task::PaidAccessHost {
+            target: uid,
+            source,
+        });
+        return crate::pay::ability_pay(g, source, cost);
+    }
+    if choice == Choice::Leave {
+        return leave_access(g, uid, None);
     }
     if let Choice::Trash(cost) = choice {
         // Debit against the same physical card used to quote the cost.
@@ -1238,15 +1418,13 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
             card: card.into(),
             public: access_visible(g, Side::Corp),
         };
-        crate::pay::pay_receipt(g, cost, purpose)?;
+        // Keep the paid-for copy installed during reactions to the
+        // payment, even if that copy is itself a payment observer.
+        g.queue.push(crate::effects::Task::PaidAccessTrash(uid));
+        return crate::pay::pay_receipt(g, cost, purpose);
     }
     finish_access(g, uid)?;
     match choice {
-        Choice::HostAccess { uid: source, cost } => {
-            g.start_card(source);
-            crate::pay::ability_pay(g, source, cost)?;
-            g.host_corp(uid, source)
-        }
         Choice::FreeTrash(source) => {
             // A replacement destination does not undo a successful trash.
             // Resolve the reward after any reactions on the accessed card.
@@ -1272,13 +1450,6 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         Choice::TrashToDraw { uid: source, count } => {
             g.trash_as_cost(source)?;
             g.effects(Side::Runner, source, &[Effect::Draw(count)])?;
-            trash(g, uid)
-        }
-        Choice::Leave => Ok(()),
-        Choice::Trash(_) => {
-            // The accessed card sets its price. Paying it trashes that
-            // card by rule, independently of any of its access effects.
-            g.start_rule(crate::Rule::AccessTrash);
             trash(g, uid)
         }
         _ => Err("Invalid access action"),
@@ -1328,6 +1499,7 @@ pub(crate) fn pay_printed(g: &mut Game, uid: Uid) -> Result<()> {
 
 pub(crate) fn complete_steal(g: &mut Game, uid: Uid) -> Result<()> {
     finish_access(g, uid)?;
+    g.mission_collect(uid);
     if let Some(run) = &mut g.run {
         run.stolen = true;
         run.clean_breach = false;
@@ -1350,13 +1522,30 @@ pub(super) fn select(g: &mut Game, uid: Uid) -> Result<()> {
     let uid = g.accessed_card().ok_or("Missing access")?;
     finish_access(g, uid)?;
     for card in paid.selected {
-        g.trash(card)?;
+        g.trash_as_cost(card)?;
     }
     // Under a prohibition the Runner may still pay the cost.
     if g.piece(uid).is_some_and(|p| !g.runner_trash_blocked(p)) {
         trash(g, uid)?;
     }
     Ok(())
+}
+
+pub(crate) fn leave_access(g: &mut Game, uid: Uid, host: Option<Uid>) -> Result<()> {
+    if g.accessed_card() != Some(uid) {
+        return Err("The accessed card changed during a payment");
+    }
+    // Access-end reactions inspect the original zone. They may still
+    // need this exact card to reveal it after it has moved to a host.
+    let pending = crate::runner::access_left(g, uid)?;
+    if let Some(source) = host {
+        g.host_corp(uid, source)?;
+    }
+    if pending {
+        Ok(())
+    } else {
+        finish_access(g, uid)
+    }
 }
 
 pub(crate) fn trash_after_payment(g: &mut Game, uid: Uid) -> Result<()> {
@@ -1370,7 +1559,8 @@ pub(crate) fn trash_after_payment(g: &mut Game, uid: Uid) -> Result<()> {
 fn trash(g: &mut Game, uid: Uid) -> Result<()> {
     // Only the Runner trashing the revealed, active upgrade during
     // access can leave a lasting rule. Keep the original server.
-    if let Some(p) = g.piece(uid)
+    if !active(g)?.off_run()
+        && let Some(p) = g.piece(uid)
         && p.rezzed
         && !g.suppressed(uid)
         && let Some(site) = g
@@ -1489,7 +1679,10 @@ pub(super) fn access_at(g: &mut Game, choice: Choice, selected: Option<usize>) -
                 selected.unwrap_or_else(|| g.random(count))
             } else if let Some(index) = selected {
                 index
-            } else if r.spec.extra_access == Access::Bottom && r.breach_server() == "rd" {
+            } else if r.successful
+                && r.spec.extra_access == Access::Bottom
+                && r.breach_server() == "rd"
+            {
                 unseen(&g.corp.deck, r)
                     .count()
                     .checked_sub(1)
@@ -1507,9 +1700,6 @@ pub(super) fn access_at(g: &mut Game, choice: Choice, selected: Option<usize>) -
                 .remaining
                 .checked_sub(1)
                 .ok_or("No remaining central access")?;
-            if r.breach_server() == "hq" {
-                r.seen_hq.push(uid);
-            }
             uid
         }
         _ => return Err("Invalid access slot"),
@@ -1539,9 +1729,7 @@ pub(super) fn enter_slot(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
         *left = left.checked_sub(1).ok_or("No direct access remaining")?;
     }
     run.index += 1;
-    if choice == Choice::Central && run.breach_server() == "rd" {
-        run.rd_accessed += 1;
-    } else if choice == Choice::Central && run.breach_server() == "hq" {
+    if choice == Choice::Central && run.breach_server() == "hq" {
         run.hq_accessed += 1;
     }
     run.visited.push(uid);
@@ -1573,10 +1761,10 @@ fn reveal(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
     run.access = Some(uid);
     run.prevent_steal = false;
     g.raid_access(uid);
-    start_access(g, uid)?;
-    if g.accessed_card() != Some(uid) {
-        return Ok(());
-    }
+    start_access(g, uid, Some(choice))
+}
+
+fn location_reactions(g: &mut Game, uid: Uid, choice: Choice) -> Result<()> {
     // Accessing a root of Archives still counts as an installed access.
     if !matches!(choice, Choice::Archives(_)) {
         g.trigger(uid, Event::AccessedOutsideArchives)?;
@@ -1596,7 +1784,6 @@ fn reveal(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
             g.trigger(g.corp.identity.uid, Event::FaceupAgendaAccessed)?;
         }
     }
-    crate::runner::agenda_accessed(g, uid)?;
     if g.runner.identity.used != Some(g.serial)
         && g.piece(uid)
             .is_some_and(|p| p.id.card().kind == Kind::Operation)
@@ -1609,16 +1796,35 @@ fn reveal(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
             Some(uid),
         )?;
     }
-    if let Some(source) = current(g)?.trash_next_access.take()
-        && !matches!(choice, Choice::Archives(_))
-    {
-        g.effects(
-            Side::Runner,
-            source,
-            &[Effect::Runner(trace7_cards::RunnerEffect::TrashOnAccess(
-                uid,
-            ))],
-        )?;
-    }
     Ok(())
+}
+
+/// tests/server/legacyFlags.test.ts:8. Today's state stores the stacked
+/// bonus and the remaining rez budget, not the names of the sources.
+#[test]
+fn a_second_save_preserves_stacked_central_bonuses_and_a_spent_ice_rez() {
+    use crate::test_support::{install, restore, table};
+    let mut game = table();
+    let uid = install(&mut game, "ice_wall");
+    let mut ice = game.server_mut("hq").unwrap().ice.pop().unwrap();
+    ice.rezzed = false;
+    game.server_mut("rd").unwrap().ice.push(ice);
+    game.apply(crate::Action::Run("rd".into())).unwrap();
+    game.central_extra_access = 4;
+    game.run.as_mut().unwrap().ice_rezzes_left = Some(0);
+    for _ in 0..2 {
+        game = restore(&game);
+        let run = game.run.as_ref().unwrap();
+        for (central, n) in [("hq", 5), ("rd", 5), ("archives", 1)] {
+            assert_eq!(1 + additional(&game, run, central, |_, _| {}), n);
+        }
+        let mut options = Vec::new();
+        game.rez_options(&mut options, Some(uid));
+        assert!(
+            !options
+                .iter()
+                .any(|a| matches!(a,crate::Action::Rez{uid:target,..} if *target==uid))
+        );
+        assert!(!game.ice_rez_available(0));
+    }
 }

@@ -9,7 +9,7 @@ impl Game {
     }
 
     pub fn reversible_since(&self, previous: u64) -> bool {
-        self.winner.is_none() && self.disclosure == previous
+        !self.is_finished() && self.disclosure == previous
     }
 
     pub fn disclose(&mut self) {

@@ -11,10 +11,23 @@ pub(crate) const CARDS: crate::Definitions = &[
         "kakurenbo",
         &Definition {
             play: &[
-                Effect::Corp(CorpEffect::Batch(crate::orders::Batch::TrashAndConceal)),
+                Effect::Corp(CorpEffect::Batch(crate::orders::Batch::TrashHq {
+                    max: None,
+                    purpose: true,
+                })),
+                Effect::Corp(CorpEffect::ConcealArchives),
                 order(Orders::InstallFrom(Origin::Archives)),
             ],
             remove_after_play: Some(crate::Removal::LeaveGame),
+            batch: Some(|_| crate::batches::Plan {
+                prompt: Some(crate::ability::Text::Key(
+                    "Trash any number of cards from HQ",
+                )),
+                hint: Some(crate::ability::Text::Key(
+                    "All of Archives turns facedown. Then you may install a card from there with 2 advancement counters.",
+                )),
+                ..crate::batches::Plan::DEFAULT
+            }),
             order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install in the root of a remote server?",
                 destination: Some("Choose a remote"),
@@ -115,6 +128,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sync_rerouting",
         &Definition {
+            ai: &[crate::ai::Hint::Optional(
+                crate::ai::Optional::PayToAvoidTag,
+            )],
             requires: &[Condition::NoLockdown],
             triggers: &[when(Event::RunStarted, |_| {
                 Decision::Choose(Choice {
@@ -207,6 +223,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fully_operational",
         &Definition {
+            ai: &[crate::ai::Hint::ProtectedRemoteIncome],
             order_rule: Some(&Rule::Modes(Menu {
                 public_trigger: None,
                 count: Count::RepeatPerDefendedRemote(
@@ -225,6 +242,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "complete_image",
         &Definition {
+            timing: crate::eligibility::Timing {
+                damage_threat: Some(|p| p.can_draw),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             requires: &[Condition::SuccessfulLastTurn, Condition::RunnerPoints(3)],
             triggers: &[when(Event::Played, |_| Decision::Name {
                 hint: Naming::Side(Side::Runner),

@@ -95,6 +95,7 @@ fn discard(g: &mut Game, uid: Uid, mut selected: Vec<Uid>, count: usize) -> Resu
     {
         g.trash_by(Runner, uid)?;
     }
+    let first_rd = selected.get(hq).copied();
     for uid in selected {
         let mut p = g.take(uid)?;
         if g.activity.is_some() {
@@ -108,6 +109,9 @@ fn discard(g: &mut Game, uid: Uid, mut selected: Vec<Uid>, count: usize) -> Resu
     }
     if !cards.is_empty() {
         g.record_occurrence(crate::Occurrence::Sabotage { source, hq, cards });
+    }
+    if let Some(uid) = first_rd {
+        g.corp_trashed_from_rd(uid)?;
     }
     Ok(())
 }
@@ -143,6 +147,15 @@ pub fn replacing(g: &Game) -> bool {
     };
     matches!(p.question, Question::Sabotage { .. } | Question::Reveal(_))
         && g.run.as_ref().is_some_and(|r| r.source == Some(p.source))
+}
+
+pub(crate) fn can_replace(d: &trace7_cards::Definition, server: &str) -> bool {
+    d.modifiers.iter().any(|m| {
+        matches!(
+            (m, server),
+            (Modifier::ReplaceSabotage(_), "hq") | (Modifier::ReplaceRevealTrash(_), "rd")
+        )
+    })
 }
 
 /// Return true for a source-specific replacement, even if the central pile
@@ -187,16 +200,15 @@ pub(crate) fn replace(g: &mut Game) -> Result<bool> {
 pub(crate) fn full_break(g: &mut Game, first_host: Option<Uid>) -> Result<bool> {
     let Some(r) = g
         .run
-        .as_mut()
+        .as_ref()
         .filter(|r| r.phase == run::Window::EncounterIce && !r.full_break_triggered)
     else {
         return Ok(false);
     };
-    if r.subs.is_empty() || r.subs.iter().any(|row| !row.broken) {
+    if r.subs.iter().any(|row| !row.broken) {
         return Ok(false);
     }
     let Some(ice) = r.ice else { return Ok(false) };
-    r.full_break_triggered = true;
     let source = r
         .subs
         .first()
@@ -205,11 +217,18 @@ pub(crate) fn full_break(g: &mut Game, first_host: Option<Uid>) -> Result<bool> 
     if !g.piece(ice).is_some_and(|p| p.rezzed) {
         return Ok(false);
     }
+    g.run.as_mut().ok_or(INVALID)?.full_break_triggered = true;
     // The queue unwinds in reverse order, active player's abilities first.
+    // Register both players' effects before resolving either group.
+    if g.active == Corp {
+        super::reactions::full_break(g, source, first_host)?;
+    }
     g.trigger_conditions(ice, Event::FullBreak)?;
     g.trigger_ice_roots(ice, Event::FullBreakHere)?;
     g.trigger_on(ice, Event::FullBreak, source)?;
-    super::reactions::full_break(g, source, first_host)?;
+    if g.active == Runner {
+        super::reactions::full_break(g, source, first_host)?;
+    }
     Ok(true)
 }
 
@@ -301,8 +320,17 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
             Ok(())
         }
         (Offer(Response::DrawSabotage { draw, sabotage: n }), Choice::Accept) => {
-            g.draw(Runner, draw.into())?;
-            sabotage(g, uid, n)
+            // A replacement can interrupt the draw. Keep the second
+            // instruction under this activation until the draw finishes.
+            g.queue.push(crate::effects::Task::Apply {
+                owner: Runner,
+                source: uid,
+                event: None,
+                subject: None,
+                sibling: None,
+                effect: Effect::Runner(trace7_cards::RunnerEffect::Response(Response::Sabotage(n))),
+            });
+            g.draw(Runner, draw.into())
         }
         (Offer(Response::PowerSabotage(n)), Choice::Accept) => {
             g.spend_power(uid, 1)?;
@@ -311,17 +339,7 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
             }
             sabotage(g, uid, n)
         }
-        (Recover { top }, Choice::Card(target)) => {
-            let mut p = g.take(target)?;
-            p.faceup = false;
-            g.rotate(&mut p);
-            if top {
-                g.runner.deck.insert(0, p)
-            } else {
-                g.runner.deck.push(p)
-            }
-            Ok(())
-        }
+        (Recover { top }, Choice::Card(target)) => g.place_discard_on_deck(Runner, target, !top),
         (Exchange, Choice::Card(target)) => {
             g.effects(Runner, uid, &[Effect::Draw(1)])?;
             g.trash(target)

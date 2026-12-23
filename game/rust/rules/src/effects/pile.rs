@@ -2,6 +2,7 @@
 //! notifying trash observers. Exposures are separate, ordered events.
 use super::*;
 use cards::selection::RunnerPile::{self, *};
+pub(super) mod batch;
 
 /// Exposure predictions list the Corp installable types first.
 pub const PREDICTIONS: &[Kind] = {
@@ -34,6 +35,47 @@ pub fn event_choices(g: &Game) -> Vec<PrintId> {
         .collect()
 }
 
+/// Match the private pre-deal picker to a single identity's still-unfilled
+/// supply. Declining a partial selection is never an answer to this prompt.
+pub fn event_slots(g: &Game, host: Uid, available: usize) -> Option<usize> {
+    let identity = &g.runner.identity;
+    let supply = definition(identity.id)?.event_supply?;
+    if host != identity.uid {
+        return None;
+    }
+    let assigned = g.hosted.iter().filter(|p| p.host == Some(host)).count();
+    Some(
+        usize::from(supply.count)
+            .saturating_sub(assigned)
+            .min(available),
+    )
+}
+
+/// Validate all names against the same offer, before creating any copies.
+/// The first name is the ordinary submitted action, followed by this suffix.
+pub(crate) fn event_batch(g: &Game, selected: &[Action]) -> Option<Vec<PrintId>> {
+    let prompt = g.prompt?;
+    if g.side != Runner || prompt.effect != Effect::RunnerPile(CreateEvents) {
+        return None;
+    }
+    let mut available = event_choices(g);
+    if selected.is_empty() || selected.len() != event_slots(g, prompt.source, available.len())? {
+        return None;
+    }
+    let mut names = Vec::with_capacity(selected.len() - 1);
+    for (i, action) in selected.iter().enumerate() {
+        let Action::Name(id) = action else {
+            return None;
+        };
+        let index = available.iter().position(|p| p == id)?;
+        available.swap_remove(index);
+        if i > 0 {
+            names.push(*id);
+        }
+    }
+    Some(names)
+}
+
 /// Card effects waive the basic play action. Additional clicks and
 /// payments still apply unless the granting text explicitly waives them.
 fn granted_event(g: &Game, p: &Piece, free: bool) -> Option<(u8, i16)> {
@@ -61,6 +103,9 @@ fn play_event(g: &mut Game, uid: Uid, free: bool) -> Result<()> {
         g.spend(Runner, clicks)?;
     }
     let from = g.location_before_move(uid);
+    let position = (!free)
+        .then(|| runner::discount::Position::capture(g, uid, &from))
+        .flatten();
     let mut card = g.take(uid)?;
     card.host = None;
     if free {
@@ -70,6 +115,7 @@ fn play_event(g: &mut Game, uid: Uid, free: bool) -> Result<()> {
         g,
         card,
         runner::discount::Destination::Event { basic: false, from },
+        position,
     )
 }
 
@@ -121,22 +167,17 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             | AccessRoot
     );
     let zone = match rule {
-        TrashEquipmentForDraw { .. }
-        | TrashHardwareToStore(_)
-        | ExtraEvent
-        | BottomDrawn { .. }
-        | BottomAndDraw
-        | ShuffleFromGrip
-        | TrashCopies(_) => &g.runner.hand[..],
+        MoveCards {
+            movement: cards::selection::batch::Movement::TrashInstalled,
+            ..
+        } => &g.rig[..],
+        MoveCards { .. } | ExtraEvent | BottomDrawn { .. } | ShuffleFromGrip => &g.runner.hand[..],
         TrashPrefix(n) | TakeProgram(n) | OrderPrefix { count: n, .. } | Look(n) => {
             &g.runner.deck[..usize::from(n).min(g.runner.deck.len())]
         }
-        TrashOne
-        | TrashGrip(_)
-        | TrashBeforeRun(_)
-        | RunToll(_)
-        | TrashPrograms { .. }
-        | TrashToWeakenIce(_) => &g.runner.hand[..],
+        TrashOne | TrashGrip(_) | TrashBeforeRun(_) | RunToll(_) | TrashToWeakenIce(_) => {
+            &g.runner.hand[..]
+        }
         ReserveProgram(_) | ReserveInstall { .. } | ReserveRecycle { .. } => {
             &g.runner.resolving[..]
         }
@@ -144,23 +185,16 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
         CounterForfeit(_) => &g.corp.scored[..],
         ForfeitForPoints(_) | Forfeit => &g.runner.scored[..],
         SwapStolen(_) => &g.corp.scored[..],
-        ReturnHostedHq { .. } | RetrieveHosted(_) | AdvanceProject(_) => &g.hosted[..],
-        ScrapEquipment => &g.runner.hand[..],
+        ReturnHostedHq { .. } | RetrieveHosted(_) => &g.hosted[..],
         AgendaOrPeek(_) => &g.corp.hand[..],
         RevealSubtype(_) | InstallProgramFree(_) => &g.runner.hand[..],
         HostOnResource | ReturnInstalled(_) => &g.rig[..],
-        HostFromStack => &g.runner.deck[..],
-        HostEquipment | HostPrograms | StoreFacedown(_) | StartProject | StoreNonProgram
-        | InstallFacedown | TrashToInstall => &g.runner.hand[..],
+        StoreFacedown(_) | InstallFacedown => &g.runner.hand[..],
         TakeHeld | ShuffleHeld(_) | PlayHeld => &g.hosted[..],
         ExpiringInstall => &g.rig[..],
-        TrashOtherForAccess(_)
-        | TrashConnection
-        | TrashAsCost(_)
-        | TrashForPrice(_)
-        | TrashForDraw { .. }
-        | VirusOnEmpty(_)
-        | VirusOnGains(_) => &g.rig[..],
+        TrashConnection | TrashAsCost(_) | TrashForPrice(_) | VirusOnEmpty(_) | VirusOnGains(_) => {
+            &g.rig[..]
+        }
         _ if board || remote => &[],
         _ if g.heap_locked() => &[],
         _ => &g.runner.discard[..],
@@ -174,14 +208,11 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             TakeProgram(_) => p.id.card().kind == Kind::Program,
             TrashPrefix(_)
             | TrashCorp(_)
-            | BottomAndDraw
             | TrashAsCost(_)
             | ShuffleFromGrip
-            | TrashCopies(_)
             | OrderPrefix { .. }
             | OfferHeapPair => true,
             OmitStartingCard | CreateEvents => false,
-            AdvanceProject(host) => p.host == Some(host) && p.power > 0,
             ReserveProgram(host) => {
                 p.id.card().kind == Kind::Program
                     && g.runner_state.reserved.contains(&(host, p.uid))
@@ -210,28 +241,13 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
                         .is_some_and(|rule| (rule.accepts)(p.id))
                     && runner::eligible_free(g, p)
             }
-            HostFromStack => {
-                (p.id.card().has_subtype("virus") || p.id.card().has_subtype("weapon"))
-                    && !g
-                        .selected
-                        .iter()
-                        .any(|uid| g.piece(*uid).is_some_and(|q| q.id == p.id))
-            }
-            StoreNonProgram => matches!(p.id.card().kind, Kind::Resource | Kind::Hardware),
-            HostPrograms => p.id.card().kind == Kind::Program,
-            HostEquipment | StartProject => {
-                matches!(p.id.card().kind, Kind::Hardware | Kind::Program)
-            }
-            StoreFacedown(_) | InstallFacedown | TrashToInstall => true,
+            // Storage choices use the source's own zone and candidate filter.
+            Storage(_) | Trade => false,
+            StoreFacedown(_) | InstallFacedown => true,
             ReturnUnrezzed(_) => !p.rezzed,
             ExposeOptional => !p.rezzed && !p.faceup,
             SwapStolen(_) => true,
             RecoverFaction => p.id.card().faction == g.runner.identity.id.card().faction,
-            TrashEquipmentForDraw { .. } => {
-                matches!(p.id.card().kind, Kind::Hardware | Kind::Program)
-            }
-            TrashOtherForAccess(_) => g.prompt.is_none_or(|q| p.uid != q.source),
-            TrashHardwareToStore(_) => p.id.card().kind == Kind::Hardware,
             PlayHeld => can_offer_event(g, p),
             ExtraEvent | ReplayEvent { .. } => {
                 !p.id.card().has_subtype("priority")
@@ -242,10 +258,9 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             RemoveFromPair(pair) => pair.contains(&p.uid),
             Look(_) | RecoverOne | Recycle(_) | Forfeit | TrashOne | TrashGrip(_)
             | TrashBeforeRun(_) | RunToll(_) | TrashToWeakenIce(_) => true,
-            BottomProgram | TrashPrograms { .. } => p.id.card().kind == Kind::Program,
-            TrashForDraw { .. } => true,
+            BottomProgram => p.id.card().kind == Kind::Program,
+            MoveCards { movement, .. } => movement.accepts(p.id.card().kind),
             SwapUnrezzedIce => !p.rezzed && p.id.card().kind == Kind::Ice,
-            ScrapEquipment => matches!(p.id.card().kind, Kind::Hardware | Kind::Program),
             AgendaOrPeek(_) => p.id.card().kind == Kind::Agenda,
             RevealSubtype(kind) => p.id.card().has_subtype(kind.name()),
             HostOnResource => p.faceup && p.id.card().kind == Kind::Resource,
@@ -297,10 +312,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             }
             PredictExposure { .. } => !p.rezzed && !p.faceup,
             ExposeMany(_) => p.id.card().side == Corp && !p.rezzed && !p.faceup,
-            RecycleTrash(_) => p.id.card().text.lines().any(|line| {
-                line.split_once(':')
-                    .is_some_and(|(cost, _)| cost.contains("[trash]"))
-            }),
+            RecycleTrash(_) => p.id.card().has_trash_cost,
             RecycleDifferent(_) => !g.selected.iter().any(|&uid| {
                 g.piece(uid)
                     .is_some_and(|q| q.id.card().title == p.id.card().title)
@@ -318,35 +330,17 @@ pub(super) fn remaining(g: &Game, rule: RunnerPile) -> Option<usize> {
             );
         }
         SwapUnrezzedIce => 2,
-        ScrapEquipment | RevealSubtype(_) => return Some(available(g, rule).count()),
-        HostPrograms => {
-            return Some(
-                g.runner
-                    .hand
-                    .iter()
-                    .filter(|p| p.id.card().kind == Kind::Program)
-                    .count(),
-            );
+        RevealSubtype(_) | MoveCards { limit: None, .. } => {
+            return Some(available(g, rule).count());
         }
-        BottomAndDraw | TrashCopies(_) => {
-            return Some(g.runner.hand.len().saturating_sub(g.selected.len()));
-        }
+        MoveCards { limit: Some(n), .. } => n,
         ReserveRecycle { keep, .. } => keep,
         TrashPrefix(count) | OrderPrefix { count, .. } => count,
         ShuffleHeld(n) | StoreFacedown(n) => n,
         ReturnHostedHq { count, .. } => count,
-        HostFromStack | OfferHeapPair => 2,
-        RecycleDifferent(n)
-        | Recycle(n)
-        | TrashAsCost(n)
-        | TrashForDraw { limit: n, .. }
-        | DerezMany(n)
-        | TrashCorp(n)
-        | ExposeMany(n)
-        | TrashGrip(n)
-        | TrashBeforeRun(n)
-        | RunToll(n)
-        | TrashPrograms { limit: n, .. } => n,
+        OfferHeapPair => 2,
+        RecycleDifferent(n) | Recycle(n) | TrashAsCost(n) | DerezMany(n) | TrashCorp(n)
+        | ExposeMany(n) | TrashGrip(n) | TrashBeforeRun(n) | RunToll(n) => n,
         _ => return None,
     };
     let n = usize::from(max).checked_sub(g.selected.len())?;
@@ -369,28 +363,21 @@ pub(super) fn remaining(g: &Game, rule: RunnerPile) -> Option<usize> {
 fn optional(rule: RunnerPile) -> bool {
     matches!(
         rule,
-        TrashEquipmentForDraw { .. }
-            | TrashOtherForAccess(_)
-            | ReserveProgram(_)
+        ReserveProgram(_)
             | ReserveInstall { .. }
             | ChallengeIce { .. }
             | RecycleTrash(_)
             | CounterForfeit(_)
             | CorpRez
             | RetrieveHosted(_)
-            | HostFromStack
-            | HostPrograms
             | StoreFacedown(_)
             | SwapStolen(_)
-            | TrashHardwareToStore(_)
             | ExtraEvent
             | InstallFacedown
             | ExposeOptional
             | PlayHeld
             | Look(_)
-            | BottomAndDraw
-            | TrashCopies(_)
-            | ScrapEquipment
+            | MoveCards { .. }
             | AgendaOrPeek(_)
             | RevealSubtype(_)
             | TrashPrefix(_)
@@ -398,16 +385,30 @@ fn optional(rule: RunnerPile) -> bool {
             | OfferHeapPair
             | BottomProgram
             | RecycleDifferent(_)
-            | TrashPrograms { .. }
             | ExposeMany(_)
             | DerezMany(_)
             | TrashArchivedCopy
-            | TrashForDraw { .. }
             | TrashToWeakenIce(_)
     )
 }
 
-pub(super) fn options(g: &Game, rule: RunnerPile, out: &mut Vec<Action>) {
+pub(crate) fn options(g: &Game, source: Uid, rule: RunnerPile, out: &mut Vec<Action>) {
+    if rule == Trade {
+        out.extend(g.trade_targets(source).map(|p| Action::Select(p.uid)));
+        if g.trade(source).is_some_and(|t| t.optional) {
+            out.push(Action::Answer(false));
+        }
+        return;
+    }
+    if let Storage(step) = rule {
+        out.extend(g.storage_targets(source, step).map(Action::Select));
+        if g.storage_choice(source, step)
+            .is_some_and(|c| c.repeat.is_some())
+        {
+            out.push(Action::Answer(false));
+        }
+        return;
+    }
     if rule == OmitStartingCard {
         out.extend(g.starting_cards().map(Action::Name));
         return;
@@ -457,6 +458,23 @@ pub(super) fn run_after_trash(
 }
 
 pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
+    if rule == Trade {
+        if g.trade_targets(source).next().is_some() {
+            g.ask(Runner, Runner, source, Effect::RunnerPile(rule))?;
+        }
+        return Ok(());
+    }
+    if let Storage(step) = rule {
+        if g.storage_targets(source, step).next().is_some() {
+            g.ask(Runner, Runner, source, Effect::RunnerPile(rule))?;
+        } else if g
+            .storage_choice(source, step)
+            .is_some_and(|c| c.repeat.is_some())
+        {
+            g.selected.clear();
+        }
+        return Ok(());
+    }
     if let Look(count) = rule {
         g.look_at_top(Runner, Runner, count.into(), true);
     }
@@ -470,17 +488,9 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
         return g.ask(Runner, Runner, source, Effect::RunnerPile(rule));
     }
     if rule == CreateEvents {
-        let supply = definition(g.runner.identity.id)
-            .and_then(|d| d.event_supply)
-            .ok_or("Missing event supply")?;
-        if g.hosted.iter().filter(|p| p.host == Some(source)).count() < usize::from(supply.count)
-            && !event_choices(g).is_empty()
-        {
+        if event_slots(g, source, event_choices(g).len()).ok_or("Missing event supply")? > 0 {
             return g.ask(Runner, Runner, source, Effect::RunnerPile(rule));
         }
-        return Ok(());
-    }
-    if matches!(rule, TrashOtherForAccess(_)) && !g.rig.iter().any(|p| p.uid != source) {
         return Ok(());
     }
     if rule == PlayHeld {
@@ -544,20 +554,13 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             }
             for uid in std::mem::take(&mut g.selected) {
                 let mut card = g.take(uid)?;
+                let source = crate::Source::from(&card);
+                let public = card.faceup;
                 card.host = None;
-                card.faceup = false;
                 card.runner_seen = false;
-                g.rotate(&mut card);
-                g.corp.hand.push(card);
+                g.returned_card(card, source, public, true);
             }
             g.ask(Runner, Runner, source, Effect::OptionalRandomHqAccess)?;
-        }
-        HostFromStack => {
-            for uid in std::mem::take(&mut g.selected) {
-                let card = g.take(uid)?;
-                g.host_card(card, source, true)?;
-            }
-            g.shuffle(Runner);
         }
         RetrieveHosted(host) => {
             if !g.hosted.iter().any(|p| p.host == Some(host)) {
@@ -584,7 +587,6 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 g.add_to_score_area(card, Runner, false)?;
             }
         }
-        HostPrograms => g.selected.clear(),
         StoreFacedown(_) => {
             for uid in std::mem::take(&mut g.selected) {
                 g.host_hidden(source, uid)?;
@@ -596,23 +598,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 runner::swap_ice(g, crate::Side::Runner, a, b)?;
             }
         }
-        ScrapEquipment => {
-            let group = std::mem::take(&mut g.selected);
-            let amount = group
-                .iter()
-                .filter_map(|&uid| g.piece(uid)?.id.card().cost)
-                .try_fold(0i16, i16::checked_add)
-                .ok_or("Install discount overflow")?;
-            let search = cards::selection::StackChoice::Equipment(amount);
-            g.effects(
-                Runner,
-                source,
-                &[Effect::Runner(cards::RunnerEffect::SearchStack(search))],
-            )?;
-            for uid in group {
-                g.trash_by(Runner, uid)?;
-            }
-        }
+        MoveCards { movement, .. } => batch::commit(g, source, movement)?,
         AgendaOrPeek(count) => {
             g.inspect_prefix(Runner, Corp, count.into(), true, true);
         }
@@ -656,6 +642,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             );
         }
         OrderPrefix { count, bottom } => {
+            g.runner_state.stack.changed();
             let cards = g
                 .runner
                 .deck
@@ -669,14 +656,14 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 cards.swap(slot, i);
             }
             if bottom {
-                g.runner.deck.rotate_left(count as usize);
+                g.edit_deck(crate::Side::Runner).rotate_left(count as usize);
             }
         }
         ShuffleHeld(_) => {
             for uid in std::mem::take(&mut g.selected) {
                 let mut p = g.take(uid)?;
                 p.host = None;
-                g.runner.deck.insert(0, p);
+                g.edit_deck(crate::Side::Runner).insert(0, p);
             }
             g.shuffle(Runner);
         }
@@ -691,11 +678,18 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 );
             }
         }
-        RecycleTrash(_) | RecycleDifferent(_) | Recycle(_) => {
+        RecycleTrash(_) => {
+            // Each return was committed at selection time. Retain only the
+            // batch membership for the limit and the public shuffle count.
+            let count = g.selected.len();
+            g.selected.clear();
+            g.shuffle_batch(Runner, crate::ShuffleBatch::Discard(count));
+        }
+        RecycleDifferent(_) | Recycle(_) => {
             let count = g.selected.len();
             let mut titles = Vec::new();
             for uid in std::mem::take(&mut g.selected) {
-                let mut p = g.take(uid)?;
+                let p = g.take(uid)?;
                 if matches!(rule, RecycleDifferent(_)) {
                     let title = p.id.card().title.as_str();
                     if titles.contains(&title) {
@@ -703,31 +697,12 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                     }
                     titles.push(title);
                 }
-                p.faceup = false;
-                g.rotate(&mut p);
-                g.runner.deck.insert(0, p);
+                g.return_for_shuffle(p);
             }
-            if matches!(rule, RecycleDifferent(_) | RecycleTrash(_)) {
+            if matches!(rule, RecycleDifferent(_)) {
                 g.shuffle_batch(Runner, crate::ShuffleBatch::Discard(count));
             } else {
                 g.shuffle(Runner);
-            }
-        }
-        BottomAndDraw => {
-            let cards = std::mem::take(&mut g.selected);
-            let draws = cards.len();
-            for uid in cards {
-                let mut p = g.take(uid)?;
-                if p.created {
-                    g.runner.removed.push(p);
-                } else {
-                    p.faceup = false;
-                    g.rotate(&mut p);
-                    g.runner.deck.push(p);
-                }
-            }
-            if draws > 0 {
-                g.draw(Runner, draws)?;
             }
         }
         TrashAsCost(n) => {
@@ -741,40 +716,12 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 }
             }
         }
-        TrashCopies(multiplier) => {
-            let selected = std::mem::take(&mut g.selected);
-            let mut group = Vec::with_capacity(selected.len());
-            for uid in selected {
-                group.push(g.take(uid)?);
-            }
-            let copies = group
-                .iter()
-                .filter(|p| g.rig.iter().any(|q| q.faceup && p.id == q.id))
-                .count();
-            let n = u8::try_from(copies * multiplier as usize).map_err(|_| "Draw limit")?;
-            if n > 0 {
-                g.effects(Runner, source, &[Effect::Draw(n)])?;
-            }
-            if !group.is_empty() {
-                g.trash_hand_batch(Runner, group)?;
-            }
-        }
-        TrashOne | TrashGrip(_) | TrashBeforeRun(_) | RunToll(_) | TrashPrograms { .. } => {
+        TrashOne | TrashGrip(_) | TrashBeforeRun(_) | RunToll(_) => {
             let selected = std::mem::take(&mut g.selected);
             if let TrashGrip(required) | TrashBeforeRun(required) | RunToll(required) = rule
                 && selected.len() != usize::from(required)
             {
                 return Err("Incomplete trash payment");
-            }
-            if let TrashPrograms {
-                base, per_program, ..
-            } = rule
-            {
-                // One gain after all trash reactions, including the optional zero-card choice.
-                let amount = base + per_program * selected.len() as i16;
-                if amount > 0 {
-                    g.effects(Runner, source, &[Effect::Gain(amount)])?;
-                }
             }
             let start = g.runner.discard.len();
             for uid in selected {
@@ -783,24 +730,6 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 g.runner.discard.push(p);
             }
             g.heap_batch(start, crate::Location::Hand, Runner)?;
-        }
-        TrashForDraw { double_for, .. } => {
-            // Snapshot subtypes before the first card (or its host) moves.
-            let chosen: Vec<_> = std::mem::take(&mut g.selected)
-                .into_iter()
-                .map(|uid| {
-                    let bonus = g
-                        .piece(uid)
-                        .is_some_and(|p| p.faceup && p.id.card().has_subtype(double_for.subtype()));
-                    (uid, bonus)
-                })
-                .collect();
-            g.queue.push(Task::DrawForMoved(chosen.clone()));
-            for (uid, _) in chosen {
-                if g.rig.iter().any(|p| p.uid == uid) {
-                    g.trash_by(Runner, uid)?;
-                }
-            }
         }
         TrashCorp(_) => {
             for uid in std::mem::take(&mut g.selected) {
@@ -825,6 +754,38 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
 }
 
 pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Action) -> Result<()> {
+    if rule == Trade {
+        return match action {
+            Action::Answer(false) if g.trade(source).is_some_and(|t| t.optional) => Ok(()),
+            Action::Select(uid) => g
+                .trade_terms(source, uid)
+                .ok_or("Invalid trade")?
+                .resolve(g),
+            _ => Err("Invalid trade selection"),
+        };
+    }
+    if let Storage(step) = rule {
+        return match action {
+            Action::Select(uid) => {
+                g.resolve_storage(source, step, uid)?;
+                if g.storage_choice(source, step)
+                    .is_some_and(|c| c.repeat.is_some())
+                {
+                    g.selected.push(uid);
+                    begin(g, source, rule)?;
+                }
+                Ok(())
+            }
+            Action::Answer(false)
+                if g.storage_choice(source, step)
+                    .is_some_and(|c| c.repeat.is_some()) =>
+            {
+                g.selected.clear();
+                Ok(())
+            }
+            _ => Err("Invalid storage choice"),
+        };
+    }
     match action {
         Action::Name(id) if rule == OmitStartingCard && g.starting_cards().any(|p| p == id) => {
             g.runner_state.omitted_start = Some(id);
@@ -846,43 +807,7 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             OmitStartingCard => Err("Expected a directive"),
             ExposeOptional => g.expose(uid),
             ReturnUnrezzed(_) => g.return_to_hand(uid).map(|_| ()),
-            TrashToInstall => {
-                g.effects(
-                    Runner,
-                    source,
-                    &[
-                        Effect::TrashSourceAsCost,
-                        Effect::Runner(trace7_cards::RunnerEffect::InstallProgramFromHeap),
-                    ],
-                )?;
-                g.trash_as_cost(uid)
-            }
-            HostPrograms => {
-                let card = g.take(uid)?;
-                g.host_card(card, source, true)?;
-                g.selected.push(uid);
-                begin(g, source, rule)
-            }
-            HostEquipment | StoreNonProgram | StartProject => {
-                let card = g.take(uid)?;
-                let cost = card.id.card().cost.unwrap_or(0);
-                g.host_card(card, source, true)?;
-                if rule == StartProject {
-                    if cost > 0 {
-                        g.add_power(uid, cost)?
-                    } else {
-                        runner::holding::complete_project(g, uid)?
-                    }
-                }
-                Ok(())
-            }
-            AdvanceProject(_) => {
-                g.spend_power(uid, 1)?;
-                if g.piece(uid).is_some_and(|p| p.power == 0) {
-                    runner::holding::complete_project(g, uid)?;
-                }
-                Ok(())
-            }
+            Storage(_) => Err("Invalid storage choice"),
             InstallFacedown => g.install_facedown(uid),
             CreateEvents => Err("Expected a new print"),
             InstallProgramFree(host) => runner::install_on_source(g, host, uid),
@@ -994,14 +919,7 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             }
             TrashConnection => g.trash_as_cost(uid),
             TrashForPrice(_) => {
-                let price = g
-                    .piece(uid)
-                    .ok_or("Missing trash cost")?
-                    .id
-                    .card()
-                    .cost
-                    .unwrap_or(0);
-                g.runner_state.scrap.push((source, price));
+                g.capture_play_payment(source, uid)?;
                 g.trash_as_cost(uid)
             }
             AddPrimarySubtypes => {
@@ -1040,11 +958,15 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                     },
                 )
             }
-            BottomDrawn { .. } | ShuffleFromGrip => {
-                g.hand_to_deck(uid, true)?;
-                if rule == ShuffleFromGrip {
-                    g.shuffle(Runner);
-                } else {
+            ShuffleFromGrip => {
+                // Preserve the private hand movement and the input order of
+                // the seeded shuffle. The card enters on top of the stack.
+                g.place_hand_on_deck(uid)?;
+                g.shuffle(Runner);
+                Ok(())
+            }
+            BottomDrawn { .. } => {
+                if g.hand_to_deck(uid, true)? {
                     g.ordered_placement(Runner, Runner, true, None);
                 }
                 Ok(())
@@ -1055,46 +977,24 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                 }
                 Ok(())
             }
-            TrashOtherForAccess(n) => {
-                if uid == source {
-                    return Err("Choose another installed card");
-                }
-                g.effects(
-                    Runner,
-                    source,
-                    &[Effect::Runner(cards::RunnerEffect::ExtraAccess(n))],
-                )?;
-                g.trash_as_cost(uid)
-            }
-            TrashEquipmentForDraw { cards, credits } => {
-                g.effects(
-                    Runner,
-                    source,
-                    &[Effect::Draw(cards), Effect::Gain(credits)],
-                )?;
-                g.trash_grip_cost(&[uid])
-            }
-            TrashHardwareToStore(n) => {
-                g.effects(Runner, source, &[Effect::Load(n)])?;
-                g.trash_by(Runner, uid)
-            }
             RecoverFaction | RecoverOne => {
                 let p = g.take(uid)?;
                 g.give_to_hand(p, crate::Location::Discard);
                 Ok(())
             }
-            Look(_) | BottomProgram => {
+            RecycleTrash(_) => {
+                let p = g.take(uid)?;
+                g.return_for_shuffle(p);
+                g.selected.push(uid);
+                begin(g, source, rule)
+            }
+            BottomProgram => g.place_discard_on_deck(Runner, uid, true),
+            Look(_) => {
                 let mut p = g.take(uid)?;
-                let public = if rule == BottomProgram {
-                    g.record_occurrence(crate::Occurrence::DiscardToDeck(Runner));
-                    Some(p.id)
-                } else {
-                    None
-                };
                 p.faceup = false;
                 g.rotate(&mut p);
-                g.runner.deck.push(p);
-                g.ordered_placement(Runner, Runner, true, public);
+                g.edit_deck(crate::Side::Runner).push(p);
+                g.ordered_placement(Runner, Runner, true, None);
                 Ok(())
             }
             _ => {
@@ -1106,19 +1006,15 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
     }
 }
 
-pub(super) fn reveal_top(g: &mut Game, uid: Uid) -> Result<crate::PrintId> {
+/// Move exactly the public copy that was offered, linking both facts to the
+/// same reveal even when the Runner had to answer a prompt first.
+pub(crate) fn reveal_to_grip(g: &mut Game, uid: Uid) -> Result<crate::PrintId> {
+    if g.runner.deck.first().map(|p| p.uid) != Some(uid) {
+        return Err("The top of the stack changed");
+    }
     let p = g.take(uid)?;
     let id = p.id;
     let reveal = g.reveal_one(Runner, id, Some(crate::Location::Deck));
     g.give_revealed_to_hand(p, crate::Location::Deck, reveal);
     Ok(id)
-}
-
-pub(super) fn reveal_run(g: &mut Game, source: Uid) -> Result<()> {
-    let mut spec = cards::Run::ANY;
-    if let Some(uid) = g.runner.deck.first().map(|p| p.uid) {
-        spec.credits = reveal_top(g, uid)?.card().cost.unwrap_or(0);
-        g.add_hosted_credits(source, spec.credits)?;
-    }
-    runner::choose_run(g, source, spec)
 }

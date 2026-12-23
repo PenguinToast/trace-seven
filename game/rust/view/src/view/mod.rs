@@ -7,11 +7,14 @@ pub(crate) mod cards;
 mod cascades;
 mod choices;
 pub use cascades::fired_message;
+pub use choices::score_lock_key;
 mod corp;
 mod encounter;
 mod funding;
 mod message;
 mod outcome;
+mod price;
+pub use price::{approach_hint, hq_explanation, price_explanation, rez_shortfall};
 mod pending;
 pub use pending::{expose_order, psi_result, trace_result};
 mod prevention;
@@ -31,11 +34,11 @@ use cards::Board;
 pub use cards::stats;
 use encounter::BreakQuote;
 pub use encounter::{
-    combined_pump_offer, cost_message, counter_message, interface_quote, steal_declined,
-    strength_requirement, trash_shortfall,
+    combined_pump_offer, cost_message, counter_message, interface_detail, interface_quote,
+    steal_declined, strength_requirement, trash_shortfall,
 };
 use message::{Message, msg, nested, number, printed, server};
-pub use message::{kind_label, printed_title, server_label, server_message};
+pub use message::{identity_title, kind_label, printed_title, server_label, server_message};
 use serde_json::{Value, json};
 use trace7_cards::{Effect, Modifier};
 
@@ -86,7 +89,9 @@ pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
         ForcedPrompt::ReturnToHq => msg("Return a card to HQ"),
         ForcedPrompt::ReturnToGrip => msg("Return an installed card to the grip"),
         ForcedPrompt::ReturnCardToGrip => msg("Return a card to the grip"),
-        ForcedPrompt::TrashGrip => msg("Trash a card from the grip"),
+        ForcedPrompt::Trade(source) => msg(definition(source)
+            .and_then(|d| d.trade)
+            .map_or("Choose a card", |trade| trade.prompt)),
         ForcedPrompt::TrashIce => msg("Trash ice"),
         ForcedPrompt::RunnerInstall => msg("Choose a card to install"),
         ForcedPrompt::RunBoost(boost) => run_boost_prompt(boost),
@@ -117,6 +122,7 @@ pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
 pub fn win_label(condition: &str) -> Option<&'static str> {
     Some(match condition {
         "points" => "Agenda points",
+        "simultaneousPoints" => "Both players reached the agenda point goal",
         "jobComplete" => "Job complete",
         "bonusSecured" => "Bonus secured",
         "lockdown" => "Lockdown",

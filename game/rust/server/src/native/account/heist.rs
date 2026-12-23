@@ -232,7 +232,7 @@ pub(in crate::native) fn entry(
         runner,
         signature,
         loot: Vec::new(),
-        kit_count,
+        kit_count: Some(kit_count),
         guests: if kit_count >= 12 {
             collection.mastered
         } else {

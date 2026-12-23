@@ -32,8 +32,8 @@ const staged = [
   ['PassedAllIceHere', 0, [1387]],
   ['PassedIce', 0, [1452, 1788]],
   ['Play', 0, [57, 409, 844, 1141, 1455, 1738]],
-  ['Play', 1, [104, 121, 167, 1126, 1516, 1548]],
-  ['Play', 2, [184, 1129]],
+  ['Play', 1, [104, 121, 167, 184, 1126, 1516, 1548]],
+  ['Play', 2, [1129]],
   ['Played', 0, [1558]],
   ['ReportOperation', 0, [841]],
   ['RunStarted', 0, [479, 1798]],
@@ -342,8 +342,9 @@ const runFacts = [
   [0, 0, [1434]],
 ]
 const closing = [
-  ['Play', 0, [655, 892, 1428]],
-  ['Play', 1, [386, 840, 1302, 1770, 1779]],
+  // Trade-In's paid credit gain already resolved. Its static body begins at the search.
+  ['Play', 0, [655, 840, 892, 1428]],
+  ['Play', 1, [386, 1302, 1770, 1779]],
 ]
 // Nested searches, installs and reactions suspend the play owner. The
 // triggering identity may be different from the card that will leave play.

@@ -9,6 +9,13 @@ use trace7_rules::{
 
 pub(super) fn value(g: &Game, aliases: &super::Aliases, action: &Action) -> Value {
     match action {
+        Action::CorpChoice(Corp::OrderPart(..))
+            if g.ordered_event(action) == Some(trace7_rules::Event::Forfeited) =>
+        {
+            let subject = g.ordered_trigger_subject(action).unwrap();
+            json!(json!(["on/forfeit", &aliases[&g.uid(subject.uid)]]).to_string())
+        }
+        Action::CorpChoice(Corp::KeepRemote(site)) => json!(site),
         Action::CorpChoice(Corp::GainTypes(bits)) => {
             let mut types = trace7_rules::cards::ice::declared_types(*bits).collect::<Vec<_>>();
             types.sort_unstable();
@@ -23,6 +30,9 @@ pub(super) fn value(g: &Game, aliases: &super::Aliases, action: &Action) -> Valu
                 _ => panic!("invalid declaration {class:?}"),
             })
         }
+        Action::Runner(Runner::Resource(trace7_rules::runner::resource::Choice::Card(uid))) => {
+            json!(aliases[&g.uid(*uid)])
+        }
         Action::Runner(Runner::Assign(None)) => json!("skip"),
         Action::Encounter(trace7_rules::run::Choice::Sub(i)) => {
             let run = g.run.as_ref().unwrap();
@@ -31,6 +41,10 @@ pub(super) fn value(g: &Game, aliases: &super::Aliases, action: &Action) -> Valu
             let ice = &aliases[&g.uid(run.ice.unwrap())];
             json!(format!("sub/{ice}/{i}"))
         }
+        Action::Install {
+            server: Some(site), ..
+        } => json!(site),
+        Action::Encounter(trace7_rules::run::Choice::Decline) => json!("decline"),
         Action::Encounter(trace7_rules::run::Choice::Done) => json!("done"),
         Action::Encounter(trace7_rules::run::Choice::Redirect(target)) => json!(match target {
             trace7_rules::cards::Target::Hq => "hq",
@@ -39,8 +53,10 @@ pub(super) fn value(g: &Game, aliases: &super::Aliases, action: &Action) -> Valu
         }),
         Action::Name(id) => json!(id),
         Action::Answer(first) => json!(first),
-        Action::CorpChoice(Corp::RevealGrip(grip)) => json!(if *grip { "grip" } else { "stack" }),
+        Action::CorpChoice(Corp::Decline) => json!("decline"),
+        Action::CorpChoice(Corp::Shuffle) => json!("shuffle"),
         Action::CorpChoice(Corp::Type(kind)) => json!(kind),
+        Action::CorpChoice(Corp::Bottom(bottom)) => json!(if *bottom { "bottom" } else { "top" }),
         Action::CorpChoice(Corp::Memory {
             virus,
             chess,
@@ -63,6 +79,10 @@ pub(super) fn value(g: &Game, aliases: &super::Aliases, action: &Action) -> Valu
         Action::Runner(Runner::Type(kind)) => json!(kind),
         Action::Runner(Runner::Mode(key)) => json!(match key {
             Mode::Gain => "gain",
+            Mode::GainClick => "gain-click",
+            Mode::CorpLoss => "corp-lose",
+            Mode::TrashNextAccess => "trash-access",
+            Mode::Load => "credit",
             Mode::RemoveTags => "remove-tag",
             Mode::Draw => "draw",
             Mode::Decline => "decline",

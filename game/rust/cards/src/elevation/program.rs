@@ -37,6 +37,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "devadatta_drone",
         &Definition {
+            timing: crate::eligibility::Timing {
+                access_for_power: Some((crate::Central::Rd, 1)),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             reactions: &[Reaction::when(Event::RdBreach, |g| g.power() > 0)],
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(2))),

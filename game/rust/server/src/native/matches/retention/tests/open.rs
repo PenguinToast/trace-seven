@@ -194,7 +194,7 @@ async fn missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_
             maintain_id(&mut db, id, due).await;
         }
         assert_eq!(expired(&p).await, retained);
-        assert_eq!(expired(&guest).await, [attempt.clone()]);
+        assert_eq!(expired(&guest).await, std::slice::from_ref(&attempt));
         assert_ne!(guest.send("solo", puzzle).await, attempt);
         let end = now();
         for id in [&game, &heist] {
@@ -313,7 +313,10 @@ async fn the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_bo
                 let snap = c.send("watch", watch.clone()).await;
                 fill(&db, &c).await;
                 assert_eq!(list(&c.send("openMatches", json!({})).await).len(), 16);
-                assert_eq!(list(&r.send("openMatches", json!({})).await), [id.clone()]);
+                assert_eq!(
+                    list(&r.send("openMatches", json!({})).await),
+                    std::slice::from_ref(&id)
+                );
                 let room = table(&c, &r).await;
                 r.reject("ready", ready(&room), "opponent has 16").await;
                 fill(&db, &r).await;

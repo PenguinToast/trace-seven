@@ -1,4 +1,6 @@
 use super::*;
+mod contests;
+mod priority;
 mod recovery;
 mod reserves;
 mod tolls;
@@ -451,7 +453,7 @@ fn assigned_zero_survives_restore_and_cannot_be_replaced_by_later_split() {
         (g.uid(mantle), 0),
     ];
     let choices = g.funding.as_ref().unwrap().plan(&g, 0, &parts).unwrap();
-    assert_eq!(choices, [0, 0, 0]);
+    assert_eq!(choices.decisions, [0, 0, 0]);
     g.apply(Action::Funding(0)).unwrap();
     let mut g = restore(&g);
     let funding = g.funding.as_ref().unwrap();

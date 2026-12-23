@@ -155,11 +155,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "au_co_the_gold_standard_in_clones",
         &Definition {
+            ai: &[crate::ai::Hint::OptionalStartFilter { look: 3, keep: 2 }],
             reactions: &[
                 Reaction::fixed(Event::CorpDamageDealt),
                 Reaction::fixed(Event::CorpTrashedFromHq),
-                Reaction::new(Event::TurnStarted, |_| Some(OrderHint::CHOICE))
-                    .only_if(|g| g.power() >= 2),
+                // Other start-of-turn cards can earn the missing counters.
+                Reaction::new(Event::TurnStarted, |g| {
+                    (g.power() >= 2).then_some(OrderHint::CHOICE)
+                }),
             ],
             triggers: &[
                 on(
@@ -170,21 +173,29 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Event::CorpTrashedFromHq,
                     Effect::Corp(CorpEffect::ChangePower(1)),
                 ),
-                when(Event::TurnStarted, |_| {
-                    Decision::Choose(Choice {
-                        side: Side::Corp,
-                        prompt: Prompt::Message(Key(
-                            "Spend 2 power to look at the top 3 cards of R&D?",
-                        )),
-                        yes: Branch::new(Answer::Purpose("draw"), |g| {
-                            g.queue(&[
-                                Effect::Corp(CorpEffect::ChangePower(-2)),
-                                selection(Selection::FilterRd(3)),
-                            ])
-                        }),
-                        no: Branch::new(Answer::Purpose("draw"), |_| Ok(())),
-                    })
-                }),
+                crate::Trigger::preview_if(
+                    Event::TurnStarted,
+                    crate::TurnQuestion::SpendPowerToFilterRd(2, 3),
+                    |g| g.power >= 2,
+                    |g| {
+                        if g.power < 2 {
+                            return Decision::Done;
+                        }
+                        Decision::Choose(Choice {
+                            side: Side::Corp,
+                            prompt: Prompt::Message(Key(
+                                "Spend 2 power to look at the top 3 cards of R&D?",
+                            )),
+                            yes: Branch::new(Answer::Purpose("draw"), |g| {
+                                g.queue(&[
+                                    Effect::Corp(CorpEffect::ChangePower(-2)),
+                                    selection(Selection::FilterRd(3)),
+                                ])
+                            }),
+                            no: Branch::new(Answer::Purpose("draw"), |_| Ok(())),
+                        })
+                    },
+                ),
             ],
             ..Definition::EMPTY
         },
@@ -192,6 +203,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "leo_construction_labor_solutions",
         &Definition {
+            ai: &[crate::ai::Hint::TrashToStop("bioroid")],
             identity_caption: Some("Trash bioroid · end run"),
             turn_limits: &[TurnLimit::new("Once per turn", Usage::Source)],
             timing: crate::eligibility::Timing::END_RUN,
@@ -301,12 +313,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: crate::ability::Text::Key("Trash from HQ"),
                 effects: &[],
             }),
-            reactions: &[Reaction::when(Event::SuccessfulRun, |g| {
-                !g.used() && g.resolved_subroutine()
+            reactions: &[Reaction::when(Event::FirstMatchingSuccess, |g| {
+                g.resolved_subroutine()
             })],
-            triggers: &[when(Event::SuccessfulRun, |_| {
+            triggers: &[when(Event::FirstMatchingSuccess, |_| {
                 Decision::Apply(|g| {
-                    g.mark_used()?;
                     g.gain(Side::Runner, 1)?;
                     g.queue(&[selection(Selection::TrashFromHq)])
                 })

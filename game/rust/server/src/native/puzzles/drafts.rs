@@ -18,7 +18,19 @@ fn recording(p: &Value) -> bool {
     })
 }
 
+/// An absent timing version is metadata on an old recording. Keep the
+/// underlying publication intact and normalize only a verified read.
+pub(super) fn upgrade_recording(p: &mut Value) {
+    if p.get("solutionVersion").is_none()
+        && recording(p)
+        && crate::native::matches::check_scripts(p, true).is_ok()
+    {
+        p["solutionVersion"] = TIMING.into();
+    }
+}
+
 pub(super) fn migrate(p: &mut Value) {
+    upgrade_recording(p);
     if p.is_object() && !recording(p) {
         p["solutionVersion"] = json!(TIMING);
         if p.get("solutionPool").is_none() {
@@ -98,7 +110,7 @@ pub(super) fn author_input(request: &Value) -> Result<Value, String> {
     Ok(puzzle)
 }
 
-fn check_format(puzzle: &Value) -> Result<(), String> {
+pub(super) fn check_format(puzzle: &Value) -> Result<(), String> {
     let lines: Vec<_> = lines(puzzle).collect();
     if lines.len() > 8
         || puzzle.get("alternatives").is_some_and(|a| !a.is_array())
@@ -162,16 +174,8 @@ async fn publish(
     let mut key = None;
     if visibility != "private" {
         let definition: Value = row.try_get("definition").map_err(db_error)?;
-        if definition["title"]
-            .as_str()
-            .is_none_or(|t| t.trim().is_empty())
-        {
-            return Err("Add a title to your puzzle.".into());
-        }
         check_format(&definition)?;
-        if listing::summary(&definition).is_none() {
-            return Err("Check the starting intel.".into());
-        }
+        setup::check_details(&definition)?;
         super::super::matches::check_scripts(&definition, true).map_err(|_| INCOMPLETE)?;
         edition = if current {
             prior.map(str::to_owned)
@@ -289,6 +293,13 @@ pub(super) async fn write(
             puzzle["solutionPool"] = pool.clone();
         }
         validate(&puzzle, Some(&old))?;
+        if puzzle.get("solutionVersion") != old.get("solutionVersion") {
+            let mut migrated = old.clone();
+            upgrade_recording(&mut migrated);
+            if puzzle == migrated {
+                puzzle = old;
+            }
+        }
         tx.execute(
             "UPDATE puzzle_drafts SET definition=$2,revision=revision+1,updated=now()
             WHERE id=$1",

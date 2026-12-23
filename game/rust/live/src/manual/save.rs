@@ -33,6 +33,12 @@ impl ManualMatch {
         ciborium::into_writer(&self.game.decision_scope(), out).expect("typed decision");
     }
 
+    /// An edited draft can have a different position at the same revision.
+    /// Bind author choices to the game, excluding menu order and projections.
+    pub fn write_position(&self, out: impl Write) {
+        ciborium::into_writer(&self.game, out).expect("typed position");
+    }
+
     pub fn write_offer(&self, action: &Action, out: &mut Vec<u8>) {
         out.clear();
         write_offer(&self.game, action, out);
@@ -188,7 +194,7 @@ impl Binding<'_> {
             Mode::Playback => p.game.bind_recording(self.seed, self.formats),
         }
         .map_err(|_| Failure::Unsupported)?;
-        let game = if matches!(mode, Mode::Resume) && p.game.winner.is_none() {
+        let game = if matches!(mode, Mode::Resume) && !p.game.is_finished() {
             let live = ManualMatch::interactive(*p.game);
             if live.menu.is_empty() {
                 return Err(Failure::Corrupt);

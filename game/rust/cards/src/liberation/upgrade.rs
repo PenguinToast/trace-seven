@@ -14,11 +14,16 @@ fn search_and_rez(_: &crate::behavior::Context) -> Decision {
 }
 
 const PRICE: i16 = 4;
+const ACCESS_PRICE: i16 = 2;
+const ACCESS_DAMAGE: u8 = 2;
 fn counters(installed_in_hq: bool) -> i16 {
     if installed_in_hq { 2 } else { 3 }
 }
 
-const MOVE_AT_END: crate::Trigger = on(Event::TurnEnded, order(Orders::Move { optional: true }));
+const MOVE_AT_END: crate::Trigger = crate::Trigger::question(
+    Event::TurnEnded,
+    CorpEffect::Orders(Orders::Move { optional: true }),
+);
 fn before_turn_end(w: &crate::eligibility::Window<'_>) -> bool {
     w.name == "end-window" && w.active == Side::Corp
 }
@@ -85,6 +90,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "angelique_garza_correa",
         &Definition {
+            ai: &[crate::ai::Hint::RezzedAccessDamage {
+                amount: ACCESS_DAMAGE,
+                credits: ACCESS_PRICE,
+            }],
             abilities: &[action(
                 Cost::Expend {
                     clicks: 1,
@@ -99,7 +108,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )
             .requires(Requirement::Threat(3))],
             triggers: &[when(Event::AccessedInstalled, |ctx| {
-                if !ctx.rezzed || ctx.stats.corp_credits < 2 {
+                if !ctx.rezzed || ctx.stats.corp_credits < ACCESS_PRICE {
                     return Decision::Done;
                 }
                 Decision::Choose(Choice {
@@ -107,9 +116,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Key("Pay 2₡ to do 2 meat damage?")),
                     yes: Branch::new(
                         Answer::PurposeChoice("optional", Number("Pay {0}₡", 2)),
-                        |g| g.damage(2, Damage::Meat),
+                        |g| g.damage(usize::from(ACCESS_DAMAGE), Damage::Meat),
                     )
-                    .paying(Price::credits(2)),
+                    .paying(Price::credits(ACCESS_PRICE)),
                     no: Branch::new(
                         Answer::PurposeChoice("optional", Key("Skip damage")),
                         |_| Ok(()),

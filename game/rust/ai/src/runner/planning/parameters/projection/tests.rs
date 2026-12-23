@@ -1,0 +1,112 @@
+//! tests/ai/hostProjection.test.ts
+use super::*;
+use crate::tests::pilot::Pilot;
+use serde_json::{Value, json};
+use trace7_rules::{Phase, id};
+
+fn position(servers: Value, rig: &[&str], opponent: &[(&str, u16)]) -> Pilot {
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":4,
+        "corp":{"identity":"weyland_consortium_building_a_better_world","credits":30,"deck":vec!["hedge_fund";8]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":30,"deck":vec!["sure_gamble";8]},
+        "servers":servers,"rig":rig
+    }));
+    p.game.turn = 1;
+    p.game.serial = 2;
+    p.game.goal = 6;
+    p.game.phase = Phase::Action;
+    p.opponent = opponent.iter().map(|(k, c)| (id(k).unwrap(), *c)).collect();
+    p
+}
+#[test]
+fn grow_on_an_unknown_host_but_keep_the_suppressing_ice_in_the_pool() {
+    let p = position(
+        json!([{"id":"remote1","ice":[{"id":"hadrians_wall","rezzed":false}]}]),
+        &[],
+        &[("hadrians_wall", 1), ("magnet", 1), ("project_atlas", 1)],
+    );
+    let v = p.observe();
+    let actor = Seat::new(&v, &p.memory, p.context());
+    let site = actor.server("remote1");
+    let choices = |id| {
+        site.ice
+            .iter()
+            .filter(|p| eligible(id, p))
+            .map(|p| p.uid.as_str())
+            .collect::<Vec<_>>()
+    };
+    let virus = id("botulus").unwrap();
+    assert!(choices(id("parasite").unwrap()).is_empty());
+    assert_eq!(choices(virus), [site.ice[0].uid.as_str()]);
+    assert_eq!(actor.hosted_odds(virus, site, &site.ice[0], 0, 30), 0.);
+    assert_eq!(actor.hosted_odds(virus, site, &site.ice[0], 1, 30), 0.5);
+    assert_eq!(site.ice[0].id, None);
+}
+
+#[test]
+fn release_memory_after_immediate_destruction_but_keep_untrashable_ice_below_zero() {
+    let p = position(
+        json!([{"id":"remote1","ice":["ice_wall","architect"]}]),
+        &["grimoire"],
+        &[],
+    );
+    let mut v = p.observe();
+    v.runner.memory = 1;
+    let actor = Seat::new(&v, &p.memory, p.context());
+    let site = actor.server("remote1");
+    let virus = id("parasite").unwrap();
+    let wall = Attachment::project(&actor, virus, &site.ice[0], 0).unwrap();
+    assert_eq!(site.ice.len() - usize::from(wall.removed), 1);
+    assert_eq!(v.runner.memory - wall.released, 0);
+    let fixed = Attachment::project(&actor, virus, &site.ice[1], 4).unwrap();
+    assert_eq!(site.ice.len() - usize::from(fixed.removed), 2);
+    assert_eq!(v.runner.memory - fixed.released, 1);
+    assert!(fixed.strength.unwrap() <= 0);
+}
+
+#[test]
+fn a_move_ability_needs_an_extra_click_after_installation() {
+    let mut p = position(
+        json!([{"id":"hq","ice":["ice_wall","ice_wall"]}]),
+        &[],
+        &[("ice_wall", 2), ("project_atlas", 1)],
+    );
+    p.game.runner.clicks = 1;
+    let v = p.observe();
+    let actor = Seat::new(&v, &p.memory, p.context());
+    let site = actor.server("hq");
+    let knight = id("knight").unwrap();
+    assert!(
+        site.ice
+            .iter()
+            .all(|host| actor.hosted_odds(knight, site, host, 0, 30) == 0.)
+    );
+    let projected = Seen {
+        id: Some(knight),
+        installed_this_turn: true,
+        ..Default::default()
+    };
+    assert!(
+        site.ice
+            .iter()
+            .all(|ice| actor.breaker_price(&projected, ice).is_none())
+    );
+}
+
+#[test]
+fn a_server_bound_program_breaks_every_layer_of_its_server_only() {
+    let p = position(
+        json!([{"id":"rd","ice":["guard","guard"]},{"id":"hq","ice":["guard"]}]),
+        &[],
+        &[("guard", 3), ("project_atlas", 1)],
+    );
+    let v = p.observe();
+    let actor = Seat::new(&v, &p.memory, p.context());
+    let rd = actor.server("rd");
+    let id = id("living_mural").unwrap();
+    let guard = &rd.ice[0];
+    assert!(eligible(id, guard));
+    let tool = Attachment::project(&actor, id, guard, 0).unwrap();
+    assert!(tool.funds(&actor, rd, 30));
+    assert!(!tool.funds(&actor, actor.server("hq"), 30));
+}

@@ -2,14 +2,6 @@
 //! can be spent on either setup or passage, never both on the same run.
 use super::*;
 use trace7_rules::cards::ai::Setup;
-use trace7_rules::cards::eligibility::IceRemoval;
-
-fn virus_reduction(d: &Definition) -> bool {
-    d.timing
-        .ice_removal
-        .iter()
-        .any(|m| matches!(m, IceRemoval::ReducePerVirus))
-}
 
 impl Seat<'_> {
     pub(crate) fn program_discount(&self, available: bool) -> i64 {
@@ -109,21 +101,6 @@ impl Seat<'_> {
         })
     }
 
-    pub(crate) fn tag_priority(&self) -> i64 {
-        let tags = self.view.runner.tags;
-        if self.level == ARCHITECT && tags > 0 && tags <= self.clicks {
-            // Reserve the last window in which every tag can be cleared.
-            return if self.clicks == tags { 110 } else { 80 };
-        }
-        if self.level == APPRENTICE {
-            30
-        } else if self.level == ARCHITECT && (self.clicks == 1 || self.hand.len() < 4) {
-            66
-        } else {
-            46
-        }
-    }
-
     /// Retain the tool that solves the current or a known upcoming
     /// encounter. Ordinary grip value prices flexibility and duplicate
     /// installations, independently of the immediate play ranking.
@@ -131,8 +108,18 @@ impl Seat<'_> {
         let (Some(card), Some(d)) = (printed(a), rules(a)) else {
             return 0;
         };
+        if let Some(score) = self.keep_sweep(a, d) {
+            return score;
+        }
+        if a.pick_purpose == Some("discard")
+            && let Some(score) = self.end_turn_install(a)
+        {
+            return score;
+        }
         let has_hint = |check: fn(&Hint) -> bool| d.ai.iter().any(check);
-        let keep = if card.kind == Kind::Event
+        let keep = if self.opponent.is_some() && self.central_payoff(d) {
+            100
+        } else if card.kind == Kind::Event
             && (income(d) || has_hint(|h| matches!(h, Hint::RunIncome { .. })))
         {
             70
@@ -189,7 +176,7 @@ impl Seat<'_> {
             let value = base
                 + 135 * i64::from(draws)
                 + 260 * i64::from(multi)
-                + 85 * i64::from(virus_reduction(d))
+                + 85 * i64::from(allocation::weakener(d))
                 + 130
                     * i64::from(
                         income(d)
@@ -204,6 +191,9 @@ impl Seat<'_> {
     }
 
     pub(crate) fn event_priority(&self, d: &Definition) -> Option<i64> {
+        if let Some(value) = self.current_value(d) {
+            return Some(value);
+        }
         if matches!(
             d.play,
             [Effect::ToGrip(
@@ -308,8 +298,30 @@ impl Seat<'_> {
         }) {
             return Some(payout);
         }
-        if virus_reduction(d) {
+        if let Some(score) = self.synergy_priority(a) {
+            return Some(score);
+        }
+        if allocation::weakener(d) {
             return Some(38);
+        }
+        // Passive income arrives later and may depend on an opponent
+        // or a second card. Use printed cost for the long-term valuation,
+        // and the quoted price for the immediate cash constraint.
+        if let Some((draw, credits)) = d.ai.iter().find_map(|h| match h {
+            Hint::RigPayoff { draw, credits } => Some((*draw, *credits)),
+            _ => None,
+        }) {
+            let face = printed(a)?;
+            let base = if face.has_subtype("console") {
+                600
+            } else {
+                285
+            };
+            let value = base + 135 * i64::from(draw) + 130 * i64::from(credits)
+                - 14 * i64::from(face.cost.unwrap_or(0));
+            let reserve = hard && self.credits - cost(a) < 3;
+            let score = (value + 5) / 10 - 14 * i64::from(reserve);
+            return Some(self.priced(score, cost(a)));
         }
         let access =
             d.ai.iter()
@@ -370,6 +382,21 @@ impl Seat<'_> {
                     } else {
                         0
                     }
+                }
+                Payout::Fixed(_) if mode == Some("remove-tag") => {
+                    if self.view.runner.tags > 0 {
+                        105
+                    } else {
+                        68
+                    }
+                }
+                Payout::Fixed(_) if mode == Some("take-tag") => {
+                    let benefits = self.rig().filter_map(rules).any(|d| {
+                        d.modifiers
+                            .iter()
+                            .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)))
+                    });
+                    if benefits { 90 } else { 74 }
                 }
                 Payout::Fixed(_) => {
                     if self.profitable_ability(a) {
@@ -715,6 +742,13 @@ mod tests {
         assert!(!can_run(&v, Some("jailbreak")));
         v.rig.push(card("buzzsaw"));
         assert!(can_run(&v, Some("jailbreak")));
+        v.runner.credits = 0;
+        assert!(
+            !can_run(&v, None),
+            "save to break instead of risking a stop"
+        );
+        v.runner.credits = 2;
+        assert!(can_run(&v, None));
     }
 
     #[test]

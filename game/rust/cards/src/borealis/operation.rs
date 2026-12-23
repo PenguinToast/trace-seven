@@ -1,9 +1,11 @@
+use crate::batches::Plan;
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
-use crate::orders::Rule;
+use crate::orders::{Batch, Rule};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 
 const SHIPMENT: u8 = 4;
+const BACKROOM_POINTS: i16 = 1;
 
 const TAG_COST: u8 = 1;
 const HIT: u8 = 4;
@@ -12,9 +14,20 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mutually_assured_destruction",
         &Definition {
-            play: &[Effect::Corp(CorpEffect::Batch(
-                crate::orders::Batch::TrashForTags,
-            ))],
+            play: &[Effect::Corp(CorpEffect::Batch(Batch::TrashRezzed {
+                max: None,
+            }))],
+            batch: Some(|_| Plan {
+                focus: false,
+                prompt: Some(crate::ability::Text::Key("Choose rezzed cards to trash")),
+                hint: Some(crate::ability::Text::Key(
+                    "Give the Runner 1 tag for each card trashed.",
+                )),
+                after: Some(
+                    |result| Ok((result.moved > 0).then_some(Effect::Tag(result.count()?))),
+                ),
+                ..Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -32,9 +45,35 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "simulation_reset",
         &Definition {
-            play: &[Effect::Corp(CorpEffect::Batch(
-                crate::orders::Batch::CycleHq(5),
-            ))],
+            play: &[Effect::Corp(CorpEffect::Batch(Batch::TrashHq {
+                max: Some(5),
+                purpose: true,
+            }))],
+            batch: Some(|step| match step {
+                Batch::TrashHq { .. } => Plan {
+                    hint: Some(crate::ability::Text::Key(
+                        "Then shuffle that many cards from Archives into R&D and draw that many.",
+                    )),
+                    // An empty selection still shuffles R&D.
+                    after: Some(|result| {
+                        Ok(Some(Effect::Corp(CorpEffect::Batch(
+                            Batch::RecycleArchives(result.count()?),
+                        ))))
+                    }),
+                    ..Plan::DEFAULT
+                },
+                Batch::RecycleArchives(n) => Plan {
+                    hint: Some(crate::ability::Text::NumberAndSource(
+                        "Then draw {0} and remove {1} from the game.",
+                        n.into(),
+                    )),
+                    after: Some(|result| {
+                        Ok((result.moved > 0).then_some(Effect::Draw(result.count()?)))
+                    }),
+                    ..Plan::DEFAULT
+                },
+                _ => Plan::DEFAULT,
+            }),
             remove_after_play: Some(crate::Removal::LeaveGame),
             ..Definition::EMPTY
         },
@@ -61,8 +100,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             pay_requires: &[Condition::RemovableTag],
             pay_extra: &[Effect::RemoveTags(1)],
+            ai: &[crate::ai::Hint::PlayPoints(BACKROOM_POINTS)],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
+                Decision::Apply(|g| g.add_to_score(Side::Corp, BACKROOM_POINTS))
             })],
             ..Definition::EMPTY
         },
@@ -111,6 +151,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "end_of_the_line",
         &Definition {
+            timing: crate::eligibility::Timing {
+                damage_threat: Some(|p| p.tags > 0 && p.grip < usize::from(HIT)),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             ai: &[Hint::TaggedDamage {
                 damage: HIT,
                 spend: TAG_COST,
@@ -144,6 +188,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hypoxia",
         &Definition {
+            timing: crate::eligibility::Timing {
+                damage_threat: Some(|p| p.tags > 0 && p.grip == 0),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             requires: &[Condition::RunnerTagged],
             triggers: &[
                 on(Event::Played, Effect::Damage(Damage::Core, 1)),
@@ -160,6 +208,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nonequivalent_exchange",
         &Definition {
+            ai: &[crate::ai::Hint::SharedIncome(2)],
             triggers: &[
                 on(Event::Played, Effect::Gain(5)),
                 when(Event::Played, |_| {

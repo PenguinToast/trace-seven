@@ -5,6 +5,7 @@ import { native } from './driver.mjs'
 import { cards, decks } from '../../catalog.ts'
 import { difference } from './structured.mjs'
 import { Match } from '../../engine.ts'
+import { referenceView } from './reference.mjs'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { selectSetup } from '../../story/setup.ts'
@@ -57,7 +58,7 @@ function follow(request, game, plan, corpFixture, control) {
     game.applyTiming({ side: 'runner', settings: { reviewPrograms: true, stops: { payment: 'always' } } })
   }
   function observe() {
-    const boards = sides.map(s => game.project(s, interactive))
+    const boards = sides.map(s => referenceView(game, s, interactive))
     table.winner = game.winner
     const live = () => boards.map(v => liveTiming(table, v))
     let pair = interactive ? live() : boards

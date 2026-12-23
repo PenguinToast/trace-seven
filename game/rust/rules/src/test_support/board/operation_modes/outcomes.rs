@@ -119,6 +119,13 @@ fn mutually_assured_destruction_resolves_the_rezzed_batch_together_before_end_of
     b.game.corp.clicks = 3;
     assert!(!b.game.can_grant_operation(piece(&b, end)));
     grant(&mut b, destruction);
+    let menu = crate::view::view(&b.game, Corp, &b.game.actions());
+    assert!(menu.get("focus").is_none());
+    assert_eq!(menu["promptMessage"]["key"], "Choose rezzed cards to trash");
+    assert_eq!(
+        menu["pickHintMessage"]["key"],
+        "Give the Runner 1 tag for each card trashed."
+    );
     for uid in [ice, asset] {
         assert!(offered(&b, hidden).is_none());
         select(&mut b, uid);

@@ -1,0 +1,243 @@
+//! A reactive route must pay for installing and using the same physical
+//! program. Forecasts see the public rig and the Runner's own multiset.
+use super::*;
+
+fn rig(ice: &[&str], tools: &[&str], heap: &[&str], stack: &[&str]) -> Pilot {
+    let guards = ice
+        .iter()
+        .map(|name| json!({"id":name,"rezzed":true}))
+        .collect::<Vec<_>>();
+    let mut p = remote(
+        json!({"rig":tools,"runner":{"deck":stack,"discard":heap},"servers":[
+            {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]},
+            {"id":"remote1","root":[{"id":"project_atlas","rezzed":false}],"ice":guards}
+        ]}),
+        &[("project_atlas", 1)],
+    );
+    p.game.servers[3].root[0].faceup = true;
+    for &print in tools.iter().chain(heap).chain(stack) {
+        *p.own.entry(id(print).unwrap()).or_default() += 1;
+    }
+    p.own.insert(id("sure_gamble").unwrap(), 8);
+    p
+}
+
+fn prize(p: &Pilot) -> Option<i64> {
+    let v = p.observe();
+    let memory = p.memory.observed(&v);
+    let seat = Seat::new(&v, &memory, p.context());
+    let site = seat.server("remote1");
+    let target = site.root[0].id?;
+    let (cash, clicks, grip) = seat.future_steal(site, target)?;
+    let attack = super::odds::attack(&seat);
+    let after = seat.approach_cost(
+        &site.id,
+        site.ice.iter(),
+        attack.budget,
+        attack.grip,
+        0,
+        Some(attack.entry),
+    )?;
+    (cash <= after.credits && clicks <= after.clicks && grip <= after.grip)
+        .then_some(i64::from(target.card().points?))
+}
+
+fn steal(p: &mut Pilot) {
+    let target = p.game.servers[3].root[0].uid;
+    p.apply(Action::Run("remote1".into()));
+    settle(p);
+    assert!(p.game.runner.scored.iter().any(|c| c.uid == target));
+}
+
+// reactiveInstall:9
+#[test]
+fn a_heap_activation_buys_one_breaker_then_pays_for_each_wall() {
+    for count in [1, 2] {
+        let mut p = rig(
+            &vec!["ice_wall"; count],
+            &["reboot_clone_chip"],
+            &["mimic", "corroder"],
+            &[],
+        );
+        p.own.clear();
+        let source = p.game.rig[0].uid;
+        let tool = p
+            .game
+            .runner
+            .discard
+            .iter()
+            .find(|p| Some(p.id) == id("corroder").ok())
+            .unwrap()
+            .uid;
+        p.game.runner.credits = 1 + count as i16;
+        assert_eq!(prize(&p), None);
+        p.game.runner.credits += 1;
+        assert_eq!(prize(&p), Some(2));
+        if count == 2 {
+            steal(&mut p);
+            assert_eq!(p.game.runner.credits, 0);
+            assert!(p.game.runner.discard.iter().any(|p| p.uid == source));
+            assert!(p.game.rig.iter().any(|p| p.uid == tool));
+        }
+    }
+}
+
+// reactiveInstall:35
+#[test]
+fn one_tutor_can_cover_two_walls_but_an_extra_code_gate_needs_a_second_tutor() {
+    for (guards, copies, cash, forecast) in
+        [(2, 1, 6, Some(2)), (3, 1, 20, None), (3, 2, 20, Some(2))]
+    {
+        let mut p = rig(
+            &["ice_wall", "ice_wall", "enigma"][..guards],
+            &vec!["self_modifying_code"; copies],
+            &[],
+            &["corroder", "gordian_blade"],
+        );
+        p.game.runner.credits = cash;
+        assert_eq!(prize(&p), forecast);
+        if copies == 2 {
+            steal(&mut p);
+            assert_eq!(
+                p.game
+                    .runner
+                    .discard
+                    .iter()
+                    .filter(|p| Some(p.id) == id("self_modifying_code").ok())
+                    .count(),
+                2
+            );
+        }
+    }
+}
+
+// reactiveInstall:66
+#[test]
+fn a_tutor_must_still_have_a_second_copy_after_a_breaker_trashes() {
+    for n in [1, 2] {
+        let p = rig(
+            &["ice_wall"; 2],
+            &["self_modifying_code"; 2],
+            &[],
+            &vec!["crypsis"; n],
+        );
+        assert_eq!(prize(&p), (n == 2).then_some(2));
+    }
+}
+
+// reactiveInstall:84
+#[test]
+fn a_new_virus_must_kill_the_current_wall_without_targeting_the_hq_decoy() {
+    for heap in [true, false] {
+        let launcher = if heap {
+            "reboot_clone_chip"
+        } else {
+            "self_modifying_code"
+        };
+        let virus = &["reboot_parasite"];
+        let mut p = rig(
+            &["wall_of_static"],
+            &[launcher, "datasucker"],
+            if heap { virus } else { &[] },
+            if heap { &[] } else { virus },
+        );
+        p.game.runner.credits = if heap { 3 } else { 5 };
+        let decoy = p.game.server("hq").unwrap().ice[0].uid;
+        let wall = p.game.servers[3].ice[0].uid;
+        let program = p
+            .game
+            .runner
+            .deck
+            .iter()
+            .chain(&p.game.runner.discard)
+            .find(|f| Some(f.id) == id("reboot_parasite").ok())
+            .unwrap()
+            .uid;
+        for n in [2, 3] {
+            p.game
+                .rig
+                .iter_mut()
+                .find(|f| Some(f.id) == id("datasucker").ok())
+                .unwrap()
+                .virus = n;
+            assert_eq!(prize(&p), (n == 3).then_some(2));
+        }
+        steal(&mut p);
+        assert_eq!(p.game.server("hq").unwrap().ice[0].uid, decoy);
+        assert!(p.game.corp.discard.iter().any(|p| p.uid == wall));
+        assert!(p.game.runner.discard.iter().any(|p| p.uid == program));
+    }
+}
+
+// reactiveInstall:119
+#[test]
+fn two_approaches_need_two_activations_and_two_distinct_weakening_counters() {
+    for (chips, usage) in [(1, 2), (2, 1), (2, 2)] {
+        let tools = ["datasucker", "clone_chip", "clone_chip"];
+        let mut p = rig(&["ice_wall"; 2], &tools[..=chips], &["parasite"; 2], &[]);
+        p.game.rig[0].virus = usage;
+        assert_eq!(prize(&p), (chips == 2 && usage == 2).then_some(2));
+        if chips == 2 && usage == 2 {
+            steal(&mut p);
+        }
+    }
+}
+
+// reactiveInstall:140
+#[test]
+fn a_stored_decoder_uses_the_discount_and_the_run_credit() {
+    let mut p = remote(
+        json!({"runner":{"hand":["street_peddler"],"deck":["reboot_yog_0","corroder","sure_gamble"]},
+        "corp":{"deck":["project_atlas"]},"servers":[{"id":"rd","ice":[{"id":"enigma","rezzed":true}]}]}),
+        &[],
+    );
+    p.game.runner.deck.truncate(3);
+    let source = p.game.runner.hand[0].uid;
+    let decoder = p.game.runner.deck[0].uid;
+    let prize = p.game.corp.deck[0].uid;
+    p.choose(|a| a.kind == "play" && a.id == id("street_peddler").ok());
+    settle(&mut p);
+    p.game.runner.credits = 4;
+    p.game.bad_pub = 1;
+    p.apply(Action::Run("rd".into()));
+    settle(&mut p);
+    assert!(p.game.runner.discard.iter().any(|p| p.uid == source));
+    assert!(p.game.rig.iter().any(|p| p.uid == decoder));
+    assert!(p.game.runner.scored.iter().any(|p| p.uid == prize));
+}
+
+// reactiveInstall:158
+#[test]
+fn the_reinstalled_counter_tool_enters_with_enough_for_exactly_three_rows() {
+    for outer in ["hadrians_wall", "tollbooth"] {
+        let mut p = rig(
+            &["hadrians_wall", outer],
+            &["reboot_clone_chip"],
+            &["reboot_d4v1d"],
+            &[],
+        );
+        let uid = p.game.runner.discard[0].uid;
+        p.game.runner.credits = 12;
+        if outer == "hadrians_wall" {
+            assert_eq!(prize(&p), None);
+        } else {
+            assert_eq!(prize(&p), Some(2));
+            steal(&mut p);
+            assert_eq!(p.game.rig.iter().find(|p| p.uid == uid).unwrap().power, 0);
+        }
+    }
+}
+
+// reactiveInstall:180
+#[test]
+fn a_virus_bonus_makes_the_host_fall_on_the_install() {
+    let tools = ["clone_chip", "grimoire"];
+    for n in [1, 2] {
+        let mut p = rig(&["ice_wall"], &tools[..n], &["parasite"], &[]);
+        p.game.runner.credits = 8;
+        assert_eq!(prize(&p), (n == 2).then_some(2));
+        if n == 2 {
+            steal(&mut p);
+        }
+    }
+}

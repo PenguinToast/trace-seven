@@ -139,7 +139,13 @@ fn authored_history_preserves_counts_without_inventing_destinations_or_firing_tr
             ("mark:rd".into(), 1),
             ("action:draw".into(), 1),
             ("action:event".into(), 1),
+            ("revealed".into(), 1),
+            ("rootInstall:remote4".into(), 2),
+            ("encounters".into(), 1),
+            ("breakOuter".into(), 2),
+            ("brokeWeakIce".into(), 1),
         ]),
+        &[],
     )
     .unwrap();
     assert_eq!(g.ran.len(), 4);
@@ -149,7 +155,192 @@ fn authored_history_preserves_counts_without_inventing_destinations_or_firing_tr
     assert!(g.runner_state.mark_success && g.runner_state.mark_run_ended);
     assert!(g.stolen_last_turn && g.interference_last_turn);
     assert!(g.runner_state.event_played);
+    assert_eq!(g.corp_revealed, Some(g.serial));
+    assert_eq!(g.installed_roots, ["remote4"]);
+    assert!(g.server("remote4").is_none());
+    assert_eq!(g.runner_state.encounter_count, 2);
+    assert_eq!(g.runner_state.broke_outer, Some(g.serial));
+    assert_eq!(g.runner_state.weak_break, Some(g.serial));
     assert_eq!(g.runner_state.drew, Some(g.serial));
     assert_eq!(g.runner.credits, before);
     assert!(g.queue.is_empty());
+}
+
+#[test]
+fn a_later_trash_batch_cannot_reuse_the_opening_bonus() {
+    for spent in [true, false] {
+        let setup = json!({
+            "id":"warehouse","side":"runner","clicks":2,"target":{"kind":"steal","server":"remote1"},
+            "corp":{"identity":"haas_bioroid_precision_design","credits":5},
+            "runner":{"identity":"barry_baz_wong_tri_maf_veteran","credits":5,"hand":["sure_gamble","creative_commission","mayfly"]},
+            "servers":[{"id":"remote1","root":["offworld_office"]},{"id":"remote2","root":[{"id":"hostile_architecture","rezzed":true}]}],
+            "flags":{"firstInstalledCorpTrash":u8::from(spent)}
+        });
+        let game = serde_json::from_value::<Position>(setup)
+            .unwrap()
+            .open()
+            .unwrap();
+        let mut g: Game = serde_json::from_value(serde_json::to_value(game).unwrap()).unwrap();
+        g.bind("puzzle/warehouse", ["puzzle"; 2]).unwrap();
+        let target = g.servers.iter().find(|s| s.id == "remote2").unwrap().root[0].uid;
+        g.trash_corp_group(Runner, vec![target], true).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.runner.hand.len(), if spent { 3 } else { 1 });
+    }
+}
+
+fn prior_turn(seat: Side, rig: Value, flags: Value, abilities: Value) -> Game {
+    let setup = json!({
+       "id":"history","side":seat,"clicks":2,"target":{"kind":if seat==Runner{"steal"}else{"score"}},
+       "corp":{"identity":"haas_bioroid_precision_design","credits":5,"hand":["petty_cash"],"discard":["petty_cash"]},
+       "runner":{"identity":"barry_baz_wong_tri_maf_veteran","credits":5},
+       "rig":rig,"flags":flags,"abilitiesUsed":abilities,
+    });
+    let mut g = serde_json::from_value::<Position>(setup)
+        .unwrap()
+        .open()
+        .unwrap();
+    g.phase = Phase::Action;
+    g
+}
+
+fn reopen(g: &Game) -> Game {
+    let mut restored: Game = serde_json::from_value(serde_json::to_value(g).unwrap()).unwrap();
+    restored.bind("puzzle/history", ["puzzle"; 2]).unwrap();
+    restored
+}
+
+#[test]
+fn authored_empty_counters_stay_distinct_from_an_unused_copy_on_restore() {
+    let game = prior_turn(
+        Runner,
+        json!([{"id":"revolver","counters":{"power":0}}, "revolver"]),
+        json!({}),
+        json!([]),
+    );
+    for g in [&game, &reopen(&game)] {
+        for seat in [Runner, Corp] {
+            let board = view(g, seat, &[]);
+            assert_eq!(board["rig"][0]["counters"], json!({"power":0}));
+            assert!(board["rig"][1].get("counters").is_none());
+        }
+    }
+}
+
+#[test]
+fn named_use_binds_only_to_the_matching_nested_physical_copy() {
+    use crate::corp::history::Repeat;
+    let game = prior_turn(
+        Runner,
+        json!([{"id":"muse","hosted":["stargate"]},"stargate"]),
+        json!({"acted":1,"actions":2,"distinct":2,"action:credit":1}),
+        json!([{"copy":"rig.1.hosted.1","count":1}]),
+    );
+    for g in [&game, &reopen(&game)] {
+        let prior = g.repeats.as_ref().unwrap();
+        assert_eq!(prior.len(), 2);
+        assert!(prior.contains(&Repeat::Credit));
+        for p in g.rig.iter().filter(|p| p.id.name() == "stargate") {
+            assert_eq!(
+                prior.contains(&Repeat::Ability(p.handle, 0)),
+                p.host.is_some()
+            );
+        }
+    }
+}
+
+#[test]
+fn removed_copies_keep_their_separate_archives_and_ability_uses_after_restore() {
+    use crate::corp::history::Repeat;
+    let position = json!({
+        "id":"history","side":"corp","clicks":2,"target":{"kind":"score"},
+        "corp":{"identity":"mirrormorph_endless_iteration","credits":5,
+            "other":[{"id":"petty_cash","marks":{"removed":1}}]},
+        "runner":{"identity":"barry_baz_wong_tri_maf_veteran","credits":5,
+            "other":[{"id":"buffer_drive","marks":{"removed":1}},
+                    {"id":"rotary","marks":{"removed":1}}]},
+        "abilitiesUsed":[{"copy":"corp.other.1","count":1},{"copy":"runner.other.2","count":1}],
+    });
+    let game = serde_json::from_value::<Position>(position)
+        .unwrap()
+        .open()
+        .unwrap();
+    for g in [&game, &reopen(&game)] {
+        let entries = g.repeats.as_ref().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(entries.contains(&Repeat::Archive(g.corp.removed[0].handle)));
+        assert!(entries.contains(&Repeat::Ability(g.runner.removed[1].handle, 0)));
+        assert!(g.distinct_actions(2));
+    }
+}
+
+#[test]
+fn anonymous_past_clicks_count_toward_three_but_never_impersonate_a_known_action() {
+    for distinct in [1, 2] {
+        let game = prior_turn(
+            Corp,
+            json!([]),
+            json!({"actions":2,"distinct":distinct}),
+            json!([]),
+        );
+        for mut g in [reopen(&game), game] {
+            assert!(g.unused_action(&Action::Credit));
+            g.apply(Action::Credit).unwrap();
+            assert_eq!(g.action_count(), 1);
+            assert_eq!(g.distinct_actions(3), distinct == 2);
+        }
+    }
+    let mut g = position(json!({"kind":"points"}));
+    let impossible = std::collections::BTreeMap::from([
+        ("action:draw".into(), 2),
+        ("actions".into(), 2),
+        ("distinct".into(), 2),
+    ]);
+    assert!(history::restore(&mut g, &impossible, &[]).is_err());
+}
+
+#[test]
+fn prior_basic_actions_have_independent_total_distinct_and_repeat_counts() {
+    use crate::corp::history::Repeat;
+    let game = prior_turn(
+        Corp,
+        json!([]),
+        json!({"action:credit":1,"action:advance":1,"lastSuccess:hq":1}),
+        json!([]),
+    );
+    for mut g in [reopen(&game), game] {
+        g.apply(Action::Credit).unwrap();
+        assert_eq!(
+            g.repeats.as_deref(),
+            Some([Repeat::Advance, Repeat::Credit, Repeat::Credit].as_slice())
+        );
+        assert_eq!(g.action_count(), 2);
+    }
+}
+
+#[test]
+fn a_resource_click_already_in_the_aggregate_is_counted_once_then_incremented_for_new_activations()
+{
+    use crate::corp::history::Repeat;
+    for flags in [
+        json!({}),
+        json!({"resourceActions":1,"acted":1,"actions":1,"distinct":1}),
+    ] {
+        let mut g = prior_turn(
+            Runner,
+            json!(["smartware_distributor",{"id":"juli_moreira_lee","counters":{"power":3}}]),
+            flags,
+            json!([{"copy":"rig.1","count":1}]),
+        );
+        let used = Repeat::Ability(g.rig[0].handle, 0);
+        assert_eq!(g.repeats.as_deref(), Some([used].as_slice()));
+        g.apply(Action::Ability {
+            uid: g.rig[0].uid,
+            index: 0,
+        })
+        .unwrap();
+        assert_eq!(g.repeats.as_deref(), Some([used, used].as_slice()));
+        assert_eq!(g.action_count(), 2);
+        assert_eq!(g.rig[1].power, 3);
+    }
 }

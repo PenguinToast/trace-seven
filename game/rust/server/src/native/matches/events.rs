@@ -96,7 +96,26 @@ impl<'a> Events<'a> {
     /// card can still be anonymous on both sides of a lethal ambush.
     pub(super) fn knows_origin(&self, viewer: Side, origin: trace7_live::manual::Origin) -> bool {
         use trace7_live::manual::Cause;
-        matches!(origin.cause, Cause::Access(_) if viewer == Side::Runner)
+        // A private activation cannot acquire a public source when the
+        // card flips during that invocation. New, public activations on
+        // the same copy have their own visibility at resolution.
+        if let Cause::Card(source) = origin.cause
+            && !origin.public_slot
+            // A public score can reveal the previously facedown card and
+            // turn it over in the same resolution. Its announced front
+            // owns the score's triggered effects.
+            && self.handles[&source.handle].public_front != Some(source.print)
+            && self.slots(viewer, source)[0]
+                .is_some_and(|slot| slot.installed && slot.print.is_none())
+        {
+            return false;
+        }
+        // An instruction can outlive its public installation. The
+        // activation holds that handle, never a new one in hand or a
+        // subsequent installation of the same physical copy.
+        origin.public_slot
+            || matches!(origin.cause, Cause::Expend(_))
+            || matches!(origin.cause, Cause::Access(_) if viewer == Side::Runner)
             || origin
                 .cause
                 .source()
@@ -134,7 +153,7 @@ impl<'a> Events<'a> {
         let mut remember = |source: Source| {
             handles.entry(source.handle).or_insert_with(|| Reference {
                 public: game.trusted_game().journal_handle(source),
-                public_front: None,
+                public_front: source.is_encounter_copy().then_some(source.print),
                 before: [None; 2],
                 after: [None; 2],
             });
@@ -201,7 +220,13 @@ impl<'a> Events<'a> {
                 | Occurrence::Damage { ref lost, .. } => {
                     lost.iter().copied().for_each(&mut remember)
                 }
-                Occurrence::RunToll { ref sources } => {
+                Occurrence::GripCost { ref sources, .. } => {
+                    for &card in sources {
+                        remember(card);
+                    }
+                }
+                Occurrence::RunToll { ref sources }
+                | Occurrence::RunRefused { ref sources, .. } => {
                     for &(card, _) in sources {
                         remember(card);
                     }
@@ -249,7 +274,7 @@ impl<'a> Events<'a> {
                 }
                 Occurrence::HandToDeck(card)
                 | Occurrence::ToHand { card, .. }
-                | Occurrence::Encountered(card)
+                | Occurrence::Encountered { ice: card, .. }
                 | Occurrence::EncounterSubtype { ice: card, .. }
                 | Occurrence::RunEnded {
                     via: Some(card), ..
@@ -342,6 +367,7 @@ impl<'a> Events<'a> {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn offsets(&mut self, views: &[Value; 2]) {
         self.log = std::array::from_fn(|i| views[i]["logCount"].as_u64().unwrap_or(0));
         self.counts = std::array::from_fn(|i| views[i]["eventCount"].as_u64().unwrap_or(0));

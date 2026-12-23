@@ -179,7 +179,7 @@ impl Policy {
         )
     }
 
-    fn configured(public: bool, registration: bool, email: bool, google: bool) -> Self {
+    pub(super) fn configured(public: bool, registration: bool, email: bool, google: bool) -> Self {
         let signed_out = SignedOut {
             user: (),
             registration: public.then_some(registration),

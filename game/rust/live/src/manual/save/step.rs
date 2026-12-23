@@ -206,6 +206,8 @@ impl Binding<'_> {
         if max_deltas > MAX_DELTAS {
             return Err(Failure::Limit);
         }
+        trace7_rules::pay::validate_commitment(game.trusted_game())
+            .map_err(|_| Failure::Corrupt)?;
         self.seal(cbor(&snapshot(game, annotation))?, parent, max_deltas)
     }
 

@@ -66,10 +66,11 @@ impl Board<'_> {
         };
         self.run_view(&mut out, &mut decision);
         pending::reaction(g, seat, &mut decision);
-        if let Some(winner) = g.winner {
+        if let Some(winner) = g.result() {
             outcome::project(g, winner, &mut out);
         } else {
             pending::start_intent(g, seat, &mut decision);
+            pending::approach_intent(g, seat, &mut decision);
             if seat == g.side {
                 if let Some(cost) = &g.funding {
                     funding::prompt(self, cost, &mut decision);
@@ -81,10 +82,17 @@ impl Board<'_> {
             }
             if let Some(menu) = menu {
                 self.local_controls(menu, &mut out);
+                if let Some(fields) = approach_hint(g, seat, menu) {
+                    decision.selection.hint = Some(Message { fields });
+                }
             }
         }
         decision.write(&mut out);
         if let Some(menu) = menu {
+            // Standalone play starts with the default timing policy. A
+            // recording has no stop preferences. The live server attaches
+            // only the authenticated seat's settings when it opens a menu.
+            out["stops"] = json!({});
             expose_order(g, seat, &mut out, menu.iter());
         }
         out
@@ -126,7 +134,6 @@ impl Board<'_> {
         out["holding"] = false.into();
         out["manualWindows"] = g.manual_windows[seat as usize].into();
         out["manualFunding"] = g.manual_funding[seat as usize].into();
-        out["stops"] = json!({});
         if seat == Side::Runner && g.runner_state.review_programs {
             out["reviewPrograms"] = true.into();
         }
@@ -188,11 +195,24 @@ impl Board<'_> {
             out["incomingDamage"] = prevention::incoming(g, seat, batch);
         }
         let access = run::viewed_access(g, seat);
+        let deferred = if seat == Side::Runner {
+            g.deferred_archives_count()
+        } else {
+            0
+        };
+        if deferred > 0 && seat == g.side {
+            let key = if deferred == 1 {
+                "{0} other card resolves automatically."
+            } else {
+                "{0} other cards resolve automatically."
+            };
+            decision.selection.hint = Some(super::message::number(key, deferred as i64));
+        }
         if let Some(p) = access {
             let (from, index, total) = g.access_position(p.uid);
             out["accessing"] = json!({"id":p.id.name(),"from":from,"index":index});
             if let Some(n) = total {
-                out["accessing"]["total"] = n.into();
+                out["accessing"]["total"] = n.saturating_sub(deferred).into();
             }
         }
         if let Some(run) = &g.run {

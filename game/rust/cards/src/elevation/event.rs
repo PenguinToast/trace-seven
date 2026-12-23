@@ -3,6 +3,8 @@ use crate::behavior::{
 };
 use crate::shared::prelude::*;
 
+const RITUAL_DRAW: Count = Count::RunnerClicks;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "shred",
@@ -107,6 +109,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lie_low",
         &Definition {
+            ai: &[crate::ai::Hint::ClearOrDraw { tags: 2, cards: 4 }],
             triggers: &[when(Event::Played, |ctx| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
@@ -188,8 +191,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ritual",
         &Definition {
+            ai: &[crate::ai::Hint::DrawBy(RITUAL_DRAW)],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.queue(&[Effect::Draw(g.count(Count::RunnerClicks) as u8)]))
+                Decision::Apply(|g| g.queue(&[Effect::Draw(g.count(RITUAL_DRAW) as u8)]))
             })],
             ..Definition::EMPTY
         },
@@ -197,11 +201,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "transfer_of_wealth",
         &Definition {
+            ai: &[crate::ai::Hint::SuccessTransfer {
+                maximum: 3,
+                multiplier: 2,
+                tags: 1,
+            }],
             play: &[Effect::StartRun(Run {
                 target: Target::Hq,
                 ..Run::ANY
             })],
-            triggers: &[when(Event::OwnRunSuccessful, |_| {
+            triggers: &[when(Event::OwnTargetSuccessful, |_| {
                 Decision::Apply(|g| {
                     let loss = g.lose_credits(Side::Corp, 3);
                     g.queue(&[Effect::Tag(1), Effect::Gain(2 * loss)])

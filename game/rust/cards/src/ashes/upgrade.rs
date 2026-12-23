@@ -20,15 +20,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                         prompt: Prompt::Message(Key(
                             "Send the Runner back outside this server? They can jack out or approach again.",
                         )),
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Label::AnswerWith(crate::ability::Text::Source("Trash {0}")),
-                            |g| {
-                                g.queue(&[
-                                    Effect::TrashSelf,
-                                    Effect::RedirectOutside(crate::ice::Outside::Same),
-                                    Effect::OfferJackOut { named: true },
-                                ])
-                            },
+                            &[
+                                Effect::TrashSelf,
+                                Effect::RedirectOutside(crate::ice::Outside::Same),
+                                Effect::OfferJackOut { named: true },
+                            ],
                         ),
                         no: Branch::new(Label::AnswerWith(Key("Keep upgrade")), |_| Ok(())),
                     })
@@ -64,7 +62,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 crate::limits::Usage::RootInstall,
             )],
             order_rule: Some(&crate::orders::Rule::Modes(Menu {
-                count: Count::One,
+                count: Count::One(None),
                 rows: &[
                     (ModeId::Gain, Benefit::Credits(2)),
                     (ModeId::Draw, Benefit::Draw(1)),
@@ -129,7 +127,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 credits: 1,
                 clicks: 1,
             }],
-            triggers: &[on(Event::TurnStarted, Effect::Corp(CorpEffect::ClearPower))],
+            triggers: &[on(Event::TurnStarted, Effect::ClearPower)],
             reactions: &[Reaction::fixed(Event::TurnStarted)],
             abilities: &[click(&[Effect::Corp(CorpEffect::ChangePower(1))], |_| {
                 Offer {
@@ -180,6 +178,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "la_costa_grid",
         &Definition {
+            timing: crate::eligibility::Timing {
+                changes_advancement_at_start: Some(|f| f.target_at_same_server()),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             modifiers: &[Modifier::RemoteOnly],
             triggers: &[crate::Trigger::question(
                 Event::TurnStarted,

@@ -1,35 +1,18 @@
-//! Pay one additional forfeiture cost, then resolve its printed value after
-//! all cost reactions and play triggers. Keep X in the queued instruction,
-//! so nested operations and saved prompts don't share a scratch register.
+//! Capture the agenda's actual points and requirement before paying the
+//! cost. The operation determines which of these values it needs.
+use trace7_cards::payment::Payment;
+
 use super::*;
 
 pub(super) fn pay(g: &mut Game, source: Uid, answer: Option<Action>) -> Result<()> {
     let Some(Action::Select(uid)) = answer else {
         return g.ask(Corp, Corp, source, Effect::Corp(ForfeitCost));
     };
-    if g.forfeit_substitutes().any(|p| p.uid == uid) {
-        // A replacement pays the cost but no agenda was forfeited. X stays zero.
-        return g.trash_corp_cost(uid);
+    match g.capture_play_payment(source, uid)? {
+        Payment::Substitute => g.trash_corp_cost(uid),
+        Payment::Forfeit(_) => g.forfeit(uid),
+        _ => Err("Expected a forfeiture cost"),
     }
-    let card = g
-        .corp
-        .scored
-        .iter()
-        .find(|p| p.uid == uid)
-        .ok_or("Missing agenda")?;
-    let value = card.score_points(Corp).unwrap_or_default();
-    let requirement = g.requirement(card);
-    for effect in g.pending_play(source)? {
-        match effect {
-            Effect::Corp(RemovePublicityForCredits(amount)) => *amount = value,
-            Effect::Corp(AdvanceTimes {
-                target: None,
-                count,
-            }) => *count = requirement,
-            _ => (),
-        }
-    }
-    g.forfeit(uid)
 }
 
 pub(super) fn targets(g: &Game) -> impl Iterator<Item = Uid> + '_ {
@@ -117,6 +100,33 @@ mod tests {
             assert_eq!(g.corp.credits, credits + i16::from(n.min(3)));
             assert_eq!(g.corp.points, 0);
         }
+    }
+
+    #[test]
+    fn the_same_forfeit_target_signs_its_current_value_then_keeps_the_paid_requirement() {
+        let mut g = table();
+        g.corp.identity.id = id("jemison_astronautics_sacrifice_audacity_success").unwrap();
+        let wall = install(&mut g, "ice_wall");
+        let target = install(&mut g, "oaktown_renovation");
+        let agenda = score(&mut g, "napd_contract", 0);
+        play(&mut g, "success");
+        let selected = Action::Select(agenda);
+        let quote = |g: &Game| serde_json::to_vec(&g.offer_terms(&selected)).unwrap();
+        let menu = g.actions();
+        let initial = quote(&g);
+        g.bad_pub = 1;
+        assert_eq!(g.actions(), menu);
+        assert_ne!(quote(&g), initial);
+        g.apply(selected).unwrap();
+        // Jemison is waiting for its own target. Changing the requirement
+        // at this point cannot change the value that was already paid.
+        g.bad_pub = 0;
+        let mut g = restore(&g);
+        g.apply(Action::Select(wall)).unwrap();
+        assert_eq!(g.piece(wall).unwrap().advancement, 3);
+        g.apply(Action::Select(target)).unwrap();
+        assert_eq!(g.piece(target).unwrap().advancement, 5);
+        assert_eq!(g.corp.points, 0);
     }
 
     #[test]

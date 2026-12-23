@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::json;
 
+mod author;
+
 #[test]
 fn clues_name_only_selected_cards_and_preserve_only_requested_order() {
     let mut p = json!({
@@ -535,3 +537,9 @@ async fn drafts(mut db: tokio_postgres::Client) {
     let kept = command(&tx, &author, "puzzleDraft", ask).await.unwrap();
     assert_eq!(kept["puzzle"], pinned["puzzle"]);
 }
+
+mod attempts;
+mod draft_lifecycle;
+mod published;
+mod session;
+mod social;

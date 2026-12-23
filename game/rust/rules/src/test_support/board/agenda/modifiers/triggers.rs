@@ -383,7 +383,9 @@ fn personality_profiles_reacts_to_stack_search_and_heap_install() {
         let mut b = Board::open(p);
         b.card(event);
         if heap {
-            let action = Action::Runner(crate::runner::Choice::Amount(1));
+            let action = Action::Runner(crate::runner::Choice::Area(
+                trace7_cards::selection::ProgramArea::Heap,
+            ));
             let i = b.game.actions().iter().position(|a| *a == action).unwrap();
             b.choose_index(i, None);
         }

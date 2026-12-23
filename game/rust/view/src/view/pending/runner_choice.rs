@@ -172,14 +172,11 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             }
             row
         }
-        Choice::Amount(index) if matches!(g.runner_pending, Some(Pending::Reward { .. })) => {
-            let Some(Pending::Reward { source }) = g.runner_pending else {
-                return Value::Null;
+        Choice::Mode(key) => {
+            let Some(source) = g.reward_source() else {
+                return modes::offer(g, *key);
             };
-            let Some(reward) = g
-                .rewards(source)
-                .and_then(|r| r.options.get(*index as usize))
-            else {
+            let Some(reward) = g.reward(source, *key) else {
                 return Value::Null;
             };
             let label = Message::from_text(reward.label, g.piece(source).map(|p| p.id));
@@ -310,16 +307,14 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             row["pickPurpose"] = "targetServer".into();
             row
         }
-        Choice::Amount(n)
+        Choice::Type(kind)
             if matches!(g.runner_pending, Some(Pending::ChooseInstallType { .. })) =>
         {
-            let Some(&(_, name)) = runner::set_aside::TYPES.get(*n as usize) else {
-                return Value::Null;
-            };
-            let mut row = msg(name).action("choice");
-            row["mode"] = name.into();
+            let mut row = msg(kind.name()).action("choice");
+            row["mode"] = kind.name().into();
             row
         }
+        Choice::Type(kind) => breach::card_type(*kind),
         Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::DerezPower { .. })) => {
             let Some(Pending::DerezPower { source, target, .. }) = g.runner_pending else {
                 return Value::Null;
@@ -374,6 +369,22 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             }
             row
         }
+        Choice::Subtype(kind)
+            if matches!(
+                g.prompt.map(|p| p.effect),
+                Some(Effect::Predict(
+                    trace7_cards::selection::Prediction::NameClass
+                ))
+            ) =>
+        {
+            let name = match kind.as_ref() {
+                "code gate" => "Code gate",
+                "sentry" => "Sentry",
+                "barrier" => "Barrier",
+                _ => return Value::Null,
+            };
+            msg(name).action("choice")
+        }
         Choice::Subtype(kind) => {
             let kind = kind.as_ref();
             let name = || msg(if kind == "next" { "NEXT" } else { kind });
@@ -397,7 +408,8 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             }
             row
         }
-        Choice::Amount(n)
+        Choice::Area(area) => msg(area.label()).action("choice"),
+        Choice::Decline
             if matches!(
                 g.runner_pending,
                 Some(Pending::Temporary {
@@ -406,37 +418,10 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 })
             ) =>
         {
-            msg(match n {
-                0 => "Stack",
-                1 => "Heap",
-                _ => "Decline",
-            })
-            .action("choice")
-        }
-        Choice::Amount(n)
-            if matches!(
-                g.runner_pending,
-                Some(Pending::HostFromPile { area: None, .. })
-            ) =>
-        {
-            let Some(area) = trace7_cards::selection::ProgramArea::ALL.get(*n as usize) else {
-                return Value::Null;
-            };
-            msg(area.label()).action("choice")
+            msg("Decline").action("choice")
         }
         Choice::Amount(n) => {
             let text = match g.prompt.map(|p| p.effect) {
-                Some(Effect::Predict(trace7_cards::selection::Prediction::NameClass)) => {
-                    let Some(class) = crate::effects::prediction::CLASSES.get(*n as usize) else {
-                        return Value::Null;
-                    };
-                    return msg(match class {
-                        trace7_cards::Class::CodeGate => "Code gate",
-                        trace7_cards::Class::Sentry => "Sentry",
-                        _ => "Barrier",
-                    })
-                    .action("choice");
-                }
                 Some(Effect::Predict(trace7_cards::selection::Prediction::Number(_))) => {
                     let mut row = quantity(*n);
                     row["amountOffer"] = json!({"value":n,"deliberate":true});
@@ -486,19 +471,6 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                     }
                     return row;
                 }
-                Some(Effect::Resolve(event)) => {
-                    let Some(trace7_cards::behavior::Decision::CardType { kinds, .. }) =
-                        g.prompt.and_then(|p| g.decision_for(p.source, event).ok())
-                    else {
-                        return Value::Null;
-                    };
-                    return breach::card_type(kinds.get(*n as usize).copied());
-                }
-                Some(Effect::PredictExposure(_)) => {
-                    return breach::card_type(
-                        crate::effects::pile::PREDICTIONS.get(*n as usize).copied(),
-                    );
-                }
                 Some(Effect::OfferReplacement(trace7_cards::AlternativeBreach::Payout)) => {
                     let mut row = number("Take {0}₡", *n).action("choice");
                     row["mode"] = (*n).into();
@@ -534,12 +506,14 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                     }
                     .action("choice");
                     row["mode"] = (*n).into();
-                    if *n > 0
+                    // The separate decline is not a purchasable quantity.
+                    // Short menus use direct buttons with no preferred amount.
+                    if *n >= 5
                         && !g.is_tagged()
                         && g.runner_state
                             .tag_windows
                             .last()
-                            .is_some_and(|&(_, remaining)| i16::from(remaining) == *n)
+                            .is_some_and(|window| i16::from(window.remaining) == *n)
                     {
                         row["amountOffer"] = json!({"value":n,"preferred":true});
                     }
@@ -586,7 +560,6 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             row
         }
         Choice::Resource(c) => resource::offer(g, *c),
-        Choice::Mode(key) => modes::offer(g, *key),
         Choice::SkipEncounterCopies(uid) | Choice::SkipArchiveCopies(uid) => {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
@@ -611,12 +584,17 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             };
             let key = match trigger.event {
                 TurnStarted => Some("turnStart"),
-                EncounterFromHeap | EncounteredIce | OwnEncounter => Some("encounter"),
+                EncounterFromHeap
+                | EncounteredIce
+                | OwnEncounter
+                | OwnFirstEncounter
+                | FirstEncounterThisRun
+                | EncounterAfterRez
+                | HostEncountered => Some("encounter"),
                 FirstCore | GeneticsDamage => Some("damage"),
-                DiscardEnded
-                | TurnEndsWithEqualHands
-                | InstallationTurnEnded
-                | CreditSpentTurnEnded => Some("turnEnd"),
+                DiscardEnded | DelayedTurnEnd | InstallationTurnEnded | CreditSpentTurnEnded => {
+                    Some("turnEnd")
+                }
                 RunStarted | FirstRunStarted | FirstRdRun => Some("runStart"),
                 WouldEndRun => Some("wouldEndRun"),
                 FirstResourceAction => Some("action"),
@@ -638,6 +616,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 | InstalledProgramTrashed => Some("trash"),
                 FirstEventPlayed | FirstRunEventPlayed => Some("played"),
                 Installed
+                | NonzeroCostInstall
                 | VirusInstalled
                 | FirstVirusInstalled
                 | HostedProgramInstalled
@@ -655,6 +634,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 HqAccessCount | RdAccessCount => Some("accessCount"),
                 RdMultiAccess => Some("accessCount"),
                 ArchivesFlipped => Some("archivesFlipped"),
+                LeftOutsideArchives | LeftTrashableCard | LeftRdCard => Some("accessEnd"),
                 BeforeArchivesAccess => Some("beforeArchivesAccess"),
                 _ => None,
             };
@@ -678,6 +658,28 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 if let Some(subject) = public {
                     row["triggerSubject"] = g.handle(subject).into();
                 }
+                if let Some(play) = trigger.original_source() {
+                    // The current hand slot may be private. The order menu
+                    // refers to the original play, just like its receipts.
+                    row["card"] = g.journal_handle(play).into();
+                    if trigger.event == DelayedTurnEnd
+                        && let Some(program) = public
+                    {
+                        row["triggerMessage"] = printed(program.id).fields;
+                    }
+                    let mut same = remaining.iter().filter(|t| {
+                        t.source == trigger.source
+                            && t.event == trigger.event
+                            && t.public_subject(g).map(|q| q.uid) == public.map(|q| q.uid)
+                    });
+                    if same.clone().nth(1).is_some()
+                        && let Some(i) = same.position(|t| std::ptr::eq(t, trigger))
+                    {
+                        row["labelMessage"] = printed(play.print)
+                            .join(" · ", number("#{0}", i as i64 + 1))
+                            .fields;
+                    }
+                }
                 row
             })
         }
@@ -698,14 +700,18 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 }) => {
                     return target(g, p, "select", "trash");
                 }
-                Some(Pending::HoldFromGrip { .. }) => {
+                Some(Pending::SelectForStorage { source, .. }) => {
                     let mut action = actions::link(g, p, printed(p.id).action("select"));
-                    action["pickPurpose"] = "host".into();
-                    return action;
-                }
-                Some(Pending::HoldPrograms { .. }) => {
-                    let mut action = actions::link(g, p, printed(p.id).action("select"));
-                    action["pickVerb"] = "Host".into();
+                    if let Some(rule) = runner::holding::batch_rule(g, source) {
+                        if let Some(group) = rule.group {
+                            action["pickVerbMessage"] = msg(group).fields;
+                        } else {
+                            action["pickPurpose"] = "host".into();
+                        }
+                        if matches!(rule.area, trace7_cards::selection::BatchArea::Stack) {
+                            action["pickByTitle"] = true.into();
+                        }
+                    }
                     return action;
                 }
                 Some(Pending::InstallHeld { .. }) => return actions::pick_install(g, p),
@@ -740,14 +746,15 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 return target(g, p, "select", "");
             }
             if let Some(Pending::TradeRig { source }) = g.runner_pending
-                && let Some(trade) = g.rig_trade(source)
+                && let Some(trade) = g.trade(source)
             {
-                if !trade.exchange.returns() {
-                    return target(g, p, "select", "trash");
+                let mut row = target(g, p, "select", trade.purpose);
+                if matches!(
+                    trade.payment,
+                    trace7_cards::selection::trade::Payment::ReturnToGrip
+                ) {
+                    row["pickVerbMessage"] = msg("To grip").fields;
                 }
-                let mut row = target(g, p, "select", "recover");
-                let verb = msg("To grip");
-                row["pickVerbMessage"] = verb.fields;
                 return row;
             }
             if matches!(
@@ -756,7 +763,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             ) {
                 return target(g, p, "select", "");
             }
-            if matches!(g.runner_pending, Some(Pending::Promote { .. })) {
+            if matches!(g.runner_pending, Some(Pending::InstallOtherProgram { .. })) {
                 return actions::pick_install(g, p);
             }
             if matches!(g.runner_pending, Some(Pending::MarkIce { .. })) {
@@ -817,7 +824,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                         ..
                     }) => true,
                     Some(Pending::Discount {
-                        cards: Some(trace7_cards::selection::GripInstall::RevealedTop(_)),
+                        cards: Some(GripInstall::RevealedTop { .. }),
                         ..
                     }) => true,
                     Some(Pending::Discount {
@@ -844,11 +851,23 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 target(g, p, "select", "")
             }
         }
-        Choice::Pass if matches!(g.runner_pending, Some(Pending::HoldFromGrip { .. })) => {
-            let mut row = msg("Skip draw").action("choice");
+        Choice::Pass if matches!(g.runner_pending, Some(Pending::SelectForStorage { .. })) => {
+            let Some(Pending::SelectForStorage { source, picked, .. }) = g.runner_pending.as_ref()
+            else {
+                unreachable!()
+            };
+            let Some(rule) = runner::holding::batch_rule(g, *source) else {
+                return msg("Decline").action("choice");
+            };
+            let mut row =
+                Message::from_text((rule.decline)(picked.len()), g.piece(*source).map(|p| p.id))
+                    .action("choice");
             row["mode"] = "decline".into();
-            row["pickPurpose"] = "host".into();
-            row["defaultDecline"] = false.into();
+            if rule.group.is_none() {
+                row["pickPurpose"] = "host".into();
+            }
+            row["defaultDecline"] =
+                matches!(rule.area, trace7_cards::selection::BatchArea::Stack).into();
             row
         }
         Choice::Pass
@@ -894,11 +913,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 })
             ) || matches!(
                 g.runner_pending,
-                Some(
-                    Pending::StackInstall { .. }
-                        | Pending::HostFromPile { .. }
-                        | Pending::HoldPrograms { .. }
-                )
+                Some(Pending::StackInstall { .. } | Pending::HostFromPile { .. })
             ) || play
                 || (!inspect && stack.is_some_and(StackChoice::installs));
             let heap = matches!(
@@ -921,12 +936,11 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                         | Pending::ChooseSetAside { .. }
                 )
             );
-            let top = matches!(
+            let trash_on_skip = matches!(
                 g.runner_pending,
                 Some(Pending::Discount {
-                    cards: Some(trace7_cards::selection::GripInstall::RevealedTop(_)),
-                    ..
-                })
+                    cards: Some(rule), ..
+                }) if rule.trash_on_skip().is_some()
             );
             let found = matches!(
                 g.runner_pending,
@@ -945,7 +959,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             let mut row = msg(
                 if let Some(Pending::RunBoost { ref selected, .. }) = g.runner_pending {
                     if selected.is_empty() { "None" } else { "Done" }
-                } else if top {
+                } else if trash_on_skip {
                     "Trash"
                 } else if search {
                     "Shuffle only"
@@ -970,20 +984,16 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             )
             .action("choice");
             row["mode"] = "decline".into();
-            row["defaultDecline"] = (!search && !heap && !top && !found && !explicit_skip).into();
+            row["defaultDecline"] =
+                (!search && !heap && !trash_on_skip && !found && !explicit_skip).into();
             if matches!(g.runner_pending, Some(Pending::RecycleInstalled { .. })) {
                 row["pickPurpose"] = "trash".into();
                 row["defaultDecline"] = false.into();
             }
             if let Some(Pending::TradeRig { source }) = g.runner_pending
-                && let Some(trade) = g.rig_trade(source)
+                && let Some(trade) = g.trade(source)
             {
-                row["pickPurpose"] = if trade.exchange.returns() {
-                    "recover"
-                } else {
-                    "trash"
-                }
-                .into();
+                row["pickPurpose"] = trade.purpose.into();
             }
             if (search && !play)
                 || inspect
@@ -1233,7 +1243,7 @@ impl Board<'_> {
                 match cards {
                     Some(
                         trace7_cards::selection::GripInstall::JustFound(_)
-                        | trace7_cards::selection::GripInstall::RevealedTop(_),
+                        | GripInstall::RevealedTop { .. },
                     ) => msg("Choose a card to install"),
                     Some(trace7_cards::selection::GripInstall::Equipment)
                         if !g.runner_state.equipped.is_empty()
@@ -1376,25 +1386,37 @@ impl Board<'_> {
                     (card.id.card().kind != Kind::Event).then_some(card),
                 )
             }
-            Pending::HoldFromGrip { source } => {
-                (msg("Host a card facedown to draw 1"), g.piece(*source))
-            }
-            Pending::HoldPrograms {
+            Pending::SelectForStorage {
                 source,
                 candidates,
                 picked,
             } => {
-                v.selection.group("Host");
-                v.selection.picked(g, picked, candidates.len());
-                (msg("Host"), g.piece(*source))
+                let Some(rule) = runner::holding::batch_rule(g, *source) else {
+                    return;
+                };
+                let host = g.piece(*source);
+                let print = host.map(|p| p.id);
+                let first = picked.first().and_then(|id| g.piece(*id)).map(|p| p.id);
+                v.selection.hint = (rule.hint)(first).map(|text| Message::from_text(text, print));
+                if let Some(group) = rule.group {
+                    v.selection.group(group);
+                    v.selection
+                        .picked(g, picked, candidates.len().min(rule.limit));
+                }
+                (
+                    Message::from_text(rule.prompt, print),
+                    host.filter(|_| rule.focus),
+                )
             }
             Pending::InstallHeld { source, grant } => {
                 let question = match grant {
-                    runner::holding::Grant::Equipment { connections } => msg(if *connections {
-                        "Install a hosted card"
-                    } else {
-                        "Install one this turn"
-                    }),
+                    runner::holding::Grant::Storage { .. } => g
+                        .piece(*source)
+                        .and_then(|p| {
+                            runner::holding::storage_install(p)
+                                .map(|rule| Message::from_text(rule.prompt, Some(p.id)))
+                        })
+                        .unwrap_or_else(|| msg("Install")),
                     runner::holding::Grant::Detached(_) => msg("Install"),
                     _ => msg("Choose a card to install"),
                 };
@@ -1586,7 +1608,7 @@ impl Board<'_> {
                 (msg("Trash a card from the grip"), g.piece(*source))
             }
             Pending::TradeRig { source } => {
-                let Some(trade) = g.rig_trade(*source) else {
+                let Some(trade) = g.trade(*source) else {
                     return;
                 };
                 (msg(trade.prompt), g.piece(*source))
@@ -1616,7 +1638,7 @@ impl Board<'_> {
                 ..
             } => (msg("Choose ice"), g.piece(*source)),
             Pending::MoveHost { source, .. } => (msg("Choose a new host"), g.piece(*source)),
-            Pending::Promote { source } => (msg("Install"), g.piece(*source)),
+            Pending::InstallOtherProgram { source, .. } => (msg("Install"), g.piece(*source)),
             Pending::DeclareClass { source, .. } => (msg("Choose ice subtypes"), g.piece(*source)),
             Pending::ChallengeServer { .. } => (msg("Challenge a server"), None),
             Pending::ChooseBreachServer { source, .. }
@@ -1892,6 +1914,7 @@ impl Board<'_> {
             ),
             Pending::SearchToGrip { source, filter } => {
                 let label = match filter {
+                    trace7_cards::selection::Program::Caissa => "Caïssa",
                     trace7_cards::selection::Program::Virus => "Virus",
                     trace7_cards::selection::Program::Deva => "Deva",
                     trace7_cards::selection::Program::NonVirus => "non-virus program",

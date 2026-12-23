@@ -1,6 +1,6 @@
 //! OTLP/HTTP JSON. Construct bodies and random correlation IDs only after
 //! sampling, on the background exporter. Acknowledgements are size limited.
-use super::{Client, Duration, Instant, Label, Pending, Request, Root, Traces, export};
+use super::{Client, Duration, Instant, Label, Pending, Request, Root, Traces, Write, export};
 use serde_json::{Value, json};
 
 fn id<const N: usize>() -> Option<String> {
@@ -92,7 +92,7 @@ impl Request {
                     attr("outcome", outcome),
                     attr("operation", operation),
                 ];
-                if *outcome == "rejected" && *kind == "write" {
+                if *outcome == "rejected" && (*kind == "write" || *rejection != "other") {
                     fields.push(attr(
                         "rejection",
                         if *rejection == "other" {
@@ -102,15 +102,58 @@ impl Request {
                         },
                     ));
                 }
+                if let Some(mode) = self.details.solo {
+                    fields.push(attr("solo_mode", mode));
+                }
+                if *outcome == "rejected" {
+                    fields.push(attr("error_type", "validation"));
+                } else if *outcome == "error" {
+                    fields.push(attr(
+                        "error_type",
+                        if self.details.database_failure {
+                            "database"
+                        } else {
+                            "internal"
+                        },
+                    ));
+                }
                 ("ws.command", fields)
             }
-            Root::Opponent => ("game.job", vec![attr("operation", "bot")]),
+            Root::Opponent => {
+                let mut fields = vec![attr("operation", "bot")];
+                if self.error {
+                    fields.push(attr(
+                        "error_type",
+                        if self.details.database_failure {
+                            "database"
+                        } else {
+                            "opponent"
+                        },
+                    ));
+                }
+                ("game.job", fields)
+            }
         };
         if self.details.slow_commit {
             fields.push(number("slow_commit", 1));
         }
-        if self.details.replayed {
-            fields.push(attr("write_result", "replayed"));
+        if let Some(result) = match self.details.write {
+            Write::Committed => Some("committed"),
+            Write::Replayed => Some("replayed"),
+            Write::RolledBack => Some("rolled_back"),
+            Write::Unconfirmed => Some("unconfirmed"),
+            Write::Pending | Write::None => None,
+        } {
+            fields.push(attr("write_result", result));
+        }
+        if let Some(code) = self.details.sql_state {
+            fields.push(attr("exception.code", code));
+        }
+        if self.details.retry {
+            fields.push(attr("reconnect", "retry"));
+        }
+        if self.details.delivery_failure {
+            fields.push(number("delivery_failure", 1));
         }
         if self.details.truncated {
             fields.push(number("truncated", 1));
@@ -148,7 +191,25 @@ impl Request {
                 .encode(&trace, &id::<8>()?, Some(&root)),
             );
         }
+        let mut parents = Vec::<String>::with_capacity(self.details.steps.len());
         for step in &self.details.steps {
+            let child = id::<8>()?;
+            let parent = step
+                .parent
+                .and_then(|index| parents.get(index))
+                .unwrap_or(&root);
+            let mut labels = Vec::new();
+            if step.incomplete {
+                labels.push(number("incomplete", 1));
+            }
+            if let Some((path, count)) = step.reader {
+                labels.extend([
+                    attr("reader", path),
+                    attr("outcome", "cold"),
+                    number("steps", count as u64),
+                ]);
+            }
+
             let at = end
                 .saturating_sub(ns(self.ended.saturating_duration_since(step.start)))
                 .max(start);
@@ -156,12 +217,17 @@ impl Request {
                 Span {
                     name: step.name,
                     start: at,
-                    end: at.saturating_add(ns(step.duration)).min(end),
+                    end: if step.incomplete {
+                        end
+                    } else {
+                        at.saturating_add(ns(step.duration)).min(end)
+                    },
                     error: step.error,
-                    fields: Vec::new(),
+                    fields: labels,
                 }
-                .encode(&trace, &id::<8>()?, Some(&root)),
+                .encode(&trace, &child, Some(parent)),
             );
+            parents.push(child);
         }
         Some(())
     }

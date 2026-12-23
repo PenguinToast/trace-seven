@@ -2,21 +2,29 @@
 //! The server authenticates a requested seat before asking for a projection.
 use serde_json::Value;
 pub use trace7_rules::observation;
+pub use trace7_rules::pay::Source as FundingSource;
+pub use trace7_rules::run::early as early_approach;
 pub use trace7_rules::run::{
-    ArchiveOffer, ArchiveTool, Choice as RunChoice, RowId, break_plan, breaker,
+    ArchiveOffer, ArchiveTool, BypassCharge, Choice as RunChoice, RowId, break_plan, breaker,
+    combined_movement,
+};
+pub use trace7_rules::runner::{
+    Choice as RunnerChoice, Pending as RunnerPending, cost as runner_install_cost, install_price,
 };
 pub use trace7_rules::runner::{grip_limit, max_memory};
 pub use trace7_rules::{
-    Action, CURRENT_CARD_POOL, CURRENT_TIMING, Card, ClickTarget, Game, GripFollow, GripPump, Kind,
-    Phase, Piece, PrintId, Side, TriggerPlan, card, cards, id, priority, runner::printed_cost,
+    Action, CURRENT_CARD_POOL, CURRENT_TIMING, Card, ClickTarget, Game, GameResult, GripFollow,
+    GripPump, Kind, Phase, Piece, PrintId, Side, TriggerPlan, card, cards, id, priority,
+    runner::printed_cost,
 };
 pub use trace7_rules::{
-    Activity, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId, Finish,
-    JournalEntry, Location, ModifierChange, Occurrence, Origin, Outcome, PaymentReason, Pool,
-    Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction, WagerGuess,
+    Activity, AdditionalRez, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId,
+    Finish, JournalEntry, Location, ModifierChange, Occurrence, Origin, Outcome, PaymentReason,
+    Pool, Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction, WagerGuess,
     mission::MissionView,
 };
 use trace7_rules::{Deck, Uid, definition};
+pub use trace7_rules::{corp_extra::orders::Choice as CorpChoice, run::Window as RunWindow};
 pub use trace7_view::view::{self, ability_terms};
 
 /// Read-only balances for seat-visible prices. Payment and eligible sources
@@ -43,11 +51,12 @@ pub struct ManualMatch {
     revision: u64,
 }
 
-/// Defaults for new windows, with an optional per-seat start-window override.
+/// Defaults for new windows, with optional per-seat timing overrides.
 /// The server can keep a consumed hold in effect while applying other changes.
 pub struct WindowPolicy {
     pub manual: [bool; 2],
     pub start_smart: Option<[bool; 2]>,
+    pub encounter_smart: Option<[bool; 2]>,
     pub review_programs: bool,
     pub always_review_programs: bool,
 }
@@ -111,6 +120,7 @@ impl ManualMatch {
         self.set_window_policy(WindowPolicy {
             manual: manual_windows,
             start_smart: None,
+            encounter_smart: None,
             review_programs,
             always_review_programs,
         });
@@ -124,6 +134,9 @@ impl ManualMatch {
         trace7_rules::run::configure(&mut self.game, policy.manual);
         if let Some(smart) = policy.start_smart {
             self.game.set_start_smart(smart);
+        }
+        if let Some(smart) = policy.encounter_smart {
+            self.game.set_encounter_smart(smart);
         }
         let runner = &mut self.game.runner_state;
         runner.review_programs = policy.review_programs;
@@ -292,16 +305,19 @@ impl ManualMatch {
         self.game.observe(seat, self.menu(seat))
     }
     pub fn acting_view(&self, seat: Side) -> Option<Value> {
-        (seat == self.game.side && self.game.winner.is_none()).then(|| board(self, seat))
+        (seat == self.game.side && !self.game.is_finished()).then(|| board(self, seat))
     }
     pub fn view(&self, seat: Side) -> Option<Value> {
-        self.game.winner.is_none().then(|| board(self, seat))
+        (!self.game.is_finished()).then(|| board(self, seat))
     }
     pub fn revision(&self) -> u64 {
         self.revision
     }
     pub fn combine(&mut self) -> Result<(), &'static str> {
-        self.game.combine()?;
+        self.combine_with(priority::Mode::Smart)
+    }
+    pub fn combine_with(&mut self, responder: priority::Mode) -> Result<(), &'static str> {
+        self.game.combine_with(responder)?;
         self.menu = self.game.actions();
         Ok(())
     }
@@ -313,7 +329,7 @@ impl ManualMatch {
         Ok(())
     }
     pub fn concede(&mut self, side: Side) -> Result<(), &'static str> {
-        if self.game.winner.is_some() {
+        if self.game.is_finished() {
             return Err("Match finished");
         }
         self.revision = self.revision.checked_add(1).ok_or("Decision limit")?;
@@ -385,6 +401,16 @@ impl ManualMatch {
         self.menu = self.game.apply_break(action.clone(), ice, rows)?;
         self.revision = self.game.generation;
         Ok(())
+    }
+
+    pub fn apply_discards(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+        ids: &[String],
+    ) -> Result<(), &'static str> {
+        self.apply_selected(seat, generation, index, |g, a| g.apply_discards(a, ids))
     }
 
     pub fn apply_picks(
@@ -539,6 +565,7 @@ mod tests {
     #[test]
     fn effect_picks_allow_review_but_cannot_name_a_replacement_or_trash_their_host() {
         use Side::Runner;
+        use trace7_rules::cards::selection::ProgramArea;
         use trace7_rules::runner::Choice;
 
         for hosted in [false, true] {
@@ -582,7 +609,7 @@ mod tests {
             };
             if hosted {
                 step(first);
-                step(Action::Runner(Choice::Amount(2))); // Grip
+                step(Action::Runner(Choice::Area(ProgramArea::Grip)));
             } else {
                 step(first);
                 let identity = game.game.runner.identity.uid;

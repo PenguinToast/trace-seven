@@ -1,6 +1,6 @@
 use crate::{DamageType, Finish, Outcome, Side};
 
-pub(super) fn project(g: &crate::Game, winner: Side, out: &mut serde_json::Value) {
+pub(super) fn project(g: &crate::Game, winner: crate::GameResult, out: &mut serde_json::Value) {
     out["winner"] = winner.name().into();
     if let Some(reason) = &g.reason {
         out["reason"] = super::win_label(reason).unwrap_or(reason).into();

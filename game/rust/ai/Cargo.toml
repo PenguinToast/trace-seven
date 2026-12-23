@@ -13,5 +13,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
+trace7-heist = { path = "../heist" }
 trace7-live = { path = "../live", features = ["manual"] }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }

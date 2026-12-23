@@ -2,6 +2,8 @@
 //! authorized for this request and its visible log line.
 //! The live menu and its signed credentials never belong to a recording.
 mod choice;
+mod reference;
+use reference::Reference;
 mod detail;
 pub(super) use detail::Detail;
 pub(super) mod messages;
@@ -9,6 +11,7 @@ mod stream;
 mod tape;
 pub(super) use stream::Stream;
 
+use super::perspective::RecordingPrints;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -17,7 +20,7 @@ use trace7_live::manual::{PrintId, Side};
 #[derive(Clone)]
 pub(super) struct Step {
     pub rev: i32,
-    pub at: u64,
+    pub at: Option<u64>,
     pub label: String,
     pub message: Option<Value>,
     pub view: Value,
@@ -70,7 +73,7 @@ impl Batch {
 /// seat's *previous* board. Cards may already be gone in the new position.
 #[derive(Clone)]
 pub(super) struct Group {
-    targets: Vec<CardRef>,
+    targets: Vec<Reference>,
     action: GroupAction,
 }
 
@@ -174,11 +177,11 @@ impl Group {
         let targets = ids
             .iter()
             .map(|uid| {
-                Some(CardRef {
+                Some(Reference::Card(CardRef {
                     id: programs.remove(uid)?,
                     uid: Some(uid.clone()),
                     face: None,
-                })
+                }))
             })
             .collect::<Option<Vec<_>>>()?;
         (!targets.is_empty()).then_some(Self {
@@ -229,7 +232,12 @@ impl Group {
                 tools.push(visible.reference(&Value::Null, &offer["accessSource"])?);
                 continue;
             }
-            targets.push(visible.reference(&offer["card"], &offer["id"])?);
+            let target = if matches!(&action, GroupAction::Select { .. }) {
+                Reference::at(&visible, view, &offer["card"], &offer["id"])?
+            } else {
+                Reference::Card(visible.reference(&offer["card"], &offer["id"])?)
+            };
+            targets.push(target);
             if let GroupAction::Collect(total) = &mut action {
                 let n = offer["triggerIncome"].as_u64().filter(|n| *n > 0)?;
                 *total = total.checked_add(u32::try_from(n).ok()?)?;
@@ -273,7 +281,9 @@ impl Group {
         let titles = self
             .targets
             .iter()
-            .map(|t| t.id.card().title.as_str())
+            .map(|target| {
+                messages::english(&target.title()).unwrap_or_else(|_| "Facedown card".into())
+            })
             .collect::<Vec<_>>();
         format!("{prefix} · {}", titles.join(separator))
     }
@@ -298,7 +308,11 @@ impl Group {
         if self.targets.is_empty() {
             return prefix;
         }
-        json!({"key":"@join","args":{"separator":" · ","0":prefix,"1":names(&self.targets,separator)}})
+        let mut targets = json!({"key":"@join","args":{"separator":separator}});
+        for (i, target) in self.targets.iter().enumerate() {
+            targets["args"][i.to_string()] = target.title();
+        }
+        json!({"key":"@join","args":{"separator":" · ","0":prefix,"1":targets}})
     }
 
     pub(super) fn movement(&self, actor: &str) -> Value {
@@ -495,6 +509,24 @@ fn pile(cards: Option<&mut Value>) {
 }
 
 pub(super) fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
+    if view.get("log").is_none() {
+        // A native journal has its own audience and order. It does not
+        // need an English companion array to tell us how many rows exist.
+        let mut rows = view["logMessages"].as_array().ok_or(INCOMPLETE)?.clone();
+        for row in &mut rows {
+            if !row["message"]["key"].is_string() {
+                return Err(INCOMPLETE.into());
+            }
+            if !expanded
+                && let Some(raw) = row.as_object_mut().ok_or(INCOMPLETE)?.remove("raw")
+                && let Some(variant) =
+                    messages::spelling(&row["message"], raw.as_str().ok_or(INCOMPLETE)?)?
+            {
+                row["variant"] = variant.into();
+            }
+        }
+        return Ok(Value::Array(rows));
+    }
     let lines = view["log"].as_array().ok_or(INCOMPLETE)?;
     // Link captions to receipts by position, never by English text.
     // Public spectator views can contain plain redacted rows only.
@@ -514,13 +546,8 @@ pub(super) fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
             fields.insert("raw".into(), line.clone());
         } else {
             fields.remove("raw");
-            if messages::english(&entry["message"])? != text {
-                entry["variant"] = if entry["turn"].is_number() {
-                    "original"
-                } else {
-                    "lower"
-                }
-                .into();
+            if let Some(variant) = messages::spelling(&entry["message"], text)? {
+                entry["variant"] = variant.into();
             }
         }
         rows.push(entry);
@@ -538,6 +565,12 @@ pub(super) fn populate_log(view: &mut Value) {
 // Match engine/playbackBoard.ts for native browser projections. Opt in to
 // visible fields. A future live control cannot expand the archive by default.
 pub(super) fn compact(mut view: Value) -> Result<Value, String> {
+    let drawn = view["winner"] == "draw";
+    if drawn != (view["winCondition"] == "simultaneousPoints")
+        || drawn && (view["phase"] != "finished" || !view["agendaWin"].is_null())
+    {
+        return Err(INCOMPLETE.into());
+    }
     let messages = log_rows(&view, false)?;
     let fields = view.as_object_mut().ok_or(INCOMPLETE)?;
     if let Some(label) = fields
@@ -628,6 +661,10 @@ pub(super) fn compact(mut view: Value) -> Result<Value, String> {
             }
         }
     }
+    super::wire::history(&mut view);
+    // The browser expands these markers only against this same seat's
+    // visible event or exact cause, never a following view.
+    messages::compact_links(&mut view)?;
     Ok(view)
 }
 
@@ -767,7 +804,7 @@ pub(super) fn first_new_line(
     }
 }
 
-fn log(frame: &Value, steps: Vec<Position>) -> Result<Value, String> {
+fn log(frame: &Value, steps: Vec<Position>, mut prints: RecordingPrints) -> Result<Value, String> {
     let after = frame.get("after");
     let start = detail_start(frame, &steps, |s| s.rev)?;
     let context = start.saturating_sub(1);
@@ -782,6 +819,7 @@ fn log(frame: &Value, steps: Vec<Position>) -> Result<Value, String> {
         .take(PAGE_SIZE + start - context)
     {
         let Position { rev, at, view, .. } = position;
+        prints.visit(&view);
         let Value::Object(mut current) = view else {
             return Err(INCOMPLETE.into());
         };
@@ -808,6 +846,7 @@ fn log(frame: &Value, steps: Vec<Position>) -> Result<Value, String> {
             break;
         }
     }
+    prints.attach(&mut page);
     page["steps"] = Value::Array(entries);
     Ok(page)
 }
@@ -872,7 +911,7 @@ mod tests {
             vec![
                 Step {
                     rev: 0,
-                    at: 100,
+                    at: Some(100),
                     label: String::new(),
                     message: None,
                     view: opening,
@@ -883,7 +922,7 @@ mod tests {
                 },
                 Step {
                     rev: 1,
-                    at: 101,
+                    at: Some(101),
                     label: "Draw".into(),
                     message: None,
                     view: first,
@@ -894,7 +933,7 @@ mod tests {
                 },
                 Step {
                     rev: 4,
-                    at: 104,
+                    at: Some(104),
                     label: "hidden choice".into(),
                     message: None,
                     view: last,
@@ -1236,3 +1275,6 @@ mod tests {
         assert_eq!(tail["replay"]["reportedMove"], 1);
     }
 }
+
+#[cfg(test)]
+mod historical_actions;

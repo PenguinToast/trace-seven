@@ -103,7 +103,7 @@ impl Progress {
         Before {
             active: g.active,
             turn: g.turn,
-            finished: g.winner.is_some(),
+            finished: g.is_finished(),
             grip: g.runner.hand.len(),
             credits: [g.corp.credits, g.runner.credits],
             last_click,
@@ -209,7 +209,7 @@ impl Progress {
                 }
                 Occurrence::Scored { side: Runner, .. }
                     if human[Runner as usize]
-                        && g.winner.is_none()
+                        && !g.is_finished()
                         && matches!(entry.origin.cause,Cause::Play(source) if source.print.name()=="deep_dive") =>
                 {
                     self.dives.push((entry.origin.invocation, rev));
@@ -311,15 +311,14 @@ impl Match {
             return Ok(());
         };
         let mut awards: Vec<String> = if self.is_heist() {
-            if side != Runner {
-                return Ok(());
-            }
-            let mut result = json!({});
-            self.add_heist(&mut result, game);
-            if result["heistAbandoned"] == true {
-                return Ok(());
-            }
-            trace7_database::native::overdrive_rewards(&result["heist"])
+            g.heist
+                .as_ref()
+                .ok_or(super::ARCHIVE)?
+                .attempt()
+                .overdrive_rewards(side, self.abandoned())
+                .into_iter()
+                .map(|system| format!("overdrive_{}", system.key()))
+                .collect()
         } else {
             self.reward_progress.eligible(side, g.reason.as_deref())
         };

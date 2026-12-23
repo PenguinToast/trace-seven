@@ -4,7 +4,7 @@
 use crate::{Action, Event, Game, definition, effects::Task};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum Repeat {
     Credit,
     Draw,
@@ -15,6 +15,25 @@ pub(crate) enum Repeat {
     Purge,
     Expend,
     Ability(u64, usize),
+    Archive(u64),
+    Run,
+    RemoveTag,
+    Resource,
+    /// Counts supplied without the individual printed actions. These can
+    /// qualify an action-count trigger but never identify a particular copy.
+    Unspecified {
+        actions: u16,
+        distinct: u16,
+    },
+}
+
+/// A card only sees clicks paid while it is active, so these totals can't
+/// be inferred from all actions taken this turn. Installations are distinct.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Spend {
+    observer: u64,
+    action: Repeat,
+    clicks: u8,
 }
 
 impl Game {
@@ -23,9 +42,16 @@ impl Game {
             Action::Credit => Repeat::Credit,
             Action::Draw => Repeat::Draw,
             Action::Install { .. } => Repeat::Install,
-            Action::Play { .. } => Repeat::Play,
+            Action::Play { uid, .. } => self
+                .corp
+                .discard
+                .iter()
+                .find(|p| p.uid == *uid)
+                .map_or(Repeat::Play, |p| Repeat::Archive(p.handle)),
             Action::Advance(_) => Repeat::Advance,
-            Action::Trash(_) => Repeat::Trash,
+            Action::Run(_) => Repeat::Run,
+            Action::RemoveTag => Repeat::RemoveTag,
+            Action::Trash { .. } => Repeat::Trash,
             Action::Purge => Repeat::Purge,
             Action::Ability { uid, index } => {
                 let p = self.piece(*uid)?;
@@ -39,6 +65,13 @@ impl Game {
         })
     }
 
+    /// The same physical copy and stable ability ID used to filter a
+    /// restricted click also identify the private reason for its absence.
+    pub fn repeated_action_source(&self, action: &Action) -> Option<crate::Source> {
+        self.distinct_action_from
+            .filter(|_| !self.unused_action(action))
+    }
+
     pub(crate) fn unused_action(&self, action: &Action) -> bool {
         self.action_key(action).is_some_and(|key| {
             self.repeats
@@ -47,29 +80,119 @@ impl Game {
         })
     }
 
+    /// Preselecting discards is safe only if nothing can change the hand
+    /// between EndTurn and the discard step. Query the same active sources
+    /// that will receive this seat's phase-end notifications.
     pub(crate) fn has_end_action_observer(&self) -> bool {
-        definition(self.corp.identity.id).is_some_and(|d| {
-            d.triggers.iter().any(|trigger| {
-                matches!(
-                    trigger.on,
-                    Event::CorpActionPhaseEnded | Event::RunnerActionPhaseEnded
-                )
-            })
-        })
+        let event = self.action_end_event();
+        if self.matches_trigger(&self.corp.identity, event) {
+            return true;
+        }
+        match self.active {
+            crate::Side::Corp => {
+                self.rezzed_root_observers(event).next().is_some()
+                    || self
+                        .scored_observers(Event::ScoredActionPhaseEnded, true)
+                        .next()
+                        .is_some()
+            }
+            crate::Side::Runner => crate::runner::active(self)
+                .any(|p| crate::runner::Trigger::new(self, p, event, None).is_some()),
+        }
     }
 
-    pub(crate) fn record_corp_action(&mut self, action: &Action) {
+    pub(crate) fn action_end_event(&self) -> Event {
+        match self.active {
+            crate::Side::Corp => Event::CorpActionPhaseEnded,
+            crate::Side::Runner => Event::RunnerActionPhaseEnded,
+        }
+    }
+
+    pub(crate) fn record_click_action(&mut self, action: &Action) -> crate::Result<()> {
         if self.repeats.is_none() {
-            return;
+            return Ok(());
         }
         let Some(key) = self.action_key(action) else {
-            return;
+            return Ok(());
         };
-        self.different_action = false;
+        self.distinct_action_from = None;
         if let Some(history) = &mut self.repeats {
             history.push(key);
-            self.queue.push(Task::CorpAction);
         }
+        if self.side == crate::Side::Corp {
+            self.queue.push(Task::CorpAction);
+            self.refund_repeated_clicks(key, action)?;
+        }
+        Ok(())
+    }
+
+    /// Check the committed action price before playing its instructions.
+    /// A granted play can spend the refund immediately. This does not count
+    /// additional clicks as distinct actions for post-action observers.
+    fn refund_repeated_clicks(&mut self, key: Repeat, action: &Action) -> crate::Result<()> {
+        use trace7_cards::Modifier::RepeatActionRefund;
+        let observers: Vec<_> = self
+            .corp_sources()
+            .filter_map(|p| {
+                definition(self.ability_print(p))?
+                    .modifiers
+                    .iter()
+                    .find_map(|m| match *m {
+                        RepeatActionRefund { threshold, clicks } => {
+                            Some((p.uid, p.handle, threshold, clicks))
+                        }
+                        _ => None,
+                    })
+            })
+            .collect();
+        if observers.is_empty() {
+            return Ok(());
+        }
+        let price = self.action_terms(action).clicks.unwrap_or(1);
+        for (uid, observer, threshold, refund) in observers {
+            if self
+                .repeat_spend
+                .iter()
+                .any(|s| s.observer == observer && s.clicks >= threshold)
+            {
+                continue;
+            }
+            let spent = if let Some(entry) = self
+                .repeat_spend
+                .iter_mut()
+                .find(|s| s.observer == observer && s.action == key)
+            {
+                entry.clicks = entry.clicks.saturating_add(price);
+                entry.clicks
+            } else {
+                self.repeat_spend.push(Spend {
+                    observer,
+                    action: key,
+                    clicks: price,
+                });
+                price
+            };
+            if spent >= threshold {
+                let scope = self.queue.suspend();
+                self.start_card(uid);
+                let result = self.gain_clicks(crate::Side::Corp, refund);
+                self.queue.resume(scope);
+                result?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Number of prior actions of the same type in this turn. The engine
+    /// registers this history only for games with repeated-action observers.
+    pub(crate) fn prior_actions(&self, action: &Action) -> usize {
+        let Some(history) = self.repeats.as_ref() else {
+            return 0;
+        };
+        let Some(key) = self.action_key(action) else {
+            return 0;
+        };
+        history.iter().filter(|k| **k == key).count()
     }
 
     pub(crate) fn action_count(&self) -> usize {
@@ -78,6 +201,30 @@ impl Game {
         };
         let Some(last) = history.last() else { return 0 };
         history.iter().filter(|key| *key == last).count()
+    }
+
+    pub(crate) fn distinct_actions(&self, count: usize) -> bool {
+        let Some(history) = &self.repeats else {
+            return false;
+        };
+        if history.len() > count {
+            return false;
+        }
+        let mut total = 0;
+        for (i, key) in history.iter().enumerate() {
+            if let Repeat::Unspecified { actions, distinct } = key {
+                if actions != distinct {
+                    return false;
+                }
+                total += usize::from(*actions);
+            } else {
+                if history[..i].contains(key) {
+                    return false;
+                }
+                total += 1;
+            }
+        }
+        total == count
     }
 }
 
@@ -147,7 +294,7 @@ mod tests {
             let before = g.corp.credits;
             g.apply(Action::CorpChoice(Choice::Different)).unwrap();
             if installable {
-                assert!(g.different_action);
+                assert!(g.distinct_action_from.is_some());
                 assert!(!g.actions().is_empty());
                 assert!(
                     g.actions()
@@ -156,7 +303,7 @@ mod tests {
                 );
                 assert!(g.apply(Action::Credit).is_err());
             } else {
-                assert!(!g.different_action);
+                assert!(g.distinct_action_from.is_none());
                 assert_eq!((g.corp.credits, g.corp.clicks), (before + 1, 0));
             }
         }

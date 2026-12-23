@@ -131,7 +131,7 @@ fn active_legacy_room_preserves_invites_and_rejects_mismatched_or_expired_games(
     let room = validate(saved.clone(), &game, 99).unwrap();
     assert_eq!(room.policy.viewing(), "invite");
     assert_eq!(room.policy.watch_invite.as_deref(), Some("view_abc"));
-    assert_eq!(room.last_active_at, 42);
+    assert_eq!(room.last_active_at, Some(42));
     assert_eq!(room.messages[0]["text"], "start");
     assert!(validate(saved.clone(), &game, 150).is_err());
     saved["spectators"] = false.into();

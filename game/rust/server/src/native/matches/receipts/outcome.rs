@@ -8,7 +8,11 @@ pub(super) fn action(g: &Game, origin: Origin, uid: &str) -> Option<Value> {
         Cause::Card(p) => ("ability", p),
         Cause::Play(p) => ("play", p),
         Cause::Subroutine(p) => ("subroutine", p),
-        Cause::Access(_) | Cause::CardOnly(_) | Cause::PrintOnly(_) | Cause::Rule(_) => {
+        Cause::Access(_)
+        | Cause::CardOnly(_)
+        | Cause::PrintOnly(_)
+        | Cause::Expend(_)
+        | Cause::Rule(_) => {
             return None;
         }
     };
@@ -64,7 +68,7 @@ impl Report {
         };
         // An additional play cost may be lethal before the card is played.
         // Both players know the cost's print, never its private hand handle.
-        if matches!(origin.cause, Cause::PrintOnly(_)) {
+        if origin.cause.print_only() {
             if matches!(outcome.detail, Finish::Damage { .. }) {
                 view["flatline"]["source"] = card.print.name().into();
             }

@@ -1,6 +1,7 @@
 //! Native tables. The socket owns the transaction (including the command
 //! receipt). Lock the room before assigning seats and keep it locked through
 //! the first deal so racing ready votes cannot start a second match.
+pub(in crate::native) mod activity;
 pub(in crate::native) mod campaign;
 pub(in crate::native) mod course;
 pub(crate) mod deck;
@@ -31,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 pub use talk::chat;
-pub(in crate::native) use talk::text as chat_text;
+pub(in crate::native) use talk::{append as append_chat, lines as chat_lines};
 use tokio_postgres::Transaction;
 
 type Result<T> = std::result::Result<T, String>;
@@ -41,17 +42,9 @@ const WAITING_MS: i64 = 24 * 60 * 60_000;
 use super::hosted;
 
 async fn admit(tx: &Transaction<'_>, owner: &str, joining: bool) -> Result<()> {
-    // Skip a room in use. Its own command checks the same clock under lock.
     let cutoff = now() - WAITING_MS;
     if !joining {
-        tx.execute(
-            "DELETE FROM native_rooms WHERE id IN (
-                SELECT id FROM native_rooms WHERE data->>'match' IS NULL
-                AND (data->>'lastActiveAt')::bigint <= $1 LIMIT 32 FOR UPDATE SKIP LOCKED)",
-            &[&cutoff],
-        )
-        .await
-        .map_err(database)?;
+        activity::due(tx, now()).await?;
     }
     if !hosted() {
         return Ok(());
@@ -64,7 +57,7 @@ async fn admit(tx: &Transaction<'_>, owner: &str, joining: bool) -> Result<()> {
         .query_one(
             "SELECT count(*), count(*) FILTER (WHERE data#>>'{seats,corp,owner}'=$1
              OR data#>>'{seats,runner,owner}'=$1)
-         FROM native_rooms WHERE data->>'match' IS NULL AND (data->>'lastActiveAt')::bigint > $2",
+         FROM native_rooms WHERE data->>'match' IS NULL AND coalesce(coalesce(data->>'lastActiveAt',data->>'graceStartedAt')::bigint > $2,true)",
             &[&owner, &cutoff],
         )
         .await
@@ -119,7 +112,10 @@ struct Room {
     id: String,
     format: String,
     title: String,
-    last_active_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_active_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grace_started_at: Option<i64>,
     seats: Seats,
     #[serde(flatten)]
     policy: Policy,
@@ -165,7 +161,8 @@ impl Room {
             id: id()?,
             title,
             format: format.into(),
-            last_active_at: now(),
+            last_active_at: Some(now()),
+            grace_started_at: None,
             seats: BTreeMap::from([(side, player.at(side, format)?)]),
             chat_id: if policy.spectators { Some(id()?) } else { None },
             policy,
@@ -331,7 +328,7 @@ impl Room {
                     if (p["openOnly"] == true
                         && (self.policy.private && !self.policy.public_seats
                             || self.seats.len() > 1))
-                        || now() - self.last_active_at < 150_000
+                        || self.visit_recently_recorded()
                     {
                         return Ok(Update::default());
                     }
@@ -358,7 +355,7 @@ impl Room {
                 _ => return Err("Unknown room command".into()),
             }
         }
-        self.last_active_at = now();
+        self.touch();
         self.save(tx).await?;
         Ok(Update {
             seating,
@@ -374,6 +371,16 @@ struct SoloDeal {
     enemy: Value,
     title: Option<String>,
     options: Value,
+}
+
+pub(super) fn solo_difficulty(level: &Value, lessons: bool) -> Result<(u8, &'static str)> {
+    match level.as_u64() {
+        Some(0) => Ok((0, "Apprentice")),
+        Some(1) => Ok((1, "Operator")),
+        Some(3) if !lessons => Ok((1, "Operator")),
+        Some(2) => Ok((2, "Architect")),
+        _ => Err("Choose a difficulty".into()),
+    }
 }
 
 impl SoloDeal {
@@ -413,13 +420,7 @@ impl SoloDeal {
         level: &Value,
         choices: &Value,
     ) -> Result<Update> {
-        let (level, name) = match level.as_u64() {
-            Some(0) => (0, "Apprentice"),
-            Some(1) => (1, "Operator"),
-            Some(3) if self.options["runId"] != "lessons" => (1, "Operator"),
-            Some(2) => (2, "Architect"),
-            _ => return Err("Choose a difficulty".into()),
-        };
+        let (level, name) = solo_difficulty(level, self.options["runId"] == "lessons")?;
         self.options["level"] = level.into();
         self.options["opponentSteps"] = flag(choices, "opponentSteps", false)?.into();
         let format = self.deck["format"].as_str().unwrap_or_default();
@@ -445,11 +446,7 @@ impl SoloDeal {
 async fn solo(tx: &Transaction<'_>, player: Seat, p: &Value) -> Result<Update> {
     if let Some(request) = p.get("heist") {
         let opening = matches::heist::prepare(tx, &player.owner, request).await?;
-        let level = if opening.attempt.route.job == trace7_heist::Job::Hq {
-            2
-        } else {
-            1
-        };
+        let level = opening.attempt.route.opponent_level();
         let title = format!("Heist · {}", opening.attempt.route.title());
         let deal = SoloDeal {
             side: Side::Runner,

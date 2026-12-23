@@ -4,6 +4,7 @@ use super::{ManualMatch, Side, Value};
 use serde::Deserialize;
 use serde_json::json;
 use trace7_rules::puzzle::Position;
+pub use trace7_rules::puzzle::valid_history_count;
 
 fn parse(definition: &Value) -> Result<Position, String> {
     Position::deserialize(definition).map_err(|_| "Unsupported puzzle setup".into())

@@ -163,6 +163,18 @@ fn stored(
         } else {
             require!(row["owner"] == "bank", "unclassified deposit");
         }
+    } else if row["reason"] == "paid" {
+        // A recurring account can pay a boost directly without first
+        // moving the money to the pool. The payment still needs an owner.
+        let e = event.ok_or("missing hosted payment owner")?;
+        require!(
+            e["type"] == "payment"
+                && row["action"]["uid"] == e["cause"]["uid"]
+                && row["sourceId"] == e["cause"]["id"]
+                && row["action"] == e["action"]
+                && row["action"]["uid"].is_string(),
+            "incorrect hosted payment"
+        );
     } else if !event.is_some_and(|e| e["kind"] == "trash") {
         let gain = rows
             .iter()

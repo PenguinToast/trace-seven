@@ -102,7 +102,7 @@ pub(in crate::native) async fn read(
     else {
         return legacy_board(tx, id, op, p).await.map(super::super::reply);
     };
-    let Json(mut m): Json<Match> = row.try_get(0).map_err(database)?;
+    let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
     if m.id != id {
         return Err(MISSING.into());
     }
@@ -140,9 +140,8 @@ pub(in crate::native) async fn read(
                 path.at_report(tx, id, report, true).await?;
             }
             let mut brief = m.brief(path.side);
+            m.designs(&mut brief);
             if m.branch != path.branch {
-                m.head = path.head;
-                m.branch = path.branch;
                 brief["archivedBranch"] = true.into();
             }
             path.stamp(&mut brief);
@@ -152,7 +151,10 @@ pub(in crate::native) async fn read(
                 op,
                 p,
                 super::super::grants::View::Full,
-                &brief,
+                super::super::timeline::Recording {
+                    head: path.head,
+                    brief: &brief,
+                },
             )
             .await
             .map(super::super::reply)

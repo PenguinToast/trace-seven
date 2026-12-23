@@ -159,7 +159,14 @@ fn rezzing_during_a_run_unlocks_either_end_of_action_phase_reward() {
         run_at(&mut b, "hq");
         rez_ice(&mut b);
         end_runner(&mut b);
-        reward(&mut b, i16::from(!draw));
+        reward(
+            &mut b,
+            if draw {
+                crate::runner::Mode::Draw
+            } else {
+                crate::runner::Mode::RemoveTags
+            },
+        );
         assert_eq!(b.game.runner.tags, u8::from(draw));
         assert_eq!(b.game.runner.hand.len(), if draw { 6 } else { 4 });
     }
@@ -209,7 +216,14 @@ fn a_failed_toll_run_still_rewards_the_first_stealth_payment() {
         );
         play(&mut b, "ghost_runner");
         run_at(&mut b, "rd");
-        reward(&mut b, i16::from(draw));
+        reward(
+            &mut b,
+            if draw {
+                crate::runner::Mode::Draw
+            } else {
+                crate::runner::Mode::Load
+            },
+        );
         ready(&mut b, Runner);
         assert_eq!(b.game.runner.credits, 0);
         assert!(installed(&b, "ghost_runner").is_none());

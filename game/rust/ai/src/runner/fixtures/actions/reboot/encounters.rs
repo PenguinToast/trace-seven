@@ -1,0 +1,370 @@
+//! Seat-limited plans and real settlement of the same encounter.
+use super::super::allocation::inspect;
+use super::*;
+use trace7_rules::Side::Corp;
+
+fn contest(ice: &[&str], rig: Value, params: Value) -> Pilot {
+    let mut pos = params;
+    if pos["servers"].is_null() {
+        pos["servers"] = json!([])
+    }
+    pos["servers"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"remote1","ice":ice,
+        "root":[{"id":"priority_requisition","faceup":true}]}));
+    pos["rig"] = rig;
+    setup(pos)
+}
+
+fn prize(p: &Pilot, event: Option<&str>) -> Option<i64> {
+    decide(p, |s| {
+        let site = s.server("remote1");
+        let target = site.root[0].id?;
+        let (cash, clicks, grip) = s.future_steal(site, target)?;
+        let entry = routes::Entry {
+            event: event.map(|name| id(name).unwrap()),
+            cash: s.credits,
+            clicks: s.clicks - 1,
+            setup: Default::default(),
+            pending_install: false,
+        };
+        let after = s.approach_cost(
+            &site.id,
+            site.ice.iter(),
+            s.credits,
+            s.hand.len() as i64,
+            0,
+            Some(entry),
+        )?;
+        (cash <= after.credits && clicks <= after.clicks && grip <= after.grip)
+            .then_some(i64::from(target.card().points?))
+    })
+}
+
+fn attack(p: &mut Pilot) {
+    let uid = p.game.server("remote1").unwrap().root[0].uid;
+    launch(p, "remote1");
+    assert!(scored(p, uid));
+}
+
+fn reserved(s: &Seat<'_>, site: &str, index: usize) -> Option<(i64, i64, i64)> {
+    let layers = &s.server(site).ice;
+    let payment = s
+        .allocation(layers.iter().rev(), s.view.runner.hand_size as i64, None)?
+        .layer(&layers[index])??;
+    Some((payment.credits, payment.grip, payment.power))
+}
+
+// rebootEncounters:28
+#[test]
+fn a_once_only_free_break_and_a_strong_ice_charge_are_not_interchangeable() {
+    let mut p = setup(json!({"runner":{"identity":"quetzal_free_spirit"},
+        "rig":[{"id":"reboot_d4v1d","counters":{"power":1}}],
+        "servers":[{"id":"rd","ice":["ice_wall","ice_wall","tollbooth"]}]}));
+    decide(&p, |s| {
+        assert_eq!(reserved(s, "rd", 2), Some((0, 0, 1)));
+        assert_eq!(
+            [reserved(s, "rd", 0), reserved(s, "rd", 1)]
+                .iter()
+                .filter(|q| q == &&Some((0, 0, 0)))
+                .count(),
+            1
+        );
+    });
+    p.game.server_mut("rd").unwrap().ice.remove(1);
+    launch(&mut p, "rd");
+    assert_eq!(p.game.rig[0].power, 0);
+    assert!(successful(&p, "rd") > 0);
+}
+
+// rebootEncounters:42
+#[test]
+fn the_payment_lock_allows_a_free_steal_but_prevents_a_tax_or_later_paid_break() {
+    let mut p = contest(
+        &["reboot_rsvp"],
+        json!(["gordian_blade"]),
+        json!({
+        "runner":{"credits":12},"corp":{"hand":["reboot_predictive_algorithm"]}}),
+    );
+    let decoder = p.game.rig.pop().unwrap();
+    assert_eq!(prize(&p, None), Some(3));
+    p.game.side = Corp;
+    p.game.active = Corp;
+    p.choose(|a| a.kind == "play" && a.id == id("reboot_predictive_algorithm").ok());
+    settle(&mut p);
+    p.game.side = Runner;
+    p.game.active = Runner;
+    assert_eq!(prize(&p, None), None);
+    p.game.rig.push(decoder);
+    assert_eq!(prize(&p, None), Some(3));
+    attack(&mut p);
+    let p = contest(&["ice_wall", "reboot_rsvp"], json!(["corroder"]), json!({}));
+    assert_eq!(prize(&p, None), None);
+}
+
+// rebootEncounters:63
+#[test]
+fn unactivated_bioroid_bonus_and_first_only_rez_tax_use_the_corp_observation() {
+    let mut p = setup(
+        json!({"corp":{"identity":"reboot_haas_bioroid_stronger_together"},
+        "runner":{"identity":"reina_roja_freedom_fighter"},"servers":[{"id":"rd","ice":[{"id":"eli_1_0","rezzed":false}]}]}),
+    );
+    inspect(&mut p, Corp, |s| {
+        let site = s.server("rd");
+        let ice = &site.ice[0];
+        assert_eq!(s.encounter_strength(ice), 5);
+        let route = passage::Route::launch(s, site, None).unwrap();
+        assert_eq!(route.estimate(ice, ice.id.unwrap()), Some(4));
+        assert_eq!(route.later_price(ice, ice.id.unwrap()), Some(3));
+    })
+}
+
+// rebootEncounters:73
+#[test]
+fn free_first_break_precedes_the_hook() {
+    let mut p = contest(
+        &["hadrians_wall"],
+        json!(["grappling_hook"]),
+        json!({"runner":{"identity":"quetzal_free_spirit"}}),
+    );
+    attack(&mut p);
+}
+
+// rebootEncounters:83
+#[test]
+fn shove_a_barrier_past_the_unbreakable_gate() {
+    let mut p = contest(
+        &["enigma", "ice_wall"],
+        json!(["corroder", "surfer"]),
+        json!({}),
+    );
+    assert_eq!(prize(&p, None), Some(3));
+    assert!(!inspect(&mut p, Corp, |s| s.defense_at("remote1", 0).1));
+    attack(&mut p);
+}
+
+// rebootEncounters:95
+#[test]
+fn both_seats_price_a_first_infection_then_the_free_repeat() {
+    let mut p = contest(
+        &["ice_wall", "enigma"],
+        json!(["reboot_moha", "reboot_dvesha"]),
+        json!({"runner":{"credits":5}}),
+    );
+    for seat in [Corp, Runner] {
+        inspect(&mut p, seat, |s| {
+            let ice = &s.server("remote1").ice;
+            assert_eq!(s.route_price(&ice[0]), Some(3));
+            assert_eq!(s.route_price(&ice[1]), Some(2));
+        })
+    }
+    attack(&mut p);
+    assert_eq!(p.game.runner.credits, 0);
+    assert_eq!(
+        p.game
+            .server("remote1")
+            .unwrap()
+            .ice
+            .iter()
+            .map(|p| p.virus)
+            .collect::<Vec<_>>(),
+        [1, 1]
+    );
+    assert_eq!(
+        decide(&p, |s| s.route_price(&s.server("remote1").ice[1])),
+        Some(0)
+    );
+}
+
+// rebootEncounters:113
+#[test]
+fn a_spent_remote_breaker_still_works_at_hq_and_hides_its_history_facedown() {
+    let mut p = contest(
+        &["reboot_rototurret", "reboot_rototurret"],
+        json!(["reboot_trailblazer"]),
+        json!({"servers":[{"id":"hq","ice":["reboot_rototurret"]}]}),
+    );
+    attack(&mut p);
+    for seat in [Corp, Runner] {
+        inspect(&mut p, seat, |s| {
+            assert_eq!(s.route_price(&s.server("remote1").ice[0]), None);
+            assert_eq!(s.route_price(&s.server("hq").ice[0]), Some(2));
+        });
+    }
+    p.game.rig[0].faceup = false;
+    inspect(&mut p, Corp, |s| {
+        let hidden = &s.view.rig[0];
+        assert!(hidden.id.is_none());
+        assert!(hidden.blocked_servers.is_empty());
+    })
+}
+
+fn walrus(ice: &[&str], bank: i64) -> Pilot {
+    contest(
+        ice,
+        json!([{"id":"reboot_walrus","counters":{"power":2}}]),
+        json!({"runner":{"credits":bank}}),
+    )
+}
+
+// rebootEncounters:130
+#[test]
+fn power_for_a_destroyer_leaves_the_credit_ability_intact() {
+    let mut p = walrus(&["ice_wall", "reboot_rototurret"], 3);
+    decide(&p, |s| {
+        assert_eq!(reserved(s, "remote1", 1), Some((0, 0, 2)));
+        assert_eq!(reserved(s, "remote1", 0), Some((3, 0, 0)));
+    });
+    p.game.rig[0].power = 0;
+    assert_eq!(
+        decide(&p, |s| s.route_price(&s.server("remote1").ice[1])),
+        None
+    );
+    p.game.rig[0].power = 2;
+    attack(&mut p);
+    assert_eq!(p.game.rig[0].power, 0);
+}
+
+// rebootEncounters:145
+#[test]
+fn save_power_on_the_ap_barrier_only_for_an_inner_destroyer() {
+    for destroyer in [false, true] {
+        let mut ice = vec!["reboot_wall_of_thorns"];
+        if destroyer {
+            ice.insert(0, "reboot_rototurret")
+        }
+        let mut p = walrus(&ice, 5);
+        assert_eq!(
+            decide(&p, |s| reserved(s, "remote1", ice.len() - 1).map(|q| q.0)),
+            Some(if destroyer { 5 } else { 2 })
+        );
+        attack(&mut p);
+        assert_eq!(p.game.rig[0].power, 0);
+        assert_eq!(p.game.runner.credits, if destroyer { 0 } else { 3 });
+    }
+}
+
+// rebootEncounters:160
+#[test]
+fn a_run_event_flips_the_guard_for_both_planners() {
+    let mut p = contest(
+        &["reboot_foxtrot"],
+        json!(["reboot_sniper"]),
+        json!({"runner":{"hand":["stimhack"]}}),
+    );
+    assert_eq!(prize(&p, None), Some(3));
+    assert_eq!(prize(&p, Some("stimhack")), None);
+    assert!(inspect(&mut p, Corp, |s| s
+        .run_defense("remote1", 0, id("stimhack").ok())
+        .2));
+}
+
+// rebootEncounters:171
+#[test]
+fn printed_break_demands_one_actual_grip_card_per_row() {
+    let mut p = contest(
+        &["reboot_thicket"],
+        json!([]),
+        json!({"runner":{"hand":["sure_gamble","sure_gamble"]}}),
+    );
+    let card = p.game.runner.hand.pop().unwrap();
+    assert_eq!(decide(&p, |s| reserved(s, "remote1", 0)), None);
+    p.game.runner.hand.push(card);
+    assert_eq!(
+        decide(&p, |s| reserved(s, "remote1", 0).map(|q| q.1)),
+        Some(2)
+    );
+    attack(&mut p);
+    assert!(p.game.runner.hand.is_empty());
+}
+
+// rebootEncounters:184
+#[test]
+fn a_rez_before_bypass_is_a_stop_only_while_the_runner_lacks_a_fracter() {
+    let mut p = contest(&["reboot_bouncer"], json!(["corroder"]), json!({}));
+    p.game.server_mut("remote1").unwrap().ice[0].rezzed = false;
+    let breaker = p.game.rig.pop().unwrap();
+    let defended = |p: &mut Pilot| {
+        inspect(p, Corp, |s| {
+            s.run_defense("remote1", 20, id("inside_job").ok()).2
+        })
+    };
+    assert!(defended(&mut p));
+    p.game.rig.push(breaker);
+    assert!(!defended(&mut p));
+}
+
+// rebootEncounters:196
+#[test]
+fn reserve_two_clicks_to_break_both_access_denials() {
+    let mut p = contest(&["reboot_hudson_1_0"], json!([]), json!({"clicks":2}));
+    assert_eq!(prize(&p, None), None);
+    p.game.runner.clicks = 3;
+    assert_eq!(prize(&p, None), Some(3));
+    attack(&mut p);
+}
+
+// rebootEncounters:208
+#[test]
+fn encounter_damage_survives_the_breaker() {
+    let mut p = contest(&["reboot_anglerfish"], json!(["reboot_sniper"]), json!({}));
+    assert_eq!(prize(&p, None), Some(3));
+    for counters in [1, 3] {
+        p.game.server_mut("remote1").unwrap().ice[0].advancement = counters;
+        assert_eq!(prize(&p, None), None);
+        assert_eq!(
+            decide(&p, |s| crate::runner::passage::encounters::encounter_hit(
+                &s.server("remote1").ice[0]
+            )),
+            1
+        );
+    }
+}
+
+// rebootEncounters:218
+#[test]
+fn restricted_breaker_funding_is_spent_once_across_two_walls() {
+    let mut p = contest(
+        &["ice_wall", "ice_wall"],
+        json!(["corroder",{"id":"reboot_epiph4ny","counters":{"credit":1}}]),
+        json!({"runner":{"credits":0}}),
+    );
+    assert_eq!(prize(&p, None), None);
+    assert_eq!(inspect(&mut p, Corp, |s| s.defense_at("remote1", 0).0), 1.);
+    p.game.rig[1].credits = 2;
+    assert_eq!(prize(&p, None), Some(3));
+    attack(&mut p);
+    assert_eq!(p.game.rig[1].credits, 0);
+}
+
+// rebootEncounters:236
+#[test]
+fn a_borrowed_stop_requires_an_eligible_rezzed_donor() {
+    let mut p = contest(
+        &["reboot_tenuki"],
+        json!([]),
+        json!({"runner":{"hand":vec!["sure_gamble";5]},"servers":[
+        {"id":"hq","ice":[{"id":"reboot_wall_of_thorns","rezzed":false}]},
+        {"id":"rd","ice":["ice_wall","reboot_neural_katana"]}]}),
+    );
+    assert_eq!(prize(&p, None), Some(3));
+    p.game.server_mut("hq").unwrap().ice[0].rezzed = true;
+    assert_eq!(prize(&p, None), None);
+    p.apply(Action::Run("remote1".into()));
+    let mut memory = Memory::default();
+    for _ in 0..60 {
+        if p.game.run.is_none() {
+            break;
+        }
+        if p.game.side == Corp {
+            let choice = crate::decide(&p.observe(), &memory, p.context()).unwrap();
+            memory = choice.memory;
+            p.apply(p.game.actions()[choice.index].clone());
+        } else {
+            p.pass();
+        }
+    }
+    assert!(p.game.run.is_none());
+    assert_eq!(successful(&p, "remote1"), 0);
+}

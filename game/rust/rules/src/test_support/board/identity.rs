@@ -13,6 +13,17 @@ fn table() -> Board {
     Board::start(crate::test_support::rig::starter(), "rules".into())
 }
 
+// Register identities with setup choices or click-action history before the
+// deal so the engine initializes the same observers as an ordinary match.
+pub(super) fn deal(seed: &str, print: &str, format: &str) -> Board {
+    let mut decks = crate::test_support::rig::starter_decks();
+    let identity = id(print).unwrap();
+    let seat = if identity.card().side == Corp { 0 } else { 1 };
+    decks[seat].identity = identity;
+    decks[seat].format = format.into();
+    Board::start(crate::Game::new(seed, decks).unwrap(), seed.into())
+}
+
 // Same pre-mulligan setup as tests/rulings/legacyBoardHelpers.ts.
 pub(super) fn opening() -> Board {
     let mut b = table();
@@ -788,3 +799,5 @@ mod passives;
 
 mod outcomes;
 mod windows;
+
+mod recovery;

@@ -463,7 +463,7 @@ async fn credential_changes_revoke_a_blocked_command_even_without_notification()
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn private_seats_cross_replicas_without_sharing_lists_orders_or_private_cards() {
-    clustered(|db, left, right| {
+    kdf::clustered(|db, left, right| {
         Box::pin(async move {
             let (a, b) = (public_site(&left), public_site(&right));
             let corp_cookie = a

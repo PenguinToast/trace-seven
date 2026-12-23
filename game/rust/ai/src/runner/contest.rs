@@ -1,6 +1,9 @@
 //! Price a possible scoring remote from the registered list and public
 //! observations. All candidates share the same approach and steal budget.
 use super::*;
+mod paths;
+mod window;
+use window::Budget;
 
 #[derive(Clone, Copy)]
 pub(super) struct Attack<'a> {
@@ -13,7 +16,7 @@ pub(super) struct Attack<'a> {
 
 pub(super) struct Forecast {
     pub agenda: f64,
-    window: ScoreWindow,
+    pub(super) window: ScoreWindow,
     pub urgent: bool,
     prices: Vec<Candidate>,
 }
@@ -21,7 +24,12 @@ pub(super) struct Forecast {
 #[derive(Default)]
 pub(super) struct ScoreWindow {
     pub ready: f64,
+    pub points: f64,
     pub wins: f64,
+}
+
+fn urgency(points: f64, wins: f64) -> f64 {
+    2.5 * points + 20. * wins
 }
 
 struct Candidate {
@@ -40,6 +48,25 @@ impl Candidate {
 }
 
 impl Forecast {
+    #[cfg(test)]
+    pub(super) fn candidates(&self) -> impl Iterator<Item = (PrintId, f64)> + '_ {
+        self.prices.iter().map(|price| (price.id, price.chance))
+    }
+
+    /// Each candidate only contributes on paths which leave enough of
+    /// every required resource. A possible steal is never a known prize.
+    fn prevented(&self, v: &Observation, path: &Approach) -> (f64, f64) {
+        let mut points = 0.;
+        let mut wins = 0.;
+        for p in self.prices.iter().filter(|p| p.payable(path)) {
+            points += p.chance * p.points as f64;
+            if near_win(&v.corp, p.points) {
+                wins += p.chance;
+            }
+        }
+        (points, wins)
+    }
+
     /// Risk a possible lethal ambush only when this very card could
     /// decide the game for either side and the Runner can take it.
     pub(super) fn decisive_contest(&self, v: &Observation, site: &Server, after: &Approach) -> f64 {
@@ -72,80 +99,35 @@ impl Seat<'_> {
         let Some(layer) = site.ice.last().filter(|f| !f.rezzed && f.print().is_none()) else {
             return 0.;
         };
+        let route = super::passage::Route::launch(self, site, None);
         let mut total = 0u32;
         let mut closed = 0u32;
         for (id, copies) in self.available_guards() {
             total += u32::from(copies);
-            if i64::from(id.card().cost.unwrap_or(0)) > self.view.corp.credits {
+            let fee = route
+                .as_ref()
+                .map_or_else(|| id.card().cost.map(i64::from), |r| r.estimate(layer, id));
+            if fee.is_none_or(|n| n > self.view.corp.credits)
+                || definition(id).is_some_and(|d| d.rez_cost.is_some())
+            {
                 continue;
             }
             let ice = horizon::possible_layer(layer, id, &site.id);
-            if rules(&ice)
-                .and_then(|d| d.ice)
-                .is_none_or(|o| o.break_clicks > 0)
-                || !ice.subs.iter().any(|row| row.effect.end == Some("run"))
-            {
-                continue;
-            }
-            if self
-                .route_price(&ice)
-                .into_iter()
-                .chain(
-                    entry
-                        .setup
-                        .install
-                        .and_then(|p| self.breaker_price(p, &ice)),
-                )
-                .all(|price| price > bank)
-            {
+            if self.closed_guard(&ice, bank, entry.setup.install) {
                 closed += u32::from(copies);
             }
         }
         f64::from(closed) / f64::from(total.max(1))
     }
 
-    /// Price one-card acceleration from unseen HQ and the mandatory draw.
-    /// A known card in HQ or at the top of R&D does not consume a random draw.
-    fn ready_chance(&self, list: &List, need: i64, bank: i64) -> f64 {
-        let corp = &self.view.corp;
-        if need <= 3 && bank + 3 - need >= need {
-            return 1.;
-        }
-        let memory = &self.memory.knowledge;
-        let mut hits = 0i64;
-        for &id in list.keys().filter(|p| p.card().kind == Kind::Operation) {
-            let Some(d) = definition(id) else { continue };
-            let [Effect::AdvancePrevious(amount)] = d.play else {
-                continue;
-            };
-            let rest = (need - i64::from(*amount)).max(0);
-            if rest > 2 || bank + 2 - rest < rest + i64::from(id.card().cost.unwrap_or(0)) {
-                continue;
-            }
-            if memory.held(id.name()) || memory.prefix().next() == Some(id) {
-                return 1.;
-            }
-            hits += (i64::from(memory.possible(self.opponent, id.name()))
-                - memory.prefix().filter(|&p| p == id).count() as i64)
-                .max(0);
-        }
-        if hits == 0 {
-            return 0.;
-        }
-        let random = (corp.hand_size as i64 - memory.known_hq().count() as i64).max(0);
-        let top = memory.prefix().count() as i64;
-        let draws = random + i64::from(corp.deck > 0 && top == 0);
-        let unseen = corp.deck + random - top
-            + corp.discard.iter().filter(|p| p.print().is_none()).count() as i64;
-        1. - (0..draws.min(unseen))
-            .map(|i| (1. - hits as f64 / (unseen - i) as f64).max(0.))
-            .product::<f64>()
-    }
-
     /// A tool can open a server but arrive too late for its current
     /// prize. Use the Corp's chances to score, even if the Runner cannot
     /// afford the steal yet.
     pub(super) fn score_window(&self, site: &Server) -> ScoreWindow {
+        self.score_window_at(site, self.view.corp.credits)
+    }
+
+    fn score_window_at(&self, site: &Server, cash: i64) -> ScoreWindow {
         let Some(list) = self.opponent else {
             return ScoreWindow::default();
         };
@@ -160,20 +142,45 @@ impl Seat<'_> {
                 continue;
             }
             let printed = i64::from(id.card().advancement.unwrap_or_default());
-            let need = p.advancement.unwrap_or(printed) - p.counters.advancement;
-            let ready = self.ready_chance(list, need.max(0), self.view.corp.credits);
+            let budget = Budget::new(self, site, list, false);
+            let need = p.advancement.unwrap_or(printed - budget.discount) - p.counters.advancement;
+            let ready = budget.ready(need, cash);
             let win = near_win(
                 &self.view.corp,
                 i64::from(id.card().points.unwrap_or_default()),
             );
             return ScoreWindow {
                 ready,
+                points: ready * f64::from(id.card().points.unwrap_or_default()),
                 wins: if win { ready } else { 0. },
             };
         }
-        self.remote_forecast(site)
+        self.remote_budget(site, self.credits, cash)
             .map(|f| f.window)
             .unwrap_or_default()
+    }
+
+    /// The Corp has one bank for its next turn. Count only the strongest
+    /// scoring line a transfer delays, at half the value of a permanent steal.
+    pub(super) fn delayed_score(&self, bank: i64, after: i64) -> Option<(&str, i64)> {
+        if self.level != ARCHITECT || self.opponent.is_none() || bank <= after {
+            return None;
+        }
+        self.view
+            .servers
+            .iter()
+            .filter(|site| site.id.starts_with("remote"))
+            .filter_map(|site| {
+                let before = self.score_window_at(site, bank);
+                if before.ready == 0. {
+                    return None;
+                }
+                let later = self.score_window_at(site, after);
+                let value = (50. * urgency(before.points - later.points, before.wins - later.wins))
+                    .round() as i64;
+                (value > 0).then_some((site.id.as_str(), value))
+            })
+            .max_by_key(|(_, value)| *value)
     }
 
     /// Only a hidden root with enough time and money for an ordinary
@@ -187,6 +194,10 @@ impl Seat<'_> {
         site: &Server,
         runner_credits: i64,
     ) -> Option<Forecast> {
+        self.remote_budget(site, runner_credits, self.view.corp.credits)
+    }
+
+    fn remote_budget(&self, site: &Server, runner_credits: i64, bank: i64) -> Option<Forecast> {
         let memory = &self.memory.knowledge;
         let mut placed = None;
         for p in &site.root {
@@ -208,28 +219,24 @@ impl Seat<'_> {
                 .first_seen(&p.uid)
                 .is_none_or(|turn| turn == self.view.turn)
         });
-        let bank = self.view.corp.credits;
+        let budget = Budget::new(self, site, list, false);
+        // Infer what was installed from the actual bank. A hypothetical
+        // rez or drain can change the deadline, never the original read.
+        let balance = self.view.corp.credits;
         let past = (!fresh && placed == 0)
             .then(|| blind().filter_map(|p| memory.past_balance(&p.uid)).min())
             .flatten()
-            .filter(|&old| old < bank);
+            .filter(|&old| old < balance);
         let mut total = 0;
-        let mut ready_now = 0.;
-        let mut expected_points = 0.;
+        let mut staged = 0.;
         let mut ready_then = 0.;
-        let mut wins = 0.;
-        let mut possible = Vec::new();
+        let mut candidates = Vec::new();
         for &id in list.keys() {
             let card = id.card();
             if card.kind != Kind::Agenda || card.has_subtype("public") {
                 continue;
             }
-            let known = memory
-                .prefix()
-                .chain(memory.known_hq())
-                .filter(|&i| i == id)
-                .count();
-            let n = usize::from(memory.possible(self.opponent, id.name())).saturating_sub(known);
+            let n = budget.remaining(id);
             if n == 0 {
                 continue;
             }
@@ -237,42 +244,52 @@ impl Seat<'_> {
             let Some(requirement) = card.advancement else {
                 continue;
             };
-            let need = (i64::from(requirement) - placed).max(0);
-            let ready = self.ready_chance(list, need, bank);
-            if ready == 0. {
-                continue;
-            }
-            ready_now += n as f64 * ready;
-            let points = i64::from(card.points.unwrap_or(0));
-            expected_points += n as f64 * ready * points as f64;
-            if near_win(&self.view.corp, points) {
-                wins += n as f64 * ready;
-            }
+            let need = i64::from(requirement) - placed - budget.discount;
+            let before = n as f64 * budget.ready(need, balance);
+            staged += before;
             if let Some(old) = past {
-                ready_then += n as f64 * self.ready_chance(list, need, old);
+                ready_then += n as f64 * budget.ready(need, old);
             }
-            if let Some((credits, clicks, damage)) = self.future_steal(site, id) {
-                possible.push(Candidate {
-                    id,
-                    chance: n as f64 * ready,
-                    points,
-                    credits,
-                    clicks,
-                    damage,
-                });
+            let after = if balance == bank {
+                before
+            } else {
+                n as f64 * budget.ready(need, bank)
+            };
+            if after > 0. {
+                candidates.push((id, before, after));
             }
         }
         if total == 0 {
             return None;
         }
         let read = memory.remote(self.view, site, self.opponent);
-        let mut prior = read.estimate;
+        let mut prior = if budget.alternatives == 0 {
+            1.
+        } else {
+            read.estimate
+        };
+        // An exposed install argues against an agenda only when the
+        // Corp could have protected it. A fresh protected card keeps
+        // half of the remaining pool's natural agenda probability.
+        if placed == 0 && fresh {
+            let protected = !site.ice.is_empty();
+            let can_protect = || {
+                self.view.servers.iter().any(|s| {
+                    !matches!(s.id.as_str(), "hq" | "rd" | "archives") && !s.ice.is_empty()
+                }) || list
+                    .keys()
+                    .any(|&id| id.card().kind == Kind::Ice && memory.copies(Some(list), id) > 0)
+            };
+            if protected || !can_protect() {
+                prior = prior.max(0.5 * total as f64 / (total + budget.alternatives) as f64);
+            }
+        }
         // Even with an identified upgrade beside it, an advanced card
         // competes with the remaining advanceable assets and upgrades.
         if placed > 0 {
             prior = prior.min(total as f64 / (total + read.advanceable_alternatives) as f64);
         }
-        let recovered = past.filter(|_| ready_then < ready_now);
+        let recovered = past.filter(|_| ready_then < staged);
         if !site.ice.is_empty()
             && let Some(old) = recovered
         {
@@ -281,39 +298,84 @@ impl Seat<'_> {
             let new = memory
                 .remote_estimate(self.view, site, self.opponent, Some(old), runner_credits)
                 .estimate;
-            prior += (new - prior).max(0.) * (ready_now - ready_then) / ready_now;
+            prior += (new - prior).max(0.) * (staged - ready_then) / staged;
         }
-        let mut agenda = prior;
-        let mut weight = prior;
-        if !site.ice.is_empty() && prior > 0. && (fresh || recovered.is_some()) {
-            // A new protected install is more likely to be ready to
-            // score. Leave room for another root or a slower agenda.
-            let timely = ready_now / total as f64;
-            let mass = 0.25 + 1.5 * timely;
+        let (agenda, mass) = if !site.ice.is_empty() && prior > 0. && (fresh || recovered.is_some())
+        {
+            // Favor the share that was already timely when the install
+            // was observed. Leave room for a bluff or a slower agenda.
+            let mass = 0.25 + 1.5 * staged / total as f64;
             let updated = prior * mass / (1. - prior + prior * mass);
-            agenda = if placed > 0 {
-                updated.min(prior)
-            } else {
-                updated
-            };
-            weight = 1.75 * agenda / mass;
-        }
-        for p in &mut possible {
-            p.chance *= weight / total as f64;
+            (
+                if placed > 0 {
+                    updated.min(prior)
+                } else {
+                    updated
+                },
+                Some(mass),
+            )
+        } else {
+            (prior, None)
+        };
+        let mut window = ScoreWindow::default();
+        let mut prices = Vec::new();
+        for (id, before, after) in candidates {
+            let weighted = mass.map_or(after, |m| (0.25 * after + 1.5 * before.min(after)) / m);
+            let chance = weighted * agenda / total as f64;
+            let points = i64::from(id.card().points.unwrap_or_default());
+            window.ready += chance;
+            window.points += chance * points as f64;
+            if near_win(&self.view.corp, points) {
+                window.wins += chance;
+            }
+            if let Some((credits, clicks, damage)) = self.future_steal(site, id) {
+                prices.push(Candidate {
+                    id,
+                    chance,
+                    points,
+                    credits,
+                    clicks,
+                    damage,
+                });
+            }
         }
         // Search longer setup lines for a strong read or a significant
         // expected score on the Corp's next turn.
-        let urgent = expected_points * weight / total as f64 >= 0.6
-            || read.estimate >= if placed > 0 { 0.75 } else { 0.9 };
+        let urgent = window.points >= 0.6 || read.estimate >= if placed > 0 { 0.75 } else { 0.9 };
         Some(Forecast {
             agenda,
             urgent,
-            window: ScoreWindow {
-                ready: ready_now * weight / total as f64,
-                wins: wins * weight / total as f64,
-            },
-            prices: possible,
+            window,
+            prices,
         })
+    }
+
+    /// Inspect the winning share separately from the point-weighted bid.
+    #[cfg(test)]
+    pub(super) fn denied_wins(
+        &self,
+        site: &Server,
+        attack: Attack<'_>,
+        forecast: &Forecast,
+    ) -> Option<f64> {
+        if forecast.window.wins == 0. {
+            return Some(0.);
+        }
+        let prevented = |path: &Approach| forecast.prevented(self.view, path).1;
+        if site.ice.iter().any(|p| !p.rezzed) {
+            return self
+                .breach_forecast(site, attack, 8, prevented)
+                .map(|(_, value)| value);
+        }
+        self.approach_cost(
+            &site.id,
+            site.ice.iter(),
+            attack.budget,
+            attack.grip,
+            attack.tax,
+            Some(attack.entry),
+        )
+        .map(|path| prevented(&path))
     }
 
     pub(super) fn contest_bid(
@@ -328,19 +390,8 @@ impl Seat<'_> {
             return 0;
         }
         let offer = |path: &Approach| {
-            prices
-                .iter()
-                .filter(|p| p.payable(path))
-                .map(|p| {
-                    p.chance
-                        * (2.5 * p.points as f64
-                            + if near_win(&self.view.corp, p.points) {
-                                20.
-                            } else {
-                                0.
-                            })
-                })
-                .sum::<f64>()
+            let (points, wins) = forecast.prevented(self.view, path);
+            urgency(points, wins)
         };
         let points = prices
             .iter()
@@ -368,50 +419,8 @@ impl Seat<'_> {
         limit: usize,
         offer: impl Fn(&Approach) -> f64,
     ) -> Option<(f64, f64)> {
-        let worlds = horizon::layers::assignments(site, &self.available_guards(), limit);
-        if worlds.is_empty() {
-            return None;
-        }
-        let mut breach = 0.;
-        let mut bid = 0.;
-        for (mut hidden, chance) in worlds {
-            let mut bank = self.view.corp.credits;
-            let mut picks = hidden.iter_mut();
-            let mut live = Vec::with_capacity(site.ice.len());
-            for layer in site.ice.iter().rev() {
-                if layer.rezzed {
-                    live.push(layer);
-                } else {
-                    let candidate = if layer.print().is_none() {
-                        let face = picks.next().expect("one assignment per hidden layer");
-                        face.rezzed = true;
-                        &*face
-                    } else {
-                        layer
-                    };
-                    let fee = candidate.rez_cost.unwrap_or_else(|| {
-                        printed(candidate).and_then(|p| p.cost).map_or(0, i64::from)
-                    }) + attack.tax;
-                    if fee <= bank {
-                        bank -= fee;
-                        live.push(candidate);
-                    }
-                }
-            }
-            if let Some(path) = self.approach_cost(
-                &site.id,
-                live.into_iter().rev(),
-                attack.budget,
-                attack.grip,
-                attack.tax,
-                Some(attack.entry),
-            ) && !path.pending_install
-            {
-                breach += chance;
-                bid += chance * offer(&path);
-            }
-        }
-        Some((breach, bid))
+        self.quote_paths(site, attack, limit, None, offer)
+            .map(|(chance, value, _)| (chance, value))
     }
 }
 
@@ -456,20 +465,17 @@ mod tests {
             (id("ice_wall").unwrap(), 1),
         ]);
         let read = |saved, bank| {
-            let mut v = position(Runner, "action");
-            v.corp.deck = 4;
-            v.servers.push(Server {
-                id: "remote1".into(),
-                root: vec![Seen {
-                    uid: "install".into(),
-                    ..Default::default()
-                }],
-                ice: vec![Seen {
-                    uid: "guard".into(),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            });
+            let mut t = crate::tests::pilot::Pilot::open(serde_json::json!({
+                "side":"runner","clicks":4,
+                "corp":{"identity":"haas_bioroid_engineering_the_future","credits":3,"deck":vec!["hedge_fund";8]},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":30,"deck":vec!["sure_gamble";8]},
+                "servers":[{"id":"remote1","root":[{"id":"project_vitruvius","rezzed":false}],"ice":[{"id":"ice_wall","rezzed":false}]}]
+            }));
+            let site = t.game.server("remote1").unwrap();
+            assert_eq!(site.root[0].id.name(), "project_vitruvius");
+            assert_eq!(site.ice[0].id.name(), "ice_wall");
+            t.game.phase = trace7_rules::Phase::Action;
+            let mut v = t.observe();
             let mut memory = Memory::default();
             for (turn, credits) in [(1, 5), (1, saved), (2, 1), (3, bank)] {
                 v.turn = turn;
@@ -486,11 +492,12 @@ mod tests {
                     ..Default::default()
                 },
             );
-            let window = seat.remote_forecast(&v.servers[0]).unwrap();
-            (
-                window.agenda,
-                window.prices.iter().map(|p| p.chance).sum::<f64>(),
-            )
+            let window = seat.remote_forecast(seat.server("remote1")).unwrap();
+            assert_eq!(
+                window.window.ready,
+                window.prices.iter().map(|p| p.chance).sum::<f64>()
+            );
+            (window.agenda, window.window.ready)
         };
         let broke = read(1, 3);
         let passed = read(4, 3);
@@ -503,6 +510,8 @@ mod tests {
     fn risk_the_ambush_for_a_likely_deciding_steal_only() {
         // tests/ai/routeHorizon.test.ts
         let mut v = position(Runner, "action");
+        // The Corp survives the mandatory draw before advancing.
+        v.corp.deck = 8;
         v.corp.points = v.corp.goal - 2;
         v.corp.credits = 5;
         v.runner.limit = 5;
@@ -647,7 +656,16 @@ mod tests {
                 },
             };
             seat.breach_forecast(site, attack, 6, |path| {
-                seat.closing_pressure(site, Access::None, None, path, path.clicks)
+                seat.closing_pressure(
+                    site,
+                    Access::None,
+                    None,
+                    path,
+                    closing::Receipts {
+                        bank: v.runner.credits,
+                        ..Default::default()
+                    },
+                )
             })
             .unwrap()
         };
@@ -683,6 +701,8 @@ mod tests {
     #[test]
     fn a_hidden_barrier_blocks_the_scoring_window_until_the_runner_can_pay_for_the_break() {
         let mut v = position(Runner, "action");
+        // The Corp survives the mandatory draw before advancing.
+        v.corp.deck = 8;
         v.runner.clicks = 3;
         v.corp.credits = 5;
         v.corp.points = 5;

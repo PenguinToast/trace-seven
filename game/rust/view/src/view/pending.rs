@@ -9,6 +9,18 @@ pub(super) use inspect::choice as inspect_choice;
 pub(super) use runner_choice::runner_choice;
 use trace7_cards::{CorpEffect, Dividend};
 
+fn break_question(g: &Game, question: Message) -> Message {
+    if !g.group_break_declines() {
+        return question;
+    }
+    Message {
+        fields: json!({
+            "key":"{0} ({1} skips repeats during this break.)",
+            "args":{"0":question.fields, "1":msg("No").fields}
+        }),
+    }
+}
+
 fn contest_handle(g: &Game, p: &Piece) -> String {
     if g.anonymous_contest(p) {
         "access".into()
@@ -125,6 +137,15 @@ pub(super) fn reaction(g: &Game, seat: Side, v: &mut DecisionView) {
 }
 
 fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
+    // Naming a server for a later breach suspends a turn-start trigger.
+    // Everyone can see the installed source, only the actor gets the menu.
+    if g.phase == Phase::Runner
+        && let Some(runner::Pending::ChooseBreachServer { source, .. }) = &g.runner_pending
+        && let Some(p) = g.public_piece(*source)
+    {
+        v.reaction = json!({"source":p.id});
+        return;
+    }
     if g.phase == Phase::Run
         && let Some(run) = &g.run
         && run.phase == run::Window::Bypass
@@ -253,7 +274,7 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
     if prompt.event == Some(crate::Event::Subroutine) {
         return;
     }
-    if let Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::DestinationFor { source })) =
+    if let Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::DestinationFor { source, .. })) =
         prompt.effect
         && let Some(piece) = g
             .corp
@@ -471,22 +492,30 @@ pub(super) fn order_choice(g: &Game, p: &Piece, action: &Action) -> Value {
         crate::Event::TagAvoided => Some("avoidedTag"),
         crate::Event::CorpCardTrashedByRunner => Some("trash"),
         crate::Event::Scored => Some("score"),
+        crate::Event::Forfeited => Some("forfeit"),
         crate::Event::Rezzed => Some("rez"),
         crate::Event::FirstAgenda | crate::Event::StolenFromServer => Some("steal"),
         crate::Event::TurnEnded => Some("turnEnd"),
         crate::Event::SuccessfulRun => Some("success"),
+        crate::Event::RunStarted => Some("runStart"),
         crate::Event::SuccessfulTrace => Some("successfulTrace"),
         crate::Event::SecretBid => Some("secretBid"),
         _ => None,
     };
+    let public = g.ordered_trigger_subject(action);
     let mut row = order_entry(
         g,
         p,
         Some(event),
         key,
-        g.ordered_draw_subject(action),
+        public
+            .map(|subject| subject.id)
+            .or_else(|| g.ordered_draw_subject(action)),
         g.order_occurrences().map(|(id, _)| id),
     );
+    if let Some(subject) = public {
+        row["triggerSubject"] = g.handle(subject).into();
+    }
     if let Some(delay) = g.ordered_derez(action) {
         let text = match delay {
             DerezTarget::Ice { site, .. } if g.server(site).is_some() => {
@@ -602,7 +631,13 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
         return actions::select(g, p, "replace");
     }
     use trace7_cards::Orders::*;
-    let purpose = match g.prompt.as_ref().map(|d| d.effect) {
+    let purpose = match g
+        .prompt
+        .as_ref()
+        .map(|d| d.effect)
+        .or_else(|| g.start_question().map(|q| q.instruction()))
+    {
+        Some(Effect::Resolve(_)) => "",
         Some(Effect::DiscardExcessGrip) => {
             let mut row = target(g, p, "select", "");
             row["pickVerbMessage"] = msg("Discard").fields;
@@ -760,8 +795,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 }
                 return row;
             }
-            CorpEffect::GuardServer
-            | CorpEffect::TemporaryRez
+            CorpEffect::TemporaryRez
             | CorpEffect::DiscountedSubtypeRez
             | CorpEffect::ChooseHqAccess => "",
             CorpEffect::Orders(ClearViruses) => {
@@ -846,7 +880,11 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 if matches!(batch, trace7_cards::orders::Batch::DerezIceForCost(_)) {
                     row["pickGain"] = p.id.card().cost.unwrap_or_default().into();
                 }
-                if let trace7_cards::orders::Batch::TrashRezzed { per } = batch {
+                if let Some(per) = g
+                    .prompt
+                    .and_then(|q| g.piece(q.source))
+                    .and_then(|p| definition(p.id)?.batch_plan(batch).gain)
+                {
                     row["pickGain"] = per.into();
                 }
                 return row;
@@ -966,7 +1004,14 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 | Distribute(_),
             ) => "advance",
             CorpEffect::Orders(DerezWithSource) => "derez",
-            CorpEffect::SelectCards(trace7_cards::Selection::InstallInOtherRemote(_)) => "install",
+            CorpEffect::SelectCards(trace7_cards::Selection::InstallInOtherRemote(_)) => {
+                let mut row = target(g, p, "select", "install");
+                if let Some((site, cost)) = g.fixed_remote_install(uid) {
+                    row["fixedServer"] = site.into();
+                    actions::server_review(g, p, site, cost, &mut row);
+                }
+                return row;
+            }
             CorpEffect::SelectCards(
                 trace7_cards::Selection::AdvanceRoot
                 | trace7_cards::Selection::AdvanceProtectingIce
@@ -1369,16 +1414,24 @@ impl Board<'_> {
     pub(super) fn decision(&self, v: &mut DecisionView) {
         let g = self.g;
         match g.phase {
-            Phase::Start | Phase::End => {
+            Phase::Start | Phase::End | Phase::Action if g.start_question().is_some() => {
                 if let Some(q) = g.start_question()
                     && let Some(p) = g.piece(q.source)
                 {
                     v.phase = "choice";
                     v.focus = self.face(p, Zone::Installed);
-                    v.early_choice = json!({"state":"open","id":p.id.name()});
-                    match q.effect {
-                        Some(effect) => corp::prompt(g, v, effect, Some(p)),
-                        None => behavior::question(g, q.source, crate::Event::TurnStarted, v),
+                    if v.early_choice.is_null() {
+                        v.early_choice = json!({"state":"open","id":p.id.name()});
+                    }
+                    if let Some(pending) = q.runner_pending() {
+                        self.runner_prompt(v, &pending);
+                        return;
+                    }
+                    match q.instruction() {
+                        Effect::Corp(effect) => corp::prompt(g, v, effect, Some(p)),
+                        Effect::RunnerPile(rule) => pile::prompt(g, v, q.source, rule),
+                        Effect::CompanionUpkeep => nested("Take a tag to keep {0}?", printed(p.id)),
+                        _ => behavior::question(g, q.source, q.event, v),
                     }
                     .prompt(v);
                 }
@@ -1458,8 +1511,7 @@ impl Board<'_> {
                         Effect::Corp(CorpEffect::OfferExposure { target, .. }) => g.piece(target),
                         Effect::Corp(CorpEffect::SwapIce(Some(first))) => g.piece(first),
                         Effect::Corp(CorpEffect::Batch(
-                            trace7_cards::orders::Batch::TrashForTags
-                            | trace7_cards::orders::Batch::DerezIceForCost(_)
+                            trace7_cards::orders::Batch::DerezIceForCost(_)
                             | trace7_cards::orders::Batch::Advance { focus: false, .. },
                         )) => None,
                         Effect::Inspect(step) if !inspect::focus(step) => None,
@@ -1487,7 +1539,7 @@ impl Board<'_> {
                             | trace7_cards::selection::RunInstruction::DerezProtector,
                         ) => None,
                         Effect::RehostTrojan | Effect::ChooseHost(_) => None,
-                        Effect::RunnerPile(rule) if !pile::focus(rule) => None,
+                        Effect::RunnerPile(rule) if !pile::focus(g, prompt.source, rule) => None,
                         Effect::ReplaceBreach(trace7_cards::selection::Instead::PlaceHq {
                             ..
                         }) => None,
@@ -1500,6 +1552,11 @@ impl Board<'_> {
                         _ => g.piece(prompt.source),
                     };
                     if let Some(p) = source
+                        && !matches!(
+                            prompt.effect,
+                            Effect::Corp(CorpEffect::Batch(batch))
+                                if definition(p.id).is_some_and(|d| !d.batch_plan(batch).focus)
+                        )
                         && !matches!(
                             prompt.effect,
                             Effect::Corp(CorpEffect::Orders(
@@ -1540,6 +1597,7 @@ impl Board<'_> {
                                 | Effect::Corp(CorpEffect::SelectCards(
                                     trace7_cards::Selection::SwapApproached
                                         | trace7_cards::Selection::IncludeInBreach
+                                        | trace7_cards::Selection::IncludeReplacement
                                 ))
                         )
                     {
@@ -1942,7 +2000,9 @@ impl Board<'_> {
                             msg("Rez a piece of ice for free")
                         }
                         Effect::Corp(effect) => corp::prompt(g, v, effect, source),
-                        Effect::Resolve(event) => behavior::question(g, prompt.source, event, v),
+                        Effect::Resolve(event) => {
+                            break_question(g, behavior::question(g, prompt.source, event, v))
+                        }
                         Effect::OfferJackOut { named: true } => {
                             let Some(p) = g.piece(prompt.source) else {
                                 return;
@@ -1959,15 +2019,7 @@ impl Board<'_> {
                             } else {
                                 number("Break 1 · {0}₡", price)
                             };
-                            if g.group_break_declines() {
-                                let no = msg("No");
-                                Message {
-                                    fields: json!({"key":"{0} ({1} skips repeats during this break.)",
-                                        "args":{"0":question.fields,"1":no.fields}}),
-                                }
-                            } else {
-                                question
-                            }
+                            break_question(g, question)
                         }
                         Effect::OfferJackOut { named: false } => msg("Jack out"),
                         Effect::MoveAndTrashIce | Effect::MoveIceOutermost => {
@@ -2001,6 +2053,50 @@ impl Board<'_> {
     }
 }
 
+pub(super) fn approach_intent(g: &Game, seat: Side, v: &mut DecisionView) {
+    let Some(answer) = g.approach_answer(seat) else {
+        return;
+    };
+    let label = match answer.action() {
+        Action::Encounter(crate::run::Choice::Pay(n))
+            if definition(answer.source.print)
+                .and_then(|d| d.approach_offer())
+                .is_some_and(|offer| {
+                    matches!(offer, trace7_cards::ApproachOffer::AdvancedIce(_))
+                }) =>
+        {
+            encounter::advanced_toll_label(n).fields
+        }
+        Action::Encounter(choice) => encounter::choice(g, choice)["labelMessage"].take(),
+        Action::Answer(yes) => actions::answer(yes)["labelMessage"].take(),
+        _ => return,
+    };
+    v.early_choice = json!({
+        "state": if answer.interrupted { "interrupted" } else { "queued" },
+        "id": answer.source.print, "answer": label
+    });
+    if let Some(q) = answer.intervened
+        && g.public_piece(q.uid).is_some_and(|p| p.handle == q.handle)
+    {
+        v.early_choice["interruptedBy"] = q.print.name().into();
+    }
+}
+
+fn turn_result(g: &Game, q: crate::StartQuestion, yes: bool) -> Value {
+    match q.instruction() {
+        Effect::Corp(
+            CorpEffect::SpendDividend(_) | CorpEffect::Orders(trace7_cards::Orders::Look(_)),
+        ) => actions::answer(yes),
+        Effect::Corp(effect) => decline(g, effect),
+        _ => turn_answer(g, q.source, q.event, yes),
+    }
+}
+
+fn turn_answer(g: &Game, source: Uid, event: crate::Event, yes: bool) -> Value {
+    let a = behavior::answer(g, source, event, yes);
+    if a.is_null() { actions::answer(yes) } else { a }
+}
+
 pub(super) fn start_intent(g: &Game, seat: Side, v: &mut DecisionView) {
     if seat != g.active {
         return;
@@ -2012,18 +2108,27 @@ pub(super) fn start_intent(g: &Game, seat: Side, v: &mut DecisionView) {
         return;
     };
     let row = match &answer.selection {
+        Action::Select(uid) => {
+            let mut row = select(g, *uid);
+            // The same print may occupy several installed slots. Reuse the
+            // localized board address to identify this exact queued copy.
+            if let Some(address) = location(g, *uid) {
+                row["labelMessage"] = address.fields;
+            }
+            row
+        }
         Action::Runner(choice) => runner_choice(g, choice),
         Action::CorpChoice(choice) => corp::choice(g, choice),
-        Action::Answer(yes) => answer
-            .question
-            .effect
-            .map_or_else(|| actions::answer(*yes), |effect| decline(g, effect)),
+        Action::Answer(yes) => turn_result(g, answer.question, *yes),
         _ => return,
     };
     v.early_choice = json!({
         "state": if answer.interrupted { "interrupted" } else { "queued" },
         "id":p.id.name(), "answer": row["labelMessage"]
     });
+    if answer.changed {
+        v.early_choice["changed"] = true.into();
+    }
     if let Some(q) = answer
         .intervened
         .and_then(|uid| g.piece(uid))
@@ -2242,10 +2347,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
     }
     let Some(prompt) = g.prompt else {
         if let Some(q) = g.start_question() {
-            return match q.effect {
-                Some(effect) => decline(g, effect),
-                None => behavior::answer(g, q.source, crate::Event::TurnStarted, yes),
-            };
+            return turn_result(g, q, yes);
         }
         if let Some(uid) = run::ice_preview(g) {
             return behavior::answer(g, uid, crate::Event::ApproachIce, yes);
@@ -2286,16 +2388,10 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                 row["pickPurpose"] = "forfeit".into();
                 return row;
             }
-            if matches!(
-                g.rez_cost(prompt.source),
-                Some(trace7_cards::rez::Cost::BadPublicityOrTag)
-            ) {
-                return msg(if yes {
-                    "Take 1 bad publicity"
-                } else {
-                    "Remove 1 tag"
-                })
-                .action("choice");
+            if let Some((mode, label)) = g.printed_choice(&Action::Answer(yes)) {
+                let mut row = msg(label).action("choice");
+                row["mode"] = mode.into();
+                return row;
             }
             let mut row = msg("Decline").action("choice");
             row["mode"] = "decline".into();
@@ -2460,9 +2556,12 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         }
         Effect::OfferExtraBreak(_) => {
             let mut row = actions::answer(yes);
-            if yes && let Some(quote) = g.offered_break() {
+            if yes
+                && let Some(quote) = g.offered_break()
+                && let Some(ice) = quote.ice
+            {
                 row["paidSub"] = json!({
-                    "ice":g.uid(quote.ice), "price":quote.price,
+                    "ice":g.uid(ice), "price":quote.rate.credits,
                     "eligible":quote.eligible, "skipRepeats":g.group_break_declines(),
                 });
             }
@@ -2670,7 +2769,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             }
             row
         }
-        Effect::Corp(SelectCards(IncludeInBreach)) => {
+        Effect::Corp(SelectCards(IncludeInBreach | IncludeReplacement)) => {
             let mut row = actions::answer(yes);
             if g.run.as_ref().is_some_and(|r| r.locked) {
                 row["pickPurpose"] = "accessLimit".into();

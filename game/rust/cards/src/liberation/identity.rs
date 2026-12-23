@@ -6,6 +6,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nuvem_sa_law_of_the_land",
         &Definition {
+            reactions: &[Reaction::new(Event::OperationOrExpend, |_| None)],
             turn_limits: &[TurnLimit::new("R&D trash bonus", Usage::Source).on_owner_turn()],
             triggers: &[
                 on(

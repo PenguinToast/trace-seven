@@ -182,3 +182,70 @@ fn actor_learns_subroutine_consequences_only_when_the_ice_is_visible() {
     assert_eq!(ice.seen_id, Some(id("palisade").unwrap()));
     assert!(ice.id.is_none() && ice.strength.is_none() && ice.subs.is_empty());
 }
+
+#[test]
+fn a_variable_breaker_shows_its_live_strength_including_zero_and_shared_counters() {
+    for (print, base) in [("darwin", 0_i64), ("reboot_darwin", 1)] {
+        let mut g = table();
+        let program = install(&mut g, print);
+        let shared = install(&mut g, "hivemind");
+        for (own, shared_count) in [(0, 0), (1, 2)] {
+            g.piece_mut(program).unwrap().virus = own;
+            g.piece_mut(shared).unwrap().virus = shared_count;
+            let g = restore(&g);
+            let menu = g.actions();
+            let expected = base + i64::from(own + shared_count);
+            let observed = g.observe(Runner, &menu).unwrap();
+            assert_eq!(observed.rig[0].strength, Some(expected));
+            for seat in [Runner, Corp] {
+                let board = crate::view::view(&g, seat, &menu);
+                let card = &board["rig"][0];
+                assert_eq!(card["strength"], expected);
+                if expected == 0 {
+                    assert!(card.get("strengthSources").is_none());
+                } else {
+                    assert_eq!(card["strengthSources"][0]["amount"], expected);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_hidden_defender_counts_for_surveyor_without_disclosing_either_hidden_strength() {
+    let mut g = table();
+    let surveyor = install(&mut g, "surveyor");
+    let other = install(&mut g, "ice_wall");
+    g.piece_mut(other).unwrap().rezzed = false;
+    for hidden in ["ice_wall", "surveyor"] {
+        g.piece_mut(other).unwrap().id = id(hidden).unwrap();
+        let g = restore(&g);
+        let menu = g.actions();
+        let observed = g.observe(Runner, &menu).unwrap();
+        let ice = &observed.servers[0].ice;
+        assert_eq!(ice[0].strength, Some(4));
+        assert!(ice[1].id.is_none() && ice[1].strength.is_none());
+        let board = crate::view::view(&g, Runner, &menu);
+        let faces = &board["servers"][0]["ice"];
+        assert_eq!(faces[0]["strength"], 4);
+        assert_eq!(faces[0]["strengthSources"][0]["amount"], 4);
+        assert!(faces[1].get("strength").is_none() && faces[1].get("strengthSources").is_none());
+    }
+    let seen = g.piece_mut(surveyor).unwrap();
+    seen.rezzed = false;
+    seen.runner_seen = true;
+    let g = restore(&g);
+    let menu = g.actions();
+    let observed = g.observe(Runner, &menu).unwrap();
+    let ice = &observed.servers[0].ice[0];
+    assert_eq!(ice.seen_id, Some(id("surveyor").unwrap()));
+    assert!(ice.strength.is_none() && ice.subs.is_empty());
+    let board = crate::view::view(&g, Runner, &menu);
+    let known = &board["servers"][0]["ice"][0];
+    assert_eq!(known["seenId"], "surveyor");
+    assert!(known.get("strength").is_none() && known.get("strengthSources").is_none());
+    assert_eq!(
+        crate::view::view(&g, Corp, &menu)["servers"][0]["ice"][0]["strength"],
+        4
+    );
+}

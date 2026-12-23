@@ -16,6 +16,7 @@ mod condition_order;
 mod corp_order;
 mod equipment_audit;
 mod identity;
+mod positions;
 
 pub(super) struct Board {
     pub game: Game,
@@ -190,6 +191,9 @@ mod cost_cases;
 
 mod target_cases;
 
+mod damage_choices;
+mod driver;
+mod red_corp;
 mod roots;
 
 mod ice_windows;
@@ -204,6 +208,7 @@ mod event_audit;
 mod operation_modes;
 
 mod ice_rows;
+mod run_cases;
 
 mod rig_audit;
 
@@ -213,3 +218,8 @@ mod upgrade_audit;
 mod amounts;
 mod operation_costs;
 mod shared_legality;
+
+mod rig_rulings;
+mod rulings;
+
+mod heist;

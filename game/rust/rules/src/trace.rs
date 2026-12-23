@@ -84,6 +84,28 @@ fn bidder(bid: Bid) -> Side {
     }
 }
 
+/// Outstanding trace commitments are already paid. Recheck the shape of
+/// the contest and its instruction, never affordability at the new balance.
+pub(super) fn validate(g: &Game, source: Uid, bid: Bid, offered: bool) -> Result<()> {
+    let (first, second) = if bid.runner_first {
+        (bid.runner, bid.corp)
+    } else {
+        (bid.corp, bid.runner)
+    };
+    if first.is_some_and(|n| n < 0)
+        || second.is_some_and(|n| n < 0 || first.is_none())
+        || (offered && (g.side != bidder(bid) || second.is_some()))
+        // Only the Runner's debit queues a continuation. A Corp-only
+        // commitment has to be the prompt already offered to the Runner.
+        || (!offered && bid.corp.is_some() && bid.runner.is_none())
+        || g.piece(source).is_none()
+        || rule(g, source, bid).is_none()
+    {
+        return Err("Invalid trace bid");
+    }
+    Ok(())
+}
+
 fn agenda_modifiers(g: &Game) -> impl Iterator<Item = &'static Modifier> + '_ {
     g.corp
         .scored
@@ -143,7 +165,7 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
 /// origin and modifiers stay intact through both a pause and a restore.
 pub fn pending(g: &Game) -> Option<i16> {
     g.queue.iter().rev().find_map(|task| match task {
-        crate::effects::Task::TraceBids { bid, .. } => Some(bid.base),
+        crate::effects::Task::TraceBids { bid, .. } if bid.runner.is_none() => Some(bid.base),
         _ => None,
     })
 }
@@ -154,7 +176,7 @@ pub(super) fn set_base(g: &mut Game, value: i16) -> Result<()> {
         .iter_mut()
         .rev()
         .find_map(|task| match task {
-            crate::effects::Task::TraceBids { bid, .. } => Some(bid),
+            crate::effects::Task::TraceBids { bid, .. } if bid.runner.is_none() => Some(bid),
             _ => None,
         })
         .ok_or("Missing pending trace")?;
@@ -191,6 +213,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
     if side == Corp {
         return pay::corp::Bill::Trace(source, bid).pay(g, n);
     }
+    let depth = g.queue.len();
     g.pay_for(crate::PaymentReason::Trace, |g| pay::pay_trace(g, n))?;
     g.corp_demand(n);
     // The payment can increase the Corp's available bid in a reversed trace.
@@ -210,14 +233,18 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
     for (uid, gain) in income {
         g.income_from(uid, gain)?;
     }
-    offer(
-        g,
-        source,
-        Bid {
-            runner: Some(n),
-            ..bid
-        },
-    )
+    let bid = Bid {
+        runner: Some(n),
+        ..bid
+    };
+    if g.queue.len() == depth {
+        return offer(g, source, bid);
+    }
+    // A spend reaction may open another contest. Only this continuation
+    // may reveal this pair or request the second bid of a reversed trace.
+    g.queue
+        .insert(depth, crate::effects::Task::TraceBids { source, bid });
+    Ok(())
 }
 
 fn resolve(g: &mut Game, source: Uid, bid: Bid, corp: i16, runner: i16) -> Result<()> {

@@ -411,6 +411,19 @@ fn each_named_card_type_is_checked_against_an_all_event_grip() {
         resolve(&mut b);
         assert_eq!(b.game.runner.hand.len(), if matching { 5 } else { 6 });
         let mut b = name("peeping_tom");
+        let selected = b
+            .game
+            .activity()
+            .events
+            .iter()
+            .find(
+                |entry| matches!(entry.fact, crate::Occurrence::TypeChosen(value) if value == kind),
+            )
+            .expect("type declaration");
+        assert_eq!(
+            selected.origin.cause.source().unwrap().uid,
+            b.game.run.as_ref().unwrap().ice.unwrap()
+        );
         assert_eq!(
             b.game.run.as_ref().unwrap().subs.len(),
             if matching { 6 } else { 0 }

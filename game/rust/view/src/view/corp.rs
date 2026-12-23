@@ -279,7 +279,7 @@ pub(super) fn prompt(
         SelectCards(OfferRootSwap) => source.map_or_else(|| msg("Swap"), |p| printed(p.id)),
         SelectCards(OfferExit { .. }) => msg("Jack out"),
         SelectCards(SwapOnAccess) => msg("Choose a replacement from HQ"),
-        SelectCards(IncludeInBreach) => {
+        SelectCards(IncludeInBreach | IncludeReplacement) => {
             let board = crate::visibility::Board {
                 g,
                 seat: Side::Runner,
@@ -469,21 +469,16 @@ pub(super) fn prompt(
         Batch(batch) => {
             use trace7_cards::orders::Batch::*;
             pending::pick_group(g, v, batch.verb());
-            if let RecycleForDraw(n) = batch
-                && let Some(p) = source
+            if let Some(p) = source
+                && let Some(card) = definition(p.id)
             {
-                let key = "Then draw {0} and remove {1} from the game.";
-                let name = printed(p.id);
-                v.selection.hint = Some(Message {
-                    fields: json!({"key":key,"args":{"0":n,"1":name.fields}}),
-                });
+                let plan = card.batch_plan(batch);
+                v.selection.hint = plan.hint.map(|t| Message::from_text(t, Some(p.id)));
+                if let Some(title) = plan.prompt {
+                    return Message::from_text(title, Some(p.id));
+                }
             }
             match batch {
-                TrashForTags => {
-                    let m = msg("Give the Runner 1 tag for each card trashed.");
-                    v.selection.hint = Some(m);
-                    msg("Choose rezzed cards to trash")
-                }
                 OrderIce { .. } => {
                     let m = msg("Order ice from innermost to outermost.");
                     v.selection.hint = Some(m);
@@ -493,22 +488,8 @@ pub(super) fn prompt(
                     )
                 }
                 OrderTop(_) => msg("Top of R&D"),
-                DerezForDiscount(_) => msg("Derez"),
+                Derez => msg("Derez"),
                 RunnerTrashKind { .. } => msg("Trash"),
-                CycleHq(n) => {
-                    let m = msg(
-                        "Then shuffle that many cards from Archives into R&D and draw that many.",
-                    );
-                    v.selection.hint = Some(m);
-                    number("Trash up to {0} cards from HQ", n)
-                }
-                TrashAndConceal => {
-                    let m = msg(
-                        "All of Archives turns facedown. Then you may install a card from there with 2 advancement counters.",
-                    );
-                    v.selection.hint = Some(m);
-                    msg("Trash any number of cards from HQ")
-                }
                 DerezIceForCost(_) => {
                     let hint = msg("Gain the printed rez cost of each in credits.");
                     v.selection.hint = Some(hint);
@@ -531,20 +512,6 @@ pub(super) fn prompt(
                     }
                     msg("Reveal and trash 3 cards from HQ")
                 }
-                ConcealForRecycle(n) => {
-                    let hint = msg(
-                        "Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.",
-                    );
-                    v.selection.hint = Some(hint);
-                    number("Trash up to {0} cards from HQ", n)
-                }
-                RevealForAdvance(_) => {
-                    let hint = msg(
-                        "Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.",
-                    );
-                    v.selection.hint = Some(hint);
-                    msg("Reveal up to 2 facedown cards from Archives")
-                }
                 ExchangeHand(_) => msg("HQ"),
                 ExchangeArchives(_) => msg("Archives"),
                 ShuffleRig(_) => msg("Shuffle into stack"),
@@ -552,10 +519,9 @@ pub(super) fn prompt(
                 NominatePair => msg("Choose a card"),
                 RecoverFromArchives(_) => msg("Add to HQ"),
                 ShuffleHand(_) => msg("Shuffle into R&D"),
-                ConvertIce { .. } => msg("Trash ice"),
                 RevealAgendas { .. } => msg("Reveal"),
                 RecycleAgendas(_) => msg("Shuffle into R&D"),
-                RecycleForDraw(n) | RecycleArchives(n) => number(
+                RecycleArchives(n) => number(
                     "Shuffle {0} from Archives into R&D",
                     g.corp.discard.len().min(n.into()) as i64,
                 ),
@@ -708,8 +674,6 @@ pub(super) fn prompt(
                 Search(price) => number("Choose a card costing {0}", price),
             }
         }
-        RevealGripOrStack => msg("Reveal from"),
-        GuardServer | Reapproach(_) => msg("Install"),
         InstallIceAnywhere => msg("Install ice"),
         IcePosition => source.map_or_else(
             || msg("Install ice"),
@@ -887,18 +851,6 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
         }
         Choice::Partition(mask) => split::choice(g, *mask, true),
         Choice::ChooseGroup(mask) => split::choice(g, *mask, false),
-        Choice::RevealGrip(grip) => {
-            let (effect, detail) = if *grip {
-                (msg("Grip"), msg("1 random card"))
-            } else {
-                (msg("Stack"), msg("Top card"))
-            };
-            let mut row = Message {
-                fields: json!({"key":"{effect} · {detail}", "args":{"effect":effect.fields, "detail":detail.fields}}),
-            }.action("choice");
-            row["terms"] = json!({"effect":effect.fields, "detail":detail.fields});
-            row
-        }
         Choice::Pay(n) => encounter::mode(number("Pay {0}₡", *n), "pay"),
         Choice::TrashFromHand => encounter::mode(msg("Trash 1 card from HQ"), "trash"),
         Choice::Mode(id) => modes::choice(g, *id),
@@ -956,16 +908,7 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             pending::order_choice(g, p, &action)
         }),
         Choice::Subroutine(i) => {
-            let Some(prompt) = g.prompt.as_ref() else {
-                return Value::Null;
-            };
-            let uid = match prompt.effect {
-                Effect::Corp(CorpEffect::SelectCards(trace7_cards::Selection::FireAndTrash(
-                    uid,
-                ))) => uid,
-                _ => prompt.source,
-            };
-            let Some(p) = g.piece(uid) else {
+            let Some(p) = g.external_firing_ice().and_then(|uid| g.piece(uid)) else {
                 return Value::Null;
             };
             let Some(sub) = crate::run::live_subroutines(g, p).nth((*i).into()) else {
@@ -1002,7 +945,12 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             row["pickByTitle"] = true.into();
             row
         }
-        Choice::GainTypes(mask) => Message::ice_types(*mask).action("choice"),
+        Choice::GainTypes(mask) => {
+            let mut row = Message::ice_types(*mask).action("choice");
+            let types = trace7_cards::ice::declared_types(*mask).collect::<Vec<_>>();
+            row["message"] = json!({"kind":"iceTypes","types":types});
+            row
+        }
         Choice::Type(kind)
             if g.prompt.is_some_and(|p| {
                 matches!(
@@ -1628,7 +1576,7 @@ fn instruction(
         ),
         DivideDiscount { .. } => msg("Divide the install and rez discount"),
         ConfirmAdditionalRez(_) | DiscountedRez(_) => msg("Pay the additional rez cost?"),
-        DestinationFor { source: by } => {
+        DestinationFor { source: by, .. } => {
             if let Some(label) = crate::corp_extra::orders::install::terms(g, by).destination {
                 msg(label)
             } else {

@@ -83,7 +83,8 @@ pub(in crate::test_support) fn deal_as(
         g.corp.points = agenda.id.card().points.unwrap();
         g.corp.scored.push(agenda);
     }
-    setup.deal(&mut g).unwrap();
+    setup.enqueue(&mut g);
+    g.settle().unwrap();
     let mut b = Board::start(g, "resources".into());
     b.kind("keep");
     b.kind("keep");
@@ -170,7 +171,7 @@ pub(super) fn pick(b: &mut Board, choice: crate::Action) {
 }
 
 #[track_caller]
-pub(super) fn reward(b: &mut Board, choice: i16) {
+pub(super) fn reward(b: &mut Board, choice: crate::runner::Mode) {
     until(b, |b| {
         matches!(
             b.game.runner_pending,
@@ -179,7 +180,7 @@ pub(super) fn reward(b: &mut Board, choice: i16) {
     });
     pick(
         b,
-        crate::Action::Runner(crate::runner::Choice::Amount(choice)),
+        crate::Action::Runner(crate::runner::Choice::Mode(choice)),
     );
 }
 

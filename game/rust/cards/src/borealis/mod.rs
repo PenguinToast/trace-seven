@@ -1,6 +1,9 @@
 use crate::{Effect, behavior::Damage};
 
-const CORE_COST: &[Effect] = &[Effect::DamageCost(Damage::Core, 1)];
+const CORE_COST: crate::ability::ExtraCost = crate::ability::ExtraCost {
+    effects: &[Effect::DamageCost(Damage::Core, 1)],
+    label: crate::ability::Text::Number("{0} core damage", 1),
+};
 
 mod agenda;
 mod asset;

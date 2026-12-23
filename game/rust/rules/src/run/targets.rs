@@ -6,6 +6,29 @@ use super::*;
 use trace7_cards::ice::{InstallFrom, Pick as Target, Trash, TrashChoice, TrashTarget};
 
 impl Game {
+    /// A suspended instruction already chose its source, player and trash
+    /// rule. A later copy, even of the same print, cannot own the answer.
+    pub(crate) fn validate_trash_choice(&self) -> Result<()> {
+        let Some(run) = self
+            .run
+            .as_ref()
+            .filter(|run| self.phase == crate::Phase::Run && run.phase == Window::SelectTrash)
+        else {
+            return Ok(());
+        };
+        let source = run.focus.ok_or("Missing trash source")?;
+        let rule = run.trash.ok_or("Missing trash rule")?;
+        if rule.chooser != self.side || self.piece(source).is_none() {
+            return Err("Invalid trash choice owner");
+        }
+        if let Some(crate::Cause::Subroutine(ice)) = self.queue.origin().map(|cause| cause.cause)
+            && source != ice.uid
+        {
+            return Err("Wrong firing ice");
+        }
+        Ok(())
+    }
+
     /// A forced destination is the server of the firing ice, which can
     /// differ from the attacked server during a nested encounter.
     pub fn fixed_ice_install(&self) -> Option<(&str, i16)> {
@@ -156,14 +179,29 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                         | InstallFrom::FreeOtherIce
                         | InstallFrom::FreeProtectOther
                 ) {
-                    let excluded = matches!(
-                        r.install_source,
-                        InstallFrom::FreeOtherIce | InstallFrom::FreeProtectOther
-                    )
-                    .then(|| position(g, r.focus?).map(|(server, _)| server))
-                    .flatten();
+                    use crate::corp::install::Destinations;
+                    let destinations = match r.install_source {
+                        InstallFrom::FreeOtherIce | InstallFrom::FreeProtectOther => {
+                            Destinations::Servers
+                        }
+                        _ => Destinations::Any,
+                    };
+                    let excluded = (destinations == Destinations::Servers)
+                        .then(|| {
+                            let source = r.focus?;
+                            position(g, source).map(|(server, _)| server).or_else(|| {
+                                // A borrowed subroutine can originate from an
+                                // archived copy, with no installed ice position.
+                                g.corp
+                                    .discard
+                                    .iter()
+                                    .any(|p| p.uid == source)
+                                    .then_some("archives")
+                            })
+                        })
+                        .flatten();
                     out.extend(
-                        g.install_destinations(p)
+                        g.install_locations(p, destinations)
                             .filter(|(server, _)| Some(server.as_ref()) != excluded)
                             .map(|(server, _)| Action::Install {
                                 uid: p.uid,
@@ -562,7 +600,7 @@ pub(super) fn release_inward(g: &mut Game) -> Result<()> {
         g.effects(Side::Corp, source.uid, &[Effect::DerezTarget(target.uid)])?;
     }
     if installed(g, source) {
-        g.trash(source.uid)?;
+        g.trash_by(crate::Side::Corp, source.uid)?;
     }
     Ok(())
 }

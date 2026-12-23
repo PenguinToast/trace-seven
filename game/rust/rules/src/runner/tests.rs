@@ -6,6 +6,7 @@ use crate::{
 
 mod hosts;
 mod reboot_tools;
+mod reveals;
 
 #[test]
 fn trashing_another_card_is_required_only_when_the_full_price_is_unaffordable() {
@@ -1856,6 +1857,19 @@ fn announced_pool_controls_complete_image_even_for_absent_cards() {
         operation(&mut g, "complete_image");
         let mut g = restore(&g);
         let menu = g.actions();
+        let rows: Vec<_> = menu
+            .iter()
+            .map(|action| crate::view::action(&g, action))
+            .collect();
+        assert!(rows.iter().all(|v| v["kind"] == "choice"
+            && v["cardPick"] == true
+            && v["id"].is_string()
+            && v.get("card").is_none()));
+        assert!(
+            rows.iter()
+                .any(|row| row["id"] == g.runner.hand[0].id.name())
+        );
+        assert!(rows.iter().any(|row| row["id"] == hedge.name()));
         let offers = |print| menu.contains(&Action::Name(id(print).unwrap()));
         assert_eq!(offers("bellona"), format != "standard" || !announced);
         assert_eq!(offers("emp_device"), format == "unlimited");

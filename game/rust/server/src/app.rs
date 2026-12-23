@@ -54,6 +54,10 @@ pub(crate) struct AccountResponse {
 // A disconnected upload can still commit. Hold both reservations in the
 // job itself, independently of the lifetime of its HTTP response.
 pub(crate) struct Account {
+    #[cfg(feature = "native-metrics")]
+    pub timing: crate::native::metrics::capture::Capture,
+    #[cfg(feature = "native-metrics")]
+    pub queued: crate::native::metrics::capture::Guard,
     pub request: Request,
     pub body: Bytes,
     pub reply: oneshot::Sender<AccountResponse>,
@@ -84,6 +88,19 @@ pub(crate) struct App {
 }
 
 impl App {
+    #[cfg(test)]
+    pub(crate) fn test_channel() -> (Self, mpsc::Receiver<Input>) {
+        let (tx, rx) = mpsc::channel(2048);
+        (
+            Self {
+                tx,
+                #[cfg(feature = "native-metrics")]
+                telemetry: None,
+            },
+            rx,
+        )
+    }
+
     pub fn send(&self, input: Input) -> bool {
         self.tx.try_send(input).is_ok()
     }
@@ -115,6 +132,10 @@ impl App {
     ) -> Option<AccountResponse> {
         let (reply, response) = oneshot::channel();
         let job = Account {
+            #[cfg(feature = "native-metrics")]
+            timing: crate::native::metrics::capture::Capture::current(),
+            #[cfg(feature = "native-metrics")]
+            queued: crate::native::metrics::capture::step("auth.queue_wait"),
             request,
             body,
             reply,

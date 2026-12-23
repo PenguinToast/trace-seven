@@ -4,9 +4,7 @@ use crate::{Central, Redirect, RedirectOption};
 
 const CORSAIR_REDUCTION: i16 = 3;
 const GRIP_CAPACITY: u8 = 4;
-const HOLD_DRAW: Effect = Effect::Runner(RunnerEffect::HoldToDraw {
-    capacity: GRIP_CAPACITY,
-});
+const HOLD_DRAW: Effect = Effect::Runner(RunnerEffect::SelectForStorage);
 
 fn host_to_draw(g: &dyn crate::reactions::Facts) -> bool {
     g.held_count() < usize::from(GRIP_CAPACITY) && g.grip_size() > 0
@@ -16,6 +14,27 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "read_write_share",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                faceup: Some(false),
+                limit: GRIP_CAPACITY as usize,
+                batch: Some(crate::selection::StorageBatch {
+                    area: crate::selection::BatchArea::Grip,
+                    limit: 1,
+                    prompt: Key("Host a card facedown to draw 1"),
+                    hint: |_| None,
+                    decline: |_| Key("Skip draw"),
+                    group: None,
+                    focus: true,
+                    resolve: |set| {
+                        if set.is_empty() {
+                            return Ok(());
+                        }
+                        set.host()?;
+                        set.draw(1)
+                    },
+                }),
+                ..crate::selection::Storage::RUNNER
+            }),
             triggers: &[
                 on(Event::Installed, HOLD_DRAW),
                 on(Event::TurnStarted, HOLD_DRAW),

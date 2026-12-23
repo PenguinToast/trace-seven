@@ -103,9 +103,12 @@ test('native scripted lessons match the TypeScript course', { timeout: 90000 }, 
       }
       assert.equal(s.brief.winner, original.winner)
       if (s.brief.winner) {
-        assert.ok(s.brief.totalsPending)
+        // The finish transaction publishes the scorecard for this branch.
+        const expected = finishTotals(stats)
+        assert.equal(s.brief.totalsPending, undefined)
+        assert.deepEqual(s.brief.totals, expected)
         const result = await p.send('matchTotals', { match, branch: s.brief.branch })
-        assert.deepEqual(result, finishTotals(stats))
+        assert.deepEqual(result, expected)
       }
       assert.ok(!s.openHands && !s.instruction)
     } finally { p.ws.close() }

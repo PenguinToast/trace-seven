@@ -12,6 +12,30 @@ pub(crate) fn rule(g: &Game, uid: Uid) -> Option<Rule> {
     definition(g.piece(uid)?.id)?.alternative_breach
 }
 
+/// Capture only candidate handles. Costs and installation restrictions
+/// are evaluated when the actual replacement window opens.
+pub(in crate::run) fn grip_candidates(g: &Game, site: &str) -> Vec<u64> {
+    g.runner
+        .hand
+        .iter()
+        .filter_map(|p| {
+            let rule = definition(p.id)?.alternative_breach?;
+            matches!(rule, Install(server) if server.id() == site).then_some(p.handle)
+        })
+        .collect()
+}
+
+impl Game {
+    pub fn chosen_breach_server(&self, p: &Piece) -> Option<&str> {
+        let (_, site, _) = self
+            .runner_state
+            .chosen_breach
+            .iter()
+            .find(|(uid, _, turn)| *uid == p.uid && self.serial == *turn)?;
+        self.server(site).map(|s| s.id.as_str())
+    }
+}
+
 fn available(g: &Game, p: &Piece, site: &str, hand: bool) -> bool {
     let Some(rule) = definition(p.id).and_then(|d| d.alternative_breach) else {
         return false;
@@ -29,10 +53,7 @@ fn available(g: &Game, p: &Piece, site: &str, hand: bool) -> bool {
         Position(n) => site == "rd" && n != 0 && !g.corp.deck.is_empty(),
         ReturnArchive => site == "archives" && g.corp.discard.iter().any(|q| q.faceup),
         GainFirstChosen(_) | DrawFirstChosen(_) => {
-            g.runner_state
-                .chosen_breach
-                .iter()
-                .any(|(uid, server, turn)| *uid == p.uid && site == server && *turn == g.serial)
+            g.chosen_breach_server(p) == Some(site)
                 && g.successful
                     .servers()
                     .iter()
@@ -44,6 +65,7 @@ fn available(g: &Game, p: &Piece, site: &str, hand: bool) -> bool {
 }
 
 pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
+    let grip = std::mem::take(&mut current(g)?.grip_replacements);
     let r = active(g)?;
     if !r.successful {
         return Ok(false);
@@ -55,7 +77,7 @@ pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
         }
     }
     for p in &g.runner.hand {
-        if available(g, p, &r.server, true) {
+        if grip.contains(&p.handle) && available(g, p, &r.server, true) {
             choices.push(p.uid);
         }
     }
@@ -63,10 +85,12 @@ pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
         return super::offer_run_card(g);
     }
     if let Some(uid) = r.source
-        && r.success_target()
+        && r.success_target(g)
         && g.piece(uid)
             .and_then(|p| definition(p.id))
-            .is_some_and(|d| d.run_notes.instead.is_some())
+            .is_some_and(|d| {
+                d.run_notes.instead.is_some() || crate::resource::can_replace(d, &r.server)
+            })
     {
         choices.insert(0, uid);
     }
@@ -97,7 +121,7 @@ pub(crate) fn select(g: &mut Game, uid: Uid) -> Result<()> {
         .ok_or(INVALID)?;
     r.breach_choices.remove(i);
     if r.source == Some(uid) {
-        if !super::offer_run_card(g)? {
+        if !super::offer_run_card(g)? && !crate::resource::replace(g)? {
             next(g)?;
         }
         return Ok(());

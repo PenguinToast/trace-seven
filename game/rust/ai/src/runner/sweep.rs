@@ -1,0 +1,257 @@
+//! A payoff requiring all three central successes can justify a run
+//! that produces no access. Budget the whole turn before starting it.
+use super::*;
+use trace7_rules::cards::{
+    Condition, Event, effects,
+    selection::{RunInstruction, RunnerPile},
+};
+
+fn reset(d: &Definition) -> bool {
+    d.requires.contains(&Condition::AllCentrals)
+        && d.play
+            .contains(&Effect::RunInstruction(RunInstruction::TrashDefenses))
+}
+fn cache(d: &Definition) -> bool {
+    d.ai.iter().any(|h| matches!(h, Hint::RemoveForClicks(1..)))
+}
+fn install_host(d: &Definition, id: PrintId) -> bool {
+    d.program_host
+        .is_some_and(|h| h.waive_memory && (h.accepts)(id))
+}
+
+impl Seat<'_> {
+    pub(crate) fn keep_sweep(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        let has_sweep = self
+            .own
+            .is_some_and(|deck| deck.keys().any(|id| definition(*id).is_some_and(reset)));
+        if !has_sweep {
+            return None;
+        }
+        if d.requires.contains(&Condition::AllCentrals)
+            && !self
+                .hand
+                .iter()
+                .any(|p| p.id == a.id && Some(&p.uid) != a.card.as_ref())
+        {
+            return Some(-240);
+        }
+        effects(a.id?, Event::EncounterFromHeap)
+            .any(|e| matches!(e, Effect::Runner(RunnerEffect::OfferHeapProgram)))
+            .then_some(280)
+    }
+    /// Compare defenses lost to the active rig removed. Facedown
+    /// strategies pay a lower price for the same reset.
+    fn valuable_reset(&self, paid: Option<&str>) -> bool {
+        let defending = self
+            .view
+            .servers
+            .iter()
+            .map(|s| s.root.len() + s.ice.len())
+            .sum::<usize>();
+        let installed = self
+            .rig()
+            .filter(|p| {
+                Some(p.uid.as_str()) != paid
+                    && !p.suppressed
+                    && !rules(*p).is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash))
+            })
+            .count();
+        let recovers = self.view.runner.active_identity.is_some_and(|id| {
+            effects(id, Event::TurnStarted)
+                .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::InstallFacedown)))
+        });
+        defending >= 3.max(installed + if recovers { 0 } else { 2 })
+    }
+
+    fn missing_centrals(&self) -> impl Iterator<Item = &Server> {
+        self.view.servers.iter().filter(|s| {
+            matches!(s.id.as_str(), "hq" | "rd" | "archives")
+                && !self.view.central_runs.contains(&s.id)
+        })
+    }
+
+    pub(super) fn sweep(&self) -> Option<usize> {
+        let v = self.view;
+        if self.level == APPRENTICE
+            || !self.practice
+            || v.run.is_some()
+            || !matches!(v.phase, "action" | "response")
+            || v.active.is_corp()
+        {
+            return None;
+        }
+        let payoff = self.hand.iter().find(|p| rules(*p).is_some_and(reset))?;
+        let needed = self.missing_centrals().count();
+        if self.clicks < needed as i64 + 1 {
+            return None;
+        }
+        if needed == 0 {
+            return self.valuable_reset(None).then(|| {
+                v.offers.iter().position(|a| {
+                    a.kind == "play"
+                        && a.card.as_ref() == Some(&payoff.uid)
+                        && !a.secondary
+                        && !a.play_warning
+                })
+            })?;
+        }
+        let deny = (!v.runner.passage.outer_ice_block
+            && self
+                .missing_centrals()
+                .any(|s| s.ice.last().is_some_and(|p| !p.rezzed)))
+        .then(|| {
+            v.offers.iter().position(|a| {
+                a.kind == "ability"
+                    && !a.early_answer
+                    && rules(a).is_some_and(|d| {
+                        d.abilities.iter().any(|b| {
+                            b.effects()
+                                .contains(&Effect::Runner(RunnerEffect::BlockOuterIce))
+                        })
+                    })
+            })
+        })
+        .flatten();
+        if v.phase == "response" && deny.is_none() {
+            return None;
+        }
+        if !self.valuable_reset(deny.and_then(|i| v.offers[i].card.as_deref())) {
+            return None;
+        }
+        let mut cash = self.credits - i64::from(printed(payoff)?.cost.unwrap_or_default());
+        let mut clicks = self.clicks - 1;
+        let mut selected = None;
+        let mut best = i64::MIN;
+        for site in self.missing_centrals() {
+            let offered = v.offers.iter().enumerate().find(|(_, a)| {
+                a.kind == "run" && !a.early_answer && a.server.as_ref() == Some(&site.id)
+            });
+            if let Some((index, a)) = offered {
+                clicks -= a.click_cost.max(1);
+                cash -= cost(a);
+                let value = self.rank(a);
+                if value > best {
+                    best = value;
+                    selected = Some(index);
+                }
+            } else if v.phase == "response" {
+                // Paid abilities precede click menus. Recheck live offers
+                // and all costs after the outermost rez denial resolves.
+                clicks -= 1;
+            } else {
+                return None;
+            }
+            let mut toll = 0;
+            for (i, ice) in site.ice.iter().rev().enumerate() {
+                if !ice.rezzed {
+                    if i != 0 || !(v.runner.passage.outer_ice_block || deny.is_some()) {
+                        toll += 2;
+                    }
+                } else if self.breaks_needed(ice) > 0 {
+                    toll += self.route_price(ice)?;
+                }
+            }
+            cash -= (toll - v.corp.bad_pub).max(0);
+        }
+        if cash < 0 || clicks < 0 {
+            return None;
+        }
+        deny.or(selected)
+    }
+
+    pub(crate) fn success_payoff(&self, server: &str) -> bool {
+        if !self.practice
+            || self.level == APPRENTICE
+            || !matches!(server, "hq" | "rd" | "archives")
+            || self.view.central_runs.iter().any(|s| s == server)
+        {
+            return false;
+        }
+        self.hand.iter().any(|p| {
+            rules(p).is_some_and(reset)
+                && printed(p).is_some_and(|c| i64::from(c.cost.unwrap_or_default()) <= self.credits)
+        }) && self.clicks >= self.missing_centrals().count() as i64
+            && self.valuable_reset(None)
+    }
+
+    pub(super) fn facedown_offer(&self) -> Option<usize> {
+        let v = self.view;
+        if v.phase != "choice"
+            || !effects(v.focus.as_ref()?.id?, Event::TurnStarted)
+                .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::InstallFacedown)))
+        {
+            return None;
+        }
+        let skip = || {
+            v.offers
+                .iter()
+                .position(|a| a.answer == Some(false) || a.mode.as_deref() == Some("decline"))
+        };
+        if self.hand.len() <= 2 {
+            return skip();
+        }
+        v.offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                a.kind == "select" && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+            })
+            .max_by_key(|(_, a)| {
+                if self
+                    .hand
+                    .iter()
+                    .any(|p| p.id == a.id && Some(&p.uid) != a.card.as_ref())
+                {
+                    return 12;
+                }
+                if self.rig().any(|p| p.id == a.id && !p.suppressed) {
+                    return 11;
+                }
+                if rules(*a).is_some_and(reset) {
+                    return -35;
+                }
+                if printed(*a).is_some_and(|p| p.kind == Kind::Program) {
+                    return -10;
+                }
+                -3
+            })
+            .map(|(i, _)| i)
+    }
+
+    pub(super) fn reserve_clicks(&self) -> Option<usize> {
+        let v = self.view;
+        if self.level == APPRENTICE || !self.practice || v.run.is_some() {
+            return None;
+        }
+        if let Some(p) = v.focus.as_ref().filter(|p| rules(*p).is_some_and(cache)) {
+            if let Some(index) = v.offers.iter().position(|a| a.answer == Some(true)) {
+                return Some(index);
+            }
+            let id = p.id?;
+            return v.offers.iter().position(|a| {
+                a.pick_purpose == Some("host") && rules(a).is_some_and(|d| install_host(d, id))
+            });
+        }
+        if v.phase != "action" || v.active.is_corp() {
+            return None;
+        }
+        let burst = self.hand.iter().find(|p| rules(*p).is_some_and(cache))?;
+        let id = burst.id?;
+        let free = v.runner.max_memory - v.runner.memory;
+        let play =
+            |a: &Offer| a.kind == "play" && !a.secondary && !a.play_warning && !a.early_answer;
+        if free >= i64::from(id.card().memory.unwrap_or_default())
+            || self.rig().filter_map(rules).any(|d| install_host(d, id))
+        {
+            return v
+                .offers
+                .iter()
+                .position(|a| play(a) && a.card.as_ref() == Some(&burst.uid));
+        }
+        v.offers.iter().position(|a| {
+            play(a)
+                && rules(a).is_some_and(|d| install_host(d, id))
+                && printed(a).is_some_and(|p| free >= i64::from(p.memory.unwrap_or_default()))
+        })
+    }
+}

@@ -1,0 +1,299 @@
+//! Pressure from scoring costs and unavoidable access hits. Only the
+//! published opposing list and the Runner's own board authorize estimates.
+use super::*;
+use crate::prizes::SiteTax;
+use trace7_rules::cards::{Event, RunnerEffect, effects};
+
+impl Seat<'_> {
+    /// An active trash reaction sees its own removal. A hidden copy
+    /// reached through a central is never counted as a live observer.
+    fn observer_trash_hit(id: PrintId) -> usize {
+        effects(id, Event::CorpCardTrashedByRunner)
+            .map(|effect| match effect {
+                Effect::Damage(_, n) => n as usize,
+                _ => 0,
+            })
+            .sum()
+    }
+
+    fn trash_hits(&self) -> usize {
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(|p| p.id)
+            .map(Self::observer_trash_hit)
+            .sum()
+    }
+
+    pub(crate) fn anti_retaliation(&self, card: &Seen, installed: bool) -> Option<i64> {
+        if self.level != ARCHITECT || self.opponent.is_none() {
+            return None;
+        }
+        let damage = self.trash_hits()
+            + if installed {
+                self.installed_trash_damage()
+            } else {
+                0
+            };
+        if damage > self.hand.len() && !self.flatline_blocked() {
+            return Some(-60);
+        }
+        (Self::observer_trash_hit(card.id?) > 0).then_some(145)
+    }
+
+    /// The tag and damage defenses share the same remaining draws.
+    /// Account for a draw restriction before paying a voluntary cost.
+    pub(crate) fn exposed_after_steal(&self, cards: usize, clicks: i64) -> bool {
+        if self.level != ARCHITECT || self.flatline_blocked() {
+            return false;
+        }
+        let Some(list) = self.opponent else {
+            return false;
+        };
+        let draws = clicks.max(0).min(self.view.runner.deck) as usize;
+        let grip = cards + draws.min(self.view.runner.draw_limit.unwrap_or(usize::MAX));
+        list.keys().any(|id| {
+            if id.card().kind != Kind::Operation
+                || self.memory.knowledge.possible(Some(list), id.name()) == 0
+                || i64::from(id.card().cost.unwrap_or_default()) > self.view.corp.credits + 2
+            {
+                return false;
+            }
+            let Some(d) = definition(*id) else {
+                return false;
+            };
+            d.requires
+                .iter()
+                .any(|r| matches!(r, Condition::RanLastTurn(_)))
+                && d.play
+                    .iter()
+                    .any(|e| matches!(e,Effect::Damage(_,n) if *n as usize>grip))
+        })
+    }
+
+    pub(in crate::runner) fn agenda_host_card(d: &Definition) -> bool {
+        d.abilities
+            .iter()
+            .any(|a| a.effects().contains(&Effect::CollectHostedAgenda))
+    }
+
+    fn empty_agenda_host(&self) -> bool {
+        self.rig().any(|p| {
+            !p.suppressed
+                && p.stored_count == 0
+                && p.hosted.is_empty()
+                && rules(p).is_some_and(Self::agenda_host_card)
+        })
+    }
+
+    pub(in crate::runner) fn host_value(&self) -> i64 {
+        let Some(list) = self.opponent else { return 0 };
+        let agenda = list.keys().any(|p| p.card().kind == Kind::Agenda);
+        let cost = list
+            .keys()
+            .filter_map(|p| definition(*p))
+            .any(|d| d.steal_net > 0 || d.steal_fee > 0 || d.steal_clicks > 0);
+        let server_tax = self
+            .view
+            .servers
+            .iter()
+            .any(|s| SiteTax::active(s) != SiteTax::default());
+        if agenda && (cost || server_tax) { 1 } else { 0 }
+    }
+
+    fn central_trap(&self) -> i64 {
+        let Some(list) = self.opponent else { return 0 };
+        list.keys()
+            .filter(|p| self.memory.knowledge.possible(Some(list), p.name()) > 0)
+            .filter_map(|p| definition(*p))
+            .flat_map(|d| d.ai)
+            .filter_map(|hint| match *hint {
+                Hint::AccessDamage {
+                    cost,
+                    base,
+                    installed_only: false,
+                    ..
+                } if self.view.corp.credits >= i64::from(cost) => Some(i64::from(base)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn virus_access(&self, top: Option<PrintId>, amount: i64) -> i64 {
+        if self.level != ARCHITECT || amount <= 0 {
+            return amount;
+        }
+        let hit = self.central_trap();
+        if hit == 0 {
+            return amount;
+        }
+        let grip = self.hand.len() as i64;
+        if let Some(id) = top.filter(|p| p.card().kind == Kind::Agenda) {
+            let tax = SiteTax::active(self.server("rd"));
+            let fee = definition(id).map_or(0, |d| i64::from(d.steal_net)) + tax.net + tax.grip;
+            if fee > 0 && grip >= fee && grip < fee + hit && !self.empty_agenda_host() {
+                return -amount;
+            }
+        }
+        if amount > grip - hit + i64::from(self.clicks > 0) {
+            -amount
+        } else {
+            amount
+        }
+    }
+
+    pub(crate) fn choose_additional(&self, n: i64) -> i64 {
+        let Some(source) = self.view.focus.as_ref().and_then(|p| p.id) else {
+            return n;
+        };
+        for event in [Event::RdAccessCount, Event::HqAccessCount] {
+            if effects(source, event)
+                .any(|fx| matches!(fx, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
+            {
+                return self.virus_access(
+                    if event == Event::RdAccessCount {
+                        self.memory.knowledge.top()
+                    } else {
+                        None
+                    },
+                    n,
+                );
+            }
+        }
+        n
+    }
+}
+
+impl Seat<'_> {
+    /// Reserve the approach click when a central unlocks a server about
+    /// to score. A required success is stricter than a required attempt.
+    fn central_to_open(&self, site: &Server) -> Option<usize> {
+        let open = self
+            .view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .is_some_and(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::CentralRunBeforeRemote))
+            });
+        let success = site
+            .root
+            .iter()
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(|p| p.id)
+            .any(|id| {
+                definition(id)
+                    .is_some_and(|d| d.modifiers.iter().any(|m| matches!(m, Modifier::NoRunHere)))
+                    && effects(id, Event::SuccessfulHq).any(|e| matches!(e, Effect::TrashSelf))
+            });
+        if !open && !success {
+            return None;
+        }
+        let offered = |name: &str| {
+            self.view
+                .offers
+                .iter()
+                .position(|o| o.kind == "run" && o.server.as_deref() == Some(name))
+        };
+        if let Some(i) = offered(&site.id) {
+            return Some(i);
+        }
+        if self.clicks < 2 {
+            return None;
+        }
+        if success {
+            return offered("hq");
+        }
+        ["archives", "hq", "rd"]
+            .into_iter()
+            .filter_map(|id| Some((self.server(id).ice.len(), offered(id)?)))
+            .min_by_key(|&(n, _)| n)
+            .map(|(_, i)| i)
+    }
+
+    /// Pressure through damage servers with a visible, reachable target.
+    /// Recurring trash credits cannot pay a fee to enter access.
+    pub(in crate::runner) fn central_pressure(&self) -> Option<usize> {
+        use crate::runner::access::Funding;
+        if self.level != ARCHITECT || self.opponent.is_none() || self.view.phase != "action" {
+            return None;
+        }
+        let offered = |name: &str| {
+            self.view
+                .offers
+                .iter()
+                .position(|o| o.kind == "run" && o.server.as_deref() == Some(name))
+        };
+        let c = &self.view.corp;
+        for site in self
+            .view
+            .servers
+            .iter()
+            .filter(|s| s.id.starts_with("remote") && s.ice.is_empty())
+        {
+            if site
+                .root
+                .iter()
+                .any(|p| !p.rezzed && p.counters.advancement >= 2)
+                && let Some(i) = self.central_to_open(site)
+            {
+                return Some(i);
+            }
+            let Some(i) = offered(&site.id) else {
+                continue;
+            };
+            let fee: i64 = c
+                .active_identity
+                .and_then(definition)
+                .into_iter()
+                .flat_map(|d| d.modifiers)
+                .filter_map(|m| {
+                    if let Modifier::RemoteAccessCost(n) = m {
+                        Some(i64::from(*n))
+                    } else {
+                        None
+                    }
+                })
+                .sum();
+            let cash = self.credits - cost(&self.view.offers[i]) - (fee - c.bad_pub).max(0);
+            if cash < 0 {
+                continue;
+            }
+            let funds = Funding {
+                cash,
+                temporary: (c.bad_pub - fee).max(0),
+                cards: self.hand.len() as i64,
+                ..Default::default()
+            };
+            if site
+                .root
+                .iter()
+                .filter(|p| p.rezzed && !p.suppressed)
+                .any(|p| {
+                    self.anti_retaliation(p, true).is_some_and(|n| n > 0)
+                        && self.purchase(p, true, true, funds).is_some()
+                })
+            {
+                return Some(i);
+            }
+        }
+        let tax = self
+            .server("rd")
+            .ice
+            .iter()
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(|p| p.id)
+            .any(|id| {
+                effects(id, Event::PassedIce).any(|e| matches!(e,Effect::Damage(_,n) if n>0))
+            });
+        if c.hand_size > 0 && self.server("hq").ice.is_empty() && tax && self.central_trap() > 0 {
+            return offered("hq");
+        }
+        None
+    }
+}

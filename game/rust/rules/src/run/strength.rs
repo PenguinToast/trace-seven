@@ -18,6 +18,13 @@ impl Context<'_> {
 }
 
 impl Strength for Context<'_> {
+    fn printed_x(&self) -> i16 {
+        self.game
+            .ice_text(self.card)
+            .and_then(|ice| ice.printed_x)
+            .map_or(0, |value| value(self))
+    }
+
     fn advancement(&self) -> i16 {
         self.game.advancement(self.card)
     }
@@ -195,10 +202,17 @@ pub fn strength(g: &Game, uid: Uid) -> Option<i16> {
     with_sources(g, g.piece(uid)?, |_, _| {})
 }
 
-pub fn with_sources(
+pub fn with_sources(g: &Game, card: &Piece, observe: impl FnMut(Source<'_>, i16)) -> Option<i16> {
+    observed_strength(g, card, observe, None)
+}
+
+/// Forecast only the change caused by encounter-dependent public modifiers.
+/// Pending boosts and already-active modifiers are included in live strength.
+pub(crate) fn observed_strength(
     g: &Game,
     card: &Piece,
     mut observe: impl FnMut(Source<'_>, i16),
+    mut encounter_delta: Option<&mut i64>,
 ) -> Option<i16> {
     let rule = definition(card.id)?;
     // A variable-strength breaker can have no numeric printed value.
@@ -459,8 +473,11 @@ pub fn with_sources(
         let Some(adjust) = definition(source.id).and_then(|d| d.modify_strength) else {
             continue;
         };
+        if g.suppressed(source.uid) {
+            continue;
+        }
         let host = source.host;
-        let amount = adjust(trace7_cards::ice::StrengthTarget {
+        let target = trace7_cards::ice::StrengthTarget {
             encountered: g
                 .run
                 .as_ref()
@@ -474,13 +491,29 @@ pub fn with_sources(
                     .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid))
             }),
             viruses: g.viruses(source),
-        });
-        if amount != 0
-            && !(amount < 0
-                && card.rezzed
-                && !blank
-                && rule.modifiers.contains(&Modifier::CannotLower))
+        };
+        let value = |t| {
+            let delta = adjust(t);
+            if delta < 0 && card.rezzed && !blank && rule.modifiers.contains(&Modifier::CannotLower)
+            {
+                0
+            } else {
+                delta
+            }
+        };
+        let amount = value(target);
+        if let Some(change) = encounter_delta.as_deref_mut()
+            && !target.encountered
+            && rule.ice.is_some()
+            && card.rezzed
         {
+            let during = value(trace7_cards::ice::StrengthTarget {
+                encountered: true,
+                ..target
+            });
+            *change += i64::from(during) - i64::from(amount);
+        }
+        if amount != 0 {
             observe(Source::Contributor(source), amount);
             total += amount;
         }

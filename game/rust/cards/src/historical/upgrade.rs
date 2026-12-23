@@ -23,7 +23,7 @@ pub(crate) const fn self_destruct<const N: u8>() -> Definition {
                     &Trace::new(
                         0,
                         Number("{0} net damage", N as i32),
-                        &[Effect::Damage(Damage::Net, N)],
+                        &[Effect::Damage(Damage::Net, N as u16)],
                     )
                 },
             ),
@@ -196,7 +196,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "warroid_tracker",
         &Definition {
-            triggers: &[on(Event::RunnerTrashedHere, Effect::Trace(Bid::ABILITY))],
+            triggers: &[on(Event::RunnerTrashBatchHere, Effect::Trace(Bid::ABILITY))],
             trace: Some(&Trace::new(
                 4,
                 Key("Trash"),

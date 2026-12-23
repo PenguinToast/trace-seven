@@ -5,6 +5,8 @@ use crate::reactions::Quote;
 use crate::shared::prelude::*;
 
 const ANTHILL_PAYOUT: i16 = 4;
+const PHAT_BASE: u16 = 1;
+const PHAT_MAX_POWER: i16 = 2;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -25,6 +27,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "humanoid_resources",
         &Definition {
+            ai: &[crate::ai::Hint::RemoteDevelopment],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 quote: true,
                 ..crate::orders::Install::DEFAULT
@@ -57,6 +60,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "phat_gioan_baotixita",
         &Definition {
+            ai: &[
+                crate::ai::Hint::GlobalThreat,
+                crate::ai::Hint::FirstAgendaDamage {
+                    base: PHAT_BASE,
+                    max_power: PHAT_MAX_POWER,
+                },
+            ],
             turn_limits: &[crate::limits::TurnLimit::new(
                 "Agenda damage",
                 crate::limits::Usage::FirstAgenda,
@@ -80,15 +90,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 numeric: true,
                 prompt: |_| Some(Key("Remove power to increase damage")),
                 purpose: "",
-                limit: |b| b.power.min(2),
-                preferred: |b, _| b.power.min(2),
+                limit: |b| b.power.min(PHAT_MAX_POWER),
+                preferred: |b, _| b.power.min(PHAT_MAX_POWER),
                 quote: |_, n| crate::orders::Quote {
                     label: None,
                     pay: None,
                     remove_tags: 0,
                     then: smallvec::smallvec![
                         Effect::Corp(CorpEffect::ChangePower(-n)),
-                        Effect::Damage(Damage::Net, 1 + n as u8)
+                        Effect::Damage(Damage::Net, PHAT_BASE + n as u16)
                     ],
                 },
             }),
@@ -98,12 +108,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "byte",
         &Definition {
-            ai: &[crate::ai::Hint::AccessDamage {
-                cost: 4,
-                base: 3,
-                per_advance: 0,
-                installed_only: false,
-            }],
+            ai: &[
+                crate::ai::Hint::NetAmbush,
+                crate::ai::Hint::AccessDamage {
+                    cost: 4,
+                    base: 3,
+                    per_advance: 0,
+                    installed_only: false,
+                },
+            ],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::AccessedOutsideArchives, |_| {
                 paid_trigger(Side::Corp, 4, |g| {
@@ -121,22 +134,26 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             advanceable: true,
-            triggers: &[when(Event::TurnStarted, |c| {
-                let n = c.advancement as i32;
-                public_question(
-                    Text::Numbers("Trash to gain {0} and drain {1}?", 3 * n, 2 * n),
-                    |g| {
-                        let n = g.context().advancement;
-                        let gain = i16::try_from(3 * n).map_err(|_| "Credit limit")?;
-                        let drain = i16::try_from(2 * n).map_err(|_| "Credit limit")?;
-                        g.queue(&[
-                            Effect::TrashSelf,
-                            Effect::Gain(gain),
-                            Effect::Corp(CorpEffect::LoseRunnerCredits(drain)),
-                        ])
-                    },
-                )
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::TurnStarted,
+                crate::TurnQuestion::TrashForCreditSwing,
+                |c| {
+                    let n = c.advancement as i32;
+                    public_question(
+                        Text::Numbers("Trash to gain {0} and drain {1}?", 3 * n, 2 * n),
+                        |g| {
+                            let n = g.context().advancement;
+                            let gain = i16::try_from(3 * n).map_err(|_| "Credit limit")?;
+                            let drain = i16::try_from(2 * n).map_err(|_| "Credit limit")?;
+                            g.queue(&[
+                                Effect::TrashSelf,
+                                Effect::Gain(gain),
+                                Effect::Corp(CorpEffect::LoseRunnerCredits(drain)),
+                            ])
+                        },
+                    )
+                },
+            )],
             ..Definition::EMPTY
         },
     ),

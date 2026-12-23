@@ -308,18 +308,9 @@ fn valentina_only_offers_tag_removal_while_tagged_and_decline_stays_distinct() {
         b.game.runner.points = 3;
         b.game.runner.tags = tags;
         let credits = b.game.runner.credits;
-        let card = install(&mut b, "valentina_ferreira_carvalho", "");
-        let rewards = b.game.rewards(card).unwrap();
-        let pick = |effect| {
-            let slot = rewards
-                .options
-                .iter()
-                .position(|r| r.effect == effect)
-                .unwrap();
-            Action::Runner(Choice::Amount(slot as i16))
-        };
-        let remove = pick(Some(crate::Effect::RemoveTags(1)));
-        let decline = pick(None);
+        install(&mut b, "valentina_ferreira_carvalho", "");
+        let remove = Action::Runner(Choice::Mode(crate::runner::Mode::RemoveTags));
+        let decline = Action::Runner(Choice::Mode(crate::runner::Mode::Decline));
         let menu = b.game.actions();
         assert_eq!(menu.contains(&remove), tags == 1);
         assert!(menu.contains(&decline));

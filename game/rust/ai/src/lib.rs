@@ -2,10 +2,14 @@
 //! estimates derive from this menu, public board facts and visible prints.
 //! A missing id never gets resolved against a deck, a private slot or a log.
 mod choices;
+mod draw;
 mod intent;
 mod knowledge;
+pub use knowledge::{Model, RunnerKnowledge, remote_features};
+mod printed;
 mod prizes;
 mod psi;
+pub mod replies;
 mod runs;
 #[cfg(test)]
 mod tests;
@@ -23,6 +27,9 @@ pub type List = BTreeMap<PrintId, u16>;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Memory {
+    bluff: corp::Bluff,
+    last_purge: Option<u32>,
+    arranged_top: Option<u32>,
     runs: runs::Runs,
     knowledge: knowledge::Knowledge,
     intent: intent::Intent,
@@ -50,8 +57,11 @@ mod corp;
 mod encounter;
 mod optional;
 mod runner;
+pub use runner::matches_class;
+mod style;
 mod tactics;
 mod tolls;
+mod trace;
 
 use trace7_rules::cards::{
     Class, Definition, Effect, Modifier,
@@ -119,6 +129,15 @@ fn near_win(player: &Player, points: i64) -> bool {
     player.points + points >= player.goal
 }
 
+/// Lazily scored for exactly one observed decision. A tactical plan can
+/// finish without scoring the ordinary action menu. Expert search can
+/// still request that menu without rescoring it or changing the pilot.
+#[derive(Default)]
+struct Menu {
+    corp: std::cell::OnceCell<Vec<f64>>,
+    runner: std::cell::OnceCell<Vec<i64>>,
+}
+
 struct Seat<'a> {
     view: &'a Observation,
     memory: &'a Memory,
@@ -150,7 +169,10 @@ impl Seat<'_> {
             .iter()
             .chain(self.view.servers.iter().flat_map(|s| &s.ice))
             .flat_map(|p| std::iter::once(p).chain(&p.hosted))
-            .filter(|p| printed(p).is_some_and(|c| !c.side.is_corp()))
+            .filter(|p| {
+                p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
+                    && printed(p).is_some_and(|c| !c.side.is_corp())
+            })
     }
     fn installed(&self, id: &str) -> bool {
         self.rig()
@@ -178,7 +200,11 @@ impl Seat<'_> {
             match payout {
                 Payout::FromCounters(limit) => balance().min(i64::from(limit)) > 1,
                 Payout::TakeAllPlus(extra) => balance() + i64::from(extra) > 1,
-                Payout::Fixed(n) => n > 1 && self.credits < 5,
+                Payout::Fixed(n) => {
+                    n > 1
+                        && (self.credits < 5
+                            || action.click_cost == 0 && self.view.phase == "response")
+                }
             }
         })
     }
@@ -217,10 +243,34 @@ impl Seat<'_> {
         let Some(d) = rules(action) else {
             return 0;
         };
+        // A mandatory trash may not leave us without the only answer to
+        // an ice class. The later program selection cannot decline the cost.
+        if d.pay_extra
+            .iter()
+            .any(|e| matches!(e, Effect::TrashAsCost(Kind::Program)))
+        {
+            let class = |p: &Seen| rules(p).and_then(|d| d.breaker.map(|b| b.class));
+            let spare = self.rig().any(|p| {
+                printed(p).is_some_and(|c| c.kind == Kind::Program)
+                    && class(p).is_none_or(|kind| {
+                        self.rig().any(|q| q.uid != p.uid && class(q) == Some(kind))
+                    })
+            });
+            if !spare {
+                return -1;
+            }
+        }
         let price = cost(action);
         // The menu already accounts for restricted funds. Never assume
         // that the credits used to install a card can also pay for a run.
         let corp = face.side.is_corp();
+        if !corp
+            && !face.has_subtype("run")
+            && !self.central_payoff(d)
+            && self.risks_last_defense(action, d)
+        {
+            return -10;
+        }
         let deck = if corp {
             self.view.corp.deck
         } else {
@@ -279,26 +329,84 @@ impl Seat<'_> {
     }
 
     fn rank(&self, action: &Offer) -> i64 {
+        // An optional install has already been declined over this exact
+        // prefix. Reconsider once the known R&D order changes.
+        if action.kind == "ability"
+            && self.memory.knowledge.declined_install(self.view.turn)
+            && rules(action).is_some_and(|d| {
+                use trace7_rules::cards::{CorpEffect, Orders, Origin};
+                d.abilities.iter().any(|a| {
+                    matches!(
+                        a.effects(),
+                        [Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(
+                            Origin::Top(_)
+                        )))]
+                    )
+                })
+            })
+        {
+            return -10;
+        }
+        if matches!(action.kind, "ability" | "runner-ability")
+            && let Some(value) = self.selective_break(action)
+        {
+            return value;
+        }
         // Prefer the actual timing decision over an early answer, which
         // can change if the other seat activates a paid ability first.
         if action.early_answer {
             return -1;
         }
-        if let Some(value) = self.breaker_pick(action).or_else(|| self.choice(action)) {
+        if self.corp()
+            && let Some(value) = self
+                .mission_defense(action)
+                .or_else(|| self.stop_by_trashing(action))
+        {
+            return value;
+        }
+        if !self.corp()
+            && self.view.phase == "action"
+            && let Some(value) = self.mission_preparation(action)
+        {
+            return value;
+        }
+        if self.corp()
+            && self.view.phase != "action"
+            && action.kind == "ability"
+            && let Some(value) = self.support_action(action)
+        {
+            return value;
+        }
+        if let Some(value) = self
+            .combined_break(action)
+            .or_else(|| self.breaker_pick(action))
+            .or_else(|| self.choice(action))
+        {
             return value;
         }
         match action.kind {
             "keep" if self.redraw() => 0,
             "keep" => 100,
             "mulligan" => 50,
+            "score" if self.draw_reserve(action).is_some() => -1,
             "score" if self.lethal_score(action) => 425,
             "score" => 400,
             "advance" if agenda(action) => self.advance(action),
             "rez" => self.rez(action),
             "dynamic-ability" if action.auto_break => self.full_break(action),
-            "ability" if action.break_count > 0 => self.partial_break(action),
+            "ability" | "runner-ability" if action.direct_break().is_some() => {
+                self.partial_break(action)
+            }
+            "ability" if action.pump_strength > 0 && self.pump_to_survive(action) => 183,
+            "ability" if !self.corp() && self.preserve_charge(action) => -10,
+            "ability" if !self.corp() && self.search_during_encounter(action) => 106,
             "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
-            "ability" if self.view.phase == "action" && self.profitable_ability(action) => 103,
+            "ability"
+                if matches!(self.view.phase, "action" | "response")
+                    && self.profitable_ability(action) =>
+            {
+                103
+            }
             "continue"
             | "pass"
             | "start-turn"
@@ -315,8 +423,13 @@ impl Seat<'_> {
             "run" => self.offered_route(action, action.server.as_deref().unwrap_or_default()),
             "jack-out" => self.jack_out(),
             "remove-tag" => self.tag_priority(),
-            "trash-resource" if self.level > APPRENTICE => 104,
-            "purge" if !action.empty_purge => self.purge(),
+            "trash-resource"
+                if self.level > APPRENTICE
+                    && self.hand.iter().filter(|p| !agenda(*p)).count() >= action.trash_from_hq =>
+            {
+                104
+            }
+            "purge" => self.purge(),
             "undo" | "concede" | "hold" => -1000,
             // Unknown/free actions may leave the same paid window open.
             _ => 0,
@@ -331,7 +444,7 @@ impl<'a> Seat<'a> {
         } else {
             &view.runner
         };
-        let practice = ctx.practice && !view.heist && !view.mission;
+        let practice = ctx.practice && view.heist.is_none() && view.mission.is_none();
         Self {
             view,
             memory,
@@ -350,6 +463,10 @@ impl<'a> Seat<'a> {
     }
 
     fn preferred(&self) -> Option<usize> {
+        self.preferred_with(&Menu::default())
+    }
+
+    fn preferred_with(&self, menu: &Menu) -> Option<usize> {
         if self.practice
             && self.view.psi.is_some()
             && let Some(i) = self.psi_bid()
@@ -360,16 +477,21 @@ impl<'a> Seat<'a> {
             return Some(i);
         }
         if self.corp()
-            && let Some(i) = self.corp_plan()
+            && let Some(i) = self.corp_plan(menu)
         {
             return Some(i);
         }
         if !self.corp()
-            && let Some(i) = self.runner_plan()
+            && let Some(i) = self.runner_plan(menu)
         {
             return Some(i);
         }
-        let ranks: Vec<_> = self.view.offers.iter().map(|a| self.rank(a)).collect();
+        let ranks = self
+            .view
+            .offers
+            .iter()
+            .map(|a| self.rank(a))
+            .collect::<Vec<_>>();
         // Match the first legal action on ties before applying variation.
         let preferred = (0..ranks.len()).rev().max_by_key(|i| ranks[*i])?;
         Some(if self.roll.is_some() {
@@ -380,8 +502,36 @@ impl<'a> Seat<'a> {
     }
 }
 
+/// Intermediate tiers alternate whole turns of adjacent planning depths.
+/// A Runner reacting during the Corp's turn is still using the preceding
+/// Runner plan. Access to a registered opposing list depends on the
+/// configured tier, never the effective depth of this particular turn.
+pub fn planning_depth(tier: f64, view: &Observation) -> u8 {
+    let reacting = !view.side.is_corp() && view.active.is_corp();
+    let turn = view.turn.saturating_sub(u32::from(reacting));
+    let depth = if turn % 2 == 1 {
+        tier.floor()
+    } else {
+        tier.ceil()
+    };
+    depth.clamp(0., f64::from(ARCHITECT)) as u8
+}
+
 pub fn decide(view: &Observation, saved: &Memory, ctx: Context<'_>) -> Result<Decision, String> {
-    observe_choice(view, saved, ctx, None)
+    observe_choice(view, saved, ctx, None, None)
+}
+
+/// An offline search can challenge the same recommendation using the
+/// component rankings for this observation. Live decisions avoid this
+/// extra work when a plan has already identified the next action.
+pub fn ranked(
+    view: &Observation,
+    saved: &Memory,
+    ctx: Context<'_>,
+) -> Result<(Decision, Vec<f64>), String> {
+    let mut ranks = Vec::new();
+    let decision = observe_choice(view, saved, ctx, None, Some(&mut ranks))?;
+    Ok((decision, ranks))
 }
 
 /// Advance one seat's observations and intent after a recorded legal
@@ -393,7 +543,7 @@ pub fn memory_after(
     ctx: Context<'_>,
     index: usize,
 ) -> Result<Memory, String> {
-    observe_choice(view, saved, ctx, Some(index)).map(|d| d.memory)
+    observe_choice(view, saved, ctx, Some(index), None).map(|d| d.memory)
 }
 
 fn observe_choice(
@@ -401,11 +551,13 @@ fn observe_choice(
     saved: &Memory,
     ctx: Context<'_>,
     replay: Option<usize>,
+    ranks: Option<&mut Vec<f64>>,
 ) -> Result<Decision, String> {
     let level = ctx.level;
     let mut memory = saved.clone();
-    let practice = ctx.practice && !view.heist && !view.mission;
+    let practice = ctx.practice && view.heist.is_none() && view.mission.is_none();
     let listed = practice && level == ARCHITECT && ctx.opponent.is_some();
+    memory.bluff.observe(view);
     memory.runs.observe(view, level);
     memory.knowledge.observe(view, level, listed);
     if listed {
@@ -418,7 +570,32 @@ fn observe_choice(
     // Recover that intention only when the recorded action starts the plan.
     let pilot = match replay {
         Some(i) if !planning => i,
-        _ => seat.preferred().ok_or("Missing acting menu")?,
+        _ => match ranks {
+            Some(out) => {
+                let menu = Menu::default();
+                let pilot = seat.preferred_with(&menu);
+                *out = if seat.corp() {
+                    menu.corp
+                        .into_inner()
+                        .unwrap_or_else(|| seat.development_scores())
+                } else {
+                    menu.runner
+                        .into_inner()
+                        .unwrap_or_else(|| seat.runner_scores())
+                        .into_iter()
+                        .map(|cents| cents as f64 / 100.)
+                        .collect()
+                };
+                pilot
+            }
+            None => seat.preferred(),
+        }
+        .ok_or("Missing acting menu")?,
+    };
+    let pilot = if replay.is_none() && seat.corp() {
+        seat.asset_setup(pilot).unwrap_or(pilot)
+    } else {
+        pilot
     };
     let plan = planning.then(|| seat.visit_plan(pilot)).flatten();
     let preferred = replay.unwrap_or_else(|| plan.as_ref().map_or(pilot, |p| p.index));
@@ -429,6 +606,19 @@ fn observe_choice(
     };
     let index = replay.unwrap_or(guarded);
     let selected = view.offers.get(index).ok_or("Invalid selected offer")?;
+    if view.side.is_corp() {
+        if view.phase == "action" {
+            memory.arranged_top = Seat::new(view, &memory, ctx)
+                .arranged_for_operations(selected)
+                .then_some(view.turn);
+        }
+        memory.bluff.remember(selected, ctx.own);
+        if practice && selected.kind == "purge" {
+            memory.last_purge = Some(view.turn);
+        }
+    } else {
+        memory.visits.record_replacement(view, selected);
+    }
     if planning {
         memory.runs.goal = plan.filter(|p| p.index == index).map(|p| p.goal);
     } else if listed && !view.side.is_corp() && view.phase == "access" {

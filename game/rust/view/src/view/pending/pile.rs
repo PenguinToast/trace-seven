@@ -45,12 +45,14 @@ impl Board<'_> {
     }
 }
 
-pub(super) fn focus(rule: RunnerPile) -> bool {
+pub(super) fn focus(g: &Game, source: Uid, rule: RunnerPile) -> bool {
+    if let Storage(step) = rule {
+        return g.storage_choice(source, step).is_some_and(|c| c.focus);
+    }
     !matches!(
         rule,
         ReserveProgram(_)
             | RevealSubtype(_)
-            | HostEquipment
             | TrashCorp(_)
             | RecoverOne
             | BottomProgram
@@ -58,18 +60,20 @@ pub(super) fn focus(rule: RunnerPile) -> bool {
     )
 }
 
-fn purpose(rule: RunnerPile) -> &'static str {
+fn purpose(g: &Game, rule: RunnerPile) -> &'static str {
     match rule {
         ReserveProgram(_) | ReserveInstall { .. } => "install",
-        HostFromStack | HostPrograms | HostEquipment => "host",
-        BottomAndDraw | OrderPrefix { .. } => "order",
-        TrashEquipmentForDraw { .. }
-        | TrashOtherForAccess(_)
-        | TrashPrefix(_)
-        | TrashConnection
-        | TrashAsCost(_)
-        | TrashHardwareToStore(_)
-        | TrashCopies(_) => "trash",
+        Storage(step) => g
+            .prompt
+            .and_then(|p| g.storage_choice(p.source, step))
+            .map_or("", |c| c.purpose),
+        MoveCards { movement, .. } => movement.purpose().unwrap_or_default(),
+        OrderPrefix { .. } => "order",
+        Trade => g
+            .prompt
+            .and_then(|p| g.trade(p.source))
+            .map_or("", |t| t.purpose),
+        TrashPrefix(_) | TrashConnection | TrashAsCost(_) => "trash",
         Look(_) | BottomProgram => "discard",
         RecoverOne | RecycleDifferent(_) => "recover",
         ChallengeIce { .. }
@@ -80,7 +84,6 @@ fn purpose(rule: RunnerPile) -> &'static str {
         | TrashGrip(_)
         | TrashBeforeRun(_)
         | RunToll(_)
-        | TrashPrograms { .. }
         | TrashToWeakenIce(_) => "trash",
         CounterForfeit(_) | ForfeitForPoints(_) | Forfeit => "forfeit",
         _ => "",
@@ -98,7 +101,7 @@ pub(super) fn option(g: &Game, p: &Piece, rule: RunnerPile) -> Value {
         }
         _ => {}
     }
-    let mut row = target(g, p, "select", purpose(rule));
+    let mut row = target(g, p, "select", purpose(g, rule));
     let verb = match rule {
         TrashPrefix(_) | TakeProgram(_) | OrderPrefix { .. } => {
             if let Some(index) = g.runner.deck.iter().position(|q| q.uid == p.uid) {
@@ -110,7 +113,7 @@ pub(super) fn option(g: &Game, p: &Piece, rule: RunnerPile) -> Value {
                 _ => None,
             }
         }
-        ScrapEquipment => Some("Trash"),
+        MoveCards { movement, .. } => Some(movement.verb()),
         SwapUnrezzedIce => Some("Select"),
         AgendaOrPeek(_) => Some("Reveal"),
         RevealSubtype(_) => {
@@ -119,12 +122,7 @@ pub(super) fn option(g: &Game, p: &Piece, rule: RunnerPile) -> Value {
         }
         ReturnHostedHq { .. } => Some("Return"),
         RetrieveHosted(_) => Some("To grip"),
-        HostFromStack => {
-            row["pickByTitle"] = true.into();
-            None
-        }
         StoreFacedown(_) => Some("Host"),
-        TrashCopies(_) => Some("Trash"),
         Look(_) => {
             if let Some(index) = g.runner.deck.iter().position(|q| q.uid == p.uid) {
                 row["deckPosition"] = (index + 1).into();
@@ -143,14 +141,9 @@ pub(super) fn option(g: &Game, p: &Piece, rule: RunnerPile) -> Value {
             row["pickByTitle"] = true.into();
             None
         }
-        BottomAndDraw => Some("Bottom"),
-        TrashCorp(_)
-        | TrashAsCost(_)
-        | TrashForDraw { .. }
-        | TrashGrip(_)
-        | TrashBeforeRun(_)
-        | RunToll(_)
-        | TrashPrograms { .. } => Some("Trash"),
+        TrashCorp(_) | TrashAsCost(_) | TrashGrip(_) | TrashBeforeRun(_) | RunToll(_) => {
+            Some("Trash")
+        }
         ExposeMany(_) => Some("Expose"),
         DerezMany(_) => Some("Derez"),
         _ => None,
@@ -166,8 +159,7 @@ pub(super) fn decline(g: &Game, rule: RunnerPile) -> Value {
     let label = match rule {
         AgendaOrPeek(_) => "Allow R&D peek",
         ReserveProgram(_) | ReserveInstall { .. } => "Skip install",
-        HostFromStack if !g.selected.is_empty() => "Keep 1",
-        HostPrograms | HostFromStack if g.selected.is_empty() => "Host none",
+        Storage(_) if g.selected.is_empty() => "Host none",
         RetrieveHosted(_) => "Leave hosted",
         Look(_) => "Keep on top",
         _ => "Decline",
@@ -175,8 +167,8 @@ pub(super) fn decline(g: &Game, rule: RunnerPile) -> Value {
     let mut row = msg(label).action("choice");
     row["mode"] = "decline".into();
     row["defaultDecline"] = (!explicit_choice).into();
-    if !purpose(rule).is_empty() {
-        row["pickPurpose"] = purpose(rule).into();
+    if !purpose(g, rule).is_empty() {
+        row["pickPurpose"] = purpose(g, rule).into();
     }
     row
 }
@@ -186,9 +178,9 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
         BottomDrawn { .. } => return msg("Return to stack bottom"),
         ShuffleFromGrip => return msg("Shuffle"),
         TakeProgram(_) => return msg("Add to grip"),
-        TrashCopies(_) => {
-            pick_group(g, v, "Trash");
-            return msg("Choose cards to trash");
+        MoveCards { movement, .. } => {
+            pick_group(g, v, movement.verb());
+            return msg(movement.prompt());
         }
         AgendaOrPeek(_) => (
             "Reveal an agenda from HQ?",
@@ -206,7 +198,7 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
             pick_group(g, v, "Select");
             return msg("Choose ice");
         }
-        ScrapEquipment | TrashPrefix(_) => {
+        TrashPrefix(_) => {
             pick_group(g, v, "Trash");
             return msg("Trash");
         }
@@ -232,22 +224,21 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
                 .filter(|p| p.host == Some(source))
                 .map(|p| g.handle(p))
                 .collect();
-            let limit = usize::from(supply.count)
-                .min(picked.len() + crate::effects::pile::event_choices(g).len());
+            let available = crate::effects::pile::event_choices(g).len();
+            let limit =
+                picked.len() + crate::effects::pile::event_slots(g, source, available).unwrap_or(0);
             v.selection.group("Host").distinct = Some(true);
             v.selection.handles(picked, limit);
             return msg(supply.prompt);
         }
-        TrashEquipmentForDraw { cards, credits } => (
-            "Trash a card from the grip",
-            number("Draw {0} cards", cards).join(" · ", number("Gain {0}₡", credits)),
-        ),
-        TrashOtherForAccess(_) => (
-            "Trash one installed card",
-            msg("Access 1 additional card this breach?"),
-        ),
-        TrashHardwareToStore(_) => {
-            return msg("Trash a hardware from your grip for 2 hosted credits");
+        Trade => {
+            let Some(trade) = g.trade(source) else {
+                return msg("Choose a card");
+            };
+            v.selection.hint = trade
+                .hint
+                .map(|h| Message::from_text(h, g.piece(source).map(|p| p.id)));
+            return msg(trade.prompt);
         }
         SwapStolen(agenda) => {
             return g
@@ -268,7 +259,6 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
         }
         ExposeOptional => return msg("Expose"),
         ReturnUnrezzed(_) => return msg("Return a card to HQ"),
-        TrashToInstall => return msg("Trash a card from the grip"),
         StoreFacedown(_) => {
             pick_group(g, v, "Host");
             return msg("Choose a card to host");
@@ -337,16 +327,6 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
         CorpRez => return msg("Rez"),
         InstallProgramFree(_) => return msg("Choose a card to install"),
         ReturnInstalled(_) => return msg("Return a card to the grip"),
-        HostFromStack => {
-            let hint=g.selected.first().and_then(|uid|g.piece(*uid)).map_or_else(
-                ||msg("Choose up to 2 different titles. You can take 1 into your grip each turn."),
-                |p|nested("Already chosen · {0}",printed(p.id)));
-            v.selection.hint = Some(hint);
-            return g.piece(source).map_or_else(
-                || msg("Host"),
-                |p| nested("Host a virus or weapon on {0}?", printed(p.id)),
-            );
-        }
         RetrieveHosted(host) => {
             if g.hosted.iter().filter(|p| p.host == Some(host)).count() == 1
                 && let Some(p) = g.piece(host)
@@ -356,39 +336,21 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
             }
             return msg("Take a hosted card into your grip?");
         }
-        HostEquipment | HostPrograms => {
-            if rule == HostPrograms {
-                let picked: Vec<_> = g.selected.iter().map(|uid| g.uid(*uid)).collect();
-                let limit = picked.len()
-                    + g.runner
-                        .hand
-                        .iter()
-                        .filter(|p| p.id.card().kind == crate::Kind::Program)
-                        .count();
-                v.selection.handles(picked, limit);
+        Storage(step) => {
+            let Some(choice) = g.storage_choice(source, step) else {
+                return msg("Choose a card");
+            };
+            let print = g.piece(source).map(|p| p.id);
+            if let Some(another) = choice.repeat {
+                let limit = g.selected.len() + g.storage_targets(source, step).count();
+                v.selection.picked(g, &g.selected, limit);
                 if !g.selected.is_empty() {
-                    return msg("Host another program?");
+                    return Message::from_text(another, print);
                 }
             }
-            let (prompt, hint) = if rule == HostPrograms {
-                (
-                    "Host programs on {0}",
-                    msg("They stay inactive. Once per turn you can pay to install one."),
-                )
-            } else {
-                (
-                    "Host equipment on {0}",
-                    msg("It stays uninstalled until you pay to install it."),
-                )
-            };
-            v.selection.hint = Some(hint);
-            return g
-                .piece(source)
-                .map_or_else(|| msg("Host"), |p| nested(prompt, printed(p.id)));
+            v.selection.hint = choice.hint.map(|hint| Message::from_text(hint, print));
+            return Message::from_text(choice.prompt, print);
         }
-        StoreNonProgram => return msg("Choose a card to host"),
-        StartProject => return msg("Host"),
-        AdvanceProject(_) => return number("Spend {0} power counter", 1),
         InstallFacedown => return msg("Install facedown"),
         OmitStartingCard => return msg("Choose the directive to leave out"),
         TakeHeld => return msg("Add to grip"),
@@ -413,10 +375,6 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
         WatchRez | ForceRez | AddPrimarySubtypes | DerezIce | TrashNewIce | TrashPassedIce => {
             return msg("Choose ice");
         }
-        TrashForDraw { .. } => {
-            pick_group(g, v, "Trash");
-            return msg("Trash");
-        }
         TrashCorp(n) => {
             pick_group(g, v, "Trash");
             let hint = msg("Then the Corp chooses 1 of your installed cards to trash.");
@@ -430,10 +388,6 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
         DerezMany(_) => {
             pick_group(g, v, "Derez");
             return msg("Derez");
-        }
-        BottomAndDraw => {
-            pick_group(g, v, "Bottom");
-            return msg("Bottom of stack");
         }
         TrashAsCost(n) => {
             pick_group(g, v, "Trash");
@@ -480,10 +434,6 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
             pick_group(g, v, "Trash");
             resource::hint(v, msg("Then gain 3₡ and draw 3 cards."));
             return number("Trash {0} cards from your grip", n);
-        }
-        TrashPrograms { .. } => {
-            pick_group(g, v, "Trash");
-            return msg("Choose programs to trash");
         }
         BottomProgram => return msg("Put a program on the bottom of the stack?"),
         RecycleDifferent(_) => {

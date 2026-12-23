@@ -2,13 +2,13 @@
 //! passes and the eventual ordinary click enter the authenticated timeline.
 //! Rebuild offers from the two passes instead of saving any board or menu.
 use super::super::{Match, board, hints, signing_key, timing::Offer};
-use super::{Action, Choice, ManualMatch, Phase, Plan, Request, Result, Side, Submission, Target};
+use super::{Action, Choice, ManualMatch, Plan, Request, Result, Side, Submission, Target};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
 use trace7_entropy::tag;
-use trace7_live::manual::view;
+use trace7_live::manual::{Phase, view};
 
 const MISSING: &str = "That next action is unavailable.";
 

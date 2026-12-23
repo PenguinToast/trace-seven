@@ -141,7 +141,7 @@ fn ice(g: &Game, window: &str) -> Option<u32> {
 }
 
 fn target(g: &Game, side: Side, pending: Option<&Prepared>) -> Option<(Game, String, When)> {
-    if g.side == side || g.winner.is_some() || g.combined() || g.movement_queued(side) {
+    if g.side == side || g.is_finished() || g.combined() || g.movement_queued(side) {
         return None;
     }
     if g.window().is_none()
@@ -158,7 +158,14 @@ fn target(g: &Game, side: Side, pending: Option<&Prepared>) -> Option<(Game, Str
         return Some((next, window, When::Continue));
     }
     let window = g.window()?;
-    if window == "encounter-ice" && g.phase_name() != "encounter-ice" {
+    if window == "encounter-ice"
+        && (g.phase_name() != "encounter-ice"
+            || (g.encounter_target().is_none()
+                && g.run
+                    .as_ref()
+                    .and_then(|r| r.replacement_in_place(g))
+                    .is_none()))
+    {
         return None;
     }
     if window == "inward"
@@ -419,7 +426,7 @@ impl Timing {
             let Some(p) = seat.prepared.take() else {
                 continue;
             };
-            if g.serial != p.serial || g.winner.is_some() {
+            if g.serial != p.serial || g.is_finished() {
                 continue;
             }
             if p.follow_up && g.window().is_none()

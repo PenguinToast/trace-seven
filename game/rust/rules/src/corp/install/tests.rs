@@ -388,7 +388,10 @@ fn removing_two_ice_together_lowers_the_price_without_moving_the_declared_gap() 
         .events
         .iter()
         .filter_map(|e| match e.fact {
-            crate::Occurrence::Trash { card, by: None, .. } => Some((card.uid, e.origin)),
+            crate::Occurrence::Trash { card, by, .. } => {
+                assert_eq!(by, Some(Corp), "Corp pays replacement costs");
+                Some((card.uid, e.origin))
+            }
             _ => None,
         })
         .collect::<Vec<_>>();

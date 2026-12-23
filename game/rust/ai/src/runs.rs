@@ -9,11 +9,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use trace7_rules::cards::{Central, Run, Target};
 use trace7_rules::observation::RunEvent;
+mod central;
+pub(crate) use central::Alternate;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Runs {
     turn: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) bankhar: Option<String>,
     visits: BTreeMap<String, u8>,
     reached: BTreeSet<String>,
     fresh_rd: Option<bool>,
@@ -154,8 +158,41 @@ pub(super) fn fixed(target: Target) -> Option<&'static str> {
 }
 
 impl Runs {
+    #[cfg(test)]
+    pub(super) fn stopped_count(&self) -> usize {
+        self.stopped.len()
+    }
+
+    pub(super) fn fresh_rd(&self) -> Option<bool> {
+        self.fresh_rd
+    }
+
+    #[cfg(test)]
+    pub(super) fn prior_success(&mut self, turn: u32) {
+        self.prior_success_at(turn, "archives");
+    }
+
+    #[cfg(test)]
+    pub(super) fn prior_success_at(&mut self, turn: u32, server: &str) {
+        self.turn = turn;
+        self.reached(server);
+    }
+
     pub(super) fn successful(&self) -> bool {
         !self.reached.is_empty()
+    }
+
+    pub(super) fn marked(&self, source: &str) -> Option<&str> {
+        self.marks.get(source).map(String::as_str)
+    }
+
+    pub(super) fn reached_server(&self, site: &str) -> bool {
+        self.reached.contains(site)
+    }
+
+    #[cfg(test)]
+    pub(super) fn recalled_visits(&mut self) -> &mut BTreeMap<String, u8> {
+        &mut self.visits
     }
 
     pub(super) fn visits(&self, site: &str) -> u8 {
@@ -190,7 +227,7 @@ impl Runs {
         }
     }
 
-    fn attempts(&self) -> u32 {
+    pub(super) fn attempts(&self) -> u32 {
         self.visits.values().map(|&n| u32::from(n)).sum()
     }
 
@@ -386,9 +423,16 @@ impl Runs {
         if v.side.is_corp() {
             return;
         }
+        if v.run
+            .as_ref()
+            .is_some_and(|r| r.phase == "encounter-ice" && self.bankhar.as_ref() == Some(&r.server))
+        {
+            self.bankhar = None;
+        }
         if self.turn != v.turn {
             self.turn = v.turn;
             self.visits.clear();
+            self.bankhar = None;
             self.goal = None;
             self.reached.clear();
             self.source = None;
@@ -398,6 +442,13 @@ impl Runs {
             self.replacement_server = None;
             self.marks
                 .retain(|uid, _| v.rig.iter().any(|p| p.uid == *uid));
+        }
+        for tool in &v.rig {
+            if let Some(ice) = &tool.marked_ice
+                && self.marked(&tool.uid) != Some(ice.as_str())
+            {
+                self.marks.insert(tool.uid.clone(), ice.clone());
+            }
         }
         // A public shuffle, or a deck change beyond our own accesses,
         // can move a retained card off the top even during this turn.
@@ -433,6 +484,18 @@ impl Runs {
     pub(super) fn remember(&mut self, v: &Observation, _level: u8, selected: &Offer) {
         if v.side.is_corp() {
             return;
+        }
+        if selected.pick_purpose == Some("targetServer")
+            && v.focus
+                .as_ref()
+                .and_then(|p| p.id)
+                .is_some_and(|p| p.name() == "tsakhia_bankhar_gantulga")
+        {
+            self.bankhar = selected
+                .mode
+                .as_ref()
+                .filter(|s| s.as_str() != "decline")
+                .cloned();
         }
         let server = v
             .access_server
@@ -519,6 +582,7 @@ impl Runs {
 
 #[cfg(test)]
 mod tests {
+    mod retries;
     use super::*;
     use crate::{Context, Memory, Seat, tests::position};
     use trace7_rules::{Side::Runner, id};

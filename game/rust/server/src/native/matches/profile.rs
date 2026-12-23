@@ -36,6 +36,7 @@ impl Record {
             return Err(UNAVAILABLE.into());
         }
         let side = game.seat(owner)?;
+        game.check_result()?;
         let opponent = game.owner(side.other());
         let mode = if game.is_heist() {
             Mode::Other
@@ -45,7 +46,7 @@ impl Record {
         Ok(Self {
             mode,
             side,
-            outcome: outcome(side, game.winner.map(Side::name)),
+            outcome: outcome(side, game.winner.map(super::GameResult::name)),
             opponent: rival(opponent, game.option("level")),
             identity: game.deck(side).identity.clone(),
             finish: game.win_condition.as_deref().and_then(finish),

@@ -1,0 +1,369 @@
+//! Estimate what removing counters prevents on the next turn. An answer
+//! that regrows in time still belongs to the Runner's projected rig.
+use super::*;
+use defense::{Guard, Layer, Tools};
+use trace7_rules::cards::{
+    CorpEffect, Event, RunnerEffect, effects,
+    orders::{Rule, modes::ModeId},
+};
+
+fn payout(p: &Seen) -> i64 {
+    if p.suppressed {
+        return 0;
+    }
+    let rate = rules(p)
+        .and_then(|d| {
+            d.abilities.iter().find_map(|a| match a.effects() {
+                [Effect::Runner(RunnerEffect::CashInVirus(n))] => Some(i64::from(*n)),
+                _ => None,
+            })
+        })
+        .unwrap_or(0);
+    rate * p.counters.virus
+}
+
+impl Seat<'_> {
+    fn purge_income(&self) -> i64 {
+        self.view
+            .corp
+            .scored
+            .iter()
+            .filter(|p| !p.suppressed && p.used.first() != Some(&true))
+            .filter_map(|p| p.id)
+            .flat_map(|id| effects(id, Event::Purged))
+            .filter_map(|e| match e {
+                Effect::Gain(n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .sum()
+    }
+    fn purge_loss(&self) -> i64 {
+        let bill = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .flat_map(|id| effects(id, Event::Purged))
+            .filter_map(|e| match e {
+                Effect::TrashRandomHq { count, .. } => Some(i64::from(count)),
+                _ => None,
+            })
+            .sum::<i64>();
+        bill.min(self.hand.len() as i64) * if self.hand.iter().any(agenda) { 5 } else { 2 }
+    }
+    fn can_enter(&self, site: &Server, wall: Guard, purged: bool) -> bool {
+        !wall.stop
+            && wall.passages().any(|(clicks, cost)| {
+                let available = 3 - clicks;
+                available >= 0
+                    && cost
+                        <= (self.contest_funds(available, purged) + self.run_funding(site)) as f64
+            })
+    }
+    fn purge_hq(&self) -> Option<i64> {
+        if !self.hand.iter().any(|p| {
+            p.id.and_then(|id| crate::prizes::prize(id, false))
+                .is_some_and(|n| near_win(&self.view.runner, n as i64))
+        }) {
+            return None;
+        }
+        let hq = self.server("hq");
+        let before = self.guard(hq, self.credits);
+        if !self.can_enter(hq, before, false) {
+            return Some(0);
+        }
+        let cleared = self.prepared_defense(hq, self.credits, Layer::Current, Tools::Purged, 0);
+        if self.can_enter(hq, cleared, true) {
+            return Some(0);
+        }
+        Some(86)
+    }
+
+    /// A permanent closure is better than repeating the same purge on
+    /// every turn. Include the installation tax as well as the rez.
+    pub(super) fn cover_instead_of_purge(&self, ranks: &[f64]) -> Option<usize> {
+        if self.opponent.is_none()
+            || self.view.corp.discard.iter().any(agenda)
+            || self.purge_hq() != Some(86)
+        {
+            return None;
+        }
+        let hq = self.server("hq");
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.kind != "play"
+                    || a.server.as_deref() != Some("hq")
+                    || !legal(a)
+                    || !printed(a).is_some_and(|c| c.kind == Kind::Ice)
+                {
+                    return None;
+                }
+                let ice = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
+                let funds = self.credits - cost(a);
+                (funds >= defense::fee(ice)
+                    && !self.can_enter(hq, self.coverage_after(hq, funds, Some(ice)), false))
+                .then_some(i)
+            })
+            .rev()
+            .max_by(|&i, &j| ranks[i].total_cmp(&ranks[j]))
+    }
+
+    fn reopens_remote(&self) -> bool {
+        if self.view.corp.deck < 2
+            || !self.hand.iter().any(agenda)
+            || self
+                .memory
+                .last_purge
+                .is_some_and(|t| t + 1 == self.view.turn)
+        {
+            return false;
+        }
+        let mut opens = false;
+        for room in self.view.servers.iter().filter(|s| {
+            remote(s)
+                && !s.ice.is_empty()
+                && !s
+                    .root
+                    .iter()
+                    .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Asset))
+        }) {
+            let before = self.guard(room, self.credits);
+            if before.stop || before.tax >= 1.3 {
+                return false;
+            }
+            let after = self.prepared_defense(room, self.credits, Layer::Current, Tools::Purged, 0);
+            opens |= after.stop || after.tax >= 5.;
+        }
+        opens
+    }
+    pub(in crate::corp) fn values_virus_reset(&self) -> bool {
+        self.purge_loss() == 0 && self.reopens_remote()
+    }
+    pub(crate) fn purge(&self) -> i64 {
+        if self.view.servers.iter().any(|s| s.root.iter().any(agenda)) || self.purge_loss() > 0 {
+            return 0;
+        }
+        if self.level > APPRENTICE && self.values_virus_reset() {
+            return 85;
+        }
+        if self.level != ARCHITECT {
+            return 0;
+        }
+        let income = self.purge_income();
+        if income >= 4 && self.credits < 8 {
+            return 75;
+        }
+        if self.opponent.is_none() {
+            let count =
+                self.central_access_width("rd", false) - self.central_access_width("rd", true);
+            return match count {
+                4.. if self.view.mission.is_none() => 106,
+                3.. => 76,
+                _ => 0,
+            };
+        }
+        if let Some(score) = self.purge_multiaccess() {
+            return score;
+        }
+        if let Some(score) = self.purge_hq() {
+            return score;
+        }
+        let cash = self
+            .rig()
+            .map(payout)
+            .sum::<i64>()
+            .min((10 - self.view.runner.credits).max(0));
+        if cash >= 5 && self.credits >= 4 && self.hand.iter().filter(agenda).count() < 3 {
+            (cash * 10 - 5).min(76)
+        } else {
+            0
+        }
+    }
+}
+
+impl Seat<'_> {
+    // Re-evaluate after every click and every paid action. All estimates
+    // use the remaining registration, never the order of an unknown R&D.
+    pub(super) fn prepare_purge(&self) -> Option<usize> {
+        use trace7_rules::cards::ability::Cost;
+        if self.opponent.is_none()
+            || !self.view.active.is_corp()
+            || !self.rig().any(|p| p.counters.virus >= 4)
+            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self.hand.iter().any(agenda)
+            || self.purge_loss() > 0
+            || self
+                .memory
+                .knowledge
+                .top()
+                .is_some_and(|p| p.card().kind == Kind::Agenda)
+        {
+            return None;
+        }
+        let taken = self.view.corp.distinct_actions;
+        let bonus = taken.is_some_and(|p| p.count == 2);
+        let candidates = &self.view.offers;
+        let index = match self.view.phase {
+            "choice"
+                if self.clicks >= 2
+                    && taken.is_some()
+                    && self.view.focus.as_ref().and_then(|p| p.id)
+                        == self.view.corp.active_identity =>
+            {
+                candidates
+                    .iter()
+                    .position(|a| a.mode.as_deref() == Some("action"))?
+            }
+            "response" | "action" if self.clicks >= 3 => {
+                candidates.iter().position(|a| a.kind == "purge")?
+            }
+            "response" | "action" if self.clicks == 2 || self.clicks == 1 && bonus => {
+                let can_play = self.clicks > 1 || !taken.is_some_and(|p| p.operation);
+                candidates
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| {
+                        if !legal(a) {
+                            return false;
+                        }
+                        let Some(d) = rules(*a) else {
+                            return false;
+                        };
+                        match a.kind {
+                            "ability" | "rez" => d.abilities.iter().any(|b| {
+                                matches!((b.cost, b.effects()),
+                                (Cost::ClickAndTrash(1), [Effect::GainClicks(n)]) if *n >= 2)
+                            }),
+                            "play" if can_play => {
+                                matches!(d.play,[Effect::GainClicks(n)] if *n >= 2)
+                            }
+                            _ => false,
+                        }
+                    })
+                    .min_by_key(|(_, a)| cost(a))
+                    .map(|(i, _)| i)?
+            }
+            _ => return None,
+        };
+        let rd = self.server("rd");
+        let before = self
+            .central_access_width("rd", false)
+            .min(self.view.corp.deck);
+        let after = self.central_access_width("rd", true);
+        if before - after < 4 {
+            return None;
+        }
+        let risk = self.rd_risk(before as usize)?.1;
+        let reset = self.rd_risk(after as usize)?.1;
+        let current = self.central_odds(rd, self.guard(rd, self.credits), None)?.1;
+        if risk < 0.5 || current - reset < 0.2 {
+            return None;
+        }
+        let cash = self.credits
+            + (self.clicks - 1).max(0)
+            + i64::from(bonus && !taken.is_some_and(|p| p.install));
+        let bank = cash - rd.ice.len() as i64;
+        if self
+            .hand
+            .iter()
+            .filter(|p| printed(*p).is_some_and(|f| f.kind == Kind::Ice))
+            .any(|p| {
+                if defense::fee(p) > bank {
+                    return false;
+                }
+                let defense = self.coverage_after(rd, bank, Some(p));
+                defense.stop
+                    || self
+                        .central_odds(rd, defense, Some(p))
+                        .is_some_and(|(_, protected)| protected - reset < 0.2)
+            })
+        {
+            return None;
+        }
+        Some(index)
+    }
+    fn threatened_rez(&self) -> i64 {
+        self.view.servers.iter().flat_map(|s| &s.ice).filter(|ice| ice.rezzed)
+            .filter(|ice| ice.hosted.iter().filter(|p| !p.suppressed).any(|p| {
+                let Some(id) = p.id else { return false };
+                let growth = effects(id, Event::TurnStarted).filter_map(|e|
+                    if let Effect::AddVirus(n) = e { Some(i64::from(n)) } else {None}
+                ).sum::<i64>();
+                effects(id, Event::TurnStarted).any(|e| matches!(e,
+                    Effect::Runner(RunnerEffect::DerezHostAt(n)) if p.counters.virus + growth >= i64::from(n)))
+            })).filter_map(|ice| printed(ice)?.cost.map(i64::from)).max().unwrap_or(0)
+    }
+
+    pub(super) fn purge_ability(&self, a: &Offer) -> Option<i64> {
+        if self.level != ARCHITECT
+            || self.view.active.is_corp()
+            || !rules(a)?
+                .abilities
+                .iter()
+                .any(|ability| matches!(ability.effects(), [Effect::Corp(CorpEffect::Purge)]))
+        {
+            return None;
+        }
+        let cash = self.rig().map(payout).sum::<i64>();
+        let protection = match self.view.window {
+            Some("response") if self.view.runner.clicks > 0 && cash > 0 => 0,
+            Some("start-window") => self.threatened_rez(),
+            Some("initiation" | "approach-server") => 0,
+            _ => return Some(0),
+        };
+        if self.view.window == Some("start-window") && protection == 0 {
+            return Some(0);
+        }
+        let fee = cost(a);
+        let income = self.purge_income();
+        let benefit = cash.min((10 - self.view.runner.credits).max(0)) + protection + income
+            - self.purge_loss();
+        if benefit < 2 || benefit < fee + 2 && protection <= fee {
+            return Some(0);
+        }
+        if fee > 0
+            && self.view.servers.iter().any(|s| {
+                let risk = match s.id.as_str() {
+                    "hq" => self.hand.iter().any(agenda),
+                    "rd" => self
+                        .rd_risk(self.installed_accesses("rd") as usize)
+                        .is_some_and(|(p, _)| p > 0.),
+                    _ => s.root.iter().any(agenda),
+                };
+                if !risk || s.ice.is_empty() {
+                    return false;
+                }
+                let guard = self.guard(s, self.credits);
+                guard.paid > self.credits - fee + income && (guard.stop || guard.tax >= 3.)
+            })
+        {
+            return Some(0);
+        }
+        Some(180)
+    }
+
+    pub(super) fn clear_one(&self, a: &Offer) -> Option<i64> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        match a.kind {
+            "play" if matches!(rules(a)?.order_rule,Some(Rule::Modes(menu)) if menu.benefit(ModeId::RemoveVirus).is_some()) =>
+                {}
+            "choice" if a.mode.as_deref() == Some(ModeId::RemoveVirus.name()) => {}
+            "choice" | "select" if a.pick_purpose == Some("removeVirus") => {
+                let card = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())?;
+                return Some(payout(card) * 10);
+            }
+            "choice" if a.pick_purpose == Some("purge") => {
+                let yes = self.purge_loss() == 0
+                    && (self.purge_income() > 0 || self.rig().any(|p| p.counters.virus > 0));
+                return Some(if a.answer == Some(yes) { 120 } else { 0 });
+            }
+            _ => return None,
+        }
+        let best = self.rig().map(payout).max().unwrap_or(0);
+        (best >= 3).then_some((best + 3).min(10) * 10)
+    }
+}

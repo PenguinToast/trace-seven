@@ -36,7 +36,7 @@ pub(super) fn end_encounter(g: &mut Game) -> Result<()> {
     let run = current(g)?;
     let ice = run.ice;
     let native_broken = run.subs.iter().any(|s| s.broken && !s.granted);
-    let fully_broken = !run.subs.is_empty() && run.subs.iter().all(|s| s.broken);
+    let fully_broken = run.full_break_triggered;
     let mut sources = Vec::new();
     let encounter = run.active_encounter();
     run.following.retain(|effect| {

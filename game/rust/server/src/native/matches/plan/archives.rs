@@ -17,7 +17,7 @@ struct Terms {
     cards: Vec<Option<(u32, ArchiveOffer)>>,
 }
 
-fn terms(signed: &board::SignedMenu, game: &ManualMatch) -> Option<Terms> {
+fn cards(game: &ManualMatch) -> Option<Vec<Option<(u32, ArchiveOffer)>>> {
     let g = game.trusted_game();
     if !g.archives_order() {
         return None;
@@ -32,9 +32,11 @@ fn terms(signed: &board::SignedMenu, game: &ManualMatch) -> Option<Terms> {
             Some((*card, g.archives_offer(*card)?))
         })
         .collect();
-    if !cards.iter().any(Option::is_some) {
-        return None;
-    }
+    cards.iter().any(Option::is_some).then_some(cards)
+}
+
+fn terms(signed: &board::SignedMenu, game: &ManualMatch) -> Option<Terms> {
+    let cards = cards(game)?;
     Some(Terms {
         signature: signed.archive_quote(&cards),
         cards,
@@ -73,14 +75,49 @@ impl Order {
         {
             return Err(INVALID.into());
         }
-        let Terms {
-            signature,
-            mut cards,
-        } = terms(signed, game).ok_or(INVALID)?;
+        let Terms { signature, cards } = terms(signed, game).ok_or(INVALID)?;
         if !bool::from(signature.as_bytes().ct_eq(plan.quote.as_bytes())) {
             return Err(INVALID.into());
         }
-        let entries = plan.picks;
+        let entries = plan
+            .picks
+            .into_iter()
+            .map(|request| Ok((signed.authorize(request.key)?, request.source)))
+            .collect::<Result<Vec<_>>>()?;
+        Self::checked(g, cards, entries)
+    }
+
+    /// A puzzle identifies physical cards by their locations in the acting
+    /// seat. Require the complete authored offer, including unused tools.
+    pub(super) fn scripted(
+        game: &ManualMatch,
+        index: usize,
+        requests: Vec<(String, ArchiveOffer, Option<String>)>,
+    ) -> Result<Self> {
+        let g = game.trusted_game();
+        let cards = cards(game).ok_or(INVALID)?;
+        let mut entries = Vec::with_capacity(requests.len());
+        for (handle, expected, source) in &requests {
+            let slot = cards
+                .iter()
+                .position(|row| {
+                    row.as_ref()
+                        .is_some_and(|(id, actual)| g.uid(*id) == *handle && actual == expected)
+                })
+                .ok_or(INVALID)?;
+            entries.push((slot, source.as_deref()));
+        }
+        if entries.first().map(|e| e.0) != Some(index) {
+            return Err(INVALID.into());
+        }
+        Self::checked(g, cards, entries)
+    }
+
+    fn checked(
+        g: &Game,
+        mut cards: Vec<Option<(u32, ArchiveOffer)>>,
+        entries: Vec<(usize, Option<&str>)>,
+    ) -> Result<Self> {
         if entries.is_empty() || entries.len() > cards.len() {
             return Err(INVALID.into());
         }
@@ -88,14 +125,13 @@ impl Order {
         let mut used = Vec::new();
         let mut price = 0i16;
         let mut available = i16::MAX;
-        for request in entries {
-            let i = signed.authorize(request.key)?;
+        for (i, source) in entries {
             // A second use of the same menu slot fails before any payment.
             let (card, quoted) = cards.get_mut(i).and_then(Option::take).ok_or(INVALID)?;
             if picks.iter().any(|p: &Pick| p.card == card) {
                 return Err(INVALID.into());
             }
-            let tool = if let Some(slot) = request.source {
+            let tool = if let Some(slot) = source {
                 let tool = quoted
                     .tools
                     .iter()
@@ -196,7 +232,7 @@ enum Check {
     Stolen(u32),
 }
 
-struct Sequence {
+pub(super) struct Sequence {
     picks: std::vec::IntoIter<Pick>,
     pick: Option<Pick>,
     spent: Vec<u32>,
@@ -208,8 +244,23 @@ struct Sequence {
     remaining: usize,
 }
 
+impl super::Choice {
+    /// The editor stores individual solver decisions. Use the same cursor
+    /// as live play so an interrupted plan never records unused answers.
+    pub(in super::super) fn into_archive_steps(
+        self,
+        game: &ManualMatch,
+    ) -> Result<impl FnMut(&ManualMatch) -> Option<usize> + use<>> {
+        let super::Plan::Archives(order) = self.plan else {
+            return Err(INVALID.into());
+        };
+        let mut sequence = Sequence::new(game, order);
+        Ok(move |current: &ManualMatch| sequence.next(current))
+    }
+}
+
 impl Sequence {
-    fn new(game: &ManualMatch, order: Order) -> Self {
+    pub(super) fn new(game: &ManualMatch, order: Order) -> Self {
         let g = game.trusted_game();
         Self {
             picks: order.0.into_iter(),
@@ -229,10 +280,10 @@ impl Sequence {
         }
     }
 
-    fn next(&mut self, game: &ManualMatch) -> Option<usize> {
+    pub(super) fn next(&mut self, game: &ManualMatch) -> Option<usize> {
         self.remaining = self.remaining.checked_sub(1)?;
         let g = game.trusted_game();
-        if g.winner.is_some()
+        if g.is_finished()
             || g.side != Runner
             || !g.archives_quick()
             || g.funding.is_some()
@@ -286,7 +337,31 @@ impl Sequence {
         }
         let p = self.pick.as_ref()?;
         let card = p.card;
-        if g.archives_offer(card)? != p.quoted {
+        // Smart can finish a public leave before returning a menu. Its
+        // replacement tools have expired. Check the completed target before
+        // comparing terms for an outstanding question.
+        if matches!(self.expected,Check::Enter(uid) if uid==card)
+            && g.archives_order()
+            && p.quoted.safe
+            && !p.quoted.steal
+            && p.tool.is_none()
+            && !menu.contains(&Action::Encounter(RunChoice::Archives(card)))
+        {
+            self.pick = None;
+            return self.next(game);
+        }
+        // Once the card has actually been accessed, replacement effects
+        // no longer apply. Validate every remaining tool and price against
+        // the same signed offer without expecting those expired options.
+        let replacing = g.run.as_ref()?.access != Some(card);
+        let current = g.archives_offer(card)?;
+        if current.safe != p.quoted.safe
+            || current.steal != p.quoted.steal
+            || !current
+                .tools
+                .iter()
+                .eq(p.quoted.tools.iter().filter(|t| replacing || !t.replace))
+        {
             return None;
         }
         if matches!(self.expected, Check::Select)
@@ -299,7 +374,6 @@ impl Sequence {
         }
         // An Archives replacement runs before disclosure. Once access
         // starts, answer only the quoted access tools for that target.
-        let replacing = g.run.as_ref()?.access != Some(card);
         if let Some((source, target)) = g.archives_tool_prompt() {
             if target != card
                 || !p
@@ -326,6 +400,14 @@ impl Sequence {
                 .map_or(first, |t| t.source);
             let mut selected = None;
             for (i, a) in menu.iter().enumerate() {
+                // A duplicate-title decline is a shortcut over these
+                // same triggers, never itself an additional effect.
+                if matches!(
+                    a,
+                    Action::Runner(trace7_live::manual::RunnerChoice::SkipArchiveCopies(_))
+                ) {
+                    continue;
+                }
                 let source = g.archives_replacement_source(a, card)?;
                 if !p
                     .quoted
@@ -342,18 +424,7 @@ impl Sequence {
             self.expected = Check::Enter(card);
             return selected.or(Some(0));
         }
-        // Smart timing can finish a plain leave inside the preceding
-        // choice. Do not attempt to answer any other kind of interruption.
-        if g.run.as_ref()?.access != Some(card) {
-            if matches!(self.expected,Check::Enter(uid) if uid==card)
-                && g.archives_order()
-                && p.quoted.safe
-                && !p.quoted.steal
-                && p.tool.is_none()
-            {
-                self.pick = None;
-                return self.next(game);
-            }
+        if replacing {
             return None;
         }
         if !p.quoted.safe {
@@ -390,6 +461,7 @@ impl Sequence {
 #[cfg(test)]
 mod tests {
     mod declines;
+    mod quick;
     use super::super::super::Timing;
     use super::super::{Plan, Request};
     use super::*;
@@ -404,13 +476,17 @@ mod tests {
         position(tools, discard, &[])
     }
 
-    fn position(tools: Vec<&str>, discard: &[&str], root: &[&str]) -> (Match, ManualMatch, Timing) {
+    fn match_record() -> Match {
         crate::native::KEY.get_or_init(|| [42; 32]);
-        let m: Match = serde_json::from_value(json!({
+        serde_json::from_value(json!({
             "id":"order","title":"Archives","seed":"seed","at":10,
             "revision":5,"branch":0,"head":5,"score":{},"seats":crate::native::matches::test_seats()
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    fn position(tools: Vec<&str>, discard: &[&str], root: &[&str]) -> (Match, ManualMatch, Timing) {
+        let m = match_record();
         let mut game = ManualMatch::from_puzzle(&json!({
             "id":"quick","side":"runner","target":{"kind":"points"},"clicks":4,
             "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
@@ -499,6 +575,40 @@ mod tests {
             let view = board::view(&restored, side);
             assert_eq!(view["rig"][0]["hosted"][0]["uid"], second["card"]);
             assert_eq!(view["rig"][0]["hosted"][0]["hostedState"], "held");
+        }
+    }
+
+    #[test]
+    fn a_single_pick_renews_the_signed_menu_and_preserves_the_other_copies() {
+        let (mut m, mut game, mut timing) = orders(
+            vec!["archives_interface", "cupellation"],
+            &["hedge_fund", "hedge_fund", "offworld_office", "ice_wall"],
+        );
+        let original = board::menu(&m, &game, Runner);
+        let g = game.trusted_game();
+        let source = g.handle(&g.rig[1]);
+        let selected = g.handle(&g.corp.discard[1]);
+        let remaining = [3, 2, 0].map(|i| g.handle(&g.corp.discard[i]));
+        let row = original.iter().find(|r| r["card"] == selected).unwrap();
+        let order = json!({"quote":quote(&m,&game),
+            "picks":[{"key":row["key"],"source":source}]});
+        let mut plan = sequence(&m, &game, &order).unwrap();
+        while let Some(i) = plan.next(&game) {
+            game.apply(Runner, game.revision(), i).unwrap();
+            timing.settle(&mut game).unwrap();
+            // Match::record advances the authenticated head on every committed move.
+            m.head += 1;
+        }
+        let g = game.trusted_game();
+        assert_eq!(g.hosted.len(), 1);
+        assert_eq!(g.handle(&g.hosted[0]), selected);
+        assert_eq!(g.hosted[0].host, Some(g.rig[1].uid));
+        assert!(sequence(&m, &game, &order).is_err());
+        let next = board::menu(&m, &game, Runner);
+        assert!(!next.iter().any(|r| r["card"] == selected));
+        for handle in remaining {
+            let row = next.iter().find(|r| r["card"] == handle).unwrap();
+            assert!(original.iter().all(|old| old["key"] != row["key"]));
         }
     }
 

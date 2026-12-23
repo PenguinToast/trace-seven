@@ -22,30 +22,118 @@ impl Seat<'_> {
     // 0.7. Apply the same offset to both answers to keep them comparable
     // with special, non-credit access options.
     fn paid_trash(&self, a: &Offer, accessed: &Seen) -> i64 {
-        let site = self.view.focus.as_ref().is_some_and(|focus| {
-            self.view
-                .servers
-                .iter()
-                .any(|s| s.root.iter().any(|p| p.uid == focus.uid))
+        // The access reveals the print. Counters and stable handles
+        // come from the seat's public root, never from the access alias.
+        let installed = self.view.focus.as_ref().and_then(|focus| {
+            self.view.servers.iter().find_map(|site| {
+                site.root
+                    .iter()
+                    .find(|p| p.uid == focus.uid)
+                    .map(|p| (site, p))
+            })
         });
+        let root = installed.map(|(_, p)| p);
+        if root.is_some_and(|p| self.prevents_retaliation(p)) {
+            return 400;
+        }
+        let site = root.is_some();
+        if let Some(score) = self.anti_retaliation(accessed, site) {
+            return score;
+        }
+        // An affordable trash that ends the game outranks an economy
+        // reserve for a later run.
+        if rules(accessed).is_some_and(|d| {
+            d.ai.iter().any(|hint| {
+                matches!(hint, Hint::TrashPoints(n)
+                if *n > 0 && near_win(&self.view.runner, i64::from(*n)))
+            })
+        }) {
+            return 400;
+        }
+        if let Some(h) = self.view.heist.as_ref() {
+            use trace7_rules::{heist::Status, observation::HeistJob};
+            let prize = h
+                .system_target
+                .as_ref()
+                .is_some_and(|t| t.status == Status::Installed && Some(t.id) == accessed.id);
+            if prize || (!h.pushing && h.job == HeistJob::Evidence && h.project.is_none()) {
+                return if a.access_source { 220 } else { 200 };
+            }
+            if !h.pushing && h.job == HeistJob::Relay && cost(a) > 0 {
+                return -10;
+            }
+        }
+        if site && self.risky_raid_trash() {
+            return -50;
+        }
         let fee = a
             .trash_pool_cost
             .unwrap_or_else(|| (cost(a) - self.view.run.as_ref().map_or(0, |r| r.credits)).max(0));
-        self.trash_score(self.trash_value(accessed, site), fee, self.credits)
+        if cost(a) > 0
+            && let Some(id) = accessed.print()
+        {
+            let reserve = self.remaining_steal_fee(accessed);
+            let purse = self.credits + self.view.run.as_ref().map_or(0, |r| r.credits);
+            // A recurring trash credit cannot pay the later steal. Reserve
+            // only the portion of this fee that consumes shared funds.
+            let spend = (cost(a) - self.trash_credits(id)).max(fee);
+            if purse >= reserve && purse - spend < reserve {
+                return -1;
+            }
+        }
+        if root.is_some_and(|source| self.preserve_steal(source, fee))
+            || installed
+                .is_some_and(|(server, source)| self.reserve_second_steal(server, source, fee))
+        {
+            return -1;
+        }
+        let denial = installed.map_or(0., |(server, source)| self.remote_denial(server, source));
+        self.denial_score(self.trash_value(accessed, site), fee, self.credits, denial)
     }
 
     pub(super) fn trash_value(&self, accessed: &Seen, site: bool) -> i64 {
         let hints = rules(accessed).map_or(&[][..], |d| d.ai);
-        if site && hints.iter().any(|h| matches!(h, Hint::AccessOnly)) {
+        if !accessed.suppressed
+            && hints
+                .iter()
+                .any(|h| matches!(h, Hint::TrashPoints(points) if *points > 0))
+        {
+            // Trashing this card awards an agenda in addition to denial.
+            500
+        } else if site
+            && self.opponent.is_some()
+            && (runner::access_trace::restriction(accessed).is_some()
+                || accessed.print().is_some_and(|id| {
+                    prizes::SiteTax::from_print(id) != prizes::SiteTax::default()
+                }))
+        {
+            // A tax paid on every subsequent steal is worth removing.
+            260
+        } else if site && self.opponent.is_some() && crate::corp::local_discount(accessed) > 0 {
+            // Removing a persistent local discount also closes the next
+            // one-turn scoring window in this remote.
+            300
+        } else if hints
+            .iter()
+            .any(|h| matches!(h, Hint::TaggedAfterSuccess(_)))
+        {
+            // Continuing damage can make every later success lethal.
+            240
+        } else if site && hints.iter().any(|h| matches!(h, Hint::AccessOnly)) {
             0
-        } else if hints.iter().any(|h| matches!(h, Hint::TrashPriority)) {
+        } else if hints.iter().any(|h| matches!(h, Hint::TrashPriority))
+            || (site && self.raid_threat(accessed).is_some())
+            || (site
+                && hints.iter().any(|h| matches!(h, Hint::GlobalThreat))
+                && rules(accessed).is_some_and(|d| d.timing.before_steal))
+        {
             if printed(accessed).is_some_and(|c| c.kind == Kind::Upgrade) {
                 140
             } else {
                 160
             }
         } else if hints.iter().any(|h| matches!(h, Hint::UtilityAsset))
-            || rules(accessed).is_some_and(income)
+            || rules(accessed).is_some_and(|d| income(d) || !d.abilities.is_empty())
         {
             114
         } else {
@@ -54,7 +142,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn trash_score(&self, value: i64, fee: i64, cash: i64) -> i64 {
-        let reserve = if self.opponent.is_some() {
+        self.denial_score(value, fee, cash, 0.)
+    }
+
+    fn denial_score(&self, value: i64, fee: i64, cash: i64, denial: f64) -> i64 {
+        let reserve = if self.opponent.is_some() && denial == 0. {
             (fee - (cash - 6).max(0)).max(0)
         } else {
             0
@@ -64,38 +156,14 @@ impl Seat<'_> {
             - 20 * i64::from(cash < fee + 3)
             - fee * if payoff { 15 } else { 21 }
             - 25 * reserve
+            + (20. * denial).round() as i64
     }
 
     fn contest(&self, a: &Offer) -> Option<i64> {
         let bid = a.amount?;
         if let Some(trace) = &self.view.trace {
-            let base = trace.base;
-            let link = trace.link;
-            let needed = if self.corp() {
-                // The Corp must exceed link. On the first bid, guarantee
-                // success against the visible bank if the stake warrants it.
-                let bank =
-                    self.view.runner.credits + self.view.run.as_ref().map_or(0, |r| r.credits);
-                let defense = trace.runner.unwrap_or(bank);
-                link + defense + 1 - base
-            } else {
-                let attack = trace.corp.unwrap_or(self.view.corp.credits);
-                base + attack - link
-            }
-            .max(0);
-            // If all bids lose, keep the bank. A tie evades the trace.
-            let stake = if self.level == APPRENTICE {
-                2
-            } else if self.level == ARCHITECT {
-                8
-            } else {
-                5
-            };
-            return Some(if bid == needed && bid <= stake {
-                120
-            } else {
-                60 - bid
-            });
+            let needed = self.trace_price(trace);
+            return Some(if bid == needed { 120 } else { 60 - bid });
         }
         if self.view.psi.is_some() {
             // Practice resolves the full bid matrix before per-option ranking.
@@ -112,7 +180,35 @@ impl Seat<'_> {
             "steal" if self.lethal_steal(a) => -50,
             "steal" => 400,
             "leave" => 75,
+            _ if a.trash_grip > 0 && a.access == Some("ability") => -10,
             "trash" => {
+                if accessed.is_some_and(|p| {
+                    self.damage_on_own_trash(p) > self.hand.len() as i64 - i64::from(a.trash_grip)
+                }) {
+                    return -100;
+                }
+                let left =
+                    self.hand.len() as i64 - i64::from(a.trash_grip) - i64::from(a.return_grip);
+                if self.opponent.is_some() && a.trash_grip > 0 {
+                    let hit = self.first_agenda_damage() + self.after_steal(&mut 0, &mut 0);
+                    let risk = hit.max(self.tag_damage(self.view.runner.tags));
+                    let installed = accessed.is_some_and(|card| {
+                        self.view
+                            .servers
+                            .iter()
+                            .any(|s| s.root.iter().any(|p| p.uid == card.uid))
+                    });
+                    if left
+                        + if installed {
+                            self.clicks.min(self.view.runner.deck)
+                        } else {
+                            0
+                        }
+                        < risk
+                    {
+                        return -10;
+                    }
+                }
                 if !a.access_source
                     && let Some(card) = accessed
                 {
@@ -136,11 +232,45 @@ impl Seat<'_> {
     }
 
     pub(super) fn choice(&self, a: &Offer) -> Option<i64> {
+        if let Some(price) = a.prevention_cost {
+            use trace7_rules::cards::prevention::Cost;
+            return Some(match price {
+                Cost::Free | Cost::Power | Cost::Credits(_) => 130,
+                Cost::TrashBatch(_) | Cost::TrashInstalled | Cost::TrashProgram => 90,
+                _ => 105,
+            });
+        }
         if a.access.is_some() {
             return Some(self.access(a));
         }
         if !matches!(a.kind, "choice" | "select" | "discard") {
             return None;
+        }
+        if !self.corp()
+            && let Some(yes) = a.answer
+            && let Some(n) = self.view.focus.as_ref().and_then(rules).and_then(|d| {
+                d.ai.iter().find_map(|h| match *h {
+                    Hint::TagsOrPoint(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+            })
+        {
+            let can_clear = self.clicks >= n && self.credits >= 2 * n;
+            let lethal = self.tag_damage(self.view.runner.tags + n) > self.hand.len() as i64;
+            return Some(if yes == (can_clear || !lethal) {
+                160
+            } else {
+                0
+            });
+        }
+        if let Some(rank) = self.protect_next_attack(a) {
+            return Some(rank);
+        }
+        if let Some(term) = self.printed_choice(a) {
+            return Some(term);
+        }
+        if let Some(rank) = self.ambush_choice(a) {
+            return Some(rank);
         }
         if let Some(toll) = a.toll {
             return Some(self.toll(a, toll));
@@ -148,11 +278,89 @@ impl Seat<'_> {
         if let Some(bid) = self.contest(a) {
             return Some(bid);
         }
+        if let Some(score) = self.tag_escape(a) {
+            return Some(score);
+        }
         if let Some(score) = self.psi_follow_up(a) {
             return Some(score);
         }
         let purpose = a.pick_purpose.unwrap_or_default();
+        if !self.corp()
+            && let Some(value) = self.store_choice(a)
+        {
+            return Some(value);
+        }
+        if !self.corp()
+            && purpose == "install"
+            && let Some(score) = self.end_turn_install(a)
+        {
+            return Some(score);
+        }
+        if !self.corp()
+            && purpose == "targetServer"
+            && let Some(value) = self.redirect_choice(a)
+        {
+            return Some(value);
+        }
+        if self.corp() && matches!(purpose, "nameHeap" | "nameArchives") {
+            let heap = purpose == "nameHeap";
+            let discard = if heap {
+                &self.view.runner.discard
+            } else {
+                &self.view.corp.discard
+            };
+            let copies = discard.iter().filter(|p| p.id == a.id).count() as i64;
+            if copies == 0 {
+                return Some(0);
+            }
+            let useful = rules(a).is_some_and(|d| d.breaker.is_some() || income(d));
+            return Some(if heap {
+                copies + 3 * i64::from(useful)
+            } else {
+                copies * (1 + 2 * i64::from(useful) + 3 * i64::from(agenda(a)))
+            });
+        }
         let mode = a.mode.as_deref().unwrap_or_default();
+        if !self.corp()
+            && a.pick_purpose == Some("trash")
+            && a.card_pick
+            && a.card.is_none()
+            && agenda(a)
+            && self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
+                matches!(
+                    d.run_notes.instead,
+                    Some(trace7_rules::cards::selection::Instead::TrashTopRd(_))
+                ) || d
+                    .modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
+            })
+        {
+            return Some(128);
+        }
+        if !self.corp()
+            && !mode.is_empty()
+            && self.finale()
+            && let Some(preferred) = self
+                .view
+                .focus
+                .iter()
+                .chain(&self.view.accessing)
+                .filter_map(rules)
+                .flat_map(|d| d.ai)
+                .find_map(|hint| match *hint {
+                    Hint::CoreOrPoint { core, point } => {
+                        Some(if !self.hand.is_empty() && self.view.runner.limit > 2 {
+                            core
+                        } else {
+                            point
+                        })
+                    }
+                    _ => None,
+                })
+        {
+            return Some(if mode == preferred { 70 } else { 0 });
+        }
         if self.corp()
             && !mode.is_empty()
             && let Some(focus) = &self.view.focus
@@ -190,6 +398,11 @@ impl Seat<'_> {
                 .unwrap_or_else(|| i64::from(a.answer == Some(true)));
             return Some(100 + amount);
         }
+        if purpose == "preventTrash" && !self.corp() {
+            // Only threatened copies we can still pay for appear here.
+            // Preserve the one that would be most expensive to reinstall.
+            return Some(100 + a.id.and_then(|p| p.card().cost).map_or(0, i64::from));
+        }
         if purpose == "discard" || a.kind == "discard" {
             return Some(if self.corp() {
                 self.discard_from_hq(a)
@@ -203,11 +416,32 @@ impl Seat<'_> {
         if a.answer == Some(true) && matches!(purpose, "removeTags" | "preventTags") {
             return Some(124);
         }
+        // A free, generic yes/no is useful at a choice prompt. In a
+        // priority window an unclassified option has no stated benefit.
+        if self.generic_yes(a) {
+            return Some(97);
+        }
         if a.answer == Some(false) || matches!(mode, "decline" | "done") {
             return Some(96);
         }
+        if purpose == "access"
+            && !self.corp()
+            && let Some(score) = self.breach_order(a)
+        {
+            return Some(score);
+        }
         if matches!(purpose, "advance" | "access") && agenda(a) {
-            return Some(128);
+            let points = if purpose == "access" && !self.corp() {
+                let from_archives = a
+                    .card
+                    .as_ref()
+                    .is_some_and(|uid| self.view.corp.discard.iter().any(|p| p.uid == *uid));
+                a.id.and_then(|id| prizes::prize(id, from_archives))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            return Some(128 + points as i64);
         }
         if purpose == "install" && self.corp() && agenda(a) {
             return Some(117);

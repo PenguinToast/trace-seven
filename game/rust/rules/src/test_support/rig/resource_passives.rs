@@ -41,6 +41,7 @@ fn both_sides_get_the_extra_click_and_genetics_replaces_both_lost_clicks() {
 // resourcesPassives:23
 #[test]
 fn only_the_first_basic_draw_receives_the_additional_genetics_bonuses() {
+    use crate::Occurrence::{Credits, Draw};
     let mut b = deal(
         &[
             "symmetrical_visage",
@@ -51,9 +52,29 @@ fn only_the_first_basic_draw_receives_the_additional_genetics_bonuses() {
         json!({}),
     );
     ready(&mut b, Runner);
+    let visage = b
+        .game
+        .rig
+        .iter()
+        .find(|p| p.id.name() == "symmetrical_visage")
+        .unwrap()
+        .uid;
     b.kind("draw");
     assert_eq!(b.game.runner.hand.len(), 8);
+    let mut events = b.game.activity().events.iter();
+    let reward = events
+        .find(|e| matches!(&e.fact, Credits(t) if t.side == Runner && t.delta == 1))
+        .unwrap();
+    assert_eq!(reward.origin.cause.source().unwrap().uid, visage);
+    assert!(events.any(|e| matches!(e.fact, Draw { side: Runner, .. })));
     b.kind("draw");
+    assert!(
+        !b.game
+            .activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, Credits(_)))
+    );
     assert_eq!(b.game.runner.hand.len(), 10);
     assert_eq!(b.game.runner.credits, 21);
 }
@@ -369,10 +390,10 @@ fn a_tagged_runner_can_prevent_trash_after_both_additional_prices_are_paid() {
         let (bank, size) = (b.game.corp.credits, b.game.corp.hand.len());
         let mut empty = b.reopen();
         empty.game.corp.hand.clear();
-        assert!(!empty.game.actions().contains(&crate::Action::Trash(target)));
-        let terms = b.game.action_terms(&crate::Action::Trash(target));
+        assert!(!empty.game.actions().contains(&crate::Action::trash(target)));
+        let terms = b.game.action_terms(&crate::Action::trash(target));
         assert_eq!(terms.credits, Some(4));
-        assert_eq!(terms.trash_from_hq, Some(1));
+        assert_eq!(terms.trash_from_hq(), Some(1));
         b.choose(|a| a["kind"] == "trash-resource" && a["card"] == uid);
         let hq = b.game.uid(b.game.corp.hand[0].uid);
         b.choose(|a| a["card"] == hq);

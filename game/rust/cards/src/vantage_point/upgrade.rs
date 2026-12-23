@@ -6,8 +6,8 @@ use crate::limits::{TurnLimit, Usage};
 pub(crate) const CARDS: crate::Definitions = &[
     ("perfect_recall", &Definition {
         timing:Timing{
-            smart_rez:Some(|w|w.name=="approach-server" && w.hq>0),
-            smart_stop:Some(|w|w.name=="approach-server"),
+            smart_rez:Some(|w|w.name=="approach-server" && w.hq>0 && w.runner.may_access_during_run()),
+            smart_stop:Some(|w|w.name=="approach-server" && w.runner.may_access_during_run()),
             ..Timing::DEFAULT
         },
         triggers:&[on(Event::Rezzed,Effect::Corp(CorpEffect::ChangePower(1))),
@@ -24,11 +24,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         timing:Timing {
             encounter_rez: Some(crate::eligibility::EncounterRez::Root(|ice| ice.rezzed && ice.runner.can_spend_outside_pool())),
             before_encounter:true,
-            smart_rez:Some(|w|w.at_server && w.name=="encounter-ice" && w.runner.can_spend_outside_pool()),
             ..Timing::DEFAULT
         },
         turn_limits:&[TurnLimit::new("Meat damage",Usage::Source)],
-        reactions:&[Reaction::when(Event::OutsideSpent,|f|!f.used())],
+        reactions:&[Reaction::when(Event::OutsideSpent,|f|!f.used()).decline_for_break()],
         triggers:&[crate::behavior::when(Event::OutsideSpent,|_|{
             use crate::behavior::{Branch,Choice,Damage,Decision,Label,Prompt};
             Decision::Choose(Choice {

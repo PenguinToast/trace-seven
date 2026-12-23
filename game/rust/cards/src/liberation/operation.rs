@@ -159,8 +159,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         "corporate_hospitality",
         &Definition {
             play: &[
-                Effect::Gain(6),
-                Effect::Draw(2),
+                // Resolve credit reactions only after drawing both cards.
+                Effect::GainAndDraw {
+                    credits: 6,
+                    cards: 2,
+                },
                 Effect::Corp(CorpEffect::ToHq(crate::orders::Search::Recover)),
             ],
             ..Definition::EMPTY
@@ -169,6 +172,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mindscaping",
         &Definition {
+            timing: crate::eligibility::Timing {
+                damage_threat: Some(|p| p.grip < usize::from(p.tags.min(DAMAGE_CAP))),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             ai: &[Hint::DamagePerTag {
                 cap: DAMAGE_CAP,
                 mode: DAMAGE_MODE,
@@ -225,8 +232,10 @@ fn mindscaping(ctx: &Context) -> Decision {
             },
             |game| {
                 game.queue(&[
-                    Effect::Gain(GAIN),
-                    Effect::Draw(DRAW),
+                    Effect::GainAndDraw {
+                        credits: GAIN,
+                        cards: DRAW.into(),
+                    },
                     selection(Selection::TopOfDeck),
                 ])
             },

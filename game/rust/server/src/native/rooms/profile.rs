@@ -1,5 +1,7 @@
 //! Public profiles are opt-in. A visitor follows an unguessable link, never
 //! an owner id. All queries use the authenticated repeatable-read transaction.
+#[cfg(test)]
+mod player_card;
 mod progress;
 mod records;
 

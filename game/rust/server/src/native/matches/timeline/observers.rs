@@ -18,22 +18,17 @@ pub(super) struct Cursor {
 }
 
 pub(in super::super) struct Track {
+    cursor: super::super::receipts::Cursor,
     pub(super) history: [Value; 2],
     pub(super) masked: [Vec<usize>; 2],
     anchors: [Anchors; 2],
 }
 
 pub(super) fn cursors(tracks: &Tracks) -> Box<Cursors> {
-    Box::new(tracks.each_ref().map(|track| {
-        Cursor {
-            log: track.history[0]["logCount"]
-                .as_u64()
-                .expect("projected log offset"),
-            events: track.history[0]["eventCount"]
-                .as_u64()
-                .expect("projected event offset"),
-            anchors: track.anchors.clone(),
-        }
+    Box::new(tracks.each_ref().map(|track| Cursor {
+        log: track.cursor.logs,
+        events: track.cursor.events,
+        anchors: track.anchors.clone(),
     }))
 }
 
@@ -86,6 +81,7 @@ pub(super) fn project(
         let masked = Default::default();
         let anchors = Default::default();
         let mut track = Track {
+            cursor: Default::default(),
             history,
             masked,
             anchors,
@@ -93,6 +89,9 @@ pub(super) fn project(
         for side in SIDES {
             let i = side as usize;
             let result = facts.project(game, side, actor, kind, &mut track.history[i]);
+            if i == 0 {
+                track.cursor = result.cursor;
+            }
             track.masked[i] = result.masked;
             track.anchors[i] = result.anchors;
         }

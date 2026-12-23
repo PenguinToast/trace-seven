@@ -204,7 +204,7 @@ impl Batch {
                 .extract_if(.., |p| self.grip.contains(&p.uid))
                 .collect();
             g.runner_state.check_grip |= !hand.is_empty() && g.runner.hand.is_empty();
-            g.trash_hand_batch(Side::Runner, hand)?;
+            g.trash_grip_batch(hand)?;
         }
         Ok(())
     }

@@ -25,6 +25,71 @@ pub(super) fn reveal_decks(game: &ManualMatch, view: &mut Value) {
 /// Only a physical disclosure or authorized decklist can expose one. A
 /// title in a prompt, in chat or in a named-card choice is insufficient.
 pub(super) fn printings(pins: [Option<&Value>; 2], snapshot: &Value) -> Value {
+    let catalogs = pins.map(|pins| pins.and_then(Value::as_object));
+    if catalogs.iter().all(Option::is_none) {
+        return Value::Null;
+    }
+    let mut result = Map::new();
+    if catalogs.iter().flatten().any(|pins| !pins.is_empty()) {
+        let mut add = |id: &str| {
+            if let Some(code) = catalogs.iter().flatten().find_map(|pins| pins.get(id)) {
+                result.insert(id.to_owned(), code.clone());
+            }
+        };
+        disclosed(&snapshot["view"], &mut add);
+        for key in ["decklist", "opponentDecklist"] {
+            if let Some(list) = snapshot[key].as_object() {
+                for id in list.keys() {
+                    add(id);
+                }
+            }
+        }
+    }
+    Value::Object(result)
+}
+
+/// A replay has no implicit decklist. Collect printings only for faces
+/// disclosed in this branch to the requested viewer. A detail page has
+/// its own visibility boundary, even if more cards appear later.
+#[derive(Default)]
+pub(super) struct RecordingPrints {
+    pending: Map<String, Value>,
+    visible: Map<String, Value>,
+}
+
+impl RecordingPrints {
+    pub(super) fn new(pins: [Option<&Value>; 2]) -> Self {
+        let mut prints = Self::default();
+        for pins in pins.into_iter().flatten().filter_map(Value::as_object) {
+            for (id, code) in pins {
+                if code
+                    .as_str()
+                    .is_some_and(|c| crate::native::rooms::deck::is_printing(id, c))
+                {
+                    prints.pending.insert(id.clone(), code.clone());
+                }
+            }
+        }
+        prints
+    }
+    pub(super) fn visit(&mut self, view: &Value) {
+        if self.pending.is_empty() {
+            return;
+        }
+        disclosed(view, |id| {
+            if let Some(code) = self.pending.remove(id) {
+                self.visible.insert(id.to_owned(), code);
+            }
+        });
+    }
+    pub(super) fn attach(self, out: &mut Value) {
+        if !self.visible.is_empty() {
+            out["printings"] = Value::Object(self.visible);
+        }
+    }
+}
+
+fn disclosed(view: &Value, mut add: impl FnMut(&str)) {
     fn face(card: &Value, add: &mut impl FnMut(&str)) {
         for key in ["id", "seenId"] {
             if let Some(id) = card[key].as_str() {
@@ -40,46 +105,62 @@ pub(super) fn printings(pins: [Option<&Value>; 2], snapshot: &Value) -> Value {
             }
         }
     }
-    let catalogs = pins.map(|pins| pins.and_then(Value::as_object));
-    let mut result = Map::new();
-    if catalogs.iter().flatten().any(|pins| !pins.is_empty()) {
-        let mut add = |id: &str| {
-            if let Some(code) = catalogs.iter().flatten().find_map(|pins| pins.get(id)) {
-                result.insert(id.to_owned(), code.clone());
-            }
-        };
-        let view = &snapshot["view"];
-        for side in SIDES {
-            let player = &view[side.name()];
-            face(&player["identity"], &mut add);
-            for key in ["hand", "discard", "scored", "other"] {
-                pile(&player[key], &mut add);
-            }
-            if let Some(deck) = player["deckOrder"].as_array() {
-                deck.iter().filter_map(Value::as_str).for_each(&mut add);
-            }
+    for side in SIDES {
+        let player = &view[side.name()];
+        face(&player["identity"], &mut add);
+        for key in ["hand", "discard", "scored", "other"] {
+            pile(&player[key], &mut add);
         }
-        pile(&view["rig"], &mut add);
-        pile(&view["archivesRevealed"], &mut add);
-        if let Some(sites) = view["servers"].as_array() {
-            for site in sites {
-                pile(&site["ice"], &mut add);
-                pile(&site["root"], &mut add);
-            }
-        }
-        for key in ["focus", "accessing", "priorAccess", "runSource"] {
-            face(&view[key], &mut add);
-        }
-        face(&view["run"]["temporaryIce"], &mut add);
-        for key in ["decklist", "opponentDecklist"] {
-            if let Some(list) = snapshot[key].as_object() {
-                for id in list.keys() {
-                    add(id);
-                }
-            }
+        if let Some(deck) = player["deckOrder"].as_array() {
+            deck.iter().filter_map(Value::as_str).for_each(&mut add);
         }
     }
-    Value::Object(result)
+    pile(&view["rig"], &mut add);
+    pile(&view["archivesRevealed"], &mut add);
+    if let Some(sites) = view["servers"].as_array() {
+        for site in sites {
+            pile(&site["ice"], &mut add);
+            pile(&site["root"], &mut add);
+        }
+    }
+    for key in ["focus", "accessing", "priorAccess", "runSource"] {
+        face(&view[key], &mut add);
+    }
+    face(&view["run"]["temporaryIce"], &mut add);
+    // A card may be visible only briefly before changing zones.
+    // Use the recipient’s own redacted events, never prompts, hints
+    // or declaration strings that could probe an opponent’s list.
+    for e in view["events"].as_array().into_iter().flatten() {
+        let mut disclosed = |value: &Value| {
+            if let Some(id) = value.as_str() {
+                add(id);
+            }
+        };
+        match e["kind"].as_str() {
+            Some(
+                "play" | "resolve" | "install" | "trash" | "return" | "remove" | "transfer"
+                | "score" | "steal" | "addToScore" | "forfeit" | "psi" | "trace" | "prevent",
+            ) => disclosed(&e["id"]),
+            Some("reveal" | "look" | "sabotage" | "aside") => {
+                for id in e["ids"].as_array().into_iter().flatten() {
+                    disclosed(id);
+                }
+            }
+            Some("damage") => {
+                for card in e["lost"].as_array().into_iter().flatten() {
+                    disclosed(&card["id"]);
+                }
+                disclosed(&e["source"]);
+            }
+            Some("run") => {
+                disclosed(&e["access"]["id"]);
+                disclosed(&e["start"]["sourceId"]);
+                disclosed(&e["replacedBy"]["id"]);
+            }
+            _ => (),
+        }
+        disclosed(&e["action"]["id"]);
+    }
 }
 
 // Access identifies a print, never a physical copy or its slot in HQ.
@@ -92,6 +173,41 @@ struct Access<'a> {
     index: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     total: Option<usize>,
+}
+
+/// The announced damage and prevention are public. The source follows
+/// the audience at announcement, including a private R&D access. Carry
+/// only the printing, never a handle from a private zone.
+#[derive(Deserialize, Serialize, PartialEq)]
+struct IncomingDamage<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    amount: usize,
+    prevented: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<&'a str>,
+}
+
+fn incoming_damage<'a>(
+    boards: &'a [Value; 2],
+    full: bool,
+) -> Result<Option<IncomingDamage<'a>>, String> {
+    let [corp, runner] = boards.each_ref().map(|v| v.get("incomingDamage"));
+    let (Some(corp), Some(runner)) = (corp, runner) else {
+        return Ok(None);
+    };
+    let mut announced = IncomingDamage::deserialize(corp).map_err(|_| INVALID)?;
+    let mut other = IncomingDamage::deserialize(runner).map_err(|_| INVALID)?;
+    let sources = (announced.source.take(), other.source.take());
+    if announced != other {
+        return Err(INVALID.into());
+    }
+    announced.source = match sources {
+        (a, b) if a == b => a,
+        (None, id) | (id, None) if full => id,
+        _ => None,
+    };
+    Ok(Some(announced))
 }
 
 #[derive(Deserialize, Serialize, PartialEq)]
@@ -191,6 +307,47 @@ pub(super) fn recorded(
     with_history(views, views, masked, perspective)
 }
 
+/// An early answer is visible only to its controller. The other seat
+/// still sees the actual phase. Unrelated disagreements invalidate the board.
+fn private_question(actor: &Value, waiting: &Value) -> bool {
+    if actor["phase"] != "choice"
+        || !matches!(
+            actor["earlyChoice"]["state"].as_str(),
+            Some("open" | "interrupted")
+        )
+    {
+        return false;
+    }
+    match waiting["phase"].as_str() {
+        Some("approach-server") => actor["run"]["phase"] == "approach-server",
+        Some("movement" | "initiation") => {
+            actor["side"] == "corp"
+                && actor["run"]["phase"] == waiting["phase"]
+                && matches!(
+                    (actor["window"].as_str(), waiting["phase"].as_str()),
+                    (Some("inward"), Some("movement")) | (Some("initiation"), Some("initiation"))
+                )
+        }
+        Some("start-window" | "end-window") => {
+            actor["side"] == actor["active"]
+                && actor["run"].is_null()
+                && actor["window"] == waiting["phase"]
+                && waiting["window"] == waiting["phase"]
+        }
+        // Runner action-phase-end questions can be offered alongside
+        // the last click's paid window before moving to discard.
+        Some("action") => {
+            actor["side"] == "runner"
+                && actor["active"] == "runner"
+                && actor["runner"]["clicks"] == 0
+                && actor["run"].is_null()
+                && actor["window"] == waiting["window"]
+                && (actor["window"].is_null() || actor["window"] == "response")
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn with_history(
     views: &[Value; 2],
     history: &[Value; 2],
@@ -217,6 +374,10 @@ pub(super) fn with_history(
             let fields = seat.as_object_mut().ok_or(INVALID)?;
             fields.remove("earlyChoice");
             fields.remove("movementChoice");
+            fields.remove("interchangeable");
+            if perspective == "runner" {
+                super::board::mask_access(&mut seat);
+            }
             return Ok(seat);
         }
         "public" => false,
@@ -270,6 +431,12 @@ pub(super) fn with_history(
         "winCondition",
         "mission",
         "run",
+        // Trace bids and already paid boosts are public. The rules adapter
+        // uses an anonymous handle for a contest on an actual HQ/R&D card.
+        "traceBid",
+        // The contest terms and balances are public, neither hidden bid
+        // is present in the pending offer. Central sources use an alias.
+        "psiBid",
         "archivesRevealed",
     ] {
         if corp.get(key) != runner.get(key) {
@@ -280,18 +447,7 @@ pub(super) fn with_history(
             } else {
                 (runner, corp)
             };
-            if key == "phase"
-                && actor["phase"] == "choice"
-                && actor["earlyChoice"]["state"] == "open"
-                && ((waiting["phase"] == "approach-server"
-                    && actor["run"]["phase"] == "approach-server")
-                    || (actor["side"] == "corp"
-                        && actor["active"] == "corp"
-                        && waiting["phase"] == "start-window"
-                        && actor["window"] == "start-window"
-                        && waiting["window"] == "start-window"
-                        && actor["run"].is_null()))
-            {
+            if key == "phase" && private_question(actor, waiting) {
                 out[key] = waiting[key].clone();
                 continue;
             }
@@ -305,6 +461,9 @@ pub(super) fn with_history(
     // the public flips independently recorded for both seats.
     if out["archivesRevealed"].is_array() && views.iter().all(super::receipts::archives::occurred) {
         super::receipts::archives::append(&mut out);
+    }
+    if let Some(damage) = incoming_damage(views, full)? {
+        out["incomingDamage"] = json!(damage);
     }
     // Both recorded seats use Game::public_piece, never private HQ or
     // grip visibility, to expose a run's originating card.
@@ -414,6 +573,25 @@ mod tests {
         [corp, runner]
     }
 
+    // corpCopies:36
+    #[test]
+    fn identical_trigger_groups_are_private_to_the_acting_player() {
+        let mut views = recording();
+        for view in &mut views {
+            view["decision"] = "corp".into();
+        }
+        views[0]["interchangeable"] = json!([["corp.scored.0", "corp.scored.1"]]);
+        for perspective in ["runner", "public", "omni", "corp"] {
+            assert!(
+                project(&views, perspective)
+                    .unwrap()
+                    .get("interchangeable")
+                    .is_none(),
+                "{perspective}"
+            );
+        }
+    }
+
     #[test]
     fn public_replay_hides_unconfirmed_access_and_all_private_faces() {
         let views = recording();
@@ -437,9 +615,10 @@ mod tests {
             assert_eq!(omni[key], views[1][key]);
         }
         assert_eq!(omni["servers"], views[0]["servers"]);
-        for (i, name) in ["corp", "runner"].into_iter().enumerate() {
-            assert_eq!(project(&views, name).unwrap(), views[i]);
-        }
+        assert_eq!(project(&views, "corp").unwrap(), views[0]);
+        let mut runner = views[1].clone();
+        runner["corp"]["hand"][0]["uid"] = "seen-0".into();
+        assert_eq!(project(&views, "runner").unwrap(), runner);
     }
 
     #[test]
@@ -534,11 +713,40 @@ mod tests {
         views[0]["phase"] = "approach-server".into();
         views[1]["phase"] = "choice".into();
         assert!(project(&views, "public").is_err());
-        views[1]["earlyChoice"] = json!({"state":"open","id":"secret"});
-        let v = project(&views, "public").unwrap();
-        assert_eq!(v["phase"], "approach-server");
-        assert!(v.get("earlyChoice").is_none());
-        assert!(v.get("focus").is_none());
+        for state in ["open", "interrupted"] {
+            views[1]["earlyChoice"] = json!({"state":state,"id":"secret"});
+            let v = project(&views, "public").unwrap();
+            assert_eq!(v["phase"], "approach-server");
+            assert!(v.get("earlyChoice").is_none());
+            assert!(v.get("focus").is_none());
+        }
+    }
+
+    #[test]
+    fn early_runner_answers_are_private_through_turn_boundaries() {
+        for (phase, window) in [
+            ("start-window", "start-window"),
+            ("end-window", "end-window"),
+            ("action", "response"),
+        ] {
+            let mut views = recording();
+            for v in &mut views {
+                v["active"] = "runner".into();
+                v["window"] = window.into();
+                v["runner"]["clicks"] = 0.into();
+            }
+            views[0]["phase"] = phase.into();
+            views[1]["phase"] = "choice".into();
+            views[1]["earlyChoice"] = json!({"state":"open","id":"secret"});
+            for viewer in ["public", "omni"] {
+                let out = project(&views, viewer).unwrap();
+                assert_eq!(out["phase"], phase);
+                assert!(out.get("earlyChoice").is_none());
+            }
+            // A private offer does not excuse contradictory windows.
+            views[0]["window"] = "movement".into();
+            assert!(project(&views, "public").is_err());
+        }
     }
 
     #[test]

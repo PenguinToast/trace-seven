@@ -1,5 +1,14 @@
 use super::*;
 
+mod auth;
+mod browser;
+pub(super) mod earned;
+mod email;
+mod kdf;
+mod replicas;
+mod retention;
+tokio::task_local! { pub(super) static REGISTRATION: bool; }
+
 pub(super) fn request(op: &str) -> Request {
     let origin = "http://localhost:4310";
     serde_json::from_value(json!({
@@ -28,6 +37,7 @@ fn public_guest_requires_an_origin_bound_cookie_even_with_a_local_token() {
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn guest_sign_up_recovery_and_revocation() {
+    let _guard = kdf::FIXTURE.lock().await;
     crate::native::testdb::isolated(|mut db| async move { exercise(&mut db).await }).await;
 }
 
@@ -56,7 +66,7 @@ async fn exercise(db: &mut Client) {
     let guest = hello(db, &req, &hello_data).await.unwrap();
     let owner = &guest.owner;
     assert_eq!(hello(db, &req, &hello_data).await.unwrap().owner, *owner);
-    assert!(valid(db, &guest).await);
+    assert!(valid(db, &guest).await.unwrap());
     let tx = db.transaction().await.unwrap();
     guest_start(&tx, "127.0.0.1").await.unwrap();
     tx.commit().await.unwrap();
@@ -104,7 +114,7 @@ async fn exercise(db: &mut Client) {
     assert!(details.body["user"].is_null());
     test_link_policy(db, owner).await;
     assert_eq!(registration.body["accountId"], storage_id(owner));
-    assert!(!valid(db, &guest).await);
+    assert!(!valid(db, &guest).await.unwrap());
     assert!(matches!(
         hello(db, &req, &hello_data).await,
         Err("Sign in to recover this seat.")
@@ -140,17 +150,17 @@ async fn exercise(db: &mut Client) {
     db.execute("UPDATE sessions SET expires=now()+interval '2 hours'", &[])
         .await
         .unwrap();
-    assert!(lifetime(db, &player).await.unwrap() <= Duration::from_secs(7200));
+    assert!(lifetime(db, &player).await.unwrap().unwrap() <= Duration::from_secs(7200));
     req.url.push_str("?refresh&passive");
     let passive = http(&mut *db, &req, &[]).await;
     assert_eq!(passive.body, identity);
     assert!(passive.headers.iter().all(|(k, _)| k != "set-cookie"));
-    assert!(lifetime(db, &player).await.unwrap() <= Duration::from_secs(7200));
+    assert!(lifetime(db, &player).await.unwrap().unwrap() <= Duration::from_secs(7200));
     req.url = "/api/account?refresh".into();
     let refresh = http(&mut *db, &req, &[]).await;
     assert_eq!(session(&refresh), token);
     assert_eq!(refresh.body, identity);
-    assert!(lifetime(db, &player).await.unwrap() > Duration::from_secs(89 * 86400));
+    assert!(lifetime(db, &player).await.unwrap().unwrap() > Duration::from_secs(89 * 86400));
     let save = json!({"user":"Guest_23","version":1,"data":{"autoShareReplay":true,"portrait":"Koi","deckChoice":{"current":"standard"}}});
     let saved = post(db, "profile", Some(token), save.clone()).await;
     assert_eq!(saved.body["version"], 2, "{}", saved.body);
@@ -190,7 +200,7 @@ async fn exercise(db: &mut Client) {
     .await;
     assert_eq!(renamed.status, 200, "{}", renamed.body);
     assert!(matches!(renamed.changes.as_slice(), [notice] if notice.rooms));
-    assert!(!valid(db, &player).await);
+    assert!(!valid(db, &player).await.unwrap());
     let updated: Value = db
         .query_one("SELECT data FROM native_rooms WHERE id='open'", &[])
         .await
@@ -205,7 +215,7 @@ async fn exercise(db: &mut Client) {
         json!({"user":"New_name","accountId":storage_id(owner)})
     );
     assert_eq!(post(db, "logout", Some(token), renamed).await.status, 200);
-    assert!(!valid(db, &player).await);
+    assert!(!valid(db, &player).await.unwrap());
     assert_eq!(http(&mut *db, &req, &[]).await.body, json!({"user":null}));
     let login = post(
         db,
@@ -223,7 +233,7 @@ async fn exercise(db: &mut Client) {
     let recovered = post(db, "recover", None, reset.clone()).await;
     assert_ne!(session(&recovered), session(&login));
     assert_eq!(recovered.body["accountId"], storage_id(owner));
-    assert!(!valid(db, &before_reset).await);
+    assert!(!valid(db, &before_reset).await.unwrap());
     assert_eq!(post(db, "recover", None, reset).await.status, 401);
 }
 
@@ -244,7 +254,7 @@ fn capture_delivery_confined_to_literal_loopback() {
 
 // Only an in-process mailbox sees the verification link, just like the
 // test mail fixture. Obtain the secret from the HTTP body, never from SQL.
-async fn capture_verification(db: &mut Client) -> String {
+async fn capture_message(db: &mut Client, req: &Request, payload: &Value) -> Value {
     use http_body_util::{BodyExt, Empty};
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
@@ -278,17 +288,19 @@ async fn capture_verification(db: &mut Client) -> String {
             .await
             .unwrap();
     });
-    let reply = mail
-        .request(
-            &mut *db,
-            &request("request-verification"),
-            &json!({"email":"Guest@Example.ORG"}),
-        )
-        .await
-        .unwrap();
+    let reply = mail.request(&mut *db, req, payload).await.unwrap();
     assert_eq!(reply.body, json!({"verificationSent":true}));
     server.await.unwrap();
-    let body = receiver.recv().await.unwrap();
+    receiver.recv().await.unwrap()
+}
+
+async fn capture_verification(db: &mut Client) -> String {
+    let body = capture_message(
+        db,
+        &request("request-verification"),
+        &json!({"email":"Guest@Example.ORG"}),
+    )
+    .await;
     assert_eq!(body["to"], json!(["guest@example.org"]));
     assert_eq!(body["subject"], "Your Trace Seven account");
     let link = body["text"]
@@ -379,3 +391,16 @@ async fn test_link_policy(db: &mut Client, owner: &str) {
         Err(Failure(401, _))
     ));
 }
+mod access;
+
+#[cfg(feature = "native-push")]
+pub(in crate::native) async fn logout(db: &mut Client, who: &Identity) {
+    let mut req = request("logout");
+    req.client.access.session = who.session.clone();
+    let body = json!({"user":who.user});
+    let response = http(db, &req, body.to_string().as_bytes()).await;
+    assert_eq!(response.status, 200, "{}", response.body);
+}
+
+mod deployment;
+mod lobby_chat;

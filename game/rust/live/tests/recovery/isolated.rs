@@ -17,16 +17,30 @@ type Aliases = HashMap<String, String>;
 mod committed;
 #[path = "continuations.rs"]
 mod continuations;
+#[path = "early.rs"]
+mod early;
+#[path = "first.rs"]
+mod first;
 #[path = "funding.rs"]
 mod funding;
+#[path = "installs.rs"]
+mod installs;
 #[path = "instructions.rs"]
 mod instructions;
 #[path = "interruptions.rs"]
 mod interruptions;
 #[path = "knowledge.rs"]
 mod knowledge;
+#[path = "later.rs"]
+mod later;
+#[path = "physical.rs"]
+mod physical;
+#[path = "raids.rs"]
+mod raids;
 #[path = "replace.rs"]
 mod replace;
+#[path = "second.rs"]
+mod second;
 #[path = "semantic.rs"]
 mod semantic;
 #[path = "snapshot.rs"]
@@ -35,6 +49,8 @@ mod snapshot;
 mod standalone;
 #[path = "synchronous.rs"]
 mod synchronous;
+#[path = "transfers.rs"]
+mod transfers;
 
 fn material(g: &Game) -> Value {
     let pile = |zone: &[Piece]| {
@@ -64,7 +80,7 @@ fn material(g: &Game) -> Value {
     let mut state = json!({
         "active":g.active,"turn":g.turn,"serial":g.serial,"cursor":g.random_index,"winner":g.winner,
         "badPub":g.bad_pub,"tags":g.runner.tags,"core":g.runner.core,"rig":pile(&g.rig),
-        "run":g.run.as_ref().filter(|r| !r.off_run()).map(|r|(&r.server,r.position,r.credits)),
+        "run":g.run.as_ref().map(|r|r.displayed()).filter(|r| !r.off_run()).map(|r|(&r.server,r.position,r.credits)),
         "servers":g.servers.iter().map(|s|(&s.id,pile(&s.ice),pile(&s.root))).collect::<Vec<_>>(),
     });
     for (seat, p) in [("runner", &g.runner), ("corp", &g.corp)] {
@@ -79,6 +95,20 @@ fn material(g: &Game) -> Value {
         }
         let mut other = pile(&p.removed);
         other.extend(pile(&p.resolving));
+        // An installation awaiting a host has left its prior pile, but
+        // the incoming card is held by the prompt until a host is chosen.
+        if seat == "runner"
+            && let Some(
+                trace7_rules::runner::Pending::Host { incoming }
+                | trace7_rules::runner::Pending::Searched {
+                    found: incoming, ..
+                }
+                | trace7_rules::runner::Pending::VariableInstall { incoming, .. }
+                | trace7_rules::runner::Pending::Memory { incoming, .. },
+            ) = &g.runner_pending
+        {
+            other.extend(pile(std::slice::from_ref(incoming)));
+        }
         for held in g
             .hosted
             .iter()
@@ -252,8 +282,38 @@ fn check(record: &Value) {
         assert_eq!(points, player.points);
         before[seat][3] = points.clone();
     }
+    if let Some(migration) = record.get("firstMigrate") {
+        first::migrate(&mut g, migration, &aliases);
+        before = material(&g);
+    }
+    if let Some(migration) = record.get("secondMigrate") {
+        second::migrate(&mut g, migration, &aliases);
+        before = material(&g);
+    }
+    if record["retiredLater"] == true {
+        return later::retired(g, seed, record, fixture, case, before, &names);
+    }
+    if record["retiredDivision"] == true {
+        return transfers::retired(g, seed, history.head().unwrap(), record, &aliases);
+    }
+    if record["retiredTarget"] == true {
+        return first::obsolete(g, seed, history.head().unwrap(), record);
+    }
+    if record["closeRaid"] == true {
+        return raids::close(g, seed, record, fixture, case, before, &names);
+    }
     let encounter_trigger = case["ids"][1] == "@trigger" && record.get("route").is_some();
-    let mut game = if record.get("stage").is_some() {
+    let mut game = if record.get("first").is_some() {
+        first::resume(g, seed, history.head().unwrap(), record, &aliases)
+    } else if record.get("second").is_some() {
+        second::resume(g, seed, history.head().unwrap(), record, &aliases)
+    } else if record.get("early").is_some() {
+        early::resume(g, seed, history.head().unwrap(), record, &aliases)
+    } else if record.get("later").is_some() {
+        later::resume(g, seed, history.head().unwrap(), record, &aliases)
+    } else if record.get("transfers").is_some() {
+        transfers::resume(g, seed, history.head().unwrap(), record, &aliases)
+    } else if record.get("stage").is_some() {
         instructions::resume(g, seed, history.head().unwrap(), record)
     } else if let Some(encounter) = record.get("encounter") {
         interruptions::encounter(g, encounter, &aliases)
@@ -285,11 +345,19 @@ fn check(record: &Value) {
         // selection. Verify this policy survives the opening checkpoint.
         game.set_priority([true; 2], false, false);
     }
+    if record["reservedGrip"].is_string() {
+        before = later::reserved(before, game.trusted_game(), &names, record);
+    }
     same(&before, &material(game.trusted_game()), "before");
     assert_eq!(record["actor"], json!(game.trusted_game().side));
     let key = format!("play-{index}");
     let (cold, parent) = reload(&game, seed, &key, 0, None);
-    let menu = orders(&cold, &aliases, &record["actions"]);
+    let aliases = if record["earlyAliases"] == true {
+        snapshot::current_aliases(cold.trusted_game(), &names)
+    } else {
+        aliases
+    };
+    let menu = orders(&cold, &aliases, &installs::current_actions(&cold, record));
     let answer_sets = &case["expected"]["answers"];
     if let Some(answers) = record["answers"].as_array() {
         assert_eq!(answers.len(), answer_sets.as_object().unwrap().len());
@@ -298,6 +366,9 @@ fn check(record: &Value) {
             let rank = fork["rank"].to_string();
             assert!(seen.insert(rank.clone()));
             assert_eq!(fork["receipt"], answer_sets[rank]);
+            if record.get("retiredDecline") == Some(&fork["pick"]) {
+                continue;
+            }
             let child = branch(cold.clone(), &menu, fork);
             if let Some(stop) = fork.get("stop") {
                 let mut outcomes = child
@@ -324,6 +395,14 @@ fn check(record: &Value) {
                 assert!(outcomes.next().is_none(), "duplicate termination");
             }
             let (restored, _) = reload(&child, seed, &key, 1, Some(&parent));
+            if let Some(expected) = fork.get("resolution") {
+                resolution(
+                    child.trusted_game(),
+                    restored.trusted_game(),
+                    &names,
+                    expected,
+                );
+            }
             if let Some(fact) = fork.get("fact") {
                 let uid = names
                     .iter()
@@ -343,6 +422,17 @@ fn check(record: &Value) {
         let paths = record["paths"].as_array().unwrap();
         assert_eq!(paths.len(), answer_sets.as_array().unwrap().len());
         for (n, path) in paths.iter().enumerate() {
+            if record.get("retiredDecline") == Some(&path[0]["pick"]) {
+                // No current move can reach this old branch. Authenticate
+                // its recorded path without executing the retired answer.
+                let steps = path.as_array().unwrap();
+                assert_eq!(steps.len(), answer_sets[n].as_array().unwrap().len());
+                for (j, step) in steps.iter().enumerate() {
+                    assert_eq!(step["token"], fixture["paths"][n][j]);
+                    assert_eq!(step["receipt"], answer_sets[n][j]);
+                }
+                continue;
+            }
             let mut game = cold.clone();
             let mut parent = parent.clone();
             let mut options = menu.clone();
@@ -367,6 +457,9 @@ fn check(record: &Value) {
                 {
                     assert_ne!(r.last_encountered, Some(ice));
                     assert_ne!(r.ice, Some(ice));
+                }
+                if let Some(allocation) = fork.get("allocation") {
+                    funding::check_allocation(restored.trusted_game(), &names, allocation);
                 }
                 options = verify_answer(&restored, &expected, fork, &names, false);
                 expected = material(restored.trusted_game());
@@ -462,19 +555,202 @@ fn branch(mut child: ManualMatch, menu: &[usize], fork: &Value) -> ManualMatch {
     let actor = child.trusted_game().side;
     let chosen = menu[fork["pick"].as_u64().unwrap() as usize];
     child.apply(actor, child.revision(), chosen).unwrap();
-    if !fork["next"].is_null() {
+    if fork["emptySearch"] == true {
+        // The cold trace includes a private decline after the last
+        // candidate disappeared. Verify it is still the only legal answer.
+        let game = child.trusted_game();
+        let Some(trace7_rules::runner::Pending::StackInstall {
+            source,
+            replacing: Some((_, true)),
+        }) = &game.runner_pending
+        else {
+            panic!("expected a replacement search");
+        };
+        assert_eq!(game.piece(*source).unwrap().id.name(), "world_tree");
+        assert_eq!(game.side, Side::Runner);
+        assert_eq!(
+            child.menu(Side::Runner),
+            &[Action::Runner(trace7_rules::runner::Choice::Pass)]
+        );
+        assert!(child.menu(Side::Corp).is_empty());
+        child.apply(Side::Runner, child.revision(), 0).unwrap();
+    }
+    if fork.get("earlySettle").is_some() {
+        early::settle(&mut child, fork);
+    }
+    if fork.get("transferSettle").is_some() {
+        transfers::settle(&mut child, fork);
+        return child;
+    }
+    if fork.get("laterSettle").is_some() {
+        later::settle(&mut child, fork);
+    }
+    if fork.get("firstSettle").is_some() {
+        first::settle(&mut child, fork);
+    }
+    if fork["soleInstall"] == true {
+        // The earlier trigger order was a decision. The sole remaining
+        // mandatory install target now advances automatically to destination.
+        let [Action::Select(target)] = child.menu(Side::Corp) else {
+            panic!("expected one install")
+        };
+        assert_eq!(
+            child.trusted_game().piece(*target).unwrap().id.name(),
+            fork["print"]
+        );
+        child
+            .apply_automatic(Side::Corp, child.revision(), 0)
+            .unwrap();
+    }
+    if fork["terminal"] == true {
+        assert!(fork["next"].is_null());
         settle(&mut child);
+        assert!(child.trusted_game().winner.is_some());
+    } else if !fork["next"].is_null() {
+        settle(&mut child);
+    } else if matches!(
+        child.trusted_game().runner_pending,
+        Some(trace7_rules::runner::Pending::Memory {
+            requested: false,
+            ..
+        })
+    ) {
+        // A program installation may yield an optional memory review the
+        // original caller did not request. Execute only an authorized Keep.
+        use trace7_rules::priority::{self, Decision, Mode};
+        let menu = child.menu(Side::Runner);
+        if let Decision::Pass(i) = priority::policy(child.trusted_game(), menu, Mode::Smart, true) {
+            assert_eq!(menu[i], Action::Runner(trace7_rules::runner::Choice::Keep));
+            child
+                .apply_automatic(Side::Runner, child.revision(), i)
+                .unwrap();
+        }
     }
     child
 }
 
 /// Additional consequences not visible in the pile and balance digest.
+/// These selections spend nothing yet and several physical targets can
+/// produce identical menus. Read the pending rule on the restored frame.
+fn pending_subject(g: &Game) -> (&'static str, trace7_rules::Uid) {
+    use trace7_rules::{
+        Effect,
+        cards::{CorpEffect, Orders, Selection},
+        run::Window,
+    };
+    match g.phase {
+        Phase::Choice if g.prevention.is_some() => {
+            let (selected, _) = g
+                .prevention
+                .as_ref()
+                .unwrap()
+                .selection(g)
+                .expect("selected prevention ability");
+            ("prevent-damage", selected.uid)
+        }
+        Phase::Choice => {
+            let prompt = g.prompt.as_ref().unwrap();
+            match prompt.effect {
+                Effect::PreventEncounter(_) => ("prevent-encounter", prompt.source),
+                Effect::Corp(CorpEffect::Orders(Orders::DestinationFor { .. })) => {
+                    ("destination", prompt.source)
+                }
+                Effect::Corp(CorpEffect::IcePosition) => ("position", prompt.source),
+                Effect::Corp(CorpEffect::SelectCards(Selection::FireIce)) => {
+                    ("subroutine", prompt.source)
+                }
+                Effect::Corp(CorpEffect::SelectCards(Selection::PenaltyFor(uid, _))) => {
+                    ("penalty", uid)
+                }
+                effect => panic!("unexpected follow-up effect {effect:?}"),
+            }
+        }
+        Phase::Replace => ("replacement", g.replacement.as_ref().unwrap().uid),
+        Phase::Run => {
+            let run = g.run.as_ref().unwrap();
+            match run.phase {
+                Window::CopyRow => ("subroutine", run.focus.unwrap()),
+                Window::InstallAt => ("destination", run.installing.unwrap()),
+                phase => panic!("unexpected follow-up run phase {phase:?}"),
+            }
+        }
+        phase => panic!("unexpected follow-up phase {phase:?}"),
+    }
+}
+
+// Some answers leave the same piles and balances. Check the actual
+// journal of the answer, and the durable terms after a cold restart.
+fn resolution(child: &Game, restored: &Game, names: &[String], expected: &Value) {
+    use trace7_rules::{DamageType, Occurrence as Fact, run::live_subroutines};
+    let events = &child.activity().events;
+    let actual = if expected.get("breached").is_some() {
+        let replacements: Vec<_> = events
+            .iter()
+            .filter_map(|entry| {
+                let Fact::BreachReplaced { server, .. } = &entry.fact else {
+                    return None;
+                };
+                let source = entry.origin.cause.source().expect("replacement source");
+                Some((server, &names[source.uid as usize]))
+            })
+            .collect();
+        json!({"breached": restored.breached.iter().any(|s| s == "hq"), "replacements": replacements})
+    } else if expected.get("prevented").is_some() {
+        let mut prevented = 0;
+        let mut damage = None;
+        for entry in events {
+            match &entry.fact {
+                Fact::DamagePrevented(receipt) => {
+                    assert_eq!(receipt.kind, DamageType::Core);
+                    assert_eq!(receipt.remaining + receipt.prevented, 3);
+                    prevented += receipt.prevented;
+                }
+                Fact::Damage {
+                    kind,
+                    amount,
+                    lethal,
+                    ..
+                } => {
+                    assert_eq!(*kind, DamageType::Core);
+                    assert!(
+                        damage.replace((*amount, *lethal)).is_none(),
+                        "duplicate hit"
+                    );
+                }
+                _ => {}
+            }
+        }
+        let (core, lethal) = damage.expect("settled damage");
+        json!({"prevented": prevented, "core": core, "lethal": lethal})
+    } else if expected.get("designated").is_some() {
+        let [(uid, server)] = restored.runner_state.designated.as_slice() else {
+            panic!("expected exactly one committed server")
+        };
+        json!({"designated": [&names[*uid as usize], server]})
+    } else {
+        let mut choices = events.iter().filter_map(|e| match e.fact {
+            Fact::TypeChosen(kind) => Some(kind),
+            _ => None,
+        });
+        let kind = choices.next().expect("declared type");
+        assert!(choices.next().is_none());
+        // Isolated instruction fixtures begin after activation. Resolve the
+        // encounter by its frozen physical handle, even with duplicate ice.
+        let ice = restored
+            .piece(restored.run.as_ref().unwrap().ice.unwrap())
+            .unwrap();
+        json!({"type": kind, "ice": names[ice.uid as usize], "granted": live_subroutines(restored, ice).count()})
+    };
+    assert_eq!(expected, &actual, "answer consequences");
+}
+
 fn checkpoint_fact(g: &Game, names: &[String], source: u32, fact: &Value) {
     use trace7_rules::{cards::ice::RowLabel, run::live_subroutines};
     let source = g.piece(source).unwrap();
     let run = || g.run.as_ref().expect("run in progress");
     for (key, expected) in fact.as_object().unwrap() {
         let actual = match key.as_str() {
+            "isolated_choice" => first::fact(g, names, source, expected),
             "used" => json!(source.used == Some(g.serial)),
             "painted" => {
                 let state=json!(&g.runner_state);
@@ -555,6 +831,21 @@ fn verify_answer(
     let end = child.trusted_game();
     let aliases = &snapshot::current_aliases(end, names);
     same(&expected, &material(end), "after");
+    if let Some(facts) = fork.get("physical") {
+        physical::verify(end, names, facts);
+    }
+    if let Some(install) = fork.get("rootCopy") {
+        let site = end.server(install[0].as_str().unwrap()).unwrap();
+        let copy = &site.root[install[1].as_u64().unwrap() as usize];
+        assert_eq!(
+            install[2], names[copy.uid as usize],
+            "installed physical copy"
+        );
+    }
+    if let Some(subject) = fork.get("subject") {
+        let (role, uid) = pending_subject(end);
+        assert_eq!(*subject, json!([role, names[uid as usize]]));
+    }
     if let Some(forfeited) = fork.get("forfeited") {
         let removed = end
             .corp
@@ -604,6 +895,27 @@ fn verify_answer(
     }
     if let Some(info) = fork.get("information") {
         assert_eq!(&knowledge::information(end, aliases), info, "knowledge");
+    }
+    if fork.get("second").is_some() && second::verify(end, names, fork) {
+        assert!(fork["next"].is_null());
+        return Vec::new();
+    }
+    if fork.get("later").is_some() && later::verify(end, names, fork) {
+        assert!(fork["next"].is_null());
+        return Vec::new();
+    }
+    if fork.get("first").is_some() && first::verify(end, names, fork) {
+        assert!(fork["next"].is_null());
+        return Vec::new();
+    }
+    if let Some(target) = fork["lapsedExposure"].as_str() {
+        let uid = names.iter().position(|name| name == target).unwrap() as trace7_rules::Uid;
+        assert!(end.corp.discard.iter().any(|card| card.uid == uid));
+        assert!(fork["next"][0] == "runner" && fork["next"][1] == "choice");
+        assert_eq!(end.phase, Phase::Action);
+        assert_eq!(end.side, Side::Corp);
+        assert!(child.menu(Side::Runner).is_empty());
+        return Vec::new();
     }
     if let Some(next) = fork["next"].as_array() {
         assert_eq!(json!([end.side, end.phase_name()]), json!(&next[..2]));
@@ -775,6 +1087,88 @@ fn restore_parent_run_after_interrupt() {
 #[test]
 fn resume_committed_play_and_turn_tasks() {
     verify_group(include_str!("suspended.json"), 18);
+}
+
+/// tests/server/frozenPositions.test.ts:64. The stored replay addresses a
+/// question and a print, irrespective of the order the UI presents them in.
+#[test]
+fn an_archived_naming_decision_survives_reordered_and_reworded_choices() {
+    let records: Vec<Value> = serde_json::from_str(include_str!("pinned.json")).unwrap();
+    let index = CASES
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|case| case["ids"][0] == "targeted_marketing/runner-card")
+        .unwrap();
+    let record = records.iter().find(|r| r["index"] == index).unwrap();
+    assert_eq!(record["before"], CASES[index]["expected"]["before"]);
+    let fixture = &FIXTURES[index];
+    let history = history(fixture["frames"].as_array().unwrap());
+    let head = history.head().unwrap();
+    let (g, aliases, _) = snapshot::read(index, fixture, head);
+    let mut opened = reopen(g, record, head);
+    opened.set_priority([true; 2], false, false);
+    let (cold, _) = reload(
+        &opened,
+        fixture["match"]["seed"].as_str().unwrap(),
+        "reorder",
+        0,
+        None,
+    );
+    let side = Side::Corp;
+    let menu = opened.menu(side);
+    assert!(menu.len() > 50);
+    assert_eq!(
+        orders(&cold, &aliases, &record["actions"]).len(),
+        menu.len()
+    );
+    let mut reversed = cold.menu(side).to_vec();
+    reversed.reverse();
+    let mut displayed = view::view(cold.trusted_game(), side, &reversed);
+    let mut original = view::view(opened.trusted_game(), side, menu);
+    let buttons = displayed["actions"].as_array_mut().unwrap();
+    assert_eq!(buttons.len(), menu.len());
+    for button in buttons.iter_mut() {
+        button["labelMessage"] = json!({"key":"Choose"});
+    }
+    let mut choices = original["actions"].take();
+    choices.as_array_mut().unwrap().reverse();
+    assert_eq!(
+        choices
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| &v["id"])
+            .collect::<Vec<_>>(),
+        buttons.iter().map(|v| &v["id"]).collect::<Vec<_>>()
+    );
+    displayed["actions"].take();
+    assert_eq!(
+        displayed, original,
+        "other visible facts changed with the display menu"
+    );
+    assert_eq!(opened.view(Side::Runner), cold.view(Side::Runner));
+    let terms = |game: &ManualMatch, options: &[Action]| {
+        let mut question = Vec::new();
+        game.write_decision(&mut question);
+        let mut keys = std::collections::BTreeSet::new();
+        for action in options {
+            let mut bytes = Vec::new();
+            game.write_offer(action, &mut bytes);
+            assert!(keys.insert(bytes), "two labels authorized the same answer");
+        }
+        (question, keys)
+    };
+    assert_eq!(terms(&opened, menu), terms(&cold, &reversed));
+    // The same slot now names another print and must settle differently.
+    let settle = |i| {
+        let mut played = cold.clone();
+        played.apply(side, played.revision(), i).unwrap();
+        let mut state = Vec::new();
+        played.write_position(&mut state);
+        state
+    };
+    assert_ne!(settle(0), settle(menu.len() - 1));
 }
 
 #[test]

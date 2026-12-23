@@ -4,6 +4,7 @@ use trace7_catalog::Side;
 pub trait RunnerTiming {
     fn installed_viruses(&self) -> i16;
     fn grip_at_limit(&self) -> bool;
+    fn may_access_during_run(&self) -> bool;
     fn trojan_before_encounter(&self) -> bool;
     fn emergency_credits(&self, window: &str, source: trace7_catalog::PrintId, amount: i16)
     -> bool;
@@ -129,8 +130,21 @@ pub enum EncounterRez {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct DamageThreat {
+    pub tags: u8,
+    pub grip: usize,
+    pub scored: i16,
+    /// Can the declined response increase the size of the grip?
+    pub can_draw: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Timing {
     pub access_benefit: Option<AccessBenefit>,
+    /// Public effects that may change the last useful paid window before
+    /// success. These previews never execute the underlying trigger.
+    pub first_mark_breach: Option<crate::Central>,
+    pub access_for_power: Option<(crate::Central, u8)>,
     pub ice_removal: &'static [IceRemoval],
     pub before_rez: bool,
     pub before_encounter: bool,
@@ -144,17 +158,23 @@ pub struct Timing {
     pub local_rez: bool,
     pub encounter_rez: Option<EncounterRez>,
     pub uses_advancement_at_start: bool,
+    /// Whether this trigger can change a simultaneous payout on another card.
+    pub changes_advancement_at_start: Option<fn(&dyn crate::reactions::Facts) -> bool>,
     /// A concealed global defense can matter before an agenda is stolen.
     pub before_steal: bool,
     /// Minimum threat at which approaching this card may demand a Runner click.
     pub click_threat: Option<i16>,
     pub smart_stop: Option<Stop>,
+    pub funds_rez: bool,
+    pub carry_from_start: bool,
     pub smart_rez: Option<Stop>,
     pub smart_bluff: Option<Stop>,
     pub reads_stack: Option<Stop>,
     pub threatens_start: Option<Stop>,
     /// An otherwise lethal operation can be prevented by a fixed payment.
     pub preventable_damage: Option<(usize, i16)>,
+    /// Public risk from a newly affordable operation, independent of HQ contents.
+    pub damage_threat: Option<fn(DamageThreat) -> bool>,
     /// A purge before the next trigger changes its outcome.
     pub purge_at_start: Option<fn(viruses: i16, host_rezzed: bool) -> bool>,
     pub purge_at_response: Option<i16>,
@@ -206,6 +226,8 @@ impl Timing {
 
     pub const DEFAULT: Self = Self {
         access_benefit: None,
+        first_mark_breach: None,
+        access_for_power: None,
         ice_removal: &[],
         before_rez: false,
         before_encounter: false,
@@ -214,14 +236,18 @@ impl Timing {
         local_rez: false,
         encounter_rez: None,
         uses_advancement_at_start: false,
+        changes_advancement_at_start: None,
         before_steal: false,
         click_threat: None,
         smart_stop: None,
+        funds_rez: false,
+        carry_from_start: false,
         smart_rez: None,
         smart_bluff: None,
         reads_stack: None,
         threatens_start: None,
         preventable_damage: None,
+        damage_threat: None,
         purge_at_start: None,
         purge_at_response: None,
         purge_rig_at_start: None,

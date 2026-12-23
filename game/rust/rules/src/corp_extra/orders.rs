@@ -28,7 +28,6 @@ pub enum Choice {
     },
     Subroutine(u16),
     Reverse(trace7_catalog::PrintId),
-    RevealGrip(bool),
     Partition(u8),
     ChooseGroup(u8),
     Pay(i16),
@@ -493,7 +492,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 out.push(CorpChoice(Choice::Shuffle));
             }
         }
-        DestinationFor { source: by } => install::destinations(g, by, source, out),
+        DestinationFor {
+            source: by,
+            except_root,
+        } => install::destinations(g, by, source, except_root, out),
         DerezOrPublicity(_) => {
             if let Some(site) = g.run.as_ref().and_then(|run| g.server(&run.server)) {
                 out.extend(
@@ -961,14 +963,24 @@ fn after_order(g: &mut Game, source: Uid, looked: bool) -> Result<()> {
 
 fn arrange(g: &mut Game, source: Uid, n: u8) -> Result<()> {
     let count = usize::from(n).min(g.corp.deck.len());
+    // An in-place look fixes each chosen position immediately. The
+    // remaining cards stay in R&D and retain their relative order.
+    crate::effects::order::arrange(&mut g.corp.deck[..count], &g.selected)?;
     if g.selected.len() + 1 < count {
         return ask(g, source, Arrange(n));
     }
-    // Bring the chosen cards to the front without disturbing the tail.
-    for id in std::mem::take(&mut g.selected).into_iter().rev() {
-        let p = g.take(id)?;
-        g.corp.deck.insert(0, p);
-    }
+    g.selected.clear();
+    // A private reorder breaks the other seat's certainty even if the
+    // selected permutation happened to leave a previously seen card on top.
+    g.observed.corp_shuffles = g.observed.corp_shuffles.saturating_add(1);
+    let known = g
+        .corp
+        .deck
+        .iter()
+        .take(count)
+        .map(|p| (Corp, p.id))
+        .collect::<Vec<_>>();
+    g.observed.inspected_rd(Corp, &known, g.corp.deck.len());
     after_order(g, source, true)
 }
 
@@ -1148,10 +1160,8 @@ pub(super) fn apply(
             return Ok(());
         }
         (ShuffleOneFromHq | ShuffleHandPick, Some(Select(uid))) => {
-            let mut card = g.take(uid)?;
-            card.faceup = false;
-            g.rotate(&mut card);
-            g.corp.deck.push(card);
+            let card = g.take(uid)?;
+            g.return_for_shuffle(card);
             g.shuffle_batch(Corp, crate::ShuffleBatch::Hand(1));
         }
         (BlockBreaks, Some(CorpChoice(Choice::Restrict(class)))) => {
@@ -1208,7 +1218,19 @@ pub(super) fn apply(
                 install::advance_and_lock(g, source, uid, counters, true)?;
             }
         }
-        (InstallFrom(origin), Some(Select(uid))) => return install::choose(g, source, uid, origin),
+        (InstallFrom(origin), Some(Select(uid))) => {
+            if let Top(n) = origin {
+                let index = g
+                    .corp
+                    .deck
+                    .iter()
+                    .take(n.into())
+                    .position(|p| p.uid == uid)
+                    .ok_or("Missing R&D install target")?;
+                g.record_occurrence(crate::Occurrence::RdInstallDepth(index + 1));
+            }
+            return install::choose(g, source, uid, origin);
+        }
         (InstallSeveral { origin, left }, Some(Select(uid))) => {
             if left > 1 {
                 g.effects(
@@ -1276,14 +1298,8 @@ pub(super) fn apply(
                 let j = g.random(i + 1);
                 cards.swap(i, i - j);
             }
-            for mut p in cards {
-                p.faceup = false;
-                g.rotate(&mut p);
-                if p.created {
-                    g.runner.removed.push(p);
-                } else {
-                    g.runner.deck.insert(0, p);
-                }
+            for p in cards {
+                g.place_from_hand(p, false);
             }
             if shuffle {
                 g.shuffle(crate::Side::Runner);
@@ -1319,13 +1335,16 @@ pub(super) fn apply(
             g.reveal_group(Corp, ids, Some(crate::Location::Hand), false);
         }
         (
-            DestinationFor { source: by },
+            DestinationFor {
+                source: by,
+                except_root,
+            },
             Some(Action::Install {
                 uid,
                 server: Some(server),
                 ..
             }),
-        ) => return install_at(g, by, uid, server),
+        ) => return install_at(g, by, uid, server, except_root),
         (AdvanceLocal, Some(Select(uid))) => {
             use cards::orders::LocalAdvancement;
             let Some(Rule::AdvanceLocal { cost, counters, .. }) = printed(g, source) else {
@@ -1442,7 +1461,7 @@ pub(super) fn apply(
             let mut p = g.detach(uid)?;
             p.faceup = false;
             g.rotate(&mut p);
-            g.runner.deck.insert(0, p);
+            g.edit_deck(crate::Side::Runner).insert(0, p);
         }
         (ChooseUpgrade, Some(Select(uid))) => return ask(g, uid, MoveUpgrade),
         (ChooseCentral, Some(CorpChoice(Choice::SearchPile(zone)))) => {
@@ -1480,12 +1499,8 @@ pub(super) fn apply(
             g.trigger(source, crate::Event::UpgradeMoved)?;
         }
         (DerezWithSource, Some(Select(uid))) => {
-            for id in [source, uid] {
-                let p = g.piece_mut(id).ok_or(missing)?;
-                p.rezzed = false;
-                p.faceup = false;
-                p.runner_seen = true;
-            }
+            g.derez(source)?;
+            g.derez(uid)?;
         }
         (Look(_), None) if g.corp.deck.is_empty() => return after_order(g, source, false),
         (InstallFrom(Top(n)), None) => {
@@ -1513,10 +1528,12 @@ pub(super) fn apply(
             g.side = Corp;
             g.phase = crate::Phase::Action;
             g.combined = true;
-            g.different_action = true;
+            g.distinct_action_from = Some(crate::Source::from(
+                g.piece(source).ok_or("Missing action source")?,
+            ));
             if g.actions().is_empty() {
                 g.spend(Corp, 1)?;
-                g.different_action = false;
+                g.distinct_action_from = None;
                 g.card_gain(source, Corp, credits)?;
                 g.after_action()?;
             }
@@ -1553,14 +1570,7 @@ pub(super) fn apply(
         (ForceAnotherEncounter, Some(Select(uid))) => crate::run::encounter_ice(g, uid)?,
         (RecycleToRd, Some(Select(uid))) => return ask(g, source, PlaceInRd(uid)),
         (PlaceInRd(uid), Some(CorpChoice(Choice::Bottom(bottom)))) => {
-            if !g.corp.discard.iter().any(|p| p.uid == uid) {
-                return Err(missing);
-            }
-            let mut card = g.take(uid)?;
-            card.faceup = false;
-            g.rotate(&mut card);
-            let index = if bottom { g.corp.deck.len() } else { 0 };
-            g.corp.deck.insert(index, card);
+            g.place_discard_on_deck(Corp, uid, bottom)?;
         }
         (OfferBottom { inspect }, None) => {
             let Some(card) = g.corp.deck.first() else {
@@ -1607,7 +1617,7 @@ pub(super) fn apply(
         }
         (OfferHqForResource, Some(Select(uid))) => {
             g.effects(Corp, source, &[rule(ChooseTrashResource)])?;
-            g.trash_from_hq(uid)?;
+            g.trash_private_card(uid)?;
         }
         (ChooseTrashResource, Some(Select(uid))) => g.trash_by(Corp, uid)?,
         (TrashIfInstalled, None) => {
@@ -1719,7 +1729,12 @@ pub(super) fn apply(
         (PreventBreaking, Some(Select(uid))) => {
             let target = crate::Source::from(g.piece(uid).ok_or(missing)?);
             let public = g.public_piece(uid).is_some();
-            g.run.as_mut().ok_or("Missing run")?.cannot_break.push(uid);
+            let source = crate::Source::from(g.piece(source).ok_or(missing)?);
+            g.run
+                .as_mut()
+                .ok_or("Missing run")?
+                .break_locks
+                .push(crate::run::BreakLock { source, target });
             g.record_reminder(crate::Occurrence::BreaksPrevented { target, public });
         }
         (ProtectPrinted, Some(Select(uid))) => {
@@ -1742,14 +1757,14 @@ pub(super) fn apply(
                 return ask(g, source, order);
             }
             g.shuffle(crate::Side::Runner);
-            g.trash(source)?;
+            g.trash_by(Corp, source)?;
         }
         (GiveFromStack(_), Some(CorpChoice(Choice::Revealed(uid)))) => {
             let card = g.take(uid)?;
             g.card_gain(source, Corp, card.id.card().cost.unwrap_or(0))?;
             g.give_to_hand(card, crate::Location::Deck);
             g.shuffle(crate::Side::Runner);
-            g.trash(source)?;
+            g.trash_by(Corp, source)?;
         }
         (RevealGrip, None) => g.reveal_grip(crate::Side::Runner, false),
         (RevealAndTrashGrip, Some(CorpChoice(Choice::Revealed(uid)))) => g.trash_by(Corp, uid)?,
@@ -1826,7 +1841,7 @@ pub(super) fn apply(
             g.rotate(&mut piece);
             piece.faceup = false;
             piece.rezzed = false;
-            g.runner.deck.push(piece);
+            g.edit_deck(crate::Side::Runner).push(piece);
             let run = g.run.as_mut().ok_or("Missing run")?;
             if run.stack_exit.first() != Some(&source) {
                 return Err("Unexpected exit cost");

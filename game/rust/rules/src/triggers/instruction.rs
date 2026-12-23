@@ -49,6 +49,44 @@ impl Game {
         Ok(())
     }
 
+    /// Restore cannot manufacture an extra turn for an instruction by
+    /// copying it into a second stack frame. Unscheduled groups have no
+    /// IDs yet. The same physical source may legitimately trigger again.
+    pub(crate) fn validate_pending_instructions(&self) -> Result<()> {
+        use crate::{effects::Task, runner::Pending};
+        let mut seen = std::collections::HashSet::new();
+        let mut validate = |Binding { id, .. }: Binding| {
+            if id != InstructionId::default() && (id.0 > self.next_instruction || !seen.insert(id))
+            {
+                return Err("Invalid trigger identity");
+            }
+            Ok(())
+        };
+        for task in self.queue.iter() {
+            match task {
+                Task::RunnerTriggers(pending) | Task::CostObservers(pending) => {
+                    for t in pending {
+                        validate(t.binding)?;
+                    }
+                }
+                Task::Triggers { remaining, .. } => {
+                    for t in remaining {
+                        validate(t.binding)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(Pending::CounterRewards { remaining, .. } | Pending::Order { remaining }) =
+            &self.runner_pending
+        {
+            for t in remaining {
+                validate(t.binding)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Private signing and scheduling share the exact physical instruction
     /// selected by the menu. No position, label or public card handle is a key.
     pub(crate) fn order_binding(

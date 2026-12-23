@@ -1,29 +1,25 @@
 //! Server move envelopes, before authenticating a choice against its live offer.
 //! A selection and its reserved prefix must agree. Otherwise a peer with an
 //! older vocabulary could silently execute the ordinary, unqualified move.
-use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
 type Fields = Map<String, Value>;
 
-// The FFI bridge still returns these codes and a byte offset on success.
-// Native socket requests receive the typed selection and the public error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(i32)]
 pub enum Invalid {
-    Request = -1,
-    Installed = -2,
-    Unavailable = -3,
-    Selection = -4,
-    Install = -5,
-    Keep = -6,
-    Approach = -7,
-    Run = -8,
-    Host = -9,
-    Discard = -10,
-    Break = -11,
-    OldInstall = -12,
+    Request,
+    Installed,
+    Unavailable,
+    Selection,
+    Install,
+    Keep,
+    Approach,
+    Run,
+    Host,
+    Discard,
+    Break,
+    OldInstall,
 }
 
 impl Invalid {
@@ -251,7 +247,7 @@ fn split(wire: &str) -> (&str, &str) {
 
 /// Decode one envelope in protocol error order. Socket fields outside the
 /// plan vocabulary are metadata. Separate plan objects must contain only
-/// the selection, including on the FFI and puzzle-authoring paths.
+/// the selection when authoring a puzzle.
 fn decode<'a>(
     runner: bool,
     prefix: &str,
@@ -289,66 +285,6 @@ fn decode<'a>(
         return Err(Invalid::Request);
     }
     Ok(Move { key, plan })
-}
-
-pub fn parse(runner: bool, key: &[u8], plan: &[u8]) -> i32 {
-    let Ok(wire) = std::str::from_utf8(key) else {
-        return Invalid::Request as i32;
-    };
-    if plan.is_empty() {
-        // A single button press needs no JSON parser, maps or allocations.
-        if let Some((name, _)) = wire.split_once('/')
-            && let Some((_, _, error)) = PREFIXES.iter().find(|(token, ..)| *token == name)
-        {
-            return *error as i32;
-        }
-        return 0;
-    }
-    let Ok(fields) = serde_json::from_slice(plan) else {
-        // JS permits e.g. escaped unpaired surrogates in ignored fields.
-        // Defer only unrepresentable input to the reference parser.
-        return i32::MIN;
-    };
-    let (prefix, key) = split(wire);
-    match decode(runner, prefix, key, &fields, false) {
-        Ok(m) => (wire.len() - m.key.len()) as i32,
-        Err(error) => error as i32,
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Discard<'a> {
-    pub required: Option<usize>,
-    pub first: Option<&'a str>,
-    pub end: bool,
-    #[serde(borrow)]
-    pub eligible: Vec<Option<&'a str>>,
-    #[serde(borrow)]
-    pub ids: Vec<&'a str>,
-}
-
-impl Discard<'_> {
-    pub fn validate(&self) -> &'static str {
-        if self.ids.is_empty()
-            || self.required != Some(self.ids.len())
-            || (!self.end && self.ids.first().copied() != self.first)
-        {
-            return "count";
-        }
-        let mut selected = std::collections::HashSet::with_capacity(self.ids.len());
-        if !self.ids.iter().all(|&uid| selected.insert(uid)) {
-            return "count";
-        }
-        for uid in self.eligible.iter().flatten() {
-            selected.remove(uid);
-        }
-        if selected.is_empty() {
-            "ok"
-        } else {
-            "selection"
-        }
-    }
 }
 
 /// Socket frames can include credentials and other metadata. Read only
@@ -452,35 +388,65 @@ mod tests {
     #[test]
     fn shortcuts_are_bound_to_their_seat_and_target_kind() {
         let mac = "-a_".repeat(14) + "0";
-        let host = br#"{"rigHost":"rig-1"}"#;
-        let pump = br#"{"gripBreak":{"subs":["row"],"cards":["copy"]}}"#;
+        let host = |key: &str| json!({"key":key,"rigHost":"rig-1"});
+        let pump = json!({"key": format!("grip-break/respond/32.{mac}"),
+            "gripBreak":{"subs":["row"],"cards":["copy"]}});
         let next = format!("host/next/32.{mac}");
-        let respond = format!("grip-break/respond/32.{mac}");
-        assert_eq!(parse(true, next.as_bytes(), host), 5);
-        assert_eq!(parse(true, respond.as_bytes(), pump), 11);
-        assert_eq!(parse(false, next.as_bytes(), host), Invalid::Host as i32);
+        let response = selection(true, &pump).unwrap();
+        assert_eq!(response.key, format!("respond/32.{mac}"));
+        assert_eq!(
+            response.plan,
+            Plan::GripBreak {
+                ice: None,
+                subs: vec!["row"],
+                cards: vec!["copy"],
+            }
+        );
+        assert_eq!(selection(false, &host(&next)), Err(Invalid::Host));
         for key in [
             "host/next/32.1",
             &format!("{next}/named"),
             &format!("host/respond/32.{mac}"),
         ] {
-            assert_eq!(parse(true, key.as_bytes(), host), Invalid::Host as i32);
+            assert_eq!(selection(true, &host(key)), Err(Invalid::Host));
         }
-        assert_eq!(parse(true, b"host/32.1", host), 5);
-        assert_eq!(
-            parse(true, format!("host/32.{mac}/named").as_bytes(), host),
-            5
-        );
+        for key in [&next[..], "host/32.1", &format!("host/32.{mac}/named")] {
+            let frame = host(key);
+            assert_eq!(
+                selection(true, &frame),
+                Ok(Move {
+                    key: key.strip_prefix("host/").unwrap(),
+                    plan: Plan::RigHost("rig-1"),
+                })
+            );
+        }
     }
 
     #[test]
     fn archives_requires_an_ordered_quote_and_unique_copies() {
-        let mut plan = json!({"archives": {
+        let mut plan = json!({"key":"archives/1.3","archives": {
             "quote":"A".repeat(43),
             "picks":[{"key":"1.3"},{"key":"1.2","source":"host"}]
         }});
-        let check = |p: &Value| parse(true, b"archives/1.3", p.to_string().as_bytes());
-        assert_eq!(check(&plan), 9);
+        assert_eq!(
+            selection(true, &plan),
+            Ok(Move {
+                key: "1.3",
+                plan: Plan::Archives(Archives {
+                    quote: &"A".repeat(43),
+                    picks: vec![
+                        Pick {
+                            key: "1.3",
+                            source: None
+                        },
+                        Pick {
+                            key: "1.2",
+                            source: Some("host")
+                        }
+                    ],
+                })
+            })
+        );
         for invalid in [
             json!([{"key":"1.2"},{"key":"1.3"}]),
             json!([{"key":"1.3"},{"key":"1.3","source":"host"}]),
@@ -488,36 +454,37 @@ mod tests {
             json!([{"key":"1.3","extra":"ignored?"}]),
         ] {
             plan["archives"]["picks"] = invalid;
-            assert_eq!(check(&plan), Invalid::Selection as i32);
+            assert_eq!(selection(true, &plan), Err(Invalid::Selection));
         }
     }
 
     #[test]
     fn missing_and_conflicting_selections_never_reduce_to_an_ordinary_move() {
-        assert_eq!(parse(true, b"pick/2.5", b""), Invalid::Selection as i32);
         assert_eq!(
-            parse(true, b"2.5", br#"{"pickKeys":["2.5"]}"#),
-            Invalid::Selection as i32
+            selection(true, &json!({"key":"pick/2.5"})),
+            Err(Invalid::Selection)
         );
         assert_eq!(
-            parse(true, b"host/2.5", br#"{"iceHost":"a","rigHost":"b"}"#),
-            Invalid::Host as i32
+            selection(true, &json!({"key":"2.5","pickKeys":["2.5"]})),
+            Err(Invalid::Selection)
         );
         assert_eq!(
-            parse(
+            selection(true, &json!({"key":"host/2.5","iceHost":"a","rigHost":"b"})),
+            Err(Invalid::Host)
+        );
+        assert_eq!(
+            selection(
                 false,
-                b"fund/2.5",
-                br#"{"fundingPlan":[{"source":"a","amount":1}],"discards":[]}"#
+                &json!({"key":"fund/2.5","fundingPlan":[{"source":"a","amount":1}],"discards":[]})
             ),
-            Invalid::Discard as i32
+            Err(Invalid::Discard)
         );
         assert_eq!(
-            parse(
+            selection(
                 false,
-                b"fund/2.5",
-                br#"{"fundingPlan":[{"source":"a","amount":9007199254740992}]}"#
+                &json!({"key":"fund/2.5","fundingPlan":[{"source":"a","amount":9007199254740992_i64}]})
             ),
-            Invalid::Request as i32
+            Err(Invalid::Request)
         );
     }
 }

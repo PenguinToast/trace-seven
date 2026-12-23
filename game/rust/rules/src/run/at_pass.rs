@@ -50,7 +50,7 @@ pub(super) fn notify(g: &mut Game, ice: Uid) -> Result<()> {
         if identity {
             g.first_identity_trigger(Event::FirstMatchingIcePassed, Some(ice))?;
         }
-        g.order_triggers_on(Event::FirstPassOfSubtype, Some(ice), scored, Vec::new())?;
+        g.queue_triggers_on(Event::FirstPassOfSubtype, Some(ice), scored, Vec::new());
     }
     let event = if !rezzed {
         Some(Event::PassedUnrezzed)
@@ -62,8 +62,7 @@ pub(super) fn notify(g: &mut Game, ice: Uid) -> Result<()> {
     let first_broken_outer = g.run.as_ref().is_some_and(|run| {
         run.last_encountered == Some(ice)
             && run.bypassed != Some(ice)
-            && !run.subs.is_empty()
-            && run.subs.iter().all(|s| s.broken)
+            && run.full_break_triggered
             && g.server(&run.server)
                 .and_then(|s| s.ice.last())
                 .is_some_and(|p| p.uid == ice)
@@ -109,7 +108,7 @@ pub(crate) fn begin(g: &mut Game, source: Uid, ice: Uid, offer: Passing) -> Resu
             };
             let destination = site.id.clone();
             current(g)?.server = destination;
-            return super::reroute::repeat(g, source, ice, false);
+            return super::reroute::repeat_and_offer(g, Runner, source, ice);
         }
         SwapOnce => {
             let serial = g.serial;

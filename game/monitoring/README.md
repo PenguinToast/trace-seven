@@ -102,6 +102,23 @@ Invalid covers failed verification and release incompatibility. Error covers une
 
 ## Request traces in Grafana
 
+### Native Rust server
+
+With `native-metrics`, inspect `operation`, `outcome`, `rejection`, `error_type`
+and `write_result`. A failed delivery can follow a successful commit.
+An allowlisted SQLSTATE can appear as `exception.code`. The exporter omits
+exception text, stack traces, account and match identifiers, request bodies,
+move keys and private game data, including on failures.
+
+Use `ws.queue_wait` for the request's wait and `db.commit` for the actual
+commit time. Each connection handles its own queue. There is no global
+queue occupancy metric or PostgreSQL activity probe. History and log reads
+run in the server process. Follow `db.transaction` → `ws.dispatch` →
+`game.reconstruct` and inspect `reader` and `steps`. Each read verifies
+the saved branch. The cache for active heads is separate from these reads.
+
+### TypeScript deployment
+
 In [Grafana Explore](https://grafana.home.penguintoast.net/explore), select **Tempo** and run `{ resource.service.name = "trace7" }`. Narrow the time range to the spike and check the resource version. Exclude operator smoke tests with `{ resource.service.name = "trace7" && span.trace7.synthetic = nil }`. Count distinct trace IDs over a stated interval. A batch can include many traces, a trace can contain many spans, and a puller restart can replay an acknowledged batch.
 
 | Question | What to inspect |

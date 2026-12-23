@@ -1,6 +1,7 @@
 //! Real SQL reads, including off-branch positions. Keep the oracle outside
 //! the timeline so the reader cannot satisfy a seek from a retained frame.
 mod checkpoints;
+mod printed;
 mod undo;
 
 tokio::task_local! {
@@ -23,13 +24,14 @@ fn caption_loss_cannot_change_a_signed_draw_or_publicize_a_private_bid() {
     use super::{Chosen, Command, Decision};
     use trace7_live::manual::{Action, Side::*};
 
+    let game = fixed_game("caption-identity", "boosted");
     let describe = |action, row| {
         let selected = Choice::from(0).selected(&action).unwrap();
         Decision {
             by: Corp,
             turn: 3,
             phase: "action".into(),
-            choice: Chosen::single(&selected, false, row),
+            choice: Chosen::single(game.trusted_game(), &selected, false, row),
             command: Command::Move(selected),
             reversible: false,
         }
@@ -38,6 +40,17 @@ fn caption_loss_cannot_change_a_signed_draw_or_publicize_a_private_bid() {
     assert_eq!(draw.kind(), "draw");
     assert_eq!(draw.caption(Corp), "Draw 1 card");
     assert_eq!(draw.caption(Runner), "Draw 1 card");
+
+    // An actor-facing encounter selection must never turn into a public
+    // ability, and a real breaker activation can lose its whole caption.
+    use trace7_live::manual::RunChoice;
+    let pick = describe(
+        Action::Encounter(RunChoice::Sub(0)),
+        json!({"kind":"ability"}),
+    );
+    assert_eq!(pick.kind(), "choice");
+    let breaker = describe(Action::Encounter(RunChoice::GripBreak), Value::Null);
+    assert_eq!(breaker.kind(), "runner-ability");
 
     let bid = describe(Action::Bid(4), json!({"kind":"draw", "label":"Bid 4₡"}));
     assert_eq!(bid.kind(), "choice");

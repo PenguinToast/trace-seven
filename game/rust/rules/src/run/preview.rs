@@ -9,7 +9,7 @@ impl Game {
     pub fn preview_approach(&self, action: &Action) -> Option<Self> {
         let run = self.run.as_ref()?;
         if self.phase != Phase::Run
-            || self.winner.is_some()
+            || self.is_finished()
             || self.funding.is_some()
             || run.suspended.is_some()
             || run.early.is_some()
@@ -37,7 +37,7 @@ impl Game {
     pub fn prepare_approach(&self) -> Option<Self> {
         let run = self.run.as_ref()?;
         if self.phase != Phase::Run
-            || self.winner.is_some()
+            || self.is_finished()
             || self.funding.is_some()
             || run.suspended.is_some()
             || run.early.is_some()

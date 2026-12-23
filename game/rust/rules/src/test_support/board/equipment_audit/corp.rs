@@ -21,7 +21,7 @@ fn mirrormorph_distinguishes_no_bonus_gain_and_an_unused_action() {
         b.choose(|a| a["mode"] == mode);
         assert_eq!(b.game.corp.credits, 10 + i16::from(mode == "gain"));
         assert_eq!(b.game.corp.clicks, u8::from(mode == "action"));
-        assert_eq!(b.game.different_action, mode == "action");
+        assert_eq!(b.game.distinct_action_from.is_some(), mode == "action");
     }
 }
 
@@ -450,11 +450,11 @@ fn skorpios_can_pass_on_two_and_remove_the_later_trashed_card() {
     let first = batch[0].uid;
     let second = batch[1].uid;
     let third = b.game.runner.hand[0].uid;
-    b.game.trash_hand_batch(Runner, batch).unwrap();
+    b.game.trash_grip_batch(batch).unwrap();
     settle(&mut b);
     identity::decline(&mut b);
     let batch = vec![b.game.runner.hand.remove(0)];
-    b.game.trash_hand_batch(Runner, batch).unwrap();
+    b.game.trash_grip_batch(batch).unwrap();
     settle(&mut b);
     choose(&mut b, third);
     assert!(has(&b.game.runner.discard, first) && has(&b.game.runner.discard, second));

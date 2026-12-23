@@ -253,6 +253,45 @@ pub(super) fn counter(
         label
     };
     let units = json!({"key":format!("{{n}} {name} {suffix}"),"args":{"n":n}});
+    if let Fact::Counter {
+        purpose: Some(trace7_live::manual::CounterPurpose::PayWithStealth { credits }),
+        ..
+    } = entry.fact
+    {
+        let spend = if credits > 0 {
+            let unit = if credits == 1 {
+                "{n} stealth credit"
+            } else {
+                "{n} stealth credits"
+            };
+            json!({"key":"Runner spends {counter} and {credits}","args":{"counter":units,"credits":{"key":unit,"args":{"n":credits}}}})
+        } else {
+            json!({"key":"Runner spends {counter}","args":{"counter":units}})
+        };
+        return row(
+            "other",
+            Some(Side::Runner),
+            attributed(spend, public.then_some(card)),
+        );
+    }
+    if let Fact::Counter {
+        purpose: Some(trace7_live::manual::CounterPurpose::Access { count, server }),
+        ..
+    } = entry.fact
+    {
+        let key = if count == 1 {
+            "Runner spends {counter} for {n} extra {server} access"
+        } else {
+            "Runner spends {counter} for {n} extra {server} accesses"
+        };
+        let spend =
+            json!({"key":key,"args":{"counter":units,"n":count,"server":site(server.id())}});
+        return row(
+            "run",
+            Some(Side::Runner),
+            attributed(spend, public.then_some(card)),
+        );
+    }
     if let Some((requested, _)) = draw {
         let key = if requested == 1 {
             "Runner spends {counter} to draw {n} card"
@@ -324,7 +363,7 @@ pub(super) fn counter(
     row(category, Some(card.print.card().side), pair(named, balance))
 }
 
-pub(super) fn result(winner: Side, reason: &str) -> Option<Value> {
+pub(super) fn result(result: trace7_live::manual::GameResult, reason: &str) -> Option<Value> {
     use trace7_live::manual::{id, view::win_label};
     let reason = if let Some(key) = win_label(reason) {
         language::msg(key)
@@ -333,9 +372,10 @@ pub(super) fn result(winner: Side, reason: &str) -> Option<Value> {
         let card = id(reason).ok()?;
         trace7_live::manual::view::printed_title(card)
     };
-    Some(super::lower(row(
-        "result",
-        Some(winner),
-        pair(language::msg(&format!("{} wins", seat(winner))), reason),
-    )))
+    let side = result.winning_side();
+    let headline = match side {
+        Some(winner) => language::msg(&format!("{} wins", seat(winner))),
+        None => language::msg("Game drawn"),
+    };
+    Some(super::lower(row("result", side, pair(headline, reason))))
 }

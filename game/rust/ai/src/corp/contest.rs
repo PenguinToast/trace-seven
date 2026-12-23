@@ -7,44 +7,59 @@ use trace7_rules::cards::{CompanionSpend, Cost, Event, RunnerEffect, bonuses::Sp
 
 impl Seat<'_> {
     pub(super) fn run_funding(&self, site: &Server) -> i64 {
+        self.view.corp.bad_pub + self.run_accounts(site, true)
+    }
+
+    /// Spendable hosted balances for this route. A psi bid cannot
+    /// consume credits restricted to operating a program.
+    pub(crate) fn run_accounts(&self, site: &Server, program: bool) -> i64 {
         let spend = Spend::Run {
             central: !remote(site),
             hq: site.id == "hq",
         };
-        self.view.corp.bad_pub
-            + self
-                .rig()
-                .filter(|p| !p.suppressed && p.counters.credit > 0)
-                .filter_map(|p| {
-                    let d = rules(p)?;
-                    // This is the budget available to operate breakers on
-                    // the route. Count each physical balance at most once.
-                    let accepts = d.hosted_credits.is_some_and(|f| f(spend))
-                        || d.bonuses.recurring.is_some_and(|r| (r.accepts)(spend))
-                        || d.modifiers.iter().any(|m| {
-                            matches!(
-                                m,
-                                Modifier::RunCredits
-                                    | Modifier::AbilityCredits(_)
-                                    | Modifier::CompanionCredits {
-                                        spend: CompanionSpend::ProgramAbilityDuringRun,
-                                        ..
-                                    }
-                            )
-                        });
-                    accepts.then_some(p)
-                })
-                .map(|p| p.counters.credit)
-                .sum::<i64>()
+        self.rig()
+            .filter(|p| !p.suppressed && p.counters.credit > 0)
+            .filter_map(|p| {
+                let d = rules(p)?;
+                // This is the budget available to operate breakers on
+                // the route. Count each physical balance at most once.
+                let issued = self.view.run.as_ref().is_some_and(|run| {
+                    run.server == site.id && run.source_handle.as_ref() == Some(&p.uid)
+                });
+                let accepts = d
+                    .hosted_credits
+                    .is_some_and(|f| f(spend) || issued && f(Spend::OwnRun))
+                    || program && self.breaker_funding(d)
+                    || d.bonuses.recurring.is_some_and(|r| (r.accepts)(spend))
+                    || d.modifiers.iter().any(|m| {
+                        matches!(m, Modifier::RunCredits)
+                            || program
+                                && matches!(
+                                    m,
+                                    Modifier::AbilityCredits(_)
+                                        | Modifier::CompanionCredits {
+                                            spend: CompanionSpend::ProgramAbilityDuringRun,
+                                            ..
+                                        }
+                                )
+                    });
+                accepts.then_some(p)
+            })
+            .map(|p| p.counters.credit)
+            .sum::<i64>()
     }
 
     pub(super) fn contest_bank(&self, spare: i64) -> i64 {
+        self.contest_funds(spare, false)
+    }
+
+    pub(super) fn contest_funds(&self, spare: i64, purged: bool) -> i64 {
         let mut bank = self.view.runner.credits + spare;
         let mut payouts = Vec::new();
         for p in self.rig().filter(|p| !p.suppressed) {
             let Some(id) = p.id else { continue };
             let Some(d) = definition(id) else { continue };
-            let mut viruses = p.counters.virus;
+            let mut viruses = if purged { 0 } else { p.counters.virus };
             if self.view.active.is_corp() {
                 for effect in effects(id, Event::TurnStarted) {
                     match effect {
@@ -111,15 +126,40 @@ impl Seat<'_> {
     }
 
     pub(super) fn exposes_score(&self, id: PrintId, site: &Server, guard: Guard) -> bool {
+        self.exposes_score_behind(id, site, defense::Layer::Current, guard, guard.paid)
+    }
+
+    pub(super) fn exposes_score_behind(
+        &self,
+        id: PrintId,
+        site: &Server,
+        change: defense::Layer<'_>,
+        guard: Guard,
+        funds: i64,
+    ) -> bool {
         let c = &self.view.corp;
         let r = &self.view.runner;
-        if c.deck <= 2 || guard.stop {
+        if c.deck <= 2 {
             return false;
         }
-        if crate::prizes::prize(id, false).is_some_and(|points| near_win(r, points as i64))
-            && self.can_contest(site, id, guard, true)
-        {
-            return true;
+        if crate::prizes::prize(id, false).is_some_and(|points| near_win(r, points as i64)) {
+            if self.stops_by_clicks(site, change, id, funds) {
+                return false;
+            }
+            if self.can_contest(site, id, guard, true) || self.can_draw_for_steal(site, change, id)
+            {
+                return true;
+            }
+            if let Some(p) = self.hand.iter().find(|p| p.id == Some(id)) {
+                let wins = near_win(c, i64::from(id.card().points.unwrap_or_default()));
+                let threshold = if wins { 0.5 } else { 1. / 3. };
+                if self.contest_risk(site, change, funds, p) >= threshold {
+                    return true;
+                }
+            }
+        }
+        if guard.stop {
+            return false;
         }
         if c.deck <= 2 * (c.goal - c.points) || !r.stolen_from.contains(&site.id) {
             return false;
@@ -131,5 +171,114 @@ impl Seat<'_> {
             .central_odds(hq, self.guard(hq, c.credits), None)
             .unwrap_or_default();
         win < 0.5 && self.can_contest(site, id, guard, false)
+    }
+}
+
+impl Seat<'_> {
+    /// Use spare clicks to tax a developing rig only when ignoring the
+    /// threat still leaves the Corp a fully funded score next turn.
+    pub(super) fn pressure_install(
+        &self,
+        id: PrintId,
+        site: &Server,
+        guard: Guard,
+        funds: i64,
+        advances: i64,
+    ) -> Option<i64> {
+        let list = self.opponent?;
+        let c = &self.view.corp;
+        let r = &self.view.runner;
+        let target = self.hand.iter().find(|p| p.id == Some(id))?;
+        if self.view.phase != "action" {
+            return None;
+        }
+        let points = i64::from(id.card().points?);
+        let prize = crate::prizes::prize(id, false)? as i64;
+        let text = definition(id)?;
+        let reserve = funds - guard.paid;
+        let later = (left(target) - advances).max(0);
+        if reserve + self.bank().refund < later {
+            return None;
+        }
+        let winning = near_win(r, prize);
+        let exposure = |name| {
+            let central = self.server(name);
+            self.central_odds(central, self.guard(central, funds), None)
+                .unwrap_or_default()
+        };
+        let hq = exposure("hq");
+        let rd = exposure("rd");
+        if hq.0.max(rd.0) >= 0.5 {
+            if self.reveal_risk(site, defense::Layer::Current, funds, 0, target) < 1. / 3. {
+                return Some(110 + points * 4);
+            }
+            let favorable = near_win(c, points)
+                || points > prize
+                || text
+                    .scoring
+                    .is_some_and(|rule| rule.score_effect == Some(trace7_rules::Side::Runner));
+            if !winning && favorable && guard.tax >= 2. && self.clicks == 1 {
+                return Some(60);
+            }
+        }
+        if winning {
+            return None;
+        }
+        let toll = (guard.toll - self.run_funding(site)).max(0);
+        let first = toll + i64::from(text.steal_fee);
+        if first < 4 {
+            return None;
+        }
+        let rebate = list
+            .keys()
+            .filter(|id| self.memory.knowledge.possible(self.opponent, id.name()) > 0)
+            .filter_map(|id| {
+                definition(*id)?.play.iter().find_map(|e| match e {
+                    Effect::StartRun(run)
+                        if matches!(
+                            run.target,
+                            trace7_rules::cards::Target::Any
+                                | trace7_rules::cards::Target::Remote
+                                | trace7_rules::cards::Target::Protected
+                        ) =>
+                    {
+                        Some(
+                            i64::from(run.credits).min(first)
+                                - i64::from(id.card().cost.unwrap_or_default()),
+                        )
+                    }
+                    _ => None,
+                })
+            })
+            .max()
+            .unwrap_or(0)
+            .max(0);
+        let burden = first - rebate + i64::from(text.steal_clicks);
+        let follow = self.hand.iter().any(|p| {
+            p.uid != target.uid
+                && agenda(p)
+                && left(p) <= reserve.min(5)
+                && p.id
+                    .and_then(|id| crate::prizes::prize(id, false))
+                    .is_some_and(|other| !near_win(r, prize + other as i64))
+        });
+        if toll >= 5 && burden + toll >= r.credits + 4 && follow {
+            return Some(36 + toll.min(9));
+        }
+        if burden < r.credits + 2 {
+            return None;
+        }
+        let developing = list.keys().any(|id| {
+            self.memory.knowledge.possible(self.opponent, id.name()) > 0
+                && definition(*id).is_some_and(|d| {
+                    d.ai.iter().any(|h| {
+                        matches!(
+                            h,
+                            Hint::EconomyAction { .. } | Hint::ExtraAccess | Hint::Setup(_)
+                        )
+                    })
+                })
+        });
+        (near_win(c, points) || advances == 0 && developing).then_some(36 + toll.min(9))
     }
 }

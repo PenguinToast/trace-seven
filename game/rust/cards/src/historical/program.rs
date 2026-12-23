@@ -8,6 +8,8 @@ use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::selection::{Instead, Program, ProgramHost};
 use crate::shared::prelude::*;
 
+const HYPERDRIVER_CLICKS: u8 = 3;
+
 // Match the current ice first. Otherwise maximize the number of rezzed
 // defenses covered and stay closest to the card's usual strength.
 fn exact_power(
@@ -148,14 +150,7 @@ const fn cerberus(class: Class) -> Definition {
     }
 }
 
-const GROW_VIRUS: crate::Trigger = when(Event::SuccessfulRun, |_| {
-    Decision::Choose(Choice {
-        side: Side::Runner,
-        prompt: Prompt::Message(Key("Place 1 virus counter here.")),
-        yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(1)),
-        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
-    })
-});
+const GROW_VIRUS: crate::Trigger = on(Event::SuccessfulRun, Effect::OptionalVirus(1));
 
 pub(crate) const DARWIN: Definition = Definition {
     breaker: Some(fixed(Class::Any, 2, 1, 0, 0)),
@@ -389,9 +384,26 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "customized_secretary",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                batch: Some(crate::selection::StorageBatch {
+                    area: crate::selection::BatchArea::Reveal(5),
+                    limit: 5,
+                    prompt: Key("Host"),
+                    hint: |_| None,
+                    decline: |_| Key("Done"),
+                    group: Some("Host"),
+                    focus: true,
+                    resolve: |set| {
+                        set.host()?;
+                        set.shuffle();
+                        Ok(())
+                    },
+                }),
+                ..crate::selection::Storage::PROGRAMS
+            }),
             triggers: &[on(
                 Event::Installed,
-                Effect::Runner(RunnerEffect::RevealAndHostPrograms(5)),
+                Effect::Runner(RunnerEffect::SelectForStorage),
             )],
             abilities: &[click(
                 &[Effect::Runner(RunnerEffect::InstallHostedProgram)],
@@ -532,17 +544,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         SelectionLabel::AnswerTerms {
                             effect: &Key("Expose"),
                             cost: &Key("Trash this card"),
                         },
-                        |g| {
-                            g.queue(&[
-                                Effect::TrashSourceAsCost,
-                                Effect::Predict(crate::selection::Prediction::NameClass),
-                            ])
-                        },
+                        &[
+                            Effect::TrashSourceAsCost,
+                            Effect::Predict(crate::selection::Prediction::NameClass),
+                        ],
                     ),
                     no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
                 })
@@ -925,7 +935,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             reactions: &[
                 Reaction::optional(Event::TurnStarted, |g| g.ability_credits() >= 2),
-                Reaction::when(Event::DiscardEnded, |g| {
+                Reaction::when(Event::DelayedTurnEnd, |g| {
                     g.used() && !g.successful_this_turn()
                 }),
             ],
@@ -941,6 +951,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             },
                             |g| {
                                 g.mark_used()?;
+                                g.queue(&[Effect::DelayUntilTurnEnd])?;
                                 g.gain_clicks(Side::Runner, 1)
                             },
                         )
@@ -948,7 +959,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
                     })
                 }),
-                on(Event::DiscardEnded, Effect::TrashSelf),
+                on(Event::DelayedTurnEnd, Effect::TrashSelf),
             ],
             ..Definition::EMPTY
         },
@@ -1017,8 +1028,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: MOVE,
             host_move: Some(|m| {
                 !m.occupied
-                    && m.from
-                        .is_none_or(|f| f.server == m.to.server || f.index == m.to.index)
+                    && (!m.on_ice
+                        || m.from
+                            .is_some_and(|f| f.server == m.to.server || f.index == m.to.index))
             }),
             modifiers: &[Modifier::HostServerRezTax(2)],
             ..Definition::EMPTY
@@ -1043,12 +1055,21 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pawn",
         &Definition {
+            ai: &[crate::ai::Hint::MoveInwardOnSuccess],
             abilities: MOVE,
             host_move: Some(|m| m.to.central && m.to.outermost),
-            triggers: &[on(
-                Event::SuccessfulRun,
-                Effect::Runner(RunnerEffect::MoveInward),
-            )],
+            triggers: &[when(Event::SuccessfulRun, |_| {
+                Decision::Apply(|g| {
+                    if g.rehost_inward()? != crate::ice::HostMovement::Blocked {
+                        return Ok(());
+                    }
+                    // Trash reactions resolve first, then look in grip and heap.
+                    g.queue(&[Effect::Runner(RunnerEffect::InstallOtherProgramFree(
+                        crate::selection::Program::Caissa,
+                    ))])?;
+                    g.trash_source()
+                })
+            })],
             reactions: &[Reaction::when(Event::SuccessfulRun, |g| g.host_is_ice())],
             ..Definition::EMPTY
         },
@@ -1399,18 +1420,19 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hyperdriver",
         &Definition {
+            ai: &[crate::ai::Hint::RemoveForClicks(HYPERDRIVER_CLICKS)],
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
                     yes: Branch::new(
                         SelectionLabel::AnswerTerms {
-                            effect: &Number("Gain {0} clicks", 3),
+                            effect: &Number("Gain {0} clicks", HYPERDRIVER_CLICKS as i32),
                             cost: &Key("Remove from game"),
                         },
                         |g| {
                             g.remove_from_game(crate::Removal::Cleanup)?;
-                            g.gain_clicks(Side::Runner, 3)
+                            g.gain_clicks(Side::Runner, HYPERDRIVER_CLICKS)
                         },
                     ),
                     no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
@@ -1599,10 +1621,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             triggers: &[
                 on(Event::TurnStarted, Effect::Runner(RunnerEffect::BuyPower)),
-                on(
-                    Event::DiscardEnded,
-                    Effect::Runner(RunnerEffect::ClearPower),
-                ),
+                when(Event::DiscardEnded, |ctx| {
+                    if ctx.power > 0 {
+                        Decision::Apply(|g| g.queue(&[Effect::ClearPower]))
+                    } else {
+                        Decision::Done
+                    }
+                }),
             ],
             power_purchase: Some(crate::ice::PowerPurchase {
                 prompt: "Power counters",
@@ -1617,7 +1642,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Sentry, 1, 1, 2, 1)),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::MarkIce))],
             bypass: Some(crate::ice::Bypass {
-                decline: None,
+                decline: Some(crate::ice::JointDecline::Plain),
                 subtypes: &[],
                 target: crate::ice::BypassTarget::ChosenIce,
                 once: false,
@@ -1701,6 +1726,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::fixed(Event::Installed)],
             abilities: &[action(Cost::Virus(1), &[Effect::Gain(1)], |_| Offer {
                 quick: Some(Quick::SpendForCredits),
+                blocked_at_ice: Some(crate::ability::QuickTarget::Encounter),
                 ..Offer::gain(1)
             })],
             ..Definition::EMPTY
@@ -1988,7 +2014,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         "berserker",
         &Definition {
             breaker: Some(fixed(Class::Barrier, 2, 2, 0, 0)),
-            modifiers: &[Modifier::EncounterBoostPerSubroutine(Class::Barrier)],
+            reactions: &[Reaction::when(Event::EncounteredIce, |g| {
+                g.encountering_subtype("barrier")
+            })],
+            triggers: &[when(Event::EncounteredIce, |_| {
+                Decision::Apply(|g| {
+                    let amount = g.count(Count::EncounterRows);
+                    g.queue(&[Effect::Runner(RunnerEffect::EncounterBonus(amount))])
+                })
+            })],
             ..Definition::EMPTY
         },
     ),

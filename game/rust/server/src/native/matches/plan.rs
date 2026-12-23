@@ -11,9 +11,9 @@ mod shortcuts;
 use super::{INVALID, ManualMatch, Match, Result, Side, board};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use trace7_command::board_move::{self, Discard};
+use trace7_command::board_move;
 pub(super) use trace7_live::manual::ClickTarget as Target;
-use trace7_live::manual::{Action, Phase, TriggerPlan};
+use trace7_live::manual::{Action, TriggerPlan};
 
 pub(super) struct Request<'a> {
     pub key: &'a str,
@@ -97,13 +97,11 @@ impl<'a> Request<'a> {
                 ice: ice.into(),
                 subs: strings(subs),
             }),
-            Wire::GripBreak { ice, cards, subs } => {
-                Submission::Direct(Plan::Grip(grip::Selection {
-                    ice: ice.map(str::to_owned),
-                    cards: strings(cards),
-                    subs: strings(subs),
-                }))
-            }
+            Wire::GripBreak { ice, cards, subs } => Submission::Direct(Plan::grip(
+                ice.map(str::to_owned),
+                strings(cards),
+                strings(subs),
+            )),
             Wire::Funding(entries) => {
                 if entries.len() < 2 {
                     return Err(INVALID.into());
@@ -161,6 +159,18 @@ impl<'a> Request<'a> {
 }
 
 impl Plan {
+    pub(super) fn archives(
+        game: &ManualMatch,
+        index: usize,
+        requests: Vec<(String, trace7_live::manual::ArchiveOffer, Option<String>)>,
+    ) -> Result<Self> {
+        archives::Order::scripted(game, index, requests).map(Self::Archives)
+    }
+
+    pub(super) fn grip(ice: Option<String>, cards: Vec<String>, subs: Vec<String>) -> Self {
+        Self::Grip(grip::Selection { ice, cards, subs })
+    }
+
     pub(super) fn group(
         game: &ManualMatch,
         side: Side,
@@ -243,6 +253,31 @@ pub(super) struct Selected {
 }
 
 impl Selected {
+    /// A split's two group names depend on the reversal bit. Keep the
+    /// signed action intact and render the assignment actually committed.
+    pub(super) fn presentation(
+        &self,
+        g: &trace7_live::manual::Game,
+    ) -> std::borrow::Cow<'_, Action> {
+        if matches!(self.plan, Plan::ReverseGroups)
+            && let Some(reversed) = g.reversed_partition(&self.action)
+        {
+            return std::borrow::Cow::Owned(reversed);
+        }
+        std::borrow::Cow::Borrowed(&self.action)
+    }
+
+    pub(super) fn funding(&self) -> Option<&[(String, i16)]> {
+        match &self.plan {
+            Plan::Funding(split) => Some(split),
+            _ => None,
+        }
+    }
+
+    pub(super) fn discards(&self) -> Option<&[String]> {
+        self.plan.discards()
+    }
+
     pub(super) fn replacements(&self) -> Option<&[String]> {
         match &self.plan {
             Plan::Install(ids) => Some(ids),
@@ -263,6 +298,13 @@ impl Selected {
 }
 
 impl Plan {
+    fn discards(&self) -> Option<&[String]> {
+        match self {
+            Self::Discards(ids) => Some(ids),
+            _ => None,
+        }
+    }
+
     fn single(&self) -> bool {
         matches!(self, Self::Single)
     }
@@ -277,6 +319,16 @@ impl Choice {
             action: action.clone(),
             plan: self.plan.clone(),
         })
+    }
+
+    /// Keep the same public errors for malformed and ineligible selections.
+    /// Never include a private engine reason or a submitted handle.
+    pub(super) fn invalid_selection(&self) -> board_move::Invalid {
+        match self.plan {
+            Plan::Discards(_) => board_move::Invalid::Discard,
+            Plan::Break { .. } => board_move::Invalid::Break,
+            _ => board_move::Invalid::Unavailable,
+        }
     }
 
     pub(super) fn pass_on_approach(&self) -> bool {
@@ -305,10 +357,7 @@ impl Choice {
     }
 
     pub(super) fn discards(&self) -> Option<&[String]> {
-        match &self.plan {
-            Plan::Discards(ids) => Some(ids),
-            _ => None,
-        }
+        self.plan.discards()
     }
 
     pub(super) fn with_discards(index: usize, ids: Vec<String>) -> Self {
@@ -347,7 +396,7 @@ impl Choice {
                 }
                 return Ok(());
             }
-            Plan::Discards(ids) => return Self::discard(game, side, index, ids),
+            Plan::Discards(ids) => return Ok(game.apply_discards(side, generation, index, &ids)?),
             Plan::Funding(parts) => {
                 let decisions = Self::funding_decisions(game, side, index, &parts)?;
                 let mut next = game.clone();
@@ -371,7 +420,8 @@ impl Choice {
     pub(super) fn check_scripted(&self, game: &ManualMatch, side: Side) -> Result<()> {
         match &self.plan {
             Plan::Discards(ids) => {
-                Self::discard_slots(game, side, self.index, ids)?;
+                let action = game.menu(side).get(self.index).ok_or(INVALID)?;
+                game.trusted_game().check_discards(action, ids)?;
             }
             Plan::Funding(parts) => {
                 Self::funding_decisions(game, side, self.index, parts)?;
@@ -384,12 +434,12 @@ impl Choice {
             Plan::Triggers { indices, kind } => game.check_order(side, indices, *kind)?,
             // Validated on construction by planned() and group().
             Plan::Target(_) | Plan::Picks(_) | Plan::Single => {}
+            Plan::Grip(selection) => selection.check(game, self.index)?,
+            Plan::Archives(_) => {} // Fully validated on construction.
             // Only live controls can request these shortcuts.
-            Plan::Grip(_)
-            | Plan::Archives(_)
-            | Plan::KeepTurnPass
-            | Plan::ReverseGroups
-            | Plan::PassOnApproach => return Err(INVALID.into()),
+            Plan::KeepTurnPass | Plan::ReverseGroups | Plan::PassOnApproach => {
+                return Err(INVALID.into());
+            }
         }
         Ok(())
     }
@@ -408,76 +458,8 @@ impl Choice {
             .funding
             .as_ref()
             .ok_or(INVALID)?
-            .plan(state, *chosen, parts)?)
-    }
-
-    fn discard_slots(
-        game: &ManualMatch,
-        side: Side,
-        index: usize,
-        ids: &[String],
-    ) -> Result<(bool, Vec<u32>)> {
-        let state = game.trusted_game();
-        let action = game.menu(side).get(index).ok_or(INVALID)?;
-        let first = match action {
-            Action::Discard(uid) => Some(state.uid(*uid)),
-            Action::EndTurn => None,
-            _ => return Err(INVALID.into()),
-        };
-        let end = first.is_none();
-
-        let eligible: std::collections::HashMap<_, _> = if end {
-            state
-                .player(side)
-                .hand
-                .iter()
-                .map(|p| (state.handle(p), p.uid))
-                .collect()
-        } else {
-            game.menu(side)
-                .iter()
-                .filter_map(|a| match a {
-                    Action::Discard(uid) => Some((state.uid(*uid), *uid)),
-                    _ => None,
-                })
-                .collect()
-        };
-        let plan = Discard {
-            required: state.discard_count(action),
-            first: first.as_deref(),
-            end,
-            eligible: eligible.keys().map(|s| Some(s.as_str())).collect(),
-            ids: ids.iter().map(String::as_str).collect(),
-        };
-        match plan.validate() {
-            "ok" => (),
-            "count" => return Err("Choose exactly the required number of cards to discard".into()),
-            _ => return Err("Invalid discard selection".into()),
-        }
-        let slots = ids
-            .iter()
-            .map(|id| eligible.get(id).copied().ok_or(INVALID))
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok((end, slots))
-    }
-
-    fn discard(game: &mut ManualMatch, side: Side, index: usize, ids: Vec<String>) -> Result<()> {
-        let (end, slots) = Self::discard_slots(game, side, index, &ids)?;
-        if end {
-            game.apply(side, game.revision(), index)?;
-        }
-        for slot in slots {
-            if game.trusted_game().phase != Phase::Discard || game.trusted_game().winner.is_some() {
-                break;
-            }
-            let index = game
-                .menu(side)
-                .iter()
-                .position(|a| *a == Action::Discard(slot))
-                .ok_or(INVALID)?;
-            game.apply(side, game.revision(), index)?;
-        }
-        Ok(())
+            .plan(state, *chosen, parts)?
+            .decisions)
     }
 }
 

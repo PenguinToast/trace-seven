@@ -1,5 +1,6 @@
 //! Restore compact server captions for finished boards, legacy replay files,
 //! and plain log requests. v2/v3 keep the language-independent messages.
+mod disclosure;
 use super::INCOMPLETE;
 use serde_json::{Value, json};
 
@@ -81,22 +82,52 @@ fn original(s: &str) -> String {
     s.to_owned()
 }
 
+fn lower(s: &str) -> Option<String> {
+    let mut chars = s.chars();
+    Some(format!(
+        "{}{}",
+        chars.next()?.to_lowercase(),
+        chars.as_str()
+    ))
+}
+
+/// Older transcripts used several spellings of the same template. Match
+/// the rendered variant exactly before dropping the original spelling.
+pub(super) fn spelling(message: &Value, raw: &str) -> Result<Option<&'static str>> {
+    let text = english(message)?;
+    if text == raw {
+        Ok(None)
+    } else if lower(&text).as_deref() == Some(raw) {
+        Ok(Some("lower"))
+    } else if original(&text) == raw {
+        Ok(Some("original"))
+    } else {
+        Err(INCOMPLETE.into())
+    }
+}
+
 pub(in crate::native::matches) fn line(mut entry: Value) -> Result<Value> {
+    if entry.get("raw").is_some() || !disclosure::valid(&entry) {
+        return Err(INCOMPLETE.into());
+    }
     let text = english(&entry["message"])?;
     let variant = entry.as_object_mut().ok_or(INCOMPLETE)?.remove("variant");
     let raw = match variant.as_ref().and_then(Value::as_str) {
-        None if variant.is_none() => text,
-        Some("lower") => {
-            let mut chars = text.chars();
-            format!(
-                "{}{}",
-                chars.next().ok_or(INCOMPLETE)?.to_lowercase(),
-                chars.as_str()
-            )
-        }
+        None if variant.is_none() => text.clone(),
+        Some("lower") => lower(&text).ok_or(INCOMPLETE)?,
         Some("original") => original(&text),
         _ => return Err(INCOMPLETE.into()),
     };
+    if variant.is_some() && raw == text {
+        return Err(INCOMPLETE.into());
+    }
+    if let Some(turn) = entry.get("turn") {
+        let n = turn.as_u64().ok_or(INCOMPLETE)?;
+        let side = super::seat(&entry["side"])?;
+        if !raw.eq_ignore_ascii_case(&format!("Turn {n} · {side}")) {
+            return Err(INCOMPLETE.into());
+        }
+    }
     entry["raw"] = Value::String(raw);
     Ok(entry)
 }
@@ -188,13 +219,64 @@ fn source(row: &mut Value, id: &str, cause: &Value) -> Result<()> {
     Ok(())
 }
 
-fn links(view: &mut Value) -> Result<()> {
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Links {
+    Pack,
+    Expand,
+}
+
+fn compact_source(row: &mut Value, id: &str, cause: &Value) {
+    let uid = if id == "id" { "uid" } else { "sourceUid" };
+    if row.get("via").is_some()
+        || cause["kind"] != "card"
+        || !cause["id"].is_string()
+        || row[id] != cause["id"]
+        || row.get(uid).is_some() && (!row[uid].is_string() || row[uid] != cause["uid"])
+        || row.get("identity").is_some()
+            && (row["identity"] != cause["id"] || row.get(uid).is_some())
+    {
+        return;
+    }
+    let via = if row.get("identity").is_some() {
+        "identity"
+    } else if row.get(uid).is_some() {
+        "copy"
+    } else if cause["uid"].is_string() && row["bankUid"] == cause["uid"] {
+        "bank"
+    } else {
+        "card"
+    };
+    if let Some(fields) = row.as_object_mut() {
+        fields.insert("via".into(), via.into());
+        fields.remove(id);
+        fields.remove(uid);
+        fields.remove("identity");
+        if via == "bank" {
+            fields.remove("bankUid");
+        }
+    }
+}
+
+pub(super) fn compact_links(view: &mut Value) -> Result<()> {
+    links(view, Links::Pack)
+}
+
+fn links(view: &mut Value, mode: Links) -> Result<()> {
+    let map = |row: &mut Value, id: &str, cause: &Value| match mode {
+        Links::Expand => source(row, id, cause),
+        Links::Pack => {
+            compact_source(row, id, cause);
+            Ok(())
+        }
+    };
     let log_count = view["logCount"].as_u64();
     let count = view["eventCount"].as_u64();
     let mut resources = view.get_mut("resources").map(Value::take);
     if let Some(rows) = resources.as_mut().and_then(Value::as_array_mut) {
         for row in rows {
-            if row.get("via").is_none() {
+            if (mode == Links::Expand && row.get("via").is_none())
+                || (mode == Links::Pack && row.get("sourceId").is_none())
+            {
                 continue;
             }
             let cause = if row["cause"]["kind"] == "event" {
@@ -206,7 +288,14 @@ fn links(view: &mut Value) -> Result<()> {
             } else {
                 None
             };
-            source(row, "sourceId", &cause.cloned().unwrap_or_default())?;
+            let Some(cause) = cause else {
+                if mode == Links::Expand {
+                    return Err(INCOMPLETE.into());
+                }
+                continue;
+            };
+            let cause = cause.clone();
+            map(row, "sourceId", &cause)?;
         }
     }
     if let Some(rows) = resources {
@@ -227,28 +316,32 @@ fn links(view: &mut Value) -> Result<()> {
             } else {
                 "source"
             };
-            source(e, id, &cause)?;
+            map(e, id, &cause)?;
             if e["kind"] == "run" {
                 if let Some(start) = e.get_mut("start") {
-                    source(start, "sourceId", &cause)?;
+                    map(start, "sourceId", &cause)?;
                 }
                 for key in ["break", "replacement"] {
                     if let Some(detail) = e.get_mut(key).and_then(|d| d.get_mut("source")) {
-                        source(detail, "id", &cause)?;
+                        map(detail, "id", &cause)?;
                     }
                 }
             }
             if matches!(e["kind"].as_str(), Some("run" | "successfulRun"))
                 && let Some(outcome) = e.get_mut("outcome")
             {
-                source(outcome, "sourceId", &cause)?;
+                map(outcome, "sourceId", &cause)?;
             }
             if e["kind"] == "trash"
                 && e["role"].is_string()
                 && cause["kind"] == "entry"
-                && e.get("owner").is_none()
+                && cause["at"].is_u64()
             {
-                e["owner"] = cause["at"].clone();
+                if mode == Links::Pack && e["owner"] == cause["at"] {
+                    e.as_object_mut().ok_or(INCOMPLETE)?.remove("owner");
+                } else if mode == Links::Expand && e.get("owner").is_none() {
+                    e["owner"] = cause["at"].clone();
+                }
             }
         }
     }
@@ -271,5 +364,5 @@ pub(in crate::native::matches) fn expand(view: &mut Value) -> Result<()> {
     view["log"] = Value::Array(text);
     view["actions"] = json!([]);
     captions(view)?;
-    links(view)
+    links(view, Links::Expand)
 }

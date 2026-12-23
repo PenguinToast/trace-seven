@@ -288,7 +288,7 @@ fn lat_can_keep_matched_hands_and_magdalene_can_leave_the_discarded_program() {
     let mut b = fixture(Runner);
     let lat = set_identity(&mut b, "lat_ethical_freelancer");
     assert_eq!(b.game.runner.hand.len(), b.game.corp.hand.len());
-    trigger(&mut b, lat, crate::Event::TurnEndsWithEqualHands);
+    trigger(&mut b, lat, crate::Event::DiscardEnded);
     identity::decline(&mut b);
     assert_eq!(b.game.runner.hand.len(), b.game.corp.hand.len());
     set_identity(&mut b, "magdalene_keino_chemutai_cryptarchitect");

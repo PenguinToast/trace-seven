@@ -65,7 +65,7 @@ impl ClickTarget {
 
 impl BoundTarget<'_> {
     pub fn follow(&self, g: &Game, menu: &[Action]) -> Option<usize> {
-        if g.side != Side::Runner || g.run.is_some() || g.winner.is_some() {
+        if g.side != Side::Runner || g.run.is_some() || g.is_finished() {
             return None;
         }
         let p = match (self.target, g.runner_pending.as_ref()?) {

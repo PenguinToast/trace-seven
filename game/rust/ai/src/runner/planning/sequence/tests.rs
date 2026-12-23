@@ -199,3 +199,83 @@ fn reserve_the_draw_and_steal_fee_before_exposing_the_second_prize() {
     assert_eq!(t.game.runner.credits, 0);
     assert!(t.game.runner.hand.is_empty());
 }
+
+fn virus_table(fixed: bool, credits: i16, clicks: u8) -> Table {
+    let (agenda, ice, rig) = if fixed {
+        (
+            "reboot_napd_contract",
+            vec!["reboot_rainbow"],
+            ["reboot_yog_0", "datasucker"],
+        )
+    } else {
+        (
+            "project_atlas",
+            vec!["guard", "bastion"],
+            ["yusuf", "musaazi"],
+        )
+    };
+    let mut game = board(serde_json::json!({
+        "id":"charge-central", "side":"runner","clicks":clicks,"target":{"kind":"points"},
+        "runner":{"identity":"kate_mac_mccaffrey_digital_tinker","credits":credits,
+            "scored":["offworld_office","send_a_message"]},
+        "corp":{"identity":"weyland_consortium_building_a_better_world","credits":5,"deck":vec!["hedge_fund";8]},
+        "servers":[{"id":"remote1","root":[agenda],"ice":ice}],"rig":rig
+    }));
+    game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    let mut list = List::from([(id("hedge_fund").unwrap(), 8), (id(agenda).unwrap(), 1)]);
+    list.extend(ice.into_iter().map(|name| (id(name).unwrap(), 1)));
+    Table {
+        game,
+        list,
+        memory: Memory::default(),
+    }
+}
+
+fn charge_twice(mut t: Table, amount: i16, credits: i16) {
+    for visit in 0..=2 {
+        let g = &mut t.game;
+        assert_eq!(g.rig.iter().map(|p| p.virus).sum::<i16>(), amount * visit);
+        assert_eq!(g.runner.credits, credits);
+        let mut launched = false;
+        for _ in 0..120 {
+            let menu = g.actions();
+            let a = if g.side == Runner {
+                let v = g.observe(Runner, &menu).unwrap();
+                let d = decide(&v, &t.memory, listed(&t.list)).unwrap();
+                t.memory = d.memory;
+                menu[d.index].clone()
+            } else {
+                menu.iter()
+                    .find(|a| matches!(a, Action::Continue))
+                    .cloned()
+                    .unwrap_or_else(|| menu[0].clone())
+            };
+            if !launched {
+                let Action::Run(site) = &a else {
+                    panic!("visit {visit} chose {a:?}")
+                };
+                assert_eq!(site == "remote1", visit == 2);
+                launched = true;
+            }
+            g.apply(a).unwrap();
+            if g.winner.is_some() || g.run.is_none() && g.phase == trace7_rules::Phase::Action {
+                break;
+            }
+        }
+    }
+    assert_eq!(t.game.winner, Some(Runner));
+}
+
+// runSequence:98
+#[test]
+fn two_virus_breakers_share_four_counters_across_distinct_layers() {
+    assert_eq!(virus_table(false, 0, 2).plan(), None);
+    charge_twice(virus_table(false, 0, 3), 2, 0);
+}
+
+// runSequence:127
+#[test]
+fn charging_a_fixed_decoder_does_not_release_the_steal_fee() {
+    assert_eq!(virus_table(true, 2, 3).plan(), None);
+    charge_twice(virus_table(true, 3, 3), 1, 3);
+}

@@ -1,4 +1,5 @@
 pub(crate) mod trace;
+use crate::batches::Plan;
 use crate::condition::Host;
 use crate::ice::{Hit, Row, RowLabel};
 
@@ -66,6 +67,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "fast_break",
         &Definition {
             order_rule: Some(&Rule::Install(Install {
+                variable_sequence: Some(Origin::HandTogether(None)),
                 prompt: "Install",
                 destination: Some("Choose a remote"),
                 remote: true,
@@ -128,10 +130,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             pay_requires: &[Condition::RezzedIce],
             pay_extra: &[order(Orders::TrashIceForSlot)],
-            play: &[
-                order(Orders::InstallFirstIce(None)),
-                Effect::ShuffleDeck(Side::Corp),
-            ],
+            after_payment: Some(crate::payment::AfterPayment::Vacated(|slot| {
+                order(Orders::InstallFirstIce(slot))
+            })),
+            play: &[Effect::ShuffleDeck(Side::Corp)],
             ..Definition::EMPTY
         },
     ),
@@ -139,6 +141,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "ad_blitz",
         &Definition {
             order_rule: Some(&Rule::Install(Install {
+                variable_sequence: Some(Origin::HandOrArchives),
                 prompt: "Install and rez",
                 filter: Filter::RezzableSubtype("advertisement"),
                 price: crate::orders::InstallPrice::Split(0),
@@ -224,7 +227,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "divert_power",
         &Definition {
-            play: &[Effect::Corp(CorpEffect::Batch(Batch::DerezForDiscount(3)))],
+            play: &[Effect::Corp(CorpEffect::Batch(Batch::Derez))],
+            batch: Some(|_| Plan {
+                after: Some(|result| {
+                    Ok(Some(order(Orders::RezForDiscount(
+                        result.credits_per_card(3)?,
+                    ))))
+                }),
+                ..Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -241,6 +252,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hasty_relocation",
         &Definition {
+            ai: &[crate::ai::Hint::Scoring(
+                crate::ai::ScoringTool::ArrangeTop(3),
+            )],
             pay_requires: &[Condition::CardInRd],
             pay_extra: &[Effect::TrashTopRd],
             play: &[
@@ -462,6 +476,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "reclamation_order",
         &Definition {
+            ai: &[crate::ai::Hint::Scoring(
+                crate::ai::ScoringTool::RecoverCopies,
+            )],
             triggers: &[when(Event::Played, |_| Decision::Name {
                 hint: Naming::ArchivesExceptSource,
                 historical: true,
@@ -974,10 +991,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "celebrity_gift",
         &Definition {
-            play: &[Effect::Corp(CorpEffect::Batch(Batch::RevealHq {
-                max: 5,
-                per: 2,
-            }))],
+            play: &[Effect::Corp(CorpEffect::Batch(Batch::RevealHq { max: 5 }))],
+            batch: Some(|_| Plan {
+                after: Some(|result| Ok(Some(Effect::Gain(result.credits_per_card(2)?)))),
+                ..Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -986,8 +1004,12 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             play: &[Effect::Corp(CorpEffect::Batch(Batch::TrashHq {
                 max: None,
-                per: 2,
+                purpose: false,
             }))],
+            batch: Some(|_| Plan {
+                after: Some(|result| Ok(Some(Effect::Gain(result.credits_per_card(2)?)))),
+                ..Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -995,8 +1017,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         "liquidation",
         &Definition {
             play: &[Effect::Corp(CorpEffect::Batch(Batch::TrashRezzed {
-                per: 3,
+                max: None,
             }))],
+            batch: Some(|_| Plan {
+                gain: Some(3),
+                after: Some(|result| Ok(Some(Effect::Gain(result.credits_per_card(3)?)))),
+                ..Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -1034,7 +1061,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[
                 Effect::Corp(CorpEffect::Batch(Batch::TrashHq {
                     max: Some(2),
-                    per: 0,
+                    purpose: true,
                 })),
                 Effect::Corp(CorpEffect::Recycle(2)),
             ],
@@ -1044,6 +1071,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "shipment_from_sansan",
         &Definition {
+            ai: &[crate::ai::Hint::Scoring(
+                crate::ai::ScoringTool::AdvanceUpTo(2),
+            )],
             amount: Some(&crate::orders::Amount {
                 play_cost: false,
                 confirm_zero: false,
@@ -1193,6 +1223,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "24_7_news_cycle",
         &Definition {
+            ai: &[crate::ai::Hint::ReplayScore(1)],
             pay_requires: &[Condition::CanForfeit],
             pay_extra: &[Effect::Corp(CorpEffect::Forfeit {
                 count: 1,
@@ -1295,6 +1326,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "closed_accounts",
         &Definition {
+            ai: &[crate::ai::Hint::DrainTaggedCredits],
             requires: &[Condition::RunnerTagged],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
@@ -1424,6 +1456,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "high_profile_target",
         &Definition {
+            ai: &[Hint::MeatPerTag(2)],
             requires: &[Condition::RunnerTagged],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| g.damage(usize::from(g.context().stats.tags) * 2, Damage::Meat))
@@ -1681,7 +1714,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             pay_requires: &[Condition::CanForfeitOrReplace],
             pay_extra: &[Effect::Corp(CorpEffect::ForfeitCost)],
-            play: &[Effect::Corp(CorpEffect::RemovePublicityForCredits(0))],
+            after_payment: Some(crate::payment::AfterPayment::Amount(
+                crate::payment::Value::ForfeitedPoints,
+                |points| Effect::Corp(CorpEffect::RemovePublicityForCredits(points)),
+            )),
             ..Definition::EMPTY
         },
     ),
@@ -1690,10 +1726,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             pay_requires: &[Condition::CanForfeitOrReplace],
             pay_extra: &[Effect::Corp(CorpEffect::ForfeitCost)],
-            play: &[Effect::Corp(CorpEffect::AdvanceTimes {
-                target: None,
-                count: 0,
-            })],
+            after_payment: Some(crate::payment::AfterPayment::Amount(
+                crate::payment::Value::ForfeitedRequirement,
+                |count| {
+                    Effect::Corp(CorpEffect::AdvanceTimes {
+                        target: None,
+                        count,
+                    })
+                },
+            )),
             ..Definition::EMPTY
         },
     ),

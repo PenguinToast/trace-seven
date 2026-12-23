@@ -22,7 +22,9 @@ pub(super) struct Outer {
     copies: u16,
     bypassed: Option<Uid>,
     assigned: Vec<Uid>,
-    added_types: Vec<(Uid, Uid, std::borrow::Cow<'static, str>)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    no_end: Option<crate::Source>,
+    added_types: Vec<(crate::Source, Uid, std::borrow::Cow<'static, str>)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     card_types: Vec<(Uid, Kind)>,
     boosts: Vec<(Uid, i16)>,
@@ -43,6 +45,20 @@ pub(super) struct Outer {
     index: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) temporary: Option<Box<Piece>>,
+}
+
+impl Run {
+    /// Nested encounters temporarily change the encountered ice but leave
+    /// the traversal cursor at the interrupted movement window.
+    pub(super) fn traversing_past_ice(&self) -> bool {
+        let (phase, ice) = self
+            .forced
+            .first()
+            .map_or((self.phase, self.ice), |outer| (outer.phase, outer.ice));
+        self.redirecting.is_none()
+            && matches!(phase, Window::Movement | Window::JackOut)
+            && (ice.is_some() || self.replacement_ice.is_some())
+    }
 }
 
 /// A central ice is not installed. Encounter a temporary rezzed copy
@@ -121,6 +137,7 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<Piece>>) -> Result<()> {
         copies: r.copies,
         bypassed: r.bypassed.take(),
         assigned: std::mem::take(&mut r.assigned),
+        no_end: r.no_end.take(),
         added_types: std::mem::take(&mut r.added_types),
         card_types: std::mem::take(&mut r.card_types),
         boosts: short,
@@ -145,6 +162,13 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<Piece>>) -> Result<()> {
 pub(super) fn resume(g: &mut Game) -> Result<()> {
     let r = current(g)?;
     let outer = r.forced.pop().ok_or("Missing outer encounter")?;
+    // A temporary copy existed only during this encounter. A later pass
+    // cannot refer to it after the physical card resumes being accessed.
+    if let Some(copy) = &outer.temporary
+        && r.last_encountered == Some(copy.uid)
+    {
+        r.last_encountered = None;
+    }
     r.ice = outer.ice;
     r.copied_rule = outer.copied_rule;
     r.phase = outer.phase;
@@ -158,6 +182,7 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.assigned = outer.assigned;
     r.copies = outer.copies;
     r.bypassed = outer.bypassed;
+    r.no_end = outer.no_end;
     r.added_types = outer.added_types;
     r.card_types = outer.card_types;
     r.boosts.extend(outer.boosts);
@@ -183,6 +208,24 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
+    /// A physical card can return from the heap with the same UID. Its new
+    /// installation inherits neither a used run ability nor a pump, even
+    /// when the encounter that granted it is temporarily suspended.
+    pub(crate) fn forget_installation(&mut self, uid: Uid) {
+        self.break_locks.retain(|lock| lock.target.uid != uid);
+        self.activated.retain(|&source| source != uid);
+        self.boosts.retain(|&(p, _)| p != uid);
+        self.retained_boosts.retain(|&(p, _)| p != uid);
+        self.breaks.encounter_bonus.retain(|&(p, _)| p != uid);
+        for encounter in &mut self.forced {
+            encounter.boosts.retain(|&(p, _)| p != uid);
+            encounter.bonuses.retain(|&(p, _)| p != uid);
+        }
+        if let Some(outer) = &mut self.suspended {
+            outer.forget_installation(uid);
+        }
+    }
+
     pub(super) fn resolving_assignment(&self, source: Uid) -> bool {
         let active = |phase: Window, assigned: &[Uid]| {
             phase.name() == "encounter-ice"

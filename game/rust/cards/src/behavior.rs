@@ -10,6 +10,23 @@ use trace7_catalog::{Kind, PrintId, Side};
 pub type Result<T = ()> = std::result::Result<T, &'static str>;
 pub type Handler = fn(&mut dyn Actions) -> Result;
 
+/// Who performs a public reveal. Both forms keep the resolving ability
+/// or play as the cause of the event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevealBy {
+    Controller,
+    Card,
+}
+
+/// A printed victory condition can depend on the resulting counter balance.
+/// The engine binds a returned victory to that specific counter change.
+pub struct Victory {
+    pub winner: Side,
+    pub reason: &'static str,
+}
+
+pub type AfterCounters = fn(&mut dyn Actions, i16) -> Result<Option<Victory>>;
+
 pub type Callback = fn(&Context) -> Decision;
 
 /// Adding a card to a score area is distinct from scoring or stealing it.
@@ -106,6 +123,8 @@ pub struct Stats {
 
 #[derive(Clone, Copy)]
 pub struct Context {
+    /// Protection at resolution, after any earlier simultaneous reactions.
+    pub unprotected_root: bool,
     /// Installed root cards on the attacked server, excluding hosted cards.
     pub attacked_root_size: usize,
     /// Names of face-down ice are never exposed to a card's offer.
@@ -133,7 +152,7 @@ pub struct Context {
 
 /// Facts evaluated on demand by a resolving card, after costs and any
 /// earlier instructions. Asking for a count never exposes the cards.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Count {
     ClickGainsDuringRuns,
     ClicksLostThisRun,
@@ -151,6 +170,9 @@ pub enum Count {
     ProtectedRemotes,
     AdvancedCards,
     ProtectingIce,
+    EncounterRows,
+    EncounteredRezCost,
+    PrintedX,
     RezzedAssetsHere,
     ProtectsCentral,
     InstalledRunnerKind(trace7_catalog::Kind),
@@ -171,7 +193,6 @@ pub enum Count {
 /// resulting triggers. A card never receives the underlying position.
 pub trait Actions {
     fn name_print(&mut self, id: PrintId);
-    fn waive_next_steal(&mut self, id: PrintId) -> Result;
     fn create_events(&mut self, print: &str, count: u8) -> Result;
     /// Reveal a fixed sample. Take matching prints immediately, then offer
     /// each remaining physical copy for the printed ability price.
@@ -179,8 +200,8 @@ pub trait Actions {
     fn context(&self) -> Context;
     fn flip(&mut self) -> Result<u8>;
     /// Counters held on the source are separate from the Corp's publicity.
-    fn change_bad_publicity_counters(&mut self, delta: i16) -> Result<i16>;
-    fn win(&mut self, side: Side, reason: &'static str);
+    fn change_bad_publicity_counters(&mut self, delta: i16, after: Option<AfterCounters>)
+    -> Result;
     /// Read the source's current location after intervening effects.
     fn in_unprotected_root(&self) -> bool;
     /// Queue a sequence in printed order under this source and controller.
@@ -194,12 +215,19 @@ pub trait Actions {
     /// Repeat after all reactions only if the named print was lost to this batch.
     fn damage_and_repeat_on_hit(&mut self, amount: usize, kind: Damage, named: PrintId) -> Result;
     fn reveal_source(&mut self) -> Result;
+    fn announce_type(&mut self, kind: Kind);
+    /// Reveal and add the top card of the stack to the grip without drawing.
+    fn reveal_stack_to_grip(&mut self) -> Result<Option<PrintId>>;
     /// A public reveal returns the physical copy for further instructions.
     /// This is a resolution action, never a fact visible when building an offer.
-    fn announce_type(&mut self, kind: Kind);
-    fn reveal_top(&mut self, side: Side) -> Option<(u32, PrintId)>;
+    fn reveal_top(&mut self, side: Side, by: RevealBy) -> Option<(u32, PrintId)>;
+    /// Damage points taken by the Runner this turn, including bonuses.
+    fn damage_taken(&self) -> u16;
+    /// Resolve a fixed batch without revealing the order of the remaining deck.
+    fn trash_top(&mut self, deck: Side, by: Side, count: u16) -> Result;
     fn trash(&mut self, uid: u32) -> Result;
     fn trash_source(&mut self) -> Result;
+    fn rehost_inward(&mut self) -> Result<crate::ice::HostMovement>;
     fn trash_random_grip(&mut self) -> Result;
     fn trash_random_grip_by(&mut self, by: Side) -> Result;
     /// Snapshot the attacked server at resolution, then apply one trash batch.
@@ -208,9 +236,12 @@ pub trait Actions {
     fn unpreventable_tag(&mut self, count: u8) -> Result;
     fn remove_tags(&mut self, count: u8) -> Result;
     fn spend_advancement(&mut self, count: u8) -> Result;
+    /// Remove the physical counters on this source, excluding virtual bonuses.
+    fn clear_advancements(&mut self) -> Result;
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result;
     fn lose_clicks(&mut self, side: Side, count: u8) -> Result;
     fn count(&self, what: Count) -> i16;
+    fn other_scored_copy(&self) -> bool;
     fn gain(&mut self, side: Side, amount: i16) -> Result;
     fn change_next_clicks(&mut self, delta: i16) -> Result;
     /// A loss after the opening paid window triggers click-loss reactions.
@@ -265,6 +296,9 @@ pub trait Actions {
     fn advance_source(&mut self, count: i16) -> Result;
     fn protect_title(&mut self) -> Result;
     fn mark_used(&mut self) -> Result;
+    /// A free install still opens the normal replacement and on-install windows.
+    fn install_on_attacked_server(&mut self, uid: u32, depth: usize) -> Result;
+    fn approached_ice(&self) -> bool;
     fn jack_out(&mut self) -> Result;
     fn claim_first_advance(&mut self) -> bool;
     fn change_virus(&mut self, amount: i16) -> Result;
@@ -339,13 +373,24 @@ impl Naming {
 
 impl Decision {
     pub(crate) fn runner_confirm(question: Text, yes: Handler) -> Self {
+        Self::runner_offer(question, Branch::new(Label::Answer, yes))
+    }
+
+    pub(crate) fn runner_offer(question: Text, yes: Branch) -> Self {
         Self::Choose(Choice {
             side: Side::Runner,
             prompt: Prompt::Message(question),
-            yes: Branch::new(Label::Answer, yes),
+            yes,
             no: Branch::new(Label::Answer, |_| Ok(())),
         })
     }
+}
+
+/// Information available to a card filtering copies in its owner's hand.
+/// The copy identifier is passed only to the validated continuation.
+pub struct HandCard {
+    pub print: PrintId,
+    pub can_install_at_attacked_server: bool,
 }
 
 // A handler returns one transient decision by value. Keeping its two branches
@@ -354,6 +399,12 @@ impl Decision {
 pub enum Decision {
     Done,
     AssignServer,
+    FromHand {
+        prompt: &'static str,
+        eligible: fn(HandCard) -> bool,
+        optional: bool,
+        then: fn(&mut dyn Actions, u32) -> Result,
+    },
     Apply(Handler),
     Choose(Choice),
     /// Choose a type from an ordered list. Use the source's title for
@@ -380,7 +431,7 @@ pub enum Decision {
     },
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Price {
     pub credits: i16,
     pub clicks: u8,
@@ -419,16 +470,58 @@ pub struct Branch {
     pub label: Label,
     pub price: Price,
     pub payment: Payment,
-    pub resolve: Handler,
+    body: Body,
+}
+
+/// Keep fixed instructions available as data, including the boundary between
+/// a paid cost and the effects that still have to resolve after an interruption.
+enum Body {
+    Instructions(std::borrow::Cow<'static, [Effect]>),
+    Dynamic(Handler),
 }
 
 impl Branch {
     pub fn new(label: Label, resolve: Handler) -> Self {
+        Self::with_body(label, Body::Dynamic(resolve))
+    }
+
+    pub fn steps(label: Label, effects: &'static [Effect]) -> Self {
+        Self::with_body(
+            label,
+            Body::Instructions(std::borrow::Cow::Borrowed(effects)),
+        )
+    }
+
+    /// Preserve values known only when the choice opens, such as which
+    /// copy is being encountered. Static branches need no heap allocation.
+    pub fn resolved_steps<const N: usize>(label: Label, effects: [Effect; N]) -> Self {
+        Self::with_body(
+            label,
+            Body::Instructions(std::borrow::Cow::Owned(effects.into())),
+        )
+    }
+
+    fn with_body(label: Label, body: Body) -> Self {
         Self {
             label,
             price: Price::default(),
             payment: Payment::Ordinary,
-            resolve,
+            body,
+        }
+    }
+
+    pub fn instructions(&self) -> Option<&[Effect]> {
+        match &self.body {
+            Body::Instructions(effects) => Some(effects),
+            Body::Dynamic(_) => None,
+        }
+    }
+
+    /// Called by the rules after validating the answer and paying its price.
+    pub fn resolve(&self, actions: &mut dyn Actions) -> Result {
+        match &self.body {
+            Body::Instructions(effects) => actions.queue(effects),
+            Body::Dynamic(handler) => handler(actions),
         }
     }
 

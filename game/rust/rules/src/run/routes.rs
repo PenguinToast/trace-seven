@@ -4,6 +4,11 @@ use super::*;
 use trace7_cards::ice::{Bypass, BypassCost};
 use trace7_cards::{Modifier, Redirect, RedirectOption};
 
+mod bypasses;
+pub(crate) use bypasses::resume_bypasses;
+use bypasses::select_bypass;
+pub(super) use bypasses::{next_bypass, offer_bypass};
+
 fn modifiers(g: &Game, uid: Uid) -> &'static [Modifier] {
     g.piece(uid)
         .filter(|_| !g.silenced_by_host(uid))
@@ -58,9 +63,20 @@ pub fn stealth_cost(g: &Game, action: &Action) -> Option<(Uid, i16)> {
     Some((uid, price))
 }
 
+impl Run {
+    pub(crate) fn increase_access(&mut self, n: usize) -> Result<()> {
+        self.remaining = self.remaining.checked_add(n).ok_or("Access limit")?;
+        Ok(())
+    }
+}
+
 pub fn extra_access(g: &mut Game, n: usize) -> Result<()> {
-    let r = current(g)?;
-    r.remaining = r.remaining.checked_add(n).ok_or("Access limit")?;
+    current(g)?.increase_access(n)?;
+    // This is an actual increase during the breach. Retain the paid
+    // instruction as its owner, independent of the run's starting source.
+    if n > 0 {
+        g.record_occurrence(crate::Occurrence::ExtraAccess(n));
+    }
     Ok(())
 }
 pub fn remaining(g: &Game) -> usize {
@@ -167,17 +183,31 @@ pub(super) fn redirect(g: &Game, r: &Run) -> Option<(Uid, Redirect)> {
     (route.stealth() == 0 || crate::pay::stealth(g, uid) >= route.stealth()).then_some((uid, route))
 }
 
+/// A change at would-succeed timing must leave all approach reactions
+/// on the original server, including any payments due there.
+pub(super) fn approach_redirect(g: &Game, r: &Run) -> Option<(Uid, Redirect)> {
+    redirect(g, r).filter(|(_, route)| {
+        !matches!(
+            route,
+            Redirect::Optional {
+                only_on_success: true,
+                ..
+            }
+        )
+    })
+}
+
 pub(super) fn early_redirect(g: &Game) -> Option<(Uid, &'static [RedirectOption])> {
     let r = g.run.as_ref()?;
     if g.phase != Phase::Run
         || r.phase != Window::ApproachServer
         || g.side != Side::Runner
         || r.manual
-        || r.early.is_some()
+        || r.early_queued()
     {
         return None;
     }
-    let (uid, Redirect::Optional { choices, .. }) = redirect(g, r)? else {
+    let (uid, Redirect::Optional { choices, .. }) = approach_redirect(g, r)? else {
         return None;
     };
     Some((uid, choices))
@@ -192,7 +222,7 @@ pub(super) fn destinations(choices: &[RedirectOption]) -> impl Iterator<Item = C
 /// A successful run can redirect the breach only. An approach payment
 /// is due on the attacked server even when an effect changes which cards are accessed.
 pub(crate) fn approach_target(g: &Game, r: &Run, server: &str) -> bool {
-    match redirect(g, r) {
+    match approach_redirect(g, r) {
         Some((_, Redirect::Forced { to, .. })) => server == to.id(),
         Some((_, Redirect::Optional { choices, .. })) => {
             choices.iter().any(|c| server == c.destination.id())
@@ -203,6 +233,33 @@ pub(crate) fn approach_target(g: &Game, r: &Run, server: &str) -> bool {
 
 /// Only inspect potential destinations and visible root orientation when stopping priority.
 pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
+    run_root_at_risk(g, r, server) || (r.server != server && marked_breach(g, r, server))
+}
+
+pub(super) fn marked_breach(g: &Game, r: &Run, server: &str) -> bool {
+    !g.runner_state.mark_success
+        && g.runner_state
+            .mark
+            .as_deref()
+            .is_some_and(|mark| approach_target(g, r, mark))
+        && !r.success_blocked(g)
+        && crate::runner::active(g).any(|p| {
+            definition(p.id)
+                .and_then(|d| d.timing.first_mark_breach)
+                .is_some_and(|to| to.id() == server)
+        })
+}
+
+fn run_root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
+    if !r.success_blocked(g)
+        && r.source.is_some_and(|source| {
+            modifiers(g, source)
+                .iter()
+                .any(|m| matches!(m, Modifier::ReplaceSabotage(_)))
+        })
+    {
+        return false;
+    }
     if r.source
         .is_some_and(|source| modifiers(g, source).contains(&Modifier::OtherRootAccess))
     {
@@ -226,21 +283,19 @@ pub(crate) fn may_access(g: &Game, r: &Run) -> bool {
     if source.contains(&Modifier::OtherRootAccess) {
         return other_root_ids(g, r).next().is_some();
     }
-    source.iter().any(|m| {
-        matches!(
-            m,
-            Modifier::ReplaceRevealTrash(_) | Modifier::ReplaceSabotage(_)
-        )
-    }) || g.servers.iter().any(|site| {
-        root_at_risk(g, r, &site.id)
-            && (site.root_cards().next().is_some()
-                || match site.id.as_str() {
-                    "archives" => !g.corp.discard.is_empty(),
-                    "hq" => !g.corp.hand.is_empty(),
-                    "rd" => !g.corp.deck.is_empty(),
-                    _ => false,
-                })
-    })
+    source
+        .iter()
+        .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
+        || g.servers.iter().any(|site| {
+            run_root_at_risk(g, r, &site.id)
+                && (site.root_cards().next().is_some()
+                    || match site.id.as_str() {
+                        "archives" => !g.corp.discard.is_empty(),
+                        "hq" => !g.corp.hand.is_empty(),
+                        "rd" => !g.corp.deck.is_empty(),
+                        _ => false,
+                    })
+        })
 }
 
 /// A hidden card is a possible agenda without consulting its identity. A
@@ -285,11 +340,30 @@ pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
     })
 }
 
+pub(super) fn after_approach(g: &mut Game) -> Result<()> {
+    if let Some((
+        source,
+        Redirect::Optional {
+            only_on_success: true,
+            choices,
+            stealth,
+            ..
+        },
+    )) = redirect(g, active(g)?)
+    {
+        let run = current(g)?;
+        run.stealth = stealth;
+        run.ask(Window::Redirect, source, destinations(choices));
+        return Ok(());
+    }
+    success(g)
+}
+
 /// Redirection lands inside all ice. Only the destination server's
 /// approach reactions are eligible.
 pub(super) fn approach(g: &mut Game) -> Result<()> {
     let r = active(g)?;
-    match redirect(g, r) {
+    match approach_redirect(g, r) {
         Some((_, Redirect::Forced { to, .. })) => {
             super::reroute::redirect_inside(g, to.id())?;
         }
@@ -302,10 +376,12 @@ pub(super) fn approach(g: &mut Game) -> Result<()> {
             let r = current(g)?;
             r.stealth = stealth;
             r.ask(Window::Redirect, source, destinations(choices));
-            if let Some((uid, toll::Answer::Spend(choice @ Choice::Redirect(_)))) = r.early.take()
+            if let Some((uid, toll::Answer::Spend(choice @ Choice::Redirect(_)))) =
+                g.take_approach_answer()
                 && uid == source
-                && r.choices.contains(&choice)
+                && active(g)?.choices.contains(&choice)
             {
+                g.commit_approach_answer();
                 return super::apply(g, Action::Encounter(choice));
             }
             return Ok(());
@@ -448,6 +524,27 @@ pub(crate) fn can_bypass(g: &Game, uid: Uid) -> bool {
 }
 
 pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
+    complete_bypass(g, uid, None)
+}
+
+/// Spending from a hosted account can open a reaction window. The paid
+/// bypass belongs to the captured encounter, even if that window uses the
+/// same ice as a different target.
+pub(crate) fn resolve_paid_bypass(
+    g: &mut Game,
+    ice: Uid,
+    encounter: u16,
+    payment: super::BypassCharge,
+) -> Result<()> {
+    if !g.run.as_ref().is_some_and(|r| {
+        r.phase == Window::Bypass && r.ice == Some(ice) && r.active_encounter() == encounter
+    }) {
+        return Ok(());
+    }
+    complete_bypass(g, ice, Some(payment))
+}
+
+fn complete_bypass(g: &mut Game, uid: Uid, payment: Option<super::BypassCharge>) -> Result<()> {
     if active(g)?.ice != Some(uid) || !can_bypass(g, uid) {
         return Err("Cannot bypass this ice");
     }
@@ -458,136 +555,12 @@ pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
         r.clear_pending();
     }
     if !r.forced.is_empty() {
-        return super::bypass_encounter(g, uid);
+        return super::bypass_encounter(g, uid, payment);
     }
-    let bypass = super::record_bypass(g, uid);
-    let r = current(g)?;
+    // Bypass reactions can still affect the ice before it is passed.
     r.bypassed = Some(uid);
-    r.movement(Some(uid));
-    super::encounter::passed(g, uid)?;
-    super::delayed::end_encounter(g)?;
-    g.during_event(bypass, crate::runner::bypassed)
-}
-
-pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
-    let ice = g.piece(uid).ok_or("Missing encountered ice")?;
-    let allowed = can_bypass(g, uid);
-    let mut sources = Vec::new();
-    for p in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
-        if allowed && eligible(g, ice, p) {
-            sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::EncounteredIce)));
-        }
-        if p.host == Some(uid) && g.matches_subject(p, Event::HostEncountered, Some(uid)) {
-            sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::HostEncountered)));
-        }
-    }
-    if sources.is_empty() {
-        return Ok(false);
-    }
-    events::replace_pending(g, sources)?;
-    next_bypass(g)?;
-    Ok(true)
-}
-
-fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
-    let r = current(g)?;
-    let index = r
-        .pending
-        .iter()
-        .position(|t| t.order() == choice)
-        .ok_or("Missing bypass source")?;
-    let trigger = r.pending.remove(index);
     r.open(Window::Bypass);
-    if matches!(trigger.event, RunEvent::Emit(Event::HostEncountered)) {
-        let ice = r.ice.ok_or("Missing encountered ice")?;
-        let parent = r.trigger_parent;
-        let hosted = trigger.uid;
-        let original = g.piece(ice).ok_or("Missing encountered ice")?;
-        // Only previously *ineligible* tools may join after this effect.
-        // A declined bypass must not be offered again in the same encounter.
-        let latent = g
-            .rig
-            .iter()
-            .filter(|p| {
-                p.faceup
-                    && !g.suppressed(p.uid)
-                    && definition(p.id).is_some_and(|d| d.bypass.is_some())
-                    && !eligible(g, original, p)
-            })
-            .map(|p| p.uid)
-            .collect();
-        g.queue
-            .push(crate::effects::Task::ResumeBypasses { ice, latent });
-        return g.during_event(parent, |g| {
-            g.trigger_on(hosted, Event::HostEncountered, Some(ice))
-        });
-    }
-    r.focus = Some(trigger.uid);
-    Ok(())
-}
-
-/// A host reaction can change the encountered ice's strength or trash it.
-/// Re-evaluate the live set before following another scheduled instruction.
-pub(crate) fn resume_bypasses(g: &mut Game, uid: Uid, latent: &[Uid]) -> Result<()> {
-    let Some(run) = g
-        .run
-        .as_ref()
-        .filter(|r| r.phase == Window::Bypass && r.ice == Some(uid))
-    else {
-        return Ok(());
-    };
-    let Some(ice) = g.piece(uid).filter(|p| p.rezzed) else {
-        let r = current(g)?;
-        r.clear_pending();
-        r.open(Window::Displaced);
-        return Ok(());
-    };
-    let allowed = can_bypass(g, uid);
-    let mut pending = Vec::new();
-    for p in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
-        let remaining = |event| {
-            run.pending
-                .iter()
-                .any(|t| t.uid == p.uid && matches!(t.event, RunEvent::Emit(e) if e == event))
-        };
-        if allowed
-            && (latent.contains(&p.uid) || remaining(Event::EncounteredIce))
-            && eligible(g, ice, p)
-        {
-            pending.push(Trigger::new(p.uid, RunEvent::Emit(Event::EncounteredIce)));
-        }
-        if p.host == Some(uid) && remaining(Event::HostEncountered) {
-            pending.push(Trigger::new(p.uid, RunEvent::Emit(Event::HostEncountered)));
-        }
-    }
-    if !run
-        .pending
-        .iter()
-        .map(|t| t.uid)
-        .eq(pending.iter().map(|t| t.uid))
-    {
-        events::replace_pending(g, pending)?;
-    }
-    next_bypass(g)
-}
-
-// Keep the pending slots separate from the currently quoted cost. A saved
-// order selects a copy before Smart can fold an indistinguishable group.
-fn next_bypass(g: &mut Game) -> Result<()> {
-    if let Some(source) = events::scheduled(g) {
-        return select_bypass(g, source);
-    }
-    let r = active(g)?;
-    let ice = r.ice.ok_or("Missing encountered ice")?;
-    let Some(first) = r.pending.first() else {
-        current(g)?.open(Window::EncounterIce);
-        return encounter::start_triggers(g, ice);
-    };
-    if r.pending.len() == 1 {
-        return select_bypass(g, first.order());
-    }
-    current(g)?.open(Window::Bypass);
-    Ok(())
+    super::notify_bypass(g, uid, payment)
 }
 
 pub(super) fn offer_access(g: &Game, run: &Run, p: &Piece) -> Option<Trigger> {
@@ -639,24 +612,26 @@ pub(super) fn replace(g: &mut Game) -> Result<bool> {
     Ok(false)
 }
 
-fn additional_access(g: &Game, r: &Run) -> Option<u8> {
-    let p = &g.runner.identity;
-    if !matches!(r.server.as_str(), "rd" | "hq")
-        || r.broke_subroutine
-        || p.used == Some(g.serial)
-        || g.suppressed(p.uid)
-    {
-        return None;
+impl Run {
+    pub(crate) fn additional_access(&self, g: &Game) -> Option<u8> {
+        let p = &g.runner.identity;
+        if !matches!(self.breach_server(), "rd" | "hq")
+            || self.broke_subroutine
+            || p.used == Some(g.serial)
+            || g.suppressed(p.uid)
+        {
+            return None;
+        }
+        modifiers(g, p.uid).iter().find_map(|m| match m {
+            Modifier::ExtraWithoutBreaking(n) => Some(*n),
+            _ => None,
+        })
     }
-    modifiers(g, p.uid).iter().find_map(|m| match m {
-        Modifier::ExtraWithoutBreaking(n) => Some(*n),
-        _ => None,
-    })
 }
 
 pub(super) fn begin(g: &mut Game) -> Result<()> {
     let r = active(g)?;
-    if r.access_only.is_empty() && additional_access(g, r).is_some() {
+    if r.access_only.is_empty() && r.additional_access(g).is_some() {
         let uid = g.runner.identity.uid;
         let r = current(g)?;
         r.open(Window::AdditionalAccess);
@@ -693,18 +668,28 @@ fn continue_breach(g: &mut Game) -> Result<()> {
 }
 
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
-    if let Some((uid, n)) = stealth_cost(g, &a) {
+    if active(g)?.phase != Window::Bypass
+        && let Some((uid, n)) = stealth_cost(g, &a)
+    {
         crate::pay::stealth_pay(g, uid, n)?;
     }
     let r = active(g)?;
     match (r.phase, a) {
         (Window::Redirect, Action::Encounter(Choice::Redirect(target))) => {
-            let choice = r
-                .redirect_rule(g)
-                .and_then(|route| route.choice(target))
-                .ok_or("Invalid destination")?;
+            let route = r.redirect_rule(g).ok_or("Invalid redirect")?;
+            let choice = route.choice(target).ok_or("Invalid destination")?;
             super::reroute::redirect_inside(g, choice.destination.id())?;
-            approach_server(g)
+            if matches!(
+                route,
+                Redirect::Optional {
+                    only_on_success: true,
+                    ..
+                }
+            ) {
+                success(g)
+            } else {
+                approach_server(g)
+            }
         }
         (
             Window::Bypass,
@@ -742,42 +727,73 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let card = g.detach(source)?;
                 g.runner.removed.push(card);
             }
-            pass_bypassed(g, uid)
+            complete_bypass(
+                g,
+                uid,
+                (mode == Choice::BypassPower).then_some(super::BypassCharge::Power(1)),
+            )
         }
         (Window::Bypass, Action::Answer(yes)) => {
             let uid = r.ice.ok_or("Missing encountered ice")?;
             if yes {
                 let source = r.focus.ok_or("Missing bypass source")?;
                 let rule = r.bypass(g).ok_or("Invalid bypass")?;
+                let mut payment = None;
+                let depth = g.queue.len();
+                let encounter = r.active_encounter();
                 match rule.cost {
                     BypassCost::PerSubroutine(unit) => {
                         let price = r.per_row(unit).ok_or("Too many subroutines")?;
-                        crate::pay::ability_pay(g, source, price)?;
+                        payment = crate::pay::bypass(g, source, price, false)?;
                     }
                     BypassCost::Trash => g.trash_as_cost(source)?,
                     BypassCost::TrashOnUse => g.trash_by(Side::Runner, source)?,
-                    BypassCost::Power(n) => g.spend_power(source, n)?,
+                    BypassCost::Power(n) => {
+                        g.spend_power(source, n)?;
+                        payment = Some(super::BypassCharge::Power(n));
+                    }
                     BypassCost::PowerOrRemove { .. } => return Err("Choose a bypass cost"),
-                    BypassCost::Stealth(_) => {} // Paid with the other stealth costs above.
+                    BypassCost::Stealth(n) => {
+                        payment = crate::pay::bypass(g, source, n, true)?;
+                    }
                 }
                 if rule.once {
                     g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
                 }
-                pass_bypassed(g, uid)
+                if let Some(payment) = payment
+                    && g.queue.len() > depth
+                {
+                    g.queue.insert(
+                        depth,
+                        crate::effects::Task::ResolveBypass {
+                            ice: uid,
+                            encounter,
+                            payment,
+                        },
+                    );
+                    return Ok(());
+                }
+                complete_bypass(g, uid, payment)
             } else {
                 next_bypass(g)
             }
         }
         (Window::AccessCost, Action::Answer(yes)) => {
             if yes {
-                extra_access(g, 1)?;
+                // Payment earns an extra card from the successful central,
+                // even if another replacement later changes the breach.
+                let central = usize::from(r.server == "rd");
+                let n = &mut current(g)?.central_access[central];
+                *n = n.checked_add(1).ok_or("Access limit")?;
             }
             current(g)?.open(Window::Success);
             Ok(())
         }
         (Window::AdditionalAccess, Action::Answer(yes)) => {
             if yes {
-                let extra = additional_access(g, r).ok_or("Access bonus no longer available")?;
+                let extra = r
+                    .additional_access(g)
+                    .ok_or("Access bonus no longer available")?;
                 g.runner.identity.used = Some(g.serial);
                 extra_access(g, usize::from(extra))?;
             }

@@ -53,7 +53,7 @@ async fn bogus_sessions_cannot_allocate_rename_limits_or_exhaust_the_guest_pool(
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn password_failures_are_network_scoped_and_never_lock_an_authenticated_provider() {
-    replicas(|db, left, right| Box::pin(async move {
+    kdf::replicas(|db, left, right| Box::pin(async move {
         let a = Api {
             address: "192.0.2.1",
             ..provider(&left)
@@ -122,7 +122,7 @@ async fn password_failures_are_network_scoped_and_never_lock_an_authenticated_pr
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn renames_follow_live_seat_owners_and_preserve_custom_room_titles() {
-    clustered(|db, left, right| Box::pin(async move {
+    kdf::clustered(|db, left, right| Box::pin(async move {
         let (a, b) = (public_site(&left), public_site(&right));
         let first = a
             .call("register", signup(&db, "Pilot").await, "")

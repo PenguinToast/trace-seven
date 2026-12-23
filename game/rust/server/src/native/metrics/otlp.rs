@@ -136,6 +136,8 @@ impl Batch {
                     time_unix_nano: self.end,
                     count: bucket_counts.iter().sum(),
                     sum: Some(h.sum),
+                    min: h.min,
+                    max: h.max,
                     bucket_counts,
                     explicit_bounds: bounds.to_vec(),
                     ..Default::default()

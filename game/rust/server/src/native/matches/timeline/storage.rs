@@ -19,7 +19,33 @@ use trace7_live::manual::{Activity, MAX_DELTAS};
 mod cache;
 #[cfg(test)]
 mod payment_tests;
+pub(crate) mod preflight;
+mod reports;
 mod totals;
+pub(super) use totals::Progress;
+
+/// A bad recording blocks one game during preflight. A failed query prevents
+/// checking any further games. The live API still uses a safe public message.
+#[derive(Debug)]
+pub(super) enum BranchError {
+    Database(tokio_postgres::Error),
+    Invalid(String),
+}
+
+impl From<tokio_postgres::Error> for BranchError {
+    fn from(error: tokio_postgres::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+impl From<BranchError> for String {
+    fn from(error: BranchError) -> Self {
+        match error {
+            BranchError::Database(error) => database(error),
+            BranchError::Invalid(reason) => reason,
+        }
+    }
+}
 
 /// A stored action is interpreted against its actual parent, even across
 /// a checkpoint or rewind. No offer, label, card reference or board is saved.
@@ -65,7 +91,11 @@ impl Played {
 struct Facts<C = Command, A = Activity> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     memory: Option<Box<trace7_ai::Memory>>,
-    at: u64,
+    // Recording provenance only. Rebuilding a menu always uses current rules.
+    #[serde(rename = "v", default, skip_serializing_if = "Option::is_none")]
+    release: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at: Option<u64>,
     timing: Timing,
     decision: Option<Played<C>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,7 +108,7 @@ struct Facts<C = Command, A = Activity> {
 
 /// Prefix sums and live parent references, scoped to this authenticated
 /// branch. A random seek never needs to scan back to an interrupted play.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Default)]
 struct Offsets {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     observers: Option<Box<super::observers::Cursors>>,
@@ -86,6 +116,25 @@ struct Offsets {
     events: [u64; 2],
     #[serde(default, skip_serializing_if = "Anchors::empty")]
     anchors: [Anchors; 2],
+}
+
+impl Offsets {
+    /// A seek may begin in the middle of a branch. Once the parent has
+    /// been rendered, take all subsequent cursors from that rendering.
+    /// A new caption or a different audience split may change its length.
+    fn after(point: &Point) -> Self {
+        Self {
+            observers: point.observers.as_deref().map(super::observers::cursors),
+            logs: point.cursors.map(|cursor| cursor.logs),
+            events: point.cursors.map(|cursor| cursor.events),
+            anchors: point.anchors.clone(),
+        }
+    }
+    fn apply(&self, events: &mut Events<'_>) {
+        events.log = self.logs;
+        events.counts = self.events;
+        events.anchors.clone_from(&self.anchors);
+    }
 }
 
 pub(super) enum Mode {
@@ -129,6 +178,7 @@ impl Point {
         for (side, view) in SIDES.into_iter().zip(&mut self.views) {
             let i = side as usize;
             let projected = events.project(game, side, actor, kind, view);
+            self.cursors[i] = projected.cursor;
             self.anchors[i] = projected.anchors;
             self.masked[i] = projected.masked;
             self.resources[i] = projected.resources;
@@ -171,26 +221,29 @@ impl Match {
         let views = boards(game);
         let activity = game.trusted_game().activity();
         let mut events = Events::capture(game);
-        if let Some((parent, slots)) = previous {
-            events.bind_slots(slots);
-            events.offsets(&parent.views);
-            events.anchors.clone_from(&parent.anchors);
-        }
-        let at = self.activity();
+        let seek = previous
+            .map(|(parent, slots)| {
+                events.bind_slots(slots);
+                Offsets::after(parent)
+            })
+            .unwrap_or_default();
+        seek.apply(&mut events);
+        // Keep exact activity for timeouts. The public record has only
+        // second precision and never dates a private timing preference.
+        let at = (!decision
+            .as_ref()
+            .is_some_and(|d| matches!(d.command, Command::Preference(_))))
+        .then(|| self.activity() / 1000 * 1000);
+        let release = crate::native::releases::number().map_err(|_| ARCHIVE)?;
         let facts = Facts {
+            release: (release != 0).then_some(release),
             memory: previous.and_then(|(p, _)| p.memory.clone()),
             at,
             timing: timing.clone(),
             decision: decision.as_ref().map(Played::from),
             activity: (!activity.is_empty()).then_some(activity),
             payment: payment_guard(game),
-            seek: Offsets {
-                observers: previous
-                    .and_then(|(p, _)| p.observers.as_deref().map(super::observers::cursors)),
-                logs: events.log,
-                events: events.counts,
-                anchors: events.anchors.clone(),
-            },
+            seek,
         };
         let binding = self.binding(self.head);
         let save = || binding.save_step(game, &facts, base);
@@ -207,13 +260,21 @@ impl Match {
         )
         .await
         .map_err(database)?;
-        cache::remember(self, &frame, base);
+        let progress = Progress::record(
+            previous.and_then(|(prior, _)| prior.progress),
+            game.trusted_game(),
+            &facts,
+        );
+        cache::remember(self, &frame, base, progress);
         let observers = facts.seek.observers;
         let mut point = Point {
+            progress,
+            review: None,
             memory: facts.memory,
             masked: Default::default(),
             observers: None,
             resources: Default::default(),
+            cursors: Default::default(),
             anchors: Default::default(),
             frame,
             parent,
@@ -243,6 +304,30 @@ impl Match {
         Ok(frame)
     }
 
+    // Share the signed resume checks with save preflight. Validation must
+    // never depend on building a seat's display or interpreting its text.
+    fn decode(&self, frame: &Frame, mode: Mode) -> Result<(ManualMatch, Facts)> {
+        let rev = frame.step() as i32;
+        let binding = self.binding(rev);
+        let (game, facts): (_, Facts) = match mode {
+            Mode::Playback => binding.read_step(frame),
+            Mode::Resume => binding.resume_step(frame),
+        }
+        .map_err(|_| ARCHIVE)?;
+        // The summary may be read independently for profiles and rematches.
+        // It cannot override the outcome sealed into this branch's head.
+        if rev == self.head && game.trusted_game().result() != self.winner {
+            return Err(ARCHIVE.into());
+        }
+        if matches!(mode, Mode::Resume) && facts.payment != payment_guard(&game) {
+            return Err(ARCHIVE.into());
+        }
+        if facts.decision.is_none() != (rev == 0) {
+            return Err(ARCHIVE.into());
+        }
+        Ok((game, facts))
+    }
+
     /// Reuse a just-projected predecessor for streaming reads. A cold seek
     /// only decodes two games. No historical command is ever executed.
     pub(super) fn read(
@@ -256,18 +341,11 @@ impl Match {
         if base.map(Frame::step) != frame.parent() {
             return Err(ARCHIVE.into());
         }
-        let binding = self.binding(rev);
-        let (game, facts): (_, Facts) = match mode {
-            Mode::Playback => binding.read_step(&frame),
-            Mode::Resume => binding.resume_step(&frame),
-        }
-        .map_err(|_| ARCHIVE)?;
-        if matches!(mode, Mode::Resume) && facts.payment != payment_guard(&game) {
-            return Err(ARCHIVE.into());
-        }
+        let (game, facts) = self.decode(&frame, mode)?;
+        let cached = cached.filter(|(_, point)| frame.parent() == Some(point.frame.step()));
         let cold;
         let prior = if let Some(base) = base {
-            if let Some((previous, point)) = cached.filter(|(_, p)| p.frame.step() == base.step()) {
+            if let Some((previous, point)) = cached {
                 Some((previous, Some(&point.views)))
             } else {
                 let (previous, _): (_, serde::de::IgnoredAny) = self
@@ -293,14 +371,16 @@ impl Match {
         if let Some((before, _)) = prior {
             events.bind_previous(before);
         }
-        events.log = facts.seek.logs;
-        events.counts = facts.seek.events;
-        events.anchors = facts.seek.anchors;
+        let seek = cached.map_or(facts.seek, |(_, parent)| Offsets::after(parent));
+        seek.apply(&mut events);
         let mut point = Point {
+            progress: None,
+            review: None,
             memory: facts.memory,
             masked: Default::default(),
             observers: None,
             resources: Default::default(),
+            cursors: Default::default(),
             anchors: Default::default(),
             parent: frame.parent().map_or(-1, |id| id as i32),
             frame,
@@ -309,13 +389,21 @@ impl Match {
             decision,
             views,
         };
-        point.project(&game, events, facts.seek.observers);
+        point.project(&game, events, seek.observers);
         Ok((game, point))
     }
 
     pub(super) async fn branch(&self, tx: &Transaction<'_>) -> Result<Vec<(i32, i32)>> {
-        // Only return ancestors of the current head. Other branches may
-        // contain hidden information from a later, discarded timeline.
+        self.branch_at(tx, self.head).await.map_err(Into::into)
+    }
+
+    /// Follow only the requested ancestry. A report may authorize a discarded
+    /// head. It must not replace the active head or its sealed result check.
+    pub(super) async fn branch_at(
+        &self,
+        tx: &Transaction<'_>,
+        head: i32,
+    ) -> std::result::Result<Vec<(i32, i32)>, BranchError> {
         let rows = tx
             .query(
                 "WITH RECURSIVE path(rev,parent) AS (
@@ -323,16 +411,15 @@ impl Match {
             UNION ALL SELECT s.rev,s.parent FROM native_steps s JOIN path p ON s.rev=p.parent
               WHERE s.id=$1 AND p.parent>=0 AND p.parent<p.rev)
             SELECT rev,parent FROM path ORDER BY rev",
-                &[&self.id, &self.head],
+                &[&self.id, &head],
             )
-            .await
-            .map_err(database)?;
+            .await?;
         let path: Vec<(i32, i32)> = rows
             .into_iter()
             .map(|row| (row.get(0), row.get(1)))
             .collect();
-        if path.first() != Some(&(0, -1)) || path.last().map(|x| x.0) != Some(self.head) {
-            return Err(ARCHIVE.into());
+        if path.first() != Some(&(0, -1)) || path.last().map(|x| x.0) != Some(head) {
+            return Err(BranchError::Invalid(ARCHIVE.into()));
         }
         Ok(path)
     }
@@ -344,7 +431,7 @@ impl Match {
         tx: &Transaction<'_>,
         path: &[(i32, i32)],
         mut visit: impl FnMut(usize, Frame, Option<&Frame>) -> Result<()>,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), BranchError> {
         let mut base: Option<Frame> = None;
         let mut index = 0;
         for chunk in path.chunks(256) {
@@ -357,25 +444,26 @@ impl Match {
                  WHERE id=$1 AND rev=ANY($2) AND octet_length(frame)<=$3 ORDER BY rev",
                     params,
                 )
-                .await
-                .map_err(database)?;
+                .await?;
             tokio::pin!(rows);
-            while let Some(row) = rows.try_next().await.map_err(database)? {
-                let frame = self.open(&row, base.as_ref())?;
+            while let Some(row) = rows.try_next().await? {
+                let frame = self
+                    .open(&row, base.as_ref())
+                    .map_err(BranchError::Invalid)?;
                 let parent = base.as_ref().map(Frame::step);
                 if frame.parent() != parent
                     || path.get(index)
                         != Some(&(frame.step() as i32, parent.map_or(-1, |s| s as i32)))
                 {
-                    return Err(ARCHIVE.into());
+                    return Err(BranchError::Invalid(ARCHIVE.into()));
                 }
-                visit(index, frame.clone(), base.as_ref())?;
+                visit(index, frame.clone(), base.as_ref()).map_err(BranchError::Invalid)?;
                 base = Some(frame);
                 index += 1;
             }
         }
         if index != path.len() {
-            return Err(ARCHIVE.into());
+            return Err(BranchError::Invalid(ARCHIVE.into()));
         }
         Ok(())
     }
@@ -425,6 +513,7 @@ impl Match {
                 return Ok(cache::Pair {
                     frame,
                     parent: base,
+                    progress: cache::inherited_progress(self, rev, &row),
                 });
             }
             base = Some(frame);
@@ -437,7 +526,57 @@ impl Match {
         tx: &(impl GenericClient + Sync),
         rev: i32,
     ) -> Result<(ManualMatch, Point)> {
-        self.restore_position(tx, rev, true).await
+        let (game, mut point) = self.restore_position(tx, rev, true).await?;
+        if rev == self.head {
+            point.review = self.rewind_review(tx).await?;
+        }
+        Ok((game, point))
+    }
+
+    /// Fallback for an authenticated Heist head whose unfinished decision
+    /// cannot be bound to current rules. Never turn a corrupt frame, failed
+    /// signature or missing parent into a view or a playable position.
+    pub(in super::super) async fn retired_heist(
+        &self,
+        tx: &Transaction<'_>,
+    ) -> Result<(ManualMatch, Point)> {
+        use trace7_live::manual::Failure;
+        let cache::Pair { frame, parent, .. } = self.load_pair(tx, self.head).await?;
+        let retired = match self.binding(self.head).resume_step::<Facts>(&frame) {
+            Err(Failure::Unsupported) => true,
+            Ok((game, facts)) => facts.payment.is_some() && facts.payment != payment_guard(&game),
+            Err(Failure::Limit | Failure::Corrupt) => false,
+        };
+        if !retired {
+            return Err(ARCHIVE.into());
+        }
+        // Playback rechecks the registry, deck scope, capabilities and
+        // generation, skipping only validation of the live continuation.
+        let (game, point) = self.read(frame, parent.as_ref(), None, Mode::Playback)?;
+        if game.trusted_game().heist.is_none() || game.trusted_game().is_finished() {
+            return Err(ARCHIVE.into());
+        }
+        Ok((game, point))
+    }
+
+    /// An open vote references an authenticated edge. Both seat captions
+    /// and its public pre-move context can be rebuilt without applying it.
+    pub(in super::super) async fn rewind_review(
+        &self,
+        tx: &(impl GenericClient + Sync),
+    ) -> Result<Option<Box<super::Review>>> {
+        let Some(vote) = &self.rewind else {
+            return Ok(None);
+        };
+        let cache::Pair { frame, parent, .. } = self.load_pair(tx, vote.first).await?;
+        let base = parent
+            .as_ref()
+            .filter(|p| p.step() as i32 == vote.to)
+            .ok_or(ARCHIVE)?;
+        let (before, _): (_, serde::de::IgnoredAny) =
+            self.binding(vote.to).read_step(base).map_err(|_| ARCHIVE)?;
+        let (_, point) = self.read(frame, Some(base), None, Mode::Playback)?;
+        Ok(Some(Box::new(super::Review::new(&before, &point)?)))
     }
 
     /// Traversing a branch is read-only. An obsolete pending payment
@@ -447,7 +586,7 @@ impl Match {
         tx: &(impl GenericClient + Sync),
         rev: i32,
     ) -> Result<Point> {
-        let cache::Pair { frame, parent } = self.load_pair(tx, rev).await?;
+        let cache::Pair { frame, parent, .. } = self.load_pair(tx, rev).await?;
         let (_, point) = self.read(frame, parent.as_ref(), None, Mode::Playback)?;
         Ok(point)
     }
@@ -475,13 +614,18 @@ impl Match {
             None
         };
         let warm = cached.is_some();
-        let cache::Pair { frame, parent } = match cached {
+        let cache::Pair {
+            frame,
+            parent,
+            progress,
+        } = match cached {
             Some(pair) => pair,
             None => self.load_pair(tx, rev).await?,
         };
         let (mut game, mut point) = self.read(frame, parent.as_ref(), None, Mode::Resume)?;
+        point.progress = progress;
         if use_cache && !warm {
-            cache::remember(self, &point.frame, parent.as_ref());
+            cache::remember(self, &point.frame, parent.as_ref(), progress);
         }
         if rev == self.head
             && let Some(pending) = &self.pending_timing

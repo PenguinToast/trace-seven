@@ -3,7 +3,7 @@
 use super::{Choice, INVALID, Pending, finish, install, interrupt, modifiers};
 use crate::{Action, Game, Kind, Piece, Result, Side::Runner, Uid};
 use serde::{Deserialize, Serialize};
-use trace7_cards::Modifier;
+use trace7_cards::{Modifier, selection::ProgramArea as Area};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgramPrompt {
@@ -81,9 +81,9 @@ pub(super) fn offer(g: &mut Game, source: Uid, prompt: ProgramPrompt) -> Result<
 pub(super) fn options(g: &Game, source: Uid, prompt: ProgramPrompt, out: &mut Vec<Action>) {
     use ProgramPrompt::*;
     if prompt == ChoosePile {
-        out.extend([0, 1].map(|n| Action::Runner(Choice::Amount(n))));
+        out.extend([Area::Stack, Area::Heap].map(|area| Action::Runner(Choice::Area(area))));
         if g.install_for_run(source) {
-            out.push(Action::Runner(Choice::Amount(2)));
+            out.push(Action::Runner(Choice::Decline));
         }
         return;
     }
@@ -110,11 +110,11 @@ pub(super) fn apply(
     use ProgramPrompt::*;
     finish(g)?;
     match (prompt, choice) {
-        (ChoosePile, Choice::Amount(0)) => {
+        (ChoosePile, Choice::Area(Area::Stack)) => {
             super::search_stack(g, super::After::SearchForTurn(source))
         }
-        (ChoosePile, Choice::Amount(1)) => offer(g, source, Heap),
-        (ChoosePile, Choice::Amount(2)) if g.install_for_run(source) => Ok(()),
+        (ChoosePile, Choice::Area(Area::Heap)) => offer(g, source, Heap),
+        (ChoosePile, Choice::Decline) if g.install_for_run(source) => Ok(()),
         (Grip | Stack | Heap, Choice::Pass) if prompt != Heap || g.install_for_run(source) => {
             g.runner_state.free_install = false;
             if prompt == Stack {
@@ -131,7 +131,7 @@ pub(super) fn apply(
                 g.run.as_mut().ok_or(INVALID)?.marked_programs.push(uid);
             } else {
                 g.runner_state.return_programs.push((source, uid));
-                g.runner_state.delayed.push(source);
+                g.delay_effect(source, Some(uid))?;
             }
             if prompt != Stack {
                 return super::install_free_from(g, uid, prompt == Heap);
@@ -146,12 +146,12 @@ pub(super) fn apply(
     }
 }
 
-pub(super) fn return_program(g: &mut Game, source: Uid) -> Result<()> {
+pub(crate) fn return_program(g: &mut Game, source: Uid, program: Option<Uid>) -> Result<()> {
     let Some(&(_, uid)) = g
         .runner_state
         .return_programs
         .iter()
-        .find(|&&(s, _)| s == source)
+        .find(|&&(s, uid)| s == source && program.is_none_or(|chosen| uid == chosen))
     else {
         return Ok(());
     };

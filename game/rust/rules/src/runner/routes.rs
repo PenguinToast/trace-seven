@@ -126,6 +126,9 @@ pub fn choose_run(g: &mut Game, source: Uid, spec: Run) -> Result<()> {
             _ => None,
         }
     };
+    // A run granted by an ability or a triggered instruction suspends
+    // its siblings just as a run printed on the event itself does.
+    g.queue.push(crate::effects::Task::AwaitRun(source));
     match single {
         Some(server) => run::start(g, &server, Some(source), spec),
         None => ask(g, Pending::Route { source, spec }),
@@ -216,6 +219,11 @@ fn add(g: &mut Game, found: Piece, reveal: Option<crate::EventRef>) -> Result<()
 }
 
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
+    if let Pending::RunToll { server, .. } = &pending
+        && matches!(choice, Choice::Confirm(false) | Choice::Pass)
+    {
+        run::fees::refused(g, server);
+    }
     match (pending, choice) {
         (
             Pending::ScoreToll {
@@ -299,7 +307,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 .iter()
                 .position(|p| p.uid == *uid && matches_search(search, p))
                 .ok_or(INVALID)?;
-            let mut found = g.runner.deck.remove(slot);
+            let mut found = g.edit_deck(crate::Side::Runner).remove(slot);
             g.shuffle(Runner);
             found.faceup = true;
             let reveal = g.reveal_one(crate::Side::Runner, found.id, Some(crate::Location::Deck));

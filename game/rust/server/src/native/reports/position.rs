@@ -7,7 +7,12 @@ use tokio_postgres::Transaction;
 
 const UNAVAILABLE: &str = "This position is unavailable. Remove the match reference and try again.";
 
-async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<(Value, bool)> {
+enum Record {
+    Native(Box<matches::Match>),
+    Archive(Value),
+}
+
+async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
     let at = now() as i64;
     if let Some(row) = tx.query_opt(
         "SELECT data FROM native_matches WHERE id=$1 AND owners @> ARRAY[$2::text]
@@ -16,8 +21,9 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<(Value, boo
            ELSE coalesce((data->>'replayExpiresAt')::bigint>$3,true)
             AND data->>'replayExpired' IS DISTINCT FROM 'true' END FOR UPDATE", &[&id,&owner,&at],
     ).await? {
-        let game = matches::profile::Record::native(row.try_get(0)?,id,owner).map_err(|_|UNAVAILABLE)?;
-        return Ok((game.brief,true));
+        let tokio_postgres::types::Json(game): tokio_postgres::types::Json<Box<matches::Match>> = row.try_get(0)?;
+        if game.id != id { return Err(UNAVAILABLE.into()); }
+        return Ok(Record::Native(game));
     }
     let row = tx
         .query_opt(
@@ -40,7 +46,7 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<(Value, boo
         at,
     )
     .ok_or(UNAVAILABLE)?;
-    Ok((brief, false))
+    Ok(Record::Archive(brief))
 }
 
 struct Step {
@@ -48,13 +54,10 @@ struct Step {
     retained: bool,
 }
 
-async fn branch(tx: &Transaction<'_>, native: bool, id: &str, mut head: i32) -> Result<Vec<Step>> {
-    let table = if native { "native_steps" } else { "steps" };
-    let sql = format!(
-        "SELECT rev,parent,octet_length(frame)>0 FROM {table}
-        WHERE id=$1 AND rev<=$2 ORDER BY rev DESC"
-    );
-    let rows = tx.query(&sql, &[&id, &head]).await?;
+async fn branch(tx: &Transaction<'_>, id: &str, mut head: i32) -> Result<Vec<Step>> {
+    let sql = "SELECT rev,parent,octet_length(frame)>0 FROM steps
+        WHERE id=$1 AND rev<=$2 ORDER BY rev DESC";
+    let rows = tx.query(sql, &[&id, &head]).await?;
     let mut path = Vec::new();
     for row in rows {
         let rev = row.try_get(0)?;
@@ -145,7 +148,41 @@ pub(super) async fn reference(
         return Err(INVALID.into());
     }
 
-    let (brief, native) = seat(tx, id, owner).await?;
+    let mut context = json!({"match":id,"branch":captured,"step":step,"perspective":perspective});
+    if let Some(n) = cursor {
+        context["move"] = n.into();
+    }
+    if let Some(version) = format {
+        context["formatVersion"] = version.into();
+    }
+
+    let brief = match seat(tx, id, owner).await? {
+        Record::Native(game) => {
+            let side = game
+                .report_seat(tx, owner, &pos["perspective"], page == "replay")
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+            let (head, revision) = game
+                .report_cursor(
+                    tx,
+                    i32::try_from(captured).map_err(|_| UNAVAILABLE)?,
+                    i32::try_from(step).map_err(|_| UNAVAILABLE)?,
+                    cursor
+                        .map(usize::try_from)
+                        .transpose()
+                        .map_err(|_| UNAVAILABLE)?,
+                    format == Some(3),
+                )
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+            context["step"] = head.into();
+            context["side"] = side.name().into();
+            context["revision"] = revision.into();
+            return Ok(context);
+        }
+        Record::Archive(brief) => brief,
+    };
+
     let side = brief["side"].as_str().ok_or(UNAVAILABLE)?;
     let granted = page == "replay"
         && !brief["winner"].is_null()
@@ -157,19 +194,13 @@ pub(super) async fn reference(
     {
         return Err(UNAVAILABLE.into());
     }
-    let path = branch(
-        tx,
-        native,
-        id,
-        i32::try_from(step).map_err(|_| UNAVAILABLE)?,
-    )
-    .await?;
+    let path = branch(tx, id, i32::try_from(step).map_err(|_| UNAVAILABLE)?).await?;
     let head = path.last().ok_or(UNAVAILABLE)?;
     let target = match cursor {
         None => head,
         Some(n) => {
             let n = usize::try_from(n).map_err(|_| UNAVAILABLE)?;
-            let i = if format == Some(3) && !native {
+            let i = if format == Some(3) {
                 portable(tx, id, &path, n).await?
             } else {
                 n
@@ -179,7 +210,7 @@ pub(super) async fn reference(
     };
     // Native checkpoints already survive every rewind. Older stores prune
     // abandoned frames unless marked in the original reported column.
-    if target.retained && !native {
+    if target.retained {
         let through = if head.retained { head.rev } else { target.rev };
         let ids: Vec<_> = path
             .iter()
@@ -192,13 +223,7 @@ pub(super) async fn reference(
         )
         .await?;
     }
-    let mut context = json!({"match":id,"branch":captured,"step":step,
-        "perspective":perspective,"side":side,"revision":target.rev});
-    if let Some(n) = cursor {
-        context["move"] = n.into();
-    }
-    if let Some(version) = format {
-        context["formatVersion"] = version.into();
-    }
+    context["side"] = side.into();
+    context["revision"] = target.rev.into();
     Ok(context)
 }

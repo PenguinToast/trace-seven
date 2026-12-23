@@ -55,6 +55,9 @@ pub struct RunNotes {
     pub install_before_run: Option<(&'static str, &'static str)>,
     /// A preceding effect reveals information before a server can be chosen.
     pub deferred_target: bool,
+    /// Warn before committing this nonrefundable cost when no server is
+    /// affordable. Never shortcut the intervening payment or effect.
+    pub commitment: Option<crate::ability::Text>,
     pub instead: Option<crate::selection::Instead>,
     /// A run can remember an installed source even if it is trashed along the way.
     pub retain_source: bool,
@@ -74,6 +77,7 @@ impl RunNotes {
         first_stop_price: None,
         first_matching_break: None,
         deferred_target: false,
+        commitment: None,
         instead: None,
         retain_source: false,
         first_encounter: None,

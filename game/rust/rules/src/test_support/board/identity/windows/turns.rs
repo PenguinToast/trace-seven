@@ -264,15 +264,27 @@ fn biotech_keeps_the_facility_secret_until_flipped_and_resolves_its_effect() {
         let old = discard(&mut b, "hedge_fund");
         let me = identity(&mut b, "jinteki_biotech_life_imagined");
         through(&mut b, pending);
+        assert_eq!(b.game.actions().len(), 3);
         exact(&mut b, Action::CorpChoice(Choice::Amount(n)));
         turn(&mut b, Corp);
         let before = frame(&b, Runner);
+        for seat in [Corp, Runner] {
+            let view = frame(&b, seat);
+            let choices = view["choices"].as_array().into_iter().flatten();
+            assert_eq!(
+                choices
+                    .into_iter()
+                    .any(|choice| choice["id"] == "jinteki_biotech_life_imagined"),
+                seat == Corp
+            );
+        }
         assert_eq!(
             before["corp"]["identity"]["id"],
             "jinteki_biotech_life_imagined"
         );
         assert!(before["corp"]["identity"]["face"].is_null());
         choose(&mut b, me);
+        assert_eq!(b.game.corp.clicks, 0);
         assert_eq!(b.game.corp.identity.face, n as u8);
         assert_eq!(frame(&b, Runner)["corp"]["identity"]["face"], n);
         if n == 3 {

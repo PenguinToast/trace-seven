@@ -14,6 +14,17 @@ fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
     let (hand, n) = match batch {
         ShuffleBatch::Hand(n) => (true, n),
         ShuffleBatch::Discard(n) => (false, n),
+        ShuffleBatch::Hosted(n) => {
+            let Some(host) = source else {
+                return language::msg("Runner shuffles the stack");
+            };
+            let key = if n == 1 {
+                "{card} shuffled {n} hosted card into the stack"
+            } else {
+                "{card} shuffled {n} hosted cards into the stack"
+            };
+            return json!({"key": key, "args": {"card": title(host), "n": n}});
+        }
     };
     let who = if source.is_some() {
         "{card}"
@@ -104,11 +115,12 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
             let Some(batch) = *batch else {
                 return w.silent(entry, event);
             };
-            let (from, count) = match batch {
-                ShuffleBatch::Hand(n) => ("hand", n),
-                ShuffleBatch::Discard(n) => ("discard", n),
+            let placement = match batch {
+                ShuffleBatch::Hand(n) => Some(("hand", n)),
+                ShuffleBatch::Discard(n) => Some(("discard", n)),
+                ShuffleBatch::Hosted(_) => None,
             };
-            if count != 0 {
+            if let Some((from, count)) = placement.filter(|(_, n)| *n != 0) {
                 event["from"] = from.into();
                 event["count"] = count.into();
             }
@@ -157,7 +169,10 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
             }
             if matches!(from, Location::Discard) {
                 event["kind"] = "recover".into();
-                let name = if w.has_view(side) || *public {
+                // The owner gets the title. A public observer needs the
+                // redacted recovery message even when the seat captions
+                // differ, so project this fact for each audience.
+                let name = if *public || w.discloses(side) {
                     title(*card)
                 } else {
                     language::msg("a facedown card")
@@ -197,12 +212,17 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
                     "destination":if hand.is_some() { "hand" } else { "deck" }}),
                 source,
             );
-            let private = if *reported {
-                w.has_view(side)
-            } else {
+            // The old hosted slot was visible to everyone. For a private
+            // swap even the existence of the hand movement can be secret.
+            let swap = !reported && hand.is_some();
+            // An unrevealed return has a public caption of its own. It
+            // cannot be recovered by intersecting two different messages.
+            let private = if swap || (*reported && !*public) {
                 w.discloses(side)
+            } else {
+                w.has_view(side)
             };
-            if !reported && !private && !w.public_swap(*card) {
+            if swap && !private && !w.public_swap(*card) {
                 return;
             }
             if private && let Some(hand) = hand {

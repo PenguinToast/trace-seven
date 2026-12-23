@@ -20,10 +20,16 @@ fn size(g: &Game, p: &Piece) -> i16 {
     {
         return 0;
     }
+    requirement(p)
+}
+
+/// A program's own requirement also determines whether a host can hold it,
+/// even if the host waives its contribution to the Runner's memory.
+pub(super) fn requirement(p: &Piece) -> i16 {
     let mut memory = p.id.card().memory.unwrap_or_default();
     for modifier in modifiers(p) {
         if let Modifier::MemoryPerPower(n) = modifier {
-            memory += p.power * n;
+            memory = memory.saturating_add(p.power.saturating_mul(*n));
         }
     }
     memory

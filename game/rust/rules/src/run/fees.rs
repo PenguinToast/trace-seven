@@ -31,7 +31,7 @@ impl Price {
             let site = g.server(server).ok_or("Missing server")?;
             for (card, price) in charges(g, site, basic) {
                 if price.clicks > 0 {
-                    clicks.push((crate::Source::from(card), price.clicks));
+                    clicks.push((crate::Source::from(card), card.face));
                 }
                 if price.credits > 0 {
                     credits.push((crate::Source::from(card), card.face));
@@ -41,8 +41,9 @@ impl Price {
         if self.credits > 0 {
             pay::run_toll(g, self.credits, credits)?;
         }
-        for (source, n) in clicks {
-            g.spend_from(Side::Runner, n, Some(source))?;
+        if self.clicks > 0 {
+            // One payment, including when multiple copies charge it.
+            g.spend_run_clicks(self.clicks, clicks)?;
         }
         Ok(())
     }
@@ -50,6 +51,21 @@ impl Price {
         self.credits = self.credits.saturating_add(other.credits);
         self.clicks = self.clicks.saturating_add(other.clicks);
     }
+}
+
+pub(crate) fn refused(g: &mut Game, server: &str) {
+    let Some(site) = g.server(server) else { return };
+    let cost = quote(g, site);
+    let sources = charges(g, site, false)
+        .map(|(p, _)| (crate::Source::from(p), p.face))
+        .collect();
+    g.record_occurrence(crate::Occurrence::RunRefused {
+        server: server.into(),
+        credits: cost.credits,
+        clicks: cost.clicks,
+        unaffordable: !cost.can_pay(g, false),
+        sources,
+    });
 }
 
 pub fn sources<'a>(
@@ -209,6 +225,7 @@ pub struct Offer<'a> {
     pub spent: Price,
     pub refund: u8,
     pub once: bool,
+    pub commitment: Option<trace7_cards::ability::Text>,
 }
 
 pub struct Shortfall<'a> {
@@ -263,6 +280,7 @@ pub(crate) fn offer<'a>(
     target: trace7_cards::Target,
     mut refund: u8,
     once: bool,
+    commitment: Option<trace7_cards::ability::Text>,
 ) -> Offer<'a> {
     let mut blank = false;
     if let Action::Play { uid, .. } = action
@@ -328,7 +346,30 @@ pub(crate) fn offer<'a>(
         spent,
         refund,
         once,
+        commitment,
     }
+}
+
+/// Quote from the live charge sources. A current can tax the first
+/// run and the first basic run independently, including after an event.
+pub(crate) fn forecast(g: &Game, site: &crate::Server) -> Option<crate::observation::RunCharge> {
+    let current = g.current(Side::Corp).map(|p| p.uid);
+    let mut once = Price::default();
+    let mut repeat = Price::default();
+    for (p, price) in charges(g, site, true) {
+        if Some(p.uid) == current {
+            once.add(price);
+        } else {
+            repeat.add(price);
+        }
+    }
+    (!once.free() || !repeat.free()).then(|| crate::observation::RunCharge {
+        server: site.id.clone(),
+        clicks: repeat.clicks.into(),
+        credits: repeat.credits.into(),
+        first_basic: once.clicks.into(),
+        first_run: once.credits.into(),
+    })
 }
 
 fn total(g: &Game, site: &crate::Server, basic: bool) -> Price {

@@ -1,4 +1,5 @@
 use crate::behavior::{Decision, when};
+use crate::selection::trade::{Area, Payment, Trade};
 use crate::shared::prelude::*;
 
 fn tag_for_access(g: &crate::behavior::Context) -> Decision {
@@ -45,9 +46,19 @@ pub(crate) const CARDS: crate::Definitions = &[
         "methuselah",
         &Definition {
             modifiers: &[Modifier::Memory(1), Modifier::RunCredits],
+            trade: Some(&Trade {
+                accepts: |id| id.card().kind == trace7_catalog::Kind::Hardware,
+                payment: Payment::Trash,
+                ..Trade::trash(
+                    Area::Grip,
+                    "Trash a hardware from your grip for 2 hosted credits",
+                    &[Effect::Store(2)],
+                )
+            }),
+            reactions: &[Reaction::optional(Event::RunStarted, |g| g.grip_size() > 0)],
             triggers: &[on(
                 Event::RunStarted,
-                Effect::RunnerPile(crate::selection::RunnerPile::TrashHardwareToStore(2)),
+                Effect::RunnerPile(crate::selection::RunnerPile::Trade),
             )],
             ..Definition::EMPTY
         },

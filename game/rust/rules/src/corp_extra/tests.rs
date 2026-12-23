@@ -884,7 +884,16 @@ fn arranging_and_drawing_before_mandatory_draw_preserves_the_other_cards() {
     g.apply(Action::Continue).unwrap();
     g.apply(Action::Answer(true)).unwrap();
     g.apply(Action::Select(top[2])).unwrap();
+    let prefix = [top[2], top[0], top[1], top[3]];
+    assert_eq!(std::array::from_fn(|i| g.corp.deck[i].uid), prefix);
     let mut g = restore(&g);
+    assert_eq!(std::array::from_fn(|i| g.corp.deck[i].uid), prefix);
+    let owner = crate::view::view(&g, Corp, &g.actions());
+    assert_eq!(owner["actions"][0]["deckPosition"], 2);
+    assert_eq!(owner["actions"][1]["deckPosition"], 3);
+    let opponent = crate::view::view(&g, crate::Side::Runner, &[]);
+    assert!(opponent.get("pickProgress").is_none());
+    assert!(!opponent.to_string().contains(&g.uid(top[2])));
     assert!(!g.actions().contains(&Action::Select(top[2])));
     g.apply(Action::Select(top[0])).unwrap();
     g.apply(Action::Answer(true)).unwrap();

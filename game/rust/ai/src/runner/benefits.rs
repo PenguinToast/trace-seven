@@ -1,0 +1,228 @@
+//! Public benefits of a play, kept separate from the costs of reaching the
+//! breach. The forecast does not inspect the hidden deck or a future draw.
+mod events;
+use super::*;
+use trace7_rules::cards::{AlternativeBreach, Central, Event, Run, effects, selection::Instead};
+
+impl Seat<'_> {
+    pub(super) fn known_rd_points(
+        &self,
+        site: &Server,
+        plan: Option<&Run>,
+        cash: i64,
+        clicks: i64,
+        grip: i64,
+    ) -> Option<i64> {
+        if site.id != "rd" || plan.is_some_and(|r| r.extra_access == Access::Bottom) {
+            return None;
+        }
+        let id = self.memory.knowledge.top()?;
+        let (credits, actions, cards) = self.future_steal(site, id)?;
+        (cash >= credits && clicks >= actions && grip >= cards)
+            .then_some(i64::from(id.card().points?))
+    }
+
+    pub(super) fn program_replacement(&self, via: PrintId, target: Option<PrintId>) -> Option<i64> {
+        let Instead::InstallFromStack {
+            discount_per_ice,
+            tags,
+        } = definition(via)?.run_notes.instead?
+        else {
+            return None;
+        };
+        let runner = &self.view.runner;
+        let cost = i64::from(tags) * 2;
+        if runner.deck == 0
+            || self.clicks < i64::from(tags)
+            || self
+                .memory
+                .knowledge
+                .top()
+                .is_some_and(|id| id.card().kind == Kind::Agenda)
+        {
+            return Some(0);
+        }
+        let reduction = i64::from(discount_per_ice) * self.server("rd").ice.len() as i64;
+        let candidates = self.remaining_stack();
+        let evaluate = |id: PrintId| -> Option<i64> {
+            let card = id.card();
+            if card.kind != Kind::Program
+                || self.installed(id.name())
+                || i64::from(card.memory.unwrap_or_default()) > runner.max_memory - runner.memory
+            {
+                return None;
+            }
+            let price = i64::from(card.cost?);
+            if self.credits < cost + (price - reduction).max(0) {
+                return None;
+            }
+            let breaker = definition(id)?.breaker?;
+            let value = self.breaker_install(
+                &Offer {
+                    id: Some(id),
+                    kind: "select",
+                    ..Default::default()
+                },
+                breaker,
+            );
+            (value >= 58).then_some(value + 10 * reduction.min(price))
+        };
+        if let Some(id) = target {
+            return Some(evaluate(id).unwrap_or(0));
+        }
+        Some(
+            candidates
+                .as_ref()
+                .or(self.own)?
+                .iter()
+                .filter(|(_, n)| **n > 0)
+                .filter_map(|(&id, _)| evaluate(id))
+                .max()
+                .unwrap_or(0),
+        )
+    }
+
+    pub(super) fn current_value(&self, d: &Definition) -> Option<i64> {
+        let corp = &self.view.corp;
+        d.modifiers.iter().find_map(|m| match m {
+            Modifier::CorpHandPerBadPublicity(n) if *n < 0 => Some(if corp.bad_pub > 0 {
+                60 + 10 * corp.bad_pub
+            } else {
+                0
+            }),
+            Modifier::RequirementPerCorpCopy(n) if *n > 0 => {
+                let repeat = corp.scored.iter().filter_map(|p| p.id).any(|id| {
+                    let copies = self
+                        .opponent
+                        .map_or(3, |list| list.get(&id).copied().unwrap_or_default());
+                    corp.scored.iter().filter(|p| p.id == Some(id)).count() < usize::from(copies)
+                });
+                Some(if repeat { 70 } else { 0 })
+            }
+            _ => None,
+        })
+    }
+
+    pub(super) fn hand_penalty_value(&self, d: &Definition) -> Option<i64> {
+        let limit = self.view.runner.limit;
+        d.ai.iter().find_map(|h| match *h {
+            Hint::IncomeWithHandPenalty(n) => Some(if limit - i64::from(n) >= 2 { 133 } else { 0 }),
+            _ => None,
+        })
+    }
+
+    pub(super) fn damage_at_success(&self, server: &str, grip: i64) -> bool {
+        matches!(server,"hq"|"rd") && grip<=0 && self.view.runner.active_identity.and_then(definition).is_some_and(|d|
+            d.ai.iter().any(|h|matches!(h,Hint::SelfDamageAtCentralPower(n) if self.view.runner.identity_counters.power>=i64::from(*n))))
+    }
+
+    /// An end-of-run cost can be ignored on a winning steal. Temporary
+    /// credits can finance the approach but cannot pay to initiate a run.
+    pub(super) fn paid_run_reserve(&self, id: PrintId) -> Option<i64> {
+        effects(id, Event::OwnRunStarted)
+            .any(|effect| {
+                matches!(
+                    effect,
+                    Effect::Runner(RunnerEffect::StoreRunCreditsFromPower)
+                )
+            })
+            .then(|| {
+                self.rig()
+                    .find(|p| p.id == Some(id))
+                    .map_or(0, |p| p.counters.power)
+            })
+    }
+
+    fn strengthen(&self) -> Option<usize> {
+        let offers = &self.view.offers;
+        offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.pick_purpose != Some("host") || a.kind != "select" {
+                    return None;
+                }
+                let tool = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
+                let breaker = rules(tool)?.breaker?;
+                let current = tool.strength?;
+                self.layers()
+                    .filter(|ice| ice.rezzed && matches_class(ice, breaker.class))
+                    .filter(|ice| self.encounter_strength(ice) == current + 1)
+                    .map(|_| (i64::from(breaker.pump_cost == 0), i))
+                    .max()
+            })
+            .max()
+            .map(|(_, i)| i)
+    }
+
+    pub(super) fn triggered_benefit(&self) -> Option<usize> {
+        let v = self.view;
+        let menu = &v.offers;
+        if v.phase == "action"
+            && let Some(i) = self.open_winning_layer()
+        {
+            return Some(i);
+        }
+        if v.phase == "action"
+            && !self.view.runner.discard.is_empty()
+            && v.runner
+                .active_identity
+                .and_then(definition)
+                .is_some_and(|d| {
+                    d.modifiers
+                        .iter()
+                        .any(|m| matches!(m, Modifier::HeapProgramFaction(_)))
+                })
+        {
+            return menu.iter().position(|a| {
+                a.kind == "play"
+                    && !a.secondary
+                    && v.runner
+                        .discard
+                        .iter()
+                        .any(|p| a.card.as_ref() == Some(&p.uid))
+                    && rules(a).is_some_and(|d| {
+                        d.triggers
+                            .iter()
+                            .any(|t| t.on == Event::InstalledSelfFromHeap)
+                    })
+            });
+        }
+        if v.phase != "choice" {
+            return None;
+        }
+        if let Some((i, _)) = menu
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.pick_purpose == Some("forfeit") && !a.unselect)
+            .min_by_key(|(_, a)| printed(*a).and_then(|p| p.points).unwrap_or(0))
+        {
+            return Some(i);
+        }
+        let focus = v.focus.as_ref()?;
+        let d = rules(focus)?;
+        if d.modifiers.contains(&Modifier::AttachToBreaker) {
+            return self.strengthen();
+        }
+        let answer = |b| menu.iter().position(|a| a.answer == Some(b));
+        if matches!(
+            d.alternative_breach,
+            Some(AlternativeBreach::Install(Central::Archives))
+        ) {
+            return answer(!v.corp.discard.iter().any(agenda));
+        }
+        if d.decline_archives && v.run.as_ref().is_some_and(|r| r.server == "archives") {
+            return answer(
+                v.before_archive
+                    .is_some_and(|id| id.card().kind != Kind::Agenda),
+            );
+        }
+        if let Some(action) = self.event_followup(d) {
+            return Some(action);
+        }
+        if let Some(value) = focus.id.and_then(|id| self.program_replacement(id, None)) {
+            return answer(value > 0);
+        }
+        None
+    }
+}

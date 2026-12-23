@@ -47,103 +47,24 @@ enum Offer {
         bad_pub: u8,
     },
     EmptyRd,
+    Stack(u32),
+    Heap(u64),
+    ProgramTrade(u64, bool),
 }
 
-/// The Runner may pass a paid installation at Corp start. A compulsory
-/// draw alone does not renew the same offer before the first action. Keep
-/// physical targets and counters in the checkpoint, never a rendered menu.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ResponsePass {
-    abilities: Vec<(u64, usize)>,
-    targets: Vec<(u64, [i16; 5])>,
-    active_corp: Vec<u64>,
-    hq_after_draw: usize,
-    grip: usize,
-    stack: usize,
-    credits: [i16; 2],
-    core: u8,
-    tags: u8,
-    waived: bool,
-}
-
-impl ResponsePass {
-    fn quote(g: &Game, actions: &[Action], before_draw: bool) -> Option<Self> {
-        if g.active != Corp || !g.revealed.is_empty() || g.scored_this_turn {
-            return None;
-        }
-        let mut abilities = Vec::new();
-        for action in actions {
-            match *action {
-                Action::Ability { uid, index } => {
-                    if !priority::smart_ability(g, uid, index, "response") {
-                        continue;
-                    }
-                    let card = g.piece(uid)?;
-                    // Only carry install opportunities with fully tracked targets.
-                    definition(card.id)?.heap_install?;
-                    abilities.push((card.handle, index));
-                }
-                Action::Continue | Action::Encounter(crate::run::Choice::Pump { .. }) => (),
-                _ => return None,
-            }
-        }
-        if abilities.is_empty() {
-            return None;
-        }
-        abilities.sort_unstable();
-        let mut targets = crate::runner::active(g)
-            .chain(
-                g.runner
-                    .discard
-                    .iter()
-                    .filter(|p| p.id.card().kind == crate::Kind::Program),
-            )
-            .map(|p| (p.handle, counters(p)))
-            .collect::<Vec<_>>();
-        targets.sort_unstable();
-        let mut active_corp = g.corp_sources().map(|p| p.handle).collect::<Vec<_>>();
-        active_corp.sort_unstable();
-        Some(Self {
-            abilities,
-            targets,
-            active_corp,
-            hq_after_draw: g.corp.hand.len() + usize::from(before_draw),
-            grip: g.runner.hand.len(),
-            stack: g.runner.deck.len(),
-            credits: [g.corp.credits, g.runner.credits],
-            core: g.runner.core,
-            tags: g.runner.tags,
-            waived: g.trashed_program(),
-        })
-    }
-}
+mod corp;
+pub(crate) use corp::CorpResponse;
+mod response;
+pub(crate) use response::ResponsePass;
 
 fn counters(p: &Piece) -> [i16; 5] {
     [p.advancement, p.agenda, p.credits, p.power, p.virus]
 }
 
 impl Game {
-    pub(crate) fn remember_response(&mut self) {
-        if self.side == Runner
-            && self.active == Corp
-            && matches!(self.phase, Phase::Start | Phase::Response)
-        {
-            let mut offers = Vec::new();
-            self.paid(Runner, &mut offers);
-            self.response_pass =
-                ResponsePass::quote(self, &offers, self.phase == Phase::Start).map(Box::new);
-        }
-    }
-
-    pub(crate) fn covered_response(&self, offers: &[Action]) -> bool {
-        self.response_pass
-            .as_deref()
-            .is_some_and(|prior| ResponsePass::quote(self, offers, false).as_ref() == Some(prior))
-    }
-
     fn start_offers(&self) -> Option<Vec<Action>> {
         if self.phase != Phase::Start
-            || self.winner.is_some()
+            || self.is_finished()
             || self.funding.is_some()
             || !self.smart_start()
         {
@@ -172,7 +93,7 @@ impl Game {
     }
 
     pub fn kept_turns(&self, seat: Side) -> Vec<&'static str> {
-        if self.winner.is_some() {
+        if self.is_finished() {
             return Vec::new();
         }
         [Corp, Runner]
@@ -208,11 +129,24 @@ impl Game {
                     match ability.pass_coverage? {
                         PassCoverage::Counters => (),
                         PassCoverage::StackInstall => installs = true,
+                        // Neither is covered by a persistent turn pass.
+                        PassCoverage::HostedInstall
+                        | PassCoverage::TagRemoval
+                        | PassCoverage::EmergencyCredits => return None,
+                        PassCoverage::TopInstall => {
+                            installs = true;
+                            offers.push(Offer::Stack(self.runner_state.stack.changes));
+                        }
+                        PassCoverage::ProgramTrade => {
+                            installs = true;
+                            offers.push(Offer::ProgramTrade(p.handle, self.trashed_program()));
+                        }
                         PassCoverage::BeforeDraw => {
-                            // A pre-draw setup needs a stack mutation counter.
-                            // Leave it manual if its targets can change unseen.
                             if self.active == Runner && self.stack_read("start-window") {
-                                return None;
+                                offers.push(Offer::Stack(self.runner_state.stack.changes));
+                                offers.extend(
+                                    self.runner.discard.iter().map(|p| Offer::Heap(p.handle)),
+                                );
                             }
                         }
                     }
@@ -360,6 +294,78 @@ mod tests {
     }
 
     #[test]
+    fn a_pass_follows_the_physical_target_regardless_of_labels_or_menu_order() {
+        // tests/engine/recovery.test.ts. The native quote has no presentation
+        // input. The two physical targets even share the same print and price.
+        let mut g = opening();
+        let host = install(&mut g, "madani");
+        let code = install(&mut g, "self_modifying_code");
+        for _ in 0..2 {
+            let mut card = g.create_copy(crate::id("datasucker").unwrap()).unwrap();
+            card.host = Some(host);
+            card.faceup = true;
+            g.hosted.push(card);
+        }
+        let other = g.hosted.pop().unwrap();
+        g.side = Runner;
+        assert!(priority::smart_ability(&g, host, 1, "response"));
+        let a = Action::Ability {
+            uid: host,
+            index: 1,
+        };
+        let b = Action::Ability {
+            uid: code,
+            index: 0,
+        };
+        let original = ResponsePass::quote(&g, &[a.clone(), b.clone()], false).unwrap();
+        let reversed = [b, a];
+        assert_eq!(
+            ResponsePass::quote(&g, &reversed, false),
+            Some(original.clone())
+        );
+        g.hosted[0] = other;
+        let changed = ResponsePass::quote(&g, &reversed, false).unwrap();
+        assert_ne!(changed, original);
+    }
+
+    #[test]
+    fn install_pass_survives_source_reordering_until_public_counters_change() {
+        let mut g = opening();
+        let code = install(&mut g, "self_modifying_code");
+        install(&mut g, "self_modifying_code");
+        install(&mut g, "nico_campaign");
+        install(&mut g, "daily_business_show");
+        g.side = Runner;
+        let mut options = Vec::new();
+        g.paid(Runner, &mut options);
+        let context = ResponsePass::quote(&g, &options, false).unwrap();
+        g.remember_response();
+        let mut g = restore(&g);
+        let draw = g.corp.deck.remove(0);
+        g.corp.hand.push(draw);
+        assert!(g.covered_response(&options));
+        g.rig.reverse();
+        g.server_mut("hq").unwrap().root.reverse();
+        options.reverse();
+        assert!(g.covered_response(&options));
+        assert_eq!(
+            ResponsePass::quote(&g, &options, false),
+            g.response_pass.as_deref().cloned()
+        );
+        let drawn = g.corp.hand.pop().unwrap();
+        g.corp.deck.insert(0, drawn);
+        assert_eq!(
+            ResponsePass::quote(&g, &options, false),
+            Some(context.clone())
+        );
+        g.piece_mut(code).unwrap().power = 1;
+        assert_ne!(ResponsePass::quote(&g, &options, false), Some(context));
+        let draw = g.corp.deck.remove(0);
+        g.corp.hand.push(draw);
+        assert!(!g.covered_response(&options));
+    }
+
+    #[test]
     fn a_pass_is_private_to_the_seat_and_turn_owner_and_never_skips_the_draw() {
         let mut g = opening();
         hidden(&mut g, "nico_campaign");
@@ -478,6 +484,20 @@ mod tests {
         assert_eq!(g.phase, Phase::Choice);
         assert_eq!(g.prompt.unwrap().source, threat);
         assert!(g.actions().contains(&Action::Answer(false)));
+        g.apply(Action::Answer(false)).unwrap();
+        let mut g = restore(&g);
+        g.begin_turn(Corp).unwrap();
+        assert_eq!(g.kept_turns(Corp), ["corp"]);
+        for _ in 0..2 {
+            let menu = g.actions();
+            let Decision::Pass(pass) = policy(&g, &menu, Mode::Smart, true) else {
+                panic!("unchanged paid priority must not renew");
+            };
+            g.apply(menu[pass].clone()).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Choice);
+        assert_eq!(g.prompt.unwrap().source, threat);
+        assert!(g.actions().contains(&Action::Answer(false)));
     }
 
     #[test]
@@ -498,6 +518,138 @@ mod tests {
     }
 
     #[test]
+    fn a_pass_remembers_counter_balances_across_restore_and_never_changes_legality() {
+        let mut g = opening();
+        let uid = install(&mut g, "self_modifying_code");
+        g.side = Runner;
+        let p = g.piece_mut(uid).unwrap();
+        p.virus = 1;
+        p.power = 2;
+        let legal = g.actions();
+        g.keep_turn_pass().unwrap();
+        let mut g = restore(&g);
+        assert_eq!(legal, g.actions());
+        assert!(g.kept_start());
+        let p = g.piece_mut(uid).unwrap();
+        p.power = 2;
+        p.virus = 1;
+        assert!(g.kept_start());
+        g.piece_mut(uid).unwrap().virus += 1;
+        assert!(!g.kept_start());
+        assert_eq!(g.kept_turns(Runner), ["corp"]);
+    }
+
+    #[test]
+    fn a_top_install_renews_after_shuffle_disclosure_first_use_or_added_opportunities() {
+        let mut g = opening();
+        let tool = install(&mut g, "prognostic_q_loop");
+        g.side = Runner;
+        g.keep_turn_pass().unwrap();
+        for change in [
+            "shuffle",
+            "draw-return",
+            "use",
+            "ability",
+            "damage",
+            "disclose",
+        ] {
+            let mut g = restore(&g);
+            assert!(g.kept_start());
+            match change {
+                "shuffle" => g.shuffle(Runner),
+                "draw-return" => {
+                    let top = g.runner.deck[0].uid;
+                    g.draw(Runner, 1).unwrap();
+                    g.hand_to_deck(top, true).unwrap();
+                }
+                "use" => g.piece_mut(tool).unwrap().used = Some(g.serial),
+                "ability" => {
+                    install(&mut g, "self_modifying_code");
+                }
+                "damage" => {
+                    install(&mut g, "reaper_function");
+                }
+                _ => g.reveal_top(Runner, Runner, 1),
+            }
+            assert!(!g.kept_start(), "{change}");
+            assert_eq!(g.kept_turns(Runner), ["corp"]);
+            if change == "disclose" {
+                g.keep_turn_pass().unwrap();
+                g.reveal_top(Runner, Runner, 1);
+                assert!(g.kept_start());
+            }
+        }
+    }
+
+    #[test]
+    fn a_heap_trade_pass_covers_new_programs_but_never_a_waived_sacrifice() {
+        let mut g = opening();
+        install(&mut g, "simulchip");
+        install(&mut g, "rezeki");
+        g.side = Runner;
+        g.keep_turn_pass().unwrap();
+        let mut g = restore(&g);
+        for print in ["conduit", "leech"] {
+            let mut p = g.runner.deck.pop().unwrap();
+            p.id = crate::id(print).unwrap();
+            g.runner.discard.push(p);
+            assert!(g.kept_start());
+        }
+        install(&mut g, "unity");
+        assert!(g.kept_start());
+        g.runner_state.trashed_program = true;
+        assert!(!g.kept_start());
+        assert_eq!(g.kept_turns(Runner), ["corp"]);
+    }
+
+    #[test]
+    fn newly_affordable_hidden_roots_share_the_stop_but_only_the_owner_can_rez() {
+        for print in ["nico_campaign", "offworld_office"] {
+            let mut g = opening();
+            let uid = hidden(&mut g, print);
+            g.corp.credits = 0;
+            assert_eq!(g.actions(), [Action::Continue]);
+            g.keep_turn_pass().unwrap();
+            g.corp.credits = 3;
+            assert!(!g.kept_start());
+            assert_eq!(g.kept_turns(Corp), ["corp"]);
+            assert_eq!(
+                g.actions()
+                    .iter()
+                    .any(|a| matches!(a,Action::Rez {uid:id,..} if *id==uid)),
+                print == "nico_campaign"
+            );
+        }
+    }
+
+    #[test]
+    fn scoring_thresholds_renew_a_pass_without_disclosing_the_hidden_root() {
+        let mut g = opening();
+        let uid = hidden(&mut g, "regulatory_capture");
+        g.piece_mut(uid).unwrap().advancement = 5;
+        g.keep_turn_pass().unwrap();
+        assert!(!g.actions().contains(&Action::Score(uid)));
+        g.bad_pub += 1;
+        assert!(!g.kept_start());
+        assert!(g.actions().contains(&Action::Score(uid)));
+
+        for print in ["blood_in_the_water", "nico_campaign"] {
+            let mut g = opening();
+            let uid = hidden(&mut g, print);
+            g.piece_mut(uid).unwrap().advancement = 3;
+            g.keep_turn_pass().unwrap();
+            g.runner.hand.truncate(4);
+            assert!(g.kept_start());
+            g.runner.hand.truncate(3);
+            assert!(!g.kept_start());
+            assert_eq!(
+                g.actions().contains(&Action::Score(uid)),
+                print == "blood_in_the_water"
+            );
+        }
+    }
+
+    #[test]
     fn stack_search_only_reopens_for_new_opportunities_or_cost_changes() {
         let mut g = opening();
         g.side = Runner;
@@ -506,6 +658,7 @@ mod tests {
         let search = install(&mut g, "self_modifying_code");
         g.keep_turn_pass().unwrap();
         g.draw(Runner, 1).unwrap();
+        g.corp.points += 2;
         hidden(&mut g, "nico_campaign");
         g.runner.credits = 2;
         assert!(g.kept_start());

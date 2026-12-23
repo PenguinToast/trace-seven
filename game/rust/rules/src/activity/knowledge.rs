@@ -12,6 +12,14 @@ impl Game {
             Side::Runner => &self.runner.deck,
         };
         self.looks[side as usize].extend(cards.iter().take(n).map(|p| (deck, p.id)));
+        if deck == Side::Runner {
+            let ids = cards
+                .iter()
+                .take(n.min(8))
+                .map(|p| p.id)
+                .collect::<Vec<_>>();
+            self.runner_state.stack.learn(side, &ids);
+        }
     }
 
     pub(crate) fn inspect_hand(&mut self, side: Side, owner: Side) {
@@ -36,6 +44,13 @@ impl Game {
     ) {
         let first = self.looks[side as usize].len();
         self.note_prefix(side, deck, n);
+        if deck == Side::Corp {
+            self.observed.inspected_rd(
+                side,
+                &self.looks[side as usize][first..],
+                self.corp.deck.len(),
+            );
+        }
         if self.activity.is_some() {
             let ids = self.looks[side as usize][first..]
                 .iter()
@@ -57,6 +72,9 @@ impl Game {
         id: PrintId,
         from: Option<Location>,
     ) -> Option<EventRef> {
+        if from == Some(Location::Deck) && id.card().side == Side::Runner {
+            self.runner_state.stack.revealed();
+        }
         self.revealed.push(id);
         self.activity.as_ref()?;
         self.record_occurrence(Occurrence::Reveal {
@@ -77,6 +95,9 @@ impl Game {
         if ids.is_empty() {
             return None;
         }
+        if from == Some(Location::Deck) && ids[0].card().side == Side::Runner {
+            self.runner_state.stack.revealed();
+        }
         self.revealed.extend_from_slice(&ids);
         self.record_occurrence(Occurrence::Reveal {
             side,
@@ -91,13 +112,23 @@ impl Game {
     }
 
     pub(crate) fn reveal_top_cards(&mut self, side: Side, deck: Side, n: usize, by_source: bool) {
-        let ids = self
+        let ids: Vec<_> = self
             .player(deck)
             .deck
             .iter()
             .take(n)
             .map(|p| p.id)
             .collect();
+        if deck == Side::Runner {
+            self.runner_state.stack.learn(Side::Runner, &ids);
+            self.runner_state.stack.learn(Side::Corp, &ids);
+        }
         self.reveal_group(side, ids, Some(Location::Deck), by_source);
     }
 }
+
+#[cfg(test)]
+mod decisions;
+
+#[cfg(test)]
+mod prefix;

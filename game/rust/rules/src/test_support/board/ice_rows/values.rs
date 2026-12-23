@@ -537,12 +537,13 @@ fn self_granted_rows_survive_movement_restore_copy_and_a_second_encounter() {
 }
 
 #[test]
-fn an_empty_encounter_does_not_count_as_a_full_break() {
+fn an_empty_encounter_reaches_full_break_without_crediting_a_breaker() {
     let mut g = table();
     rez(&mut g, "komainu", "hq");
     approach(&mut g, "hq");
     drive(&mut g, |g| at(g, Window::EncounterIce), |_, _| None);
     let run = g.run.as_ref().unwrap();
     assert!(run.subs.is_empty());
-    assert!(!run.full_break_triggered);
+    assert!(run.full_break_triggered);
+    assert!(!g.all_subroutines_broken());
 }

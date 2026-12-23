@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     Action::{Answer, Continue, Encounter, Run, Score},
-    Phase, Server, id,
+    Phase, id,
     run::Choice,
     test_support::{install, restore, table},
 };
@@ -37,10 +37,17 @@ fn finish_turn(g: &mut Game) {
 fn remote(g: &mut Game, name: &str, site: &str) -> Uid {
     let uid = install(g, name);
     let card = g.server_mut("hq").unwrap().root.pop().unwrap();
-    let mut remote = Server::new(site.into());
-    remote.root.push(card);
-    g.servers.push(remote);
+    g.ensure_server(site).unwrap();
+    g.server_mut(site).unwrap().root.push(card);
     uid
+}
+
+fn defend(g: &mut Game, site: &str) {
+    install(g, "palisade");
+    let mut ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+    ice.rezzed = false;
+    g.ensure_server(site).unwrap();
+    g.server_mut(site).unwrap().ice.push(ice);
 }
 
 fn scored(g: &mut Game, name: &str, site: &str) -> Uid {
@@ -116,22 +123,27 @@ fn fraud_counts_tag_events_even_after_removal_and_waits_for_the_corp_reward() {
 #[test]
 fn ballots_counts_distinct_servers_while_line_requires_ice_on_the_scored_server() {
     let mut ballots = story("ballots");
+    defend(&mut ballots, "remote1");
     scored(&mut ballots, "offworld_office", "remote1");
     scored(&mut ballots, "offworld_office", "remote1");
     assert_eq!(progress(&ballots), Progress::Ballots([1]));
+    assert!(!ballots.mission_view().unwrap().targets.contains(&"remote1"));
     ballots.goal = 7;
     scored(&mut ballots, "offworld_office", "remote2");
+    assert_eq!(ballots.winner, Some(Corp));
     assert_eq!(ballots.reason.as_deref(), Some("missionComplete"));
 
     let mut line = story("line");
     scored(&mut line, "offworld_office", "remote1");
     assert_eq!(progress(&line), Progress::Line([0]));
     let uid = remote(&mut line, "offworld_office", "remote2");
-    install(&mut line, "palisade");
-    let ice = line.server_mut("hq").unwrap().ice.pop().unwrap();
-    line.server_mut("remote2").unwrap().ice.push(ice);
+    defend(&mut line, "remote2");
+    assert!(!line.server("remote2").unwrap().ice[0].rezzed);
+    let before = line.corp.credits;
     line.piece_mut(uid).unwrap().advancement = 4;
     line.apply(Score(uid)).unwrap();
+    assert_eq!(line.corp.credits, before + 7);
+    assert_eq!(progress(&line), Progress::Line([1]));
     assert_eq!(line.winner, Some(Corp));
 }
 
@@ -234,3 +246,5 @@ fn photo_freezes_the_starting_size_and_timed_goals_prioritize_completion() {
     finish_turn(&mut seal);
     assert_eq!(seal.winner, Some(Corp));
 }
+
+mod scenarios;

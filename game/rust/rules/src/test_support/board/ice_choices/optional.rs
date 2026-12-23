@@ -342,6 +342,7 @@ fn bloodletter_only_accepts_a_full_mill_instead_of_a_program() {
 fn ballista_and_biawak_allow_the_corp_to_trash_or_stop_the_run() {
     for (print, i, target) in [
         ("ballista", 0, "corroder"),
+        ("ballista", 0, "cleaver"),
         ("biawak", 0, "corroder"),
         ("biawak", 1, "kati_jones"),
         ("biawak", 1, "daily_casts"),

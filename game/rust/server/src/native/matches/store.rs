@@ -133,12 +133,25 @@ impl Match {
         }
         m.seat(owner)?;
         m.check_recording()?;
+        m.resume_solo_level(now());
         Ok(m)
+    }
+
+    /// The retained result may outlive the signed game. Its two outcome
+    /// fields must still describe the same result for stats and rematches.
+    pub(in crate::native) fn check_result(&self) -> Result<()> {
+        if (self.winner == Some(super::GameResult::Draw))
+            != (self.win_condition.as_deref() == Some("simultaneousPoints"))
+        {
+            return Err(ARCHIVE.into());
+        }
+        Ok(())
     }
 
     // A finished result remains visible in matchHistory after recording
     // access expires. Only report that distinction to an authorized seat.
-    pub(super) fn check_recording(&self) -> Result<()> {
+    pub(in crate::native) fn check_recording(&self) -> Result<()> {
+        self.check_result()?;
         let time = now();
         if self.open_expired(time) && self.guest_expires_at.is_none_or(|end| end > time) {
             return Err("This unfinished match expired. Start a new match to play again.".into());
@@ -197,14 +210,16 @@ async fn games(
             "SELECT data - 'puzzleDefinition' - 'puzzlePlan' FROM native_matches WHERE owners @> ARRAY[$1::text]
            AND (data->>'room' IS NULL OR EXISTS (SELECT 1 FROM accounts WHERE owner=$1))
            AND (data->>'at')::bigint<=$2 AND COALESCE((data->>'guestExpiresAt')::bigint > $3, true)
-           ORDER BY (data->>'at')::bigint DESC,id",
+           ORDER BY (data->>'at')::bigint DESC,id COLLATE \"C\" DESC",
             &[&owner, &(through as i64), &(time as i64)],
         )
         .await
         .map_err(database)?
     {
-        let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
+        let Json(mut m): Json<Match> = row.try_get(0).map_err(database)?;
         let side = m.seat(owner)?;
+        m.check_result()?;
+        m.resume_solo_level(time);
         let mut b = m.brief(side);
         if m.is_heist() && side == super::Side::Runner {
             let route = m.attempt(db).await?;
@@ -289,6 +304,11 @@ pub(super) async fn listing(
     let mut hits = Vec::new();
     for entry in games(tx, owner, as_of, true).await? {
         let b = &entry.brief;
+        // Current puzzle attempts belong to their puzzle, not the archive.
+        // Expired attempts remain accessible under the expired filter.
+        if b["puzzle"].is_string() && b["openExpired"] != true {
+            continue;
+        }
         if !search::matches(b, &query) {
             continue;
         }
@@ -378,3 +398,6 @@ async fn retained_result_cannot_reopen_an_expired_recording() {
     })
     .await;
 }
+
+#[cfg(test)]
+mod pages;

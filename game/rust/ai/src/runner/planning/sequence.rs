@@ -5,6 +5,7 @@ use trace7_rules::cards::{Event, Subroutine, effects};
 
 #[cfg(test)]
 mod tests;
+mod trace;
 
 pub(super) struct Itinerary<'a> {
     pub(super) first: usize,
@@ -79,7 +80,7 @@ impl Seat<'_> {
     }
 
     fn funding_trips(&self) -> Vec<Passage> {
-        let jack = self.rig().map(|p| payout(p, Event::JackedOut)).sum::<i64>();
+        let (jack, damage) = self.jack_effects();
         let mut trips = Vec::new();
         for (action, a) in self.view.offers.iter().enumerate() {
             if a.kind != "run" || a.early_answer {
@@ -95,6 +96,7 @@ impl Seat<'_> {
                 }
                 let mut exit = trip;
                 exit.debit -= jack;
+                exit.required.cards += damage;
                 if exit.debit < 0 {
                     trips.push(exit);
                 }
@@ -216,6 +218,18 @@ impl Seat<'_> {
                 );
             }
         }
-        best
+        best.or_else(|| {
+            goals()
+                .filter_map(|r| {
+                    let (first, visits) = self.charging_visits(r.server, r.prize.spend)?;
+                    Some(Itinerary {
+                        first,
+                        visits,
+                        target: &r.server.id,
+                        clicks: i64::from(visits),
+                    })
+                })
+                .min_by_key(|line| (line.clicks, line.visits))
+        })
     }
 }

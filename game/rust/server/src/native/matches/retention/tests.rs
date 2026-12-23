@@ -15,8 +15,7 @@ fn table() -> Match {
         "watchInvite":"hidden-invite","puzzleDefinition":{"secret":"hidden-puzzle"},
         "replayLinks":{"branch":1,"corp":{"key":"hidden-link"}},"publicSeats":true,
         "rewind":{"proposal":"hidden-plan","to":1,"by":"corp","count":1,
-                  "point":{"rev":1,"turn":2,"phase":"corp","side":"corp","label":"Decision","labelMessage":{"key":"Decision"}}},
-        "rewindPrivate":{"rev":1,"turn":2,"phase":"corp","side":"corp","label":"hidden-choice","labelMessage":{"key":"hidden-choice"}},
+                  "first":2},
         "votes":["corp"],"shares":["runner"],"grantedView":"runner","swapSides":true,"replayRevealed":true,
         "scorecard":{"branch":1,"totals":{"runs":3}},"room":"table","winner":"corp",
         "lastActiveAt":2,"reopenExpiresAt":3,"replayExpiresAt":40
@@ -29,7 +28,7 @@ fn expiry_removes_credentials_and_recovery_data_but_preserves_the_branch_result(
     assert_eq!(m.due(2), None);
     assert_eq!(m.due(3), Some(Due::Finalize));
     m.finalize(3).unwrap();
-    assert!(m.rewind.is_none() && m.rewind_private.is_none());
+    assert!(m.rewind.is_none());
     assert!(m.shares.has(Side::Runner));
     assert!(m.votes.has(Side::Corp));
     assert_eq!(m.option("replayLinks")["corp"]["key"], "hidden-link");
@@ -248,3 +247,6 @@ async fn guests(mut db: Client) {
     assert_eq!(value["seats"]["corp"]["account"], true);
     assert_eq!(value["head"], -1);
 }
+mod open;
+
+mod reopen;

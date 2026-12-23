@@ -51,6 +51,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mavirus",
         &Definition {
+            ai: &[crate::ai::Hint::RezzedAccessDamage {
+                amount: 1,
+                credits: 0,
+            }],
             timing: crate::eligibility::Timing {
                 smart_rez: Some(purge_window),
                 smart_stop: Some(purge_window),
@@ -162,6 +166,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mr_hendrik",
         &Definition {
+            ai: &[crate::ai::Hint::AccessOrClicks { credits: 2 }],
             triggers: &[
                 when(Event::AccessedInstalled, |ctx| {
                     Decision::Choose(Choice {

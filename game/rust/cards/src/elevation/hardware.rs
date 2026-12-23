@@ -4,6 +4,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bling",
         &Definition {
+            storage: Some(crate::selection::Storage::RUNNER),
             modifiers: &[Modifier::Memory(1), Modifier::HeldAsHand],
             triggers: &[
                 when(Event::ZeroCreditInstall, |_| {
@@ -24,6 +25,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "detente",
         &Definition {
+            storage: Some(crate::selection::Storage::CORP),
             modifiers: &[Modifier::Memory(1)],
             turn_limits: &[crate::limits::TurnLimit::new(
                 "HQ capture",
@@ -53,15 +55,33 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "madani",
         &Definition {
+            storage: Some(crate::selection::Storage {
+                choices: &[crate::selection::StorageChoice {
+                    purpose: "host",
+                    hint: Some(Key(
+                        "They stay inactive. Once per turn you can pay to install one.",
+                    )),
+                    repeat: Some(Key("Host another program?")),
+                    ..crate::selection::StorageChoice::host(crate::ability::Text::Source(
+                        "Host programs on {0}",
+                    ))
+                }],
+                install: Some(crate::selection::StorageInstall {
+                    prompt: Key("Install one this turn"),
+                    mark_used: false,
+                    discount: |_| 0,
+                }),
+                ..crate::selection::Storage::PROGRAMS
+            }),
             turn_limits: &[crate::limits::TurnLimit::new(
                 "Hosted install",
                 crate::limits::Usage::Source,
             )],
             abilities: &[
                 click(
-                    &[Effect::RunnerPile(
-                        crate::selection::RunnerPile::HostPrograms,
-                    )],
+                    &[Effect::RunnerPile(crate::selection::RunnerPile::Storage(
+                        crate::selection::StorageStep::Host,
+                    ))],
                     |_| Offer {
                         label: Label::Custom(Key("Spend 1 click to host programs from your grip")),
                         cue: Some("host"),
@@ -77,7 +97,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 .identified(0),
                 action(
                     Cost::Pay(0),
-                    &[Effect::Runner(RunnerEffect::OfferEquipmentInstall)],
+                    &[Effect::Runner(RunnerEffect::InstallHeld)],
                     |_| Offer {
                         cue: Some("install"),
                         badge: Badge::Hidden,
@@ -86,9 +106,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(Key("Install a hosted card"))
                     },
                 )
-                .requires(Requirement::ReadyHostedProgram)
+                .requires(Requirement::InstallHeld { affordable: true })
                 .once()
                 .mode("install", 1)
+                .keep_pass(crate::ability::PassCoverage::HostedInstall)
                 .identified(1),
             ],
             ..Definition::EMPTY
@@ -99,7 +120,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             board_target: Some(&crate::selection::BoardTarget {
                 side: Side::Runner,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 filter: |p| {
                     p.faceup
                         && p.print
@@ -113,7 +134,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modify_strength: Some(|p| i16::from(p.host)),
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::BoardTarget)),
-                on(
+                crate::Trigger::question_effect(
                     Event::TurnStarted,
                     Effect::Runner(RunnerEffect::BoardTarget),
                 ),
@@ -128,17 +149,21 @@ pub(crate) const CARDS: crate::Definitions = &[
                 side: Side::Corp,
                 filter: |p| p.rezzed,
                 action: crate::selection::BoardAction::Derez,
-                after_hq: false,
+                timing: crate::selection::BoardTiming::Any,
                 prompt: "Derez a Corp card",
                 unavailable: "No rezzed cards.",
             }),
             triggers: &[when(Event::SuccessfulHq, |_| {
-                Decision::runner_confirm(Key("Trash this hardware to derez a Corp card?"), |g| {
-                    g.queue(&[
-                        Effect::TrashSourceAsCost,
-                        Effect::Runner(RunnerEffect::BoardTarget),
-                    ])
-                })
+                Decision::runner_offer(
+                    Key("Trash this hardware to derez a Corp card?"),
+                    crate::behavior::Branch::steps(
+                        crate::behavior::Label::Answer,
+                        &[
+                            Effect::TrashSourceAsCost,
+                            Effect::Runner(RunnerEffect::BoardTarget),
+                        ],
+                    ),
+                )
             })],
             ..Definition::EMPTY
         },

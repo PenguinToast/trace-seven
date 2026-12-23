@@ -1,4 +1,5 @@
 use super::CORE_COST;
+use crate::behavior::{Decision, when};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -21,7 +22,21 @@ pub(crate) const CARDS: crate::Definitions = &[
         "concerto",
         &Definition {
             run_notes: crate::RunNotes::CHOOSE,
-            play: &[Effect::RevealToFundRun],
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    let credits = g
+                        .reveal_stack_to_grip()?
+                        .and_then(|print| print.card().cost)
+                        .unwrap_or(0);
+                    g.queue(&[
+                        Effect::Load(credits),
+                        Effect::StartRun(Run {
+                            credits,
+                            ..Run::ANY
+                        }),
+                    ])
+                })
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -84,8 +99,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "finality",
         &Definition {
+            run_notes: crate::RunNotes {
+                commitment: Some(CORE_COST.label),
+                ..crate::RunNotes::STANDARD
+            },
             pay_requires: &[Condition::DamageCostAllowed],
-            pay_extra: CORE_COST,
+            pay_extra: CORE_COST.effects,
             play: &[Effect::StartRun(Run {
                 target: Target::Rd,
                 extra_access: AccessCount::Extra(3),
@@ -142,7 +161,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "running_hot",
         &Definition {
             pay_requires: &[Condition::DamageCostAllowed],
-            pay_extra: CORE_COST,
+            pay_extra: CORE_COST.effects,
             play: &[Effect::GainClicks(3)],
             ..Definition::EMPTY
         },

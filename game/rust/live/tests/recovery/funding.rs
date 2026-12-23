@@ -118,3 +118,24 @@ pub(super) fn resume(mut g: Game, cp: &Checkpoint<'_>, source: Uid) -> ManualMat
     game.set_smart(true, [true; 2]);
     game
 }
+
+/// The next source may offer exactly the same amounts. Validate both
+/// sides of the cursor after reopening, including an explicit skip.
+pub(super) fn check_allocation(game: &Game, names: &[String], expected: &super::Value) {
+    let pending = game.funding.as_ref().expect("unfinished funding");
+    let accounts: Vec<_> = pending
+        .sources
+        .iter()
+        .map(|account| match account.source {
+            Source::Pool => "pool",
+            Source::Run => "run",
+            Source::Card(uid) => &names[uid as usize],
+        })
+        .collect();
+    let (prefix, remaining) = accounts.split_at(pending.assigned.len());
+    let assigned: Vec<_> = prefix.iter().zip(&pending.assigned).collect();
+    assert_eq!(
+        expected,
+        &serde_json::json!({"assigned": assigned, "remaining": remaining})
+    );
+}

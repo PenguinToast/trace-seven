@@ -30,7 +30,7 @@ pub(super) fn start(g: &mut Game, source: Uid, owner: Side) -> Result<()> {
 
 fn accepts(p: &Piece, cards: Option<GripInstall>) -> bool {
     match cards {
-        Some(GripInstall::JustFound(uid) | GripInstall::RevealedTop(uid)) => p.uid == uid,
+        Some(GripInstall::JustFound(uid) | GripInstall::RevealedTop { uid, .. }) => p.uid == uid,
         Some(GripInstall::ReinstallProgram) => p.id.card().kind == Kind::Program,
         Some(GripInstall::Connection) => p.id.card().has_subtype("connection"),
         Some(GripInstall::Copy(id)) => p.id == id,
@@ -59,22 +59,33 @@ fn accepts(p: &Piece, cards: Option<GripInstall>) -> bool {
 
 pub(crate) fn has_install(g: &Game, cards: GripInstall, discount: i16) -> bool {
     (cards != GripInstall::ProgramsDuringRun || g.run.is_some())
-        && install::discounted_grip(g, discount).any(|p| accepts(p, Some(cards)))
+        && install_sources(g, Some(cards)).any(|p| install::eligible_with(g, p, discount))
+}
+
+/// As-if grip permissions apply to install choices, never to unrelated
+/// searches or payments. Keep the physical location through payment and
+/// installation so heap surcharges, discounts and reactions all use it.
+fn install_sources(g: &Game, cards: Option<GripInstall>) -> impl Iterator<Item = &Piece> {
+    let reinstall = matches!(cards, Some(GripInstall::ReinstallProgram));
+    let top = matches!(cards, Some(GripInstall::RevealedTop { .. }));
+    let heap = g.runner.discard.iter().filter(move |p| {
+        if reinstall {
+            !g.heap_locked()
+        } else {
+            install::heap_action(g, p)
+        }
+    });
+    let grip = g.runner.hand.iter().chain(heap);
+    (!top)
+        .then_some(grip)
+        .into_iter()
+        .flatten()
+        .chain(g.runner.deck.first().filter(|_| top))
+        .filter(move |p| accepts(p, cards))
 }
 
 fn candidates(g: &Game, cards: Option<GripInstall>) -> impl Iterator<Item = &Piece> {
-    let heap = matches!(cards, Some(GripInstall::ReinstallProgram)) && !g.heap_locked();
-    let top = matches!(cards, Some(GripInstall::RevealedTop(_)));
-    g.runner
-        .hand
-        .iter()
-        .chain(heap.then_some(&g.runner.discard).into_iter().flatten())
-        .chain(g.runner.deck.first().filter(|_| top))
-        .filter(move |p| can_install(g, p, cards))
-}
-
-fn can_install(g: &Game, p: &Piece, cards: Option<GripInstall>) -> bool {
-    accepts(p, cards) && install::eligible(g, p)
+    install_sources(g, cards).filter(|p| install::eligible(g, p))
 }
 
 pub(super) fn offer_install(
@@ -98,11 +109,19 @@ pub(super) fn offer_install(
             },
         )?;
     } else {
-        g.runner_state.install_discount = 0;
-        g.runner_state.free_install = false;
-        if let Some(GripInstall::RevealedTop(uid)) = cards {
-            g.trash_by(Runner, uid)?;
+        skip_install(g, cards)?;
+    }
+    Ok(())
+}
+
+fn skip_install(g: &mut Game, cards: Option<GripInstall>) -> Result<()> {
+    g.runner_state.install_discount = 0;
+    g.runner_state.free_install = false;
+    if let Some(uid) = cards.and_then(GripInstall::trash_on_skip) {
+        if g.runner.deck.first().map(|p| p.uid) != Some(uid) {
+            return Err(INVALID);
         }
+        g.trash_by(Runner, uid)?;
     }
     Ok(())
 }
@@ -152,19 +171,12 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             Ok(())
         }
         (Pending::Return { source, owner }, Choice::Pick(uid)) => {
-            let amount = g.return_to_hand(*uid)?;
+            if owner == Runner {
+                g.capture_play_payment(source, *uid)?;
+            }
+            g.return_to_hand(*uid)?;
             finish(g)?;
             if owner == Runner {
-                // The return is an additional cost. Carry the printed price
-                // through memory pressure before announcing the event.
-                for effect in g.pending_play(source)? {
-                    if let trace7_cards::Effect::Runner(
-                        trace7_cards::RunnerEffect::InstallEquipment { discount, .. },
-                    ) = effect
-                    {
-                        *discount = amount;
-                    }
-                }
                 install::enforce_memory(g);
             }
             Ok(())
@@ -175,10 +187,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             },
             Choice::Pass,
         ) if rule.optional() => {
-            g.runner_state.install_discount = 0;
-            if let GripInstall::RevealedTop(uid) = rule {
-                g.trash_by(Runner, uid)?;
-            }
+            skip_install(g, Some(rule))?;
             finish(g)
         }
         (

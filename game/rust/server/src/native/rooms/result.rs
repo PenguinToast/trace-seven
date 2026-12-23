@@ -78,7 +78,7 @@ fn decision(saved: &Match, actor: Side, op: &str, p: &Value, reconnect: bool) ->
 impl Room {
     fn reopen(&mut self, swap: bool) -> Result<()> {
         self.game = None;
-        self.last_active_at = now();
+        self.touch();
         self.messages.clear();
         self.chat_id = Some(id()?);
         if !self.policy.private && !self.policy.public_seats {
@@ -174,7 +174,7 @@ fn retry(saved: &Match, side: Side) -> Result<SoloDeal> {
     if saved.option("heistSeed").is_string() || !saved.option("heist").is_null() {
         return Err("Continue from the heist briefing.".into());
     }
-    if saved.option("runId") == "lessons" {
+    if saved.option("runId") == "lessons" && !saved.retired_chapter() {
         let mut request = json!({});
         for key in ["chapter", "lesson"] {
             if let Some(value) = saved.settings.get(key) {
@@ -189,19 +189,17 @@ fn retry(saved: &Match, side: Side) -> Result<SoloDeal> {
     let mut replacement = None;
     if let Some(number) = saved.settings.get("chapter") {
         options["runId"] = "practice".into();
-        for key in ["chapter", "campaign", "mission", "storyFlags", "fullGame"] {
+        options["storyFlags"] = saved.story_flags();
+        for key in ["chapter", "campaign", "mission", "fullGame"] {
             if let Some(value) = saved.settings.get(key) {
                 options[key] = value.clone();
             }
         }
         title = Some(saved.title.clone());
         if saved.option("campaign") == "second-shift" {
-            let c = campaign::chapter(
-                number.as_u64().ok_or(UNAVAILABLE)?,
-                saved.option("storyFlags"),
-            )
-            .filter(|c| c.side == side)
-            .ok_or(UNAVAILABLE)?;
+            let c = campaign::chapter(number.as_u64().ok_or(UNAVAILABLE)?, &options["storyFlags"])
+                .filter(|c| c.side == side)
+                .ok_or(UNAVAILABLE)?;
             if c.full_game {
                 options["fullGame"] = true.into();
             }
@@ -244,8 +242,7 @@ pub(super) async fn respond(
         .query_opt(
             "SELECT data FROM native_matches WHERE id=$1 AND owners @> ARRAY[$2::text]
           AND coalesce((data->>'guestExpiresAt')::bigint > $3,true)
-          AND coalesce((data->>'openExpiresAt')::bigint > $3,true)
-          AND coalesce((data->>'replayExpiresAt')::bigint > $3,true) FOR UPDATE",
+          AND coalesce((data->>'openExpiresAt')::bigint > $3,true) FOR UPDATE",
             &[&key, &player.owner, &now()],
         )
         .await
@@ -253,9 +250,12 @@ pub(super) async fn respond(
         .ok_or(UNAVAILABLE)?;
     let Json(mut saved): Json<Match> = row.try_get(0).map_err(database)?;
     let actor = saved.player(&player.owner, player.account)?;
-    if saved.id != key || saved.replay_expired {
+    if saved.id != key {
         return Err(UNAVAILABLE.into());
     }
+    // Only an authenticated participant may distinguish a retired recording
+    // from an unavailable table. Use the same deadline as replay and rewind.
+    saved.check_recording()?;
     let side = room_side(actor);
     saved.close_vote(crate::native::now());
     match decision(&saved, side, op, p, recovering)? {

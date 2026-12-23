@@ -19,6 +19,10 @@ fn printed(piece: &Value) -> Option<(&str, PrintId)> {
     Some((piece["uid"].as_str()?, id(piece["id"].as_str()?).ok()?))
 }
 
+fn named_reason(print: PrintId, key: &str) -> Value {
+    json!({"key":"@join","args":{"0":view::printed_title(print),"1":msg(key),"separator":"\n"}})
+}
+
 fn clicks(n: u64) -> Value {
     amount("{0}[click]", n)
 }
@@ -145,7 +149,7 @@ impl<'a> Seat<'a> {
     }
 
     fn paid_window(&self) -> Option<&str> {
-        if self.view["responses"].is_array() {
+        if self.view["responses"].is_array() || (self.priority && self.game.combined()) {
             Some("response")
         } else if !self.priority && self.phase == "action" {
             None
@@ -241,7 +245,20 @@ impl<'a> Seat<'a> {
             return;
         }
         let play = matches!(c.kind, Kind::Event | Kind::Operation);
-        let price = self.hand_price(print);
+        let placements = (!c.side.is_corp() && !play)
+            .then(|| {
+                self.game
+                    .runner
+                    .hand
+                    .iter()
+                    .find(|p| p.id == print && self.game.handle(p) == slot)
+                    .map(|p| self.game.hand_destinations(p))
+            })
+            .flatten();
+        let variable = placements.as_ref().is_some_and(|d| d.minimum != d.unhosted);
+        let price = placements
+            .and_then(|d| u64::try_from(d.minimum).ok())
+            .or_else(|| self.hand_price(print));
         let count = u64::from(self.game.play_clicks(print));
         let reason = if let Some(reason) = self.click_reason(None, count) {
             Some(reason)
@@ -270,7 +287,10 @@ impl<'a> Seat<'a> {
             } else {
                 ("install", "Install")
             };
-            let mut terms = basic(effect, count, price);
+            let mut terms = basic(effect, count, if variable { None } else { price });
+            if variable {
+                terms["detail"] = msg("Choose where to install");
+            }
             if play && rule.variable_play_cost() {
                 terms["cost"] = click_price(count, json!({"key":"{0}₡","args":{"0":"X"}}));
             }
@@ -314,8 +334,16 @@ impl<'a> Seat<'a> {
                 "start-window" | "response"
             ) {
             msg("Requires a scoring window.")
-        } else if self.game.scoring_blocked() {
-            msg("Prevented this turn.")
+        } else if let Some(lock) = self
+            .game
+            .installed()
+            .find(|p| self.game.handle(p) == slot)
+            .and_then(|p| self.game.scoring_lock(p.uid))
+        {
+            lock.declaration.map_or_else(
+                || msg("Prevented this turn."),
+                |source| named_reason(source.print, view::score_lock_key(lock)),
+            )
         } else if let Some((_, print)) = printed(piece)
             && definition(print)
                 .is_some_and(|d| d.modifiers.contains(&Modifier::CannotScoreOnInstallTurn))
@@ -361,18 +389,10 @@ impl<'a> Seat<'a> {
             .and_then(|id| self.game.server(id))
             .and_then(|site| if ice { &site.ice } else { &site.root }.get(index))
             .filter(|p| p.id == id);
-        let price = if ice {
-            target.and_then(|p| self.game.ice_rez_cost(p))
-        } else {
-            target
-                .and_then(|p| self.game.root_rez_cost(p))
-                .or(print.cost)
-        }
-        .map(|n| n.max(0));
+        let Some(target) = target else { return };
+        let quote = self.game.rez_quote(target);
+        let price = quote.as_ref().map(|q| q.paid);
         let minimum = price.map(|n| self.game.rez_minimum(id, n));
-        let available = target
-            .map(|p| i64::from(self.game.rez_funds(p.uid)))
-            .or_else(|| self.player["credits"].as_i64());
         let reason = if ice && !approach {
             msg("Only when the Runner approaches this ice.")
         } else if !matches!(
@@ -388,21 +408,11 @@ impl<'a> Seat<'a> {
             msg("Requires a rez window.")
         } else if let Some(Err(reason)) = minimum {
             msg(reason)
-        } else if let (Some(Ok(n)), Some(available)) = (minimum, available)
-            && i64::from(n) > available
+        } else if let Some(Ok(n)) = minimum
+            && let Some(quote) = &quote
+            && let Some(reason) = view::rez_shortfall(self.game, target, quote, n)
         {
-            let key = if matches!(
-                definition(id).and_then(|d| d.rez_cost),
-                Some(trace7_live::manual::cards::rez::Cost::Forfeit {
-                    discount: Some(_),
-                    ..
-                })
-            ) {
-                "Rezzing costs at least {0}₡. You’re {1}₡ short."
-            } else {
-                "Rezzing costs {0}₡. You’re {1}₡ short."
-            };
-            json!({"key":key,"args":{"0":n,"1":i64::from(n)-available}})
+            reason
         } else if !self.priority {
             msg("Requires priority in a paid ability window.")
         } else {
@@ -464,10 +474,25 @@ impl<'a> Seat<'a> {
                     .find(|p| p.faceup && p.id == print && self.game.handle(p) == slot)
                 && self.game.resource_trashable(source)
             {
-                let price = self.game.trash_resource_price() as u64;
-                let hq = self.game.resource_trash_hq(source.uid);
+                let quote = self
+                    .game
+                    .action_terms(&trace7_live::manual::Action::trash(source.uid));
+                let Some(price) = quote.credits.and_then(|n| u64::try_from(n).ok()) else {
+                    continue;
+                };
+                let hq = quote.trash_from_hq().unwrap_or_default();
                 let Some(reason) = self.click_reason(Some(price), 1).or_else(|| {
-                    (self.game.corp.hand.len() < hq).then(|| msg("Not enough cards in HQ."))
+                    if self.game.corp.hand.len() >= hq {
+                        return None;
+                    }
+                    let reason = msg("Not enough cards in HQ.");
+                    quote
+                        .hq_cost
+                        .as_deref()
+                        .and_then(|cost| {
+                            view::hq_explanation(cost, source.uid, Some(reason.clone()))
+                        })
+                        .or(Some(reason))
                 }) else {
                     continue;
                 };
@@ -527,7 +552,7 @@ impl<'a> Seat<'a> {
         if access["from"] == "archives"
             || rows(&self.view["actions"])
                 .iter()
-                .any(|a| a["access"] == "trash")
+                .any(|a| a["access"] == "trash" && a.get("accessSource").is_none())
         {
             return;
         }
@@ -586,6 +611,20 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
                 }
             }
         }
+        // Public hardware can authorize either player. Empty or hidden
+        // opponent slots have no terms for this seat.
+        for p in rows(&view["rig"]) {
+            if let Some((slot, print)) = printed(p)
+                && p["facedown"] != true
+                && definition(print).is_some_and(|d| {
+                    d.abilities
+                        .iter()
+                        .any(|a| a.usable(print.card().side, trace7_live::manual::Side::Corp))
+                })
+            {
+                seat.abilities(slot, p, print, None);
+            }
+        }
         seat.trash_resources();
         for server in rows(&view["servers"]) {
             for zone in ["root", "ice"] {
@@ -611,6 +650,7 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
                         && hosted["facedown"] != true
                     {
                         seat.abilities(slot, hosted, print, Some(ice));
+                        seat.breaker(slot, hosted, print);
                     }
                 }
                 seat.ice_ability(ice);

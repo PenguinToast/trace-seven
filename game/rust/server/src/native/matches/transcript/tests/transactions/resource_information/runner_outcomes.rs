@@ -80,6 +80,54 @@ fn window_derezzes_then_restores_palisade_for_free_after_the_theft() {
     assert_eq!(flips, ["derez", "rez"]);
 }
 
+#[test]
+fn the_reveal_caption_names_the_actor_without_changing_the_resolving_action() {
+    for source in ["prognostic_q_loop", "eureka"] {
+        let mut t = Table::position(json!({
+            "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":10,
+                "hand":["eureka"],"deck":["carmen","jailbreak"]},
+            "rig":["prognostic_q_loop"]
+        }));
+        let controller = source == "prognostic_q_loop";
+        if controller {
+            let uid = t.game.trusted_game().rig[0].uid;
+            t.step(Action::Ability { uid, index: 0 });
+        } else {
+            t.choose(|a| matches!(a, Action::Play { .. }));
+        }
+        let card = printed_title(id(source).unwrap());
+        let top = printed_title(id("carmen").unwrap());
+        for viewer in VIEWERS {
+            let board = t.frames.last().unwrap().view(viewer);
+            let events = board["events"].as_array().unwrap();
+            let [start, reveal] = events.as_slice() else {
+                panic!("unexpected {viewer} history: {events:?}");
+            };
+            assert_eq!(reveal["kind"], "reveal");
+            assert_eq!(reveal["ids"], json!(["carmen"]));
+            assert_eq!(reveal["cause"]["id"], source);
+            assert_eq!(reveal["action"]["id"], source);
+            assert_eq!(reveal["action"], start["action"]);
+            let line = caption(&board, reveal);
+            if controller {
+                assert_eq!(start["type"], "payment");
+                assert_eq!(line["key"], "@join");
+                assert_eq!(line["args"]["0"]["key"], "Runner reveals {card}");
+                assert_eq!(line["args"]["0"]["args"]["card"], top);
+                assert_eq!(line["args"]["1"], card);
+            } else {
+                assert_eq!(start["kind"], "play");
+                assert_eq!(reveal["cause"]["playEvent"], start["eventId"]);
+                assert_eq!(line["key"], "{card} reveals {card2}");
+                assert_eq!(line["args"]["card"], card);
+                assert_eq!(line["args"]["card2"], top);
+            }
+        }
+    }
+}
+
 // runnerCardOutcomes:192
 #[test]
 fn q_loop_keeps_both_cards_on_top_and_their_order_private() {

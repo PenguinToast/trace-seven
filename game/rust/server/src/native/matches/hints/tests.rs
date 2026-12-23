@@ -1,4 +1,5 @@
 use super::*;
+mod activated;
 
 use super::super::fixed_game;
 use trace7_live::manual::{Action, Phase, Side};
@@ -192,30 +193,44 @@ fn slots_are_seat_scoped_and_legal_copies_stay_enabled() {
 
 #[test]
 fn score_uses_effective_requirement_and_rez_respects_the_window() {
-    let game = boosted();
+    // A private rez quote is available only for an actual copy. Place
+    // the root and its defender before varying the viewer's priority.
+    let table = trace7_live::manual::ManualMatch::from_puzzle(&json!({
+        "id":"rez-terms","side":"corp","target":{"kind":"points"},"clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":1,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":["diesel"]},
+        "servers":[{"id":"remote1","root":["offworld_office",{"id":"nico_campaign","rezzed":false}],
+        "ice":[{"id":"palisade","rezzed":false}]}]
+    }))
+    .unwrap();
+    let game = table.trusted_game();
+    let remote = game.server("remote1").unwrap();
+    let agenda = game.handle(&remote.root[0]);
+    let asset = game.handle(&remote.root[1]);
+    let ice = game.handle(&remote.ice[0]);
     let mut view = json!({
         "turn":game.turn,"side":"corp","active":"corp","decision":"runner","phase":"response",
         "corp":{"credits":1},"runner":{},
         "servers":[{"id":"remote1","root":[
-            {"uid":"agenda","id":"offworld_office","advancement":5,"counters":{"advancement":4}},
-            {"uid":"asset","id":"nico_campaign","facedown":true}
-        ], "ice":[{"uid":"ice","id":"palisade","facedown":true}]}]
+            {"uid":agenda,"id":"offworld_office","advancement":5,"counters":{"advancement":4}},
+            {"uid":asset,"id":"nico_campaign","facedown":true}
+        ], "ice":[{"uid":ice,"id":"palisade","facedown":true}]}]
     });
-    let hints = explain(&view, &game).unwrap();
-    assert_eq!(hints["agenda"][0]["reason"]["args"]["0"]["args"]["n"], 5);
-    assert_eq!(hints["asset"][0]["reason"]["args"]["1"], 1);
+    let hints = explain(&view, game).unwrap();
+    assert_eq!(hints[&agenda][0]["reason"]["args"]["0"]["args"]["n"], 5);
+    assert_eq!(hints[&asset][0]["reason"]["args"]["1"], 1);
     assert_eq!(
-        hints["ice"][0]["reason"],
+        hints[&ice][0]["reason"],
         msg("Only when the Runner approaches this ice.")
     );
     view["phase"] = "action".into();
     view["decision"] = "corp".into();
-    view["actions"] = json!([{"kind":"advance","card":"agenda"}]);
-    let hints = explain(&view, &game).unwrap();
-    assert_eq!(hints["asset"][0]["reason"], msg("Requires a rez window."));
-    assert_eq!(hints["agenda"].as_array().unwrap().len(), 1);
+    view["actions"] = json!([{"kind":"advance","card":agenda}]);
+    let hints = explain(&view, game).unwrap();
+    assert_eq!(hints[&asset][0]["reason"], msg("Requires a rez window."));
+    assert_eq!(hints[&agenda].as_array().unwrap().len(), 1);
     assert_eq!(
-        hints["agenda"][0]["reason"],
+        hints[&agenda][0]["reason"],
         msg("Requires a scoring window.")
     );
 }
@@ -450,9 +465,22 @@ fn active_run_and_rig_rez_taxes_are_identical_in_quotes_and_offers() {
     let menu = g.actions();
     assert!(!menu.iter().any(|a| matches!(a, Action::Rez { .. })));
     let view = trace7_live::manual::view::view(&g, Side::Corp, &menu);
-    let quote = &explain(&view, &g).unwrap()[&slot][0]["reason"]["args"];
-    assert_eq!(quote["0"], expected);
-    assert_eq!(quote["1"], 1);
+    let quote = &explain(&view, &g).unwrap()[&slot][0]["reason"];
+    let shortfall =
+        json!({"key":"Rezzing costs {0}₡. You’re {1}₡ short.","args":{"0":expected,"1":1}});
+    fn contains(msg: &Value, part: &Value) -> bool {
+        msg == part
+            || msg["args"]
+                .as_object()
+                .is_some_and(|args| args.values().any(|child| contains(child, part)))
+    }
+    assert!(contains(quote, &shortfall), "{quote}");
+    for name in ["Tread Lightly", "Xanadu"] {
+        assert!(
+            contains(quote, &json!({"key":"@card","args":{"0":name}})),
+            "{quote}"
+        );
+    }
     g.corp.credits = expected;
     let menu = g.actions();
     assert!(
@@ -610,5 +638,97 @@ fn a_spent_printed_limit_names_the_restricting_ice() {
             hint["reason"]["args"]["0"],
             view::printed_title(id("afshar").unwrap())
         );
+    }
+}
+
+// tests/server/blockedAccess.test.ts. A steal shortfall is an explanation
+// for this Runner, never a transferable offer or part of a shared recording.
+#[test]
+fn central_steal_shortfalls_survive_resume_without_disclosing_the_hidden_copy() {
+    use crate::native::matches::{board, perspective, playback};
+    use trace7_live::manual::{Binding, ManualMatch};
+    for server in ["rd", "hq"] {
+        let from = if server == "hq" { "hand" } else { "deck" };
+        let mut definition = json!({
+            "id":"blocked","side":"runner","target":{"kind":"points"},"clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":4},
+            "servers":[]
+        });
+        definition["corp"][from] = json!(["bellona"]);
+        let mut game = ManualMatch::from_puzzle(&definition).unwrap();
+        let mut running = false;
+        for _ in 0..32 {
+            let state = game.trusted_game();
+            if state.phase_name() == "access" {
+                break;
+            }
+            let seat = state.side;
+            let action = Action::Run(server.into());
+            let menu = game.menu(seat);
+            let start = menu.iter().position(|a| a == &action);
+            if start.is_some() {
+                assert!(!running);
+                running = true;
+            }
+            let n = start
+                .or_else(|| menu.iter().position(|a| a == &Action::Continue))
+                .unwrap_or_else(|| panic!("missing {server} run or pass at {menu:?}"));
+            game.apply(seat, game.revision(), n).unwrap();
+        }
+        let binding = Binding {
+            seed: "puzzle/blocked",
+            key: &[37; 32],
+            id: "blocked",
+            formats: ["puzzle"; 2],
+            step: game.revision() as u32,
+        };
+        let (_, frame) = binding.save_step(&game, &(), None).unwrap();
+        let (restored, ()) = binding.resume_step(&frame).unwrap();
+        for mut active in [game, restored] {
+            let state = active.trusted_game();
+            let [mut corp, mut runner] = [Side::Corp, Side::Runner].map(|side| {
+                let mut v = view::view(state, side, active.menu(side));
+                v["log"] = json!([]);
+                v["logCount"] = 0.into();
+                v
+            });
+            let raw = runner["focus"]["uid"].as_str().unwrap().to_owned();
+            let hints = explain(&runner, state).unwrap();
+            let blocked = hints[&raw][0].clone();
+            assert_eq!(blocked["access"], "steal");
+            assert_eq!(blocked["terms"]["cost"], credits(5));
+            assert_eq!(blocked["reason"], runner["pickHintMessage"]);
+            assert!(blocked.get("key").is_none());
+            assert_eq!(runner["actions"].as_array().unwrap().len(), 1);
+            assert_eq!(runner["actions"][0]["access"], "leave");
+            runner["unavailable"] = hints;
+            board::mask_access(&mut runner);
+            let masked = runner["focus"]["uid"].as_str().unwrap();
+            assert_ne!(masked, raw);
+            assert!(!runner.to_string().contains(&raw));
+            assert_eq!(runner["unavailable"][masked], json!([blocked]));
+            assert!(
+                playback::compact(runner.clone())
+                    .unwrap()
+                    .get("unavailable")
+                    .is_none()
+            );
+            if let Some(hints) = explain(&corp, state) {
+                assert!(rows(&hints[&raw]).iter().all(|h| h.get("access").is_none()));
+                corp["unavailable"] = hints;
+            }
+            let public = perspective::project(&[corp, runner], "public").unwrap();
+            assert!(public.get("unavailable").is_none());
+            active.apply(Side::Runner, active.revision(), 0).unwrap();
+            let state = active.trusted_game();
+            assert_eq!(state.runner.credits, 4);
+            let zone = if server == "hq" {
+                &state.corp.hand
+            } else {
+                &state.corp.deck
+            };
+            assert_eq!(zone[0].id, id("bellona").unwrap());
+        }
     }
 }

@@ -54,8 +54,7 @@ fn either_heap_breaker_spends_the_last_credits_and_closes_the_other_offer() {
     }
 }
 
-#[test]
-fn nasir_can_fund_an_initially_unaffordable_heap_install() {
+fn newly_rezzed_sentry(credits: i16) -> Board {
     let mut p = position(
         json!([]),
         &[],
@@ -63,12 +62,52 @@ fn nasir_can_fund_an_initially_unaffordable_heap_install() {
         &[],
     );
     p["runner"]["identity"] = "nasir_meidan_cyber_explorer".into();
-    p["runner"]["credits"] = 0.into();
+    p["runner"]["credits"] = credits.into();
     p["runner"]["discard"] = json!(["mkultra"]);
     let mut b = Board::open(p);
-    let program = b.game.runner.discard[0].uid;
     b.run("hq");
     b.kind("rez");
+    b
+}
+
+#[test]
+fn nasir_and_the_heap_breaker_resolve_in_either_order_after_restore() {
+    for credits in [2, 5] {
+        let b = newly_rezzed_sentry(credits);
+        let program = b.game.runner.discard[0].uid;
+        let identity = b.game.runner.identity.uid;
+        let rows = b.offers();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert!(
+            rows.iter()
+                .all(|a| a["trigger"] == "encounter" && a["pickPurpose"] == "order")
+        );
+        for first in [program, identity] {
+            let mut selected = b.reopen();
+            choose(&mut selected, first);
+            assert_eq!(
+                selected.game.runner.credits,
+                if first == program { credits } else { 4 }
+            );
+            for install in [true, false] {
+                let mut answered = selected.reopen();
+                boolean(&mut answered, install);
+                let settled = answered.reopen();
+                assert_eq!(installed(&settled, program), install);
+                assert_eq!(
+                    settled.game.runner.credits,
+                    if first == identity && install { 2 } else { 4 }
+                );
+                assert_eq!(settled.game.window(), Some("encounter-ice"));
+            }
+        }
+    }
+}
+
+#[test]
+fn nasir_can_fund_an_initially_unaffordable_heap_install() {
+    let mut b = newly_rezzed_sentry(0);
+    let program = b.game.runner.discard[0].uid;
     boolean(&mut b, true);
     assert_eq!(
         b.game.rig.iter().map(|p| p.uid).collect::<Vec<_>>(),

@@ -16,6 +16,14 @@ enum Output {
     Replay(Box<Tape>),
 }
 
+#[derive(Clone, Copy)]
+enum LogWindow {
+    /// Native facts project only the lines on this decision.
+    Decision,
+    /// Older recordings include a suffix of the preceding window.
+    Rolling,
+}
+
 #[derive(Default)]
 struct Lines {
     lines: Vec<Value>,
@@ -24,22 +32,33 @@ struct Lines {
 }
 
 impl Lines {
-    fn append(&mut self, mut view: Value, structured: bool) -> Result<(), String> {
+    fn append(
+        &mut self,
+        mut view: Value,
+        structured: bool,
+        window: LogWindow,
+    ) -> Result<(), String> {
         let end = view["logCount"].as_u64();
         let Value::Array(next) = view["logMessages"].take() else {
             return Err(INCOMPLETE.into());
         };
-        let keep = first_new_line(&self.previous, &next, self.count, end);
-        for item in &next[keep..] {
-            let mut entry = messages::line(item.clone())?;
+        let fresh = match window {
+            LogWindow::Decision => next,
+            LogWindow::Rolling => {
+                let keep = first_new_line(&self.previous, &next, self.count, end);
+                self.count = end;
+                self.previous = next;
+                self.previous[keep..].to_vec()
+            }
+        };
+        for item in fresh {
+            let mut entry = messages::line(item)?;
             self.lines.push(if structured {
                 entry
             } else {
                 entry["raw"].take()
             });
         }
-        self.count = end;
-        self.previous = next;
         Ok(())
     }
 }
@@ -53,6 +72,7 @@ pub(in super::super) struct Stream<'a> {
     last: Option<i32>,
     clicks: Option<(usize, usize)>,
     output: Output,
+    pub(in super::super) prints: super::RecordingPrints,
 }
 
 impl<'a> Stream<'a> {
@@ -106,8 +126,13 @@ impl<'a> Stream<'a> {
             selected,
             through,
             last: None,
-            clicks: (frame["stats"] == true && selected == side).then_some((0, 0)),
+            clicks: (op != "log"
+                && frame["formatVersion"] == 3
+                && frame["stats"] == true
+                && selected == side)
+                .then_some((0, 0)),
             output,
+            prints: Default::default(),
         })
     }
 
@@ -159,16 +184,23 @@ impl<'a> Stream<'a> {
             playback_move(actor, self.selected, &kind, &label, message)
         };
         seat(&view["decision"])?;
-        self.position(Position {
-            rev,
-            at: Some(at),
-            view: compact(view)?,
-            movement,
-            label,
-        })
+        self.receive(
+            Position {
+                rev,
+                at,
+                view: compact(view)?,
+                movement,
+                label,
+            },
+            LogWindow::Decision,
+        )
     }
 
     pub(in super::super) fn position(&mut self, position: Position) -> Result<(), String> {
+        self.receive(position, LogWindow::Rolling)
+    }
+
+    fn receive(&mut self, position: Position, window: LogWindow) -> Result<(), String> {
         let rev = position.rev;
         if self.last.map_or(rev != 0, |last| rev <= last) {
             return Err(INCOMPLETE.into());
@@ -194,8 +226,13 @@ impl<'a> Stream<'a> {
             return Err(INCOMPLETE.into());
         }
         match &mut self.output {
-            Output::Replay(tape) => tape.push(self.selected, position),
-            Output::Lines(lines) => lines.append(position.view, self.frame["structured"] == true),
+            Output::Replay(tape) => {
+                self.prints.visit(view);
+                tape.push(self.selected, position)
+            }
+            Output::Lines(lines) => {
+                lines.append(position.view, self.frame["structured"] == true, window)
+            }
             Output::Page { after, rows } => {
                 // Include one preceding board for the first patch. A cursor
                 // from an abandoned fork will fail the exact search in log().
@@ -225,9 +262,11 @@ impl<'a> Stream<'a> {
             return Err(INCOMPLETE.into());
         }
         match self.output {
-            Output::Replay(tape) => tape.finish(self.frame, self.brief, self.selected, clicks),
+            Output::Replay(tape) => {
+                tape.finish(self.frame, self.brief, self.selected, clicks, self.prints)
+            }
             Output::Lines(lines) => Ok(Value::Array(lines.lines)),
-            Output::Page { rows, .. } => log(self.frame, rows.into()),
+            Output::Page { rows, .. } => log(self.frame, rows.into(), self.prints),
         }
     }
 }

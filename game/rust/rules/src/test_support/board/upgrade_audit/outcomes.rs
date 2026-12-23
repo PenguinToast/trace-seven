@@ -75,6 +75,7 @@ fn cold_site_charges_both_tolls_only_before_the_run_and_resets_on_corp_turn() {
     assert_eq!((b.game.runner.clicks, b.game.runner.credits), (0, 3));
     next_turn(&mut b, Corp);
     assert_eq!(piece(&b, root).power, 0);
+    assert_eq!(piece(&b, root).counter(crate::CounterKind::Power), Some(0));
     assert!(fees::quote(&b.game, b.game.server("archives").unwrap()).free());
 }
 

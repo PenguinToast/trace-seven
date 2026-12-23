@@ -84,6 +84,11 @@ impl Game {
                 .min(self.runner.hand.len())
                 .checked_sub(self.selected.len()),
             Effect::ToGrip(rule) => grip::remaining(self, rule),
+            Effect::RunnerPile(cards::selection::RunnerPile::Storage(step)) => {
+                let source = self.prompt?.source;
+                self.storage_choice(source, step)?.repeat?;
+                Some(self.storage_targets(source, step).count())
+            }
             Effect::RunnerPile(rule) => pile::remaining(self, rule),
             Effect::SelectRezIce(limit) | Effect::RequireRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;

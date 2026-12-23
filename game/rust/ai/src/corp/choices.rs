@@ -49,8 +49,20 @@ impl Seat<'_> {
 
     pub(crate) fn discard_from_hq(&self, a: &Offer) -> i64 {
         let Some(id) = a.id else { return 0 };
+        if let Some(value) = self.protected_discard(a) {
+            return value;
+        }
         let retain = match id.name() {
             _ if id.card().kind == Kind::Agenda => 18,
+            _ if self.level == ARCHITECT && self.saved_hit(id) => 14,
+            _ if self.level == ARCHITECT
+                && definition(id).is_some_and(|d| {
+                    d.ai.iter()
+                        .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+                }) =>
+            {
+                7
+            }
             "retribution" | "public_trail" if self.level == ARCHITECT => 6,
             "hedge_fund" | "seamless_launch" | "hansei_review" => 7,
             _ if id.card().kind == Kind::Ice => 3,
@@ -67,12 +79,355 @@ impl Seat<'_> {
         10 * (21 - retain + if duplicate { 2 } else { 0 })
     }
 
+    /// A copied instruction fires afresh even if its source row has
+    /// already fired or was broken. Always prefer an actual exit over a
+    /// return to the same copy menu.
+    fn copied_arrow(&self, row: &Row) -> i64 {
+        let fx = &row.effect;
+        if fx.copy_sub {
+            -10
+        } else if fx.damage.unwrap_or_default() > self.view.runner.hand_size as i64 {
+            20
+        } else if fx.safe_to_fire {
+            -3
+        } else if fx.end.is_some() || fx.no_steal {
+            14
+        } else if fx.core || fx.trash {
+            12
+        } else if fx.return_to_grip || fx.no_spend {
+            11
+        } else if fx.damage.unwrap_or_default() > 0 || fx.damage_per_tag || fx.tag {
+            9
+        } else if fx.self_trash {
+            -2
+        } else if fx.credit {
+            4
+        } else {
+            1
+        }
+    }
+
+    /// Damage is often a two-card line. Keep at most the two usable
+    /// copies, then give redundant hits their ordinary discard weight.
+    fn saved_hit(&self, id: PrintId) -> bool {
+        self.own
+            .is_some_and(|list| list.get(&id).is_some_and(|n| *n >= 2))
+            && definition(id).is_some_and(|d| {
+                d.ai.iter()
+                    .any(|h| matches!(h, Hint::TaggedDamage { damage: 3.., .. }))
+            })
+            && self.hand.iter().filter(|p| p.id == Some(id)).count() <= 2
+    }
+
     pub(crate) fn corp_prompt(&self, a: &Offer) -> Option<i64> {
+        if let Some(rank) = self.root_answer(a) {
+            return Some(rank);
+        }
+        if let Some(rank) = self.upgrade_answer(a) {
+            return Some(rank);
+        }
+        if let Some(rank) = self.archive_recycling(a) {
+            return Some(rank);
+        }
+        if let Some(rank) = self.remote_choice(a) {
+            return Some(rank);
+        }
+        if a.kind == "select"
+            && self
+                .view
+                .focus
+                .as_ref()
+                .and_then(rules)
+                .is_some_and(|d| d.modifiers.contains(&Modifier::PreventBreakMarked))
+            && let Some(ice) = self.view.run.as_ref().and_then(|run| run.ice.as_ref())
+        {
+            return Some(if a.card.as_ref() == Some(&ice.uid) {
+                140
+            } else {
+                0
+            });
+        }
+        if let Some(value) = self.tactical_answer(a) {
+            return Some(value);
+        }
+        if let Some(value) = self.agenda_filter(a).or_else(|| self.hand_exchange(a)) {
+            return Some(value);
+        }
+        if let Some(d) = self.view.focus.as_ref().and_then(rules) {
+            if let Some(amount) = a.amount
+                && d.ai
+                    .iter()
+                    .any(|h| matches!(h, Hint::FirstAgendaDamage { .. }))
+            {
+                return Some(110 + amount);
+            }
+            if self.level == ARCHITECT
+                && d.triggers.iter().any(|t| {
+                    matches!(
+                        t.preview_key(),
+                        Some(trace7_rules::cards::TurnQuestion::TrashForOperation)
+                    )
+                })
+            {
+                if let Some(yes) = a.answer {
+                    let use_search = self.remaining_corp_deck().is_some_and(|list| {
+                        list.keys().any(|id| id.card().kind == Kind::Operation)
+                    }) || self
+                        .hand
+                        .iter()
+                        .filter_map(Visible::print)
+                        .any(|id| self.saved_hit(id));
+                    return Some(if yes == use_search { 165 } else { 0 });
+                }
+                if let Some(id) = a.id
+                    && self.saved_hit(id)
+                    && self.hand.iter().filter(|p| p.id == Some(id)).count() == 1
+                {
+                    return Some(205);
+                }
+            }
+        }
+        if a.pick_purpose == Some("revealForCredits") {
+            return Some(if a.amount.is_some_and(|n| n > 0) {
+                145
+            } else {
+                0
+            });
+        }
+        if a.pick_purpose == Some("predict")
+            && let Some(id) = self.memory.knowledge.top()
+        {
+            return Some(if a.mode.as_deref() == Some(id.card().kind.name()) {
+                180
+            } else {
+                0
+            });
+        }
+        if let Some(value) = self
+            .restore_priority(a)
+            .or_else(|| self.recovery_price(a))
+            .or_else(|| self.research_choice(a))
+            .or_else(|| self.asset_choice(a))
+        {
+            return Some(value);
+        }
+        // Optional install replacements are not the agenda's on-score
+        // decision, even if its printed effect can rez the same upgrade.
+        if a.pick_purpose == Some("replace") && a.mode.as_deref() == Some("decline") {
+            return Some(300);
+        }
+        if let Some(yes) = a.answer
+            && let Some(useful) = self
+                .view
+                .focus
+                .as_ref()
+                .and_then(|p| self.use_damage_asset(p))
+        {
+            return Some(if yes == useful { 120 } else { 0 });
+        }
+        if let Some(yes) = a.answer
+            && let Some(draws) = self.view.focus.as_ref().and_then(rules).and_then(|d| {
+                d.ai.iter().find_map(|h| match h {
+                    Hint::OptionalStartDraw(n) => Some(i64::from(*n)),
+                    _ => None,
+                })
+            })
+        {
+            let c = &self.view.corp;
+            let room = c.limit - c.hand_size as i64 - 1;
+            // A mandatory draw follows the optional draw. Keep a cover
+            // card on R&D if the next available access would win.
+            let exposes = self
+                .memory
+                .knowledge
+                .prefix()
+                .nth(draws as usize + 1)
+                .and_then(|id| crate::prizes::prize(id, false))
+                .is_some_and(|n| self.view.runner.points + n as i64 >= self.view.runner.goal);
+            let draw = c.deck > draws + 1 && room >= draws && !exposes;
+            return Some(if yes == draw { 120 } else { 0 });
+        }
+        if let Some(rank) = self.paid_lock(a).or_else(|| self.clear_one(a)) {
+            return Some(rank);
+        }
+        if matches!(a.mode.as_deref(), Some("gain" | "action" | "decline"))
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|o| o.mode.as_deref() == Some("action"))
+            && let Some(use_action) = self.bonus_action()
+        {
+            return Some(
+                if a.mode.as_deref() == Some(if use_action { "action" } else { "gain" }) {
+                    120
+                } else {
+                    0
+                },
+            );
+        }
+        if a.pick_purpose == Some("addAgenda") {
+            return Some(120 + i64::from(printed(a)?.points?));
+        }
+        if let Some(n) = self.draw_count(a) {
+            return Some(n);
+        }
+        if a.pick_purpose == Some("fireSub") {
+            return Some(self.copied_arrow(&a.row));
+        }
+        if a.pick_purpose == Some("copySub") {
+            let target = self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.ice)
+                .find(|p| p.rezzed && Some(&p.uid) == a.card.as_ref())?;
+            let best = target.subs.iter().map(|row| self.copied_arrow(row)).max()?;
+            // Restricting the next search to bioroids can also end a
+            // cycle when the only other targets are unrestricted copies.
+            let narrows = target.id.is_some_and(|id| id.name() == "ravana_1_0");
+            return Some(if best == -10 && narrows { -9 } else { best });
+        }
+        if a.pick_purpose == Some("install")
+            && self.view.accessing.is_some()
+            && a.server.is_some()
+            && a.server == self.view.access_server
+        {
+            return Some(111);
+        }
+        if a.kind == "select"
+            && a.id.is_some()
+            && self.view.accessing.as_ref().and_then(Visible::print) == a.id
+        {
+            // A triggered encounter can recover the upgrade it just spent,
+            // and reinstall it before this access completes.
+            return Some(111);
+        }
+        if crate::visits::access_ice(self.view, a) {
+            return Some(115);
+        }
+        if a.mode.as_deref() == Some("credit")
+            && self.view.run.is_some()
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|o| o.mode.as_deref() == Some("draw"))
+        {
+            return Some(101);
+        }
+        if let Some(score) = self.cover_target(a) {
+            return Some(score);
+        }
+        if a.kind == "select"
+            && printed(a).is_some_and(|c| c.kind == Kind::Operation)
+            && a.pick_purpose == Some("play")
+            && self.operation_draw(a) == Some(0)
+        {
+            return Some(-1);
+        }
         if a.trigger {
             return None;
         }
+        if let Some(rank) = self.break_stalemate(a) {
+            return Some(rank);
+        }
         let source = self.view.focus.as_ref().and_then(Visible::print);
         let mode = a.mode.as_deref();
+        // Preserve an agenda in HQ, but use an optional discard to
+        // recycle a surplus target while retaining our defenses.
+        if a.pick_purpose == Some("trash")
+            && source.is_some_and(|id| {
+                effects(id, Event::Scored)
+                    .any(|e| matches!(e, Effect::Corp(trace7_rules::cards::CorpEffect::Recycle(_))))
+            })
+        {
+            return Some(
+                if agenda(a)
+                    && self
+                        .view
+                        .offers
+                        .iter()
+                        .filter(|p| p.pick_purpose == Some("trash") && agenda(*p))
+                        .count()
+                        > 1
+                {
+                    135
+                } else {
+                    0
+                },
+            );
+        }
+
+        if a.pick_purpose == Some("moveFrom") {
+            return Some(if agenda(a) { -5 } else { 150 });
+        }
+        match source.map(PrintId::name) {
+            Some("posted_bounty") if a.pick_purpose == Some("forfeit") => {
+                return Some(if a.answer == Some(self.lethal_after_tag()) {
+                    150
+                } else {
+                    -1
+                });
+            }
+            Some("shi_kyu") if a.amount.is_some() => {
+                let lethal = self.view.runner.hand_size as i64 + 1;
+                let reserve = if self
+                    .hand
+                    .iter()
+                    .any(|p| p.id.is_some_and(|id| id.name() == "snare"))
+                {
+                    4
+                } else {
+                    2
+                };
+                let wanted = if self.credits >= lethal {
+                    lethal
+                } else {
+                    (self.credits - reserve).max(1)
+                };
+                return Some(120 - (wanted - a.amount?).abs());
+            }
+            Some("a_teia_ip_recovery") if a.pick_purpose == Some("install") && agenda(a) => {
+                return Some(-10);
+            }
+            Some("mushin_no_shin") if a.id.is_some() => {
+                return Some(if support::mushin_target(a) { 150 } else { 0 });
+            }
+            Some("trick_of_light" | "psychographics") if a.amount.is_some() => {
+                return Some(a.amount.unwrap_or_default());
+            }
+            Some("melies_u_only_the_brightest") => {
+                let server = mode.filter(|name| matches!(*name, "hq" | "rd" | "archives"))?;
+                let latest = self.view.run_events.iter().rev().find_map(|e| match e {
+                    trace7_rules::observation::RunEvent::Outcome {
+                        server,
+                        success: true,
+                        ..
+                    } if !server.starts_with("remote") => Some(server.as_str()),
+                    _ => None,
+                });
+                let pick = ["hq", "rd", "archives"]
+                    .get(self.memory.bluff.slot())
+                    .copied();
+                let empty = server == "archives" && !self.view.corp.discard.iter().any(agenda);
+                return Some(
+                    10 * i64::from(latest == mode) + 10 * i64::from(mode == pick)
+                        - 4 * self.server(server).ice.len() as i64
+                        - 6 * i64::from(empty),
+                );
+            }
+            Some("bigger_picture") => {
+                let cash = self.view.runner.credits;
+                if let Some(n) = a.amount {
+                    return Some(50 - ((cash + 4) / 5 - n).abs());
+                }
+                if let Some(mode) = mode {
+                    return Some(if mode == "take" && cash >= 4 { 90 } else { 30 });
+                }
+            }
+            _ => {}
+        }
         if self.level == ARCHITECT
             && a.pick_purpose == Some("trash")
             && let Some(target) = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())
@@ -120,7 +475,9 @@ impl Seat<'_> {
             Some("red_level_clearance" | "nbn_reality_plus" | "fully_operational")
         ) {
             let c = &self.view.corp;
-            let draw = c.deck >= 5 && self.hand.len() as i64 + 2 <= c.limit && c.credits >= 6;
+            let draw = c.deck >= 5
+                && self.hand.len() as i64 + 2 <= c.limit + self.remote_draw_room(source)
+                && c.credits >= 6;
             return Some(if mode == Some("gain-1-click") {
                 130
             } else if draw == matches!(mode, Some("draw" | "draw-2-cards")) {

@@ -3,7 +3,8 @@
 mod history;
 mod position;
 use crate::{EventRef, Game, PrintId, Side, Uid};
-pub use position::Position;
+pub use history::valid_history_count;
+pub use position::{Position, analysis};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -131,5 +132,48 @@ impl crate::Game {
             && self.window() == Some("approach-ice")
             && objective.approach > 0)
             .then_some(objective.approach)
+    }
+}
+
+impl Game {
+    /// Resolve one path component in authored conditions. An empty legal
+    /// hosting area still has a count. A hidden print cannot supply its
+    /// hosting rule, though its already visible attachments remain public.
+    pub fn puzzle_hosted<'a>(
+        &'a self,
+        p: &crate::Piece,
+        installed_only: bool,
+        known: bool,
+    ) -> Option<Vec<&'a crate::Piece>> {
+        use trace7_cards::Modifier;
+        let mut children: Vec<_> = self
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .chain(&self.rig)
+            .filter(|q| q.host == Some(p.uid))
+            .collect();
+        if !installed_only {
+            children.extend(self.hosted.iter().filter(|q| q.host == Some(p.uid)));
+        }
+        if !children.is_empty() {
+            return Some(children);
+        }
+        if !known {
+            return None;
+        }
+        let d = crate::definition(p.id)?;
+        let hosts = if p.id.card().kind == crate::Kind::Ice {
+            !p.rezzed || !d.modifiers.contains(&Modifier::CannotHost)
+        } else if d.storage.is_some() {
+            !installed_only
+        } else {
+            d.program_host.is_some()
+                || d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::HostAssets { .. } | Modifier::HostIceSubtype(_)))
+                || p.id.card().has_subtype("icebreaker")
+        };
+        hosts.then_some(children)
     }
 }

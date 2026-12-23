@@ -466,7 +466,7 @@ fn hafrun(hidden: bool) -> (Game, Uid, Uid, Uid, Uid) {
         .find(|a| m.contains(a))
     });
     assert!(in_pile(&g.corp.discard, cost));
-    assert!(g.run.as_ref().unwrap().cannot_break.contains(&tool));
+    assert!(g.run.as_ref().unwrap().break_lock(tool).is_some());
     (g, ice, barrier, tool, cost)
 }
 
@@ -475,7 +475,7 @@ fn hafrun_lock_survives_the_source_but_not_the_next_run() {
     let (mut g, ice, barrier, tool, _) = hafrun(false);
     g.trash(ice).unwrap();
     g = restore(&g);
-    assert!(g.run.as_ref().unwrap().cannot_break.contains(&tool));
+    assert!(g.run.as_ref().unwrap().break_lock(tool).is_some());
     g.run = None;
     encounter(&mut g, barrier);
     boosted(&mut g, tool);

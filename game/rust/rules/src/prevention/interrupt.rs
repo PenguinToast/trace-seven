@@ -20,7 +20,10 @@ pub fn paired_damage(g: &Game) -> u8 {
 }
 
 pub fn tags(g: &Game) -> u8 {
-    g.runner_state.tag_windows.last().map_or(0, |&(_, n)| n)
+    g.runner_state
+        .tag_windows
+        .last()
+        .map_or(0, |window| window.remaining)
 }
 
 pub(crate) fn first_threat(g: &Game) -> bool {
@@ -113,7 +116,7 @@ fn prevent(g: &mut Game, source: Uid, tag: bool) -> Result<()> {
             .tag_windows
             .last_mut()
             .ok_or("No pending tags")?
-            .1 = 0;
+            .remaining = 0;
     } else if let Some(n) = g.queue.iter_mut().rev().find_map(|t| match t {
         Task::NetAfterTags { remaining, .. } => Some(remaining),
         _ => None,

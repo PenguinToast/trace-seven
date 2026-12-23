@@ -38,7 +38,8 @@ pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static st
             }
             Usage::TagRemoved => g.removed_tag,
             Usage::AgendaOpCredit => g.agenda_op_credit,
-            Usage::Source => p.used == Some(g.serial),
+            Usage::AgendaCounter if p.agenda == 0 && p.used != Some(g.serial) => continue,
+            Usage::Source | Usage::AgendaCounter => p.used == Some(g.serial),
             Usage::RootInstall => g.servers.iter().any(|s| {
                 g.installed_roots.contains(&s.id) && s.root.iter().any(|q| q.uid == p.uid)
             }),

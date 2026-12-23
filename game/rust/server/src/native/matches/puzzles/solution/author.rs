@@ -1,16 +1,18 @@
 //! Stateless editor. Reopen the puzzle on every request and replay the
 //! portable prefix. No saved match, solver progress or client projection
 //! participates in verification. Opponent offers are private to the author.
-use super::super::super::{perspective, puzzle_turn, timeline::PendingLog};
+use super::super::super::{perspective, solver_turn, timeline::PendingLog};
 use super::super::{Script, lines};
 use super::{BoardChoice, bundle};
-use super::{ManualMatch, Plan, Result, Side, Step, Timing, board, bot, current_ice};
+use super::{ManualMatch, Plan, Result, Side, Step, Timing, board, bot, menu::Menu};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-pub(super) mod encode;
+mod archives;
+#[cfg(test)]
+pub(in super::super) mod encode;
 const INVALID: &str = "Invalid puzzle";
 const STALE: &str = "Choose a current board action.";
 
@@ -34,34 +36,97 @@ fn both(g: &ManualMatch) -> Result<Value> {
     Ok(board)
 }
 
-// The author supplied the entire position. Keys detect stale choices
-// between edits, they never confer authority to move a live game.
+// The author supplied the entire position. These keys detect stale choices
+// between edits. They never confer authority to move a live game.
+pub(super) fn offer_keys(
+    g: &ManualMatch,
+    side: Side,
+) -> impl FnMut(&trace7_live::manual::Action) -> String + '_ {
+    let mut position = Sha256::new()
+        .chain_update(b"editor/offer/v1")
+        .chain_update(g.revision().to_be_bytes())
+        .chain_update(side.name().as_bytes());
+    g.write_position(&mut position);
+    let mut terms = Vec::new();
+    move |offer| {
+        g.write_offer(offer, &mut terms);
+        let key = position.clone().chain_update(&terms).finalize();
+        format!("{}.{}", g.revision(), URL_SAFE_NO_PAD.encode(key))
+    }
+}
+
+pub(super) fn archives_quote(g: &ManualMatch, side: Side) -> String {
+    let mut digest = Sha256::new().chain_update(b"editor/archives/v1");
+    let mut keys = g
+        .menu(side)
+        .iter()
+        .map(offer_keys(g, side))
+        .collect::<Vec<_>>();
+    keys.sort_unstable();
+    for key in keys {
+        digest.update(key.as_bytes())
+    }
+    URL_SAFE_NO_PAD.encode(digest.finalize())
+}
+
+/// A newly authored move is built only from a legal offer and its submitted
+/// arguments. It must be accepted by the same interpreter as an older line.
+fn recording(
+    menu: &super::menu::Menu<'_>,
+    key: &str,
+    plan: &serde_json::Map<String, Value>,
+) -> Option<Step> {
+    let index = menu.key_index(key)?;
+    if plan.contains_key("breakPlan") {
+        let bundle::Selection::BreakPlan { ice, subs } = bundle::selected(menu, key, plan)? else {
+            return None;
+        };
+        return menu.partial_break(index, &ice.resolve(menu)?, subs);
+    }
+    let mut step = menu.record(index)?;
+    if plan.contains_key("fundingPlan") {
+        let super::Command::Pay { remaining, .. } = &mut step.command else {
+            return None;
+        };
+        *remaining = Some(super::payment::selected(menu, key, index, plan)?);
+    } else if !plan.is_empty() {
+        step.bundle = Some(bundle::selected(menu, key, plan)?)
+    }
+    Some(step)
+}
+
 fn seat(g: &ManualMatch, side: Side, timing: &Timing) -> Result<Value> {
     let mut v = trace7_live::manual::board(g, side);
     timing.expose(side, &mut v);
-    // Bind the index to this exact position and ordered menu. Editing
-    // a caption or changing languages must not invalidate a choice.
-    let state = (g.revision(), side, g.trusted_game(), g.menu(side), timing);
-    let hash = Sha256::digest(serde_json::to_vec(&state).map_err(|_| INVALID)?);
-    let address = URL_SAFE_NO_PAD.encode(hash);
-    for (i, a) in v["actions"]
-        .as_array_mut()
-        .ok_or(INVALID)?
-        .iter_mut()
-        .enumerate()
-    {
+    let rows = v["actions"].as_array_mut().ok_or(INVALID)?;
+    let menu = g.menu(side);
+    if rows.len() != menu.len() {
+        return Err(INVALID.into());
+    }
+    let mut key = offer_keys(g, side);
+    for (a, offer) in rows.iter_mut().zip(menu) {
         a.as_object_mut().ok_or(INVALID)?.remove("passOnApproach");
-        a["key"] = format!("{i}.{address}").into();
+        a["key"] = key(offer).into();
+    }
+    if side == Side::Runner && g.trusted_game().archives_order() {
+        v["archivesQuote"] = archives_quote(g, side).into();
     }
     board::omit_nulls(&mut v);
     Ok(v)
 }
-fn state(v: &Value, side: Side, action: Option<&Value>) -> Result<Value> {
-    let mut s = json!({"turn":puzzle_turn(v,side.name())?,"active":v["active"],"corp":v["corp"]["credits"],
-        "runner":v["runner"]["credits"],"card":action.and_then(|a| a.get("id")).or_else(||v["focus"].get("id")).or_else(||current_ice(v)?.get("id"))});
-    board::omit_nulls(&mut s);
-    Ok(s)
+fn state(menu: &Menu<'_>, solver: Side, index: Option<usize>) -> Value {
+    let actor = &menu.seat;
+    let mut summary = json!({
+        "turn":solver_turn(i64::from(actor.turn), solver, actor.active),
+        "active":actor.active,
+        "corp":actor.corp.credits,
+        "runner":actor.runner.credits,
+        "card":menu.summary_card(index),
+    });
+    board::omit_nulls(&mut summary);
+    summary
 }
+
 fn caption(a: &Value) -> Value {
     a.get("labelMessage")
         .cloned()
@@ -107,6 +172,7 @@ struct Editor {
     steps: Vec<Value>,
     offer: Option<Value>,
     logs: [Vec<Value>; 2],
+    last_log: [usize; 2],
     revision: i32,
 }
 impl Editor {
@@ -124,77 +190,82 @@ impl Editor {
             history: vec![],
             visits: vec![],
         };
+        let logs = [Side::Corp, Side::Runner].map(|viewer| super::opening_messages(&game, viewer));
         Ok(Self {
             game,
             timing,
             side,
             plan,
             memory: trace7_ai::Memory::default(),
-            moves: selected["moves"].as_array().ok_or(INVALID)?.clone(),
+            moves: super::legacy::moves(def, selected["moves"].as_array().ok_or(INVALID)?)
+                .into_owned(),
             states: vec![],
             steps: vec![],
             offer: None,
-            logs: Default::default(),
+            logs,
+            last_log: [0; 2],
             revision: 0,
         })
     }
 
-    fn apply(&mut self, actor: Side, choice: BoardChoice, request: &Input) -> Result<()> {
+    fn apply(&mut self, actor: Side, choice: BoardChoice) -> Result<()> {
         let i = choice.index;
         self.revision += 1;
         if self.revision > 400 {
             return Err(INVALID.into());
         }
-        let log = request
-            .include_log
-            .then(|| PendingLog::begin(&mut self.game, actor, i))
-            .transpose()?;
-        self.timing.configure(&mut self.game);
-        choice.apply(&mut self.game, actor)?;
-        self.timing.settle(&mut self.game)?;
-        if let Some(log) = log {
-            log.finish(&self.game, &mut self.logs);
-        }
+        let log = PendingLog::begin(&mut self.game, actor, i)?;
+        choice.apply_scripted(&mut self.game, actor, &mut self.timing)?;
+        self.last_log = self.logs.each_ref().map(Vec::len);
+        log.finish(&self.game, &mut self.logs);
         Ok(())
     }
 
     fn reply(&mut self, request: &Input, appended: bool) -> Result<()> {
-        while self.game.trusted_game().winner.is_none()
-            && self.game.trusted_game().side != self.side
+        while !self.game.trusted_game().is_finished() && self.game.trusted_game().side != self.side
         {
             let g = self.game.trusted_game();
             let actor = g.side;
-            let v = super::with_modes(&self.game, actor, seat(&self.game, actor, &self.timing)?);
-            let at = self.plan.moment(&self.game, &v, self.side)?;
+            let menu = Menu::new(&self.game, actor).ok_or(INVALID)?;
+            let at = self.plan.moment(&menu, self.side)?;
             let revision = self.revision + 1;
             let picked = if self.plan.scripts[0].replies.is_empty() {
-                self.plan.visit(&self.game, &v, at.clone(), revision, true)
+                self.plan.visit(&menu, at.clone(), revision, true)
             } else {
                 self.plan
                     .reply(g, self.game.menu(actor), revision)
                     .map(Into::into)
             };
             let rule = self.plan.used(revision);
+            let picked = match picked {
+                Some(super::super::Reply::Control(control)) => {
+                    if revision > 400 {
+                        return Err(INVALID.into());
+                    }
+                    self.steps.push(
+                        json!({"after":self.states.len(),"at":at.display(),"rule":rule,
+                        "caption":{"key":"Timing preference"},"state":state(&menu,self.side,None)}),
+                    );
+                    self.revision = revision;
+                    control.apply(&mut self.game, &mut self.timing)?;
+                    continue;
+                }
+                Some(super::super::Reply::Move(choice)) => Some(choice),
+                None => None,
+            };
             let choice = bot::puzzle_decision(&self.game, &mut self.memory, picked)?;
-            let actions = v["actions"].as_array().ok_or(INVALID)?;
-            let a = actions.get(choice.index).ok_or(INVALID)?;
-            let selection = actions.iter().any(|a| {
-                [
-                    "discardCount",
-                    "serverInstall",
-                    "programInstall",
-                    "breakQuote",
-                    "runTargets",
-                    "iceHosts",
-                    "rigHosts",
-                    "gripPump",
-                ]
-                .iter()
-                .any(|k| a.get(k).is_some())
-            });
-            if rule.is_some() || actions.len() > 1 || selection {
-                let mut step = json!({"after":self.states.len(),"at":at.display(),"rule":rule,"caption":caption(a),
-                    "state":state(&v,self.side,Some(a))?});
+            if rule.is_some() || menu.seat.offers.len() > 1 || menu.requires_plan() {
+                let actions = self.game.menu(actor);
+                let selected = actions.get(choice.index).ok_or(INVALID)?;
+                let label = |offer| caption(&trace7_live::manual::view::action(g, offer));
+                let mut step = json!({"after":self.states.len(),"at":at.display(),"rule":rule,"caption":label(selected),
+                    "state":state(&menu,self.side,Some(choice.index))});
+                if rule
+                    .and_then(|i| self.plan.scripts[0].decisions.get(i))
+                    .is_some_and(|d| !d.matches_condition(g))
+                {
+                    step["mismatch"] = true.into();
+                }
                 board::omit_nulls(&mut step);
                 let inspect = request.action.is_none()
                     && !request.capture
@@ -207,56 +278,85 @@ impl Editor {
                         self.steps.len() >= request.stop.unwrap_or(0)
                     });
                 if self.states.len() == self.moves.len() && (inspect || pause) {
+                    let recorded = rule
+                        .and_then(|i| self.plan.scripts[0].decisions.get(i))
+                        .and_then(|d| d.action.as_ref());
+                    let keys = menu.offer_keys();
                     let options = actions
                         .iter()
                         .enumerate()
                         .filter_map(|(j, o)| {
-                            Some(json!({"key":o["key"],
-                        "move":encode::record(&v,j)?,"caption":caption(o)}))
+                            let mut movement = json!(menu.record(j)?);
+                            if j == choice.index
+                                && let Some(recorded) = recorded
+                            {
+                                // Keep the actual authorized allocation and shortcut.
+                                // A menu row alone does not identify a split payment.
+                                if let super::Command::Pay {
+                                    remaining: Some(shares),
+                                    ..
+                                } = &recorded.command
+                                {
+                                    movement["remaining"] = json!(shares);
+                                }
+                                if let Some(bundle) = &recorded.bundle {
+                                    movement["bundle"] = json!(bundle);
+                                }
+                            }
+                            Some(json!({"key":keys[j],"move":movement,"caption":label(o)}))
                         })
                         .collect::<Vec<_>>();
                     self.offer = Some(
-                        json!({"step":step,"board":both(&self.game)?,"selected":a["key"],"options":options}),
+                        json!({"step":step,"board":both(&self.game)?,"selected":keys[choice.index],"options":options}),
                     );
                     break;
                 }
                 self.steps.push(step);
             }
-            self.apply(actor, choice, request)?;
+            self.apply(actor, choice)?;
         }
         Ok(())
     }
 
-    fn control(&mut self, v: &Value, m: &Step) -> Result<bool> {
-        if !super::controls::apply(m, &mut self.timing, &mut self.game)? {
+    fn control(&mut self, m: &Step) -> Result<bool> {
+        let Some(control) = m.control(&self.game)? else {
             return Ok(false);
-        }
+        };
+        let menu = Menu::new(&self.game, self.side).ok_or(INVALID)?;
+        let before = state(&menu, self.side, None);
+        control.apply(&mut self.game, &mut self.timing)?;
         self.revision += 1;
         if self.revision > 400 {
             return Err(INVALID.into());
         }
-        self.states.push(state(v, self.side, None)?);
+        self.states.push(before);
         Ok(true)
     }
 
     fn play(&mut self, req: &Input) -> Result<()> {
-        if self.game.trusted_game().winner.is_some() {
+        if self.game.trusted_game().is_finished() {
             return Err("The opening position is already over.".into());
         }
         self.reply(req, false)?;
         while self.states.len() < self.moves.len() {
-            let v = super::with_modes(
-                &self.game,
-                self.side,
-                seat(&self.game, self.side, &self.timing)?,
-            );
             let m = Step::deserialize(&self.moves[self.states.len()]).map_err(|_| INVALID)?;
-            if self.control(&v, &m)? {
+            if self.control(&m)? {
                 continue;
             }
-            let choice = m.selection(&self.game, &v).map_err(|_| STALE)?;
-            let before = state(&v, self.side, Some(&v["actions"][choice.index]))?;
-            self.apply(self.side, choice, req)?;
+            let menu = Menu::new(&self.game, self.side).ok_or(INVALID)?;
+            let choice = m.offered(&menu).map_err(|_| STALE)?;
+            let before = state(&menu, self.side, Some(choice.index));
+            let pair = super::legacy::Pair::offered(
+                &self.game,
+                &m,
+                choice.index,
+                self.moves.get(self.states.len() + 1),
+            );
+            self.apply(self.side, choice)?;
+            if pair.is_some_and(|p| p.completed(&self.game)) {
+                // Keep source line numbers stable for editing and undo.
+                self.states.push(before.clone());
+            }
             self.states.push(before);
             self.reply(req, false)?;
         }
@@ -264,42 +364,33 @@ impl Editor {
             if self.moves.len() >= 300 {
                 return Err("A solution can have up to 300 decisions.".into());
             }
-            if self.game.trusted_game().winner.is_some() {
+            if self.game.trusted_game().is_finished() {
                 return Err("The game is already over.".into());
             }
-            let v = super::with_modes(
-                &self.game,
-                self.side,
-                seat(&self.game, self.side, &self.timing)?,
-            );
             if let Some(record) = super::controls::record(&self.timing, self.side, &action.key) {
                 if !action.plan.is_empty() {
                     return Err(INVALID.into());
                 }
                 let m = Step::deserialize(&record).map_err(|_| INVALID)?;
-                if !self.control(&v, &m)? {
+                if !self.control(&m)? {
                     return Err(STALE.into());
                 }
                 self.moves.push(record);
                 return Ok(());
             }
-            let index = v["actions"]
-                .as_array()
-                .ok_or(INVALID)?
-                .iter()
-                .position(|a| a["key"] == action.key)
-                .ok_or(STALE)?;
-            let mut record = encode::record(&v, index).ok_or("That action is unavailable")?;
-            if action.plan.contains_key("fundingPlan") {
-                record["remaining"] =
-                    super::payment::record(&v, index, &action.plan).ok_or(INVALID)?;
-            } else if !action.plan.is_empty() {
-                record["bundle"] = bundle::record(&v, index, &action.plan).ok_or(INVALID)?;
+            let menu = Menu::new(&self.game, self.side).ok_or(INVALID)?;
+            let index = menu.key_index(&action.key).ok_or(STALE)?;
+            let step = recording(&menu, &action.key, &action.plan).ok_or(INVALID)?;
+            let choice = step.offered(&menu)?;
+            if choice.index != index {
+                return Err(STALE.into());
             }
-            let step = Step::deserialize(&record).map_err(|_| INVALID)?;
-            let choice = step.selection(&self.game, &v)?;
-            let before = state(&v, self.side, Some(&v["actions"][index]))?;
-            self.apply(self.side, choice, req)?;
+            let record = json!(step);
+            if action.plan.contains_key("archives") {
+                return self.record_archives(choice, req);
+            }
+            let before = state(&menu, self.side, Some(index));
+            self.apply(self.side, choice)?;
             self.moves.push(record);
             self.states.push(before);
             self.reply(req, true)?;
@@ -308,7 +399,26 @@ impl Editor {
     }
 }
 
-pub(in crate::native) fn author_play(request: &Value, mut def: Value) -> Result<Value> {
+pub(in crate::native) fn author_play(request: &Value, def: Value) -> Result<Value> {
+    play(request, def, None)
+}
+
+/// Diagnostics use actual recordable commands, including disambiguated
+/// copies. No second translation from presentation fields is involved.
+pub(in crate::native) fn diagnostic_options(
+    def: &Value,
+    line: usize,
+) -> Result<(Value, Vec<Value>)> {
+    let mut options = Vec::new();
+    let result = play(
+        &json!({"mode":"record","line":line}),
+        def.clone(),
+        Some(&mut options),
+    )?;
+    Ok((result, options))
+}
+
+fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) -> Result<Value> {
     let input = Input::deserialize(request).map_err(|_| INVALID)?;
     if input.stop.is_some_and(|n| n > 400)
         || input.line >= 8
@@ -340,7 +450,7 @@ pub(in crate::native) fn author_play(request: &Value, mut def: Value) -> Result<
                 if !verified {
                     error = Some("Check the conditions and replay this line.".into());
                 }
-            } else if editor.game.trusted_game().winner.is_some() {
+            } else if editor.game.trusted_game().is_finished() {
                 error = Some("Goal missed".into());
             }
         }
@@ -350,13 +460,37 @@ pub(in crate::native) fn author_play(request: &Value, mut def: Value) -> Result<
     } else {
         side
     };
-    let view = if input.mode == Mode::Edit {
+    if let Some(options) = diagnostic
+        && let Some(menu) = super::menu::Menu::new(&editor.game, viewer)
+    {
+        options.extend(
+            (0..menu.seat.offers.len())
+                .filter_map(|i| menu.record(i))
+                .map(|m| json!(m)),
+        );
+    }
+    let mut view = if input.mode == Mode::Edit {
         both(&editor.game)?
     } else {
         seat(&editor.game, viewer, &editor.timing)?
     };
+    if input.mode == Mode::Record {
+        let i = viewer as usize;
+        super::log_tail(
+            &mut view,
+            &editor.logs[i][editor.last_log[i]..],
+            editor.logs[i].len(),
+        );
+    }
     let mut out = json!({"view":view,"moves":editor.moves,"validCount":editor.states.len(),"verified":verified,
         "solutionVersion":def["solutionVersion"],"error":error.map(|e|json!({"key":e}))});
+    if input.mode == Mode::Record
+        && input.action.is_some()
+        && out["error"].is_null()
+        && def["solutionVersion"].is_null()
+    {
+        out["solutionVersion"] = trace7_live::manual::CURRENT_TIMING.into();
+    }
     if input.include_log && input.mode == Mode::Record {
         out["log"] = json!(editor.logs[viewer as usize]);
     }
@@ -373,6 +507,11 @@ pub(in crate::native) fn author_play(request: &Value, mut def: Value) -> Result<
 
 #[cfg(test)]
 mod tests {
+    mod archives;
+    mod decisions;
+    mod drafts;
+    mod ice;
+    mod typed;
     use super::*;
     use trace7_live::manual::{CURRENT_CARD_POOL, CURRENT_TIMING};
 
@@ -420,6 +559,10 @@ mod tests {
         let mut action = encode::record(view, i).unwrap();
         action["bundle"] =
             bundle::record(view, i, json!({"discards":discards}).as_object().unwrap()).unwrap();
+        let selected = typed::capture(&def, view, i, &json!({"discards":discards})).unwrap();
+        assert_eq!(selected["bundle"], action["bundle"]);
+        assert_eq!(selected["bundle"]["discards"][0]["slot"], "grip.1");
+        assert_eq!(selected["bundle"]["discards"][1]["slot"], "grip.2");
         def["decisions"]
             .as_array_mut()
             .unwrap()
@@ -574,6 +717,16 @@ mod tests {
             {"source":"pool","amount":3}]});
         pay["remaining"] =
             super::super::payment::record(view, zero, choices.as_object().unwrap()).unwrap();
+        let selected = typed::capture(&def, view, zero, &choices).unwrap();
+        assert_eq!(selected["remaining"], pay["remaining"]);
+        assert_eq!(selected["credits"], 0);
+        assert_eq!(selected["source"]["uid"], "rig.1");
+        let mut stale = choices.clone();
+        stale["fundingPlan"][0]["amount"] = 1.into();
+        assert!(typed::capture(&def, view, zero, &stale).is_none());
+        let mut repeated = choices.clone();
+        repeated["fundingPlan"][1]["source"] = repeated["fundingPlan"][0]["source"].clone();
+        assert!(typed::capture(&def, view, zero, &repeated).is_none());
         def["decisions"]
             .as_array_mut()
             .unwrap()

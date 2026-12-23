@@ -5,6 +5,8 @@ use super::Window::{
 };
 use super::*;
 
+mod archives;
+
 pub(super) fn pin(g: &mut Game) -> Result<()> {
     // Preferences can change during a pending prompt. Freeze the presentation
     // for the next paid window without changing what either player may pay.
@@ -36,7 +38,9 @@ pub(crate) fn offers(g: &Game, out: &mut Vec<Action>) {
     if run.phase == SelectAccess {
         g.decline_options(out);
     }
-    if run.phase == Bypass && g.automation().smart(Side::Runner) {
+    // Changing a preference affects only the next offer. Reuse this
+    // window's presentation mode so already signed shortcuts stay valid.
+    if run.phase == Bypass && !run.manual {
         bypass_shortcuts(g, run, out);
     }
 }
@@ -57,11 +61,20 @@ pub(crate) fn prepare_offer(g: &mut Game, mut a: Action) -> Result<Action> {
     {
         // An early answer is just a pass until the opponent also passes.
         // Intervening paid or rez actions invalidate the original quote.
-        current(g)?.early = None;
         if let Some(answer) = toll::Answer::from_action(&a) {
             let source = early(g).ok_or("Missing approach question")?;
-            current(g)?.early = Some((source, answer));
+            let intent = ApproachAnswer::new(g, source, answer)?;
+            current(g)?.early = Some(intent);
             a = Action::Continue;
+        } else if let Some(mut intent) = active(g)?.early.filter(|a| !a.interrupted) {
+            intent.interrupted = true;
+            intent.intervened = match a {
+                Action::Ability { uid, .. }
+                | Action::Rez { uid, .. }
+                | Action::Encounter(Choice::Pump { uid, .. }) => g.piece(uid).map(Into::into),
+                _ => None,
+            };
+            current(g)?.early = Some(intent);
         }
     }
     Ok(a)
@@ -73,16 +86,11 @@ impl Game {
             || !self.automation().smart(self.side)
             || self.funding.is_some()
             || self.prevention.is_some()
-            || self.winner.is_some()
+            || self.is_finished()
         {
             return None;
         }
-        if self.side == Side::Runner
-            && self.prompt.is_some_and(|p| {
-                matches!(p.effect, Effect::OfferExtraBreak(_))
-                    && self.declined_extra_break(p.source)
-            })
-        {
+        if self.declined_break_reaction() {
             return menu.iter().position(|a| *a == Action::Answer(false));
         }
         if self.side == Side::Runner && matches!(menu, [Action::Select(_)]) {
@@ -112,9 +120,39 @@ impl Game {
         }
         let run = self.run.as_ref()?;
         match run.phase {
+            // A chosen HQ payment can commit its last mandatory card only
+            // after the Corp has explicitly selected the first one.
+            Window::CostCards
+                if self.side == Side::Corp
+                    && matches!(menu, [Action::Select(_)])
+                    && run.cost_cards_remaining() == Some(1) =>
+            {
+                Some(0)
+            }
             Bypass if run.focus.is_none() && equivalent_bypasses(self, run) => {
                 let first = run.pending.first()?.order();
                 menu.iter().position(|a| *a == Action::Encounter(first))
+            }
+            // A second run can be unaffordable until an earlier reaction
+            // pays out. Keep it pending and present the full choice once
+            // the price is met. Multiple live reactions still need ordering.
+            Window::RunEnd if run.pending.len() > 1 && !run.follows(self) => {
+                let mut live = run
+                    .pending
+                    .iter()
+                    .filter(|t| !matches!(t.event, RunEvent::FollowUp));
+                let first = live.next()?;
+                if live.next().is_some() {
+                    return None;
+                }
+                let RunEvent::Emit(event) = first.event else {
+                    return None;
+                };
+                if self.order_hint(first.uid, event)?.group.is_some() {
+                    return None;
+                }
+                menu.iter()
+                    .position(|a| *a == Action::Encounter(first.order()))
             }
             Success if run.pending.len() > 1 => {
                 let index = self.automatic_first(
@@ -125,30 +163,7 @@ impl Game {
                 menu.iter().position(|a| *a == Action::Encounter(first))
             }
             SelectAccess if self.side == Side::Runner && self.archives_quick() => {
-                // Public discards with no effects can wait until the sole
-                // agenda is accessed. Never commit the steal or skip a tool.
-                // Re-evaluate the other accesses after the player responds.
-                let mut agenda = None;
-                for (i, action) in menu.iter().enumerate() {
-                    let Action::Encounter(Choice::Archives(uid)) = action else {
-                        return None;
-                    };
-                    if self.plain_discard(run, *uid) {
-                        continue;
-                    }
-                    if agenda.is_some()
-                        || self.can_order_archives()
-                        || !self
-                            .corp
-                            .discard
-                            .iter()
-                            .any(|p| p.uid == *uid && p.faceup && p.id.card().kind == Kind::Agenda)
-                    {
-                        return None;
-                    }
-                    agenda = Some(i);
-                }
-                Some(agenda.unwrap_or(0))
+                self.automatic_archive_selection(run, menu)
             }
             Access if self.public_discard(menu) => Some(0),
             _ => None,
@@ -158,6 +173,7 @@ impl Game {
     pub(crate) fn public_discard(&self, menu: &[Action]) -> bool {
         self.phase == Phase::Run
             && self.side == Side::Runner
+            && self.automation().smart(Side::Runner)
             && matches!(menu, [Action::Encounter(Choice::Leave)])
             && self.run.as_ref().is_some_and(|r| {
                 r.phase == Access
@@ -165,26 +181,6 @@ impl Game {
                     && r.access
                         .is_some_and(|id| self.corp.discard.iter().any(|p| p.uid == id && p.faceup))
             })
-    }
-
-    fn plain_discard(&self, r: &Run, uid: Uid) -> bool {
-        let Some(p) = self.corp.discard.iter().find(|p| p.uid == uid && p.faceup) else {
-            return false;
-        };
-        // Check identity only after the public-face guard. The selection
-        // is revisited after each card, including after an intervening prompt.
-        p.id.card().kind != Kind::Agenda
-            && !breach::observes_archive(self, r, p.id)
-            && !self.runner_state.remove_on_access.contains(&p.id)
-            && r.predictions.is_empty()
-            && r.trash_next_access.is_none()
-            && effects(p.id, Event::Accessed).next().is_none()
-            && effects(p.id, Event::AccessedUninstalled).next().is_none()
-            && !(p.id.card().kind == Kind::Operation
-                && self.runner.identity.used != Some(self.serial)
-                && self.matches_trigger(&self.runner.identity, Event::FirstOperationAccess))
-            && self.hosts_on_access(p).next().is_none()
-            && self.before_archives_access(uid).next().is_none()
     }
 }
 
@@ -194,7 +190,7 @@ fn equivalent_bypasses(g: &Game, r: &Run) -> bool {
         .into_iter()
         .chain(r.pending.iter().map(|t| t.uid))
         .collect();
-    g.equivalent_order(Side::Runner, r.ice, &ids)
+    g.identical_sources(Side::Runner, r.ice, &ids)
 }
 
 fn bypass_shortcuts(g: &Game, r: &Run, out: &mut Vec<Action>) {

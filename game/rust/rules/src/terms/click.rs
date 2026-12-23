@@ -62,13 +62,22 @@ impl Game {
     /// Private, signed alongside the executable action. Never send this object
     /// to a client: server replacements and host bindings use internal IDs.
     pub fn click_terms(&self, action: &Action) -> ClickTerms<'_> {
+        let fixed = match *action {
+            Action::Select(uid) => self.fixed_remote_install(uid),
+            _ => None,
+        };
         ClickTerms {
             price: self.action_terms(action),
-            servers: self.offered_servers(action),
+            servers: fixed
+                .map(|(site, _)| vec![site])
+                .or_else(|| self.offered_servers(action)),
             install: match action {
                 Action::Install { uid, server, cost } => self.piece(*uid).map(|p| match server {
                     Some(site) => self.server_placement(p, site, *cost),
                     None => self.rig_placement(p, true),
+                }),
+                Action::Select(uid) => fixed.and_then(|(site, cost)| {
+                    Some(self.server_placement(self.piece(*uid)?, site, cost))
                 }),
                 _ => None,
             },
@@ -83,25 +92,26 @@ impl Game {
     /// What the initiating player can afford after the action. The
     /// payment prompt will quote again with the actual allocation.
     pub fn run_offer(&self, action: &Action) -> Option<crate::run::fees::Offer<'_>> {
-        let (effects, once) = match *action {
+        let (effects, once, notes, extra_cost) = match *action {
             Action::Play { uid, .. } => {
-                let p = self.piece(uid)?;
-                let d = definition(p.id)?;
-                if d.run_notes.deferred_target || runner::additional_run_cost(p) {
-                    return None;
-                }
-                (d.play, false)
+                let d = definition(self.piece(uid)?.id)?;
+                (d.play, false, d.run_notes, !d.pay_extra.is_empty())
             }
             Action::Ability { uid, index } => {
                 let d = definition(self.ability_print(self.piece(uid)?))?;
                 let ability = d.ability(index)?;
-                if d.run_notes.deferred_target || ability.extra.is_some() {
-                    return None;
-                }
-                (ability.effects(), ability.once)
+                (
+                    ability.effects(),
+                    ability.once,
+                    d.run_notes,
+                    ability.extra.is_some(),
+                )
             }
             _ => return None,
         };
+        if notes.deferred_target || (extra_cost && notes.commitment.is_none()) {
+            return None;
+        }
         let (at, target) =
             effects
                 .iter()
@@ -117,7 +127,11 @@ impl Game {
                 refund = refund.saturating_add(*n);
             }
         }
-        Some(crate::run::fees::offer(self, action, target, refund, once))
+        // Additional costs can interrupt the launch. A failed quote is
+        // still useful to warn before payment. A successful quote cannot
+        // authorize a shortcut across the intervening decision.
+        let quote = crate::run::fees::offer(self, action, target, refund, once, notes.commitment);
+        (notes.commitment.is_none() || quote.servers.is_empty()).then_some(quote)
     }
 
     pub fn discard_count(&self, action: &Action) -> Option<usize> {
@@ -143,7 +157,7 @@ impl Game {
 
     pub fn install_destination(&self, p: &Piece) -> Option<Uid> {
         match self.prompt?.effect {
-            Effect::Corp(CorpEffect::Orders(Orders::DestinationFor { source }))
+            Effect::Corp(CorpEffect::Orders(Orders::DestinationFor { source, .. }))
                 if self.prompt?.source == p.uid =>
             {
                 Some(source)

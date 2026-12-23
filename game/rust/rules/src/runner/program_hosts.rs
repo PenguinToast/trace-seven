@@ -1,6 +1,6 @@
 //! Attachment to a program is independent of installation on ice. The
 //! target must still exist when a replacement plan and payment commit.
-use super::{Choice, INVALID, Result, finish, install, modifiers};
+use super::{Choice, INVALID, Result, finish, install, memory::requirement, modifiers};
 use super::{Pending, ask};
 use crate::{Action, Side::Runner};
 use crate::{Game, Kind, Piece, Uid, definition};
@@ -45,15 +45,34 @@ pub(super) fn resolve(
     if let Some(mut p) = g.leave_play(target)? {
         g.rotate(&mut p);
         p.faceup = false;
-        g.runner.deck.insert(0, p);
+        g.edit_deck(crate::Side::Runner).insert(0, p);
     }
     finish(g)
 }
 
 pub(crate) fn rules(g: &Game, p: &Piece) -> Option<ProgramHost> {
+    host_rule(g, p).map(|(_, rule)| rule)
+}
+
+/// Resolve price and copy together. Once an install is paid, even a
+/// reaction that trashes the host cannot change the source of the discount.
+pub(super) fn discount(g: &Game, p: &Piece, observe: impl FnOnce(&Piece, i16)) -> i16 {
+    let Some((source, rule)) = host_rule(g, p) else {
+        return 0;
+    };
+    if rule.discount > 0 {
+        observe(source, rule.discount);
+    }
+    rule.discount
+}
+
+fn host_rule<'a>(g: &'a Game, p: &Piece) -> Option<(&'a Piece, ProgramHost)> {
     let host = p.host?;
-    let parent = g.rig.iter().find(|q| q.uid == host && q.faceup)?;
-    definition(parent.id)?.program_host
+    let parent = g
+        .rig
+        .iter()
+        .find(|q| q.uid == host && q.faceup && !g.suppressed(host))?;
+    Some((parent, definition(parent.id)?.program_host?))
 }
 
 fn pile(g: &Game, area: Area) -> &[Piece] {
@@ -89,7 +108,7 @@ pub fn proposed(g: &Game, source: Uid, p: &Piece) -> Option<Piece> {
 
 pub(super) fn search_options(g: &Game, source: Uid, area: Option<Area>, out: &mut Vec<Action>) {
     let Some(area) = area else {
-        out.extend((0..Area::ALL.len()).map(|i| Action::Runner(Choice::Amount(i as i16))));
+        out.extend(Area::ALL.map(|area| Action::Runner(Choice::Area(area))));
         return;
     };
     let mut candidates: Vec<_> = pile(g, area)
@@ -116,8 +135,7 @@ pub(super) fn search_resume(
     choice: &Choice,
 ) -> Result<()> {
     match (area, choice) {
-        (None, Choice::Amount(n)) => {
-            let area = *Area::ALL.get(*n as usize).ok_or(INVALID)?;
+        (None, &Choice::Area(area)) => {
             if area == Area::Stack {
                 return super::search_stack(g, super::After::SearchHost(source));
             }
@@ -150,9 +168,6 @@ pub(super) fn search_resume(
             // public handles must advance exactly once for that full stack.
             if area == Area::Stack {
                 g.shuffle(Runner);
-            }
-            if area == Area::Heap {
-                g.runner_state.heap_install = Some(*uid);
             }
             let from = g.location_before_move(*uid);
             let mut target = g.take(*uid)?;
@@ -198,7 +213,9 @@ impl Game {
     }
 }
 
-fn legal(g: &Game, incoming: &Piece, host: &Piece) -> Option<ProgramHost> {
+/// Valid after installation, including a program put here by a search.
+/// An ordinary install checks the separate permission on the returned rule.
+pub(super) fn placement(g: &Game, incoming: &Piece, host: &Piece) -> Option<ProgramHost> {
     if !host.faceup || host.uid == incoming.uid {
         return None;
     }
@@ -208,14 +225,13 @@ fn legal(g: &Game, incoming: &Piece, host: &Piece) -> Option<ProgramHost> {
         .then_some(ProgramHost::ANY);
     }
     let rules = definition(host.id)?.program_host?;
-    if !rules.ordinary
-        || incoming.id.card().kind != rules.kind
+    if incoming.id.card().kind != rules.kind
         || !(rules.accepts)(incoming.id)
         || (host.id == incoming.id && incoming.id.card().unique)
     {
         return None;
     }
-    let mut memory = incoming.id.card().memory.unwrap_or_default();
+    let mut memory = requirement(incoming);
     for (i, p) in g
         .rig
         .iter()
@@ -225,7 +241,7 @@ fn legal(g: &Game, incoming: &Piece, host: &Piece) -> Option<ProgramHost> {
         if i + 1 >= rules.slots || (rules.distinct && p.id == incoming.id) {
             return None;
         }
-        memory += p.id.card().memory.unwrap_or_default();
+        memory = memory.saturating_add(requirement(p));
     }
     (memory <= capacity(g, host, rules)).then_some(rules)
 }
@@ -242,6 +258,31 @@ fn capacity(g: &Game, host: &Piece, rules: ProgramHost) -> i16 {
 }
 
 impl Game {
+    /// An installed program can outgrow its host after gaining counters.
+    /// Only that program leaves, regardless of the Runner's unused MU.
+    pub(crate) fn outgrew_host(&self, program: &Piece) -> bool {
+        let Some(id) = program.host else { return false };
+        if !modifiers(program)
+            .iter()
+            .any(|m| matches!(m, Modifier::MemoryPerPower(_)))
+        {
+            return false;
+        }
+        let Some(host) = self.rig.iter().find(|p| p.uid == id && p.faceup) else {
+            return false;
+        };
+        definition(host.id)
+            .and_then(|d| d.program_host)
+            .is_some_and(|rules| {
+                self.rig
+                    .iter()
+                    .filter(|p| p.host == Some(id))
+                    .map(requirement)
+                    .fold(0, i16::saturating_add)
+                    > capacity(self, host, rules)
+            })
+    }
+
     pub fn has_attachment_target(&self) -> bool {
         self.rig
             .iter()
@@ -264,8 +305,8 @@ impl Game {
                     .rig
                     .iter()
                     .filter(|child| child.host == Some(p.uid))
-                    .map(|child| child.id.card().memory.unwrap_or(0))
-                    .sum::<i16>();
+                    .map(requirement)
+                    .fold(0, i16::saturating_add);
                 memory > capacity(self, p, rules)
             })
             .map(|p| p.uid)
@@ -285,9 +326,10 @@ pub fn destinations<'a>(
         && (matches!(p.id.card().kind, Kind::Program | Kind::Resource) || requires_breaker(p))
         && !modifiers(p).contains(&Modifier::HostIce);
     let hosts = if enabled { &g.rig[..] } else { &[] };
-    hosts
-        .iter()
-        .filter_map(move |host| Some((host, legal(g, p, host)?)))
+    hosts.iter().filter_map(move |host| {
+        let rule = placement(g, p, host)?;
+        rule.ordinary.then_some((host, rule))
+    })
 }
 
 pub fn choices<'a>(
