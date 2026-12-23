@@ -2,9 +2,19 @@
 //! Only the current payment or click may be reversed. The shared harness
 //! verifies the whole reconstructed board before any answer is submitted.
 use super::{Action, Aliases, Game, ManualMatch, Phase, Side, Value};
-use trace7_archive::{Position, resolution::Owner};
+use trace7_archive::{Node, Position, resolution::Owner};
 use trace7_live::Checkpoint;
-use trace7_rules::{Effect, cards::selection::RunnerPile, run::Window, runner::Choice};
+use trace7_rules::{
+    Effect, Uid,
+    cards::{Run, selection::RunnerPile},
+    run::{self, Window},
+    runner::{Choice, Pending},
+};
+
+fn physical_copy(cp: &Checkpoint<'_>, node: &Node) -> Uid {
+    let key = node.get("$piece").unwrap().as_str().unwrap();
+    cp.runtime.pieces.iter().position(|p| p.key == key).unwrap() as Uid
+}
 
 fn open(mut g: Game) -> ManualMatch {
     g.generation = 0;
@@ -47,17 +57,7 @@ pub(super) fn access(mut g: Game, pos: &Position) -> ManualMatch {
     };
     assert!(inner.owner == Owner::Mechanic("trigger"));
     assert!(outer.owner == Owner::Mechanic("access-card"));
-    let key = cp
-        .runtime
-        .resolution
-        .selection
-        .get("p")
-        .unwrap()
-        .get("$piece")
-        .unwrap()
-        .as_str()
-        .unwrap();
-    let uid = cp.runtime.pieces.iter().position(|p| p.key == key).unwrap() as u32;
+    let uid = physical_copy(&cp, cp.runtime.resolution.selection.get("p").unwrap());
     g.manual_windows = [true; 2];
     g.ask(
         Side::Runner,
@@ -70,6 +70,101 @@ pub(super) fn access(mut g: Game, pos: &Position) -> ManualMatch {
     assert!(g.actions().contains(&action));
     g.apply(action).unwrap();
     open(g)
+}
+
+// The quoted cost is on the archived rez frame. The target has not flipped
+// yet and a discount or an additional payment remains outstanding.
+pub(super) fn rez(mut g: Game, pos: &Position) -> ManualMatch {
+    use Side::Corp;
+    let cp = Checkpoint::load(pos).unwrap();
+    let res = &cp.runtime.resolution;
+    let [frame] = res.active.as_slice() else {
+        panic!("expected one rez frame")
+    };
+    assert!(frame.owner == Owner::Mechanic("rez"));
+    let target = physical_copy(&cp, frame.progress.get("p").unwrap());
+    assert_eq!(target, physical_copy(&cp, res.selection.get("p").unwrap()));
+    let piece = g.piece(target).unwrap();
+    assert!(!piece.rezzed);
+    assert_eq!(res.choice.card, Some(piece.id.name()));
+    let cost = frame
+        .progress
+        .get("cost")
+        .unwrap()
+        .as_i64()
+        .unwrap()
+        .try_into()
+        .unwrap();
+    assert!(g.rez_minimum(piece.id, cost).unwrap() <= g.rez_funds(target));
+    g.phase = Phase::Response;
+    g.manual_windows = [true; 2];
+    g.ask(Corp, Corp, target, Effect::RezPayment(cost)).unwrap();
+    // A two-way cost can be interrupted at the first choice or after a
+    // branch is already committed, before any physical cards were selected.
+    if matches!(
+        g.rez_cost(target),
+        Some(trace7_rules::cards::rez::Cost::ForfeitOrTrashHq(_))
+    ) {
+        match res.choice.choose {
+            "additional-rez-cost" => (),
+            "select-cards" => g.apply(Action::Answer(false)).unwrap(),
+            "agenda-to-forfeit" => g.apply(Action::Answer(true)).unwrap(),
+            other => panic!("unrecognized payment {other}"),
+        }
+    }
+    open(g)
+}
+
+// A multi-exposure play has already settled its earlier targets. Resume the
+// one outstanding exposure from its saved physical target. The parent play
+// must finish normally, including discarding the event exactly once.
+pub(super) fn exposure(g: Game, pos: &Position) -> ManualMatch {
+    let cp = Checkpoint::load(pos).unwrap();
+    let res = &cp.runtime.resolution;
+    let [outer, inner] = res.active.as_slice() else {
+        panic!("expected play trigger")
+    };
+    assert!(outer.owner == Owner::Mechanic("play"));
+    assert!(inner.owner == Owner::Mechanic("trigger"));
+    assert_eq!(
+        inner.progress.get("event").and_then(Node::as_str),
+        Some("expose")
+    );
+    let event = physical_copy(&cp, outer.progress.get("p").unwrap());
+    let source = physical_copy(&cp, res.selection.get("p").unwrap());
+    let target = physical_copy(&cp, res.selection.get("t").unwrap());
+    let pos = g
+        .runner
+        .resolving
+        .iter()
+        .position(|p| p.uid == event)
+        .unwrap();
+    let mut game = super::replay_play(g, Side::Runner, pos);
+    let index = game
+        .menu(Side::Runner)
+        .iter()
+        .position(|a| *a == Action::Select(target))
+        .unwrap();
+    game.apply(Side::Runner, game.revision(), index).unwrap();
+    let prompt = game.trusted_game().prompt.unwrap();
+    assert_eq!(prompt.source, source);
+    assert_eq!(prompt.effect, Effect::RequireRez(target));
+    game
+}
+
+// Standalone encounter triggers have no enclosing paid click. The reference
+// fixture even permits a synthetic encounter during the Corp's opening.
+pub(super) fn encounter_trigger(mut g: Game, record: &Value, aliases: &Aliases) -> ManualMatch {
+    let route = &record["route"];
+    assert_eq!(route["phase"], "encounter-ice");
+    g.manual_windows = [true; 2];
+    run::start(&mut g, route["run"][0].as_str().unwrap(), None, Run::ANY).unwrap();
+    let game = to_prompt(g, route, aliases);
+    assert!(matches!(
+        game.trusted_game().runner_pending,
+        Some(Pending::InstallFromHeap { .. })
+    ));
+    game
 }
 
 // Before the interruption, allow only the event (or basic run), its
@@ -104,6 +199,10 @@ pub(super) fn through_run(mut g: Game, record: &Value, aliases: &Aliases) -> Man
         g.runner.clicks += 1;
         g.apply(Action::Run(site.into())).unwrap();
     }
+    to_prompt(g, route, aliases)
+}
+
+fn to_prompt(mut g: Game, route: &Value, aliases: &Aliases) -> ManualMatch {
     for _ in 0..16 {
         if g.phase != Phase::Run {
             break;

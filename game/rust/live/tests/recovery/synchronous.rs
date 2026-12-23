@@ -184,10 +184,38 @@ fn check(record: &Value) {
     // Reconstruct only the unresolved suffix, exactly once. In particular
     // do not re-pay an ability or put a trashed source back into play.
     let triggered;
+    let captured;
     let instructions = if let Some(event) = route.get("event") {
         let event = serde_json::from_value(event.clone()).unwrap();
         triggered = trace7_rules::cards::effects(print, event).collect::<Vec<_>>();
         triggered.as_slice()
+    } else if let Some(counter) = route["counter"].as_str() {
+        let progress = &sample["settlement"]["progress"];
+        let amount = progress
+            .get("n")
+            .or_else(|| progress.get("amount"))
+            .unwrap();
+        let amount: i16 = amount.as_i64().unwrap().try_into().unwrap();
+        let owner = print.card().side;
+        let piece = g
+            .player(owner)
+            .discard
+            .iter()
+            .find(|p| p.uid == uid)
+            .expect("already trashed");
+        assert_eq!((piece.credits, piece.power, piece.advancement), (0, 0, 0));
+        let mut counters = g.ability_counters(piece);
+        match counter {
+            "credits" => counters.credits = amount,
+            "power" => counters.power = amount,
+            "advancement" => counters.advancement = amount,
+            _ => panic!("unknown captured counter"),
+        }
+        let [ability] = def.abilities else {
+            panic!("ambiguous cash-out")
+        };
+        captured = [ability.cash_out_effect(counters).expect("cash-out effect")];
+        &captured
     } else if let Some(id) = route["ability"].as_u64() {
         def.ability(id as usize).unwrap().effects()
     } else {
@@ -200,10 +228,9 @@ fn check(record: &Value) {
     settle(g, record, seed);
 }
 
-#[test]
-fn resume_inline() {
-    let records: Vec<Value> = serde_json::from_str(include_str!("synchronous.json")).unwrap();
-    assert_eq!(records.len(), 52);
+fn verify_settlements(data: &str, expected: usize) {
+    let records: Vec<Value> = serde_json::from_str(data).unwrap();
+    assert_eq!(records.len(), expected);
     let mut seen = std::collections::HashSet::new();
     for record in &records {
         let index = record["index"].as_u64().unwrap() as usize;
@@ -214,4 +241,14 @@ fn resume_inline() {
         );
         check(record);
     }
+}
+
+#[test]
+fn resume_inline() {
+    verify_settlements(include_str!("synchronous.json"), 52);
+}
+
+#[test]
+fn settle_trashed_sources() {
+    verify_settlements(include_str!("cashouts.json"), 7);
 }

@@ -185,6 +185,9 @@ pub trait Actions {
     /// Each instruction and its reactions finish before the next starts.
     fn queue(&mut self, effects: &[Effect]) -> Result;
     fn damage(&mut self, amount: usize, kind: Damage) -> Result;
+    /// The specified player paid to prevent a hit on this card before it
+    /// opened a damage window. Only the successful payment branch calls this.
+    fn prevented_damage(&mut self, payer: Side, amount: usize, kind: Damage) -> Result;
     fn damage_with_bonus(&mut self, formula: DamageFormula, kind: Damage) -> Result;
     /// Repeat after all reactions only if the named print was lost to this batch.
     fn damage_and_repeat_on_hit(&mut self, amount: usize, kind: Damage, named: PrintId) -> Result;
@@ -204,6 +207,7 @@ pub trait Actions {
     fn remove_tags(&mut self, count: u8) -> Result;
     fn spend_advancement(&mut self, count: u8) -> Result;
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result;
+    fn lose_clicks(&mut self, side: Side, count: u8) -> Result;
     fn count(&self, what: Count) -> i16;
     fn gain(&mut self, side: Side, amount: i16) -> Result;
     fn change_next_clicks(&mut self, delta: i16) -> Result;
@@ -243,6 +247,8 @@ pub trait Actions {
     fn set_excess_counters(&mut self) -> Result;
     fn add_counters_to_agendas(&mut self, side: Side, count: u8) -> Result;
     fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result;
+    /// Paying a counter cost also activates income effects for the scored card's owner.
+    fn spend_agenda_counters(&mut self, count: u8) -> Result;
     fn remove_from_heap(&mut self, named: Option<PrintId>);
     /// Shuffle without exposing the order. The physical top card is
     /// returned only when the printed effects need its value.
@@ -263,6 +269,8 @@ pub trait Actions {
     /// Remove a physical counter from this copy. Shared counters cannot substitute.
     fn take_local_virus(&mut self) -> bool;
     fn grant_approached_row(&mut self) -> Result;
+    /// The source gains this many copies of its extra row for this run.
+    fn grant_self_rows(&mut self, count: usize) -> Result;
     fn add_run_strength(&mut self, amount: i16) -> Result;
     fn remember_encountered_ice(&mut self) -> Result;
     fn encountered_strength(&self) -> Option<i16>;
@@ -394,10 +402,19 @@ impl Choice {
     }
 }
 
+/// How a choice is funded and what the player is paying to avoid.
+/// The choice's printed terms apply independently of the localized prompt.
+#[derive(Clone, Copy, serde::Serialize)]
+pub enum Payment {
+    Ordinary,
+    Ability,
+    AvoidDamage { kind: Damage, amount: u8 },
+}
+
 pub struct Branch {
     pub label: Label,
     pub price: Price,
-    pub ability_payment: bool,
+    pub payment: Payment,
     pub resolve: Handler,
 }
 
@@ -406,15 +423,24 @@ impl Branch {
         Self {
             label,
             price: Price::default(),
-            ability_payment: false,
+            payment: Payment::Ordinary,
             resolve,
         }
     }
 
     /// This source is using an ability, so eligible recurring credits apply.
     pub fn paying_ability(mut self, amount: i16) -> Self {
-        self.ability_payment = true;
+        self.payment = Payment::Ability;
         self.paying(Price::credits(amount))
+    }
+
+    pub fn avoiding_damage(mut self, kind: Damage, amount: u8) -> Self {
+        self.payment = Payment::AvoidDamage { kind, amount };
+        self
+    }
+
+    pub fn ability_payment(&self) -> bool {
+        matches!(self.payment, Payment::Ability)
     }
 
     pub fn paying(mut self, price: Price) -> Self {

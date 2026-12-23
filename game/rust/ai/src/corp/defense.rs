@@ -89,7 +89,22 @@ pub(super) struct Guard {
     pub damage_tax: f64,
     pub bioroid: i64,
     pub bioroid_tax: f64,
+    pub click_required: bool,
     pub gate: Option<(i64, i64)>,
+}
+
+impl Guard {
+    /// Price the ice separately from the approach toll. A bioroid
+    /// without a breaker requires clicks even when cash is abundant.
+    pub(super) fn passages(self) -> impl Iterator<Item = (i64, f64)> {
+        let (gate, clicks) = self.gate.unwrap_or_default();
+        let base = self.tax - (gate as f64).min(clicks as f64 * 1.5);
+        let floor = self.toll as f64;
+        let pay = (!self.click_required).then_some((0, base.max(floor)));
+        let click =
+            (self.bioroid_tax > 0.).then_some((self.bioroid, (base - self.bioroid_tax).max(floor)));
+        pay.into_iter().chain(click)
+    }
 }
 
 /// Hypothetical route changes share the same encounter order and rez
@@ -103,6 +118,16 @@ pub(super) enum Layer<'a> {
         slot: &'a Seen,
         alternative: &'a Seen,
     },
+}
+
+/// Change only the set of breakers used for the route quote. Removing a
+/// specific installed copy must leave other copies and alternatives live.
+#[derive(Clone, Copy, Default)]
+pub(super) enum Tools<'a> {
+    #[default]
+    Current,
+    Install(&'a Seen),
+    Without(&'a Seen),
 }
 
 impl<'a> Layer<'a> {
@@ -292,9 +317,16 @@ impl Seat<'_> {
             && self.view.phase == "action"
             && matches!(name, "hq" | "rd")
             && let Some(room) = self.view.servers.iter().find(|s| s.root.iter().any(agenda))
-            && self.guard(room, i64::MAX / 2).paid + price + count > bank
         {
-            return 0.;
+            let cash = bank - self.guard(room, i64::MAX / 2).paid;
+            if price + count > cash {
+                return 0.;
+            }
+            // Keep HQ composition, the ice install fee and the Runner's
+            // entire next turn in the same before/after comparison.
+            if let Some(score) = self.central_relief(site, ice, cash) {
+                return score;
+            }
         }
         // Reinforcement refers to an additional layer. On an open
         // server the first layer is priced by standalone coverage instead.
@@ -713,6 +745,25 @@ impl Seat<'_> {
         change: Layer<'_>,
         extra: Option<&Seen>,
     ) -> Guard {
+        self.prepared_defense(
+            site,
+            budget,
+            change,
+            extra.map_or(Tools::Current, Tools::Install),
+            0,
+        )
+    }
+
+    /// Cash carried into an attack changes the outcome of conditional
+    /// stops. Run-only funding cannot satisfy a credit-pool threshold.
+    pub(super) fn prepared_defense(
+        &self,
+        site: &Server,
+        budget: i64,
+        change: Layer<'_>,
+        tools: Tools<'_>,
+        saved: i64,
+    ) -> Guard {
         let mut guard = Guard::default();
         let mut losses = 0;
         let mut forfeits = 0;
@@ -781,20 +832,25 @@ impl Seat<'_> {
             {
                 forfeits += 1;
             }
-            let route = if change
+            let proposed = change
                 .proposed()
-                .is_some_and(|added| std::ptr::eq(added, ice))
-            {
-                self.rig()
-                    .chain(extra)
-                    .filter_map(|tool| self.install_break(tool, ice, site))
-                    .min()
-            } else {
-                self.route_price(ice)
-                    .into_iter()
-                    .chain(extra.and_then(|tool| self.breaker_price(tool, ice)))
-                    .min()
+                .is_some_and(|added| std::ptr::eq(added, ice));
+            let extra = match tools {
+                Tools::Install(tool) => Some(tool),
+                _ => None,
             };
+            let route = self
+                .rig()
+                .filter(|p| !matches!(tools, Tools::Without(removed) if p.uid == removed.uid))
+                .chain(extra)
+                .filter_map(|tool| {
+                    if proposed {
+                        self.install_break(tool, ice, site)
+                    } else {
+                        self.breaker_price(tool, ice)
+                    }
+                })
+                .min();
             if ice.suppressed && !stop(ice) {
                 continue;
             }
@@ -808,7 +864,7 @@ impl Seat<'_> {
                 // Drain the pool only once per passed layer. Run credits
                 // cover activations, but never a loss or the reserve test.
                 let bank = if self.view.active.is_corp() && self.view.run.is_none() {
-                    self.contest_bank(3)
+                    self.contest_bank(3) + saved
                 } else {
                     self.view.runner.credits
                 };
@@ -837,6 +893,7 @@ impl Seat<'_> {
                         .count();
                     guard.bioroid += i64::from(text.break_clicks) * stops as i64;
                     guard.bioroid_tax += threat;
+                    guard.click_required |= stops != 0 && route.is_none();
                 } else if let Some(price) = route
                     && (stop(ice) || pass_loss(ice).is_some())
                 {

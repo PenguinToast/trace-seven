@@ -475,7 +475,7 @@ fn mandatory_rez_cost_is_not_waived_by_a_zero_credit_quote() {
         .events
         .iter()
         .filter_map(|event| match event.fact {
-            crate::Occurrence::Derezzed { card, by: Corp } => Some((card.uid, None)),
+            crate::Occurrence::Derezzed { card, by: Corp, .. } => Some((card.uid, None)),
             crate::Occurrence::Rezzed { card, paid } => Some((card.uid, Some(paid))),
             _ => None,
         })
@@ -810,6 +810,13 @@ fn rez_observers_count_themselves_and_only_matching_subsequent_rezzes() {
     for uid in [first, unrelated, second] {
         g.rez(uid, 0).unwrap();
         g.settle().unwrap();
+        if uid == second {
+            assert_eq!(g.trigger_order(), [first, second]);
+            g = restore(&g);
+            g.apply(Action::Select(second)).unwrap();
+        } else {
+            assert!(g.trigger_order().is_empty());
+        }
     }
     for (uid, expected) in [(first, 2), (second, 1)] {
         let p = g.piece(uid).unwrap();

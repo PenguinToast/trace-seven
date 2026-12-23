@@ -124,7 +124,12 @@ impl Seat<'_> {
         if c.deck <= 2 * (c.goal - c.points) || !r.stolen_from.contains(&site.id) {
             return false;
         }
-        let (_, win) = self.hq_risk(None, self.installed_accesses("hq") as usize);
+        // A hand full of agendas only forces a sacrifice if the Runner
+        // can actually reach HQ with the available clicks and credits.
+        let hq = self.server("hq");
+        let (_, win) = self
+            .central_odds(hq, self.guard(hq, c.credits), None)
+            .unwrap_or_default();
         win < 0.5 && self.can_contest(site, id, guard, false)
     }
 }

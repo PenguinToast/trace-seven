@@ -18,7 +18,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
                 template.lookup().expect("Resolved row template"),
             );
         }
-        RowLabel::Granted(text) | RowLabel::GrantedBy(_, text) => {
+        RowLabel::Granted(text) | RowLabel::GrantedBy(_, text) | RowLabel::NamedGrant(text) => {
             let label = Message::from_text(text, Some(id));
             json!({"labelMessage": label.fields, "granted": true})
         }
@@ -105,6 +105,27 @@ pub(super) fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Value> {
     ))
 }
 
+/// Shared by the face and its stat receipts. A turn declaration names the
+/// original public source even after it leaves play or another run starts.
+fn suppression(g: &Game, p: &Piece) -> Option<(crate::Source, &'static str)> {
+    let card = p.id.card();
+    if card.kind == Kind::Identity {
+        return Some((g.identity_suppressor(card.side)?.into(), "event"));
+    }
+    if let Some((source, through)) = g.temporary_suppression(p.uid) {
+        let until = if through == g.serial {
+            "corpTurn"
+        } else {
+            "nextCorpTurn"
+        };
+        return Some((source, until));
+    }
+    if g.run_suppresses(p.uid) {
+        return Some((g.piece(g.run.as_ref()?.source?)?.into(), "run"));
+    }
+    None
+}
+
 impl<'a> Board<'a> {
     fn visibility(&self) -> Visible<'a> {
         Visible {
@@ -121,41 +142,22 @@ impl<'a> Board<'a> {
         let mut f = json!({"uid":g.handle(p)});
         // The public run source is visible on *every* affected card.
         // Set the marker before returning an opaque facedown card.
-        if zone == Zone::Identity
-            && let Some(source) = g.identity_suppressor(c.side)
-        {
-            f["suppressed"] = json!({"source":source.id,"until":"event"});
-        }
         let suppressed = installed && g.suppressed(p.uid);
-        if suppressed
-            && !g.silenced_by_host(p.uid)
-            && (visible || !g.current_suppresses(p.uid))
-            && let Some(source) = g
-                .run
-                .as_ref()
-                .and_then(|r| r.source)
-                .and_then(|uid| g.piece(uid))
+        if (zone == Zone::Identity || suppressed)
+            && let Some((source, until)) = suppression(g, p)
         {
-            f["suppressed"] = json!({"source":source.id,"until":"run"});
+            f["suppressed"] = json!({"source":source.print,"until":until});
         }
-        if p.advancement != 0 || p.advancement_spent {
-            f["counters"]["advancement"] = p.advancement.into();
-        }
-        if p.power_spent && p.power == 0 {
-            f["counters"]["power"] = 0.into();
-        }
-        if (p.credit_spent > 0 || p.empty_credit_counter) && p.credits == 0 {
-            f["counters"]["credit"] = 0.into();
-        }
-        for (name, n) in [
-            ("agenda", p.agenda),
-            ("badPub", p.publicity),
-            ("credit", p.credits),
-            ("power", p.power),
-            ("virus", p.virus),
+        for (name, kind) in [
+            ("advancement", crate::CounterKind::Advancement),
+            ("agenda", crate::CounterKind::Agenda),
+            ("badPub", crate::CounterKind::BadPublicity),
+            ("credit", crate::CounterKind::Credits),
+            ("power", crate::CounterKind::Power),
+            ("virus", crate::CounterKind::Virus),
         ] {
-            if n != 0 {
-                f["counters"][name] = n.into();
+            if let Some(amount) = p.counter(kind) {
+                f["counters"][name] = amount.into();
             }
         }
         if installed && p.host.is_some() {
@@ -247,9 +249,14 @@ impl<'a> Board<'a> {
                     side == Side::Corp && p.scored_turn == Some(g.serial)
                 }
                 Some(s) if s.score_effect.is_some() => s.score_effect == Some(side),
-                _ if side == Side::Corp && g.deferred_derezzes.iter().any(|d| matches!(d,
-                    crate::corp::temporary::DelayedDerez::Ice { source, .. } if source.uid == p.uid
-                )) => true,
+                _ if side == Side::Corp
+                    && g.delayed_derezzes().any(|d| {
+                        d.source.uid == p.uid
+                            && matches!(d.target, crate::corp::temporary::DerezTarget::Ice { .. })
+                    }) =>
+                {
+                    true
+                }
                 _ => p.agenda > 0 && p.score_active(side),
             };
             if active || p.agenda > 0 {

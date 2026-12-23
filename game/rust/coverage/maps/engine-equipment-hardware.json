@@ -1,0 +1,812 @@
+[
+  {
+    "ts": "tests/engine/auditHardware.test.ts:37",
+    "variants": [
+      {
+        "title": "forger contributes printed link until it leaves play",
+        "params": [
+          {
+            "id": "forger"
+          }
+        ]
+      },
+      {
+        "title": "llds_memory_diamond contributes printed link until it leaves play",
+        "params": [
+          {
+            "id": "llds_memory_diamond"
+          }
+        ]
+      },
+      {
+        "title": "polyhistor contributes printed link until it leaves play",
+        "params": [
+          {
+            "id": "polyhistor"
+          }
+        ]
+      },
+      {
+        "title": "sports_hopper contributes printed link until it leaves play",
+        "params": [
+          {
+            "id": "sports_hopper"
+          }
+        ]
+      },
+      {
+        "title": "the_toolbox contributes printed link until it leaves play",
+        "params": [
+          {
+            "id": "the_toolbox"
+          }
+        ]
+      },
+      {
+        "title": "security_nexus contributes printed link until it leaves play",
+        "params": [
+          {
+            "id": "security_nexus"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      41,
+      44,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::printed_link_lasts_only_while_the_hardware_is_installed"
+    ],
+    "digest": "5946b7b7d888095ed40bcc63"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:37",
+    "title": "reflection contributes printed link until it leaves play",
+    "params": [
+      {
+        "id": "reflection"
+      }
+    ],
+    "assertions": [
+      41,
+      42,
+      44,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::printed_link_lasts_only_while_the_hardware_is_installed"
+    ],
+    "digest": "5946b7b7d888095ed40bcc63"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:48",
+    "title": "Obelus counts removable and additional tags toward grip size",
+    "assertions": [
+      52,
+      56,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::obelus_counts_removable_and_additional_tags_in_grip_limit"
+    ],
+    "digest": "02afcce1f38087aca981b43e"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:59",
+    "variants": [
+      {
+        "title": "brain_cage inflicts its damage at installation",
+        "params": [
+          {
+            "id": "brain_cage"
+          }
+        ]
+      },
+      {
+        "title": "skulljack inflicts its damage at installation",
+        "params": [
+          {
+            "id": "skulljack"
+          }
+        ]
+      },
+      {
+        "title": "net_ready_eyes inflicts its damage at installation",
+        "params": [
+          {
+            "id": "net_ready_eyes"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      63,
+      64,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/rig/hardware_turns.rs::paid_installations_pay_damage_load_their_counters_and_apply_their_bonuses"
+    ],
+    "digest": "73e164e063d9259fb88ccaec"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:68",
+    "title": "Titanium Ribs lets the Runner choose exactly which cards suffer later damage",
+    "assertions": [
+      82,
+      83,
+      84,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::titanium_ribs_exposes_the_precise_damage_choice_after_installation"
+    ],
+    "digest": "2e855291c51f8063145379ee"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:86",
+    "title": "Trashing Bookmark returns all stored cards without spending a click",
+    "assertions": [
+      95,
+      96,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::bookmark_retrieves_every_held_copy_without_spending_a_click"
+    ],
+    "digest": "a00b863f1b57d541202fdbef"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:98",
+    "title": "Flip Switch can remove a tag during the Runner turn without a run",
+    "assertions": [
+      103,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/rig/hardware_turns.rs::trashing_a_tag_remover_leaves_exactly_one_of_two_tags"
+    ],
+    "digest": "ed8fb08ddc1b17185305fe53"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:106",
+    "title": "Friday Chip gains a virus when the Runner trashes a Corp card",
+    "assertions": [
+      111,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::friday_chip_collects_a_virus_for_a_corp_trash_outside_a_run"
+    ],
+    "digest": "6b549de4cfa20644b77f4aca"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:113",
+    "title": "Mâché trades three power counters for one draw",
+    "assertions": [
+      119,
+      120,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::mache_spends_three_of_four_power_counters_on_the_top_card"
+    ],
+    "digest": "26b30295a4b16317db505654"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:122",
+    "title": "Mind’s Eye charges only on successful R&D runs",
+    "params": [
+      {
+        "server": "hq"
+      }
+    ],
+    "assertions": [
+      128
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::minds_eye_only_charges_for_rd_success"
+    ],
+    "digest": "6a3b8229474d85c529275451"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:122",
+    "title": "Mind’s Eye charges only on successful R&D runs",
+    "params": [
+      {
+        "server": "rd"
+      }
+    ],
+    "assertions": [
+      128,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::minds_eye_only_charges_for_rd_success"
+    ],
+    "digest": "6a3b8229474d85c529275451"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:122",
+    "title": "Mind’s Eye charges only on successful R&D runs",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::minds_eye_only_charges_for_rd_success"
+    ],
+    "digest": "6a3b8229474d85c529275451"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:131",
+    "title": "Pennyshaver loads on success and adds one more credit before cashing out",
+    "assertions": [
+      136,
+      140,
+      141,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::pennyshaver_adds_an_extra_credit_before_cashing_out"
+    ],
+    "digest": "dd1f4de4840ada351aa497ef"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:143",
+    "title": "Reflection reveals a random HQ card on jack out without moving it",
+    "assertions": [
+      149,
+      150,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::reflection_reveals_the_hq_print_on_jack_out_without_moving_the_copy"
+    ],
+    "digest": "7c6fab29a1ec761a64c6f306"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:152",
+    "title": "Spinal Modem credits fund icebreaker abilities exclusively",
+    "assertions": [
+      157,
+      158,
+      159,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::spinal_modem_funds_icebreaker_abilities_exclusively"
+    ],
+    "digest": "fe4f2bbcfba4943214ac538c"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:161",
+    "title": "Respirocytes draws at the beginning of a turn with an empty grip",
+    "assertions": [
+      165,
+      167,
+      171,
+      172,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::respirocytes_draws_on_a_later_turn_with_an_empty_grip"
+    ],
+    "digest": "754e1a054fa82f0c688d0ad2"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:174",
+    "title": "A failed Security Nexus trace bypasses the encountered ice",
+    "assertions": [
+      182,
+      183,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::sunny_plus_nexus_bypasses_ice_by_tying_the_trace_with_two_credits"
+    ],
+    "digest": "f510cea7ec88ffe0554727f5"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:185",
+    "title": "Silhouette can expose on HQ success, paying Zamba without rezzing the target",
+    "assertions": [
+      193,
+      194,
+      197,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::silhouette_and_zamba_only_expose_and_pay_on_the_first_hq_success"
+    ],
+    "digest": "7f91407e862a1b6497877061"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:199",
+    "title": "Azmari gains two credits only for the first event after naming Event",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      208,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::azmari_only_earns_two_credits_for_the_first_matching_event"
+    ],
+    "digest": "b80f5bf27a0329630b7bfc1a"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:199",
+    "title": "Azmari gains two credits only for the first event after naming Event",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::azmari_only_earns_two_credits_for_the_first_matching_event"
+    ],
+    "digest": "b80f5bf27a0329630b7bfc1a"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:211",
+    "title": "Personal Evolution inflicts net damage when an agenda is stolen",
+    "assertions": [
+      218,
+      219,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::personal_evolution_steal_inflicts_net_damage_on_the_only_grip_card"
+    ],
+    "digest": "d41641449d8c65d0943d5ad0"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:221",
+    "title": "Replicating Perfection bars remote runs until a central run begins, even without success",
+    "assertions": [
+      224,
+      225,
+      227,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::replicating_perfection_requires_a_central_attempt_but_no_success_or_fee"
+    ],
+    "digest": "37340a2db942d029e5eb8283"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:229",
+    "title": "New Angeles Sol can play a current from Archives after scoring",
+    "assertions": [
+      234,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::new_angeles_sol_plays_surveillance_sweep_from_archives_after_scoring"
+    ],
+    "digest": "a5da122835ec2362953ffac0"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:236",
+    "title": "Sportsmetal can draw two cards after scoring",
+    "assertions": [
+      242,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity.rs::scoring_hostile_takeover_offers_each_identity_its_own_reward"
+    ],
+    "digest": "80f4db47a2b12d1c1c2ff420"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:248",
+    "variants": [
+      {
+        "title": "nbn_making_news refills recurring credits when its turn begins",
+        "params": [
+          {
+            "id": "nbn_making_news",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "title": "weyland_consortium_because_we_built_it refills recurring credits when its turn begins",
+        "params": [
+          {
+            "id": "weyland_consortium_because_we_built_it",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      252,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::corp_identities_refill_their_printed_recurring_credits_at_turn_start"
+    ],
+    "digest": "0402b58775fe9d3e5374d8ae"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:256",
+    "title": "GameDRAGON Pro can begin attached to a non-AI breaker in a custom position",
+    "assertions": [
+      262,
+      263
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::an_authored_gamedragon_attachment_requires_a_non_ai_breaker"
+    ],
+    "digest": "0c0794138cd7e0878df5257d"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:265",
+    "title": "Knobkierie reserves three memory for viruses only",
+    "assertions": [
+      269,
+      271,
+      273,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::knobkierie_reserves_three_memory_for_viruses_only"
+    ],
+    "digest": "d06eafe085073451f05e6aa1"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:265",
+    "title": "Knobkierie reserves three memory for viruses only",
+    "params": [
+      {
+        "@tests/engine/auditHardware.test.ts:268:3": {
+          "index": 0,
+          "key": "datasucker"
+        }
+      },
+      {
+        "@tests/engine/auditHardware.test.ts:268:3": {
+          "index": 1,
+          "key": "imp"
+        }
+      },
+      {
+        "@tests/engine/auditHardware.test.ts:268:3": {
+          "index": 2,
+          "key": "medium"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::knobkierie_reserves_three_memory_for_viruses_only"
+    ],
+    "digest": "d06eafe085073451f05e6aa1"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:275",
+    "title": "Dorm Computer prohibits the cost of taking a tag to pass Funhouse",
+    "assertions": [
+      282,
+      283,
+      284,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::dorm_computer_prevents_the_tag_cost_and_funhouse_ends_the_run"
+    ],
+    "digest": "a81aa2de9ff720f697bea936"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:287",
+    "title": "Navi Mumbai blocks paid non-breaker abilities but not E3’s conditional break",
+    "assertions": [
+      302,
+      303,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::navi_mumbai_allows_the_conditional_e3_break_after_mimic"
+    ],
+    "digest": "c86850cf02dbca052ee0d005"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:307",
+    "variants": [
+      {
+        "title": "amanuensis replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "aniccam replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "carnivore replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "demolisher replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "detente replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "endurance replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "hermes replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "keiko replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "lilypad replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "madani replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "marrow replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "masterwork_v37 replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "methuselah replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "pantograph replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "pennyshaver replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "rotary replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "supercorridor replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "swift replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "virtuoso replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "astrolabe replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "blackguard replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "box_e replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "brain_chip replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "comet replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "daredevil replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "deep_red replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "desperado replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "dinosaurus replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "doppelganger replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "ekomind replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "forger replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "grimoire replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "heartbeat replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "knobkierie replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "logos replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "maui replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "maw replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "maya replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "minds_eye replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "mirror replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "monolith replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "obelus replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "paragon replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "patchwork replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "polyhistor replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "reflection replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "security_nexus replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "sifr replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "spinal_modem replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "the_gauntlet replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "the_toolbox replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "turntable replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "ubax replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "vigil replaces a different console but leaves ordinary hardware installed"
+      },
+      {
+        "title": "zamba replaces a different console but leaves ordinary hardware installed"
+      }
+    ],
+    "assertions": [
+      313,
+      314,
+      315,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::every_unlimited_console_replaces_a_different_console_and_preserves_ordinary_hardware"
+    ],
+    "digest": "26373877c3e08cf773618140"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:307",
+    "title": "bling replaces a different console but leaves ordinary hardware installed",
+    "assertions": [
+      313,
+      314,
+      315,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::every_unlimited_console_replaces_a_different_console_and_preserves_ordinary_hardware"
+    ],
+    "digest": "26373877c3e08cf773618140"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:319",
+    "title": "Mū Safecracker needs two stealth credits for R&D even with a full credit pool",
+    "params": [
+      {
+        "n": 1
+      }
+    ],
+    "assertions": [
+      328,
+      329,
+      330
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::mu_safecracker_needs_two_stealth_credits_even_with_a_full_pool"
+    ],
+    "digest": "b61c57884a9a7a0c7eeb1c16"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:319",
+    "title": "Mū Safecracker needs two stealth credits for R&D even with a full credit pool",
+    "params": [
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      328,
+      329,
+      330,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::mu_safecracker_needs_two_stealth_credits_even_with_a_full_pool"
+    ],
+    "digest": "b61c57884a9a7a0c7eeb1c16"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:319",
+    "title": "Mū Safecracker needs two stealth credits for R&D even with a full credit pool",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::mu_safecracker_needs_two_stealth_credits_even_with_a_full_pool"
+    ],
+    "digest": "b61c57884a9a7a0c7eeb1c16"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:334",
+    "title": "Bookmark and Spy Camera keep click and trash actions distinct in the same window",
+    "assertions": [
+      343,
+      345,
+      347,
+      349,
+      352,
+      353,
+      354,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::bookmark_and_spy_camera_keep_all_five_click_and_paid_offers_distinct"
+    ],
+    "digest": "59ef58b8cddddf5d94a504f5"
+  },
+  {
+    "ts": "tests/engine/auditHardware.test.ts:357",
+    "title": "A merged pre-v5 Spy Camera offer keeps both rule identities when click and paid buttons trade places",
+    "assertions": [
+      362,
+      370,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/hardware.rs::merged_spy_camera_modes_keep_distinct_terms_in_either_menu_order"
+    ],
+    "digest": "c6565fe21328d8c6f58710a7"
+  }
+]

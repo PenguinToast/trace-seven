@@ -48,6 +48,19 @@ fn an_observer_only_sees_the_draw_it_pays_for_and_rechecks_its_budget() {
         g.draw(Corp, 2).unwrap();
         g.settle().unwrap();
         assert!(g.revealed.is_empty());
+        // A single two-card draw produces distinct simultaneous instructions.
+        // Their order can be chosen, but neither option may name a hidden card.
+        let choices = g.actions();
+        assert_eq!(choices.len(), 2);
+        assert_ne!(choices[0], choices[1]);
+        assert!(choices.iter().all(|a| g.ordered_draw_subject(a).is_none()));
+        let mut second = restore(&g);
+        second.apply(choices[1].clone()).unwrap();
+        second.apply(Action::Answer(true)).unwrap();
+        assert_eq!(second.revealed, [id("enigma").unwrap()]);
+        assert_eq!(second.runner.credits, 0);
+        assert!(second.prompt.is_none());
+        g.apply(choices[0].clone()).unwrap();
         assert!(
             g.actions().contains(&Action::Answer(false)),
             "{print} {:?} {:?}",
@@ -62,6 +75,40 @@ fn an_observer_only_sees_the_draw_it_pays_for_and_rechecks_its_budget() {
         assert_eq!(g.revealed, [id("offworld_office").unwrap()]);
         assert_eq!(g.runner.credits, 0);
         assert!(g.prompt.is_none());
+    }
+}
+
+#[test]
+fn a_declined_draw_reveal_does_not_consume_the_next_draw() {
+    let mut g = table();
+    g.successful.push("hq".into());
+    g.runner.hand[0].id = id("bug").unwrap();
+    let source = g.runner.hand[0].uid;
+    let play = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Install { uid, .. } if *uid == source))
+        .expect("the successful HQ run permits installation");
+    g.apply(play).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == source));
+    g.runner.credits = 30;
+    for (accept, print) in [(false, "offworld_office"), (true, "enigma")] {
+        let card = id(print).unwrap();
+        g.corp.deck[0].id = card;
+        let uid = g.corp.deck[0].uid;
+        g.draw(Corp, 1).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.prompt.unwrap().source, source);
+        g = restore(&g);
+        g.begin_recording();
+        g.apply(Action::Answer(accept)).unwrap();
+        assert!(g.prompt.is_none());
+        assert!(g.corp.hand.iter().any(|p| p.uid == uid));
+        assert_eq!(g.runner.credits, if accept { 28 } else { 30 });
+        let revealed = g.activity().events.iter().any(
+            |e| matches!(&e.fact, crate::Occurrence::Reveal { ids, .. } if ids.contains(&card)),
+        );
+        assert_eq!(revealed, accept);
     }
 }
 

@@ -76,12 +76,8 @@ impl Account {
         if matches!(purpose, Purpose::Stealth(_)) && !a.stealth {
             return None;
         }
-        let server = g
-            .run
-            .as_ref()
-            .filter(|r| !r.off_run())
-            .map(|r| r.server.as_str());
-        let successful = g.run.as_ref().is_some_and(|r| r.successful);
+        let server = g.active_run().map(|r| r.server.as_str());
+        let successful = g.active_run().is_some_and(|r| r.successful);
         let definition = definition(p.id)?;
         let recurring = g.credit_text(p)?.bonuses.recurring;
         let on_empty = || {
@@ -117,10 +113,7 @@ impl Account {
                     && accepts(Spend::InstalledTrash)
                     && g.accessed_card()
                         .is_some_and(|uid| g.installed().any(|p| p.uid == uid)))
-                || (g
-                    .run
-                    .as_ref()
-                    .is_some_and(|r| !r.off_run() && r.source == Some(p.uid))
+                || (g.active_run().is_some_and(|r| r.source == Some(p.uid))
                     && accepts(Spend::OwnRun))
                 || server.is_some_and(|site| {
                     accepts(Spend::Run {
@@ -359,7 +352,7 @@ pub(super) fn suggest(
 ) -> (Vec<i16>, bool) {
     const UPKEEP: u8 = 2;
     let accounts = &sources[assigned.len()..];
-    let running = g.run.as_ref().is_some_and(|r| !r.off_run());
+    let running = g.active_run().is_some();
     let stealth = accounts.iter().any(|a| a.stealth) && needs_stealth(g, purpose);
     let pool = accounts.last().is_some_and(|p| p.source == Source::Pool);
     let tradeoff = install_tradeoff(g, purpose, sources, assigned, owed);

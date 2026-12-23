@@ -87,6 +87,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_engagement_metrics",
         &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
             triggers: &[
                 on(Event::Rezzed, Effect::Load(8)),
                 on(Event::TurnStarted, Effect::Take(2)),
@@ -150,6 +151,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_cdo_portfolio",
         &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Apply(|g| {
                     if g.count(Count::SourceCredits) > 0 {

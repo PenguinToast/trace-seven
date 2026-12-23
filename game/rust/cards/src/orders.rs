@@ -105,7 +105,10 @@ pub enum Batch {
         first: u32,
     },
     DerezForDiscount(i16),
-    RunnerTrashKind(Kind),
+    RunnerTrashKind {
+        kind: Kind,
+        per: i16,
+    },
     DerezIceForCost(u8),
     RevealTrashHq(u8),
     ConcealForRecycle(u8),
@@ -144,7 +147,7 @@ pub enum Batch {
 impl Batch {
     pub fn verb(self) -> &'static str {
         match self {
-            Self::TrashForTags | Self::RunnerTrashKind(_) => "Trash",
+            Self::TrashForTags | Self::RunnerTrashKind { .. } => "Trash",
             Self::OrderTop(_) => "Top",
             Self::OrderIce { .. } => "Apply order",
             Self::DerezForDiscount(_) => "Derez",
@@ -178,7 +181,7 @@ impl Batch {
         match self {
             Self::TrashForTags => "trash",
             Self::OrderIce { .. } => "order",
-            Self::RunnerTrashKind(_) | Self::DerezForDiscount(_) | Self::OrderTop(_) => "",
+            Self::RunnerTrashKind { .. } | Self::DerezForDiscount(_) | Self::OrderTop(_) => "",
             Self::GrantFromHq { .. } | Self::RevealHq { .. } | Self::TrashHq { max: None, .. } => {
                 ""
             }
@@ -464,7 +467,8 @@ pub enum Filter {
 
 pub struct Installed {
     pub source_advancement: i16,
-    pub tags: u8,
+    pub removable_tags: u8,
+    pub tagged: bool,
 }
 
 pub enum Benefit {
@@ -488,6 +492,8 @@ pub struct Reordered {
 /// payment use the same quote, rebuilt when a choice is committed.
 #[derive(Clone, Copy)]
 pub struct Budget {
+    /// A play effect can waive additional costs while still charging X.
+    pub waive_additional: bool,
     /// The selectable X is the printed price before play discounts.
     pub event_adjustment: i16,
     pub additional: i16,
@@ -632,7 +638,10 @@ pub enum Orders {
     TrashForScoredAdvancement(u32),
     ReduceMemory(u8),
     ChooseIceToOrder,
-    ChooseRigKind,
+    ChooseRigKind {
+        per_trashed: i16,
+        per_remaining: i16,
+    },
     GainForInstalled(Kind, i16),
     RezForDiscount(i16),
     TrashStackPerPurged(u8),

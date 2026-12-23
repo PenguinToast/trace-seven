@@ -1,0 +1,175 @@
+[
+  {
+    "ts": "tests/matches/resourcesBreach.test.ts:39",
+    "assertions": [
+      "46:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "230b7186fd0694970551d552"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::optional_looks_name_the_correct_pile_only_to_the_accepting_runner"
+    ],
+    "digest": "b7641a23df8e6ed35171d8ec"
+  },
+  {
+    "ts": "tests/matches/resourcesBreach.test.ts:39",
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "cd6c7724ca9a8fdaa2dbfaf5"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::optional_looks_name_the_correct_pile_only_to_the_accepting_runner"
+    ],
+    "digest": "b7641a23df8e6ed35171d8ec"
+  },
+  {
+    "ts": "tests/matches/resourcesBreach.test.ts:39",
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "07a32fe67c8def78871af64f"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::optional_looks_name_the_correct_pile_only_to_the_accepting_runner"
+    ],
+    "digest": "b7641a23df8e6ed35171d8ec"
+  },
+  {
+    "ts": "tests/matches/resourcesBreach.test.ts:39",
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "86b8a6e75145ae92b31366ba"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::optional_looks_name_the_correct_pile_only_to_the_accepting_runner"
+    ],
+    "digest": "b7641a23df8e6ed35171d8ec"
+  },
+  {
+    "ts": "tests/matches/resourcesBreach.test.ts:321",
+    "variants": [
+      {
+        "title": "Bhagat, DreamNet and Enhanced Vision resolve on the first successful HQ run"
+      }
+    ],
+    "assertions": [
+      "328:3",
+      "329:3",
+      "333:3",
+      "334:3",
+      "335:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::the_first_hq_success_reveals_mills_and_rewards_exactly_once"
+    ],
+    "digest": "a6dfe3c3347bbb19c2acf85c"
+  },
+  {
+    "ts": "tests/matches/resourcesBreach.test.ts:321",
+    "variants": [
+      {
+        "title": "Bhagat, DreamNet and Enhanced Vision resolve on the first successful HQ run",
+        "params": [
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 0
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 1
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 2
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 3
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::the_first_hq_success_reveals_mills_and_rewards_exactly_once"
+    ],
+    "digest": "a6dfe3c3347bbb19c2acf85c"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:293",
+    "variants": [
+      {
+        "title": "Corporate Defector reveals a basic draw to the Runner, Find the Truth reveals Stoneship draws to the Corp"
+      }
+    ],
+    "assertions": [
+      "297:3",
+      "300:3",
+      "301:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::defector_and_find_the_truth_reveal_basic_and_stoneship_draws_to_the_other_seat"
+    ],
+    "digest": "06a07df1127df4a383a67ddc"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:293",
+    "variants": [
+      {
+        "title": "Corporate Defector reveals a basic draw to the Runner, Find the Truth reveals Stoneship draws to the Corp",
+        "params": [
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 0
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 1
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 2
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 3
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 4
+          },
+          {
+            "@tests/matches/resourceBoard.ts:43:3": 5
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::defector_and_find_the_truth_reveal_basic_and_stoneship_draws_to_the_other_seat"
+    ],
+    "digest": "06a07df1127df4a383a67ddc"
+  }
+]

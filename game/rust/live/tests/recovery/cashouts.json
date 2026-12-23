@@ -1,0 +1,9 @@
+[
+  {"index":1106,"owner":"reversed_accounts","resume":{"counter":"advancement","completed":0},"receipt":"4Bjq-2UqcmkbDnSZNYtNyU","initial":"vEnuBCrEAwx4SPAMuXKYrbVcLCD7WxfqE4LoHVWsybE","delta":{"runner":["the_catalyst_convention_breaker",0,0,0]}},
+  {"index":1108,"owner":"expose","resume":{"counter":"advancement","completed":0},"receipt":"lBe-mAEaRRksvgOUMUGDPx","initial":"M19TjqkMP8Vd0XoANhwBUEEB50luBonHvU3UoeIzmKM","delta":{"badPub":1}},
+  {"index":1596,"owner":"technical_writer","resume":{"counter":"credits","completed":0},"receipt":"JKrJ9Pbs7CVYuTOdZViAqn","initial":"BbUqH-S5xQ87YF9GD59WPi6-H8eIyHXc79ue8g0FGaA","delta":{"runner":["iain_stirling_retired_spook",32,3,0]}},
+  {"index":1598,"owner":"algo_trading","resume":{"counter":"credits","completed":0},"receipt":"Vf2Rt1mOeDd12Gc6GIrU2F","initial":"Ubm6d2lC0lSxBXs4cD3TMfrHKCI-KZWE73m203HI3YU","delta":{"runner":["iain_stirling_retired_spook",32,3,0]}},
+  {"index":1599,"owner":"clan_vengeance","resume":{"counter":"power","completed":0},"receipt":"fmwYGzb1qmrKmHqTSg06Tw","initial":"deE0bfjOsQlHPDJZ52OC68fk7rAQ9F2Dk85lQU0-otI","delta":{"cursor":65,"corp.hand":["hedge_fund"],"corp.discard":["hedge_fund"]}},
+  {"index":1684,"owner":"estelle_moon","resume":{"counter":"power","completed":0},"receipt":"tfGxa_CRPvTQkhJ2zBCdQr","initial":"g3eW-4wk92lq48cBsO5GR9MguA1RKLdOwjyzDU9yiVw","delta":{"corp":["the_syndicate_profit_over_principle",9,0,0],"corp.deck":"F-HXacv-7CE_5v6TVAFGTU0mPV5yD3ww_6wf8vIvoEg","corp.hand":["offworld_office","whitespace","superconducting_hub","manegarm_skunkworks","seamless_launch","regolith_mining_license","bran_1_0"]}},
+  {"index":1696,"owner":"bankroll","resume":{"counter":"credits","completed":0},"receipt":"2qBcks_qrjF5hGwG9NF9Zb","initial":"VhsnHmC7qlhEYEFr7YF-67dSfVBpV4hRWnyordxZ3QU","delta":{"runner":["the_catalyst_convention_breaker",7,0,0]}}
+]

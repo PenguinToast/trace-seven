@@ -1,8 +1,9 @@
 //! Compare setup clicks with running immediately. Only the
 //! first action must be in the current menu. Replan after seeing its
 //! actual outcome, including the identity of any card drawn.
+mod discovery;
 use super::*;
-use trace7_rules::cards::Target;
+use trace7_rules::cards::{Target, ai::Setup};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Step<'a> {
@@ -10,6 +11,16 @@ pub(super) struct Step<'a> {
     pub draw: i64,
     pub used: Option<&'a Seen>,
     pub install: Option<&'a Seen>,
+    pub drains_source: bool,
+}
+
+impl Step<'_> {
+    pub(super) fn consumes(self, card: &Seen) -> bool {
+        self.used
+            .into_iter()
+            .chain(self.install)
+            .any(|p| std::ptr::eq(p, card))
+    }
 }
 
 impl Seat<'_> {
@@ -60,7 +71,7 @@ impl Seat<'_> {
                             ..
                         }
                         | Hint::ExtraDraw
-                        | Hint::Setup(trace7_rules::cards::ai::Setup::BreakerSearch)
+                        | Hint::Setup(Setup::BreakerSearch | Setup::CreditsOrCards)
                 )
             })
             || d.play.iter().any(|fx| {
@@ -222,16 +233,18 @@ impl Seat<'_> {
             "draw" if self.view.runner.deck > 0 => step.draw = 1,
             "ability" => {
                 let p = self.rig().find(|p| a.card.as_deref() == Some(&p.uid))?;
-                step.income = rules(p)?.ai.iter().find_map(|hint| match *hint {
-                    Hint::EconomyAction { mode, payout } if mode == a.ability_mode => {
-                        match payout {
-                            Payout::FromCounters(n) => Some(p.counters.credit.min(i64::from(n))),
-                            Payout::TakeAllPlus(n) => Some(p.counters.credit + i64::from(n)),
-                            Payout::Fixed(n) => Some(i64::from(n)),
-                        }
-                    }
+                let payout = rules(p)?.ai.iter().find_map(|hint| match *hint {
+                    Hint::EconomyAction { mode, payout } if mode == a.ability_mode => Some(payout),
                     _ => None,
-                })? - cost(a);
+                })?;
+                step.income = match payout {
+                    Payout::FromCounters(n) => {
+                        step.drains_source = p.counters.credit <= i64::from(n);
+                        p.counters.credit.min(i64::from(n))
+                    }
+                    Payout::TakeAllPlus(n) => p.counters.credit + i64::from(n),
+                    Payout::Fixed(n) => i64::from(n),
+                } - cost(a);
             }
             "play" => {
                 let p = self
@@ -245,7 +258,6 @@ impl Seat<'_> {
                 if !d.pay_extra.is_empty() {
                     return None;
                 }
-                step.used = Some(p);
                 step.income = -cost(a);
                 if d.breaker.is_some() {
                     let r = &self.view.runner;
@@ -256,6 +268,7 @@ impl Seat<'_> {
                     }
                     step.install = Some(p);
                 } else if let [Effect::Gain(n)] = d.play {
+                    step.used = Some(p);
                     step.income += i64::from(*n);
                 } else {
                     return None;
@@ -271,6 +284,7 @@ impl Seat<'_> {
             return None;
         }
         let mut best = None;
+        let mut threats = Vec::new();
         for a in &self.view.offers {
             let Some(name) = a
                 .server
@@ -288,6 +302,12 @@ impl Seat<'_> {
                 })
             {
                 continue;
+            }
+            if self.clicks >= 3
+                && self.opponent.is_some()
+                && self.remote_forecast(site).is_some_and(|f| f.urgent)
+            {
+                threats.push((site, cost(a)));
             }
             for (i, action) in self.view.offers.iter().enumerate() {
                 let Some(step) = self.step(action) else {
@@ -313,47 +333,17 @@ impl Seat<'_> {
                         else {
                             continue;
                         };
-                        if self.view.runner.deck <= step.draw {
+                        if self.basic_cards(step.draw + 1) == self.basic_cards(step.draw) {
                             continue;
                         }
                         step.draw += 1;
                         first = draw;
                     }
-                    let clicks = 2 + i64::from(extra != 0);
-                    let next = Launch::Prepared(step);
-                    let mut line = self.route_cents(name, None, cost(a), clicks, None, next);
-                    for face in self.hand {
-                        let Some(id) = face.id else { continue };
-                        let Some(d) = definition(id) else { continue };
-                        let [Effect::StartRun(plan)] = d.play else {
-                            continue;
-                        };
-                        let price = i64::from(id.card().cost.unwrap_or_default());
-                        if price > self.credits + step.income
-                            || !d.requires.is_empty()
-                            || !d.pay_extra.is_empty()
-                            || d.extra_play_clicks > 0
-                            || id.card().has_subtype("priority")
-                            || step.used.is_some_and(|p| std::ptr::eq(p, face))
-                            || plan.credits <= 0 && plan.rez_tax <= 0 && plan.gain_after == 0
-                        {
-                            continue;
-                        }
-                        match plan.target {
-                            Target::Any | Target::Remote => (),
-                            Target::Protected if !site.ice.is_empty() => (),
-                            Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
-                            _ => continue,
-                        }
-                        line = line.max(self.route_cents(
-                            name,
-                            Some(id),
-                            price,
-                            clicks,
-                            Some(plan),
-                            next,
-                        ));
+                    if step.draw > 0 {
+                        step.draw = self.basic_cards(step.draw);
                     }
+                    let clicks = 2 + i64::from(extra != 0);
+                    let line = self.prepared_route(site, cost(a), clicks, step);
                     if line - tax > score {
                         score = line - tax;
                         best = Some(first);
@@ -361,6 +351,38 @@ impl Seat<'_> {
                 }
             }
         }
-        best
+        self.discover_remote(&threats, score).or(best)
+    }
+
+    fn prepared_route(&self, site: &Server, fee: i64, clicks: i64, step: Step<'_>) -> i64 {
+        let name = &site.id;
+        let next = Launch::Prepared(step);
+        let mut line = self.route_cents(name, None, fee, clicks, None, next);
+        for face in self.hand {
+            let Some(id) = face.id else { continue };
+            let Some(d) = definition(id) else { continue };
+            let [Effect::StartRun(plan)] = d.play else {
+                continue;
+            };
+            let price = i64::from(id.card().cost.unwrap_or_default());
+            if price > self.credits + step.income
+                || !d.requires.is_empty()
+                || !d.pay_extra.is_empty()
+                || d.extra_play_clicks > 0
+                || id.card().has_subtype("priority")
+                || step.consumes(face)
+                || plan.credits <= 0 && plan.rez_tax <= 0 && plan.gain_after == 0
+            {
+                continue;
+            }
+            match plan.target {
+                Target::Any | Target::Remote => (),
+                Target::Protected if !site.ice.is_empty() => (),
+                Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
+                _ => continue,
+            }
+            line = line.max(self.route_cents(name, Some(id), price, clicks, Some(plan), next));
+        }
+        line
     }
 }

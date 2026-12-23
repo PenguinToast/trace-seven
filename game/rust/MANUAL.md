@@ -122,6 +122,8 @@ The [view domains](../types.ts) describe one wire projection. Board and
 turn state, runs, private timing, live controls, decisions, selections, game
 modes, receipts, transcript and result each own their fields. Extend the
 domain that computes the value and its [seat projector](view/src/view/seat.rs).
+[Selections](view/src/view/selection.rs) carry distinctness, progress,
+ordered prints, effect modes and warnings as typed data until encoding.
 Keep the top-level encoding flat for the table client. The playback
 allowlist excludes controls, so an authenticated menu never becomes part
 of a downloaded replay.
@@ -132,6 +134,8 @@ before delivery. The [client](../ui/liveMessages.ts) expands display
 fallbacks at decode time. Use the typed command, price, source and targets
 for selection. The [comparison](rules/projection.mjs) treats the structured
 messages and the underlying gameplay data as separate assertions.
+Existing authored puzzle scripts may use their original question keys
+only through the legacy reader.
 
 ### Decisions and automatic play
 
@@ -145,14 +149,17 @@ accepted choice until it resolves or an intervening action cancels it.
 observations, draws, random positions, journal entries and outcomes.
 A Corp pass that discloses a queued Runner answer has its own undo barrier.
 
-The [seat adapter](view/src/view/seat.rs) groups board, turn, run,
-decision and selection data. [View](../types.ts) groups the corresponding
-client fields without adding wrapper objects to the protocol.
-The [wire adapter](server/src/native/matches/wire.rs) drops English
-aliases for structured captions. [Client decoding](../ui/liveMessages.ts)
-expands display fallbacks. Keep action identities separate from both
-localized strings and message keys. Existing authored puzzle scripts
-can use their original question keys only through the legacy reader.
+The total on a full break is a quote. [Break plans](rules/src/run/batch.rs)
+apply each ordinary pump and break in turn. Each activation pays its own
+price, records its own causal events and can suspend for funding or reactions.
+On resume, verify the remaining row identities before the next debit.
+A payment split across accounts retains a single receipt and an explicit
+link from each additional debit to the first. Card-defined choices own the
+purpose of a compound price, so a damage buyout can explain both clicks
+and credits after the decision has closed. Access payments record whether
+the target was public at payment. A later move into Archives or a handle
+change leaves the original audience intact. Use that same recorded audience
+for the payment event, resource change and localized caption.
 
 Run `node --experimental-strip-types rust/rules/check.mjs --all-fields --extended`
 from `game/` for the broader comparison. It uses the native test executable,
@@ -220,6 +227,8 @@ these designs illustrate where to find access and scoring behavior.
 | Decision | Where it belongs |
 | --- | --- |
 | An effect needs the exact copy that caused the event | Use `on_subject` to bind its ID at trigger time. [A Teia](cards/src/liberation/identity.rs) declares its target, price and scoring restriction. The [installer](rules/src/corp_extra/orders.rs) resumes after replacement choices. |
+| A local reaction continues after the Runner trashes its source | Declare the trigger and list its event in `persistent_events` on the [card](cards/src/liberation/upgrade.rs). The [breach](rules/src/run/breach.rs) retains a rezzed, active copy and its original server only if trashed during access. Only those events remain eligible until that run ends. A card observing its own simultaneous removal can also see the other eligible trashes in that [batch](rules/src/triggers/trash.rs), once each. |
+| A swap can target hosted ice | Use the [swap choices](rules/src/runner/reactions/swaps.rs) to validate both destinations. Only rezzed ice meeting the host requirement may enter a hosted slot. Counters and attached programs follow each physical copy. |
 | Timing changes with counters or available targets | A [reaction](cards/src/reactions.rs) separates matching the event, availability at resolution, the displayed terms and safe automatic ordering. [Smart timing](rules/src/triggers/ordering.rs) checks all active observers and the combined draw count. Manual timing preserves the player's choice. |
 | A public turn-start question can be answered while passing | Declare the question on the trigger in the card definition. The [turn-start rules](rules/src/start.rs) offer it only for a single eligible source in Smart timing. |
 | A once-per-turn indicator is needed | Declare the label and the usage fact on the card using [turn limits](cards/src/limits.rs). The board projects them only for active copies. |
@@ -249,6 +258,11 @@ plan, can skip an unchanged offer at the same rezzed ice. The [public
 defense test](rules/src/priority.rs) uses the pinned pool, visible funding,
 slot location and the card's `EncounterRez` condition. A hidden upgrade and
 an equally placed bluff give the Corp the same opportunity to act.
+Smart uses the same public information when an ability might target a
+concealed card. The [owner's menu](rules/src/priority/automation.rs) can
+hide a spend that has no useful target in that player's own hand. Hold
+and Manual still offer the legal spend. Changing a hidden card cannot
+change the priority stop observed by the other player.
 
 A [kept pass](rules/src/turn_pass.rs) applies to a particular player and
 turn owner. It records which opportunities the player agreed to skip.
@@ -256,6 +270,22 @@ A new opportunity, increased exposure or an intervening action requires
 another decision. The other player cannot see these preferences.
 
 ## Server boundary
+
+[Simultaneous draws and trashes](rules/src/state.rs) collect reactions as
+each card moves. The active player resolves their group first. Each
+instruction carries its target and the event that caused it. An observer
+can react to its own removal and other losses in that same group. A later
+group starts with the remaining active sources and any explicit run effects.
+A repeated draw can name the drawn print only to the player with that hand.
+
+A [card](cards/src/reactions.rs) can allow one answer to decline equivalent
+copies or repeated optional effects from the same group of trashes.
+A single decline still leaves the next question open. The [order
+check](rules/src/triggers/decline.rs) binds a group decline to the unresolved
+instructions, their sources and the original window. An intervening
+question, a changed price or an unrelated reaction can prevent the shortcut.
+Smart timing can choose an equivalent first source. The player still
+decides whether to spend.
 
 For simultaneous triggers, the [server](server/src/native/matches/plan.rs)
 checks every signed key against one menu, seat, branch and revision.
@@ -280,6 +310,22 @@ and preserves any additional server charge. An effect that ignores all
 costs can waive that charge. The [recorded move](server/src/native/matches/playback/detail.rs)
 uses the same pricing rule and the original selection. The journal supplies
 the actual payment if an interruption changes the result.
+
+[Corp payments](rules/src/pay/corp.rs) distinguish stored credits from
+recurring credits. An installation cannot draw on an account that would
+leave play with the chosen replacements, including a hosted account.
+Each install debit identifies the physical copy being bought. Rotating
+its public handle, installing a second copy or pausing for a reaction
+cannot retarget that payment. A [paid Runner install](rules/src/runner/install.rs)
+resumes with the committed price after payment reactions finish.
+For split payments each reaction points to the debit that triggered it.
+Spending during a separate access outside the run can empty a bank
+without triggering a defense on the attacked server.
+
+[Counter queries](rules/src/state.rs) distinguish an exhausted bank from
+a card that has never held that counter. The [journal](rules/src/activity.rs)
+records bad publicity credits at run initiation so spending or losing them
+in the same move cannot erase the grant.
 
 [ManualMatch](live/src/manual.rs) owns one game, its current menu and
 decision generation. The [server](server/src/native/matches/board.rs)

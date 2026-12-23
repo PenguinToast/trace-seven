@@ -210,11 +210,8 @@ impl Boundary {
                 ),
                 ApproachOffer::Corp { .. } => continue,
             };
-            let choice = if spend > 0
-                && clicks >= spend
-                && fee > credits - s.credits
-                && (credits < fee || s.credits <= 8)
-            {
+            let cash = s.credits.min(credits);
+            let choice = if !s.pay_approach_toll(site, fee, spend, clicks, cash, credits - cash) {
                 clicks -= spend;
                 Payment::Clicks(spend)
             } else if credits >= fee {

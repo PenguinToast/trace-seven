@@ -15,7 +15,7 @@ pub(crate) fn approach_offers<'a>(
         .filter_map(|p| Some((p.uid, definition(p.id)?.approach_offer()?)))
 }
 
-fn advanced_price(g: &Game, rate: i16) -> i16 {
+pub(super) fn advanced_price(g: &Game, rate: i16) -> i16 {
     g.run
         .as_ref()
         .and_then(|r| g.server(&r.server))

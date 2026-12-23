@@ -350,7 +350,7 @@ impl Game {
     /// decisions where full transaction recording is disabled.
     pub(crate) fn record_run_event(&mut self, fact: Occurrence) -> Option<crate::EventRef> {
         let event = match &fact {
-            Occurrence::RunStarted(server) => RunEvent::Start {
+            Occurrence::RunStarted { server, .. } => RunEvent::Start {
                 server: server.clone(),
                 via: self
                     .run

@@ -147,7 +147,7 @@ fn kompromat_and_prey_resolve_against_the_just_passed_ice() {
             } else if yes {
                 Card(ice)
             } else {
-                Branch(false)
+                Mode("decline")
             };
             t.play_with(&[Site("hq"), Mode("pay"), answer]);
             assert_eq!(t.b.game.runner.points, 2);

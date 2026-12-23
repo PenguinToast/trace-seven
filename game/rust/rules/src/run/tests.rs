@@ -1536,7 +1536,9 @@ fn bioroid_breaks_apply_to_next_turn_and_derezzing_can_lock_them() {
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     let mut locked = restore(&g);
-    locked.bioroid_lock = Some(g.serial);
+    let source = install(&mut locked, "hakarl_1_0");
+    let lock = crate::Source::from(locked.piece(source).unwrap());
+    locked.printed_ice_locks.push(lock);
     let spend = Encounter(Choice::ClickBreak(1));
     assert!(!locked.actions().contains(&spend));
     g.apply(spend).unwrap();

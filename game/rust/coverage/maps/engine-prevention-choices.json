@@ -1,0 +1,1249 @@
+[
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      21
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately",
+      "rules/src/test_support/board/operation_modes/prevention.rs::heartbeat_can_trash_harbinger_without_moving_it_to_the_heap",
+      "rules/src/test_support/board/operation_modes/prevention.rs::partial_prevention_leaves_one_net_damage_to_resolve",
+      "rules/src/test_support/board/operation_modes/prevention.rs::ramujan_mills_the_protected_core_damage_from_the_stack",
+      "rules/src/test_support/board/operation_modes/prevention.rs::sanctuary_pays_with_the_entire_grip_to_stop_meat_damage",
+      "rules/src/test_support/board/operation_modes/prevention.rs::on_the_lam_is_a_live_preventer_only_as_a_hosted_condition",
+      "rules/src/test_support/board/operation_modes/prevention.rs::recon_drone_only_pays_for_the_access_damage_before_declining_the_steal"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {},
+      {
+        "pay": false
+      },
+      {
+        "pay": true
+      },
+      {
+        "id": "biometric_spoofing",
+        "type": "core",
+        "amount": 2
+      },
+      {
+        "id": "jarogniew_mercs",
+        "type": "meat",
+        "amount": 4
+      },
+      {
+        "id": "net_shield",
+        "type": "net",
+        "amount": 1
+      },
+      {
+        "id": "deus_x",
+        "type": "net",
+        "amount": 2
+      },
+      {
+        "id": "crash_space",
+        "type": "meat",
+        "amount": 3
+      },
+      {
+        "id": "reboot_crash_space",
+        "type": "meat",
+        "amount": 3
+      },
+      {
+        "id": "plascrete_carapace",
+        "type": "meat",
+        "amount": 4
+      },
+      {
+        "type": "net"
+      },
+      {
+        "type": "core"
+      },
+      {
+        "type": "net",
+        "id": "monolith"
+      },
+      {
+        "type": "net",
+        "id": "reboot_monolith"
+      },
+      {
+        "type": "core",
+        "id": "monolith"
+      },
+      {
+        "type": "core",
+        "id": "reboot_monolith"
+      },
+      {
+        "id": "sacrificial_clone"
+      },
+      {
+        "id": "reboot_sacrificial_clone"
+      },
+      {
+        "id": "tori_hanzo"
+      },
+      {
+        "id": "reboot_tori_hanzo"
+      }
+    ],
+    "assertions": [
+      29,
+      30
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The duplicate decline and missing prevention metadata are deliberately malformed or old input to ui/table/encounterOffers.ts preventionMenu. tests/engine/preventionChoices.test.ts:28–30 exercises its legacy numbered fallback and rejection of duplicate declines directly. The server never emits those modified action arrays. Fresh quote structure, one decline, restored offers and decisions are tested in Rust."
+    },
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      40,
+      41,
+      48,
+      51,
+      52,
+      53,
+      54,
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      100,
+      101,
+      102
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::heartbeat_can_trash_harbinger_without_moving_it_to_the_heap"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      120,
+      121
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::partial_prevention_leaves_one_net_damage_to_resolve"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      163,
+      164
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::paparazzi_prevents_meat_but_not_net_damage"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      171,
+      172,
+      173
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::ramujan_mills_the_protected_core_damage_from_the_stack"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      180,
+      182,
+      183
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::guru_can_be_retained_once_and_then_prevents_even_without_funds"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      192
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::the_noble_path_applies_automatic_prevention_during_its_run"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      198,
+      199
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::sanctuary_pays_with_the_entire_grip_to_stop_meat_damage"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      205,
+      206
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::on_the_lam_is_a_live_preventer_only_as_a_hosted_condition"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      214,
+      215
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::recon_drone_only_pays_for_the_access_damage_before_declining_the_steal"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      259
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::every_registered_damage_preventer_has_a_price_and_outcome_case",
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::hendrik_records_the_click_loss_before_prevention_only_on_acceptance",
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::measured_response_charges_and_reports_the_printed_reduction_only_on_acceptance",
+      "server/src/native/matches/transcript/tests/transactions/avoidance.rs::damage_buyout_only_reports_the_compound_price_on_acceptance"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately",
+      "rules/src/test_support/board/operation_modes/prevention.rs::heartbeat_can_trash_harbinger_without_moving_it_to_the_heap",
+      "rules/src/test_support/board/operation_modes/prevention.rs::partial_prevention_leaves_one_net_damage_to_resolve",
+      "rules/src/test_support/board/operation_modes/prevention.rs::paparazzi_prevents_meat_but_not_net_damage",
+      "rules/src/test_support/board/operation_modes/prevention.rs::ramujan_mills_the_protected_core_damage_from_the_stack",
+      "rules/src/test_support/board/operation_modes/prevention.rs::guru_can_be_retained_once_and_then_prevents_even_without_funds",
+      "rules/src/test_support/board/operation_modes/prevention.rs::the_noble_path_applies_automatic_prevention_during_its_run",
+      "rules/src/test_support/board/operation_modes/prevention.rs::sanctuary_pays_with_the_entire_grip_to_stop_meat_damage",
+      "rules/src/test_support/board/operation_modes/prevention.rs::on_the_lam_is_a_live_preventer_only_as_a_hosted_condition",
+      "rules/src/test_support/board/operation_modes/prevention.rs::recon_drone_only_pays_for_the_access_damage_before_declining_the_steal"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "pay": false
+      },
+      {
+        "pay": true
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      21
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::hendrik_records_the_click_loss_before_prevention_only_on_acceptance",
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::measured_response_charges_and_reports_the_printed_reduction_only_on_acceptance"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "id": "biometric_spoofing",
+        "type": "core",
+        "amount": 2
+      },
+      {
+        "id": "jarogniew_mercs",
+        "type": "meat",
+        "amount": 4
+      },
+      {
+        "id": "net_shield",
+        "type": "net",
+        "amount": 1
+      },
+      {
+        "id": "deus_x",
+        "type": "net",
+        "amount": 2
+      },
+      {
+        "id": "crash_space",
+        "type": "meat",
+        "amount": 3
+      },
+      {
+        "id": "reboot_crash_space",
+        "type": "meat",
+        "amount": 3
+      },
+      {
+        "id": "plascrete_carapace",
+        "type": "meat",
+        "amount": 4
+      }
+    ],
+    "assertions": [
+      113,
+      114,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      21
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::full_prevention_consumes_exactly_the_listed_source_or_price"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "type": "net"
+      },
+      {
+        "type": "core"
+      }
+    ],
+    "assertions": [
+      128,
+      129,
+      133,
+      134,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      21
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::caldera_and_feedback_filter_charge_the_quoted_type_specific_prices"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "type": "net",
+        "id": "monolith"
+      },
+      {
+        "type": "net",
+        "id": "reboot_monolith"
+      },
+      {
+        "type": "core",
+        "id": "monolith"
+      },
+      {
+        "type": "core",
+        "id": "reboot_monolith"
+      }
+    ],
+    "assertions": [
+      141,
+      142,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      21
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::monolith_trashes_the_chosen_program_and_the_remaining_damage_takes_the_other"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "id": "sacrificial_clone"
+      },
+      {
+        "id": "reboot_sacrificial_clone"
+      }
+    ],
+    "assertions": [
+      153,
+      154,
+      155,
+      156,
+      157,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      21
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::sacrificial_clone_preserves_the_program_and_virtual_resource_only"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "id": "muresh_bodysuit",
+        "amount": 1
+      },
+      {
+        "id": "reboot_muresh_bodysuit",
+        "amount": 2
+      }
+    ],
+    "assertions": [
+      222,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::muresh_prevents_only_the_first_meat_damage_batch_of_the_turn"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "id": "tori_hanzo"
+      },
+      {
+        "id": "reboot_tori_hanzo"
+      }
+    ],
+    "assertions": [
+      232,
+      233,
+      236,
+      237,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      21
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::tori_charges_two_to_replace_all_three_net_with_one_core_damage"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "successful": false
+      },
+      {
+        "successful": true
+      }
+    ],
+    "assertions": [
+      247,
+      248,
+      253,
+      254,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::contingent_trace_does_not_quote_a_guaranteed_reduction"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately",
+      "rules/src/test_support/board/operation_modes/prevention.rs::heartbeat_can_trash_harbinger_without_moving_it_to_the_heap",
+      "rules/src/test_support/board/operation_modes/prevention.rs::partial_prevention_leaves_one_net_damage_to_resolve",
+      "rules/src/test_support/board/operation_modes/prevention.rs::paparazzi_prevents_meat_but_not_net_damage",
+      "rules/src/test_support/board/operation_modes/prevention.rs::ramujan_mills_the_protected_core_damage_from_the_stack",
+      "rules/src/test_support/board/operation_modes/prevention.rs::guru_can_be_retained_once_and_then_prevents_even_without_funds",
+      "rules/src/test_support/board/operation_modes/prevention.rs::the_noble_path_applies_automatic_prevention_during_its_run",
+      "rules/src/test_support/board/operation_modes/prevention.rs::sanctuary_pays_with_the_entire_grip_to_stop_meat_damage",
+      "rules/src/test_support/board/operation_modes/prevention.rs::on_the_lam_is_a_live_preventer_only_as_a_hosted_condition",
+      "rules/src/test_support/board/operation_modes/prevention.rs::recon_drone_only_pays_for_the_access_damage_before_declining_the_steal"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately",
+      "rules/src/test_support/board/operation_modes/prevention.rs::heartbeat_can_trash_harbinger_without_moving_it_to_the_heap",
+      "rules/src/test_support/board/operation_modes/prevention.rs::partial_prevention_leaves_one_net_damage_to_resolve",
+      "rules/src/test_support/board/operation_modes/prevention.rs::ramujan_mills_the_protected_core_damage_from_the_stack",
+      "rules/src/test_support/board/operation_modes/prevention.rs::sanctuary_pays_with_the_entire_grip_to_stop_meat_damage",
+      "rules/src/test_support/board/operation_modes/prevention.rs::on_the_lam_is_a_live_preventer_only_as_a_hosted_condition",
+      "rules/src/test_support/board/operation_modes/prevention.rs::recon_drone_only_pays_for_the_access_damage_before_declining_the_steal"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately",
+      "rules/src/test_support/board/operation_modes/prevention.rs::partial_prevention_leaves_one_net_damage_to_resolve",
+      "rules/src/test_support/board/operation_modes/prevention.rs::on_the_lam_is_a_live_preventer_only_as_a_hosted_condition",
+      "rules/src/test_support/board/operation_modes/prevention.rs::recon_drone_only_pays_for_the_access_damage_before_declining_the_steal"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:23:5": 2
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately",
+      "rules/src/test_support/board/operation_modes/prevention.rs::on_the_lam_is_a_live_preventer_only_as_a_hosted_condition"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:44:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:44:5": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:44:5": 2
+      }
+    ],
+    "assertions": [
+      45,
+      46
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::airblade_power_and_condenser_revenue_price_the_remaining_damage_separately"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::hendrik_records_the_click_loss_before_prevention_only_on_acceptance",
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::measured_response_charges_and_reports_the_printed_reduction_only_on_acceptance"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:56:3": 0,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:56:3": 1,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::hendrik_records_the_click_loss_before_prevention_only_on_acceptance",
+      "server/src/native/matches/transcript/tests/transactions/operation_modes.rs::measured_response_charges_and_reports_the_printed_reduction_only_on_acceptance"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 6,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 6,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::full_prevention_consumes_exactly_the_listed_source_or_price"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 0,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 1,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 1,
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 1,
+        "@tests/engine/preventionChoices.test.ts:23:5": 2
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 1,
+        "@tests/engine/preventionChoices.test.ts:23:5": 3
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 2,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 3,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 3,
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 4,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 4,
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 4,
+        "@tests/engine/preventionChoices.test.ts:23:5": 2
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 5,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 5,
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 5,
+        "@tests/engine/preventionChoices.test.ts:23:5": 2
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 6,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 6,
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 6,
+        "@tests/engine/preventionChoices.test.ts:23:5": 2
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:104:3": 6,
+        "@tests/engine/preventionChoices.test.ts:23:5": 3
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::full_prevention_consumes_exactly_the_listed_source_or_price"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::caldera_and_feedback_filter_charge_the_quoted_type_specific_prices"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 1
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::caldera_and_feedback_filter_charge_the_quoted_type_specific_prices"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 0,
+          "key": "monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 0,
+          "key": "monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 1,
+          "key": "reboot_monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 1,
+          "key": "reboot_monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 0,
+          "key": "monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 0,
+          "key": "monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 1,
+          "key": "reboot_monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 1,
+          "key": "reboot_monolith"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::monolith_trashes_the_chosen_program_and_the_remaining_damage_takes_the_other"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 0,
+          "key": "monolith"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": 0,
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 1,
+          "key": "reboot_monolith"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 0,
+          "key": "monolith"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:123:3": {
+          "index": 1,
+          "key": "core"
+        },
+        "@tests/engine/preventionChoices.test.ts:136:5": {
+          "index": 1,
+          "key": "reboot_monolith"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::monolith_trashes_the_chosen_program_and_the_remaining_damage_takes_the_other"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:145:3": {
+          "index": 0,
+          "key": "sacrificial_clone"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:145:3": {
+          "index": 0,
+          "key": "sacrificial_clone"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:145:3": {
+          "index": 1,
+          "key": "reboot_sacrificial_clone"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:145:3": {
+          "index": 1,
+          "key": "reboot_sacrificial_clone"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::sacrificial_clone_preserves_the_program_and_virtual_resource_only"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:145:3": {
+          "index": 0,
+          "key": "sacrificial_clone"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:145:3": {
+          "index": 1,
+          "key": "reboot_sacrificial_clone"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::sacrificial_clone_preserves_the_program_and_virtual_resource_only"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:218:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:218:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:218:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:218:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::muresh_prevents_only_the_first_meat_damage_batch_of_the_turn"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:225:3": {
+          "index": 0,
+          "key": "tori_hanzo"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:225:3": {
+          "index": 0,
+          "key": "tori_hanzo"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:225:3": {
+          "index": 1,
+          "key": "reboot_tori_hanzo"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:225:3": {
+          "index": 1,
+          "key": "reboot_tori_hanzo"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::tori_charges_two_to_replace_all_three_net_with_one_core_damage"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:225:3": {
+          "index": 0,
+          "key": "tori_hanzo"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:225:3": {
+          "index": 1,
+          "key": "reboot_tori_hanzo"
+        },
+        "@tests/engine/preventionChoices.test.ts:23:5": 0
+      }
+    ],
+    "assertions": [
+      24,
+      25,
+      26
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::tori_charges_two_to_replace_all_three_net_with_one_core_damage"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  },
+  {
+    "ts": "tests/engine/preventionChoices.test.ts:13",
+    "title": "Every printed prevention offer prices the actual reduction, cost and benefit",
+    "params": [
+      {
+        "@tests/engine/preventionChoices.test.ts:240:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:240:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:240:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/preventionChoices.test.ts:240:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/prevention.rs::contingent_trace_does_not_quote_a_guaranteed_reduction"
+    ],
+    "digest": "62f76c01f4ca5ad792c7bd33"
+  }
+]

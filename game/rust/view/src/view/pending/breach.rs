@@ -60,11 +60,11 @@ pub(super) fn order(g: &Game, v: &mut DecisionView, side: Side, count: u8) -> Me
                 .iter()
                 .take(usize::from(count))
                 .find(|p| p.uid == *uid)
-                .map(|p| p.id.name())
+                .map(|p| p.id)
         })
         .collect();
-    v.selection.group = json!({"commitMessage":msg("Apply order").fields});
-    v.selection.progress = json!({"picked":picked,"limit":count,"orderedPrints":ordered});
+    v.selection.group("Apply order").distinct = None;
+    v.selection.ordered(picked, count.into(), ordered);
     rd_position(g.selected.len() + 1)
 }
 
@@ -419,14 +419,9 @@ pub(super) fn sift(g: &Game, v: &mut DecisionView, count: u8, step: Sift) -> Mes
     .into_iter()
     .take(total.into())
     {
-        let mut row = json!({"zoneMessage":zone.fields,
-            "taskMessage":task.fields});
-        if let Some(id) = id {
-            row["id"] = id.name().into();
-        }
-        steps.push(row);
+        steps.push(selection::Step { zone, task, id });
     }
-    v.selection.steps = steps.into();
+    v.selection.steps = steps;
     match step {
         Sift::Trash => msg("Trash a card from R&D"),
         Sift::Recover(_) => msg("Add a card to HQ"),
@@ -487,8 +482,7 @@ pub(super) fn instruction(g: &Game, v: &mut DecisionView, rule: Instruction) -> 
             msg("Install facedown")
         }
         DivideHand => {
-            pick_group(g, v, "Select");
-            v.selection.group["minimum"] = 1.into();
+            pick_group(g, v, "Select").minimum = Some(1);
             msg("Select cards for the first pile")
         }
         ChoosePile => msg("Choose a pile"),

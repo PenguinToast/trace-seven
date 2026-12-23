@@ -790,12 +790,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "anson_rose",
         &Definition {
-            reactions: &[Reaction::when(Event::CardRezzed, |f| f.advancement() > 0)],
+            reactions: &[Reaction::when(Event::IceRezzed, |f| f.advancement() > 0)],
             triggers: &[
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| g.advance_source(1))
                 }),
-                crate::on_subject(Event::CardRezzed, |uid| {
+                crate::on_subject(Event::IceRezzed, |uid| {
                     selection(Selection::MoveToRezzedIce(uid))
                 }),
             ],
@@ -939,6 +939,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lakshmi_smartfabrics",
         &Definition {
+            reactions: &[Reaction::fixed(Event::CardRezzed)],
             timing: Timing {
                 smart_rez: Some(|w| w.at_server && w.name == "approach-server"),
                 ..Timing::DEFAULT
@@ -1051,7 +1052,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             abilities: &[action(
                 Cost::TrashAndAdvance(0),
-                &[Effect::TrashStack(1)],
+                &[Effect::TrashStack {
+                    by: Side::Runner,
+                    count: 1,
+                }],
                 |_| Offer {
                     cost: Some(Key("Trash this card")),
                     badge: Badge::Verb(Key("Trash")),
@@ -1347,7 +1351,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hyoubu_research_facility",
         &Definition {
-            modifiers: &[Modifier::FirstPsiRefund],
+            triggers: &[crate::Trigger::secret_bid(|bids| {
+                bids.first_this_turn
+                    .then_some(Effect::Gain(i16::from(bids.corp)))
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -1395,7 +1402,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Number("Pay {0}₡", 1)),
                     yes: Branch::new(Label::Optional, |_| Ok(()))
                         .paying(crate::behavior::Price::credits(1)),
-                    no: Branch::new(Label::Optional, |g| g.queue(&[Effect::TrashStack(1)])),
+                    no: Branch::new(Label::Optional, |g| {
+                        g.queue(&[Effect::TrashStack {
+                            by: Side::Runner,
+                            count: 1,
+                        }])
+                    }),
                 })
             })],
             ..Definition::EMPTY
@@ -1468,7 +1480,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&crate::orders::Rule::TrashFromHq {
                 optional: false,
                 prompt: crate::ability::Text::Key("Trash"),
-                effects: &[Effect::Corp(CorpEffect::BottomFromArchives(1))],
+                effects: &[Effect::Corp(CorpEffect::BottomFromArchives {
+                    count: 1,
+                    optional: false,
+                })],
             }),
             ..Definition::EMPTY
         },
@@ -1705,10 +1720,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fumiko_yamamori",
         &Definition {
-            triggers: &[on(
-                Event::DifferentSecretBids,
-                Effect::Damage(Damage::Meat, 1),
-            )],
+            triggers: &[crate::Trigger::secret_bid(|bids| {
+                (bids.corp != bids.runner).then_some(Effect::Damage(Damage::Meat, 1))
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -1839,7 +1853,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "public_support",
         &Definition {
             triggers: &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(3))),
+                on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(3))),
                 on(Event::TurnStarted, Effect::Countdown),
                 when(Event::Emptied, |_| {
                     Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
@@ -1876,7 +1890,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[
                 on(Event::Accessed, Effect::Damage(Damage::Meat, 1)),
-                on(Event::Accessed, Effect::TrashStack(1)),
+                on(
+                    Event::Accessed,
+                    Effect::TrashStack {
+                        by: Side::Corp,
+                        count: 1,
+                    },
+                ),
             ],
             ..Definition::EMPTY
         },

@@ -1,0 +1,410 @@
+//! Bound a short sequence by public costs. Each actual movement is still a
+//! fresh decision. In particular, accessing HQ twice can hit the same card.
+use super::*;
+use crate::runs::VisitGoal;
+use planning::Spend;
+use trace7_rules::cards::Central;
+
+const WIN: f64 = 48.;
+const MIN_VALUE: f64 = 6.;
+const VISITS: usize = 3;
+mod followup;
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) struct Proposal {
+    pub index: usize,
+    pub goal: VisitGoal,
+}
+
+#[derive(Clone, Copy)]
+struct Preparation {
+    first: usize,
+    clicks: i64,
+    cash: i64,
+    grip: i64,
+    extra: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    first: usize,
+    visits: usize,
+    value: f64,
+    shorter: Option<f64>,
+}
+
+impl Spend {
+    /// The common terminal cost of a sequence, including missed accesses.
+    /// Only permanent expenses carry across runs. A profitable setup may
+    /// offset expenses, but cannot create value from an empty itinerary.
+    fn sequence_cost(self, visits: usize, installed: bool) -> f64 {
+        (0.7 * self.clicks as f64 + 0.38 * self.credits as f64 + 0.45 * self.cards as f64
+            - 0.55 * f64::from(installed))
+        .max(0.)
+            + 0.5 * visits as f64
+    }
+}
+
+impl Pool {
+    /// A hand is sampled without replacement within a breach, but any
+    /// card retained in HQ can appear again on the next run. Track the
+    /// distribution over distinct locations seen, including earlier misses.
+    fn hq_chances(&self, size: usize, known: usize, first: usize, later: usize) -> [f64; VISITS] {
+        let mut chances = [0.; VISITS];
+        if known >= size {
+            return chances;
+        }
+        let mut mass = vec![0.; size - known + 1];
+        mass[0] = 1.;
+        for (visit, chance) in chances.iter_mut().enumerate() {
+            let width = if visit == 0 { first } else { later }.min(size);
+            let total = combinations(size, width);
+            // Descend so that newly seen cards are never drawn twice on
+            // this visit. Known misses can consume any of the accesses.
+            for seen in (0..mass.len()).rev() {
+                let before = std::mem::take(&mut mass[seen]);
+                if before == 0. {
+                    continue;
+                }
+                let familiar = known + seen;
+                for fresh in width.saturating_sub(familiar)..=width.min(size - familiar) {
+                    mass[seen + fresh] += before
+                        * combinations(size - familiar, fresh)
+                        * combinations(familiar, width - fresh)
+                        / total;
+                }
+            }
+            *chance = mass
+                .iter()
+                .enumerate()
+                .map(|(n, p)| p * self.win(Pile::Rd { seen: 0 }, n))
+                .sum();
+        }
+        chances
+    }
+}
+
+impl Seat<'_> {
+    fn preparations(&self, run: usize) -> Vec<Preparation> {
+        let mut plans = vec![Preparation {
+            first: run,
+            clicks: 0,
+            cash: 0,
+            grip: 0,
+            extra: 0,
+        }];
+        for (i, a) in self.view.offers.iter().enumerate() {
+            if a.secondary || a.early_answer || a.play_warning || a.click_cost > 1 {
+                continue;
+            }
+            let extra = if a.kind == "play" && self.memory.runs.visits("hq") == 0 {
+                rules(a)
+                    .into_iter()
+                    .flat_map(|d| d.modifiers)
+                    .filter_map(|m| match m {
+                        Modifier::FirstBreachHq(n) => Some(*n as usize),
+                        _ => None,
+                    })
+                    .sum()
+            } else {
+                0
+            };
+            if extra > 0 && !a.id.is_some_and(|p| self.installed(p.name())) {
+                plans.push(Preparation {
+                    first: i,
+                    clicks: 1,
+                    cash: -cost(a),
+                    grip: -1,
+                    extra,
+                });
+                continue;
+            }
+            let Some(p) = self.step(a) else { continue };
+            if p.income <= 0 || p.install.is_some() {
+                continue;
+            }
+            plans.push(Preparation {
+                first: i,
+                clicks: 1,
+                cash: p.income,
+                grip: -i64::from(p.used.is_some()),
+                extra: 0,
+            });
+        }
+        if let Some(draw) = self
+            .view
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.early_answer)
+        {
+            let cards = self.basic_cards(1);
+            if cards > 0 {
+                let count = plans.len();
+                for i in 0..count {
+                    let prep = plans[i];
+                    if prep.extra > 0 || prep.clicks + 2 > self.clicks {
+                        continue;
+                    }
+                    // Spend only the known cards in hand. Reconsider the
+                    // rest of the setup when the actual draw is visible.
+                    plans.push(Preparation {
+                        first: draw,
+                        clicks: prep.clicks + 1,
+                        grip: prep.grip + cards,
+                        ..prep
+                    });
+                }
+            }
+        }
+        plans
+    }
+
+    /// Re-evaluate only after the seat observes the new score. A remote
+    /// steal can turn a routine single access into the last click of a win.
+    pub(crate) fn visit_plan(&self, pilot: usize) -> Option<Proposal> {
+        let v = self.view;
+        self.opponent?;
+        let selected = v.offers.get(pilot)?;
+        if self.corp()
+            || v.active.is_corp()
+            || v.phase != "action"
+            || v.run.is_some()
+            || self.clicks <= 0
+            || !near_win(&v.runner, 3)
+            || self.winning_run().is_some()
+        {
+            return None;
+        }
+        let after = self.memory.runs.follow_steal(v);
+        let offered = crate::runs::run_plan(selected);
+        if offered.is_some_and(|plan| plan.extra_access != Access::None) {
+            return None;
+        }
+        let mut best: Option<(Central, Line)> = None;
+        for (site, server) in [("hq", Central::Hq), ("rd", Central::Rd)] {
+            let warm = after || self.memory.runs.following(server);
+            if !warm && self.clicks < 2 {
+                continue;
+            }
+            let Some(trip) = self.trip(site) else {
+                continue;
+            };
+            let Some(line) = self.choose_visits(&trip, pilot, warm) else {
+                continue;
+            };
+            if best.is_none_or(|(_, prior)| line.preferred(prior, pilot)) {
+                best = Some((server, line))
+            }
+        }
+        let (server, line) = best?;
+        // A second R&D visit depends on an actual removal at access.
+        // Keep the opening intention during preparation, then reprice
+        // the freshly exposed top without committing to a second trip.
+        let planned = if server == Central::Rd {
+            1
+        } else {
+            line.visits as u8
+        };
+        Some(Proposal {
+            index: line.first,
+            goal: self.memory.runs.plan(server, planned),
+        })
+    }
+
+    fn trip(&self, name: &str) -> Option<Trip<'_>> {
+        let v = self.view;
+        let run = v.offers.iter().position(|a| {
+            a.kind == "run" && !a.early_answer && a.server.as_deref() == Some(name)
+        })?;
+        let site = self.server(name);
+        let rd = name == "rd";
+        let size = if rd {
+            v.corp.deck.max(0) as usize
+        } else {
+            v.corp.hand_size
+        };
+        let known = if rd {
+            self.memory.knowledge.prefix().count()
+        } else {
+            self.memory.knowledge.known_hq().count()
+        };
+        if size <= known || rd && self.memory.runs.repeated(v, name, self.level, true, false) {
+            return None;
+        }
+        // A hypothetical repeat may not assume the Corp declines a rez,
+        // or that a disposable breaker survives the first trip.
+        if site.ice.iter().any(|ice| {
+            !ice.rezzed
+                || ice.print().is_none_or(|id| {
+                    trace7_rules::cards::effects(id, trace7_rules::Event::Encountered)
+                        .next()
+                        .is_some()
+                })
+        }) || !site.root.is_empty()
+            || self.memory.runs.repeats_stop(v, site, None, 1)
+        {
+            return None;
+        }
+        let pass = self.repeat_cost(site, run)?;
+        let alternative = self
+            .absorbable(site)
+            .max_by_key(|&(cash, damage)| (cash, -damage));
+        let first = self.access_width(rd, Access::None, None) as usize;
+        let repeat = 1 + self
+            .rig()
+            .filter_map(rules)
+            .flat_map(|d| d.modifiers)
+            .filter_map(|m| match m {
+                Modifier::ExtraBreach(Target::Hq, n) => Some(*n as usize),
+                _ => None,
+            })
+            .sum::<usize>();
+        let pile = if rd {
+            Pile::Rd { seen: known }
+        } else {
+            Pile::Hq { size, held: known }
+        };
+        Some(Trip {
+            run,
+            site,
+            pass,
+            alternative,
+            first,
+            repeat,
+            pile,
+        })
+    }
+
+    fn choose_visits(&self, trip: &Trip<'_>, pilot: usize, warm: bool) -> Option<Line> {
+        let selected = &self.view.offers[pilot];
+        let pilot_score = self.menu_score(selected) as f64 / 100.;
+        let same = pilot == trip.run || selected.run_targets.contains(&trip.site.id);
+        let refill = matches!(trip.pile, Pile::Hq { .. })
+            && selected.kind == "draw"
+            && self
+                .view
+                .servers
+                .iter()
+                .any(|remote| self.ambush_shortfall(remote, self.hand.len() as i64));
+        let mut best = self.probe_before(trip, pilot_score);
+        let max = if matches!(trip.pile, Pile::Rd { .. }) {
+            1
+        } else {
+            VISITS
+        };
+        for prep in self.preparations(trip.run) {
+            if refill && prep.first != pilot
+                || prep.extra > 0 && matches!(trip.pile, Pile::Rd { .. })
+            {
+                continue;
+            }
+            let mut previous = None;
+            for visits in 1..=max {
+                let Some(value) = self.line_value(trip, prep, visits) else {
+                    break;
+                };
+                if let Some(line) = self.repeat_rd(trip, prep, value)
+                    && line.value >= MIN_VALUE
+                    && (warm || same || line.value > pilot_score + 0.25)
+                    && best.is_none_or(|prior| line.preferred(prior, pilot))
+                {
+                    best = Some(line);
+                }
+                let shorter = previous.replace(value);
+                if value < MIN_VALUE || shorter.is_some_and(|p| p >= value) {
+                    continue;
+                }
+                if !warm && visits == 1 && !(same && prep.extra > 0) {
+                    continue;
+                }
+                if !warm && !same && value <= pilot_score + 0.25 {
+                    continue;
+                }
+                let line = Line {
+                    first: prep.first,
+                    visits,
+                    value,
+                    shorter,
+                };
+                if best.is_none_or(|prior| line.preferred(prior, pilot)) {
+                    best = Some(line)
+                }
+            }
+        }
+        let line = best?;
+        // A marginal second look need not justify abandoning setup if
+        // the ordinary pilot prefers it to a single breach.
+        if !warm
+            && line.first == trip.run
+            && crate::runs::run_plan(selected).is_none()
+            && selected.server.is_none()
+            && let Some(shorter) = line.shorter
+            && line.value - shorter
+                < pilot_score - self.menu_score(&self.view.offers[trip.run]) as f64 / 100.
+        {
+            return None;
+        }
+        Some(line)
+    }
+
+    fn line_value(&self, trip: &Trip<'_>, prep: Preparation, visits: usize) -> Option<f64> {
+        let n = visits as i64;
+        let actions = prep.clicks + n * trip.pass.clicks;
+        let mut cash = self.credits + prep.cash - trip.pass.credits * n;
+        let mut grip = self.hand.len() as i64 + prep.grip - trip.pass.cards * n;
+        if cash < 0
+            && let Some((saved, damage)) = trip.alternative
+        {
+            // The final approach can take damage in place of the full break.
+            // Preserve the entry fee and each earlier permanent payment.
+            cash += saved.min((trip.pass.credits - cost(&self.view.offers[trip.run])).max(0));
+            grip -= damage;
+        }
+        if actions > self.clicks || cash < 0 || grip < 0 {
+            return None;
+        }
+        let pool = self.prize_pool(trip.site, cash, self.clicks - actions, grip)?;
+        if pool.wins == 0 {
+            return None;
+        }
+        let win = match trip.pile {
+            Pile::Hq { size, held } => {
+                pool.hq_chances(size, held, trip.first + prep.extra, trip.repeat)[visits - 1]
+            }
+            Pile::Rd { .. } => pool.win(trip.pile, trip.first),
+        };
+        // A projected draw above hand size can absorb a hit, but the
+        // excess isn't a lasting rebate on a missed line.
+        let kept = grip.min(self.view.runner.limit.max(self.hand.len() as i64));
+        let spent = Spend {
+            clicks: actions,
+            credits: self.credits - cash,
+            cards: self.hand.len() as i64 - kept,
+        }
+        .sequence_cost(visits, prep.extra > 0);
+        Some(win * (WIN - 0.25 * n as f64) - (1. - win) * spent)
+    }
+}
+
+struct Trip<'a> {
+    run: usize,
+    site: &'a Server,
+    pass: Spend,
+    alternative: Option<(i64, i64)>,
+    first: usize,
+    repeat: usize,
+    pile: Pile,
+}
+
+impl Line {
+    fn preferred(self, other: Self, pilot: usize) -> bool {
+        if (self.value - other.value).abs() < 0.01 && (self.first == pilot || other.first == pilot)
+        {
+            self.first == pilot && other.first != pilot
+        } else {
+            self.value > other.value
+        }
+    }
+}

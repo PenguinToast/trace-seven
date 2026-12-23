@@ -24,6 +24,12 @@ pub(super) struct Knowledge {
     roots: BTreeMap<String, PrintId>,
     flood: Option<Flood>,
     shown_cards: ShownCards,
+    // Final public balance observed on the Runner's turn, and the best
+    // such opportunity the Corp has already had for each surviving root.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    corp_balance: Option<i64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    past_balance: BTreeMap<String, i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -95,6 +101,9 @@ impl Knowledge {
         }
         if !v.side.is_corp() {
             self.observe_roots(v);
+            if scouting && listed && v.active == Side::Runner {
+                self.corp_balance = Some(v.corp.credits);
+            }
         }
         if scouting && listed {
             if v.side.is_corp() {
@@ -164,6 +173,16 @@ impl Knowledge {
         // play. Only the same public handle can use its remembered title.
         if self.root_turn.replace(v.turn) != Some(v.turn) {
             self.roots.retain(|uid, _| roots().any(|p| p.uid == *uid));
+            if let Some(bank) = self.corp_balance.take() {
+                self.past_balance
+                    .retain(|uid, _| roots().any(|p| p.uid == *uid));
+                for p in roots() {
+                    if self.first_seen(&p.uid).is_some_and(|turn| turn < v.turn) {
+                        let past = self.past_balance.entry(p.uid.clone()).or_default();
+                        *past = (*past).max(bank);
+                    }
+                }
+            }
         }
         if v.phase == "action" {
             self.first_seen
@@ -510,10 +529,33 @@ impl Knowledge {
         self.first_seen.get(uid).copied()
     }
 
+    pub(super) fn past_balance(&self, uid: &str) -> Option<i64> {
+        self.past_balance.get(uid).copied()
+    }
+
     pub(super) fn remote(&self, v: &Observation, s: &Server, list: Option<&List>) -> Remote {
+        self.remote_estimate(v, s, list, None, v.runner.credits)
+    }
+
+    /// Reassess just the copies whose earlier scoring opportunity was
+    /// underfunded. Their public handles still refer to the same installs.
+    pub(super) fn remote_estimate(
+        &self,
+        v: &Observation,
+        s: &Server,
+        list: Option<&List>,
+        refresh: Option<i64>,
+        runner_credits: i64,
+    ) -> Remote {
         let mut result = Remote::default();
         let root = |p: &Seen| self.root_print(p, list.is_some());
         let age = |p: &Seen| {
+            if refresh.is_some()
+                && self.past_balance(&p.uid) == refresh
+                && s.root.iter().any(|f| f.uid == p.uid)
+            {
+                return 0;
+            }
             v.turn
                 .saturating_sub(*self.first_seen.get(&p.uid).unwrap_or(&v.turn))
         };
@@ -641,7 +683,7 @@ impl Knowledge {
             result.upgrades as f64 / roots,
             result.traps as f64 / roots,
             scale(result.agendas as f64, 12.),
-            scale(v.runner.credits as f64, 12.),
+            scale(runner_credits as f64, 12.),
         ]);
         result.modeled = LISTED.probability(&x);
         result.estimate = if remote(s)

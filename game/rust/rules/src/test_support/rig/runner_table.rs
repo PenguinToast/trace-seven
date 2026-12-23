@@ -11,7 +11,7 @@ pub(super) struct Table {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Pick<'a> {
+pub(in crate::test_support) enum Pick<'a> {
     Kind(&'a str),
     Print(&'a str),
     Position(usize),
@@ -31,7 +31,7 @@ pub(super) enum Pick<'a> {
 }
 
 impl Pick<'_> {
-    fn offered(self, b: &Board, row: &Value, index: usize) -> bool {
+    pub(in crate::test_support) fn offered(self, b: &Board, row: &Value, index: usize) -> bool {
         match self {
             // The grant and a printed ability can share both the displayed
             // card and kind. Select the specific grant, independent of order.
@@ -231,21 +231,45 @@ impl Table {
     }
 
     #[track_caller]
-    pub(super) fn finish_with(&mut self, mut answers: &[Pick<'_>], optional: &[Pick<'_>]) {
+    pub(super) fn finish_with(&mut self, answers: &[Pick<'_>], optional: &[Pick<'_>]) {
+        self.b.finish_script(self.print, answers, optional);
+    }
+
+    pub(super) fn end_turn(&mut self) {
+        self.end_with(&[]);
+    }
+
+    pub(super) fn end_with(&mut self, answers: &[Pick<'_>]) {
+        for _ in 0..self.b.game.player(self.b.game.side).clicks {
+            self.b.kind("credit");
+        }
+        self.b.kind("end-turn");
+        self.finish(answers);
+    }
+}
+
+impl Board {
+    #[track_caller]
+    pub(in crate::test_support) fn finish_script(
+        &mut self,
+        print: &str,
+        mut answers: &[Pick<'_>],
+        optional: &[Pick<'_>],
+    ) {
         let mut responses = optional.to_vec();
         for _ in 0..100 {
             if answers.is_empty()
-                && (self.b.game.winner.is_some() || self.b.game.phase == Phase::Action)
+                && (self.game.winner.is_some() || self.game.phase == Phase::Action)
             {
                 return;
             }
-            assert!(self.b.game.winner.is_none());
-            let offers = self.b.offers();
+            assert!(self.game.winner.is_none());
+            let offers = self.offers();
             let mut desired = answers.first().and_then(|pick| {
                 offers
                     .iter()
                     .enumerate()
-                    .position(|(i, a)| pick.offered(&self.b, a, i))
+                    .position(|(i, a)| pick.offered(self, a, i))
             });
             if desired.is_some() {
                 answers = &answers[1..];
@@ -254,7 +278,7 @@ impl Table {
                     if let Some(i) = offers
                         .iter()
                         .enumerate()
-                        .position(|(i, a)| pick.offered(&self.b, a, i))
+                        .position(|(i, a)| pick.offered(self, a, i))
                     {
                         desired = Some(i);
                         responses.remove(index);
@@ -268,24 +292,12 @@ impl Table {
                 .unwrap_or_else(|| {
                     panic!(
                         "{}: unresolved {} answers in {offers:?}",
-                        self.print,
+                        print,
                         answers.len()
                     )
                 });
-            self.b.choose_index(i, None);
+            self.choose_index(i, None);
         }
-        panic!("{}: unresolved action", self.print);
-    }
-
-    pub(super) fn end_turn(&mut self) {
-        self.end_with(&[]);
-    }
-
-    pub(super) fn end_with(&mut self, answers: &[Pick<'_>]) {
-        for _ in 0..self.b.game.player(self.b.game.side).clicks {
-            self.b.kind("credit");
-        }
-        self.b.kind("end-turn");
-        self.finish(answers);
+        panic!("{}: unresolved action", print);
     }
 }

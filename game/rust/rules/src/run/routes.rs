@@ -224,10 +224,7 @@ pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
 pub(crate) fn may_access(g: &Game, r: &Run) -> bool {
     let source = r.source.map_or(&[][..], |uid| modifiers(g, uid));
     if source.contains(&Modifier::OtherRootAccess) {
-        return g
-            .servers
-            .iter()
-            .any(|s| s.id != r.server && !s.root.is_empty());
+        return other_root_ids(g, r).next().is_some();
     }
     source.iter().any(|m| {
         matches!(
@@ -236,7 +233,7 @@ pub(crate) fn may_access(g: &Game, r: &Run) -> bool {
         )
     }) || g.servers.iter().any(|site| {
         root_at_risk(g, r, &site.id)
-            && (!site.root.is_empty()
+            && (site.root_cards().next().is_some()
                 || match site.id.as_str() {
                     "archives" => !g.corp.discard.is_empty(),
                     "hq" => !g.corp.hand.is_empty(),
@@ -283,7 +280,7 @@ pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
                         .iter()
                         .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
             }
-            _ => site.root.iter().any(agenda),
+            _ => site.root_cards().any(agenda),
         }
     })
 }
@@ -609,7 +606,7 @@ fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a
     g.servers
         .iter()
         .filter(|s| s.id != r.server)
-        .flat_map(|s| s.root.iter().map(|p| p.uid))
+        .flat_map(|s| s.root_cards().map(|p| p.uid))
         .filter(|uid| r.access_only.is_empty() || r.access_only.contains(uid))
 }
 

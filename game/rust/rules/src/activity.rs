@@ -27,6 +27,15 @@ pub struct Source {
     pub handle: u64,
 }
 
+/// The visible position of each copy before exchanging the ice. A hosted
+/// piece takes the host of its destination, regardless of the old server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IcePosition {
+    pub card: Source,
+    pub server: String,
+    pub host: Option<Source>,
+}
+
 impl From<&Piece> for Source {
     fn from(piece: &Piece) -> Self {
         Self {
@@ -51,6 +60,12 @@ pub enum Rule {
     Discard,
     Setup,
     AccessTrash,
+    /// The selected resource and its additional HQ cost belong to the
+    /// basic action even when paying it spans several decisions.
+    TrashResource {
+        target: Source,
+        hq: u16,
+    },
     JackOut,
     /// The quoted basic action can be paid with multiple credit sources.
     RemoveTag {
@@ -225,14 +240,17 @@ impl JournalEntry {
                     && self.origin == parent.origin
                     && parent.origin.cause == Cause::Card(card)
             }
-            Occurrence::RunStarted(_) => {
+            Occurrence::RunStarted { .. } => {
                 kind == CounterKind::Credits
-                    && parent.origin.cause == Cause::Play(card)
-                    && self.origin == parent.origin
+                    && ((parent.origin.cause == Cause::Play(card) && self.origin == parent.origin)
+                        || self.origin.cause == Cause::Card(card))
             }
-            Occurrence::Installed { card: owner, .. }
-            | Occurrence::Played { card: owner, .. }
-            | Occurrence::Rezzed { card: owner, .. } => owner == card,
+            Occurrence::Installed { card: owner, .. } | Occurrence::Played { card: owner, .. } => {
+                owner == card
+            }
+            Occurrence::Rezzed { card: owner, .. } => {
+                owner == card && (kind != CounterKind::Power || loaded)
+            }
             _ => false,
         }
     }
@@ -248,8 +266,16 @@ pub enum TagPurpose {
 pub enum CounterPurpose {
     /// An initial balance and a later placement can share a parent.
     Load,
-    /// Cost paid for the requested draw, even if fewer cards are drawn.
-    Draw(u8),
+    /// A draw can be prevented after the last counter has been spent.
+    /// Keep each physical debit separate from the authorized total.
+    Draw {
+        requested: u8,
+        cost: u8,
+        remaining: u8,
+    },
+    /// A reserve left play while its copy was still facedown. The movement
+    /// itself can reveal the print without exposing the former bank handle.
+    PrivateBalance,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -330,8 +356,30 @@ pub enum Occurrence {
         #[serde(default, skip_serializing_if = "crate::is_default")]
         revealed: bool,
     },
+    /// A private look at a hand, in order, prior to resolving a selection.
+    /// No card handle or deck-prefix knowledge is granted.
+    InspectHand {
+        side: Side,
+        owner: Side,
+        ids: Vec<PrintId>,
+    },
     /// A public declaration of a card type before an ice effect resolves.
     TypeChosen(crate::Kind),
+    /// These restrictions have no payment event of their own. Record each
+    /// declaration at resolution, including what was public at that moment.
+    BreaksPrevented {
+        target: Source,
+        public: bool,
+    },
+    PrintedBreakLimit {
+        count: u8,
+    },
+    PrintedBreaksProtected,
+    IceStrengthThisRun {
+        ice: Source,
+        amount: i16,
+        extra_row: bool,
+    },
     /// Public cards moved off the deck, either one at a time for
     /// installation or in one batch for a subsequent access decision.
     SetAside {
@@ -347,6 +395,12 @@ pub enum Occurrence {
         by_source: bool,
     },
     Credits(Transaction),
+    /// The parent is the initiating debit, not another payment made by
+    /// a reaction to spending. Keep each physical charging copy and its
+    /// face at the instant of the quote, before any such reaction.
+    RunToll {
+        sources: Vec<(Source, u8)>,
+    },
     NextClicks {
         side: Side,
         amount: i16,
@@ -373,9 +427,13 @@ pub enum Occurrence {
     Trash {
         card: Source,
         from: Location,
-        by: Side,
+        /// A game rule can remove a card without either player trashing it.
+        /// Ownership is always available on the printed card.
+        by: Option<Side>,
         /// Visibility on arrival, before any subsequent Archives reveal.
         faceup: bool,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        prevented_draw: bool,
     },
     /// The authorized opening supplies this title, never a choice label.
     PuzzleTitle {
@@ -390,7 +448,11 @@ pub enum Occurrence {
         side: Side,
         count: usize,
     },
-    RunStarted(String),
+    RunStarted {
+        server: String,
+        /// Temporary credits granted at initiation, before card effects.
+        bad_publicity: u8,
+    },
     /// Freeze both positions before a forced encounter can resume or
     /// pass reactions change the ice protecting either server.
     Redirected {
@@ -413,8 +475,9 @@ pub enum Occurrence {
     },
     RunEnded {
         successful: bool,
-        // Success has its own event before access. Failures are captured
-        // at the actual stopping point, after any prevention or exit costs.
+        // A breach that did not count as a success can still end normally.
+        // A vanished server is recorded as a rule stop, even though it
+        // does not trigger unsuccessful-run abilities.
         stopped: Option<(String, crate::run::RunStop)>,
         #[serde(default, skip_serializing_if = "crate::is_default")]
         ice_ahead: usize,
@@ -456,6 +519,13 @@ pub enum Occurrence {
     HostedFaceup {
         card: Source,
         host: Source,
+    },
+    /// A faceup program changing hosts is still the same installation.
+    /// Even the Corp transcript describes unrezzed ice by site alone.
+    Rehosted {
+        card: Source,
+        host: Source,
+        hidden_server: Option<String>,
     },
     RootMoved {
         card: Source,
@@ -508,6 +578,8 @@ pub enum Occurrence {
     Derezzed {
         card: Source,
         by: Side,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lock: Option<Source>,
     },
     Installed {
         /// A rez may follow without a decision. Freeze visibility before it.
@@ -609,6 +681,10 @@ pub enum Occurrence {
         side: Side,
     },
     AssignedServer(String),
+    IceSwap {
+        side: Side,
+        from: Box<[IcePosition; 2]>,
+    },
     SelectedServer {
         server: String,
         focus: bool,
@@ -687,19 +763,43 @@ pub enum PaymentReason {
     Rez(Source),
     Trace,
     Psi,
-    Steal(Source),
-    Trash(Source),
+    /// The access audience at payment survives movement, handle
+    /// rotation, and interruptions caused by the selected funding.
+    Steal {
+        card: Source,
+        public: bool,
+    },
+    Trash {
+        card: Source,
+        public: bool,
+    },
+    AvoidTag,
+    AvoidDamage {
+        kind: DamageType,
+        amount: u8,
+        clicks: u8,
+    },
+    /// Additional account in one authorized payment. References the first
+    /// debit, without changing the causal parent of either account.
+    FundingShare(EventId),
+    RunToll,
     /// Printed strength paid for by an activation. The amount does not
     /// depend on whether there is currently an ice to match.
     Pump(i16),
     Break,
+    /// The physical copy being bought. A Corp install rotates its public
+    /// handle and a Runner payment may be interrupted before placement.
+    Install(Uid),
 }
 
 impl PaymentReason {
     /// These choices pay before their result. A decision may intervene
     /// without creating a separate payment event or log line.
     pub fn included(self) -> bool {
-        matches!(self, Self::Trace | Self::Psi | Self::Break)
+        matches!(
+            self,
+            Self::Trace | Self::Psi | Self::Break | Self::Install(_)
+        )
     }
 }
 
@@ -798,11 +898,7 @@ impl Occurrence {
             self,
             Self::SuccessfulRun(_)
                 | Self::RunEnded {
-                    successful: true,
-                    ..
-                }
-                | Self::RunEnded {
-                    stopped: Some((_, crate::run::RunStop::Rule)),
+                    stopped: None | Some((_, crate::run::RunStop::Rule)),
                     ..
                 }
         )
@@ -814,7 +910,7 @@ impl Game {
     /// Clip the grant at the amount actually waived and keep it with
     /// this specific occurrence, including when no credits were paid.
     pub(crate) fn record_grant(&mut self, owner: Option<EventRef>, base: i16, paid: i16) {
-        self.record_discount(owner, base, paid, 0);
+        self.record_discount(owner, base, paid, 0, &[]);
     }
 
     /// The installed card's own reduction applies before any discount
@@ -825,6 +921,7 @@ impl Game {
         base: i16,
         paid: i16,
         intrinsic: i16,
+        discounts: &[(Source, i16)],
     ) {
         if paid >= base {
             return;
@@ -843,16 +940,23 @@ impl Game {
             Occurrence::Installed { card, .. } | Occurrence::Rezzed { card, .. } => card,
             _ => return,
         };
-        let reduction = intrinsic.clamp(0, base - paid);
-        if reduction > 0 {
+        let mut remaining = base - paid;
+        for (source, amount) in
+            std::iter::once((target, intrinsic)).chain(discounts.iter().copied())
+        {
+            let reduction = amount.clamp(0, remaining);
+            if reduction == 0 {
+                continue;
+            }
             activity.modifiers.push(ModifierChange::Price {
                 receipt: entry.id,
                 base,
                 paid,
-                source: Some(target),
+                source: Some(source),
                 amount: -reduction,
             });
-            if paid + reduction == base {
+            remaining -= reduction;
+            if remaining == 0 {
                 return;
             }
         }
@@ -865,7 +969,7 @@ impl Game {
             base,
             paid,
             source,
-            amount: paid - base + reduction,
+            amount: -remaining,
         });
     }
 
@@ -912,6 +1016,11 @@ impl Game {
             .pending_receipts()
             .chain(self.cascade_receipts())
             .chain(self.pending_trigger_receipts())
+            .chain(
+                self.delayed_derezzes()
+                    .filter_map(|d| d.scope.as_ref())
+                    .flat_map(Scope::receipts),
+            )
             .chain(self.run.iter().flat_map(|r| r.starts()))
     }
 
@@ -979,7 +1088,7 @@ impl Game {
     ) {
         let by = self.queue.take_resolution(card);
         let resolved = self.record_occurrence(Occurrence::Resolved { card, removal, by });
-        self.retire_credits(resolved, card, expired);
+        self.retire_credits(resolved, card, expired, true);
     }
 
     /// Take the label and selected print before the ordered effect can
@@ -1463,6 +1572,25 @@ impl Game {
         Ok(paid)
     }
 
+    /// Apply the receipt to the precise debit returned by the account.
+    /// A hardware-use or empty-bank reaction is a separate transaction.
+    pub(crate) fn payment_receipt(
+        &mut self,
+        reason: Option<PaymentReason>,
+        first: Option<EventRef>,
+        debit: Option<EventRef>,
+    ) {
+        let (Some(reason), Some(debit)) = (reason, debit) else {
+            return;
+        };
+        if let Some(log) = &mut self.activity
+            && let Some(event) = log.events.iter_mut().rev().find(|e| e.id == debit.id)
+            && let Occurrence::Credits(t) = &mut event.fact
+        {
+            t.purpose = Some(first.map_or(reason, |r| PaymentReason::FundingShare(r.id)));
+        }
+    }
+
     pub(crate) fn record_payment(
         &mut self,
         side: Side,
@@ -1694,8 +1822,9 @@ mod tests {
             Occurrence::Trash {
                 card: source,
                 from: Location::Installed(Some("hq".to_string())),
-                by: Corp,
+                by: Some(Corp),
                 faceup: true,
+                prevented_draw: false,
             }
         );
         let hand = &g.corp.hand;

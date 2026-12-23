@@ -319,15 +319,25 @@ fn two_hq_trashes_cannot_pay_the_same_observer_twice() {
 fn a_trash_reward_can_pay_for_a_tag_on_the_same_trash() {
     let mut g = table();
     g.pool_version = 5;
-    install(&mut g, "overseer_matrix");
-    install(&mut g, "yakov_erikovich_avdakov");
+    let matrix = install(&mut g, "overseer_matrix");
+    let income = install(&mut g, "yakov_erikovich_avdakov");
     let root = install(&mut g, "red_herrings");
     g.piece_mut(root).unwrap().rezzed = false;
     g.corp.credits = 0;
     g.trash_by(Runner, root).unwrap();
     g.settle().unwrap();
-    g.apply(Answer(true)).unwrap();
-    assert_eq!((g.runner.tags, g.corp.credits), (1, 1));
+    // Both reactions are pending before the player chooses their order.
+    // Only the payout can resolve usefully at zero credits.
+    assert_eq!(g.trigger_order(), [matrix, income]);
+    let mut manual = restore(&g);
+    step(&mut manual, Select(income));
+    g.manual_windows = [false; 2];
+    g.resolve_forced().unwrap();
+    assert_eq!(manual.actions(), g.actions());
+    for game in [&mut g, &mut manual] {
+        step(game, Answer(true));
+        assert_eq!((game.runner.tags, game.corp.credits), (1, 1));
+    }
 }
 
 #[test]

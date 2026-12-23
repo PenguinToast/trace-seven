@@ -5,6 +5,78 @@ use crate::effects::Task;
 use cards::rez::Cost;
 
 impl Game {
+    /// One rez can match the rezzed copy, the identity and cards on several
+    /// servers. Capture the physical subject before either seat responds.
+    pub(crate) fn rez_triggers(&mut self, uid: Uid, first_ice: bool) -> Result<()> {
+        use Event::*;
+        let card = self.piece(uid).ok_or("Missing rezzed card")?;
+        let ice = card.id.card().kind == Kind::Ice;
+        let foreign = self.foreign_print(card.id);
+        let identity = &self.corp.identity;
+        let mut sources = Vec::new();
+        let mut instructions = Vec::new();
+        let mut include = |source: &Piece, event| {
+            if !self.matches_subject(source, event, Some(uid)) {
+                return;
+            }
+            // Printed-subject triggers can decline to bind for this print.
+            // Do not include an empty instruction in the order menu.
+            if cards::effects_on(self.ability_print(source), event, Some(uid), Some(card.id))
+                .next()
+                .is_none()
+            {
+                return;
+            }
+            if !sources.contains(&source.uid) {
+                sources.push(source.uid);
+            }
+            instructions.push((source.uid, event));
+        };
+        include(card, Rezzed);
+        if ice {
+            include(identity, IceRezzed);
+        }
+        if first_ice {
+            include(identity, FirstIceRezzed);
+        }
+        if identity.used != Some(self.serial) && self.corp_has_type(card, "advertisement") {
+            include(identity, FirstAdvertisementRez);
+        }
+        for site in &self.servers {
+            let local = site.ice.iter().chain(&site.root).any(|p| p.uid == uid);
+            if local && self.run.as_ref().is_some_and(|r| r.server == site.id) {
+                include(card, RezzedAgainstThisServer);
+            }
+            for p in site.root.iter().filter(|p| p.rezzed) {
+                include(p, CardRezzed);
+                if local && p.uid != uid {
+                    include(p, OtherRezzedHere);
+                }
+                if ice {
+                    include(p, IceRezzed);
+                    if local {
+                        include(p, IceRezzedHere);
+                    }
+                }
+                if foreign {
+                    include(p, ForeignCorpCard);
+                }
+            }
+            for p in site.ice.iter().filter(|p| p.rezzed) {
+                include(p, CardRezzed);
+            }
+        }
+        if instructions.contains(&(identity.uid, FirstAdvertisementRez)) {
+            self.corp.identity.used = Some(self.serial);
+        }
+        match instructions.as_slice() {
+            [] => (),
+            [(source, event)] => return self.trigger_on(*source, *event, Some(uid)),
+            _ => self.queue_triggers_on(Rezzed, Some(uid), sources, instructions),
+        }
+        Ok(())
+    }
+
     pub(crate) fn rez_restriction(&self, print: PrintId) -> Option<&'static str> {
         if self.active == Runner
             && print.card().kind != crate::Kind::Ice
@@ -22,6 +94,24 @@ impl Game {
     }
     pub fn rez_cost(&self, uid: Uid) -> Option<Cost> {
         definition(self.piece(uid)?.id)?.rez_cost
+    }
+
+    pub(crate) fn additional_rez_cost(&self, uid: Uid) -> bool {
+        self.rez_cost(uid).is_some_and(Cost::additional)
+    }
+
+    /// A forced rez may use discounts but must pay the actual price.
+    /// The ordinary quote also considers replacement costs when checking
+    /// affordability, so recheck the available funds before charging it.
+    pub(crate) fn require_rez_price(&mut self, uid: Uid, price: i16) -> Result<()> {
+        if self.rez_cost(uid).is_some_and(Cost::replaces_price) {
+            if self.rez_funds(uid) < price {
+                return Ok(());
+            }
+            self.pay_rez_price(uid, price)
+        } else {
+            self.begin_rez(uid, price)
+        }
     }
 
     /// A substitute may pay a mandatory additional cost. Discounts for
@@ -62,7 +152,7 @@ impl Game {
                     .then_some(cost)
                     .ok_or("Forfeit an agenda")
             }
-            Some(Cost::Forfeit { discount, .. }) => Ok((cost - discount.unwrap_or(0)).max(0)),
+            Some(Cost::Forfeit { discount, .. }) => Ok(discount.map_or(cost, |d| d.price(cost))),
             Some(Cost::DerezIce {
                 subtype,
                 requirement,
@@ -189,7 +279,7 @@ impl Game {
                     // the reduced quote. Preserve it even if a rebate leaves.
                     self.queue.push(Task::CompleteRez {
                         source,
-                        cost: (cost - discount).max(0),
+                        cost: discount.price(cost),
                     });
                     self.forfeit(agenda)
                 }

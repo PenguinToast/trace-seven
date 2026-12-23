@@ -38,7 +38,7 @@ impl Board<'_> {
         if let Some((count, selected)) = g.aside_grip() {
             let hint = nested("Pay this cost to trash {0}.", printed(card.id));
             v.selection.hint = Some(hint);
-            v.selection.progress = json!({"limit":count,"picked":selected.iter().map(|id|g.uid(*id)).collect::<Vec<_>>()});
+            v.selection.picked(g, selected, count.into());
             return number("Trash {0} cards from your grip", count);
         }
         nested("Access · {0}", printed(card.id))
@@ -234,8 +234,8 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
                 .collect();
             let limit = usize::from(supply.count)
                 .min(picked.len() + crate::effects::pile::event_choices(g).len());
-            v.selection.group = json!({"commitMessage":msg("Host").fields, "distinct":true});
-            v.selection.progress = json!({"limit":limit,"picked":picked});
+            v.selection.group("Host").distinct = Some(true);
+            v.selection.handles(picked, limit);
             return msg(supply.prompt);
         }
         TrashEquipmentForDraw { cards, credits } => (
@@ -309,9 +309,7 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
                 .filter(|(s, _)| *s == host)
                 .count();
             let limit = count.min(usize::from(keep));
-            pick_group(g, v, "Shuffle");
-            let remainder = msg("Remove from game");
-            v.selection.group["remainderMessage"] = remainder.fields;
+            pick_group(g, v, "Shuffle").remainder = Some(msg("Remove from game"));
             if count > limit {
                 let hint = if count == limit + 1 {
                     msg("The other card is removed from the game.")
@@ -367,7 +365,7 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
                         .iter()
                         .filter(|p| p.id.card().kind == crate::Kind::Program)
                         .count();
-                v.selection.progress = json!({"picked":picked,"limit":limit});
+                v.selection.handles(picked, limit);
                 if !g.selected.is_empty() {
                     return msg("Host another program?");
                 }
@@ -489,8 +487,7 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
         }
         BottomProgram => return msg("Put a program on the bottom of the stack?"),
         RecycleDifferent(_) => {
-            pick_group(g, v, "Shuffle");
-            v.selection.group["distinct"] = true.into();
+            pick_group(g, v, "Shuffle").distinct = Some(true);
             let card = g
                 .piece(source)
                 .map_or_else(|| msg("this card"), |p| printed(p.id));

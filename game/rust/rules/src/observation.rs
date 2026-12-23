@@ -55,6 +55,8 @@ pub struct Observation {
 pub struct Player {
     pub face: u8,
     pub identity: Option<PrintId>,
+    /// Current public balances, including partially spent recurring credits.
+    pub identity_counters: Counters,
     pub scored: Vec<Card>,
     pub other: Vec<Card>,
     pub visible_hand: Vec<Card>,

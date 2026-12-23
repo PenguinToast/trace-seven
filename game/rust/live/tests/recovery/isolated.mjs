@@ -12,8 +12,11 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { applyUninterrupted, decision, inputId, openBoundary, position } from '../../../../tests/recovery/continuation.mjs'
+import { cardTypeLabels } from '../../../../engine/cards/shared/typeChoices.ts'
+import { choiceValue } from '../../../../engine/api.ts'
 import { answerQuestion } from '../../../../engine/effects.ts'
-import { continuations as inline, synchronous } from './synchronous.mjs'
+import { pointTotal } from '../../../../engine/playerStats.ts'
+import { cashouts, continuations as inline, synchronous } from './synchronous.mjs'
 
 const isolated = [
   438, 444, 464, 466, 470, 588, 593, 602, 609, 615, 618, 623,
@@ -57,8 +60,23 @@ const legacy = JSON.parse(sample('menuOrder.json'))
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('base64url')
 
 // Preserve distinct physical copies. No text or signed keys identify choices.
-const menu = d => d.options.map(({ kind, id, server, mode, answer, card, access, amount, amountOffer }) =>
-  ({ kind, id, server, mode, answer, card, access, amount: amountOffer?.value ?? amount }))
+function menu(d) {
+  const options = d.options.map(({ kind, id, server, mode, answer, card, access, amount, amountOffer }) =>
+    ({ kind, id, server, mode, answer, card, access, amount: amountOffer?.value ?? amount }))
+  // Different internal choices can intentionally have the same wire fields.
+  // Preserve the decision value in those cases, independently of its label.
+  const seen = new Map()
+  for (const [i, option] of options.entries()) {
+    if (option.kind !== 'choice') continue
+    const shape = JSON.stringify(option)
+    if (seen.has(shape)) {
+      const prior = seen.get(shape)
+      options[prior].value = d.options[prior][choiceValue]
+      option.value = d.options[i][choiceValue]
+    } else seen.set(shape, i)
+  }
+  return options
+}
 const piece = p => {
   const data = ['advancement', 'credit', 'virus', 'agenda', 'power'].map(k => p.counters[k] ?? 0)
   return p.rezzed || data.some(Boolean) || p.host ? [p.id, p.rezzed, ...data, p.host?.id ?? null] : p.id
@@ -90,6 +108,7 @@ function header(index, g) {
   assert.ok([
     '', '@trigger', '@play', '@subroutine', '@encounter,@trigger', '@action-phase,@trigger', '@damage,@damage-prevention',
     '@access-card,@trigger', '@play,@run,@trigger', '@run,@trigger', '@turn-end,@trigger', '@turn-start,@trigger',
+    '@play,@trigger', '@rez',
   ].includes(ids.slice(1).join()))
   assert.equal(position(g), expected.before)
   const rows = Object.entries(material(g)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
@@ -108,15 +127,63 @@ function branch(index) {
     const { game } = openBoundary(sample)
     return path.map((token, t) => {
       const before = material(game)
+      const offsets = visibility.has(index) && ['corp', 'runner'].map(side =>
+        game.transcript.project(side).events?.at(-1)?.at ?? -1)
       const pick = game.menu().findIndex((_, k) => inputId(game, k) === token)
       assert.ok(pick >= 0)
       applyUninterrupted(game, game.wireKey(pick))
       const receipt = expected.answers[b][t]
       assert.equal(position(game), receipt)
-      return { token, receipt, pick, ...changes(before, game, game.winner ? null : game.current) }
+      return { token, receipt, pick, ...changes(before, game, game.winner ? null : game.current),
+        ...(offsets && { information: information(game, offsets) }) }
     })
   })
   return { ...header(index, openBoundary(sample).game), paths }
+}
+
+// These v0 runs omit expiring boosts at movement. First replay the
+// unmodified archive (including its receipts), then take the same signed
+// input IDs with current timing. Only the additional pump is permitted.
+// Keep the current menu in the oracle so Rust must also offer it.
+function currentRun(index) {
+  const sample = fixtures[index]
+  const record = branch(index)
+  let added = 0
+  for (const path of record.paths) {
+    const { game } = openBoundary(sample)
+    assert.equal(game.timingVersion, 0)
+    game.timingVersion = 11
+    for (const step of path) {
+      const before = material(game)
+      const offsets = visibility.has(index) && ['corp', 'runner'].map(side =>
+        game.transcript.project(side).events?.at(-1)?.at ?? -1)
+      const pick = game.menu().findIndex((_, i) => inputId(game, i) === step.token)
+      assert.equal(pick, step.pick)
+      applyUninterrupted(game, game.wireKey(pick))
+      const now = changes(before, game, game.winner ? null : game.current)
+      assert.deepEqual(now.delta, step.delta)
+      if (now.next?.[1] === 'movement' && now.next[2].length === step.next[2].length + 1) {
+        const extra = game.current.options.at(-1)
+        assert.equal(extra.id, 'cleaver')
+        assert.equal(extra.kind, 'ability')
+        assert.equal(extra.dynamic, 'pump')
+        assert.equal(extra.creditCost, 2)
+        step.next[2].push(now.next[2].at(-1))
+        added++
+      }
+      assert.deepEqual(now.next, step.next)
+      // Break and pump activations share both the print and physical copy.
+      // Require their individual prices and distinguish the exact option.
+      if (step.next?.[2] && ['movement', 'encounter-ice'].includes(step.next[1])) {
+        for (const [n, option] of game.current.options.entries()) {
+          const { dynamic, creditCost } = option
+          Object.assign(step.next[2][n], { dynamic, creditCost })
+        }
+      }
+    }
+  }
+  assert.ok(added > 0)
+  return record
 }
 
 // Public declarations and visible hosted cards are read independently in
@@ -136,6 +203,28 @@ function information(g, offsets) {
   return { seats, suppressed: g.rig.filter(p => p.marks.suppressHost).map(p => p.uid) }
 }
 
+// The source leaving play alone cannot prove the intended ice was marked.
+function printedMark(index, target, g) {
+  if (index === 811) {
+    const [source] = g.delayed
+    assert.equal(source.id, 'social_engineering')
+    assert.equal(source.marks[target], 1)
+    assert.equal(source.marks.untilEndOfTurn, 1)
+    return { mark: 'rez_observers', target, source: source.uid }
+  }
+  if (![656, 1199].includes(index)) return {}
+  const p = g.servers.flatMap(s => [...s.root, ...s.ice]).find(card => card.uid === target)
+  assert.ok(p)
+  if (index === 656) {
+    for (const type of ['sentry', 'code gate', 'barrier']) {
+      assert.equal(p.marks['subtypeTurn:' + type], g.serial)
+    }
+    return { mark: 'primary_types', target }
+  }
+  assert.equal(p.marks.noRezThrough, g.serial)
+  return { mark: 'no_rez', target }
+}
+
 function capture(index) {
   const sample = fixtures[index]
   const { expected, ids } = cases[index]
@@ -152,15 +241,26 @@ function capture(index) {
     assert.ok(pick >= 0)
     const offsets = visibility.has(index) && ['corp', 'runner'].map(side =>
       fork.transcript.project(side).events?.at(-1)?.at ?? -1)
+    const target = fork.current.options[pick].card
     const res = answerQuestion(fork.current, pick)
     const next = res.done ? null : res.value
     if (next) fork.current = next
     const outcome = position(fork, next)
     assert.deepEqual(res.done && res.value !== undefined ? { outcome, result: res.value } : outcome, receipt)
-    return { rank: Number(rank), receipt, pick, ...changes(before, fork, next),
+    const settlement = changes(before, fork, next)
+    if (ids[1] === '@rez') {
+      // These isolated setup functions put agendas directly in the score
+      // area. The cached total is not refreshed until a win checkpoint.
+      // Keep the original digest above, and compare the actual point total.
+      if (settlement.delta.corp) settlement.delta.corp[3] = pointTotal(fork, fork.corp)
+      const forfeited = g.corp.scored.filter(p => fork.corp.other.some(q => p.uid === q.uid))
+      if (forfeited.length) settlement.forfeited = forfeited.map(p => p.uid)
+    }
+    return { rank: Number(rank), receipt, pick, ...settlement,
+      ...printedMark(index, target, fork),
       ...(offsets && { information: information(fork, offsets) }) }
   })
-  return { ...header(index, g), answers }
+  return { ...header(index, g), answers, ...(ids[1] === '@rez' && { points: pointTotal(g, g.corp) }) }
 }
 
 
@@ -239,13 +339,83 @@ function continuation(index) {
   return record
 }
 
+// The second set starts after an earlier instruction has already changed
+// the board. Use the paid source as it stands and queue only the remainder:
+// Early Bird gained its click, Bribery paid the chosen price, Spot the Prey
+// exposed a card, Genotyping trashed two, and Audacity trashed HQ.
+const paid = [
+  ...[656, 1009, 1199].map(interruption),
+  ...[[810, 1], [812, 0], [1223, 1], [1366, 2], [1524, 1]].map(([index, completed]) =>
+    ({ ...interruption(index), completed })
+  ),
+]
+
+// Older offers sometimes used two named branches for what the current
+// native callback represents as a boolean. These are explicit semantic
+// translations, including decisions where the positive branch is second.
+const booleanBranches = new Map([
+  [33, ['publicity', 'tag']], [98, ['publicity', 'shuffle']],
+  [122, ['lose-click', 'gain-click']], [136, ['virtual', 'connection']],
+  [616, ['gain', 'expose']], [785, ['odd', 'even']], [963, ['credits', 'badPub']],
+  [972, ['damage', 'trash']], [1334, ['gain', 'draw']], [1801, ['hardware', 'virtual']],
+])
+const allTypes = new Set([108, 154, 155, 377, 791, 1372])
+const semantic = [
+  30, 33, 95, 98, 108, 109, 122, 136, 154, 155, 372, 377, 589, 616,
+  662, 785, 791, 794, 802, 806, 811, 849, 897, 963, 1001, 1122, 1128,
+  1143, 1181, 1210, 1334, 1372, 1376, 1378, 1388, 1421, 1489, 1542, 1720, 1801,
+]
+function bindChoices(index) {
+  visibility.add(index)
+  const row = continuation(index)
+  const branches = booleanBranches.get(index)
+  function bind(options) {
+    if (!options) return
+    for (const o of options) {
+      if (o.kind !== 'choice') continue
+      if (index === 1143 || index === 1181) {
+        o.value = o.answer ?? o.mode
+        delete o.answer
+        delete o.mode
+      } else if (o.value === 'yes' || o.value === 'no') o.value = o.value === 'yes'
+      else if (branches?.includes(o.value)) o.value = o.value === branches[0]
+      else if (index === 806 && o.value === 'remove') o.value = 'remove-tag'
+      else if (index === 791) o.value = o.value.toLowerCase()
+    }
+    // Current rules permit every printed type, even when the inspected
+    // zone cannot contain it. Keep all sampled answers and their results.
+    if (allTypes.has(index) && options.every(o => Object.hasOwn(cardTypeLabels, o.value))) {
+      const original = new Set(options.map(o => o.value))
+      assert.equal(original.size, 4)
+      for (const value of Object.keys(cardTypeLabels)) {
+        if (!original.has(value)) options.push({ kind: 'choice', value })
+      }
+    }
+  }
+  bind(row.actions)
+  for (const step of row.answers ?? row.paths.flat()) bind(step.next?.[2])
+  return row
+}
+
 for (const [name, records] of [
+  // answerQuestion yields raw follow-up selections, including a sole
+  // mandatory target which the live Smart policy would select itself.
+  ['pending', [972, 1719].map(i => ({ ...bindChoices(i), manual: true }))],
+  ['rez-payments', [450, 452, 454, 621, 848, 920, 1332, 1410, 1508, 1780]
+    .map(i => ({ ...bindChoices(i), manual: true }))],
+  ['triggered', [896, 1002].map(bindChoices)],
+  ['semantic', semantic.map(bindChoices)],
+  ['decisions', paid],
+  ['movement', [96, 126, 128, 129, 137, 157, 164].map(currentRun)],
   ['continuations', continuations.map(continuation)],
   ['standalone', standalone.map(instruction)],
   ['encounters', encounters.map(encounter)],
   ['isolated', isolated.map(capture)],
   ['plays', cold.map(branch)],
   ['additional', interruptions.map(interruption)],
+  ['cashouts', cashouts.map(([index, resume]) =>
+    synchronous(fixtures[index], index, cases[index].expected, material, hash, resume)
+  )],
   ['synchronous', inline.map(([index, resume]) =>
     synchronous(fixtures[index], index, cases[index].expected, material, hash, resume)
   )]

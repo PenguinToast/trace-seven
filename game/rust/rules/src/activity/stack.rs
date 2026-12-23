@@ -138,10 +138,20 @@ impl crate::Game {
         card: Source,
         effect: impl FnOnce(&mut Self) -> T,
     ) -> T {
+        self.with_source(Cause::PrintOnly(card), effect)
+    }
+
+    /// Give a synchronous reaction its own cause, preserving the enclosing
+    /// event and restoring its invocation when the reaction finishes.
+    pub(crate) fn with_source<T>(
+        &mut self,
+        cause: Cause,
+        effect: impl FnOnce(&mut Self) -> T,
+    ) -> T {
         let previous = self.queue.current;
         if self.activity.is_some() {
             let parent = self.queue.current_parent();
-            let activation = self.activation(Cause::PrintOnly(card));
+            let activation = self.activation(cause);
             self.queue.current = Some(self.queue.scope(activation, parent));
         }
         let result = effect(self);

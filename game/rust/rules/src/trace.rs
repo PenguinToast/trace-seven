@@ -4,10 +4,11 @@ use crate::{
     Game, PrintId, Result,
     Side::{self, Corp, Runner},
     Source, Uid, definition, pay, runner,
+    triggers::CorpInstruction,
 };
 use serde::{Deserialize, Serialize};
 use trace7_cards::{
-    Effect, Modifier,
+    Effect, Event, Modifier,
     ice::{Subroutine, Template},
     trace::{Bid, Trace},
 };
@@ -232,34 +233,84 @@ fn resolve(g: &mut Game, source: Uid, bid: Bid, corp: i16, runner: i16) -> Resul
         runner,
     };
     let trace = result.rule().ok_or("Missing trace")?;
-    g.record_occurrence(crate::Occurrence::Trace(result));
+    let parent = g.record_occurrence(crate::Occurrence::Trace(result));
     g.observed.event(crate::observation::RunEvent::Bid);
     let strength = result.strength();
     let link = result.resistance();
     let extra = trace.repeat_at.is_some_and(|n| strength >= i32::from(n));
-    if strength <= link {
-        return g.effects(
-            owner,
-            source,
-            if extra { trace.success } else { trace.failure },
-        );
+    g.during_event(parent, |g| {
+        if strength <= link {
+            return g.effects(
+                owner,
+                source,
+                if extra { trace.success } else { trace.failure },
+            );
+        }
+        Success {
+            terms: result.terms,
+            margin: strength - link,
+            extra,
+        }
+        .queue(g, source)
+    })
+}
+
+/// The margin, bonus and copied instruction are fixed at the bid reveal.
+/// A reaction may change the board before the printed success resolves.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Success {
+    terms: Terms,
+    margin: i32,
+    extra: bool,
+}
+
+impl Success {
+    fn queue(self, g: &mut Game, source: Uid) -> Result<()> {
+        // CR 10.8.5. The intrinsic instruction participates alongside
+        // global and local observers, even if its source leaves play.
+        let mut remaining: Vec<_> = g
+            .rezzed_root_observers(Event::SuccessfulTrace)
+            .map(|p| CorpInstruction::new(p.uid, Event::SuccessfulTrace))
+            .chain(
+                g.attacked_root_observers(Event::SuccessfulTraceHere)
+                    .map(|p| CorpInstruction::new(p.uid, Event::SuccessfulTraceHere)),
+            )
+            .collect();
+        // The work queue is a stack. Put the active seat's window on top.
+        if g.run.is_some() && g.active == Corp {
+            runner::notify(g, Event::SuccessfulTraceDuringRun)?;
+        }
+        if remaining.is_empty() {
+            self.resolve(g, source)?;
+        } else {
+            remaining.insert(0, CorpInstruction::trace(source, self));
+            g.queue_instructions(Event::SuccessfulTrace, Some(source), remaining);
+        }
+        if g.run.is_some() && g.active == Runner {
+            runner::notify(g, Event::SuccessfulTraceDuringRun)?;
+        }
+        Ok(())
     }
-    if extra {
-        g.effects(owner, source, trace.success)?;
+
+    pub(crate) fn resolve(self, g: &mut Game, source: Uid) -> Result<()> {
+        let trace = self.terms.rule().ok_or("Missing trace")?;
+        let owner = g
+            .piece(source)
+            .ok_or("Missing trace source")?
+            .id
+            .card()
+            .side;
+        if self.extra {
+            g.effects(owner, source, trace.success)?;
+        }
+        if let Some(effect) = trace.ice_success {
+            let card = g.piece(source).ok_or("Missing trace source")?;
+            let instruction = effect(&crate::run::IceContext { game: g, card });
+            g.effects(owner, source, &[instruction])?;
+        }
+        if let Some(extra) = trace.on_success {
+            g.effects(owner, source, &[extra(self.margin)?])?;
+        }
+        g.effects(owner, source, trace.success)
     }
-    if let Some(effect) = trace.ice_success {
-        let card = g.piece(source).ok_or("Missing trace source")?;
-        let instruction = effect(&crate::run::IceContext { game: g, card });
-        g.effects(owner, source, &[instruction])?;
-    }
-    if let Some(extra) = trace.on_success {
-        // The work queue is a stack. Run the printed effects first.
-        g.effects(owner, source, &[extra(strength - link)?])?;
-    }
-    g.effects(owner, source, trace.success)?;
-    if g.run.is_some() {
-        g.trigger_attacked_roots(crate::Event::SuccessfulTraceHere)?;
-        runner::notify(g, crate::Event::SuccessfulTraceDuringRun)?;
-    }
-    g.trigger_rezzed_roots(crate::Event::SuccessfulTrace)
 }

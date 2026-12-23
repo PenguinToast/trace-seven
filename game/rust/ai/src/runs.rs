@@ -7,7 +7,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
-use trace7_rules::cards::{Run, Target};
+use trace7_rules::cards::{Central, Run, Target};
 use trace7_rules::observation::RunEvent;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -24,6 +24,22 @@ pub(super) struct Runs {
     marks: BTreeMap<String, String>,
     attempt: Option<Attempt>,
     stopped: Vec<Budget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) goal: Option<VisitGoal>,
+}
+
+/// A private aim for this turn, never a binding future action or index.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum VisitGoal {
+    Central {
+        server: Central,
+        by_visit: u32,
+    },
+    /// Confirm that the announced score actually rose before treating a
+    /// contested remote access as the opening of a winning sequence.
+    AfterSteal {
+        points_before: i64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -144,6 +160,38 @@ impl Runs {
 
     pub(super) fn visits(&self, site: &str) -> u8 {
         self.visits.get(site).copied().unwrap_or_default()
+    }
+
+    pub(super) fn following(&self, server: Central) -> bool {
+        matches!(self.goal,Some(VisitGoal::Central{server:s,by_visit}) if server==s && self.attempts()<by_visit)
+    }
+
+    pub(super) fn follow_steal(&self, v: &Observation) -> bool {
+        matches!(self.goal,Some(VisitGoal::AfterSteal{points_before}) if v.runner.points>points_before)
+    }
+
+    pub(super) fn after_steal(&mut self, v: &Observation, selected: &Offer) {
+        if selected.access == Some("steal")
+            && v.runner.clicks > 0
+            && v.access_server
+                .as_deref()
+                .is_some_and(|s| s.starts_with("remote"))
+        {
+            self.goal = Some(VisitGoal::AfterSteal {
+                points_before: v.runner.points,
+            });
+        }
+    }
+
+    pub(super) fn plan(&self, server: Central, visits: u8) -> VisitGoal {
+        VisitGoal::Central {
+            server,
+            by_visit: self.attempts() + u32::from(visits),
+        }
+    }
+
+    fn attempts(&self) -> u32 {
+        self.visits.values().map(|&n| u32::from(n)).sum()
     }
 
     pub(super) fn repeated(
@@ -341,6 +389,7 @@ impl Runs {
         if self.turn != v.turn {
             self.turn = v.turn;
             self.visits.clear();
+            self.goal = None;
             self.reached.clear();
             self.source = None;
             self.fresh_rd = None;

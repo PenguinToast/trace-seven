@@ -187,7 +187,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                             "Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.",
                         )),
                         yes: Branch::new(Label::AnswerWith(Key("Spend 2 counters")), |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::PayInstalledVirusPair)])
+                            g.queue(&[Effect::Runner(RunnerEffect::PayInstalledVirusesForDraw {
+                                cost: 2,
+                                requested: 2,
+                            })])
                         }),
                         no: Branch::new(Label::AnswerWith(Key("Keep counters")), |_| Ok(())),
                     })
@@ -202,7 +205,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             "Trash the top card of R&D to stop the Runner drawing 2?",
                         )),
                         yes: Branch::new(Label::AnswerWith(Key("Trash top card")), |g| {
-                            g.queue(&[Effect::TrashTopRd])
+                            g.queue(&[Effect::PreventDrawByTrashingRd])
                         }),
                         no: Branch::new(Label::AnswerWith(Key("Let Runner draw")), |g| {
                             g.queue(&[Effect::Draw(2)])
@@ -266,6 +269,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "daily_casts",
         &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
             reactions: &[crate::shared::campaign_order::<CASTS_PAYOUT, 0>()],
             ai: &[Hint::DeferredIncome],
             triggers: &[

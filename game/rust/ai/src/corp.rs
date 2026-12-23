@@ -192,10 +192,11 @@ impl Seat<'_> {
             && p.counters.advancement == 0
             && left <= 3
             && self.bank().refund == 0;
-        if left <= 0
-            || (!closes && (p.installed_this_turn || hidden) && left <= 3 + self.delayed_advances())
-        {
+        if left <= 0 {
             return 0;
+        }
+        if !closes && (p.installed_this_turn || hidden) && left <= 3 + self.delayed_advances() {
+            return self.advance_for_followup(p).unwrap_or(0);
         }
         // Concentrate advances instead of splitting them across remotes.
         if p.cannot_score {
@@ -228,6 +229,9 @@ impl Seat<'_> {
                 3.. => 76,
                 _ => 0,
             };
+        }
+        if let Some(score) = self.purge_multiaccess() {
+            return score;
         }
         let viruses = self.rig().map(|p| p.counters.virus).sum::<i64>();
         if viruses >= 5 || viruses >= 3 && near_win(&self.view.runner, 2) {
@@ -318,13 +322,13 @@ impl Seat<'_> {
         }
     }
 
-    fn draw_priority(&self) -> i64 {
+    fn draw_priority(&self, hand_size: i64) -> i64 {
         let corp = &self.view.corp;
         if corp.deck <= 1 {
             return 0;
         }
         let count = self.hand.iter().filter(agenda).count();
-        let space = (self.hand.len() as i64) < corp.limit;
+        let space = hand_size < corp.limit;
         let deployed = self.view.servers.iter().any(|s| s.root.iter().any(agenda));
         if !deployed && space {
             if self.level == ARCHITECT
@@ -354,11 +358,11 @@ impl Seat<'_> {
         if self.opponent.is_some()
             && !space
             && 2 * count as i64 >= corp.limit
-            && self.clicks <= self.hand.len() as i64 - corp.limit + 1
+            && self.clicks <= hand_size - corp.limit + 1
         {
             return 0;
         }
-        if self.hand.len() < 3 {
+        if hand_size < 3 {
             38
         } else if self.credits >= if self.level == ARCHITECT { 14 } else { 9 }
             && corp.deck > 6
@@ -520,6 +524,69 @@ impl Seat<'_> {
         }
     }
 
+    fn development_rank(&self, a: &Offer) -> i64 {
+        if !legal(a) {
+            0
+        } else {
+            match a.kind {
+                "advance" if !agenda(a) => self.advance_decoy(a),
+                "play" if a.id.is_some_and(|id| id.name() == "hansei_review") => {
+                    // The operation itself leaves HQ before the trash. An empty
+                    // hand is safe, but a hand of agendas needs a spare first.
+                    if self.level == ARCHITECT
+                        && self.hand.len() > 1
+                        && self
+                            .hand
+                            .iter()
+                            .all(|p| Some(&p.uid) == a.card.as_ref() || agenda(p))
+                    {
+                        0
+                    } else if self.credits < 12 {
+                        90
+                    } else {
+                        45
+                    }
+                }
+                "end-turn" => 0,
+                "credit" => self.credit_priority(),
+                "trash-resource" => {
+                    if self.level == ARCHITECT && self.credits > 5 {
+                        52
+                    } else {
+                        0
+                    }
+                }
+                "draw" => self.draw_priority(self.hand.len() as i64),
+                "play"
+                    if printed(a).is_some_and(|f| f.kind == Kind::Operation)
+                        && rules(a).is_some_and(|d| {
+                            d.ai.iter().any(|h| {
+                                matches!(
+                                    h,
+                                    Hint::FlexibleIncome
+                                        | Hint::Refill {
+                                            credits: 1..,
+                                            draw: 0,
+                                            lose_click: false
+                                        }
+                                )
+                            })
+                        }) =>
+                {
+                    if self.credits < 12 {
+                        90
+                    } else {
+                        45
+                    }
+                }
+                "rez" | "ability" => rules(a)
+                    .filter(|d| income(d))
+                    .map_or_else(|| self.rank(a), |d| self.income_priority(a, d)),
+                _ => self.rank(a),
+            }
+        }
+    }
+
     /// Keep comparable scores for operations, protection, and asset
     /// development. Apply the caller's variation only after the complete
     /// menu is evaluated. Urgent tactical decisions precede this pass.
@@ -538,66 +605,7 @@ impl Seat<'_> {
                 ranks.push(self.ice_install(a, face, site));
                 continue;
             }
-            let rank = if !legal(a) {
-                0
-            } else {
-                match a.kind {
-                    "advance" if !agenda(a) => self.advance_decoy(a),
-                    "play" if a.id.is_some_and(|id| id.name() == "hansei_review") => {
-                        // The operation itself leaves HQ before the trash. An empty
-                        // hand is safe, but a hand of agendas needs a spare first.
-                        if self.level == ARCHITECT
-                            && self.hand.len() > 1
-                            && self
-                                .hand
-                                .iter()
-                                .all(|p| Some(&p.uid) == a.card.as_ref() || agenda(p))
-                        {
-                            0
-                        } else if self.credits < 12 {
-                            90
-                        } else {
-                            45
-                        }
-                    }
-                    "end-turn" => 0,
-                    "credit" => self.credit_priority(),
-                    "trash-resource" => {
-                        if self.level == ARCHITECT && self.credits > 5 {
-                            52
-                        } else {
-                            0
-                        }
-                    }
-                    "draw" => self.draw_priority(),
-                    "play"
-                        if printed(a).is_some_and(|f| f.kind == Kind::Operation)
-                            && rules(a).is_some_and(|d| {
-                                d.ai.iter().any(|h| {
-                                    matches!(
-                                        h,
-                                        Hint::FlexibleIncome
-                                            | Hint::Refill {
-                                                credits: 1..,
-                                                draw: 0,
-                                                lose_click: false
-                                            }
-                                    )
-                                })
-                            }) =>
-                    {
-                        if self.credits < 12 {
-                            90
-                        } else {
-                            45
-                        }
-                    }
-                    "rez" | "ability" if rules(a).is_some_and(income) => {
-                        self.income_priority(a, rules(a)?)
-                    }
-                    _ => self.rank(a),
-                }
-            };
+            let rank = self.development_rank(a);
             let value = if let Some((index, priority)) = funded
                 && i == index
             {
@@ -727,7 +735,43 @@ impl Seat<'_> {
         spent += (reserve - cash).max(0);
         let refill = agendas > 0 && self.hand.len() <= 3;
         let fund = self.credits < 4 && income(plan).is_none() && self.hand.len() >= 3;
-        (!fund && (refill || spent < self.clicks)).then_some(draw)
+        if !fund && (refill || spent < self.clicks) {
+            return Some(draw);
+        }
+
+        // A transaction can leave a previously useful action outclassed
+        // by a draw. Reprice the remaining known plays after the payout.
+        // An installed income ability doesn't occupy a slot in this pass.
+        if agendas != 0
+            || self.clicks > 3
+            || room < 0
+            || !offers.iter().any(|a| a.kind == "credit")
+            || !matches!(rules(plan)?.play, [Effect::Gain(_)])
+        {
+            return None;
+        }
+        let gain = self.cash_gain(plan);
+        if gain <= 0 {
+            return None;
+        }
+        let next = Seat {
+            clicks: self.clicks - 1,
+            credits: self.credits + gain,
+            new_server: Server::default(),
+            ..*self
+        };
+        let priority = next.draw_priority(self.hand.len() as i64 - 1);
+        let better = offers
+            .iter()
+            .filter(|a| {
+                a.kind == "play"
+                    && a.card != plan.card
+                    && !first_only(a)
+                    && cost(a) <= next.credits
+                    && a.click_cost <= next.clicks
+            })
+            .any(|a| next.development_rank(a) >= priority);
+        (priority > next.credit_priority() && !better).then_some(draw)
     }
 
     fn agenda_install(&self, action: &Offer, face: &Card, site: &Server) -> i64 {

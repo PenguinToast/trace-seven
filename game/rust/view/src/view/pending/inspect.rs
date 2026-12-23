@@ -43,10 +43,8 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, uid: Uid, step: Inspection)
                 v,
                 msg("Pay as you choose. Any you don’t save are trashed. Icebreakers are safe."),
             );
-            v.selection.progress = json!({
-                "limit":eligible(g,kind).count(),
-                "picked": g.selected.iter().map(|&uid|g.uid(uid)).collect::<Vec<_>>(),
-            });
+            v.selection
+                .picked(g, &g.selected, eligible(g, kind).count());
             Message {
                 fields: json!({"key":key,"args":{"0":group.fields,"1":title.fields}}),
             }

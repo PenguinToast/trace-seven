@@ -905,7 +905,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 on(Event::Installed, Effect::OrderStack(5)),
-                on(Event::TrashedFromRig, Effect::TrashStack(3)),
+                on(
+                    Event::TrashedFromRig,
+                    Effect::TrashStack {
+                        by: Side::Runner,
+                        count: 3,
+                    },
+                ),
             ],
             ..Definition::EMPTY
         },

@@ -171,6 +171,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "overseer_matrix",
         &Definition {
+            persistent_events: &[Event::RunnerTrashedContentHere],
+            reactions: &[Reaction::optional(Event::RunnerTrashedContentHere, |f| {
+                f.corp_credits() > 0
+            })],
+            decline_window: Some(crate::reactions::Decline::Trashes(
+                Event::RunnerTrashedContentHere,
+            )),
             triggers: &[when(Event::RunnerTrashedContentHere, |ctx| {
                 if ctx.stats.corp_credits == 0 {
                     return Decision::Done;
@@ -886,7 +893,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fractal_threat_matrix",
         &Definition {
-            triggers: &[on(Event::FullBreakHere, Effect::TrashStack(2))],
+            triggers: &[on(
+                Event::FullBreakHere,
+                Effect::TrashStack {
+                    by: Side::Corp,
+                    count: 2,
+                },
+            )],
             ..Definition::EMPTY
         },
     ),

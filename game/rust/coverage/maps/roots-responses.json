@@ -1,0 +1,1050 @@
+[
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:8",
+    "variants": [
+      {
+        "title": "jinja_city_grid preserves its selected card during the mandatory draw",
+        "params": [
+          {
+            "id": "jinja_city_grid",
+            "accept": true
+          },
+          {
+            "id": "jinja_city_grid",
+            "accept": false
+          }
+        ]
+      },
+      {
+        "title": "political_dealings preserves its selected card during the mandatory draw",
+        "params": [
+          {
+            "id": "political_dealings",
+            "accept": true
+          },
+          {
+            "id": "political_dealings",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      28,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::mandatory_draw_keeps_the_selected_copy_on_install_exchange_or_return"
+    ],
+    "digest": "0d24917a14951c3dd733580d"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:8",
+    "title": "raman_rai preserves its selected card during the mandatory draw",
+    "params": [
+      {
+        "id": "raman_rai",
+        "accept": true
+      },
+      {
+        "id": "raman_rai",
+        "accept": false
+      }
+    ],
+    "assertions": [
+      22,
+      23,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::mandatory_draw_keeps_the_selected_copy_on_install_exchange_or_return"
+    ],
+    "digest": "0d24917a14951c3dd733580d"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:8",
+    "variants": [
+      {
+        "title": "daily_business_show preserves its selected card during the mandatory draw",
+        "params": [
+          {
+            "id": "daily_business_show",
+            "accept": true
+          },
+          {
+            "id": "daily_business_show",
+            "accept": false
+          }
+        ]
+      },
+      {
+        "title": "open_forum preserves its selected card during the mandatory draw",
+        "params": [
+          {
+            "id": "open_forum",
+            "accept": true
+          },
+          {
+            "id": "open_forum",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      18,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::mandatory_draw_keeps_the_selected_copy_on_install_exchange_or_return"
+    ],
+    "digest": "0d24917a14951c3dd733580d"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:34",
+    "title": "vera_ivanovna_shuyskaya score reaction resolves once and preserves the chosen beneficiary",
+    "params": [
+      {
+        "id": "vera_ivanovna_shuyskaya",
+        "@tests/matches/rootsResponses.test.ts:36:5": 0
+      },
+      {
+        "id": "vera_ivanovna_shuyskaya",
+        "@tests/matches/rootsResponses.test.ts:36:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      64,
+      69
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::scoring_an_agenda_preserves_the_selected_reaction_and_beneficiary"
+    ],
+    "digest": "0c0e11eb79274665988211e8"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:34",
+    "title": "amani_senai score reaction resolves once and preserves the chosen beneficiary",
+    "params": [
+      {
+        "id": "amani_senai",
+        "@tests/matches/rootsResponses.test.ts:36:5": 0
+      },
+      {
+        "id": "amani_senai",
+        "@tests/matches/rootsResponses.test.ts:36:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      64,
+      68
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::scoring_an_agenda_preserves_the_selected_reaction_and_beneficiary"
+    ],
+    "digest": "0c0e11eb79274665988211e8"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:34",
+    "title": "phat_gioan_baotixita score reaction resolves once and preserves the chosen beneficiary",
+    "params": [
+      {
+        "id": "phat_gioan_baotixita",
+        "@tests/matches/rootsResponses.test.ts:36:5": 0
+      },
+      {
+        "id": "phat_gioan_baotixita",
+        "@tests/matches/rootsResponses.test.ts:36:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      64,
+      70
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::scoring_an_agenda_preserves_the_selected_reaction_and_beneficiary"
+    ],
+    "digest": "0c0e11eb79274665988211e8"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:34",
+    "title": "arella_salvatore score reaction resolves once and preserves the chosen beneficiary",
+    "params": [
+      {
+        "id": "arella_salvatore",
+        "@tests/matches/rootsResponses.test.ts:36:5": 0
+      },
+      {
+        "id": "arella_salvatore",
+        "@tests/matches/rootsResponses.test.ts:36:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      64,
+      72,
+      73
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::scoring_an_agenda_preserves_the_selected_reaction_and_beneficiary"
+    ],
+    "digest": "0c0e11eb79274665988211e8"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:34",
+    "title": "malapert_data_vault score reaction resolves once and preserves the chosen beneficiary",
+    "params": [
+      {
+        "id": "malapert_data_vault",
+        "@tests/matches/rootsResponses.test.ts:36:5": 0
+      },
+      {
+        "id": "malapert_data_vault",
+        "@tests/matches/rootsResponses.test.ts:36:5": 1
+      },
+      {
+        "id": "malapert_data_vault",
+        "@tests/matches/rootsResponses.test.ts:36:5": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      64,
+      65,
+      66,
+      67
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::scoring_an_agenda_preserves_the_selected_reaction_and_beneficiary"
+    ],
+    "digest": "0c0e11eb79274665988211e8"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:34",
+    "title": "tucana score reaction resolves once and preserves the chosen beneficiary",
+    "params": [
+      {
+        "id": "tucana",
+        "@tests/matches/rootsResponses.test.ts:36:5": 0
+      },
+      {
+        "id": "tucana",
+        "@tests/matches/rootsResponses.test.ts:36:5": 1
+      },
+      {
+        "id": "tucana",
+        "@tests/matches/rootsResponses.test.ts:36:5": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      64,
+      66,
+      67
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::scoring_an_agenda_preserves_the_selected_reaction_and_beneficiary"
+    ],
+    "digest": "0c0e11eb79274665988211e8"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:34",
+    "title": "reboot_thistle score reaction resolves once and preserves the chosen beneficiary",
+    "params": [
+      {
+        "id": "reboot_thistle",
+        "@tests/matches/rootsResponses.test.ts:36:5": 0
+      },
+      {
+        "id": "reboot_thistle",
+        "@tests/matches/rootsResponses.test.ts:36:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      64,
+      75
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::scoring_an_agenda_preserves_the_selected_reaction_and_beneficiary"
+    ],
+    "digest": "0c0e11eb79274665988211e8"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:79",
+    "title": "Reduced Service buys zero to four counters with a separate payment after rez",
+    "params": [
+      {
+        "n": 0
+      },
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      },
+      {
+        "n": 3
+      },
+      {
+        "n": 4
+      }
+    ],
+    "assertions": [
+      87,
+      88,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::reduced_service_charges_each_power_counter_after_rez"
+    ],
+    "digest": "6a89dd6dcb63602cddfd2876"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:93",
+    "variants": [
+      {
+        "title": "corporate_town keeps the chosen additional rez cost",
+        "params": [
+          {
+            "id": "corporate_town",
+            "forfeit": true
+          }
+        ]
+      },
+      {
+        "title": "ibrahim_salem keeps the chosen additional rez cost",
+        "params": [
+          {
+            "id": "ibrahim_salem",
+            "forfeit": true
+          }
+        ]
+      },
+      {
+        "title": "oberth_protocol keeps the chosen additional rez cost",
+        "params": [
+          {
+            "id": "oberth_protocol",
+            "forfeit": true
+          }
+        ]
+      },
+      {
+        "title": "plutus keeps the chosen additional rez cost",
+        "params": [
+          {
+            "id": "plutus",
+            "forfeit": true
+          },
+          {
+            "id": "plutus",
+            "forfeit": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      105,
+      106,
+      107,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::additional_rez_cost_forfeits_only_the_chosen_agenda_or_trashes_three_from_hq"
+    ],
+    "digest": "5b6a25d5f1341107a0f78a36"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:93",
+    "title": "plutus keeps the chosen additional rez cost",
+    "params": [
+      {
+        "id": "plutus",
+        "@tests/matches/rootsResponses.test.ts:94:5": 1,
+        "@tests/matches/rootsResponses.test.ts:103:12": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      },
+      {
+        "id": "plutus",
+        "@tests/matches/rootsResponses.test.ts:94:5": 1,
+        "@tests/matches/rootsResponses.test.ts:103:12": {
+          "index": 1,
+          "key": "whitespace"
+        }
+      },
+      {
+        "id": "plutus",
+        "@tests/matches/rootsResponses.test.ts:94:5": 1,
+        "@tests/matches/rootsResponses.test.ts:103:12": {
+          "index": 2,
+          "key": "superconducting_hub"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/roots.ts:37",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::additional_rez_cost_forfeits_only_the_chosen_agenda_or_trashes_three_from_hq"
+    ],
+    "digest": "5b6a25d5f1341107a0f78a36"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:111",
+    "title": "trieste_model_bioroids rez affects the selected copies",
+    "params": [
+      {
+        "id": "trieste_model_bioroids"
+      }
+    ],
+    "assertions": [
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::rez_marks_the_selected_copy_or_recycles_the_selected_pair"
+    ],
+    "digest": "589a408107350a4468cc97ca"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:111",
+    "title": "malia_z0l0k4 rez affects the selected copies",
+    "params": [
+      {
+        "id": "malia_z0l0k4"
+      }
+    ],
+    "assertions": [
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::rez_marks_the_selected_copy_or_recycles_the_selected_pair"
+    ],
+    "digest": "589a408107350a4468cc97ca"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:111",
+    "title": "reboot_acheron rez affects the selected copies",
+    "params": [
+      {
+        "id": "reboot_acheron"
+      }
+    ],
+    "assertions": [
+      122,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::rez_marks_the_selected_copy_or_recycles_the_selected_pair"
+    ],
+    "digest": "589a408107350a4468cc97ca"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:127",
+    "title": "amazon_industrial_zone resolves the chosen reward of its install, rez or income trigger",
+    "params": [
+      {
+        "id": "amazon_industrial_zone",
+        "yes": true
+      },
+      {
+        "id": "amazon_industrial_zone",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      146,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::install_rez_and_income_choose_the_printed_reward"
+    ],
+    "digest": "0cc57bd0fa8fecbc6a6154c3"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:127",
+    "title": "tranquility_home_grid resolves the chosen reward of its install, rez or income trigger",
+    "params": [
+      {
+        "id": "tranquility_home_grid",
+        "yes": true
+      },
+      {
+        "id": "tranquility_home_grid",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      145,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:68",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::install_rez_and_income_choose_the_printed_reward"
+    ],
+    "digest": "0cc57bd0fa8fecbc6a6154c3"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:127",
+    "title": "technoco resolves the chosen reward of its install, rez or income trigger",
+    "params": [
+      {
+        "id": "technoco",
+        "yes": true
+      },
+      {
+        "id": "technoco",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      148,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::install_rez_and_income_choose_the_printed_reward"
+    ],
+    "digest": "0cc57bd0fa8fecbc6a6154c3"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:127",
+    "title": "nasx resolves the chosen reward of its install, rez or income trigger",
+    "params": [
+      {
+        "id": "nasx",
+        "yes": true
+      },
+      {
+        "id": "nasx",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      149,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::install_rez_and_income_choose_the_printed_reward"
+    ],
+    "digest": "0cc57bd0fa8fecbc6a6154c3"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:127",
+    "title": "surat_city_grid resolves the chosen reward of its install, rez or income trigger",
+    "params": [
+      {
+        "id": "surat_city_grid",
+        "yes": true
+      },
+      {
+        "id": "surat_city_grid",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      147,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::install_rez_and_income_choose_the_printed_reward"
+    ],
+    "digest": "0cc57bd0fa8fecbc6a6154c3"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:154",
+    "title": "calvin_b4l3y resolves its reaction to being trashed during access",
+    "params": [
+      {
+        "id": "calvin_b4l3y",
+        "result": "skip"
+      },
+      {
+        "id": "calvin_b4l3y",
+        "result": "accept"
+      }
+    ],
+    "assertions": [
+      170,
+      172,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::access_trash_options_keep_the_original_server_and_target_copies"
+    ],
+    "digest": "fb490a39d6c4471afc048d28"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:154",
+    "title": "nanoetching_matrix resolves its reaction to being trashed during access",
+    "params": [
+      {
+        "id": "nanoetching_matrix",
+        "result": "skip"
+      },
+      {
+        "id": "nanoetching_matrix",
+        "result": "accept"
+      }
+    ],
+    "assertions": [
+      170,
+      173,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::access_trash_options_keep_the_original_server_and_target_copies"
+    ],
+    "digest": "fb490a39d6c4471afc048d28"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:154",
+    "title": "overseer_matrix resolves its reaction to being trashed during access",
+    "params": [
+      {
+        "id": "overseer_matrix",
+        "result": "skip"
+      },
+      {
+        "id": "overseer_matrix",
+        "result": "accept"
+      }
+    ],
+    "assertions": [
+      170,
+      174,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::access_trash_options_keep_the_original_server_and_target_copies"
+    ],
+    "digest": "fb490a39d6c4471afc048d28"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:154",
+    "title": "warroid_tracker resolves its reaction to being trashed during access",
+    "params": [
+      {
+        "id": "warroid_tracker",
+        "result": "accept"
+      }
+    ],
+    "assertions": [
+      170,
+      175,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::access_trash_options_keep_the_original_server_and_target_copies"
+    ],
+    "digest": "fb490a39d6c4471afc048d28"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:154",
+    "title": "warroid_tracker resolves its reaction to being trashed during access",
+    "params": [
+      {
+        "id": "warroid_tracker",
+        "@tests/matches/rootsResponses.test.ts:155:5": 0,
+        "@tests/matches/rootsResponses.test.ts:167:9": {
+          "index": 0,
+          "key": "cyberfeeder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:37"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::access_trash_options_keep_the_original_server_and_target_copies"
+    ],
+    "digest": "fb490a39d6c4471afc048d28"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:154",
+    "title": "warroid_tracker resolves its reaction to being trashed during access",
+    "params": [
+      {
+        "id": "warroid_tracker",
+        "@tests/matches/rootsResponses.test.ts:155:5": 0,
+        "@tests/matches/rootsResponses.test.ts:167:9": {
+          "index": 1,
+          "key": "cyberfeeder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/roots.ts:37",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::access_trash_options_keep_the_original_server_and_target_copies"
+    ],
+    "digest": "fb490a39d6c4471afc048d28"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:154",
+    "title": "vaporframe_fabricator resolves its reaction to being trashed during access",
+    "params": [
+      {
+        "id": "vaporframe_fabricator",
+        "result": "skip"
+      },
+      {
+        "id": "vaporframe_fabricator",
+        "result": "protect"
+      },
+      {
+        "id": "vaporframe_fabricator",
+        "result": "root"
+      }
+    ],
+    "assertions": [
+      170,
+      176,
+      178,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::access_trash_options_keep_the_original_server_and_target_copies"
+    ],
+    "digest": "fb490a39d6c4471afc048d28"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:183",
+    "title": "tori_hanzo keeps optional damage replacement or advancement",
+    "params": [
+      {
+        "id": "tori_hanzo",
+        "yes": true
+      },
+      {
+        "id": "tori_hanzo",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      193,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::accepting_or_declining_damage_replacements_and_advancement"
+    ],
+    "digest": "ef9974b817030727349d182a"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:183",
+    "title": "prana_condenser keeps optional damage replacement or advancement",
+    "params": [
+      {
+        "id": "prana_condenser",
+        "yes": true
+      },
+      {
+        "id": "prana_condenser",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      194,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::accepting_or_declining_damage_replacements_and_advancement"
+    ],
+    "digest": "ef9974b817030727349d182a"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:183",
+    "title": "reconstruction_contract keeps optional damage replacement or advancement",
+    "params": [
+      {
+        "id": "reconstruction_contract",
+        "yes": true
+      },
+      {
+        "id": "reconstruction_contract",
+        "yes": false
+      }
+    ],
+    "assertions": [
+      192,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::accepting_or_declining_damage_replacements_and_advancement"
+    ],
+    "digest": "ef9974b817030727349d182a"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:198",
+    "title": "Zaibatsu Loyalty can decline to rez or choose how to prevent exposure",
+    "params": [
+      {
+        "result": "skip"
+      }
+    ],
+    "assertions": [
+      208,
+      211,
+      212,
+      213,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::zaibatsu_preserves_each_prevention_cost_and_exposure_disclosure"
+    ],
+    "digest": "13d2e05bd08698f6ac5928ea"
+  },
+  {
+    "ts": "tests/matches/rootsResponses.test.ts:198",
+    "title": "Zaibatsu Loyalty can decline to rez or choose how to prevent exposure",
+    "params": [
+      {
+        "result": "no"
+      },
+      {
+        "result": "pay"
+      },
+      {
+        "result": "trash"
+      }
+    ],
+    "assertions": [
+      208,
+      211,
+      212,
+      213,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:68",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/responses.rs::zaibatsu_preserves_each_prevention_cost_and_exposure_disclosure"
+    ],
+    "digest": "13d2e05bd08698f6ac5928ea"
+  }
+]

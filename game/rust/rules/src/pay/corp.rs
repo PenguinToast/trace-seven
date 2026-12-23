@@ -1,4 +1,4 @@
-//! Corp recurring credits may be restricted to the protected server.
+//! Corp credit sources may be restricted to the protected server.
 //! Quote only after choices that change the final cost (forfeits, discounts
 //! and replacement ice), before disclosing any unrezzed card.
 use super::*;
@@ -42,16 +42,19 @@ impl Use<'_> {
         active(g)
             .filter_map(move |(p, site)| {
                 if p.credits <= 0
-                    || matches!(self, Self::Install(_, _, removed) if removed.contains(&p.uid))
+                    || matches!(self, Self::Install(_, _, removed)
+                        if removed.contains(&p.uid) || p.host.is_some_and(|host| removed.contains(&host)))
                 {
                     return None;
                 }
-                let rule = definition(p.id)?.bonuses.recurring?;
-                if !(rule.accepts)(self.spend(g, site)?) {
+                let text = definition(p.id)?;
+                let recurring = text.bonuses.recurring;
+                let accepts = recurring.map(|r| r.accepts).or(text.hosted_credits)?;
+                if !accepts(self.spend(g, site)?) {
                     return None;
                 }
                 let mut account = Account::new(Source::Card(p.uid), p.credits);
-                account.recurring = true;
+                account.recurring = recurring.is_some();
                 Some(account)
             })
             .chain((g.corp.credits > 0).then(|| Account::new(Source::Pool, g.corp.credits)))
@@ -186,13 +189,14 @@ impl Bill {
                 let target = crate::Source::from(g.piece(*uid).ok_or(INVALID)?);
                 g.pay_for(crate::PaymentReason::Rez(target), pay)
             }
-            Self::Install(_) | Self::Advance(_) => pay(g),
+            Self::Install(plan) => g.pay_for(crate::PaymentReason::Install(plan.uid), pay),
+            Self::Advance(_) => pay(g),
         }
     }
 
     pub(crate) fn pay(self, g: &mut Game, cost: i16) -> Result<()> {
         if cost == 0 {
-            return self.complete(g, cost);
+            return self.complete(g, cost, |_| Ok(()));
         }
         if cost < 0 || g.funding.is_some() {
             return Err(INVALID);
@@ -203,8 +207,7 @@ impl Bill {
             .next()
             .is_some_and(|a| matches!(a.source, Source::Card(_)))
         {
-            self.debit(g, |g| g.pay(Corp, cost))?;
-            return self.complete(g, cost);
+            return self.complete(g, cost, |g| g.pay(Corp, cost));
         }
         let sources = self.purpose(g)?.sources(g).collect::<Vec<_>>();
         let available = sources.iter().map(|a| i32::from(a.total)).sum::<i32>();
@@ -226,32 +229,44 @@ impl Bill {
         }
         // With no choice of split, either one source covers the whole
         // amount or every source must be exhausted.
-        self.debit(g, |g| {
+        self.complete(g, cost, |g| {
             for account in sources {
                 debit(g, account, account.total.min(cost))?;
             }
             Ok(())
-        })?;
-        self.complete(g, cost)
+        })
     }
 
     pub(super) fn finish(self, g: &mut Game, pending: &Pending, side: Side) -> Result<()> {
         validate_split(&pending.sources, &pending.assigned, pending.cost)?;
         g.side = side;
-        self.debit(g, |g| {
+        self.complete(g, pending.cost, |g| {
             for (&account, &amount) in pending.sources.iter().zip(&pending.assigned) {
                 debit(g, account, amount)?;
             }
             Ok(())
-        })?;
-        self.complete(g, pending.cost)
+        })
     }
 
-    fn complete(self, g: &mut Game, cost: i16) -> Result<()> {
+    fn complete(
+        self,
+        g: &mut Game,
+        cost: i16,
+        debit: impl FnOnce(&mut Game) -> Result<()>,
+    ) -> Result<()> {
+        // Freeze the ordinary quote while the ice is unrezzed and the Corp
+        // still has the pre-payment balance used by conditional taxes.
+        let quote = match self {
+            Self::Rez(uid, None) => crate::corp::RezPrice::capture(g, uid, cost),
+            _ => crate::corp::RezPrice::default(),
+        };
+        if cost > 0 {
+            self.debit(g, debit)?;
+        }
         match self {
             Self::Install(p) => p.complete(g),
             Self::RezWithDiscard(uid) => g.pay_random_rez_cost(uid, cost),
-            Self::Rez(uid, None) => g.complete_rez(uid, cost),
+            Self::Rez(uid, None) => g.complete_quoted_rez(uid, cost, quote),
             Self::Rez(uid, Some(payment)) => g.pay_additional_rez(uid, payment, cost),
             Self::Advance(uid) => g.complete_advance(uid),
             Self::Trace(source, bid) => crate::trace::offer(

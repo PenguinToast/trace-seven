@@ -106,6 +106,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "side_hustle",
         &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
             reactions: &[Reaction::new(Event::RunStarted, |g| {
                 (g.credits() < SIDE_HUSTLE_TARGET - 1).then_some(OrderHint::FIXED)
             })],

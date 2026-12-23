@@ -184,10 +184,34 @@ fn one_physical_virus_survives_a_purge_only_on_the_protected_program() {
     );
     assert_eq!(g.piece(child).unwrap().virus, 1);
     assert_eq!(g.piece(unprotected).unwrap().virus, 0);
+    let mut g = restore(&g);
+    for seat in [Side::Corp, Side::Runner] {
+        let view = crate::view::view(&g, seat, &[]);
+        let card = |uid| {
+            view["rig"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["uid"] == g.uid(uid))
+                .unwrap()
+        };
+        assert_eq!(card(unprotected)["counters"]["virus"], 0);
+        let hosted = &card(parent)["hosted"][0];
+        assert_eq!(hosted["uid"], g.uid(child));
+        assert_eq!(hosted["counters"]["virus"], 1);
+        assert!(card(parent)["counters"].get("virus").is_none());
+    }
     assert!(
         program_hosts::destinations(&g, g.piece(unprotected).unwrap())
             .next()
             .is_none()
+    );
+    g.trash(unprotected).unwrap();
+    assert_eq!(
+        g.piece(unprotected)
+            .unwrap()
+            .counter(crate::CounterKind::Virus),
+        None
     );
 }
 

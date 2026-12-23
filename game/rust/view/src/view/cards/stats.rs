@@ -80,13 +80,8 @@ impl Rows {
     /// are attributed to the physical ice. A label alone cannot distinguish
     /// the two since all these rows are displayed as granted.
     pub fn changed_grant(&self, previous: &Self, ice: PrintId) -> Option<PrintId> {
-        let encounter = trace7_cards::definition(ice)
-            .and_then(|d| d.ice?.extra)
-            .is_some_and(|extra| {
-                matches!(extra.count, trace7_cards::ice::RowCount::OnEncounter(_))
-            });
         let source = |row: &Row| match row.label {
-            RowLabel::Granted(_) if encounter => Some(trace7_cards::rule_print(ice)),
+            RowLabel::NamedGrant(_) => Some(trace7_cards::rule_print(ice)),
             RowLabel::GrantedBy(id, _) if id != ice && id.card().kind != Kind::Operation => {
                 Some(trace7_cards::rule_print(id))
             }
@@ -213,15 +208,7 @@ impl Card {
         } else {
             None
         };
-        let suppressed_by = if identity {
-            g.identity_suppressor(c.side)
-        } else {
-            g.run
-                .as_ref()
-                .filter(|_| g.run_suppresses(p.uid))
-                .and_then(|r| g.piece(r.source?))
-        }
-        .map(Source::from);
+        let suppressed_by = super::suppression(g, p).map(|(source, _)| source);
         Self {
             card: Source::from(p),
             public: identity || p.rezzed || p.faceup,

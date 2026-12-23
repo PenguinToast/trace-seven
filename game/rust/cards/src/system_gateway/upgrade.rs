@@ -4,6 +4,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "amaze_amusements",
         &Definition {
+            persistent_events: &[Event::RunEndedWithSteal],
             triggers: &[on(Event::RunEndedWithSteal, Effect::Tag(2))],
             ..Definition::EMPTY
         },

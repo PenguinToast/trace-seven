@@ -138,6 +138,176 @@ fn install(p: &Seen, server: &str) -> Offer {
 }
 
 #[test]
+fn a_later_scoring_window_splits_setup_between_savings_and_cards() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.credits = 4;
+    v.runner.limit = 5;
+    v.runner.hand_size = 2;
+    v.runner.deck = 18;
+    v.rig.push(card("dzmz_optimizer", "discount"));
+    v.servers.push(Server {
+        id: "remote1".into(),
+        ice: ["inner", "outer"]
+            .map(|uid| Seen {
+                rezzed: true,
+                subs: vec![Row::default(), Row::default()],
+                ..card("whitespace", uid)
+            })
+            .into(),
+        ..Default::default()
+    });
+    let pool = List::from([(id("unity").unwrap(), 2), (id("mayfly").unwrap(), 1)]);
+    let memory = Memory::default();
+    let risk = |v: &Observation, turns| {
+        let ai = Seat::new(
+            v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&pool),
+                ..Default::default()
+            },
+        );
+        ai.reveal_risk(
+            &v.servers[0],
+            defense::Layer::Current,
+            0,
+            turns,
+            &card("superconducting_hub", "target"),
+        )
+    };
+    // Three eligible copies in a shared pool of twenty. Count subsets
+    // missing all three, independently of the planner's draw simulation.
+    use crate::prizes::combinations;
+    let chance = |seen| 1. - combinations(17, seen) / combinations(20, seen);
+    // All three breakers are affordable with no extra draws. Waiting
+    // adds two unknown cards and two credits for attack-turn draws.
+    assert!((risk(&v, 0) - chance(2)).abs() < 1e-9);
+    assert!((risk(&v, 1) - chance(6)).abs() < 1e-9);
+    // Only one more preparation draw fits. On the following turn the
+    // visible bank alone can satisfy both conditional stops.
+    assert!((risk(&v, 2) - chance(7)).abs() < 1e-9);
+    assert_eq!(risk(&v, 3), 1.);
+    v.rig.clear();
+    // Without a discount only the cheaper breaker fits the budget.
+    // The Runner can afford to use one click to look for it.
+    assert!((risk(&v, 0) - 3. / 20.).abs() < 1e-9);
+    assert!((risk(&v, 1) - chance(5)).abs() < 1e-9);
+}
+
+#[test]
+fn bioroid_breaks_and_an_approach_toll_compete_for_the_steal_click() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.points = v.runner.goal - 2;
+    v.runner.deck = 8;
+    v.servers.push(Server {
+        id: "remote1".into(),
+        ice: vec![Seen {
+            rezzed: true,
+            ..card("bran_1_0", "ice")
+        }],
+        root: vec![Seen {
+            rezzed: true,
+            ..card("manegarm_skunkworks", "gate")
+        }],
+        ..Default::default()
+    });
+    let pool = List::from([(id("sure_gamble").unwrap(), 8)]);
+    let memory = Memory::default();
+    let risk = |v: &Observation, name| {
+        let ai = Seat::new(
+            v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&pool),
+                ..Default::default()
+            },
+        );
+        ai.reveal_risk(
+            &v.servers[0],
+            defense::Layer::Current,
+            12,
+            0,
+            &card(name, "target"),
+        )
+    };
+    v.runner.credits = 3;
+    assert_eq!(risk(&v, "project_ingatan"), 0.);
+    v.runner.credits = 4;
+    assert_eq!(risk(&v, "project_ingatan"), 1.);
+    assert_eq!(risk(&v, "melies_city_luxury_line"), 0.);
+}
+
+#[test]
+fn a_flooded_hq_scores_the_payout_first_only_when_it_funds_the_last_window() {
+    let mut v = position(Side::Corp, "action");
+    v.turn = 3;
+    v.corp.points = v.corp.goal - 5;
+    v.corp.deck = 3;
+    v.corp.clicks = 3;
+    v.runner.credits = 30;
+    v.runner.deck = 8;
+    for name in ["hq", "rd", "remote1"] {
+        v.servers.push(Server {
+            id: name.into(),
+            ice: vec![Seen {
+                rezzed: name != "remote1",
+                ..card("palisade", name)
+            }],
+            ..Default::default()
+        });
+    }
+    v.hand = vec![
+        card("offworld_office", "payout"),
+        card("send_a_message", "prize"),
+    ];
+    v.offers = vec![
+        credit(),
+        Offer {
+            kind: "draw",
+            ..Default::default()
+        },
+    ];
+    for agenda in &v.hand {
+        v.offers.push(install(agenda, "remote1"));
+        v.offers.push(install(agenda, "new"));
+    }
+    let mut prior = Memory::default();
+    prior.knowledge.observe(&v, ARCHITECT, true);
+    v.turn += 1;
+    let pool = List::from([(id("sure_gamble").unwrap(), 3)]);
+    let ctx = Context {
+        level: ARCHITECT,
+        practice: true,
+        opponent: Some(&pool),
+        ..Default::default()
+    };
+    for (credits, expected) in [(8, "payout"), (11, "prize")] {
+        v.corp.credits = credits;
+        let mut review = prior.clone();
+        review.knowledge.observe(&v, ARCHITECT, true);
+        let ai = Seat::new(&v, &review, ctx);
+        let chosen = decide(&v, &prior, ctx).unwrap();
+        assert_eq!(prior.knowledge.flood_turns(), 1);
+        assert_eq!(ai.preferred(), Some(chosen.index));
+        let a = &v.offers[chosen.index];
+        assert_eq!(a.card.as_deref(), Some(expected));
+        assert_eq!(a.server.as_deref(), Some("remote1"));
+        if credits == 8 {
+            let rez = defense::fee(&v.servers[2].ice[0]);
+            let line = ai.bank().schedule([&v.hand[0], &v.hand[1]], rez);
+            assert_eq!(
+                line.map(|w| w.map(|w| (w.score, w.points))),
+                [Some((1, 4)), Some((3, 7))]
+            );
+        }
+    }
+}
+
+#[test]
 fn opening_economy_is_compared_with_ice_even_at_the_lowest_level() {
     let mut v = position(Side::Corp, "action");
     v.corp.credits = 5;
@@ -675,6 +845,54 @@ fn corp_click(g: &mut trace7_rules::Game) -> trace7_rules::Action {
 }
 
 #[test]
+fn retribution_targets_extra_access_when_removing_a_fracter_would_close_no_route() {
+    use trace7_rules::Action;
+    let p: trace7_rules::puzzle::Position = serde_json::from_value(serde_json::json!({
+        "id":"deny-hq","side":"corp","clicks":1,
+        "target":{"kind":"score","card":"orbital_superiority"},
+        "corp":{"identity":"nbn_reality_plus","credits":3,
+                "hand":["orbital_superiority","hedge_fund","retribution"],"deck":vec!["hedge_fund"; 8]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":30,"tags":1,
+                  "deck":vec!["sure_gamble"; 8]},
+        "servers":[{"id":"hq","ice":["ballista"]}],
+        "rig":["principia","docklands_pass"]
+    })).unwrap();
+    let mut g = p.open().unwrap();
+    g.phase = trace7_rules::Phase::Action;
+    let play = g.corp.hand[2].uid;
+    let target = g.rig[1].uid;
+    assert!(matches!(corp_click(&mut g), Action::Play {uid,..} if uid == play));
+    assert!(g.runner.discard.iter().any(|p| p.uid == target));
+}
+
+#[test]
+fn trashing_a_duplicate_breaker_does_not_close_the_scoring_remote() {
+    let mut v = position(Side::Corp, "choice");
+    v.focus = Some(card("retribution", "operation"));
+    v.servers.push(Server {
+        id: "remote1".into(),
+        ice: vec![Seen {
+            rezzed: true,
+            ..card("whitespace", "gate")
+        }],
+        ..Default::default()
+    });
+    v.rig = vec![card("docklands_pass", "access"), card("unity", "one")];
+    v.offers = v
+        .rig
+        .iter()
+        .map(|p| Offer {
+            pick_purpose: Some("trash"),
+            ..action("select", p, 0)
+        })
+        .collect();
+    let memory = Memory::default();
+    assert_eq!(seat(&v, &memory).preferred(), Some(1));
+    v.rig.push(card("unity", "two"));
+    assert_eq!(seat(&v, &memory).preferred(), Some(0));
+}
+
+#[test]
 fn draw_a_spare_before_an_income_operation_would_expose_an_agenda_in_archives() {
     use trace7_rules::Action;
     let mut g = operation_board(
@@ -745,6 +963,49 @@ fn save_the_complete_agenda_defense_before_spending_on_another_server() {
         v.corp.credits += 1;
         assert_eq!(choose(&v, level).unwrap(), 0);
     }
+}
+
+#[test]
+fn a_transaction_can_free_the_last_click_for_a_draw_but_not_displace_a_useful_play() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 2;
+    v.corp.credits = 9;
+    v.corp.limit = 5;
+    v.corp.deck = 12;
+    v.hand.push(card("hedge_fund", "income"));
+    let mut mine = card("regolith_mining_license", "mine");
+    mine.rezzed = true;
+    mine.counters.credit = 9;
+    v.offers = vec![
+        credit(),
+        Offer {
+            kind: "draw",
+            click_cost: 1,
+            ..Default::default()
+        },
+        action("play", &v.hand[0], 5),
+        Offer {
+            click_cost: 1,
+            ..action("ability", &mine, 0)
+        },
+    ];
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![mine],
+        ..Default::default()
+    });
+    let pool = List::from([(id("sure_gamble").unwrap(), 8)]);
+    let ctx = Context {
+        level: ARCHITECT,
+        practice: true,
+        opponent: Some(&pool),
+        ..Default::default()
+    };
+    let choice = |v: &Observation| decide(v, &Memory::default(), ctx).unwrap().index;
+    assert_eq!(choice(&v), 1);
+    v.hand.push(card("palisade", "wall"));
+    v.offers.push(install(&v.hand[1], "rd"));
+    assert_eq!(choice(&v), 2);
 }
 
 #[test]
@@ -1226,6 +1487,58 @@ fn a_long_score_can_split_hq_only_when_funded_and_harder_to_reach() {
 }
 
 #[test]
+fn purge_a_cheap_winning_breach_before_installing_another_layer() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 3;
+    v.corp.credits = 10;
+    v.corp.deck = 8;
+    v.runner.credits = 2;
+    v.runner.points = v.runner.goal - 2;
+    let mut conduit = card("conduit", "multi");
+    conduit.counters.virus = 4;
+    v.rig.push(conduit);
+    v.hand.push(card("bran_1_0", "ice"));
+    v.servers.push(Server {
+        id: "rd".into(),
+        ice: vec![Seen {
+            rezzed: true,
+            ..card("tithe", "inside")
+        }],
+        ..Default::default()
+    });
+    v.offers = vec![
+        Offer {
+            credit_cost: 1,
+            ..install(&v.hand[0], "rd")
+        },
+        Offer {
+            kind: "purge",
+            click_cost: 3,
+            ..Default::default()
+        },
+    ];
+    let own = List::from([
+        (id("offworld_office").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 7),
+        (id("tithe").unwrap(), 1),
+        (id("bran_1_0").unwrap(), 1),
+    ]);
+    let pool = List::from([(id("conduit").unwrap(), 1)]);
+    let ctx = Context {
+        level: ARCHITECT,
+        practice: true,
+        own: Some(&own),
+        opponent: Some(&pool),
+        ..Default::default()
+    };
+    let choice = |v: &Observation| decide(v, &Memory::default(), ctx).unwrap().index;
+    assert_eq!(choice(&v), 1);
+    // Holding the same board but no winning steal, improve R&D first.
+    v.runner.points = 0;
+    assert_eq!(choice(&v), 0);
+}
+
+#[test]
 fn medium_builds_a_scoring_room_before_purging_three_conduit_counters() {
     let mut v = position(Side::Corp, "action");
     v.corp.credits = 15;
@@ -1424,6 +1737,21 @@ fn a_previous_theft_discourages_reusing_only_that_remote_while_time_allows() {
     assert!(avoid(&v));
     v.turn += 1;
     assert!(avoid(&v));
+    // Two stolen two-point agendas would win. A funded hard stop on
+    // HQ removes that urgency even when every held card is an agenda.
+    v.runner.points = 3;
+    v.hand.push(card("project_ingatan", "second"));
+    v.hand.push(card("project_ingatan", "third"));
+    v.servers.push(Server {
+        id: "hq".into(),
+        ..Default::default()
+    });
+    assert!(!avoid(&v));
+    v.servers[1].ice.push(Seen {
+        rezzed: true,
+        ..card("palisade", "hq-wall")
+    });
+    assert!(avoid(&v));
     v.corp.deck = 4;
     assert!(!avoid(&v));
 }
@@ -1456,4 +1784,121 @@ fn the_contest_budget_tracks_active_funding_for_each_destination() {
     v.rig[0].suppressed = true;
     v.rig[1].counters.credit = 0;
     assert_eq!(funds(&v, "remote1"), 3);
+}
+
+#[test]
+fn first_breach_bonus_is_not_refreshed_by_resampling_hq() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.points = v.runner.goal - 2;
+    v.hand = vec![
+        card("offworld_office", "agenda"),
+        card("hedge_fund", "1"),
+        card("hedge_fund", "2"),
+        card("hedge_fund", "3"),
+    ];
+    v.rig.push(card("docklands_pass", "pass"));
+    let hq = Server {
+        id: "hq".into(),
+        ..Default::default()
+    };
+    let memory = Memory::default();
+    let x = seat(&v, &memory);
+    let guard = x.guard(&hq, 0);
+    let chance = 1. - 0.5 * 0.75_f64.powi(3);
+    assert_eq!(x.central_odds(&hq, guard, None), Some((chance, chance)));
+    assert_eq!(x.central_odds(&hq, guard, Some(&v.hand[0])), Some((0., 0.)));
+}
+
+#[test]
+fn a_funded_remote_changes_the_value_of_an_extra_central_layer() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 1;
+    v.corp.credits = 18;
+    v.corp.deck = 12;
+    v.servers.push(Server {
+        id: "rd".into(),
+        ice: vec![card("tithe", "inner"), card("bran_1_0", "middle")],
+        ..Default::default()
+    });
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![card("send_a_message", "score")],
+        ..Default::default()
+    });
+    v.rig.push(card("cleaver", "tool"));
+    v.hand.push(card("palisade", "outer"));
+    let own = List::from([
+        (id("tithe").unwrap(), 1),
+        (id("bran_1_0").unwrap(), 1),
+        (id("send_a_message").unwrap(), 1),
+        (id("palisade").unwrap(), 1),
+        (id("offworld_office").unwrap(), 3),
+        (id("hedge_fund").unwrap(), 9),
+    ]);
+    let opponent = List::default();
+    let m = Memory::default();
+    let score = |v: &Observation| {
+        let x = Seat::new(
+            v,
+            &m,
+            Context {
+                practice: true,
+                level: ARCHITECT,
+                own: Some(&own),
+                opponent: Some(&opponent),
+                ..Default::default()
+            },
+        );
+        let mut a = action("play", &v.hand[0], 2);
+        a.server = Some("rd".into());
+        x.ice_install(&a, id("palisade").unwrap().card(), &v.servers[0])
+    };
+    // One spare credit after clicking through two rows covers the
+    // original route, but not that same route plus the barrier.
+    assert_eq!(score(&v), 7.25);
+    v.runner.credits = 1;
+    assert_eq!(score(&v), 0.);
+}
+
+#[test]
+fn freeing_a_scoring_turn_install_requires_another_agenda_and_its_credit_reserve() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 1;
+    v.corp.credits = 9;
+    v.corp.deck = 8;
+    let first = Seen {
+        installed_this_turn: true,
+        ..card("send_a_message", "first")
+    };
+    let a = action("advance", &first, 1);
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![first],
+        ice: vec![card("palisade", "ice")],
+        ..Default::default()
+    });
+    v.hand = vec![card("seamless_launch", "a"), card("seamless_launch", "b")];
+    let memory = Memory::default();
+    let opponent = List::default();
+    let rank = |v: &Observation| {
+        Seat::new(
+            v,
+            &memory,
+            Context {
+                practice: true,
+                level: ARCHITECT,
+                opponent: Some(&opponent),
+                ..Default::default()
+            },
+        )
+        .advance(&a)
+    };
+    assert_eq!(rank(&v), 0);
+    v.hand.push(card("superconducting_hub", "next"));
+    assert_eq!(rank(&v), 48);
+    v.corp.credits -= 1;
+    assert_eq!(rank(&v), 0);
+    v.corp.credits += 1;
+    v.corp.points = 3;
+    assert_eq!(rank(&v), 70);
 }

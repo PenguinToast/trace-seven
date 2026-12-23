@@ -109,6 +109,25 @@ impl Facts for Context<'_> {
         self.game.servers.iter().map(|s| s.ice.len()).sum()
     }
 
+    fn rezzed_ice_count(&self) -> usize {
+        self.game
+            .servers
+            .iter()
+            .flat_map(|site| &site.ice)
+            .filter(|p| p.rezzed)
+            .count()
+    }
+
+    fn in_attacked_root(&self) -> bool {
+        self.during_run()
+            && self
+                .game
+                .run
+                .as_ref()
+                .and_then(|run| self.game.server(&run.server))
+                .is_some_and(|site| site.root.iter().any(|p| p.uid == self.source.uid))
+    }
+
     fn has_rezzed_protector(&self) -> bool {
         crate::run::instructions::protectors(self.game)
             .next()
@@ -481,12 +500,21 @@ impl Facts for Context<'_> {
     }
 
     fn unsuccessful_run(&self) -> bool {
-        self.game.run.as_ref().is_some_and(|run| {
-            !run.successful && !run.prevent_success && self.game.server(&run.server).is_some()
-        })
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|run| run.unsuccessful(self.game))
     }
     fn during_run(&self) -> bool {
-        self.game.run.as_ref().is_some_and(|run| !run.off_run())
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|run| !run.off_run() && run.phase != crate::run::Window::RunEnd)
+    }
+    fn subject_ice_has_subtype(&self, subtype: &str) -> bool {
+        self.target
+            .and_then(|uid| self.game.piece(uid))
+            .is_some_and(|p| self.game.ice_has_type(p, subtype))
     }
     fn subject_rez_cost(&self) -> Option<i16> {
         self.game.ice_rez_cost(self.game.piece(self.target?)?)

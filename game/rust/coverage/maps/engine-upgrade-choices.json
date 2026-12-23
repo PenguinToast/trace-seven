@@ -1,0 +1,829 @@
+[
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:14",
+    "digest": "272d259e18cebae317d6b653",
+    "variants": [
+      {
+        "title": "malapert_data_vault can skip the search, fail to find or select the ice from R&D",
+        "params": [
+          {
+            "id": "malapert_data_vault",
+            "choice": "skip"
+          },
+          {
+            "id": "malapert_data_vault",
+            "choice": "shuffle"
+          }
+        ]
+      },
+      {
+        "title": "tucana can skip the search, fail to find or select the ice from R&D",
+        "params": [
+          {
+            "id": "tucana",
+            "choice": "skip"
+          },
+          {
+            "id": "tucana",
+            "choice": "shuffle"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      23,
+      25,
+      26,
+      27,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::search_rotates_rd_handles_and_reveals_malaperts_pick_after_the_shuffle"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:14",
+    "digest": "272d259e18cebae317d6b653",
+    "title": "malapert_data_vault can skip the search, fail to find or select the ice from R&D",
+    "params": [
+      {
+        "id": "malapert_data_vault",
+        "choice": "take"
+      }
+    ],
+    "assertions": [
+      23,
+      35,
+      36,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::search_rotates_rd_handles_and_reveals_malaperts_pick_after_the_shuffle"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:14",
+    "digest": "272d259e18cebae317d6b653",
+    "title": "tucana can skip the search, fail to find or select the ice from R&D",
+    "params": [
+      {
+        "id": "tucana",
+        "choice": "take"
+      }
+    ],
+    "assertions": [
+      23,
+      29,
+      30,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::search_rotates_rd_handles_and_reveals_malaperts_pick_after_the_shuffle"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:44",
+    "digest": "2cbb824aa84219f5831393b8",
+    "variants": [
+      {
+        "title": "angelique_garza_correa can decline the optional access effect independently of mandatory effects",
+        "params": [
+          {
+            "id": "angelique_garza_correa"
+          }
+        ]
+      },
+      {
+        "title": "mr_hendrik can decline the optional access effect independently of mandatory effects",
+        "params": [
+          {
+            "id": "mr_hendrik"
+          }
+        ]
+      },
+      {
+        "title": "prisec can decline the optional access effect independently of mandatory effects",
+        "params": [
+          {
+            "id": "prisec"
+          }
+        ]
+      },
+      {
+        "title": "ganked can decline the optional access effect independently of mandatory effects",
+        "params": [
+          {
+            "id": "ganked"
+          }
+        ]
+      },
+      {
+        "title": "cyberdex_virus_suite can decline the optional access effect independently of mandatory effects",
+        "params": [
+          {
+            "id": "cyberdex_virus_suite"
+          }
+        ]
+      },
+      {
+        "title": "mavirus can decline the optional access effect independently of mandatory effects",
+        "params": [
+          {
+            "id": "mavirus"
+          }
+        ]
+      },
+      {
+        "title": "disposable_hq can decline the optional access effect independently of mandatory effects",
+        "params": [
+          {
+            "id": "disposable_hq"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::optional_root_access_can_be_declined_without_suppressing_unconditional_damage"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:70",
+    "digest": "8488bf6735d2508339114aa0",
+    "title": "Tempus can take core damage voluntarily with enough clicks to avoid it",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      74,
+      75,
+      76,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::tempus_allows_voluntary_core_damage_with_four_clicks"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:79",
+    "digest": "40ad955181af0754cbb772d4",
+    "title": "Tori Hanzo can keep the first net damage, using up the replacement opportunity for this run",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      87,
+      88,
+      89,
+      90,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::tori_hanzo_gets_only_one_replacement_chance_even_after_declining"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:93",
+    "digest": "e3e6e22d51b0bcd420be9b9b",
+    "title": "Optional rez discounts do not force the Corp to pay for ice",
+    "params": [
+      {
+        "id": "amazon_industrial_zone"
+      },
+      {
+        "id": "surat_city_grid"
+      },
+      {
+        "id": "brasilia_government_grid"
+      }
+    ],
+    "assertions": [
+      106,
+      107,
+      108,
+      109,
+      110,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::optional_rez_discounts_leave_other_ice_and_strength_unchanged"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:114",
+    "digest": "b60879c0ccd01d83fee4f67d",
+    "title": "Declining an install keeps HQ hidden and does not move the upgrade",
+    "params": [
+      {
+        "id": "arella_salvatore"
+      },
+      {
+        "id": "mercia_b4ll4rd"
+      },
+      {
+        "id": "jinja_city_grid"
+      }
+    ],
+    "assertions": [
+      124,
+      125,
+      126,
+      127,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::declining_install_keeps_the_drawn_or_held_ice_private_and_the_upgrade_in_place"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:131",
+    "digest": "5783e351a16a4e734764d620",
+    "title": "Embolus declines a power counter; Reduced Service can buy any partial quantity",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      135,
+      136,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::embolus_can_pass_and_reduced_service_buys_exactly_zero_through_three"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:131",
+    "digest": "5783e351a16a4e734764d620",
+    "title": "Embolus declines a power counter; Reduced Service can buy any partial quantity",
+    "params": [
+      {
+        "n": 0
+      },
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      },
+      {
+        "n": 3
+      }
+    ],
+    "assertions": [
+      141,
+      142,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::embolus_can_pass_and_reduced_service_buys_exactly_zero_through_three"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:146",
+    "digest": "60e77b0e3acdb92bb024fa31",
+    "title": "Overseer Matrix may leave a trash unpunished even with money to tag",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      149,
+      150,
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::overseer_may_spare_the_runner_even_when_funded"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:154",
+    "digest": "2ebfd7ad82332a6541c01f44",
+    "title": "Tyr’s Hand can decline to rez or protect; both bioroid subroutines break normally",
+    "params": [
+      {
+        "rezzed": false
+      },
+      {
+        "rezzed": true
+      }
+    ],
+    "assertions": [
+      163,
+      164,
+      165,
+      166,
+      167,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::tyrs_hand_may_stay_unrezzed_or_decline_to_prevent_a_two_row_break"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:171",
+    "digest": "1e0be92156c9bbf05cf27a11",
+    "title": "Awakening Center can save its hosted bioroid for a later run",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      180,
+      181,
+      182,
+      183,
+      184,
+      185,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::awakening_center_keeps_the_hosted_ice_for_later_without_injuring_the_runner"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:188",
+    "digest": "70c071526df5c68fa0679040",
+    "title": "Passing ice without using the grid, replicator or copy from HQ preserves the current position",
+    "params": [
+      {
+        "id": "mumbad_city_grid"
+      },
+      {
+        "id": "code_replicator"
+      },
+      {
+        "id": "the_twins"
+      }
+    ],
+    "assertions": [
+      199,
+      200,
+      201,
+      202,
+      203,
+      204,
+      205,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::declining_pass_reactions_preserves_the_position_and_does_not_start_an_encounter"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:209",
+    "digest": "2802a839fe32f3470abc0e89",
+    "title": "Nanisivik keeps the facedown ice secret on decline, or fires either printed subroutine",
+    "params": [
+      {
+        "sub": -1
+      },
+      {
+        "sub": 0
+      },
+      {
+        "sub": 1
+      }
+    ],
+    "assertions": [
+      220,
+      221,
+      222,
+      223,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::nanisivik_keeps_enigma_secret_or_reveals_it_to_fire_either_instruction"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:227",
+    "digest": "f5ad85527d18b8c9951c9d6b",
+    "title": "Zato may keep the ice after choosing a subroutine, and cannot pay with protected Architect",
+    "params": [
+      {
+        "id": "enigma"
+      },
+      {
+        "id": "architect"
+      }
+    ],
+    "assertions": [
+      240,
+      241,
+      242,
+      243,
+      244,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::zato_allows_keeping_enigma_and_cannot_pay_with_protected_architect"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:248",
+    "digest": "c8a017a9d18d879763b4f6ae",
+    "title": "Corporate Troubleshooter may trash itself for zero or spend a variable amount on one defender",
+    "params": [
+      {
+        "n": 0
+      },
+      {
+        "n": 1
+      },
+      {
+        "n": 4
+      }
+    ],
+    "assertions": [
+      254,
+      255,
+      256,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::troubleshooter_can_self_trash_for_zero_or_an_exact_boost_to_one_defender"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:260",
+    "digest": "93f5cd926dd2fbe8ece64228",
+    "title": "Voluntarily ending at Cayambe, K.P. Lynn or Giordano saves the toll and denies the breach",
+    "params": [
+      {
+        "id": "cayambe_grid"
+      },
+      {
+        "id": "k_p_lynn"
+      },
+      {
+        "id": "giordano_memorial_field"
+      }
+    ],
+    "assertions": [
+      270,
+      271,
+      272,
+      273,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::ending_at_cayambe_lynn_or_giordano_saves_the_toll_and_denies_the_breach"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:277",
+    "digest": "fa560b0f8465672415911b54",
+    "title": "Mânegarm charges exactly the chosen cost or leaves both resources untouched on ending the run",
+    "params": [
+      {
+        "cost": "clicks"
+      },
+      {
+        "cost": "credits"
+      },
+      {
+        "cost": "end"
+      }
+    ],
+    "assertions": [
+      283,
+      284,
+      285,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::manegarm_charges_only_the_chosen_resource_and_denies_theft_on_end"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:289",
+    "digest": "ad4b939c33db3f31201ab73d",
+    "title": "Nihongai can decline either looking or swapping and leave the top five unchanged",
+    "params": [
+      {
+        "inspect": false
+      },
+      {
+        "inspect": true
+      }
+    ],
+    "assertions": [
+      296,
+      297,
+      298,
+      300,
+      301,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::nihongai_can_skip_the_look_or_keep_all_five_cards_private_and_in_order"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:305",
+    "digest": "f614655d1526ff2603793459",
+    "title": "Mobile sysops can stay in place; moving Isaac need not advance the new ice",
+    "params": [
+      {
+        "id": "adrian_seis"
+      },
+      {
+        "id": "the_holo_man"
+      },
+      {
+        "id": "isaac_liberdade"
+      },
+      {
+        "id": "vovo_ozetti"
+      }
+    ],
+    "assertions": [
+      311,
+      314,
+      315,
+      316,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::sysops_can_stay_then_move_without_advancing_the_new_ice"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:320",
+    "digest": "f8282af144782f9d113ed12a",
+    "title": "Midori may skip the swap; accepting it lets the Runner jack out at the outermost ice",
+    "params": [
+      {
+        "choice": "skip"
+      },
+      {
+        "choice": "continue"
+      },
+      {
+        "choice": "jack out"
+      }
+    ],
+    "assertions": [
+      330,
+      333,
+      334,
+      335,
+      336,
+      337,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::midori_allows_skipping_or_swapping_and_an_immediate_outermost_jack_out"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:341",
+    "digest": "7105b3554ae1d4956231e259",
+    "title": "Daruma can stay in place, or trade HQ for the root and let the Runner continue",
+    "params": [
+      {
+        "swap": false
+      },
+      {
+        "swap": true
+      }
+    ],
+    "assertions": [
+      351,
+      352,
+      353,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::daruma_may_stay_or_trade_an_asset_for_a_stealable_agenda"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:357",
+    "digest": "2ec2bffc51116d04885aa57b",
+    "title": "Letheia can keep the upgrade after different bids; moving back outside allows an immediate jack out",
+    "params": [
+      {
+        "redirect": false
+      },
+      {
+        "redirect": true
+      }
+    ],
+    "assertions": [
+      368,
+      369,
+      370,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::letheia_can_decline_after_unequal_bids_or_redirect_and_allow_jack_out"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:374",
+    "digest": "9bf35f057e6ae1b3e1e7e9bc",
+    "title": "Batty spends his trash cost and both bids without firing a subroutine when bids match",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      379,
+      380,
+      381,
+      382,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::batty_trashes_and_charges_both_equal_bids_without_firing_ice_wall"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:385",
+    "digest": "f48496e6ec0aca326f74223e",
+    "title": "Drone Screen cannot injure an untagged Runner or break a tie on its trace",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      389,
+      390,
+      393,
+      394,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::drone_screen_does_not_trace_an_untagged_runner_or_damage_on_a_tie"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:397",
+    "digest": "2d797403656a0a2c53b1f3af",
+    "title": "After paying for Georgia Emelyov, the Corp must move her to a different server",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      400,
+      403,
+      404,
+      409,
+      412,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::georgia_must_move_then_damages_only_for_a_failed_run_at_the_new_server"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:415",
+    "digest": "0839f0caba632e2bd304f7bb",
+    "title": "Anoetic Void requires two credits and two HQ cards to end the run",
+    "params": [
+      {
+        "accept": false
+      },
+      {
+        "accept": true
+      }
+    ],
+    "assertions": [
+      424,
+      425,
+      426,
+      427,
+      428,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::anoetic_void_charges_only_on_acceptance_and_spares_the_unselected_agenda"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:432",
+    "digest": "80a7fd3ca8464efa51330ac7",
+    "title": "Cayambe and Mânegarm resolve at approach without an early answer",
+    "params": [
+      {
+        "choice": "end"
+      },
+      {
+        "choice": "clicks"
+      },
+      {
+        "choice": "pay"
+      }
+    ],
+    "assertions": [
+      441,
+      442,
+      443,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/runs.rs::cayambe_and_manegarm_charge_at_approach_without_an_early_answer"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:447",
+    "digest": "db613ba85855484a000da41a",
+    "title": "Declining Mitra Aman retains the upgrade and both defenders without a payout",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      452,
+      453,
+      454,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::declining_mitra_keeps_both_defenders_and_pays_nothing"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:457",
+    "digest": "ce94eeff8b283af7105fbe1d",
+    "title": "Hendrik costs the Corp two credits even when the Runner loses all clicks to prevent damage",
+    "params": [
+      {
+        "prevent": true
+      },
+      {
+        "prevent": false
+      }
+    ],
+    "assertions": [
+      462,
+      463,
+      464,
+      465,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/choices.rs::hendrik_costs_two_whether_the_runner_loses_clicks_or_suffers_core_damage"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditUpgradeChoices.test.ts:469",
+    "digest": "c294b49618f6a0f4978d8882",
+    "title": "Zato can trash Enigma to fire its second subroutine instead of costing a click",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      476,
+      477,
+      478,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/upgrade_audit/encounters.rs::zato_can_trash_enigma_and_end_the_run_without_spending_a_click"
+    ]
+  }
+]

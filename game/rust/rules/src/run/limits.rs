@@ -39,6 +39,15 @@ impl BreakLimits {
 }
 
 impl Game {
+    pub(super) fn denies_ai_breaks(&self, ice: &Piece) -> bool {
+        !self.silenced_by_host(ice.uid)
+            && definition(ice.id).is_some_and(|d| {
+                d.modifiers.iter().any(
+                    |m| matches!(m, Modifier::NoAiBreak(n) if self.advancement(ice) >= (*n).into()),
+                )
+            })
+    }
+
     pub fn break_limits(&self, uid: Uid) -> BreakLimits {
         let Some(run) = &self.run else {
             return BreakLimits::OPEN;
@@ -62,9 +71,9 @@ impl Game {
         if run.breaks.blocked
             || (uid != ice.uid
                 && self.marked_by(ice.uid, trace7_cards::Modifier::PreventBreakMarked))
-            || self
-                .piece(uid)
-                .is_some_and(|p| self.paid_source_disabled(p))
+            // A conditional ability can pay to break a row without being a
+            // paid ability. Check paid locks when offering the activation.
+            || self.piece(uid).is_some_and(|p| self.source_disabled(p))
             || self
                 .blocked_breaks
                 .iter()

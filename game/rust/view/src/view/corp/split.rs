@@ -21,13 +21,11 @@ fn label(g: &Game, clause: &Clause) -> Message {
 }
 
 pub(super) fn prompt(g: &Game, v: &mut DecisionView, group: Option<u8>) -> Message {
-    v.selection.split = Value::Array(
-        instructions(g)
-            .clauses()
-            .iter()
-            .map(|c| label(g, c).fields)
-            .collect(),
-    );
+    v.selection.split = instructions(g)
+        .clauses()
+        .iter()
+        .map(|c| label(g, c))
+        .collect();
     if let Some(mask) = group {
         v.selection.group_a = Some(mask);
         msg("Choose which group applies to you.")

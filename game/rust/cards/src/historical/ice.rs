@@ -110,6 +110,21 @@ const fn variable(instruction: Subroutine, label: Text, count: RowCount) -> Defi
     }
 }
 
+const fn per_grip_card(instruction: Subroutine, label: Text) -> Definition {
+    Definition {
+        triggers: const {
+            &[when(Event::Encountered, |_| {
+                Decision::Apply(|g| g.grant_self_rows(g.context().stats.grip))
+            })]
+        },
+        granted: Some(crate::ice::Row {
+            label: crate::ice::RowLabel::NamedGrant(label),
+            instruction,
+        }),
+        ..printed(&[])
+    }
+}
+
 const fn repeated_end(count: fn(&dyn Strength) -> usize) -> Definition {
     variable(EndRun, Key("End the run."), RowCount::Before(count))
 }
@@ -1478,7 +1493,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::EachBreak, |_| {
                 Decision::Apply(|g| {
                     if g.count(Count::InstalledRunnerSubtype("ai")) > 0 {
-                        g.queue(&[Effect::TrashStack(2)])?;
+                        g.queue(&[Effect::TrashStack {
+                            by: Side::Corp,
+                            count: 2,
+                        }])?;
                     }
                     Ok(())
                 })
@@ -1597,7 +1615,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "tithonium",
         &Definition {
             rez_cost: Some(crate::rez::Cost::Forfeit {
-                discount: Some(i16::MAX),
+                discount: Some(crate::rez::Discount::Replace),
                 prompt: "Forfeit an agenda",
                 verb: true,
             }),
@@ -2090,11 +2108,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
     (
         "komainu",
-        &variable(
-            Damage(Hit::net(1)),
-            Number("Deal {0} net damage", 1),
-            RowCount::OnEncounter(|g| g.grip),
-        ),
+        &per_grip_card(Damage(Hit::net(1)), Number("Deal {0} net damage", 1)),
     ),
     (
         "pup",
@@ -2211,14 +2225,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "special_offer",
         &printed(&[Resolve(&[Effect::Gain(5), Effect::TrashSelf])]),
     ),
-    (
-        "brainstorm",
-        &variable(
-            CORE,
-            Key("Do 1 core damage"),
-            RowCount::OnEncounter(|g| g.grip),
-        ),
-    ),
+    ("brainstorm", &per_grip_card(CORE, Key("Do 1 core damage"))),
     (
         "dna_tracker",
         &printed(
@@ -2261,7 +2268,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     ("endless_eula", &printed(&[pay_end(1); 6])),
     (
         "aimor",
-        &printed(&[Resolve(&[Effect::TrashStack(3), Effect::TrashSelf])]),
+        &printed(&[Resolve(&[
+            Effect::TrashStack {
+                by: Side::Corp,
+                count: 3,
+            },
+            Effect::TrashSelf,
+        ])]),
     ),
     (
         "watchtower",

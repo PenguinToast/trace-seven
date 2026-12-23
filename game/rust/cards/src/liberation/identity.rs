@@ -38,10 +38,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "thunderbolt_armaments_peace_through_power",
         &Definition {
-            modifiers: &[Modifier::GrantOnRez {
-                subtypes: &["ap", "destroyer"],
-                strength: 1,
-            }],
+            reactions: &[Reaction::when(Event::IceRezzed, |f| {
+                f.during_run()
+                    && (f.subject_ice_has_subtype("ap") || f.subject_ice_has_subtype("destroyer"))
+            })],
+            triggers: &[crate::on_subject(Event::IceRezzed, |ice| {
+                Effect::GrantIceRow { ice, strength: 1 }
+            })],
             granted: Some(crate::ice::Row {
                 label: crate::ice::RowLabel::Granted(Key(
                     "End the run unless the Runner trashes an installed card",

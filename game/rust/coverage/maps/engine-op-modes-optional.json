@@ -1,0 +1,1443 @@
+[
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      38
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "896882462af0b9ca02fe4c75"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      39
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "a6a223c8b90b3db7e8ca37bc"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      40
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "02bcad11e28584603df81426"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      41
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "544138e90f0ea40f5f215a3c"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      42
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "81d23b4a508351fb56a2c517"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      43
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "c127fac00c19d9f6ae27b25d"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      44
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "2815914d810d4360dfc7afd4"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      45
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "8b0a254fc0f5f0b99210a47f"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "0617b376c38cc8431976036d"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 13,
+      "digest": "afc111125e9d72361a7254a7"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:24",
+    "assertions": [
+      46
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "49c64fe1d7b44db874ef5388"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::skipping_an_eligible_install_keeps_mandatory_income_draws_and_click_loss"
+    ],
+    "digest": "d43163e65b856323456c92ea"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      76
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "17681d7590d095cbff8f6022"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      77
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "2ece3234cab3629408c35578"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      78
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "aff1a3955c843aa7bcfc866e"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      79
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "67a6552c8e901978bfa77a93"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      80
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "aefb09eb0be0b61358b69692"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      81
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "beccb85bc518cf56d79bfd1e"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      82
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "9e520176cd9d031809ba29f2"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      83
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "7cdc04cb8298a18339294e2a"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      84
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "53fe67d5327a5aeb86451be8"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      85
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "d4a002c220cb5f35849d2d1c"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      86
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "d67e0d3bd787cc82e42a659a"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      87
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "a15d918430f2133f77858ff4"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      88
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "93506a8973458271c1b29222"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "38ee57e00dc5f19df25b169c"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 17,
+      "digest": "a628fe2261f812e4a7f65ca0"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:57",
+    "assertions": [
+      89
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "d628d1501af8c13b2b5bb8f5"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_all_targets_preserves_existing_cards_and_applies_mandatory_changes"
+    ],
+    "digest": "07fd9e653d61db35377f8076"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:93",
+    "title": "Declining Accelerated Diagnostics trashes all three cards; declining Genotyping leaves the next two in Archives",
+    "assertions": [
+      99,
+      100,
+      103,
+      104,
+      105,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_diagnostics_then_genotyping_trashes_exactly_the_first_five_cards"
+    ],
+    "digest": "7aa37f17c4bf67e3075a9f5f"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:108",
+    "title": "Big Deal can leave an eligible, fully advanced agenda unscored",
+    "assertions": [
+      113,
+      114,
+      115,
+      116,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::big_deal_can_leave_the_fully_advanced_agenda_unscored"
+    ],
+    "digest": "ccb97b269325c0c79aaa8b53"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:120",
+    "title": "Greasing the Palm can keep the tag after installing. Unleash can skip a damaging subroutine after rezzing",
+    "assertions": [
+      126,
+      127,
+      128,
+      132,
+      133,
+      134,
+      135,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::optional_tag_removal_and_firing_a_damaging_subroutine_can_both_be_declined"
+    ],
+    "digest": "d2c4d93b60daa5ccd3806ecb"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:138",
+    "title": "Declining Threat 3 payments preserves the printed tags and sends only two grip cards to the stack",
+    "params": [
+      {
+        "id": "oppo_research"
+      }
+    ],
+    "assertions": [
+      144,
+      145,
+      146,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_threat_three_payments_keeps_only_the_base_penalty"
+    ],
+    "digest": "b0b2de8d81c4f6cf497c1f63"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:138",
+    "title": "Declining Threat 3 payments preserves the printed tags and sends only two grip cards to the stack",
+    "params": [
+      {
+        "id": "bring_them_home"
+      }
+    ],
+    "assertions": [
+      144,
+      145,
+      148,
+      149,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_threat_three_payments_keeps_only_the_base_penalty"
+    ],
+    "digest": "b0b2de8d81c4f6cf497c1f63"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:154",
+    "title": "Declining Nonequivalent Exchange leaves the Runner unpaid",
+    "assertions": [
+      159,
+      160,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::declining_nonequivalent_exchange_leaves_the_runner_unpaid"
+    ],
+    "digest": "a6b6f53ef5c7ed21ac10953b"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:163",
+    "title": "Trick of Light can decline the source or move zero, one or two advancement counters",
+    "params": [
+      {
+        "count": -1
+      },
+      {
+        "count": 0
+      },
+      {
+        "count": 1
+      },
+      {
+        "count": 2
+      }
+    ],
+    "assertions": [
+      177,
+      178,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::trick_of_light_can_decline_the_source_or_move_zero_one_or_two_counters"
+    ],
+    "digest": "041a141c682db954e7920017"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:182",
+    "title": "The Corp can choose zero, one or two for advancement and bad publicity operations",
+    "params": [
+      {
+        "id": "shipment_from_sansan",
+        "n": 0
+      },
+      {
+        "id": "shipment_from_sansan",
+        "n": 1
+      },
+      {
+        "id": "shipment_from_sansan",
+        "n": 2
+      },
+      {
+        "id": "witness_tampering",
+        "n": 0
+      },
+      {
+        "id": "witness_tampering",
+        "n": 1
+      },
+      {
+        "id": "witness_tampering",
+        "n": 2
+      },
+      {
+        "id": "restoring_face",
+        "n": 0
+      },
+      {
+        "id": "restoring_face",
+        "n": 1
+      },
+      {
+        "id": "restoring_face",
+        "n": 2
+      }
+    ],
+    "assertions": [
+      191,
+      192,
+      193,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::zero_one_and_two_counter_choices_change_only_the_selected_attribute"
+    ],
+    "digest": "ed16b262d5eb6555f1472655"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:198",
+    "title": "Searches can find no cards even if there are eligible titles in R&D",
+    "params": [
+      {
+        "id": "recruiting_trip"
+      },
+      {
+        "id": "localized_product_line"
+      }
+    ],
+    "assertions": [
+      205,
+      206,
+      207,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::paid_searches_can_leave_an_eligible_title_in_rd"
+    ],
+    "digest": "e04e504091e85099ae07e9df"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:211",
+    "title": "Revealing the grip does not require taking any of the eligible cards or buying any counters",
+    "params": [
+      {
+        "id": "touch_ups"
+      },
+      {
+        "id": "invasion_of_privacy"
+      },
+      {
+        "id": "focus_group"
+      }
+    ],
+    "assertions": [
+      219,
+      220,
+      221,
+      222,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::revealing_the_grip_need_not_remove_cards_or_buy_counters"
+    ],
+    "digest": "b5c9344f7192b3e219555562"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:226",
+    "title": "Take zero can be chosen for X and voluntary tag removal despite ample funds and tags",
+    "params": [
+      {
+        "id": "psychographics"
+      },
+      {
+        "id": "ip_enforcement"
+      },
+      {
+        "id": "bigger_picture"
+      },
+      {
+        "id": "recruiting_trip"
+      }
+    ],
+    "assertions": [
+      234,
+      235,
+      236,
+      237,
+      238,
+      239,
+      240,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::zero_is_available_despite_funds_targets_and_tags"
+    ],
+    "digest": "fcddd2421b3b2945e31adcb5"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:244",
+    "title": "Power Shutdown can trash zero R&D cards and force the Runner to trash a free program",
+    "assertions": [
+      251,
+      252,
+      253,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/skipping.rs::power_shutdown_for_zero_trashes_the_chosen_free_program_without_milling"
+    ],
+    "digest": "4e484275aef24bd93516f085"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:256",
+    "title": "Kakurenbo may immediately install a previously hidden agenda just trashed from HQ",
+    "assertions": [
+      263,
+      264,
+      265,
+      266,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::kakurenbo_installs_the_just_trashed_hidden_agenda_and_conceals_archives"
+    ],
+    "digest": "46f4af723ef0bd3db73b38bd"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:269",
+    "title": "Bring Them Home can pay at threat to shuffle a third card away",
+    "assertions": [
+      274,
+      275,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::bring_them_home_can_buy_a_third_card_at_threat"
+    ],
+    "digest": "6597d9b75497c242fe57645b"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:278",
+    "title": "Declining Hangeki adds a negative-point agenda and does not access the chosen installed trap",
+    "assertions": [
+      285,
+      286,
+      287,
+      288,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::refusing_hangeki_scores_a_negative_agenda_without_accessing_the_trap"
+    ],
+    "digest": "861378d3634cbfff2d395c68"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:291",
+    "title": "Death and Taxes income and Subliminal Messaging recovery may each be skipped",
+    "assertions": [
+      298,
+      303,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::death_and_taxes_and_subliminal_messaging_allow_independent_declines"
+    ],
+    "digest": "9afe6ae562e13a1ff96731de"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:306",
+    "title": "Game Over trashes only the chosen type even when the Corp names Event",
+    "params": [
+      {
+        "type": "hardware"
+      },
+      {
+        "type": "resource"
+      },
+      {
+        "type": "event"
+      }
+    ],
+    "assertions": [
+      316,
+      317,
+      318,
+      319,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::game_over_trashes_only_the_named_type_including_no_targets_for_events"
+    ],
+    "digest": "535ed72edc5d14c935ea9981"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:323",
+    "title": "The Runner can protect the Corp’s bad publicity even when doing so trashes every resource",
+    "assertions": [
+      329,
+      330,
+      331,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::the_all_seeing_i_can_leave_bad_publicity_while_trashing_every_resource"
+    ],
+    "digest": "c003e813b471721199aaf711"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:340",
+    "assertions": [
+      354
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "cf81e2d3f59b47895bd80698"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::paid_trace_ties_preserve_tags_grip_and_each_eligible_copy"
+    ],
+    "digest": "6db6963b45e1f2f6e7546703"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:340",
+    "assertions": [
+      355
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "962a8cbeafbdc11538d04e6b"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::paid_trace_ties_preserve_tags_grip_and_each_eligible_copy"
+    ],
+    "digest": "6db6963b45e1f2f6e7546703"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:340",
+    "assertions": [
+      356
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "4216ca642e2446ef3f1b13b7"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::paid_trace_ties_preserve_tags_grip_and_each_eligible_copy"
+    ],
+    "digest": "6db6963b45e1f2f6e7546703"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:340",
+    "assertions": [
+      357
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "6fad631be8308135bf9ec6eb"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::paid_trace_ties_preserve_tags_grip_and_each_eligible_copy"
+    ],
+    "digest": "6db6963b45e1f2f6e7546703"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:340",
+    "assertions": [
+      358
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "f49fef747d81bc02d42ffa8d"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::paid_trace_ties_preserve_tags_grip_and_each_eligible_copy"
+    ],
+    "digest": "6db6963b45e1f2f6e7546703"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:340",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "66b21ccfe6a4cb31d8805c68"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::paid_trace_ties_preserve_tags_grip_and_each_eligible_copy"
+    ],
+    "digest": "6db6963b45e1f2f6e7546703"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:340",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "57e3f803673965c624d421a6"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::paid_trace_ties_preserve_tags_grip_and_each_eligible_copy"
+    ],
+    "digest": "6db6963b45e1f2f6e7546703"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:364",
+    "assertions": [
+      381
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "0dfa9c0c39af0c94fdd81b94"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::grip_inspection_accepts_every_type_and_only_counts_or_moves_matches"
+    ],
+    "digest": "2b05daa474e731493c267829"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:364",
+    "assertions": [
+      384
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "a3b5c859b1cdfb67064fd71b"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::grip_inspection_accepts_every_type_and_only_counts_or_moves_matches"
+    ],
+    "digest": "2b05daa474e731493c267829"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:364",
+    "assertions": [
+      386
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "ad4d3e8dbb83f4f8b8bebc89"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::grip_inspection_accepts_every_type_and_only_counts_or_moves_matches"
+    ],
+    "digest": "2b05daa474e731493c267829"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:364",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "a446d0c75886727147c88266"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::grip_inspection_accepts_every_type_and_only_counts_or_moves_matches"
+    ],
+    "digest": "2b05daa474e731493c267829"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:364",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "84bffa204cb1b0f7a32c7437"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::grip_inspection_accepts_every_type_and_only_counts_or_moves_matches"
+    ],
+    "digest": "2b05daa474e731493c267829"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:364",
+    "assertions": [
+      387
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 120,
+      "digest": "1d49729ac3c3863e791ac5ee"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::grip_inspection_accepts_every_type_and_only_counts_or_moves_matches"
+    ],
+    "digest": "2b05daa474e731493c267829"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:393",
+    "variants": [
+      {
+        "title": "An Offer You Can’t Refuse gives the Runner the offered rd agenda on acceptance",
+        "params": [
+          {
+            "site": "rd",
+            "accept": true
+          },
+          {
+            "site": "rd",
+            "accept": false
+          }
+        ]
+      },
+      {
+        "title": "An Offer You Can’t Refuse gives the Runner the offered hq agenda on acceptance",
+        "params": [
+          {
+            "site": "hq",
+            "accept": true
+          },
+          {
+            "site": "hq",
+            "accept": false
+          }
+        ]
+      },
+      {
+        "title": "An Offer You Can’t Refuse gives the Runner the offered archives agenda on acceptance",
+        "params": [
+          {
+            "site": "archives",
+            "accept": true
+          },
+          {
+            "site": "archives",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      403,
+      404,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::an_offer_you_cant_refuse_either_gives_the_runner_the_central_agenda_or_scores_itself"
+    ],
+    "digest": "84d5c7c9c369e40dc8d74e2f"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:410",
+    "variants": [
+      {
+        "title": "Hyoubu Precog Manifold denies a steal from archives on a mismatched bid",
+        "params": [
+          {
+            "site": "archives"
+          }
+        ]
+      },
+      {
+        "title": "Hyoubu Precog Manifold denies a steal from rd on a mismatched bid",
+        "params": [
+          {
+            "site": "rd"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      416,
+      417,
+      418,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::mismatched_hyoubu_bids_deny_the_agenda_without_erasing_run_success"
+    ],
+    "digest": "3a8e162170f4a6ee55ebcecd"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:422",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "aaffc6aa6eb2b428e4e63b40"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::sunset_reorders_only_the_selected_central_or_remote"
+    ],
+    "digest": "22dbd650a9bb6dab3d8130c5"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:422",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "779bf852eb9a907b1fed5364"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::sunset_reorders_only_the_selected_central_or_remote"
+    ],
+    "digest": "22dbd650a9bb6dab3d8130c5"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:422",
+    "assertions": [
+      429
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 16,
+      "digest": "9ec716075e5e6994c3eeac2d"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/targets.rs::sunset_reorders_only_the_selected_central_or_remote"
+    ],
+    "digest": "22dbd650a9bb6dab3d8130c5"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:433",
+    "title": "A Runner who can afford SYNC Rerouting can still take a tag and keep the credits",
+    "assertions": [
+      438,
+      439,
+      440,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::sync_rerouting_can_leave_the_runner_tagged_with_the_full_bank_after_a_success"
+    ],
+    "digest": "403b23ac54086e87ce696f8b"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:443",
+    "title": "Biased Reporting taxes retained hardware while ignoring resources and programs",
+    "assertions": [
+      450,
+      451,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::biased_reporting_counts_both_retained_hardware_copies_but_no_other_type"
+    ],
+    "digest": "efa6569e308d591afa937396"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:454",
+    "title": "Greasing the Palm advances the new ice and Unleash fires its first subroutine",
+    "assertions": [
+      457,
+      458,
+      461,
+      462,
+      463,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::greasing_the_palm_and_unleash_remove_one_tag_each_to_advance_then_fire"
+    ],
+    "digest": "707d28587d14f31a6b5ca82b"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:466",
+    "title": "Sudden Commandment can buy a click whether or not it plays the Hedge Fund it just drew",
+    "params": [
+      {
+        "play": true
+      },
+      {
+        "play": false
+      }
+    ],
+    "assertions": [
+      473,
+      474,
+      475,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::sudden_commandment_can_buy_the_click_with_or_without_playing_the_draw"
+    ],
+    "digest": "2fe3d63498c690afa8302560"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:480",
+    "variants": [
+      {
+        "title": "consulting_visit may fail to find a card even when R&D contains a legal target",
+        "params": [
+          {
+            "id": "consulting_visit"
+          }
+        ]
+      },
+      {
+        "title": "digital_rights_management may fail to find a card even when R&D contains a legal target",
+        "params": [
+          {
+            "id": "digital_rights_management"
+          }
+        ]
+      },
+      {
+        "title": "fast_track may fail to find a card even when R&D contains a legal target",
+        "params": [
+          {
+            "id": "fast_track"
+          }
+        ]
+      },
+      {
+        "title": "pivot may fail to find a card even when R&D contains a legal target",
+        "params": [
+          {
+            "id": "pivot"
+          }
+        ]
+      },
+      {
+        "title": "secure_and_protect may fail to find a card even when R&D contains a legal target",
+        "params": [
+          {
+            "id": "secure_and_protect"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      486,
+      487,
+      488,
+      489,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::legal_one_card_searches_can_fail_to_find_the_only_eligible_copy"
+    ],
+    "digest": "76001987258251f588d49f2b"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:493",
+    "title": "Reclamation Order can take no copies and Localized Product Line can stop after the first",
+    "params": [
+      {
+        "id": "reclamation_order"
+      },
+      {
+        "id": "localized_product_line"
+      }
+    ],
+    "assertions": [
+      505,
+      506,
+      507,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::reclamation_can_take_no_copies_and_localized_product_line_can_stop_after_one"
+    ],
+    "digest": "fb3544ebc0f69b3ef25303bb"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:511",
+    "title": "Trust Operation can trash either resource and rez an archived asset regardless",
+    "params": [
+      {
+        "first": true
+      },
+      {
+        "first": false
+      }
+    ],
+    "assertions": [
+      517,
+      518,
+      519,
+      520,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::trust_operation_rezzes_the_archived_asset_after_either_resource_is_trashed"
+    ],
+    "digest": "42589248483958362c731e65"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:524",
+    "title": "Simulation Reset can recycle the card just trashed or a different archived card",
+    "params": [
+      {
+        "fresh": true
+      },
+      {
+        "fresh": false
+      }
+    ],
+    "assertions": [
+      533,
+      534,
+      535,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::simulation_reset_can_recycle_either_the_newly_trashed_or_an_old_archived_copy"
+    ],
+    "digest": "0cb7a02a3322d2dd029cbf72"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:539",
+    "title": "Cultivate lets the Corp put the three remaining cards back in either order",
+    "params": [
+      {
+        "reverse": true
+      },
+      {
+        "reverse": false
+      }
+    ],
+    "assertions": [
+      546,
+      547,
+      548,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::cultivate_restores_the_remaining_three_cards_in_the_selected_order"
+    ],
+    "digest": "95f8606096825b610a238e9b"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:553",
+    "variants": [
+      {
+        "title": "salems_hospitality can publicly name a Corp identity absent from both decks",
+        "params": [
+          {
+            "id": "salems_hospitality"
+          }
+        ]
+      },
+      {
+        "title": "complete_image can publicly name a Corp identity absent from both decks",
+        "params": [
+          {
+            "id": "complete_image"
+          }
+        ]
+      },
+      {
+        "title": "ark_lockdown can publicly name a Corp identity absent from both decks",
+        "params": [
+          {
+            "id": "ark_lockdown"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      565,
+      566,
+      567,
+      568,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::absent_corp_identities_are_nameable_without_affecting_unrelated_cards"
+    ],
+    "digest": "ff954961e8b5ae7e5675042c"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:553",
+    "title": "targeted_marketing can publicly name a Corp identity absent from both decks",
+    "params": [
+      {
+        "id": "targeted_marketing"
+      }
+    ],
+    "assertions": [
+      565,
+      566,
+      567,
+      568,
+      573,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::absent_corp_identities_are_nameable_without_affecting_unrelated_cards"
+    ],
+    "digest": "ff954961e8b5ae7e5675042c"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:553",
+    "title": "reclamation_order can publicly name a Corp identity absent from both decks",
+    "params": [
+      {
+        "id": "reclamation_order"
+      }
+    ],
+    "assertions": [
+      561,
+      565,
+      566,
+      567,
+      568,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::absent_corp_identities_are_nameable_without_affecting_unrelated_cards"
+    ],
+    "digest": "ff954961e8b5ae7e5675042c"
+  },
+  {
+    "ts": "tests/engine/auditOperationOptional.test.ts:594",
+    "title": "Game Over can name Identity but cannot trash the identity hosted by DJ Fenris",
+    "assertions": [
+      598,
+      601,
+      602,
+      603,
+      604,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/names.rs::game_over_naming_identity_leaves_the_host_the_guest_and_the_runner_identity_in_place"
+    ],
+    "digest": "e471609870e1d0dbe07d55e5"
+  }
+]

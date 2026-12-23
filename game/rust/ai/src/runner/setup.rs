@@ -12,7 +12,7 @@ fn virus_reduction(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
-    pub(super) fn program_discount(&self, available: bool) -> i64 {
+    pub(crate) fn program_discount(&self, available: bool) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed)
             .filter_map(|p| Some((p, rules(p)?)))

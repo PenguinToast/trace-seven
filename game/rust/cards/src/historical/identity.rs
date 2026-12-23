@@ -17,6 +17,27 @@ fn sportsmetal(_: &crate::behavior::Context) -> Decision {
     })
 }
 
+pub(crate) const fn exile<const DRAW: u8>() -> Definition {
+    Definition {
+        ai: &[Hint::ExtraDraw],
+        reactions: const {
+            &[Reaction::new(Event::HeapInstalled, |g| {
+                OrderHint::draw(g, Side::Runner, DRAW)
+            })]
+        },
+        triggers: const {
+            &[crate::on_printed_subject(
+                Event::HeapInstalled,
+                |_, card| {
+                    (card.card().kind == trace7_catalog::Kind::Program)
+                        .then_some(Effect::Draw(DRAW))
+                },
+            )]
+        },
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const fn grndl(credits: i16) -> Definition {
     Definition {
         bonuses: Bonuses {
@@ -716,7 +737,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jinteki_potential_unleashed",
         &Definition {
-            triggers: &[on(Event::NetDamageSuffered, Effect::TrashStack(1))],
+            triggers: &[on(
+                Event::NetDamageSuffered,
+                Effect::TrashStack {
+                    by: Side::Corp,
+                    count: 1,
+                },
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -849,17 +876,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "exile_streethawk",
-        &Definition {
-            ai: &[Hint::ExtraDraw],
-            reactions: &[Reaction::new(Event::HeapProgramInstalled, |g| {
-                OrderHint::draw(g, Side::Runner, 1)
-            })],
-            triggers: &[on(Event::HeapProgramInstalled, Effect::Draw(1))],
-            ..Definition::EMPTY
-        },
-    ),
+    ("exile_streethawk", &exile::<1>()),
     (
         "reina_roja_freedom_fighter",
         &Definition {
@@ -880,7 +897,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[Hint::ExtraDraw],
             triggers: &[
-                on(Event::TurnStarted, Effect::TrashStack(2)),
+                on(
+                    Event::TurnStarted,
+                    Effect::TrashStack {
+                        by: Side::Runner,
+                        count: 2,
+                    },
+                ),
                 on(Event::TurnStarted, Effect::Draw(1)),
             ],
             ..Definition::EMPTY

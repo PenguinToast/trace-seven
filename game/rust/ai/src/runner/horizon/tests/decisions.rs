@@ -2,17 +2,55 @@
 // public situation and deal. Every subsequent choice uses seat observations.
 use super::*;
 
-fn board(config: serde_json::Value) -> Game {
-    opening(serde_json::from_value(config).unwrap())
-}
+use crate::runner::fixtures::{board, listed};
 
-fn listed<'a>(list: &'a List) -> Context<'a> {
-    Context {
-        level: ARCHITECT,
-        practice: true,
-        opponent: Some(list),
-        ..Default::default()
+// tests/ai/planning.test.ts — pay a gate in credits when losing
+// two clicks would forfeit the winning steal.
+#[test]
+fn reserve_the_last_click_for_a_known_steal_through_the_toll_prompt() {
+    let mut g = board(serde_json::json!({
+        "id":"reserved-click","side":"runner","clicks":3,
+        "target":{"kind":"steal","card":"melies_city_luxury_line"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+            "deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+            "scored":["offworld_office","offworld_office"]},
+        "servers":[{"id":"remote1","root":[{"id":"manegarm_skunkworks","rezzed":true},
+            "melies_city_luxury_line"]}]
+    }));
+    g.server_mut("remote1").unwrap().root[1].runner_seen = true;
+    let list = List::from([
+        (id("manegarm_skunkworks").unwrap(), 1),
+        (id("melies_city_luxury_line").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 8),
+    ]);
+    let mut memory = Memory::default();
+    for step in 0..32 {
+        if g.winner.is_some() {
+            break;
+        }
+        let menu = g.actions();
+        let action = if g.side == Runner {
+            let v = g.observe(Runner, &menu).unwrap();
+            let d = decide(&v, &memory, listed(&list)).unwrap();
+            memory = d.memory;
+            menu[d.index].clone()
+        } else {
+            Action::Continue
+        };
+        if step == 0 {
+            assert_eq!(action, Action::Run("remote1".into()));
+        }
+        g.apply(action).unwrap();
     }
+    assert_eq!(g.runner.credits, 0);
+    assert!(
+        g.runner
+            .scored
+            .iter()
+            .any(|p| p.id.name() == "melies_city_luxury_line")
+    );
+    assert_eq!(g.winner, Some(Runner));
 }
 
 #[test]
@@ -122,6 +160,50 @@ fn the_last_two_clicks_clear_both_tags_before_drawing() {
 }
 
 #[test]
+fn encounter_tags_can_end_the_run_even_if_every_row_can_be_broken() {
+    // tests/ai/tagIce.test.ts — a charged response on another server
+    // can use the mandatory tag before the Runner gets to breach.
+    let g = board(serde_json::json!({
+        "id":"tag-stop","side":"runner","clicks":4,
+        "target":{"kind":"steal","card":"offworld_office"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+            "deck":["offworld_office","hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":12,
+            "hand":["sure_gamble","sure_gamble","sure_gamble"]},
+        "rig":["buzzsaw"],
+        "servers":[{"id":"rd","ice":["funhouse"]},
+                   {"id":"remote1","root":[{"id":"b_1001","rezzed":true}]}]
+    }));
+    let mut v = g.observe(Runner, &g.actions()).unwrap();
+    let quote = |v: &Observation, level| {
+        let memory = Memory::default();
+        let seat = Seat::new(
+            v,
+            &memory,
+            Context {
+                level,
+                practice: true,
+                ..Default::default()
+            },
+        );
+        let event = id("finality").unwrap();
+        let [Effect::StartRun(plan)] = definition(event).unwrap().play else {
+            panic!("expected a run event")
+        };
+        let fee = i64::from(event.card().cost.unwrap_or_default());
+        (
+            seat.run("rd", 0),
+            seat.route("rd", Some(event), fee, 1, Some(plan), Launch::Now),
+        )
+    };
+    for level in 0..=ARCHITECT {
+        assert_eq!(quote(&v, level), (0, 0));
+    }
+    v.servers.retain(|s| s.id != "remote1");
+    assert!(quote(&v, ARCHITECT).0 > 0);
+}
+
+#[test]
 fn two_conditional_stops_take_six_from_the_pool_despite_bad_publicity() {
     for cash in [12, 13] {
         let mut g = board(serde_json::json!({
@@ -203,6 +285,35 @@ fn top_access_gains_urgency_before_the_draw_but_bottom_access_does_not() {
     };
     assert!(difference(1, false) > difference(4, false));
     assert_eq!(difference(1, true), difference(4, true));
+}
+
+#[test]
+fn a_tag_only_gate_still_allows_a_profitable_multiaccess_without_credits() {
+    let mut g = board(serde_json::json!({
+        "id":"tag-without-money","side":"runner","clicks":3,
+        "target":{"kind":"steal","card":"send_a_message"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+            "deck":["hedge_fund","hedge_fund","hedge_fund","send_a_message"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":0,"tags":2,
+            "hand":["mayfly","unity","overclock","verbal_plasticity"]},
+        "rig":[{"id":"conduit","counters":{"virus":3}}],
+        "servers":[{"id":"rd","ice":["funhouse"]}]
+    }));
+    let select = |g: &Game| {
+        let menu = g.actions();
+        let v = g.observe(Runner, &menu).unwrap();
+        let ctx = Context {
+            level: 1,
+            practice: true,
+            ..Default::default()
+        };
+        let d = decide(&v, &Memory::default(), ctx).unwrap();
+        menu[d.index].clone()
+    };
+    assert!(matches!(select(&g), Action::Ability { uid, .. } if uid == g.rig[0].uid));
+    // Without extra accesses it is better to earn a credit first.
+    g.rig[0].virus = 0;
+    assert_eq!(select(&g), Action::Credit);
 }
 
 #[test]

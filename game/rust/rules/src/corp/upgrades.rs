@@ -160,6 +160,13 @@ impl Game {
     /// Physical card identity is important here. A second copy in HQ, or
     /// in a different root, cannot benefit from a server-local effect.
     pub fn local_modifiers(&self, target: &Piece, ice: bool) -> impl Iterator<Item = Modifier> {
+        self.local_modifier_sources(target, ice).map(|(_, m)| m)
+    }
+    pub(super) fn local_modifier_sources(
+        &self,
+        target: &Piece,
+        ice: bool,
+    ) -> impl Iterator<Item = (&Piece, Modifier)> {
         self.servers
             .iter()
             .find(|s| {
@@ -169,9 +176,12 @@ impl Game {
             .into_iter()
             .flat_map(|s| &s.root)
             .filter(|p| p.rezzed && !self.suppressed(p.uid))
-            .filter_map(|p| definition(p.id))
-            .flat_map(|d| d.modifiers)
-            .copied()
+            .flat_map(|p| {
+                definition(p.id)
+                    .into_iter()
+                    .flat_map(|d| d.modifiers)
+                    .map(move |m| (p, *m))
+            })
     }
 
     pub fn root_rez_cost(&self, p: &Piece) -> Option<i16> {

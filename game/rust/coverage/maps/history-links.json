@@ -1,0 +1,36 @@
+[
+  {
+    "ts": "tests/engine/mumbadRunner.test.ts:254",
+    "title": "Rebirth changes only to another identity of the same faction",
+    "assertions": [
+      258,
+      259,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history_links.rs::rebirth_identity_change_is_a_distinct_board_event_linked_to_the_original_play"
+    ],
+    "digest": "3774036fa991d43e333c7b58"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:357",
+    "title": "NRDB 1034 · JK can reinstall herself with a fresh object and empty counters",
+    "assertions": [
+      364,
+      365,
+      366,
+      369,
+      370,
+      371,
+      372,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history_links.rs::janaina_grants_the_same_public_install_across_private_hq_choices"
+    ],
+    "digest": "411a1bed79b909a331244722"
+  }
+]

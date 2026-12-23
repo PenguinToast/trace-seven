@@ -18,6 +18,12 @@ pub(super) fn project(g: &Game, seat: Side) -> Option<Value> {
     next_access(g, &mut choices);
     run_instructions(g, &mut choices);
     ice_types(g, &mut choices);
+    for &source in &g.printed_ice_locks {
+        if let Some(lock) = definition(source.print).and_then(|d| d.ice?.paid_lock) {
+            choices.push(json!({"source":g.journal_handle(source), "id":source.print,
+                "valueMessage":msg(lock.label).fields, "effectMessage":msg(lock.effect).fields}));
+        }
+    }
     private_faces(g, seat, &mut choices);
     runner_cards(g, &mut choices);
     run_declarations(g, &mut choices);
@@ -217,6 +223,13 @@ fn run_declarations(g: &Game, choices: &mut Vec<Value>) {
         .as_ref()
         .filter(|r| r.phase != crate::run::Window::RunEnd)
     {
+        for &(id, source) in &run.protected_prints {
+            let effect = msg("Copies of this card can’t be stolen or trashed this run.");
+            choices.push(
+                json!({"source":g.public_handle(source.handle),"id":source.print,
+                "effectMessage":effect.fields,"valueMessage":printed(id).fields}),
+            );
+        }
         for &(id, source) in &run.free_steals {
             let effect = msg("Steal the next copy accessed this run, ignoring all costs.");
             let value = printed(id);
@@ -286,8 +299,9 @@ fn temporary_effects(g: &Game, choices: &mut Vec<Value>) {
             );
         }
     }
-    for pending in &g.deferred_derezzes {
-        if let crate::corp::temporary::DelayedDerez::Ice { source, site, .. } = pending
+    for pending in g.delayed_derezzes() {
+        let source = &pending.source;
+        if let crate::corp::temporary::DerezTarget::Ice { site, .. } = &pending.target
             && g.corp.scored.iter().any(|p| p.uid == source.uid)
             && g.server(site).is_some()
         {

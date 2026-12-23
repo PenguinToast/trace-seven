@@ -9,11 +9,15 @@ use crate::{
 use serde_json::{Value, from_slice, to_vec};
 
 mod agenda;
+mod agenda_audit;
+mod asset_audit;
+mod equipment_audit;
+mod identity;
 
 pub(super) struct Board {
     pub game: Game,
     seed: String,
-    pub hold_encounter: bool,
+    held_window: Option<(Side, &'static str)>,
     pub accesses: Vec<String>,
     pub installs: Vec<crate::Uid>,
 }
@@ -32,7 +36,7 @@ impl Board {
         let mut board = Self {
             game,
             seed,
-            hold_encounter: false,
+            held_window: None,
             accesses: Vec::new(),
             installs: Vec::new(),
         };
@@ -40,14 +44,19 @@ impl Board {
         board
     }
 
+    /// Keep an explicit stop for this seat across moves and restored branches.
+    pub fn hold(&mut self, side: Side, window: &'static str) {
+        self.held_window = Some((side, window));
+    }
+
     fn present(&mut self) {
         // Apply the same automatic passes as a Smart game. Always stop on
         // an actual decision, even if the next test selector would miss it.
         for _ in 0..64 {
             let actions = self.game.actions();
-            let hold = self.hold_encounter
-                && self.game.side == Side::Runner
-                && self.game.window() == Some("encounter-ice");
+            let hold = self.held_window.is_some_and(|(seat, window)| {
+                seat == self.game.side && self.game.window() == Some(window)
+            });
             let mode = if hold { Mode::Always } else { Mode::Smart };
             match priority::policy(&self.game, &actions, mode, !hold) {
                 Decision::Stop => return,
@@ -75,7 +84,7 @@ impl Board {
         let other = Self {
             game,
             seed: self.seed.clone(),
-            hold_encounter: self.hold_encounter,
+            held_window: self.held_window,
             accesses: self.accesses.clone(),
             installs: self.installs.clone(),
         };
@@ -173,3 +182,31 @@ impl Board {
         self.choose(|a| a["kind"] == "run" && a["server"] == server);
     }
 }
+
+mod cost_cases;
+
+mod target_cases;
+
+mod roots;
+
+mod ice_windows;
+
+mod installation;
+
+mod interrupts;
+mod program_audit;
+
+mod event_audit;
+
+mod operation_modes;
+
+mod ice_rows;
+
+mod rig_audit;
+
+mod ice_choices;
+mod upgrade_audit;
+
+mod amounts;
+mod operation_costs;
+mod shared_legality;

@@ -352,7 +352,8 @@ impl Game {
         p.agenda = 0;
         p.credits = 0;
         p.power = 0;
-        p.power_spent = false;
+        p.empty = Default::default();
+        p.credit_spent = 0;
         p.clear_advancement();
         p.used = None;
         p.rezzed = false;
@@ -396,24 +397,22 @@ impl Game {
         Ok(p)
     }
 
-    pub(crate) fn ice_discount_from_agendas(&self) -> i16 {
+    pub(super) fn ice_discounts_from_agendas(&self) -> impl Iterator<Item = (&Piece, i16)> {
         self.corp
             .scored
             .iter()
             .filter(|p| p.agenda > 0)
-            .map(|p| {
+            .flat_map(|p| {
                 definition(p.id)
                     .into_iter()
                     .flat_map(|d| d.modifiers)
-                    .filter_map(|m| match m {
+                    .filter_map(move |m| match m {
                         trace7_cards::Modifier::IceRezDiscountPerAgendaCounter(n) => {
-                            Some(n * p.agenda)
+                            Some((p, n * p.agenda))
                         }
                         _ => None,
                     })
-                    .sum::<i16>()
             })
-            .sum()
     }
 
     pub(crate) fn corp_clicks(&self) -> i16 {
@@ -504,7 +503,10 @@ impl Game {
         self.place_in_score_area(
             piece,
             side,
-            from == Some(Location::Discard),
+            Some(ScoreEntry {
+                side,
+                from_archives: from == Some(Location::Discard),
+            }),
             Acquisition::Direct(from),
         )?;
         if side == Side::Runner {
@@ -522,7 +524,15 @@ impl Game {
         side: Side,
         from_archives: bool,
     ) -> Result<()> {
-        self.place_in_score_area(piece, side, from_archives, Acquisition::Direct(None))?;
+        self.place_in_score_area(
+            piece,
+            side,
+            Some(ScoreEntry {
+                side,
+                from_archives,
+            }),
+            Acquisition::Direct(None),
+        )?;
         Ok(())
     }
 
@@ -531,11 +541,17 @@ impl Game {
         piece: Piece,
         side: Side,
         from: Location,
+        suppressed: bool,
     ) -> Result<Option<EventRef>> {
+        // Entry abilities are evaluated in the original zone. Once moved,
+        // the agenda no longer belongs to the suppressed server.
         self.place_in_score_area(
             piece,
             side,
-            from == Location::Discard,
+            (!suppressed).then_some(ScoreEntry {
+                side,
+                from_archives: from == Location::Discard,
+            }),
             Acquisition::Agenda(from),
         )
     }
@@ -544,18 +560,17 @@ impl Game {
         &mut self,
         mut piece: Piece,
         side: Side,
-        from_archives: bool,
+        entry: Option<ScoreEntry>,
         from: Acquisition,
     ) -> Result<Option<EventRef>> {
         let previous = piece.agenda;
         if matches!(from, Acquisition::Agenda(_)) {
             piece.clear_advancement();
         }
-        if let Some(rule) = piece.scoring() {
-            let n = (rule.added_counters)(ScoreEntry {
-                side,
-                from_archives,
-            });
+        if let Some(entry) = entry
+            && let Some(rule) = piece.scoring()
+        {
+            let n = (rule.added_counters)(entry);
             piece.agenda = piece.agenda.checked_add(n).ok_or("Agenda counter limit")?;
         }
         self.add_points(piece, side, previous, from)

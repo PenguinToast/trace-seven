@@ -7,10 +7,23 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Batch {
     actor: Side,
+    /// Preserve the firing copy across prevention and suspended payments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    firing_ice: Option<Uid>,
     targets: Vec<Uid>,
     skipped: Vec<PrintId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     grip: Vec<Uid>,
+    /// Only direct, unprevented rig trashes count. The selected list can
+    /// shrink before the last prevention decision, including across saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    payout: Option<TrashPayout>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct TrashPayout {
+    source: Uid,
+    per: i16,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -63,7 +76,7 @@ fn can_protect(g: &Game, source: &Piece, target: &Piece, actor: Side) -> bool {
 
 /// Gather adjacent members of a direct trash batch, including targets
 /// against which more than one protection source can be used.
-pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid) -> bool {
+pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid, firing_ice: Option<Uid>) -> bool {
     let Some(target) = g.rig.iter().find(|p| p.uid == uid) else {
         return false;
     };
@@ -79,7 +92,9 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid) -> bool {
     }
     if let Some(Task::ProtectRig(batch)) = g.queue.last_mut()
         && batch.actor == actor
+        && batch.firing_ice == firing_ice
         && batch.skipped.is_empty()
+        && batch.payout.is_none()
     {
         if !batch.targets.contains(&uid) {
             batch.targets.push(uid);
@@ -87,8 +102,10 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid) -> bool {
     } else {
         g.queue.push(Task::ProtectRig(Box::new(Batch {
             actor,
+            firing_ice,
             targets: vec![uid],
             grip: Vec::new(),
+            payout: None,
             skipped: Vec::new(),
         })));
     }
@@ -96,6 +113,24 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid) -> bool {
 }
 
 impl Batch {
+    pub(crate) fn selected(actor: Side, targets: Vec<Uid>) -> Self {
+        Self {
+            actor,
+            firing_ice: None,
+            targets,
+            skipped: Vec::new(),
+            grip: Vec::new(),
+            payout: None,
+        }
+    }
+
+    pub(crate) fn for_credits(actor: Side, targets: Vec<Uid>, source: Uid, per: i16) -> Self {
+        Self {
+            payout: Some(TrashPayout { source, per }),
+            ..Self::selected(actor, targets)
+        }
+    }
+
     /// Snapshot both zones before protection. A protection cost can move
     /// one of these physical cards or draw a new card into the grip.
     pub(crate) fn select(
@@ -106,6 +141,7 @@ impl Batch {
     ) -> Self {
         Self {
             actor,
+            firing_ice: None,
             targets: g
                 .rig
                 .iter()
@@ -113,6 +149,7 @@ impl Batch {
                 .map(|p| p.uid)
                 .collect(),
             skipped: Vec::new(),
+            payout: None,
             grip: if grip {
                 g.runner.hand.iter().map(|p| p.uid).collect()
             } else {
@@ -146,10 +183,19 @@ impl Batch {
                 return ask(g, Pending::Protection(Box::new(offer)));
             }
         }
+        let mut trashed = 0i16;
         for uid in self.targets {
             if g.rig.iter().any(|p| p.uid == uid) {
-                g.trash_unpreventable(self.actor, uid)?;
+                g.trash_after_protection(self.actor, uid, true, self.firing_ice)?;
+                trashed += 1;
             }
+        }
+        if let Some(payout) = self.payout {
+            g.card_gain(
+                payout.source,
+                self.actor,
+                payout.per.saturating_mul(trashed),
+            )?;
         }
         if !self.grip.is_empty() {
             let hand: Vec<_> = g

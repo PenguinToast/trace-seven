@@ -233,7 +233,19 @@ pub(super) fn counter(
         _ => unreachable!(),
     };
     let public = w.public_uid(card).is_some();
-    let n = delta.unsigned_abs();
+    let draw = match entry.fact {
+        Fact::Counter {
+            purpose:
+                Some(trace7_live::manual::CounterPurpose::Draw {
+                    requested,
+                    cost,
+                    remaining: 0,
+                }),
+            ..
+        } => Some((requested, cost)),
+        _ => None,
+    };
+    let n = draw.map_or(delta.unsigned_abs(), |(_, cost)| u16::from(cost));
     let suffix = if n == 1 { "counter" } else { "counters" };
     let name = if label == "badPub" {
         "bad publicity"
@@ -241,11 +253,7 @@ pub(super) fn counter(
         label
     };
     let units = json!({"key":format!("{{n}} {name} {suffix}"),"args":{"n":n}});
-    if let Fact::Counter {
-        purpose: Some(trace7_live::manual::CounterPurpose::Draw(requested)),
-        ..
-    } = entry.fact
-    {
+    if let Some((requested, _)) = draw {
         let key = if requested == 1 {
             "Runner spends {counter} to draw {n} card"
         } else {
@@ -255,7 +263,7 @@ pub(super) fn counter(
         return row(
             "other",
             Some(Side::Runner),
-            attributed(spend, public.then_some(card)),
+            attributed(spend, w.origin(entry).or(public.then_some(card))),
         );
     }
     if kind == CounterKind::Advancement && delta > 0 {

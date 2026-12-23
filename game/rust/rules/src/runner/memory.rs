@@ -281,4 +281,9 @@ pub(crate) fn reduce(g: &mut Game, n: u8, virus: i16, chess: i16, utility: i16) 
     penalty.virus += virus;
     penalty.chess += chess;
     penalty.utility += utility;
+
+    // The loss and any resulting program selections resolve together.
+    // Waiting for the queue to drain would discard the operation and
+    // run its completion triggers before the Runner has freed the MU.
+    super::enforce_memory(g);
 }

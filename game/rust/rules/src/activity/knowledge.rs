@@ -14,6 +14,14 @@ impl Game {
         self.looks[side as usize].extend(cards.iter().take(n).map(|p| (deck, p.id)));
     }
 
+    pub(crate) fn inspect_hand(&mut self, side: Side, owner: Side) {
+        self.disclose();
+        if self.activity.is_some() {
+            let ids = self.player(owner).hand.iter().map(|p| p.id).collect();
+            self.record_reminder(Occurrence::InspectHand { side, owner, ids });
+        }
+    }
+
     pub(crate) fn look_at_top(&mut self, side: Side, deck: Side, n: usize, public_count: bool) {
         self.inspect_prefix(side, deck, n, public_count, false);
     }

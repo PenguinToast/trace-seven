@@ -92,15 +92,27 @@ pub(crate) fn funding(g: &Game, p: &Piece) -> i16 {
     let Some((_, amount)) = source(g) else {
         return 0;
     };
+    // Only the discount is capped. Income from the sacrificed card may
+    // still fund the additional payment.
+    let reduction = if p.id.card().kind == crate::Kind::Event {
+        amount.min(install::price(g, p).base)
+    } else {
+        amount
+    };
     candidates(g, p)
-        .map(|(_, funds)| amount.saturating_add(funds))
+        .map(|(_, funds)| reduction.saturating_add(funds))
         .max()
         .unwrap_or(0)
 }
 
+/// Even when no credits can be discounted, the Runner may sacrifice a
+/// card before paying. Defer credit allocation until that choice closes.
+pub(crate) fn available(g: &Game, piece: &Piece) -> Option<(Uid, i16)> {
+    source(g).filter(|_| candidates(g, piece).next().is_some())
+}
+
 pub(crate) fn offer(g: &mut Game, piece: Piece, destination: Destination) -> Result<()> {
-    let Some((source, amount)) = source(g).filter(|_| candidates(g, &piece).next().is_some())
-    else {
+    let Some((source, amount)) = available(g, &piece) else {
         return complete(g, piece, destination, 0);
     };
     let optional = match destination {
@@ -232,7 +244,7 @@ fn complete(g: &mut Game, mut piece: Piece, destination: Destination, amount: i1
         }
         g.runner_state.install_discount = 0;
     } else {
-        let cost = install::cost(g, &piece).saturating_sub(amount).max(0);
+        let cost = install::price(g, &piece).discounted(amount);
         if amount == 0
             || cost <= pay::event(g, piece.id)
                 && definition(piece.id).is_some_and(|d| g.runner.hand.len() >= required(d))

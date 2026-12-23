@@ -27,6 +27,13 @@ A face-up ice uses its observed strength, including active effects. A
 hypothetical ice may still differ when its strength depends on other cards
 or counters.
 
+The [Runner planner](ai/src/runner/planning/sequence.rs) checks whether
+earlier visits can fund a winning run. It prices the actual order of
+payments, saves enough cards for damage and counts temporary credits only
+until that run ends. A successful-run reward can pay access costs but
+cannot fund the encounter before it. After each decision the planner
+rechecks the public defenses and remaining budget.
+
 ## Independent decisions
 
 From `game/rust/` compare the same typed offers and seat-visible inputs
@@ -41,28 +48,30 @@ Use both reports before claiming policy equivalence.
 cargo build --locked -p trace7-ai --example compare_policy
 node --experimental-strip-types ai/comparison.mjs 8 160
 node --experimental-strip-types ai/comparison.mjs 2 80 --teacher-force
+node --experimental-strip-types ai/comparison.mjs 8 160 --teacher-force
 ```
 
 ### Comparison during the port
 
 The two-seed run matched all 875 decisions across both seats, two deck
-pairs and three difficulties. In the eight-seed run, 20 of 96 games reached
-a different policy choice, four on Hard Corp and sixteen on Hard Runner.
-The first disagreement ended each comparison. Of the other games, 42
-finished and 34 reached the 160-step cap. Both engines agreed on boards
-and menus for all 5,715 decisions.
+pairs and three difficulties. With eight seeds the policies agreed on
+6,164 of 6,170 decisions before stopping each game at its first disagreement.
+All six disagreements came from Hard Runner, three on each deck pair.
+Hard Runner matched 1,093 of 1,099 choices. Of the 90 games that stayed in
+agreement, 47 finished and 43 reached the 160-step cap.
 
-Following the reference choice past policy disagreements gave 1,247
-matching Hard Runner decisions out of 1,316, including 644 of 682 with
-the Starter decks and 603 of 634 with Boosted. All 16 games reached the
-same boards and menus, six through completion and ten through the cap.
+Following the reference choices for all 96 games gave 6,377 matching
+decisions out of 6,387. Hard Runner matched 1,306 of 1,316, including
+678 of 682 with Starter and 628 of 634 with Boosted. Hard Corp matched
+all 964 decisions. Easy and Medium Runner matched all 2,354 decisions.
+Forty-eight games finished and 48 reached the cap.
 
-An additional teacher-forced run followed all 2,354 Easy and Medium Runner
-decisions across the same eight seeds and two deck pairs. All choices,
-legal menus and nine observed memory fields agreed. Eighteen games
-completed and fourteen reached the 160-step cap. This narrower run covers
-neither the Corp nor Hard policy. Native self-play is a separate completion
-check. A finished game can still contain different choices.
+The compared boards, menus and observed memory fields agreed throughout
+these runs. The comparison covers nine Runner memory fields at every
+difficulty and additional card knowledge on Hard. It excludes private
+intentions, including [plans for later visits](ai/src/runner/closing/visits.rs).
+Native self-play checks completion separately. A finished game can still
+contain different choices.
 
 ## Checks
 
@@ -97,7 +106,7 @@ output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
 
 The migration run covered 27 pairings and 99 games. All 99 finished, with
-49 Corp wins and 50 Runner wins. The bots made 60,571 decisions and started
-1,209 runs, including 790 basic runs. These results exercise native play
+56 Corp wins and 43 Runner wins. The bots made 61,262 decisions and started
+1,222 runs, including 752 basic runs. These results exercise native play
 through the final decision. For action agreement against the TypeScript
 policy, use the paired comparison above.

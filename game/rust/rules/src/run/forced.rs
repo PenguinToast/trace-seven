@@ -20,7 +20,6 @@ pub(super) struct Outer {
     schedule: Option<crate::triggers::Schedule>,
     subs: Vec<Sub>,
     copies: u16,
-    encounter_rows: usize,
     bypassed: Option<Uid>,
     assigned: Vec<Uid>,
     added_types: Vec<(Uid, Uid, std::borrow::Cow<'static, str>)>,
@@ -38,7 +37,8 @@ pub(super) struct Outer {
     blocked: bool,
     activated: bool,
     advanced: Option<Uid>,
-    trash_limit: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    spent_trash: Vec<Uid>,
     prevented: bool,
     index: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,7 +119,6 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<Piece>>) -> Result<()> {
         schedule: r.schedule.take(),
         subs: std::mem::take(&mut r.subs),
         copies: r.copies,
-        encounter_rows: r.encounter_rows,
         bypassed: r.bypassed.take(),
         assigned: std::mem::take(&mut r.assigned),
         added_types: std::mem::take(&mut r.added_types),
@@ -135,7 +134,7 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<Piece>>) -> Result<()> {
         blocked: r.breaks.blocked,
         activated: r.breaks.activated,
         advanced: r.advanced_before_removal,
-        trash_limit: r.trash_limit_reached,
+        spent_trash: std::mem::take(&mut r.spent_trash),
         prevented: std::mem::take(&mut r.encounter_prevented),
     });
     g.side = Side::Runner;
@@ -158,7 +157,6 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.subs = outer.subs;
     r.assigned = outer.assigned;
     r.copies = outer.copies;
-    r.encounter_rows = outer.encounter_rows;
     r.bypassed = outer.bypassed;
     r.added_types = outer.added_types;
     r.card_types = outer.card_types;
@@ -173,7 +171,7 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.breaks.blocked = outer.blocked;
     r.breaks.activated = outer.activated;
     r.advanced_before_removal = outer.advanced;
-    r.trash_limit_reached = outer.trash_limit;
+    r.spent_trash = outer.spent_trash;
     r.encounter_prevented = outer.prevented;
     r.encounter_index = outer.index;
     if r.forced.is_empty() && r.phase == Window::Initiation && r.interrupted.is_some() {

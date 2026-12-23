@@ -127,6 +127,7 @@ impl Board<'_> {
         let visible = self.hand_visible(owner);
         let mut stats = Player {
             identity: Some(p.identity.id),
+            identity_counters: self.counters(&p.identity),
             face: p.identity.face,
             limit: g.hand_limit(owner) as i64,
             scored: p.scored.iter().map(|q| self.observed(q, zone)).collect(),

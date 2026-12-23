@@ -1,11 +1,6 @@
 use crate::ice::{Hit, Trash};
 use crate::shared::prelude::*;
 
-const CHOSEN_HIT: Subroutine = Subroutine::Damage(Hit {
-    after: crate::ice::AfterDamage::ExtraIfChosenType(1),
-    ..Hit::net(1)
-});
-
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "rime",
@@ -119,7 +114,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 effect: "Net damage from these subroutines does 1 more net damage if it trashes this type.",
             }),
             triggers: &[on(Event::Encountered, order(Orders::ChooseCardType))],
-            ice: Some(ice(&[CHOSEN_HIT; 3])),
+            ice: Some(crate::Ice {
+                chosen_damage: Some((crate::behavior::Damage::Net, 1)),
+                ..ice(&[Subroutine::Damage(Hit::net(1)); 3])
+            }),
             ..Definition::EMPTY
         },
     ),

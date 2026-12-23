@@ -11,11 +11,42 @@ use trace7_live::manual::{
     view,
 };
 
+mod agenda_audit;
+mod asset_audit;
+mod avoidance;
+mod gain_audit;
+mod history_links;
+mod ice_identity;
+mod ice_targets;
+mod ledger;
+mod operation_modes;
+mod payment_audit;
+mod program_install;
+mod resource_information;
+mod roots;
+mod runner_events;
+
+struct Frame {
+    seats: [Value; 2],
+    observers: Option<[Value; 2]>,
+}
+
+impl Frame {
+    fn view(&self, viewer: &str) -> Value {
+        if let Some(observers) = &self.observers
+            && matches!(viewer, "public" | "omni")
+        {
+            return observers[usize::from(viewer == "omni")].clone();
+        }
+        perspective::project(&self.seats, viewer).unwrap()
+    }
+}
+
 struct Table {
     game: ManualMatch,
-    frames: Vec<[Value; 2]>,
+    frames: Vec<Frame>,
     links: [Anchors; 2],
-    observers: Option<[Value; 2]>,
+    tracks: Option<Box<crate::native::matches::timeline::Tracks>>,
 }
 
 impl Table {
@@ -24,13 +55,16 @@ impl Table {
             game,
             frames: Vec::new(),
             links: Default::default(),
-            observers: None,
+            tracks: None,
         }
     }
     fn position(data: Value) -> Self {
         Self::new(ManualMatch::from_puzzle(&data).unwrap())
     }
     fn apply(&mut self, a: Action) {
+        self.apply_in(a, binding(&self.game));
+    }
+    fn apply_in(&mut self, a: Action, mut at: Binding<'_>) {
         let game = &mut self.game;
         let g = game.trusted_game();
         let actor = g.side;
@@ -43,7 +77,7 @@ impl Table {
         let slots = Slots::capture(game);
         game.begin_recording();
         game.apply(actor, game.revision(), i).unwrap();
-        let at = binding(game);
+        at.step = game.revision() as u32;
         let (_, frame) = at
             .save_step(game, game.trusted_game().activity(), None)
             .unwrap();
@@ -53,11 +87,11 @@ impl Table {
             facts.bind_slots(&slots);
             facts.anchors = self.links.clone();
             if let Some(prev) = self.frames.last() {
-                facts.offsets(prev)
+                facts.offsets(&prev.seats)
             }
             let mut next = [Anchors::default(), Anchors::default()];
             let kind = offer["kind"].as_str().unwrap();
-            let mut sparse = false;
+            let mut sparse = self.tracks.is_some();
             let frames = SIDES.map(|seat| {
                 let mut board = board::view(game, seat);
                 let projected = facts.project(game, seat, actor, kind, &mut board);
@@ -65,15 +99,25 @@ impl Table {
                 next[seat as usize] = projected.anchors;
                 board
             });
-            let observers = sparse.then(|| {
-                crate::native::matches::timeline::test_views(game, facts, actor, kind, &frames)
-            });
-            (frames, next, observers)
+            let (observers, tracks) = sparse
+                .then(|| {
+                    crate::native::matches::timeline::test_tracks(
+                        game,
+                        facts,
+                        actor,
+                        kind,
+                        &frames,
+                        self.tracks.as_deref(),
+                    )
+                })
+                .unzip();
+            (frames, next, observers, tracks)
         };
-        let (current, _, watchers) = render(game, Events::capture(game));
-        let (restored, links, observers) = render(&resumed, Events::derive(&resumed, &activity));
+        let (current, _, watchers, _) = render(game, Events::capture(game));
+        let (restored, links, observers, tracks) =
+            render(&resumed, Events::derive(&resumed, &activity));
         assert_eq!(watchers, observers);
-        self.observers = observers;
+        self.tracks = tracks;
         for (left, right) in current.iter().zip(&restored) {
             for field in [
                 "boardReceipts",
@@ -88,7 +132,10 @@ impl Table {
         }
         *game = resumed;
         self.links = links;
-        self.frames.push(restored);
+        self.frames.push(Frame {
+            seats: restored,
+            observers,
+        });
     }
     fn choose(&mut self, pick: impl Fn(&Action) -> bool) {
         for _ in 0..32 {
@@ -106,13 +153,13 @@ impl Table {
         self.choose(|x| *x == a);
     }
     fn last(&self) -> &[Value; 2] {
-        self.frames.last().unwrap()
+        &self.frames.last().unwrap().seats
     }
     fn lines(&self, seat: &str) -> Vec<String> {
         self.frames
             .iter()
             .flat_map(|b| {
-                let v = perspective::project(b, seat).unwrap();
+                let v = b.view(seat);
                 v["log"]
                     .as_array()
                     .unwrap()
@@ -543,7 +590,7 @@ fn liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed() {
                 );
                 let [corp, runner] = t.last();
                 assert_eq!(corp["focus"]["id"], identity);
-                let [public, omni] = t.observers.as_ref().unwrap();
+                let [public, omni] = t.frames.last().unwrap().observers.as_ref().unwrap();
                 for (v, known) in [(corp, true), (omni, true), (runner, false), (public, false)] {
                     let reason = if known {
                         json!({"kind":"card","id":ice})
@@ -590,7 +637,7 @@ fn liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed() {
             assert!(g.server("rd").unwrap().ice[0].rezzed);
             assert_eq!((g.corp.credits, g.bad_pub), (0, u8::from(!tag)));
             if tag {
-                let previous = &t.frames[t.frames.len() - 2][Runner as usize];
+                let previous = &t.frames[t.frames.len() - 2].seats[Runner as usize];
                 assert_eq!(
                     previous["logMessages"].as_array().unwrap().last().unwrap()["cause"]["kind"],
                     "hidden"
@@ -604,3 +651,4 @@ fn liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed() {
         }
     }
 }
+mod toll;

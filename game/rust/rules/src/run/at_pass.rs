@@ -192,7 +192,7 @@ pub(crate) fn answer(
             Action::Answer(false),
         ) => Ok(()),
         (SwapOnce, Action::Select(uid)) if other_ice(g, ice).any(|q| q == uid) => {
-            runner::exchange(g, ice, uid)
+            runner::swap_ice(g, crate::Side::Runner, ice, uid)
         }
         (MillForFired, Action::Answer(true)) => {
             let top = g.runner.deck.first().ok_or(INVALID)?.uid;

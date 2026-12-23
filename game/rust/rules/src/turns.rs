@@ -313,7 +313,7 @@ impl Game {
     /// A sole mandatory target with no cost or loss can resolve inside
     /// its parent move. Manual windows retain every explicit selection.
     /// Unknown effects, private reveals and optional decisions always stop.
-    fn resolve_forced(&mut self) -> Result<Vec<Action>> {
+    pub(crate) fn resolve_forced(&mut self) -> Result<Vec<Action>> {
         for _ in 0..128 {
             if self.funding.is_none() {
                 self.settle()?;
@@ -681,6 +681,7 @@ impl Game {
         self.runner_state.assignments.clear();
         self.runner_state.painted.clear();
         self.runner_state.primary_types.clear();
+        self.printed_ice_locks.clear();
         self.runner_state.no_rez.clear();
         self.runner_state.no_access.clear();
         self.runner_state.access_from_heap.clear();
@@ -761,11 +762,7 @@ impl Game {
                 // Finish all end-of-turn decisions before resetting the
                 // active side or expiring this turn's flags.
                 self.queue.push(effects::Task::EndTurn);
-                // Run each delayed instruction independently, after the
-                // turn triggers and before the next player's turn begins.
-                for _ in &self.deferred_derezzes {
-                    self.queue.push(effects::Task::DerezEnd);
-                }
+                self.queue_delayed_derezzes();
                 runner::turn_end(self)?;
                 let sources: Vec<_> = self
                     .servers
@@ -786,12 +783,10 @@ impl Game {
                         .corp
                         .scored
                         .iter()
-                        .filter(|p| p.agenda > 0)
+                        .filter(|p| p.agenda > 0 && self.matches_trigger(p, Event::DiscardEnded))
                         .map(|p| p.uid)
                         .collect();
-                    for uid in scored.into_iter().rev() {
-                        self.trigger(uid, Event::DiscardEnded)?;
-                    }
+                    self.queue_triggers_on(Event::DiscardEnded, None, scored, Vec::new());
                     self.scored_reactions(Event::ScoredTurnEnded, false)?;
                     self.trigger_rezzed_roots(Event::TurnEnded)?;
                     if self.matches_trigger(&self.corp.identity, Event::DiscardEnded) {

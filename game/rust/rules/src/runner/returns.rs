@@ -227,6 +227,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             }
             if cards == Some(GripInstall::ProgramsDuringRun) {
                 g.queue.push(Task::RunnerAfter(super::After::ExpireProgram {
+                    source,
                     target: *uid,
                 }));
             }

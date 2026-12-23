@@ -91,6 +91,7 @@ pub enum After {
         search: trace7_cards::selection::StackChoice,
     },
     SearchBreaker(Uid),
+    RevealBreaker(Uid),
     SearchHost(Uid),
     SearchForTurn(Uid),
     ShuffleHeld,
@@ -100,6 +101,7 @@ pub enum After {
         target: Uid,
     },
     ExpireProgram {
+        source: Uid,
         target: Uid,
     },
     CountAccess,
@@ -140,6 +142,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             )
         }
         After::SearchBreaker(source) => super::routes::search(g, source),
+        After::RevealBreaker(source) => g.reveal_breaker_from_stack(source),
         After::SearchForTurn(source) => {
             super::temporary::offer(g, source, super::ProgramPrompt::Stack)
         }
@@ -151,14 +154,13 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             },
         ),
         After::Modes(progress) => interrupt(g, Pending::Modes(progress)),
-        After::ExpireProgram { target } => {
+        After::ExpireProgram { source, target } => {
             if let Some(run) = &mut g.run
                 && g.rig
                     .iter()
                     .any(|p| p.uid == target && !p.id.card().has_subtype("trojan"))
-                && !run.trash_on_end.contains(&target)
             {
-                run.trash_on_end.push(target);
+                run.defer_trash(source, target, g.queue.origin());
             }
             Ok(())
         }
@@ -500,11 +502,9 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             if eligible {
                 out.push(Action::Runner(Choice::Confirm(true)));
             }
-            if *offer == HeapOffer::Encounter && super::reactions::can_skip_copies(g, *source) {
-                out.push(Action::Runner(Choice::SkipEncounterCopies(*source)));
-            } else {
-                out.push(Action::Runner(Choice::Confirm(false)));
-            }
+            // The order menu can decline a group. Once the Runner picks a
+            // physical card, declining that install leaves its siblings.
+            out.push(Action::Runner(Choice::Confirm(false)));
         }
         Pending::HeapProgram { source } => out.extend(heap_targets(g, *source).map(pick)),
         Pending::HeapBatch { candidates, .. } => {
@@ -581,16 +581,6 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)
         }
         (Pending::ShuffleCopy { .. }, Choice::Pass) => finish(g),
-        (
-            Pending::InstallFromHeap {
-                source,
-                offer: HeapOffer::Encounter,
-            },
-            Choice::SkipEncounterCopies(uid),
-        ) if source == *uid && super::reactions::can_skip_copies(g, source) => {
-            g.queue.pop();
-            finish(g)
-        }
         (Pending::InstallFromHeap { .. }, Choice::Confirm(false)) => finish(g),
         (
             Pending::InstallFromHeap {

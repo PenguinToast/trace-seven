@@ -2,7 +2,12 @@ import { recovery, registrations } from './recovery.mjs'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { source } from './source.mjs'
+import { digest, source } from './source.mjs'
+
+// A change to loop instrumentation can change a trace without changing
+// the test module itself. Bind both the planner and the worker.
+const collector = digest(['source.mjs', 'observe.mjs'].map(file =>
+  readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n'))
 
 export const root = fileURLToPath(new URL('../../', import.meta.url))
 export const folder = root + 'rust/target/test-coverage/'
@@ -16,6 +21,17 @@ export function mappedSuites() {
 }
 export const files = readdirSync(root + 'tests', { recursive: true })
   .filter(name => name.endsWith('.ts')).sort().map(name => 'tests/' + name)
+
+// Choose suites from reference sources, independent of their mappings.
+// A newly added registration in any of these families must fail closed.
+export function required(file) {
+  if (!file.endsWith('.test.ts')) return false
+  if (file.startsWith('tests/matches/')) return true
+  if (!file.startsWith('tests/engine/')) return false
+  const name = file.slice('tests/engine/'.length, -'.test.ts'.length)
+  return /^(audit|outcomes|amount)/.test(name) ||
+    /(Audit|CardOutcomes|Amounts)$/.test(name) || name === 'programInstall'
+}
 
 export function inventory({ prepare, select, observed }) {
   const exports = new Map(), hashes = new Map(), checks = new Map()
@@ -38,7 +54,7 @@ export function inventory({ prepare, select, observed }) {
       const plan = folder + 'plans/' + file + '.json'
       mkdirSync(dirname(plan), { recursive: true })
       mkdirSync(dirname(folder + 'runs/' + file), { recursive: true })
-      writeFileSync(plan, JSON.stringify(result.plan))
+      writeFileSync(plan, JSON.stringify({ ...result.plan, collector }))
     }
     if (suite && select(file)) suites.push([file, result.sites])
   }
@@ -50,7 +66,8 @@ export function inventory({ prepare, select, observed }) {
     if (traceRequired && existsSync(path)) {
       const trace = JSON.parse(readFileSync(path))
       const stale = Object.entries(trace.hashes).find(([file, hash]) => hashes.get(file) !== hash)
-      if (stale) problems.push(file + ' stale observation of ' + stale[0])
+      if (trace.collector !== collector) problems.push(file + ' stale collector, rerun collect.mjs')
+      else if (stale) problems.push(file + ' stale observation of ' + stale[0])
       else runs = trace.runs
     } else if (traceRequired) problems.push(file + ' has no observation')
     if (!sites.length) problems.push(file + ' has no identified registrations')

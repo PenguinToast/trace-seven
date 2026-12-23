@@ -4,18 +4,6 @@
 use super::*;
 
 #[derive(Default)]
-pub(super) struct SelectionView {
-    pub hint: Option<Message>,
-    pub naming: Option<&'static str>,
-    pub group: Value,
-    pub steps: Value,
-    pub progress: Value,
-    pub split: Value,
-    pub group_a: Option<u8>,
-    pub effects: Value,
-}
-
-#[derive(Default)]
 pub(super) struct DecisionView {
     pub phase: &'static str,
     pub prompt: Option<Message>,
@@ -35,31 +23,6 @@ pub(super) struct RunView {
     pub source: Value,
     pub current: Value,
     pub prior_access: Value,
-}
-
-impl SelectionView {
-    fn write(self, out: &mut Value) {
-        if let Some(hint) = self.hint {
-            out["pickHintMessage"] = hint.fields;
-        }
-        if let Some(name) = self.naming {
-            out["naming"] = name.into();
-        }
-        if let Some(mask) = self.group_a {
-            out["splitGroupA"] = mask.into();
-        }
-        for (key, data) in [
-            ("pickGroup", self.group),
-            ("pickSteps", self.steps),
-            ("pickProgress", self.progress),
-            ("splitEffects", self.split),
-            ("effectChoices", self.effects),
-        ] {
-            if !data.is_null() {
-                out[key] = data;
-            }
-        }
-    }
 }
 
 impl DecisionView {
@@ -134,7 +97,7 @@ impl Board<'_> {
         out["servers"] = g.servers.iter().map(|s| {
             let mut site = json!({"id":s.id, "marked":g.runner_state.mark.as_deref()==Some(&s.id), "label":server_label(&s.id)});
             if let Some(r) = &g.run {
-                let upgrades: Vec<_> = r.lingering.iter().filter(|(id,_)| id == &s.id).map(|(_,id)| id.name()).collect();
+                let upgrades: Vec<_> = r.lingering.iter().filter(|(id,_)| id == &s.id).map(|(_,source)| source.print.name()).collect();
                 if !upgrades.is_empty() { site["persistentUpgrades"] = upgrades.into(); }
             }
             site["root"]=self.installed(&s.root);
@@ -218,7 +181,7 @@ impl Board<'_> {
         if let Some(intent) = g.movement_choice(seat) {
             out["movementChoice"] = json!(intent);
         }
-        if let Some(batch) = &g.prevention {
+        if let Some(batch) = g.incoming_damage() {
             out["incomingDamage"] = prevention::incoming(g, seat, batch);
         }
         let access = run::viewed_access(g, seat);
@@ -259,7 +222,7 @@ impl Board<'_> {
         if seat != g.side {
             return;
         }
-        let mut offers: Vec<_> = menu.iter().map(|a| action(g, a)).collect();
+        let mut offers = action_offers(g, menu);
         let mode = if g.manual_windows[seat as usize] {
             Mode::Always
         } else {

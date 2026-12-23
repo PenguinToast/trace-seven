@@ -1,0 +1,1504 @@
+[
+  {
+    "ts": "tests/matches/identityActions.test.ts:8",
+    "variants": [
+      {
+        "title": "the_zwicky_group_invisible_hands checks the top card only after resolving Hedge Fund",
+        "params": [
+          {
+            "id": "the_zwicky_group_invisible_hands",
+            "accept": true
+          },
+          {
+            "id": "the_zwicky_group_invisible_hands",
+            "accept": false
+          }
+        ]
+      },
+      {
+        "title": "nuvem_sa_law_of_the_land checks the top card only after resolving Hedge Fund",
+        "params": [
+          {
+            "id": "nuvem_sa_law_of_the_land",
+            "accept": true
+          },
+          {
+            "id": "nuvem_sa_law_of_the_land",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      17,
+      18,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::resolving_an_operation_offers_the_top_card_to_zwicky_or_nuvem"
+    ],
+    "digest": "4b7f37257d5f4723a405cf7d"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:8",
+    "variants": [
+      {
+        "title": "the_zwicky_group_invisible_hands checks the top card only after resolving Hedge Fund",
+        "params": [
+          {
+            "id": "the_zwicky_group_invisible_hands",
+            "@tests/matches/identityActions.test.ts:9:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "the_zwicky_group_invisible_hands",
+            "@tests/matches/identityActions.test.ts:9:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "nuvem_sa_law_of_the_land checks the top card only after resolving Hedge Fund",
+        "params": [
+          {
+            "id": "nuvem_sa_law_of_the_land",
+            "@tests/matches/identityActions.test.ts:9:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "nuvem_sa_law_of_the_land",
+            "@tests/matches/identityActions.test.ts:9:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::resolving_an_operation_offers_the_top_card_to_zwicky_or_nuvem"
+    ],
+    "digest": "4b7f37257d5f4723a405cf7d"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:23",
+    "title": "bangun_when_disaster_strikes offers its special install in a remote",
+    "params": [
+      {
+        "id": "bangun_when_disaster_strikes",
+        "accept": false
+      },
+      {
+        "id": "bangun_when_disaster_strikes",
+        "accept": true
+      }
+    ],
+    "assertions": [
+      33,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::remote_install_reactions_keep_their_face_and_destination_constraints"
+    ],
+    "digest": "21ba8fd63a181ba2e109e417"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:23",
+    "variants": [
+      {
+        "title": "bangun_when_disaster_strikes offers its special install in a remote",
+        "params": [
+          {
+            "id": "bangun_when_disaster_strikes",
+            "@tests/matches/identityActions.test.ts:24:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "bangun_when_disaster_strikes",
+            "@tests/matches/identityActions.test.ts:24:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "a_teia_ip_recovery offers its special install in a remote",
+        "params": [
+          {
+            "id": "a_teia_ip_recovery",
+            "@tests/matches/identityActions.test.ts:24:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "a_teia_ip_recovery",
+            "@tests/matches/identityActions.test.ts:24:5": 1,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          }
+        ]
+      },
+      {
+        "title": "asa_group_security_through_vigilance offers its special install in a remote",
+        "params": [
+          {
+            "id": "asa_group_security_through_vigilance",
+            "@tests/matches/identityActions.test.ts:24:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "asa_group_security_through_vigilance",
+            "@tests/matches/identityActions.test.ts:24:5": 1,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::remote_install_reactions_keep_their_face_and_destination_constraints"
+    ],
+    "digest": "21ba8fd63a181ba2e109e417"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:23",
+    "variants": [
+      {
+        "title": "a_teia_ip_recovery offers its special install in a remote",
+        "params": [
+          {
+            "id": "a_teia_ip_recovery",
+            "accept": false
+          }
+        ]
+      },
+      {
+        "title": "asa_group_security_through_vigilance offers its special install in a remote",
+        "params": [
+          {
+            "id": "asa_group_security_through_vigilance",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      36,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::remote_install_reactions_keep_their_face_and_destination_constraints"
+    ],
+    "digest": "21ba8fd63a181ba2e109e417"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:23",
+    "variants": [
+      {
+        "title": "a_teia_ip_recovery offers its special install in a remote",
+        "params": [
+          {
+            "id": "a_teia_ip_recovery",
+            "accept": true
+          }
+        ]
+      },
+      {
+        "title": "asa_group_security_through_vigilance offers its special install in a remote",
+        "params": [
+          {
+            "id": "asa_group_security_through_vigilance",
+            "accept": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      36,
+      37,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::remote_install_reactions_keep_their_face_and_destination_constraints"
+    ],
+    "digest": "21ba8fd63a181ba2e109e417"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:42",
+    "title": "419 sees the new ice only if both players allow it",
+    "params": [
+      {
+        "result": "expose"
+      },
+      {
+        "result": "pay"
+      }
+    ],
+    "assertions": [
+      52,
+      55,
+      56,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::exposing_an_install_requires_consent_then_a_chance_to_pay"
+    ],
+    "digest": "38e5ee04a6058c042983f4e1"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:42",
+    "title": "419 sees the new ice only if both players allow it",
+    "params": [
+      {
+        "result": "no"
+      }
+    ],
+    "assertions": [
+      55,
+      56,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::exposing_an_install_requires_consent_then_a_chance_to_pay"
+    ],
+    "digest": "38e5ee04a6058c042983f4e1"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:42",
+    "title": "419 sees the new ice only if both players allow it",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:43:3": {
+          "index": 0,
+          "key": "expose"
+        },
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityActions.test.ts:43:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityActions.test.ts:43:3": 2,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::exposing_an_install_requires_consent_then_a_chance_to_pay"
+    ],
+    "digest": "38e5ee04a6058c042983f4e1"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:64",
+    "title": "Hayley can buy a second hardware for one click or leave it in the grip",
+    "params": [
+      {
+        "take": true
+      },
+      {
+        "take": false
+      }
+    ],
+    "assertions": [
+      74,
+      75,
+      76,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hayley_can_buy_the_second_copy_without_an_extra_click"
+    ],
+    "digest": "30c477837b43d8b4cfca9507"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:64",
+    "title": "Hayley can buy a second hardware for one click or leave it in the grip",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:65:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "akamatsu_mem_chip"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:65:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hayley_can_buy_the_second_copy_without_an_extra_click"
+    ],
+    "digest": "30c477837b43d8b4cfca9507"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:80",
+    "title": "Topan installs an icebreaker at a discount and suffers meat damage",
+    "assertions": [
+      89,
+      90,
+      91,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::topan_discounts_a_breaker_and_deals_damage"
+    ],
+    "digest": "c7d545de571b998f2b0bbfc7"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:80",
+    "title": "Topan installs an icebreaker at a discount and suffers meat damage",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "cleaver"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::topan_discounts_a_breaker_and_deals_damage"
+    ],
+    "digest": "c7d545de571b998f2b0bbfc7"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:94",
+    "title": "Kabonesa Wu can fail to find, or rent two breakers and remove both at turn end",
+    "assertions": [
+      106,
+      109,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::kabonesa_can_miss_then_rent_and_remove_two_different_breakers"
+    ],
+    "digest": "7def0621bb8fe67668064219"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:94",
+    "title": "Kabonesa Wu can fail to find, or rent two breakers and remove both at turn end",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:102:3": 0
+      },
+      {
+        "@tests/matches/identityActions.test.ts:102:3": {
+          "index": 1,
+          "key": "cleaver"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:102:3": {
+          "index": 2,
+          "key": "unity"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::kabonesa_can_miss_then_rent_and_remove_two_different_breakers"
+    ],
+    "digest": "7def0621bb8fe67668064219"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:94",
+    "title": "Kabonesa Wu can fail to find, or rent two breakers and remove both at turn end",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:102:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityActions.test.ts:102:3": {
+          "index": 1,
+          "key": "cleaver"
+        },
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "cleaver"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:102:3": {
+          "index": 2,
+          "key": "unity"
+        },
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "unity"
+        }
+      },
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "unity"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::kabonesa_can_miss_then_rent_and_remove_two_different_breakers"
+    ],
+    "digest": "7def0621bb8fe67668064219"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:94",
+    "title": "Kabonesa Wu can fail to find, or rent two breakers and remove both at turn end",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::kabonesa_can_miss_then_rent_and_remove_two_different_breakers"
+    ],
+    "digest": "7def0621bb8fe67668064219"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:112",
+    "title": "Saraswati installs with advancement in either an existing or a new remote",
+    "params": [
+      {
+        "existing": false
+      },
+      {
+        "existing": true
+      }
+    ],
+    "assertions": [
+      121,
+      122,
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::saraswati_advances_at_a_new_or_an_existing_remote"
+    ],
+    "digest": "4987aa4bab1a8169cb5e3ec2"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:112",
+    "title": "Saraswati installs with advancement in either an existing or a new remote",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:113:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:113:3": 0,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityActions.test.ts:113:3": 1,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:113:3": 1,
+        "@tests/matches/choices.ts:8:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::saraswati_advances_at_a_new_or_an_existing_remote"
+    ],
+    "digest": "4987aa4bab1a8169cb5e3ec2"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:128",
+    "variants": [
+      {
+        "title": "Synapse removes a tag and gains two credits with an install",
+        "params": [
+          {
+            "take": true
+          }
+        ]
+      },
+      {
+        "title": "Synapse removes a tag and gains two credits without an install",
+        "params": [
+          {
+            "take": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      137,
+      138,
+      139,
+      140,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::synapse_gains_credits_and_removes_the_tag_even_without_installing"
+    ],
+    "digest": "b8b5263174509f9ffbeb8eda"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:128",
+    "variants": [
+      {
+        "title": "Synapse removes a tag and gains two credits with an install",
+        "params": [
+          {
+            "take": true,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "take": true,
+            "@tests/matches/choices.ts:8:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Synapse removes a tag and gains two credits without an install",
+        "params": [
+          {
+            "take": false,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::synapse_gains_credits_and_removes_the_tag_even_without_installing"
+    ],
+    "digest": "b8b5263174509f9ffbeb8eda"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:143",
+    "title": "A first tag triggers both Reality Plus and Sebastião in active player order",
+    "params": [
+      {
+        "gain": true
+      },
+      {
+        "gain": false
+      }
+    ],
+    "assertions": [
+      157,
+      158,
+      159,
+      160,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::the_active_corp_chooses_its_tag_reward_before_the_runner_installs"
+    ],
+    "digest": "1f3afc4d53d90766def8be2c"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:143",
+    "title": "A first tag triggers both Reality Plus and Sebastião in active player order",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:144:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityActions.test.ts:144:3": 0,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityActions.test.ts:144:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityActions.test.ts:144:3": 1,
+        "@tests/matches/choices.ts:8:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::the_active_corp_chooses_its_tag_reward_before_the_runner_installs"
+    ],
+    "digest": "1f3afc4d53d90766def8be2c"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:164",
+    "title": "Ob can skip a search, fail to find, leave ice unrezzed or pay its additional cost",
+    "params": [
+      {
+        "pick": "pass"
+      }
+    ],
+    "assertions": [
+      175,
+      185,
+      186,
+      187,
+      188,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::ob_distinguishes_passing_searching_installing_and_paying_additional_rez_costs"
+    ],
+    "digest": "759aa5996674f0f289da33bc"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:164",
+    "title": "Ob can skip a search, fail to find, leave ice unrezzed or pay its additional cost",
+    "params": [
+      {
+        "pick": "decline"
+      }
+    ],
+    "assertions": [
+      175,
+      177,
+      185,
+      186,
+      187,
+      188,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::ob_distinguishes_passing_searching_installing_and_paying_additional_rez_costs"
+    ],
+    "digest": "759aa5996674f0f289da33bc"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:164",
+    "title": "Ob can skip a search, fail to find, leave ice unrezzed or pay its additional cost",
+    "params": [
+      {
+        "pick": "install"
+      },
+      {
+        "pick": "rez"
+      }
+    ],
+    "assertions": [
+      175,
+      177,
+      182,
+      185,
+      186,
+      187,
+      188,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::ob_distinguishes_passing_searching_installing_and_paying_additional_rez_costs"
+    ],
+    "digest": "759aa5996674f0f289da33bc"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:164",
+    "title": "Ob can skip a search, fail to find, leave ice unrezzed or pay its additional cost",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:165:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "ansel_1_0"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:165:3": 1,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "ansel_1_0"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:165:3": 2,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "ansel_1_0"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:165:3": 2,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityActions.test.ts:165:3": 3,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "ansel_1_0"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:165:3": 3,
+        "@tests/matches/choices.ts:8:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::ob_distinguishes_passing_searching_installing_and_paying_additional_rez_costs"
+    ],
+    "digest": "759aa5996674f0f289da33bc"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:192",
+    "title": "Hyoubu can reveal a single card from either private Runner zone for a credit",
+    "params": [
+      {
+        "pile": "grip"
+      },
+      {
+        "pile": "stack"
+      }
+    ],
+    "assertions": [
+      199,
+      200,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hyoubu_reveals_exactly_one_print_from_the_chosen_zone"
+    ],
+    "digest": "05170a085f373f4957573973"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:192",
+    "title": "Hyoubu can reveal a single card from either private Runner zone for a credit",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:193:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "hyoubu_institute_absolute_clarity"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:193:3": 0,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityActions.test.ts:193:3": 1,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "hyoubu_institute_absolute_clarity"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:193:3": 1,
+        "@tests/matches/choices.ts:8:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hyoubu_reveals_exactly_one_print_from_the_chosen_zone"
+    ],
+    "digest": "05170a085f373f4957573973"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:204",
+    "title": "Mirrormorph offers another distinct action, a credit, or no bonus",
+    "params": [
+      {
+        "result": "gain"
+      },
+      {
+        "result": "decline"
+      }
+    ],
+    "assertions": [
+      213,
+      220,
+      221,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::mirrormorphs_bonus_action_excludes_earlier_actions"
+    ],
+    "digest": "cb31bed2a150a129f55d59d2"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:204",
+    "title": "Mirrormorph offers another distinct action, a credit, or no bonus",
+    "params": [
+      {
+        "result": "action"
+      }
+    ],
+    "assertions": [
+      213,
+      216,
+      217,
+      220,
+      221,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::mirrormorphs_bonus_action_excludes_earlier_actions"
+    ],
+    "digest": "cb31bed2a150a129f55d59d2"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:204",
+    "title": "Mirrormorph offers another distinct action, a credit, or no bonus",
+    "params": [
+      {
+        "@tests/matches/identityActions.test.ts:205:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:205:3": 1,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      },
+      {
+        "@tests/matches/identityActions.test.ts:205:3": 2,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::mirrormorphs_bonus_action_excludes_earlier_actions"
+    ],
+    "digest": "cb31bed2a150a129f55d59d2"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:231",
+    "variants": [
+      {
+        "title": "haas_bioroid_engineering_the_future receives its economic or card bonus on the qualifying action",
+        "params": [
+          {
+            "id": "haas_bioroid_engineering_the_future"
+          }
+        ]
+      },
+      {
+        "title": "near_earth_hub_broadcast_center receives its economic or card bonus on the qualifying action",
+        "params": [
+          {
+            "id": "near_earth_hub_broadcast_center"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      244,
+      245,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::corp_identity_bonuses_follow_the_qualifying_action"
+    ],
+    "digest": "05dd034e43b521496d82f8d6"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:231",
+    "variants": [
+      {
+        "title": "haas_bioroid_engineering_the_future receives its economic or card bonus on the qualifying action",
+        "params": [
+          {
+            "id": "haas_bioroid_engineering_the_future",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "offworld_office"
+            }
+          }
+        ]
+      },
+      {
+        "title": "near_earth_hub_broadcast_center receives its economic or card bonus on the qualifying action",
+        "params": [
+          {
+            "id": "near_earth_hub_broadcast_center",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "offworld_office"
+            }
+          }
+        ]
+      },
+      {
+        "title": "weyland_consortium_built_to_last receives its economic or card bonus on the qualifying action",
+        "params": [
+          {
+            "id": "weyland_consortium_built_to_last",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "offworld_office"
+            }
+          }
+        ]
+      },
+      {
+        "title": "weyland_consortium_building_a_better_world receives its economic or card bonus on the qualifying action",
+        "params": [
+          {
+            "id": "weyland_consortium_building_a_better_world",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "hedge_fund"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::corp_identity_bonuses_follow_the_qualifying_action"
+    ],
+    "digest": "05dd034e43b521496d82f8d6"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:231",
+    "title": "weyland_consortium_built_to_last receives its economic or card bonus on the qualifying action",
+    "params": [
+      {
+        "id": "weyland_consortium_built_to_last"
+      }
+    ],
+    "assertions": [
+      244,
+      245,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::corp_identity_bonuses_follow_the_qualifying_action"
+    ],
+    "digest": "05dd034e43b521496d82f8d6"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:231",
+    "title": "weyland_consortium_building_a_better_world receives its economic or card bonus on the qualifying action",
+    "params": [
+      {
+        "id": "weyland_consortium_building_a_better_world"
+      }
+    ],
+    "assertions": [
+      240,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::corp_identity_bonuses_follow_the_qualifying_action"
+    ],
+    "digest": "05dd034e43b521496d82f8d6"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:249",
+    "title": "Palana gains only one credit from Vic drawing twice and the tag is removed",
+    "assertions": [
+      258,
+      259,
+      260,
+      261,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::palana_gets_one_credit_for_vics_two_draws"
+    ],
+    "digest": "a59de4b308f152b6f1e0f1d9"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:249",
+    "title": "Palana gains only one credit from Vic drawing twice and the tag is removed",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "virtual_intelligence_p_i_you_can_call_me_vic"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::palana_gets_one_credit_for_vics_two_draws"
+    ],
+    "digest": "a59de4b308f152b6f1e0f1d9"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:271",
+    "title": "az_mccaffrey_mechanical_prodigy observes Clone Chip and the virus installed from the heap",
+    "params": [
+      {
+        "id": "az_mccaffrey_mechanical_prodigy"
+      }
+    ],
+    "assertions": [
+      280,
+      287,
+      288,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hardware_and_heap_install_reactions_observe_both_parts_of_clone_chip"
+    ],
+    "digest": "533a59cfcfe8f1bc4860955c"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:271",
+    "variants": [
+      {
+        "title": "az_mccaffrey_mechanical_prodigy observes Clone Chip and the virus installed from the heap",
+        "params": [
+          {
+            "id": "az_mccaffrey_mechanical_prodigy",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "clone_chip"
+            }
+          }
+        ]
+      },
+      {
+        "title": "hiram_0mission_svensson_shadow_of_the_past observes Clone Chip and the virus installed from the heap",
+        "params": [
+          {
+            "id": "hiram_0mission_svensson_shadow_of_the_past",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "clone_chip"
+            }
+          }
+        ]
+      },
+      {
+        "title": "armand_geist_walker_tech_lord observes Clone Chip and the virus installed from the heap",
+        "params": [
+          {
+            "id": "armand_geist_walker_tech_lord",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "clone_chip"
+            }
+          }
+        ]
+      },
+      {
+        "title": "exile_streethawk observes Clone Chip and the virus installed from the heap",
+        "params": [
+          {
+            "id": "exile_streethawk",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "clone_chip"
+            }
+          }
+        ]
+      },
+      {
+        "title": "noise_hacker_extraordinaire observes Clone Chip and the virus installed from the heap",
+        "params": [
+          {
+            "id": "noise_hacker_extraordinaire",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "clone_chip"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hardware_and_heap_install_reactions_observe_both_parts_of_clone_chip"
+    ],
+    "digest": "533a59cfcfe8f1bc4860955c"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:271",
+    "title": "hiram_0mission_svensson_shadow_of_the_past observes Clone Chip and the virus installed from the heap",
+    "params": [
+      {
+        "id": "hiram_0mission_svensson_shadow_of_the_past"
+      }
+    ],
+    "assertions": [
+      280,
+      282,
+      287,
+      288,
+      289,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hardware_and_heap_install_reactions_observe_both_parts_of_clone_chip"
+    ],
+    "digest": "533a59cfcfe8f1bc4860955c"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:271",
+    "variants": [
+      {
+        "title": "armand_geist_walker_tech_lord observes Clone Chip and the virus installed from the heap",
+        "params": [
+          {
+            "id": "armand_geist_walker_tech_lord"
+          }
+        ]
+      },
+      {
+        "title": "exile_streethawk observes Clone Chip and the virus installed from the heap",
+        "params": [
+          {
+            "id": "exile_streethawk"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      280,
+      287,
+      288,
+      291,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hardware_and_heap_install_reactions_observe_both_parts_of_clone_chip"
+    ],
+    "digest": "533a59cfcfe8f1bc4860955c"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:271",
+    "title": "noise_hacker_extraordinaire observes Clone Chip and the virus installed from the heap",
+    "params": [
+      {
+        "id": "noise_hacker_extraordinaire"
+      }
+    ],
+    "assertions": [
+      280,
+      287,
+      288,
+      290,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::hardware_and_heap_install_reactions_observe_both_parts_of_clone_chip"
+    ],
+    "digest": "533a59cfcfe8f1bc4860955c"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:295",
+    "title": "nuvem_sa_law_of_the_land benefits from expending Tree Line from HQ",
+    "params": [
+      {
+        "id": "nuvem_sa_law_of_the_land"
+      }
+    ],
+    "assertions": [
+      305,
+      306,
+      308,
+      309,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::expending_tree_line_rewards_nuvem_or_au_co"
+    ],
+    "digest": "8216b46a3e3b2c193ab16c18"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:295",
+    "title": "nuvem_sa_law_of_the_land benefits from expending Tree Line from HQ",
+    "params": [
+      {
+        "id": "nuvem_sa_law_of_the_land",
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::expending_tree_line_rewards_nuvem_or_au_co"
+    ],
+    "digest": "8216b46a3e3b2c193ab16c18"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:295",
+    "title": "au_co_the_gold_standard_in_clones benefits from expending Tree Line from HQ",
+    "params": [
+      {
+        "id": "au_co_the_gold_standard_in_clones"
+      }
+    ],
+    "assertions": [
+      307,
+      308,
+      309,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::expending_tree_line_rewards_nuvem_or_au_co"
+    ],
+    "digest": "8216b46a3e3b2c193ab16c18"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:312",
+    "title": "Ken and Azmari both react when the named event type matches a run event",
+    "assertions": [
+      322,
+      323,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::ken_and_azmari_both_receive_the_run_event_reward"
+    ],
+    "digest": "ca407294e0ac119ced9d26ee"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:312",
+    "title": "Ken and Azmari both react when the named event type matches a run event",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 6
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::ken_and_azmari_both_receive_the_run_event_reward"
+    ],
+    "digest": "ca407294e0ac119ced9d26ee"
+  },
+  {
+    "ts": "tests/matches/identityActions.test.ts:312",
+    "title": "Ken and Azmari both react when the named event type matches a run event",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/actions.rs::ken_and_azmari_both_receive_the_run_event_reward"
+    ],
+    "digest": "ca407294e0ac119ced9d26ee"
+  }
+]

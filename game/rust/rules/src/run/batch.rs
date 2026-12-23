@@ -182,27 +182,19 @@ fn reacts(g: &Game, ice: Uid) -> bool {
     })
 }
 
-/// Reach the same payment boundaries as a manual break when an earlier
-/// activation can change the credits available for the following one.
-pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
+/// A full break authorizes a sequence of ordinary activations. Each pump
+/// and break has its own cost, funding decision, invocation and reactions.
+pub(super) fn full_break(g: &mut Game, uid: Uid) -> Result<()> {
     let r = active(g)?;
     let ice = r.ice.ok_or(INVALID)?;
     let p = g.piece(uid).ok_or(INVALID)?;
     let action = if let Some((index, _)) = breakers::tool_activation(g, p) {
         Action::Ability { uid, index }
     } else {
-        let alternate = g.preferred_break(p);
-        let b = alternate.or_else(|| breaker(g, p.id)).ok_or(INVALID)?;
-        if alternate.is_none()
-            && r.grip_fee.is_none()
-            && !reacts(g, ice)
-            && !has_reactions(g)
-            && b.pump.counter().is_none()
-            && !matches!(b.payment, trace7_cards::ice::BreakPayment::Virus(_))
-            && !(b.payment.counter().is_some() && b.break_cost > 0)
-        {
-            return Ok(false);
-        }
+        let b = g
+            .preferred_break(p)
+            .or_else(|| breaker(g, p.id))
+            .ok_or(INVALID)?;
         let plan = break_plan(g, uid).ok_or(INVALID)?;
         Action::Encounter(if plan.times > 0 {
             Choice::Pump {
@@ -222,8 +214,7 @@ pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
         .collect();
     let batch = Batch::new(g, &action, &g.uid(ice), rows)?;
     apply(g, action)?;
-    batch.finish(g)?;
-    Ok(true)
+    batch.finish(g)
 }
 
 impl Batch {
@@ -350,6 +341,9 @@ impl Batch {
                     .checked_div(cost)
                     .map_or(usize::MAX, |n| n as usize),
             ),
+            // One grip card pays for one row. Never let a single selection
+            // commit the Runner to a second, unspecified trash cost.
+            Action::Encounter(Choice::GripBreak) => (ice, 1),
             Action::Encounter(Choice::ClickBreak(cost)) => (
                 ice,
                 usize::from(g.runner.clicks.checked_div(cost).ok_or(INVALID)?)
@@ -445,6 +439,16 @@ impl Batch {
             return Err(INVALID);
         }
         Ok(())
+    }
+
+    pub(super) fn pending_grip_break(&self, g: &Game, ice: Uid) -> bool {
+        self.activation == Action::Encounter(Choice::GripBreak)
+            && self.ice == ice
+            && self.source == ice
+            && self.rows.len() == 1
+            && self.pumps.is_none()
+            && self.base.checked_add(1) == Some(g.queue.len())
+            && self.available(g)
     }
 
     pub(super) fn resume_paid(self, g: &mut Game) -> Result<()> {
@@ -596,6 +600,53 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
             .unwrap()
+    }
+
+    #[test]
+    fn grip_cost_tracks_a_selected_row_through_an_interrupted_trash() {
+        let (mut g, ice, _) = encounter("reboot_thicket", "stick_and_poke");
+        assert!(active(&g).unwrap().subs[0].granted);
+        g.runner.hand[0].id = crate::id("steelskin_scarring").unwrap();
+        let cost = g.runner.hand[0].uid;
+        let pay = Action::Select(cost);
+        let activate = Action::Encounter(Choice::GripBreak);
+        for index in [0, 1] {
+            let mut branch = g.clone();
+            let target = active(&branch).unwrap().row_id(index).unwrap();
+            branch
+                .apply_break(activate.clone(), &ice, vec![index])
+                .unwrap();
+            let mut pending = restore(&branch);
+            if index == 0 {
+                // Losing a grant before payment invalidates the quote. It
+                // must not become a purchase of the first printed row.
+                let mut stale = pending.clone();
+                current(&mut stale).unwrap().grants.clear();
+                encounter::refresh_rows(&mut stale).unwrap();
+                assert!(stale.bind("production-rules", ["starter"; 2]).is_err());
+                assert!(stale.apply(pay.clone()).is_err());
+                assert!(stale.runner.hand.iter().any(|p| p.uid == cost));
+            }
+            pending.apply(pay.clone()).unwrap();
+            assert!(active(&pending).unwrap().subs.iter().all(breakers::live));
+            let mut paid = restore(&pending);
+            // The cost now stands. Drop the grant while the trash
+            // reaction waits and move the surviving printed rows up.
+            current(&mut paid).unwrap().grants.clear();
+            encounter::refresh_rows(&mut paid).unwrap();
+            paid.apply(Action::Runner(crate::runner::Choice::Confirm(false)))
+                .unwrap();
+            assert_eq!(
+                paid.runner.discard.iter().filter(|p| p.uid == cost).count(),
+                1
+            );
+            let run = active(&paid).unwrap();
+            assert_eq!(run.subs.len(), 2);
+            assert_eq!(run.row_index(target), (index == 1).then_some(0));
+            for row in &run.subs {
+                assert_eq!(row.broken, row.id == target);
+            }
+        }
     }
 
     #[test]
@@ -773,6 +824,46 @@ mod tests {
         let pump = pump_action(&g);
         assert!(view::action(&g, &pump)["breakQuote"].is_null());
         assert!(g.apply_break(pump, &ice, vec![1]).is_err());
+    }
+
+    #[test]
+    fn full_break_resumes_each_activation_without_prepaying_the_remainder() {
+        let (mut g, _, uid) = encounter("pharos", "cleaver");
+        g.runner.credits = 6;
+        current(&mut g).unwrap().credits = 2;
+        g.manual_funding[Side::Runner as usize] = true;
+        let full = g.actions().into_iter().find(|a|
+            matches!(a, Action::Encounter(Choice::FullBreak { uid: source, cost: 6, .. }) if *source == uid)
+        ).unwrap();
+        g.apply(full).unwrap();
+        // Two pumps, then two activations breaking two rows and one row.
+        // Keep both accounts available until the last payment.
+        for (price, paid, power, broken, part) in [
+            (2, 0, 3, 0, 1),
+            (2, 2, 4, 0, 0),
+            (1, 4, 5, 0, 0),
+            (1, 5, 5, 2, 1),
+        ] {
+            g = restore(&g);
+            assert_eq!(g.funding.as_ref().unwrap().cost, price);
+            assert_eq!(g.runner.credits + active(&g).unwrap().credits, 8 - paid);
+            assert_eq!(strength(&g, uid), Some(power));
+            assert_eq!(
+                active(&g).unwrap().subs.iter().filter(|s| s.broken).count(),
+                broken
+            );
+            g.apply(Action::Funding(part)).unwrap();
+        }
+        assert!(g.funding.is_none());
+        assert_eq!(g.runner.credits, 2);
+        assert_eq!(active(&g).unwrap().credits, 0);
+        assert!(
+            active(&g)
+                .unwrap()
+                .subs
+                .iter()
+                .all(|s| s.broken && s.by == Some(uid))
+        );
     }
 
     #[test]

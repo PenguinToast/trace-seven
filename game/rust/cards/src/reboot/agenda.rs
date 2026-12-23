@@ -422,6 +422,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 Effect::Corp(CorpEffect::TrashResources {
                     count: 2,
                     optional: true,
+                    unpreventable: true,
                 }),
             )],
             ..Definition::EMPTY

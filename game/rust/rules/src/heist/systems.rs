@@ -63,6 +63,19 @@ struct Physical {
     active: Option<Uid>,
 }
 
+impl Physical {
+    /// A reward belongs to the active system. The paid command that
+    /// brought it online or ended the turn resumes with its own cause.
+    fn reward(self, g: &mut Game, credits: i16) -> Result<()> {
+        let source = self
+            .active
+            .and_then(|uid| g.piece(uid))
+            .ok_or("Inactive Heist system")?;
+        let cause = crate::Cause::CardOnly(source.into());
+        g.with_source(cause, |g| g.gain(self.print.card().side, credits))
+    }
+}
+
 fn installed(g: &Game, print: PrintId) -> Option<Uid> {
     let piece = if print.card().side == Runner {
         g.rig.iter().find(|p| p.id == print && p.faceup)
@@ -174,7 +187,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<()> {
             if let Threat::SecondRun(n) = p.text.threat
                 && claim(g, p, Limit::Ordinal).is_some()
             {
-                g.gain(Corp, n)?;
+                p.reward(g, n)?;
             }
             Ok(())
         })?;
@@ -185,7 +198,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<()> {
             Boon::ProtectedRemote { maximum } if remote && ice > 0 => maximum.min(ice as i16),
             Boon::RunEvent(n) if event => {
                 if claim(g, p, Limit::Ordinal).is_some() {
-                    g.gain(Runner, n)?;
+                    p.reward(g, n)?;
                 }
                 return Ok(());
             }
@@ -217,7 +230,7 @@ pub(crate) fn ice_rezzed(g: &mut Game) -> Result<()> {
         if let Threat::RezIce(n) = p.text.threat
             && claim(g, p, Limit::Ordinal).is_some()
         {
-            g.gain(Corp, n)?;
+            p.reward(g, n)?;
         }
         Ok(())
     })
@@ -229,9 +242,7 @@ fn patched(g: &Game, host: PrintId) -> bool {
 
 fn probing(g: &Game) -> bool {
     g.heist.as_ref().is_some_and(|h| h.systems.probing)
-        && g.run
-            .as_ref()
-            .is_some_and(|r| !r.successful && g.server(&r.server).is_some())
+        && g.run.as_ref().is_some_and(|r| r.unsuccessful(g))
 }
 
 pub(crate) fn run_end(g: &mut Game) -> Result<()> {
@@ -272,7 +283,7 @@ pub(crate) fn runner_install(g: &mut Game, kind: Kind) -> Result<()> {
         if let Threat::RunnerInstall(n) = p.text.threat
             && claim(g, p, Limit::Ordinal).is_some()
         {
-            g.gain(Corp, n)?;
+            p.reward(g, n)?;
         }
         Ok(())
     })
@@ -325,7 +336,7 @@ pub(super) fn breach(g: &mut Game, server: &str) -> Result<usize> {
             _ => return Ok(()),
         };
         if claim(g, p, limit).is_some() {
-            g.gain(Runner, credits)?;
+            p.reward(g, credits)?;
             if clicks > 0 {
                 g.gain_clicks(Runner, clicks)?;
             }
@@ -376,7 +387,7 @@ pub(super) fn end_turn(g: &mut Game) -> Result<()> {
             && g.runner.hand.len() >= minimum
             && claim(g, p, Limit::Once).is_some()
         {
-            g.gain(Runner, payout)?;
+            p.reward(g, payout)?;
         }
         Ok(())
     })?;
@@ -385,7 +396,7 @@ pub(super) fn end_turn(g: &mut Game) -> Result<()> {
             && let Some(n) = payout(g, p.text.threat)
             && n > 0
         {
-            g.gain(Corp, n)?;
+            p.reward(g, n)?;
         }
         Ok(())
     })

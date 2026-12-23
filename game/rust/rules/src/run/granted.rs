@@ -268,7 +268,7 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
                     crate::runner::virus::Then::Break(count),
                 );
             }
-            breakers::pay_interface(g, uid, b.payment, 1)?;
+            breakers::pay_interface(g, uid, b.payment)?;
             breakers::select(g, uid, count)?;
             if b.fixed_batch
                 && let Some(s) = current(g)?.breaking.as_mut()

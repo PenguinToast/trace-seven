@@ -1,0 +1,2056 @@
+[
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "title": "au_co_the_gold_standard_in_clones can take or decline the opening ability",
+    "params": [
+      {
+        "id": "au_co_the_gold_standard_in_clones",
+        "accept": true
+      },
+      {
+        "id": "au_co_the_gold_standard_in_clones",
+        "accept": false
+      }
+    ],
+    "assertions": [
+      28,
+      30,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "variants": [
+      {
+        "title": "au_co_the_gold_standard_in_clones can take or decline the opening ability",
+        "params": [
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 2
+          }
+        ]
+      },
+      {
+        "title": "tennin_institute_the_secrets_within can take or decline the opening ability",
+        "params": [
+          {
+            "id": "tennin_institute_the_secrets_within",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "tennin_institute_the_secrets_within",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "tennin_institute_the_secrets_within",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "tennin_institute_the_secrets_within",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "next_design_guarding_the_net can take or decline the opening ability",
+        "params": [
+          {
+            "id": "next_design_guarding_the_net",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "next_design_guarding_the_net",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "next_design_guarding_the_net",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "next_design_guarding_the_net",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "blue_sun_powering_the_future can take or decline the opening ability",
+        "params": [
+          {
+            "id": "blue_sun_powering_the_future",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "blue_sun_powering_the_future",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "blue_sun_powering_the_future",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "blue_sun_powering_the_future",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "apex_invasive_predator can take or decline the opening ability",
+        "params": [
+          {
+            "id": "apex_invasive_predator",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "apex_invasive_predator",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "apex_invasive_predator",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "apex_invasive_predator",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "variants": [
+      {
+        "title": "au_co_the_gold_standard_in_clones can take or decline the opening ability",
+        "params": [
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "tennin_institute_the_secrets_within can take or decline the opening ability",
+        "params": [
+          {
+            "id": "tennin_institute_the_secrets_within",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "id": "tennin_institute_the_secrets_within",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "next_design_guarding_the_net can take or decline the opening ability",
+        "params": [
+          {
+            "id": "next_design_guarding_the_net",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "id": "next_design_guarding_the_net",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:8:3": 1
+          },
+          {
+            "id": "next_design_guarding_the_net",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "blue_sun_powering_the_future can take or decline the opening ability",
+        "params": [
+          {
+            "id": "blue_sun_powering_the_future",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "id": "blue_sun_powering_the_future",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "apex_invasive_predator can take or decline the opening ability",
+        "params": [
+          {
+            "id": "apex_invasive_predator",
+            "@tests/matches/identityTurns.test.ts:17:5": 0,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "sure_gamble"
+            }
+          },
+          {
+            "id": "apex_invasive_predator",
+            "@tests/matches/identityTurns.test.ts:17:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "title": "tennin_institute_the_secrets_within can take or decline the opening ability",
+    "params": [
+      {
+        "id": "tennin_institute_the_secrets_within",
+        "accept": true
+      },
+      {
+        "id": "tennin_institute_the_secrets_within",
+        "accept": false
+      }
+    ],
+    "assertions": [
+      33,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "title": "next_design_guarding_the_net can take or decline the opening ability",
+    "params": [
+      {
+        "id": "next_design_guarding_the_net",
+        "accept": true
+      }
+    ],
+    "assertions": [
+      43,
+      46,
+      47,
+      48,
+      50,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "title": "next_design_guarding_the_net can take or decline the opening ability",
+    "params": [
+      {
+        "id": "next_design_guarding_the_net",
+        "accept": false
+      }
+    ],
+    "assertions": [
+      46,
+      47,
+      48,
+      50,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "title": "blue_sun_powering_the_future can take or decline the opening ability",
+    "params": [
+      {
+        "id": "blue_sun_powering_the_future",
+        "accept": true
+      },
+      {
+        "id": "blue_sun_powering_the_future",
+        "accept": false
+      }
+    ],
+    "assertions": [
+      37,
+      38,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:16",
+    "title": "apex_invasive_predator can take or decline the opening ability",
+    "params": [
+      {
+        "id": "apex_invasive_predator",
+        "accept": true
+      },
+      {
+        "id": "apex_invasive_predator",
+        "accept": false
+      }
+    ],
+    "assertions": [
+      50,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::opening_identity_abilities_offer_both_the_effect_and_a_decline"
+    ],
+    "digest": "fecce2f45b78e00275d6b5a7"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:55",
+    "title": "Azmari observes the actual installed card type and can decline to name one",
+    "params": [
+      {
+        "type": "agenda"
+      },
+      {
+        "type": "asset"
+      },
+      {
+        "type": "decline"
+      },
+      {
+        "type": "event"
+      },
+      {
+        "type": "hardware"
+      },
+      {
+        "type": "ice"
+      },
+      {
+        "type": "identity"
+      },
+      {
+        "type": "operation"
+      },
+      {
+        "type": "program"
+      },
+      {
+        "type": "resource"
+      },
+      {
+        "type": "upgrade"
+      }
+    ],
+    "assertions": [
+      78,
+      79,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::azmari_only_pays_for_the_type_actually_installed"
+    ],
+    "digest": "7680ab6287146faeea84072c"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:55",
+    "title": "Azmari observes the actual installed card type and can decline to name one",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:28:3": 6
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:28:3": 5
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:28:3": 6
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::azmari_only_pays_for_the_type_actually_installed"
+    ],
+    "digest": "7680ab6287146faeea84072c"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:55",
+    "title": "Azmari observes the actual installed card type and can decline to name one",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 2,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 3,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 4,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 5,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 6,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 7,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 8,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 9,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:57:3": 10,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::azmari_only_pays_for_the_type_actually_installed"
+    ],
+    "digest": "7680ab6287146faeea84072c"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:84",
+    "variants": [
+      {
+        "title": "pt_untaian_lifes_building_blocks can advance an ice at the end of the turn",
+        "params": [
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "accept": true
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "accept": false
+          }
+        ]
+      },
+      {
+        "title": "sso_industries_fueling_innovation can advance an ice at the end of the turn",
+        "params": [
+          {
+            "id": "sso_industries_fueling_innovation",
+            "accept": true
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      89,
+      96,
+      97,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::end_of_turn_advancements_charge_only_the_optional_pt_payment"
+    ],
+    "digest": "a825efbd232d5665190fddab"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:84",
+    "variants": [
+      {
+        "title": "pt_untaian_lifes_building_blocks can advance an ice at the end of the turn",
+        "params": [
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 3
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 3
+          }
+        ]
+      },
+      {
+        "title": "sso_industries_fueling_innovation can advance an ice at the end of the turn",
+        "params": [
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:28:3": 3
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:28:3": 3
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::end_of_turn_advancements_charge_only_the_optional_pt_payment"
+    ],
+    "digest": "a825efbd232d5665190fddab"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:84",
+    "variants": [
+      {
+        "title": "pt_untaian_lifes_building_blocks can advance an ice at the end of the turn",
+        "params": [
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "id": "pt_untaian_lifes_building_blocks",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "sso_industries_fueling_innovation can advance an ice at the end of the turn",
+        "params": [
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 0,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "id": "sso_industries_fueling_innovation",
+            "@tests/matches/identityTurns.test.ts:85:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::end_of_turn_advancements_charge_only_the_optional_pt_payment"
+    ],
+    "digest": "a825efbd232d5665190fddab"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:103",
+    "variants": [
+      {
+        "title": "magdalene_keino_chemutai_cryptarchitect accepts after reaching the hand limit",
+        "params": [
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": true
+          }
+        ]
+      },
+      {
+        "title": "magdalene_keino_chemutai_cryptarchitect declines after reaching the hand limit",
+        "params": [
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": false
+          }
+        ]
+      },
+      {
+        "title": "lat_ethical_freelancer accepts after reaching the hand limit",
+        "params": [
+          {
+            "id": "lat_ethical_freelancer",
+            "take": true
+          }
+        ]
+      },
+      {
+        "title": "lat_ethical_freelancer declines after reaching the hand limit",
+        "params": [
+          {
+            "id": "lat_ethical_freelancer",
+            "take": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      113,
+      114,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::discarding_to_hand_size_precedes_the_optional_install_or_draw"
+    ],
+    "digest": "dc4b20a68c094cfa948c66cd"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:103",
+    "variants": [
+      {
+        "title": "magdalene_keino_chemutai_cryptarchitect accepts after reaching the hand limit",
+        "params": [
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 3
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 4
+          }
+        ]
+      },
+      {
+        "title": "magdalene_keino_chemutai_cryptarchitect declines after reaching the hand limit",
+        "params": [
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 3
+          },
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 4
+          }
+        ]
+      },
+      {
+        "title": "lat_ethical_freelancer accepts after reaching the hand limit",
+        "params": [
+          {
+            "id": "lat_ethical_freelancer",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 3
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": true,
+            "@tests/matches/choices.ts:28:3": 4
+          }
+        ]
+      },
+      {
+        "title": "lat_ethical_freelancer declines after reaching the hand limit",
+        "params": [
+          {
+            "id": "lat_ethical_freelancer",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 2
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 3
+          },
+          {
+            "id": "lat_ethical_freelancer",
+            "take": false,
+            "@tests/matches/choices.ts:28:3": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::discarding_to_hand_size_precedes_the_optional_install_or_draw"
+    ],
+    "digest": "dc4b20a68c094cfa948c66cd"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:103",
+    "variants": [
+      {
+        "title": "magdalene_keino_chemutai_cryptarchitect accepts after reaching the hand limit",
+        "params": [
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": true,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "cleaver"
+            }
+          }
+        ]
+      },
+      {
+        "title": "magdalene_keino_chemutai_cryptarchitect declines after reaching the hand limit",
+        "params": [
+          {
+            "id": "magdalene_keino_chemutai_cryptarchitect",
+            "take": false,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "cleaver"
+            }
+          }
+        ]
+      },
+      {
+        "title": "lat_ethical_freelancer accepts after reaching the hand limit",
+        "params": [
+          {
+            "id": "lat_ethical_freelancer",
+            "take": true,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "cleaver"
+            }
+          }
+        ]
+      },
+      {
+        "title": "lat_ethical_freelancer declines after reaching the hand limit",
+        "params": [
+          {
+            "id": "lat_ethical_freelancer",
+            "take": false,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "cleaver"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::discarding_to_hand_size_precedes_the_optional_install_or_draw"
+    ],
+    "digest": "dc4b20a68c094cfa948c66cd"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:117",
+    "title": "Muslihat reveals the top breaker only when taking it",
+    "params": [
+      {
+        "draw": true
+      },
+      {
+        "draw": false
+      }
+    ],
+    "assertions": [
+      126,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::muslihat_can_leave_the_breaker_on_the_stack_or_take_it"
+    ],
+    "digest": "cc86d9045cd3db1c867814ea"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:117",
+    "title": "Muslihat reveals the top breaker only when taking it",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:118:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:118:3": 0,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:118:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:118:3": 1,
+        "@tests/matches/choices.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::muslihat_can_leave_the_breaker_on_the_stack_or_take_it"
+    ],
+    "digest": "cc86d9045cd3db1c867814ea"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:117",
+    "title": "Muslihat reveals the top breaker only when taking it",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:118:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:118:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::muslihat_can_leave_the_breaker_on_the_stack_or_take_it"
+    ],
+    "digest": "cc86d9045cd3db1c867814ea"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:130",
+    "title": "Ayla retrieves a specific set-aside copy after shuffling two away",
+    "assertions": [
+      141,
+      142,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::ayla_retrieves_the_chosen_copy_after_returning_two_to_the_stack"
+    ],
+    "digest": "2fb21e0f7eff3e6d8669c89a"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:130",
+    "title": "Ayla retrieves a specific set-aside copy after shuffling two away",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "ayla_bios_rahim_simulant_specialist"
+        }
+      },
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 1,
+          "key": "creative_commission"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::ayla_retrieves_the_chosen_copy_after_returning_two_to_the_stack"
+    ],
+    "digest": "2fb21e0f7eff3e6d8669c89a"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:145",
+    "title": "Mako can spend the fourth counter for Market Disruption or retain all five events",
+    "params": [
+      {
+        "play": true
+      },
+      {
+        "play": false
+      }
+    ],
+    "assertions": [
+      161,
+      162,
+      163,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::mako_can_spend_the_fourth_counter_or_retain_all_five_events"
+    ],
+    "digest": "9764735b433b2d1e6940bff2"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:145",
+    "title": "Mako can spend the fourth counter for Market Disruption or retain all five events",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:146:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:146:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::mako_can_spend_the_fourth_counter_or_retain_all_five_events"
+    ],
+    "digest": "9764735b433b2d1e6940bff2"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:145",
+    "title": "Mako can spend the fourth counter for Market Disruption or retain all five events",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:146:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "reboot_market_disruption"
+        }
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:146:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::mako_can_spend_the_fourth_counter_or_retain_all_five_events"
+    ],
+    "digest": "9764735b433b2d1e6940bff2"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:167",
+    "title": "Adam excludes the chosen directive before installing the other three",
+    "assertions": [
+      174,
+      175
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::adam_installs_only_the_three_remaining_directives"
+    ],
+    "digest": "5342ed14ce157e1f4f54ea25"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:167",
+    "title": "Adam excludes the chosen directive before installing the other three",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::adam_installs_only_the_three_remaining_directives"
+    ],
+    "digest": "5342ed14ce157e1f4f54ea25"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:167",
+    "title": "Adam excludes the chosen directive before installing the other three",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::adam_installs_only_the_three_remaining_directives"
+    ],
+    "digest": "5342ed14ce157e1f4f54ea25"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:178",
+    "title": "Biotech keeps each facility secret until the flip, then resolves the selected facility",
+    "params": [
+      {
+        "n": 0
+      },
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      188,
+      190,
+      192,
+      193,
+      194,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::biotech_keeps_the_facility_secret_until_flipped_and_resolves_its_effect"
+    ],
+    "digest": "e04c7ece3565d65579b2f0aa"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:178",
+    "title": "Biotech keeps each facility secret until the flip, then resolves the selected facility",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 0,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 1,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 2,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 2,
+        "@tests/matches/choices.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::biotech_keeps_the_facility_secret_until_flipped_and_resolves_its_effect"
+    ],
+    "digest": "e04c7ece3565d65579b2f0aa"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:178",
+    "title": "Biotech keeps each facility secret until the flip, then resolves the selected facility",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:179:3": 2,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::biotech_keeps_the_facility_secret_until_flipped_and_resolves_its_effect"
+    ],
+    "digest": "e04c7ece3565d65579b2f0aa"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:198",
+    "title": "GRNDL and Valencia put their starting bad publicity on the Corp",
+    "assertions": [
+      203,
+      204,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::grndl_and_valencia_stack_bad_publicity_on_the_corp"
+    ],
+    "digest": "b8c8afc698152062ebadd382"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:198",
+    "title": "GRNDL and Valencia put their starting bad publicity on the Corp",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::grndl_and_valencia_stack_bad_publicity_on_the_corp"
+    ],
+    "digest": "b8c8afc698152062ebadd382"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:213",
+    "title": "maxx_maximum_punk_rock applies its start-of-turn bonus",
+    "params": [
+      {
+        "id": "maxx_maximum_punk_rock"
+      }
+    ],
+    "assertions": [
+      228,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::runner_start_checks_the_top_cards_mark_grip_size_or_score_deficit"
+    ],
+    "digest": "f16b8cc683cf1b1a4f6e59d8"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:213",
+    "variants": [
+      {
+        "title": "maxx_maximum_punk_rock applies its start-of-turn bonus",
+        "params": [
+          {
+            "id": "maxx_maximum_punk_rock",
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "maxx_maximum_punk_rock",
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "nyusha_sable_sintashta_symphonic_prodigy applies its start-of-turn bonus",
+        "params": [
+          {
+            "id": "nyusha_sable_sintashta_symphonic_prodigy",
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "nyusha_sable_sintashta_symphonic_prodigy",
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "nathaniel_gnat_hall_one_of_a_kind applies its start-of-turn bonus",
+        "params": [
+          {
+            "id": "nathaniel_gnat_hall_one_of_a_kind",
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "nathaniel_gnat_hall_one_of_a_kind",
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "iain_stirling_retired_spook applies its start-of-turn bonus",
+        "params": [
+          {
+            "id": "iain_stirling_retired_spook",
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "iain_stirling_retired_spook",
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::runner_start_checks_the_top_cards_mark_grip_size_or_score_deficit"
+    ],
+    "digest": "f16b8cc683cf1b1a4f6e59d8"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:213",
+    "title": "nyusha_sable_sintashta_symphonic_prodigy applies its start-of-turn bonus",
+    "params": [
+      {
+        "id": "nyusha_sable_sintashta_symphonic_prodigy"
+      }
+    ],
+    "assertions": [
+      234,
+      237,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::runner_start_checks_the_top_cards_mark_grip_size_or_score_deficit"
+    ],
+    "digest": "f16b8cc683cf1b1a4f6e59d8"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:213",
+    "variants": [
+      {
+        "title": "nathaniel_gnat_hall_one_of_a_kind applies its start-of-turn bonus",
+        "params": [
+          {
+            "id": "nathaniel_gnat_hall_one_of_a_kind"
+          }
+        ]
+      },
+      {
+        "title": "iain_stirling_retired_spook applies its start-of-turn bonus",
+        "params": [
+          {
+            "id": "iain_stirling_retired_spook"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      238,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::runner_start_checks_the_top_cards_mark_grip_size_or_score_deficit"
+    ],
+    "digest": "f16b8cc683cf1b1a4f6e59d8"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:241",
+    "title": "Earth Station flips back on HQ success while SYNC can spend a click to flip back",
+    "params": [
+      {
+        "id": "earth_station_sea_headquarters"
+      }
+    ],
+    "assertions": [
+      247,
+      248,
+      256,
+      258,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::sync_spends_a_second_click_while_earth_station_resets_on_hq_success"
+    ],
+    "digest": "b9f96d288e3bdb35c3681154"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:241",
+    "title": "Earth Station flips back on HQ success while SYNC can spend a click to flip back",
+    "params": [
+      {
+        "id": "sync_everything_everywhere"
+      }
+    ],
+    "assertions": [
+      247,
+      248,
+      251,
+      258,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::sync_spends_a_second_click_while_earth_station_resets_on_hq_success"
+    ],
+    "digest": "b9f96d288e3bdb35c3681154"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:241",
+    "title": "Earth Station flips back on HQ success while SYNC can spend a click to flip back",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:242:3": {
+          "index": 0,
+          "key": "earth_station_sea_headquarters"
+        },
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "earth_station_sea_headquarters"
+        }
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:242:3": {
+          "index": 1,
+          "key": "sync_everything_everywhere"
+        },
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "sync_everything_everywhere"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::sync_spends_a_second_click_while_earth_station_resets_on_hq_success"
+    ],
+    "digest": "b9f96d288e3bdb35c3681154"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:241",
+    "title": "Earth Station flips back on HQ success while SYNC can spend a click to flip back",
+    "params": [
+      {
+        "@tests/matches/identityTurns.test.ts:242:3": {
+          "index": 0,
+          "key": "earth_station_sea_headquarters"
+        },
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:242:3": {
+          "index": 0,
+          "key": "earth_station_sea_headquarters"
+        },
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:242:3": {
+          "index": 0,
+          "key": "earth_station_sea_headquarters"
+        },
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/identityTurns.test.ts:242:3": {
+          "index": 0,
+          "key": "earth_station_sea_headquarters"
+        },
+        "@tests/matches/choices.ts:28:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::sync_spends_a_second_click_while_earth_station_resets_on_hq_success"
+    ],
+    "digest": "b9f96d288e3bdb35c3681154"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:262",
+    "title": "Restoring Humanity and Hoshiko use different end-of-turn conditions",
+    "assertions": [
+      269,
+      270,
+      272,
+      273,
+      274,
+      275,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::restoring_humanity_and_hoshiko_have_independent_end_conditions"
+    ],
+    "digest": "80a8367fd472519ea0761a37"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:262",
+    "title": "Restoring Humanity and Hoshiko use different end-of-turn conditions",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 4
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 5
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::restoring_humanity_and_hoshiko_have_independent_end_conditions"
+    ],
+    "digest": "80a8367fd472519ea0761a37"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:278",
+    "title": "Nebula earns a credit, refunds the next operation click and flips back on HQ success",
+    "assertions": [
+      286,
+      287,
+      290,
+      294,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::nebula_refunds_the_following_operation_click_until_hq_success"
+    ],
+    "digest": "7436d123048a4ff727939960"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:278",
+    "title": "Nebula earns a credit, refunds the next operation click and flips back on HQ success",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::nebula_refunds_the_following_operation_click_until_hq_success"
+    ],
+    "digest": "7436d123048a4ff727939960"
+  },
+  {
+    "ts": "tests/matches/identityTurns.test.ts:278",
+    "title": "Nebula earns a credit, refunds the next operation click and flips back on HQ success",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 2
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 3
+      },
+      {
+        "@tests/matches/choices.ts:28:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/turns.rs::nebula_refunds_the_following_operation_click_until_hq_success"
+    ],
+    "digest": "7436d123048a4ff727939960"
+  }
+]

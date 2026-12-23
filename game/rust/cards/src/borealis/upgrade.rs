@@ -203,10 +203,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 amount: 1,
                             },
                             |g| {
-                                g.queue(&[Effect::LoseClicks(
-                                    Side::Runner,
-                                    g.context().stats.runner_clicks,
-                                )])
+                                g.lose_clicks(Side::Runner, g.context().stats.runner_clicks)?;
+                                g.prevented_damage(Side::Runner, 1, Damage::Core)
                             },
                         ),
                         no: Branch::new(

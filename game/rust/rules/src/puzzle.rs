@@ -78,28 +78,12 @@ impl Game {
         }
     }
 
-    /// Capture the physical origin before moving the agenda. A run may
-    /// access cards from a different server than the one it targeted.
-    pub(crate) fn collected_for_puzzle(&mut self, side: Side, uid: Uid) -> bool {
-        if !self.objective.as_ref().is_some_and(|o| o.solver == side) {
-            return false;
-        }
-        let Some(id) = self.piece(uid).map(|p| p.id) else {
-            return false;
-        };
-        let in_zone = |zone: &[crate::Piece]| zone.iter().any(|p| p.uid == uid);
-        let from = if in_zone(&self.corp.deck) {
-            Some("rd")
-        } else if in_zone(&self.corp.hand) {
-            Some("hq")
-        } else if in_zone(&self.corp.discard) {
-            Some("archives")
-        } else {
-            self.servers
-                .iter()
-                .find(|s| in_zone(&s.root))
-                .map(|s| s.id.as_str())
-        };
+    pub(crate) fn collected_for_puzzle(
+        &mut self,
+        side: Side,
+        id: PrintId,
+        from: Option<&str>,
+    ) -> bool {
         let kind = if side == Side::Corp {
             Kind::Score
         } else {
@@ -107,7 +91,7 @@ impl Game {
         };
         self.objective
             .as_mut()
-            .is_some_and(|o| o.record(kind, id, from))
+            .is_some_and(|o| o.solver == side && o.record(kind, id, from))
     }
 
     /// Only a direct trash by the solver counts. Lost hosts, damage, paid

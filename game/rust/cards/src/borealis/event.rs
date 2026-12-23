@@ -84,7 +84,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "finality",
         &Definition {
-            requires: &[Condition::DamageCostAllowed],
+            pay_requires: &[Condition::DamageCostAllowed],
             pay_extra: CORE_COST,
             play: &[Effect::StartRun(Run {
                 target: Target::Rd,
@@ -141,7 +141,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "running_hot",
         &Definition {
-            requires: &[Condition::DamageCostAllowed],
+            pay_requires: &[Condition::DamageCostAllowed],
             pay_extra: CORE_COST,
             play: &[Effect::GainClicks(3)],
             ..Definition::EMPTY

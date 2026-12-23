@@ -27,7 +27,7 @@ pub(super) fn question<'a>(
         Forfeit => msg("Forfeit an agenda"),
         Sabotage { amount, picked } => {
             let need = amount.saturating_sub(picked.len() + g.corp.deck.len());
-            v.selection.progress = json!({"picked":picked.iter().map(|id|g.uid(*id)).collect::<Vec<_>>(),"limit":amount});
+            v.selection.picked(g, picked, *amount);
             hint(
                 v,
                 if need == 0 {

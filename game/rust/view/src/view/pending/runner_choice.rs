@@ -29,6 +29,15 @@ fn stack_recovery(g: &Game) -> bool {
     )
 }
 
+fn quantity(n: i16) -> Value {
+    let mut row = Message {
+        fields: json!({"key":"{0}","args":{"0":n.to_string()}}),
+    }
+    .action("choice");
+    row["mode"] = n.into();
+    row
+}
+
 pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
     if matches!(&g.runner_pending, Some(Pending::DiscountCost(_))) {
         return match a {
@@ -429,11 +438,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                     .action("choice");
                 }
                 Some(Effect::Predict(trace7_cards::selection::Prediction::Number(_))) => {
-                    let mut row = Message {
-                        fields: json!({"key":"{0}","args":{"0":n.to_string()}}),
-                    }
-                    .action("choice");
-                    row["mode"] = (*n).into();
+                    let mut row = quantity(*n);
                     row["amountOffer"] = json!({"value":n,"deliberate":true});
                     return row;
                 }
@@ -455,26 +460,30 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                     per_access,
                     ..
                 }) => {
-                    let extra = format!("+{}", *n / i16::from(per_access));
-                    let label = Message {
-                        fields: json!({"key":"Access {0}", "args":{"0":extra}}),
-                    };
-                    let mut row = number("Trash {0} cards from your grip", *n)
-                        .join(" · ", label)
-                        .action("choice");
-                    row["mode"] = (*n).into();
-                    if *n == i16::from(minimum) && g.runner.hand.len() >= usize::from(minimum) + 4 {
-                        row["amountOffer"] = json!({"value":n, "preferred":true});
+                    let mut row = quantity(*n);
+                    if g.runner.hand.len() >= usize::from(minimum) + 4 {
+                        let extra = format!("+{}", *n / i16::from(per_access));
+                        let accesses = Message {
+                            fields: json!({"key":"Access {0}", "args":{"0":extra}}),
+                        };
+                        let preview =
+                            number("Trash {0} cards from your grip", *n).join(" · ", accesses);
+                        row["amountOffer"] = json!({
+                            "value":n, "preferred":*n == i16::from(minimum), "preview":preview.fields,
+                        });
                     }
                     return row;
                 }
                 Some(Effect::ClaimAndTrash) => {
-                    let max = g.prompt.and_then(|q| g.piece(q.source)).map(|p| p.credits);
-                    let mut row = number("Take {0}₡", *n)
-                        .join(" · ", msg("Trash this card"))
-                        .action("choice");
-                    row["mode"] = (*n).into();
-                    row["amountOffer"] = json!({"value":n,"preferred":Some(*n)==max});
+                    let mut row = quantity(*n);
+                    if let Some(max) = g.prompt.and_then(|q| g.piece(q.source)).map(|p| p.credits)
+                        && max >= 4
+                    {
+                        let preview = number("Take {0}₡", *n).join(" · ", msg("Trash this card"));
+                        row["amountOffer"] = json!({
+                            "value":n, "preferred":*n == max, "preview":preview.fields,
+                        });
+                    }
                     return row;
                 }
                 Some(Effect::Resolve(event)) => {
@@ -568,19 +577,11 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 row["amountOffer"] =
                     json!({"value":n,"preferred":*n==maximum,"preview":preview.fields});
             }
-            if let Some(Pending::CombinedPump { preferred, fee, .. }) = g.runner_pending {
-                if fee > 0 {
-                    row["creditCost"] = (n + fee).into();
-                    row["amountOffer"] = json!({"value":n,"pay":n + fee});
-                }
-                if preferred == Some(*n) {
-                    row["amountOffer"]["value"] = (*n).into();
-                    row["amountOffer"]["preferred"] = true.into();
-                }
-            }
-            if matches!(&g.runner_pending, Some(Pending::BuyPower { preferred: Some(value), .. } | Pending::VariablePump { preferred: Some(value), .. }) if value == n)
+            if let Some(Pending::CombinedPump { fee, .. }) = g.runner_pending
+                && fee > 0
             {
-                row["amountOffer"] = json!({"value":n,"preferred":true});
+                row["creditCost"] = (n + fee).into();
+                row["amountOffer"] = json!({"value":n,"pay":n + fee});
             }
             row
         }
@@ -590,7 +591,14 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
             };
-            skip_copies(p, matches!(a, Choice::SkipArchiveCopies(_)))
+            skip_copies(
+                p,
+                if matches!(a, Choice::SkipArchiveCopies(_)) {
+                    DeclineScope::Card
+                } else {
+                    DeclineScope::Encounter
+                },
+            )
         }
         Choice::Order(uid) | Choice::OrderPart(uid, _) => {
             use crate::Event::*;
@@ -636,7 +644,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 | EquipmentInstalled
                 | FirstGripProgramInstalled
                 | FirstProgramInstalled
-                | HeapProgramInstalled => Some("install"),
+                | HeapInstalled => Some("install"),
                 Scored => Some("score"),
                 Stolen => Some("steal"),
                 IceRezzed | FirstIceRezzed => Some("rez"),
@@ -650,11 +658,24 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 _ => None,
             };
             g.piece(*uid).map_or(Value::Null, |p| {
-                let mut row =
-                    order_entry(g, p, Some(trigger.event), key, offered.map(|t| t.source));
-                if let Some(subject) = trigger.public_subject(g) {
+                let public = trigger.public_subject(g);
+                let title = public.map(|p| p.id).or_else(|| {
+                    if matches!(a, Choice::OrderPart(..)) && trigger.event == RunnerCardDrawn {
+                        g.ordered_draw_subject(&crate::Action::Runner(a.clone()))
+                    } else {
+                        None
+                    }
+                });
+                let mut row = order_entry(
+                    g,
+                    p,
+                    Some(trigger.event),
+                    key,
+                    title,
+                    offered.map(|t| t.source),
+                );
+                if let Some(subject) = public {
                     row["triggerSubject"] = g.handle(subject).into();
-                    row["labelMessage"] = printed(p.id).join(" · ", printed(subject.id)).fields;
                 }
                 row
             })
@@ -1357,11 +1378,8 @@ impl Board<'_> {
                 candidates,
                 picked,
             } => {
-                v.selection.group = json!({"commitMessage":msg("Host").fields,"distinct":false});
-                v.selection.progress = json!({
-                    "limit":candidates.len(),
-                    "picked":picked.iter().map(|id|g.uid(*id)).collect::<Vec<_>>(),
-                });
+                v.selection.group("Host");
+                v.selection.picked(g, picked, candidates.len());
                 (msg("Host"), g.piece(*source))
             }
             Pending::InstallHeld { source, grant } => {
@@ -1550,11 +1568,8 @@ impl Board<'_> {
                     InterfaceCost::TrashInstalled => msg("Trash an installed Runner card"),
                     InterfaceCost::TrashGrip(1) => msg("Trash a card from the grip"),
                     InterfaceCost::TrashGrip(n) => {
-                        v.selection.group =
-                            json!({"commitMessage":msg("Trash").fields,"distinct":false});
-                        v.selection.progress = json!({
-                            "limit":n, "picked":payment.picked.iter().map(|id|g.uid(*id)).collect::<Vec<_>>(),
-                        });
+                        v.selection.group("Trash");
+                        v.selection.picked(g, &payment.picked, n.into());
                         number("Trash {0} cards from your grip", n)
                     }
                     InterfaceCost::Credits(_) => return,
@@ -1776,8 +1791,15 @@ impl Board<'_> {
                 if replacing.is_empty() {
                     let mut programs = Vec::new();
                     let mut target = None;
-                    for p in runner::replacement_options(g, incoming, replacing) {
-                        let mut row = json!({"uid":g.handle(p),"memory":runner::memory_cost(g,p),"discount":0,"credits":0});
+                    let plan = g.program_quote(incoming);
+                    for contribution in plan.programs {
+                        let p = contribution.piece;
+                        let mut row = json!({
+                            "uid":g.handle(p),
+                            "memory":contribution.memory,
+                            "discount":contribution.discount,
+                            "credits":contribution.credits,
+                        });
                         if let Some(host) = p.host {
                             row["host"] = g.uid(host).into();
                         }
@@ -1786,9 +1808,10 @@ impl Board<'_> {
                         }
                         programs.push(row);
                     }
-                    let mut quote = json!({"memory":runner::memory(g)+runner::memory_cost(g,incoming),"maxMemory":runner::max_memory(g),
-                        "cost":runner::cost(g,incoming),"credits":g.runner.credits});
-                    quote["programs"] = Value::Array(programs);
+                    let mut quote = json!({
+                        "memory":plan.memory, "maxMemory":plan.max_memory,
+                        "cost":plan.cost, "credits":plan.credits, "programs":programs,
+                    });
                     if let Some(uid) = target {
                         quote["target"] = uid.into();
                     }

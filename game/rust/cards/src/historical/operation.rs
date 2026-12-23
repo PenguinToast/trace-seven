@@ -43,6 +43,7 @@ pub(crate) const fn freelancer(count: u8) -> CorpEffect {
     CorpEffect::TrashResources {
         count,
         optional: true,
+        unpreventable: false,
     }
 }
 
@@ -230,7 +231,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "biased_reporting",
         &Definition {
-            play: &[order(Orders::ChooseRigKind)],
+            play: &[order(Orders::ChooseRigKind {
+                per_trashed: 1,
+                per_remaining: 2,
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -402,6 +406,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 &[Effect::Corp(CorpEffect::TrashResources {
                     count: 1,
                     optional: false,
+                    unpreventable: false,
                 })],
             )),
             ..Definition::EMPTY
@@ -510,6 +515,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "death_and_taxes",
         &Definition {
+            decline_window: Some(crate::reactions::Decline::Trashes(
+                Event::InstalledTrashedByRunner,
+            )),
             triggers: &[
                 when(Event::RunnerCardInstalled, crate::shared::offer_corp_credit),
                 when(

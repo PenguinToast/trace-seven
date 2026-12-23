@@ -15,15 +15,39 @@ impl Game {
         }
         fixed_site(self, r.focus?)
     }
+
+    /// A copied instruction may use a different physical ice from the one
+    /// being encountered. Only an installed layer can anchor an inward slot.
+    pub fn inward_ice_install(&self) -> Option<(&str, Uid)> {
+        let r = self.run.as_ref()?;
+        if r.phase != Window::InwardInstall {
+            return None;
+        }
+        let source = r.focus?;
+        let (server, _) = position(self, source)?;
+        Some((server, source))
+    }
 }
 
 fn fixed_site(g: &Game, source: Uid) -> Option<(&str, i16)> {
-    let s = g
-        .servers
-        .iter()
-        .find(|s| s.ice.iter().any(|ice| ice.uid == source))?;
-    let price = g.designated_install_tax(&s.id);
-    Some((&s.id, price))
+    let server = if let Some((site, _)) = position(g, source) {
+        site
+    } else {
+        // An arrow fired from Archives can name that server even though it
+        // has no installed layer. A trash cost on the current ice instead
+        // leaves the encounter at its original server while the arrow fires.
+        let r = g.run.as_ref()?;
+        g.corp
+            .discard
+            .iter()
+            .find(|p| p.uid == source && p.faceup && p.id.card().kind == Kind::Ice)?;
+        if r.ice == Some(source) {
+            &r.server
+        } else {
+            "archives"
+        }
+    };
+    Some((server, g.designated_install_tax(server)))
 }
 
 fn installable(g: &Game, source: InstallFrom, focus: Option<Uid>) -> impl Iterator<Item = &Piece> {
@@ -136,12 +160,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                         r.install_source,
                         InstallFrom::FreeOtherIce | InstallFrom::FreeProtectOther
                     )
-                    .then(|| {
-                        g.servers
-                            .iter()
-                            .find(|s| s.ice.iter().any(|q| Some(q.uid) == r.focus))
-                            .map(|s| s.id.as_str())
-                    })
+                    .then(|| position(g, r.focus?).map(|(server, _)| server))
                     .flatten();
                     out.extend(
                         g.install_destinations(p)
@@ -208,7 +227,14 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             r.trash = None;
             let source = r.focus.ok_or("Missing mill source")?;
             continue_firing(g)?;
-            g.effects(Side::Runner, source, &[Effect::TrashStack(n)])?;
+            g.effects(
+                Side::Runner,
+                source,
+                &[Effect::TrashStack {
+                    by: Side::Runner,
+                    count: n,
+                }],
+            )?;
         }
         (TrashProgram, Encounter(Choice::TrashProgram)) => {
             let r = current(g)?;
@@ -226,7 +252,6 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             // The effect stack resolves the payout after any trash triggers.
             let rule = r.trash.take().ok_or("Missing trash rule")?;
             let source = r.focus.ok_or("Missing trash source")?;
-            r.trash_limit_reached |= rule.once;
             continue_firing(g)?;
             after_trash(g, source, rule)?;
             if matches!(
@@ -234,6 +259,8 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 TrashChoice::PayOrEnd { .. } | TrashChoice::DeclineCore
             ) {
                 g.trash_as_cost(uid)?;
+            } else if rule.chooser == Side::Corp {
+                g.trash_from_subroutine(uid, source)?;
             } else {
                 g.trash_by(rule.chooser, uid)?;
             }
@@ -311,6 +338,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             if let Choice::InstallIce(uid) = choice
                 && let Some((site, index)) = position(g, source)
             {
+                let site = site.to_owned();
                 if lease {
                     g.effects(
                         Side::Corp,
@@ -329,7 +357,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn trash_all(g: &mut Game, target: TrashTarget) -> Result<()> {
+pub(super) fn trash_all(g: &mut Game, source: Uid, target: TrashTarget) -> Result<()> {
     let targets: Vec<_> = g
         .rig
         .iter()
@@ -338,14 +366,38 @@ pub(super) fn trash_all(g: &mut Game, target: TrashTarget) -> Result<()> {
         .collect();
     for uid in targets {
         if g.rig.iter().any(|p| p.uid == uid) {
-            g.trash_by(Side::Corp, uid)?;
+            g.trash_from_subroutine(uid, source)?;
         }
     }
     Ok(())
 }
 
+impl Game {
+    /// Charge direct Corp trashes after rig protection. A borrowed instruction
+    /// belongs to the firing copy, whose own static text sets its allowance.
+    pub(crate) fn spend_ice_trash(&mut self, source: Uid) -> bool {
+        let limited = self.piece(source).is_some_and(|p| {
+            definition(p.id).is_some_and(|d| {
+                d.modifiers
+                    .contains(&trace7_cards::Modifier::SingleRigTrashPerEncounter)
+            })
+        });
+        if !limited || self.suppressed(source) {
+            return true;
+        }
+        let Some(r) = self.run.as_mut() else {
+            return true;
+        };
+        if r.spent_trash.contains(&source) {
+            return false;
+        }
+        r.spent_trash.push(source);
+        true
+    }
+}
+
 pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
-    if rule.once && active(g)?.trash_limit_reached {
+    if rule.chooser == Side::Corp && active(g)?.spent_trash.contains(&uid) && !g.suppressed(uid) {
         return Ok(());
     }
     let eligible = g.rig.iter().any(|p| g.can_target_for_trash(rule.target, p));
@@ -354,7 +406,16 @@ pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
             TrashChoice::EndOrTrash | TrashChoice::DeclineEnds | TrashChoice::PayOrEnd { .. } => {
                 return super::end_from_card(g, uid);
             }
-            TrashChoice::Mill(n) => return g.effects(Side::Runner, uid, &[Effect::TrashStack(n)]),
+            TrashChoice::Mill(n) => {
+                return g.effects(
+                    Side::Runner,
+                    uid,
+                    &[Effect::TrashStack {
+                        by: Side::Runner,
+                        count: n,
+                    }],
+                );
+            }
             TrashChoice::None | TrashChoice::ThenEnd => return after_trash(g, uid, rule),
             TrashChoice::DeclineCore => {
                 return g.damage_from(uid, 1, trace7_cards::behavior::Damage::Core);
@@ -421,12 +482,12 @@ pub(crate) fn install(g: &mut Game, uid: Uid, source: InstallFrom) -> Result<()>
     Ok(())
 }
 
-fn position(g: &Game, uid: Uid) -> Option<(String, usize)> {
+fn position(g: &Game, uid: Uid) -> Option<(&str, usize)> {
     g.servers.iter().find_map(|s| {
         s.ice
             .iter()
             .position(|p| p.uid == uid)
-            .map(|index| (s.id.clone(), index))
+            .map(|index| (s.id.as_str(), index))
     })
 }
 

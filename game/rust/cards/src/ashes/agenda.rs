@@ -9,6 +9,7 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     ("divested_trust", &Definition {
+            decline_window: Some(crate::reactions::Decline::Copies(Event::AgendaStolen)),
         scoring: Some(&Scoring::CORP_EFFECT),
         triggers: &[crate::on_subject(Event::AgendaStolen, |agenda| {
             Effect::Corp(CorpEffect::ForfeitToRecover { agenda, gain: 5 })

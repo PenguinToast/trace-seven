@@ -1,4 +1,5 @@
 use super::*;
+use crate::runner::fixtures::opening;
 use trace7_rules::{Action, Game, Side::Runner, id, puzzle::Position};
 mod decisions;
 
@@ -24,17 +25,6 @@ fn guarded(tutor: bool, hidden: &str) -> (Game, List) {
         *own.entry(id(name).unwrap()).or_default() += 1;
     }
     (opening(position), own)
-}
-
-fn opening(position: Position) -> Game {
-    let mut g = position.open().unwrap();
-    for _ in 0..4 {
-        if g.actions().contains(&Action::Run("rd".into())) {
-            return g;
-        }
-        g.apply(Action::Continue).unwrap();
-    }
-    panic!("No Runner action window");
 }
 
 fn mix(walls: u16, gates: u16) -> List {

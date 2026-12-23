@@ -38,7 +38,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             reactions: &[Reaction::fixed(Event::Rezzed)],
             triggers: &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(3))),
+                on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(3))),
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
                         let facts = g.context().stats;

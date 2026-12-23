@@ -1,0 +1,865 @@
+[
+  {
+    "ts": "tests/engine/auditResources.test.ts:11",
+    "title": "The Source charges before theft and goes away afterward. Human First pays on both theft and scoring",
+    "assertions": [
+      18,
+      19,
+      22,
+      23,
+      24,
+      30,
+      31,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::human_first_collects_from_both_seats_but_the_source_only_taxes_a_theft"
+    ],
+    "digest": "50f354fcca62b92229ef27aa"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:34",
+    "title": "Motivation privately shows one stack card. Woman in the Red Dress reveals the R&D top even if the Corp declines the draw",
+    "assertions": [
+      41,
+      42,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/equipment_audit.rs::turn_start_conceals_motivations_look_but_not_the_declined_red_dress_draw"
+    ],
+    "digest": "f1c41ba129aa98f2aa435cfc"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:34",
+    "title": "Motivation privately shows one stack card. Woman in the Red Dress reveals the R&D top even if the Corp declines the draw",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      45,
+      46
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/equipment_audit.rs::turn_start_conceals_motivations_look_but_not_the_declined_red_dress_draw"
+    ],
+    "digest": "f1c41ba129aa98f2aa435cfc"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:50",
+    "title": "Flint pays for an expose by leaving play, without rezzing the target",
+    "assertions": [
+      54,
+      56,
+      57,
+      58,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/equipment_audit.rs::raymond_flints_self_trash_exposes_the_selected_wall_without_rezzing_it"
+    ],
+    "digest": "995ec4feb688e3e485fb05ed"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:61",
+    "title": "Kasi String becomes a point when charged to four by Daeg, outside a run",
+    "assertions": [
+      68,
+      69,
+      70,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::daeg_can_turn_the_fourth_power_on_kasi_into_a_point_outside_a_run"
+    ],
+    "digest": "03934d733f21aa71ccda40b5"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:73",
+    "title": "Beckman allots a click. She and Zona Sul cannot stay installed while tagged, even with no tag tokens",
+    "assertions": [
+      77,
+      80,
+      81,
+      82,
+      84,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::beckman_and_zona_leave_immediately_on_tagged_status_even_without_tag_tokens"
+    ],
+    "digest": "2edd23518adcd240e771f203"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:73",
+    "title": "Beckman allots a click. She and Zona Sul cannot stay installed while tagged, even with no tag tokens",
+    "params": [
+      {
+        "@tests/engine/auditResources.test.ts:85:3": {
+          "index": 0,
+          "key": "rachel_beckman"
+        }
+      },
+      {
+        "@tests/engine/auditResources.test.ts:85:3": {
+          "index": 1,
+          "key": "zona_sul_shipping"
+        }
+      }
+    ],
+    "assertions": [
+      85,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::beckman_and_zona_leave_immediately_on_tagged_status_even_without_tag_tokens"
+    ],
+    "digest": "2edd23518adcd240e771f203"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:88",
+    "title": "Acme can trash a resource just by an outer ice encounter. An inactive resource waits until its ability returns",
+    "assertions": [
+      94,
+      95,
+      100,
+      103,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::temporary_tags_and_suppressed_abilities_are_rechecked_as_soon_as_the_window_changes"
+    ],
+    "digest": "a5039ba9ab1300c6fb25c06c"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:106",
+    "title": "Manuel grants a second R&D access while tagged by MCA Informant, with no physical tags",
+    "assertions": [
+      112,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::manuel_receives_a_second_rd_access_from_the_informants_tagged_status"
+    ],
+    "digest": "5ecfbe1e025c8bc913cc5cd4"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:120",
+    "title": "Chrome Parlor protects the installation of cybernetics, not later damage",
+    "assertions": [
+      125,
+      126,
+      128,
+      129,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::chrome_parlor_only_prevents_the_cybernetic_install_damage"
+    ],
+    "digest": "af56b118f1e3c2d6cee6c467"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:140",
+    "variants": [
+      {
+        "title": "bio_modeled_network protects against net damage up to its limit and pays its own cost",
+        "params": [
+          {
+            "id": "bio_modeled_network",
+            "damage": "net",
+            "hits": 3,
+            "remaining": 1,
+            "zone": "discard",
+            "price": 0
+          }
+        ]
+      },
+      {
+        "title": "biometric_spoofing protects against core damage up to its limit and pays its own cost",
+        "params": [
+          {
+            "id": "biometric_spoofing",
+            "damage": "core",
+            "hits": 3,
+            "remaining": 1,
+            "zone": "discard",
+            "price": 0
+          }
+        ]
+      },
+      {
+        "title": "caldera protects against core damage up to its limit and pays its own cost",
+        "params": [
+          {
+            "id": "caldera",
+            "damage": "core",
+            "hits": 3,
+            "remaining": 1,
+            "zone": "installed",
+            "price": 6
+          }
+        ]
+      },
+      {
+        "title": "crash_space protects against meat damage up to its limit and pays its own cost",
+        "params": [
+          {
+            "id": "crash_space",
+            "damage": "meat",
+            "hits": 4,
+            "remaining": 1,
+            "zone": "discard",
+            "price": 0
+          }
+        ]
+      },
+      {
+        "title": "jarogniew_mercs protects against meat damage up to its limit and pays its own cost",
+        "params": [
+          {
+            "id": "jarogniew_mercs",
+            "damage": "meat",
+            "hits": 5,
+            "remaining": 1,
+            "zone": "discard",
+            "price": 0
+          }
+        ]
+      },
+      {
+        "title": "guru_davinder protects against net damage up to its limit and pays its own cost",
+        "params": [
+          {
+            "id": "guru_davinder",
+            "damage": "net",
+            "hits": 3,
+            "remaining": 0,
+            "zone": "installed",
+            "price": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      149,
+      150,
+      151,
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::damage_protection_obeys_the_printed_cap_and_the_source_cost"
+    ],
+    "digest": "12df876cab77c8158cca49c7"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:140",
+    "title": "paparazzi protects against meat damage up to its limit and pays its own cost",
+    "params": [
+      {
+        "id": "paparazzi",
+        "damage": "meat",
+        "hits": 3,
+        "remaining": 0,
+        "zone": "installed",
+        "price": 0
+      }
+    ],
+    "assertions": [
+      149,
+      150,
+      151,
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::damage_protection_obeys_the_printed_cap_and_the_source_cost"
+    ],
+    "digest": "12df876cab77c8158cca49c7"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:155",
+    "title": "Citadel and Clone trash the whole grip and prevent all meat damage",
+    "params": [
+      {
+        "id": "citadel_sanctuary"
+      },
+      {
+        "id": "sacrificial_clone"
+      }
+    ],
+    "assertions": [
+      164,
+      165,
+      166,
+      168,
+      169,
+      170,
+      171,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::citadel_and_clone_trash_the_grip_but_only_clone_resets_the_pool_tags_and_physical_rig"
+    ],
+    "digest": "f030260cdc21d10ad5717ed1"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:175",
+    "title": "A paid interrupt can become affordable mid-damage. Tech Trader funds Caldera after Biometric Spoofing",
+    "assertions": [
+      183,
+      184,
+      185,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::tech_trader_makes_caldera_affordable_while_the_same_damage_is_pending"
+    ],
+    "digest": "b07476a88ec69d48abfae3a5"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:188",
+    "title": "After The Cleaners adds damage on the Corp’s priority, Jarogniew can spend additional counters",
+    "assertions": [
+      197,
+      200,
+      201,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::mercs_can_spend_again_after_the_cleaners_increases_incoming_damage"
+    ],
+    "digest": "1550e76f91e86d5f2ba906ac"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:204",
+    "title": "An agenda taken during access pays Jackpot! and Aaron also collects on a Corp score",
+    "assertions": [
+      210,
+      211,
+      212,
+      213,
+      217,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::jackpot_pays_on_access_and_aaron_collects_both_theft_and_score_counters"
+    ],
+    "digest": "8649825daad8f2fa2bb72a1f"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:220",
+    "title": "Dadiana pays below six and trashes herself for three meat if installed with no credits left",
+    "assertions": [
+      225,
+      227,
+      233,
+      234,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::dadiana_stops_at_six_and_deals_three_meat_if_installation_empties_the_pool"
+    ],
+    "digest": "b4b4b4de66bc154614293dca"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:237",
+    "title": "Order of Sol can match an empty pool as each turn starts but pays just once in the same turn",
+    "assertions": [
+      242,
+      244,
+      247,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::order_of_sol_pays_only_once_and_refreshes_on_the_corps_turn"
+    ],
+    "digest": "d742bb78f0b2edd50a26515e"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:250",
+    "title": "Ghost Runner can finish a run payment with no credits in the pool and then leaves play",
+    "assertions": [
+      254,
+      257,
+      258,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::ghost_runner_funds_a_run_but_not_an_ordinary_payment_before_it"
+    ],
+    "digest": "a38e484cfb27852346432286"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:261",
+    "title": "Archives powers Crypt, but Slums cannot pay the trash cost of a card already in Archives",
+    "assertions": [
+      268,
+      271,
+      272,
+      273,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::archives_charges_crypt_but_slums_cannot_replace_trashing_from_archives"
+    ],
+    "digest": "3e730f0cacdbfd30571ca154"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:276",
+    "title": "Wasteland pays on the first self-trash only. Technical Writer and Friend of a Friend still pay fully",
+    "assertions": [
+      284,
+      285,
+      287,
+      288,
+      289,
+      290,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::wasteland_only_pays_for_technical_writer_before_friend_of_a_friend"
+    ],
+    "digest": "a22badb9c2325e04f3cea516"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:304",
+    "variants": [
+      {
+        "title": "Jesminder and Thunder can install biometric_spoofing during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "biometric_spoofing",
+            "type": "core",
+            "damage": 3,
+            "left": 3
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install airbladex_jsrf_ed during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "airbladex_jsrf_ed",
+            "type": "net",
+            "damage": 4,
+            "left": 3
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install feedback_filter during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "feedback_filter",
+            "type": "core",
+            "damage": 3,
+            "left": 3
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install monolith during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "monolith",
+            "type": "core",
+            "damage": 2,
+            "left": 3
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install ramujan_reliant_550_bmi during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "ramujan_reliant_550_bmi",
+            "type": "core",
+            "damage": 2,
+            "left": 3
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install bio_modeled_network during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "bio_modeled_network",
+            "type": "net",
+            "damage": 4,
+            "left": 2
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install sacrificial_clone during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "sacrificial_clone",
+            "type": "meat",
+            "damage": 4,
+            "left": 0
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install crash_space during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "crash_space",
+            "type": "meat",
+            "damage": 4,
+            "left": 3
+          }
+        ]
+      },
+      {
+        "title": "Jesminder and Thunder can install citadel_sanctuary during a damage interrupt after Heartbeat trashes Muertos",
+        "params": [
+          {
+            "id": "citadel_sanctuary",
+            "type": "meat",
+            "damage": 4,
+            "left": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      326,
+      327,
+      328,
+      331,
+      332,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::jesminder_and_thunder_can_install_prevention_while_heartbeat_and_muertos_resolve"
+    ],
+    "digest": "c05d56503d4987a911dbeca5"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:304",
+    "title": "Jesminder and Thunder can install plascrete_carapace during a damage interrupt after Heartbeat trashes Muertos",
+    "params": [
+      {
+        "id": "plascrete_carapace",
+        "type": "meat",
+        "damage": 4,
+        "left": 3
+      }
+    ],
+    "assertions": [
+      326,
+      327,
+      328,
+      329,
+      331,
+      332,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::jesminder_and_thunder_can_install_prevention_while_heartbeat_and_muertos_resolve"
+    ],
+    "digest": "c05d56503d4987a911dbeca5"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:304",
+    "title": "Jesminder and Thunder can install recon_drone during a damage interrupt after Heartbeat trashes Muertos",
+    "params": [
+      {
+        "id": "recon_drone",
+        "type": "net",
+        "damage": 4,
+        "left": 3
+      }
+    ],
+    "assertions": [
+      326,
+      327,
+      328,
+      330,
+      331,
+      332,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::jesminder_and_thunder_can_install_prevention_while_heartbeat_and_muertos_resolve"
+    ],
+    "digest": "c05d56503d4987a911dbeca5"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:335",
+    "title": "Heartbeat can trash again when The Cleaners increases damage and priority returns",
+    "assertions": [
+      346,
+      347,
+      348,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/damage.rs::heartbeat_can_trash_again_after_the_cleaners_returns_priority"
+    ],
+    "digest": "48a4cbab05e606bb84d6ef7d"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:351",
+    "title": "Each link connection meets Globalsec’s threshold and discounts installing Jak",
+    "params": [
+      {
+        "id": "the_helpful_ai"
+      },
+      {
+        "id": "maxwell_james"
+      },
+      {
+        "id": "the_archivist"
+      }
+    ],
+    "assertions": [
+      355,
+      357,
+      360,
+      361,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::each_connection_can_enable_globalsec_and_reduce_jaks_install_price"
+    ],
+    "digest": "e1c3fd8fb3d314cd474f40d1"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:365",
+    "title": "Jak’s free opening run cannot use Corroder. A subsequent ordinary run can",
+    "assertions": [
+      372,
+      375,
+      380,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/resources.rs::jaks_free_run_prevents_corroder_only_for_the_duration_of_that_run"
+    ],
+    "digest": "06e6163458660d5820ec7f6a"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:383",
+    "title": "Always Be Running spends two clicks to break one chosen subroutine once each turn",
+    "assertions": [
+      392,
+      395,
+      396,
+      397,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::always_be_running_spends_two_clicks_on_one_subroutine_once"
+    ],
+    "digest": "faab186e13ceb6af3017f9c9"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:400",
+    "title": "Tyson spends two clicks to put revealed hardware, but no programs, in the grip",
+    "assertions": [
+      406,
+      409,
+      410,
+      411,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::tyson_only_tutors_hardware_and_reveals_the_chosen_copy",
+      "server/src/native/matches/transcript/tests/transactions/resource_information/equipment_audit.rs::tyson_shows_the_corp_which_hardware_entered_the_grip"
+    ],
+    "digest": "1801ae2b798f8c579d8fed55"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:414",
+    "title": "Political Operative can only be installed after HQ success",
+    "assertions": [
+      418,
+      420,
+      422,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::political_operative_requires_an_hq_success_and_not_just_any_central"
+    ],
+    "digest": "1d9a454a9567220b613f40d4"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:425",
+    "title": "Keros misses the first Runner derez if it happened before Keros entered play",
+    "assertions": [
+      436,
+      441,
+      442,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::a_first_derez_before_keros_is_installed_still_consumes_the_opportunity"
+    ],
+    "digest": "ffe4d10fdd86ab6b1df1bab4"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:445",
+    "title": "Slums pays a trash cost with Scrubber and Paricia, but cannot use credits for trashing installed cards",
+    "assertions": [
+      452,
+      457,
+      458,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::slums_can_use_scrubber_and_paricia_but_not_miss_bones_for_removal"
+    ],
+    "digest": "69763cbccd3fd43225e65799"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:461",
+    "title": "Virtual Tour must be trashed. Neutralize All Threats takes precedence when the Runner can pay",
+    "params": [
+      {
+        "forced": false
+      }
+    ],
+    "assertions": [
+      469,
+      474,
+      475,
+      476,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::virtual_tour_allows_imp_unless_neutralize_all_threats_requires_the_paid_trash"
+    ],
+    "digest": "4c290d904bf3e0a8c1036861"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:461",
+    "title": "Virtual Tour must be trashed. Neutralize All Threats takes precedence when the Runner can pay",
+    "params": [
+      {
+        "forced": true
+      }
+    ],
+    "assertions": [
+      469,
+      471,
+      474,
+      475,
+      476,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::virtual_tour_allows_imp_unless_neutralize_all_threats_requires_the_paid_trash"
+    ],
+    "digest": "4c290d904bf3e0a8c1036861"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:480",
+    "title": "Oracle May reveals and trashes a wrong prediction without gaining credits",
+    "assertions": [
+      485,
+      486,
+      487,
+      488,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::oracle_mays_wrong_prediction_reveals_and_loses_the_card_and_exhausts_the_ability",
+      "server/src/native/matches/transcript/tests/transactions/resource_information/equipment_audit.rs::oracle_mays_wrong_prediction_still_names_the_trashed_program_to_the_corp"
+    ],
+    "digest": "e3d82d44dd13e089df4ade20"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:491",
+    "title": "Net Mercur can draw a card instead of banking a credit, but only on the first stealth spend of the run",
+    "assertions": [
+      500,
+      501,
+      505,
+      506,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::net_mercur_can_draw_only_on_the_first_stealth_payment_of_the_run"
+    ],
+    "digest": "3059360499d04a08feb33325"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:509",
+    "title": "A combined action menu distinguishes banking, taking, hosting, installing and gaining a click",
+    "assertions": [
+      529,
+      530,
+      535,
+      537,
+      541,
+      543,
+      546,
+      549,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::combined_modes_are_distinct_and_keep_hosted_targets_on_the_correct_copy"
+    ],
+    "digest": "05b69e15c7442e81c0fc618c"
+  },
+  {
+    "ts": "tests/engine/auditResources.test.ts:552",
+    "title": "The Crew weakens Palisade for Baklan, whose derez pays out Keros",
+    "assertions": [
+      563,
+      564,
+      567,
+      568,
+      569,
+      570,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/equipment_audit/abilities.rs::the_crew_weakens_palisade_for_baklan_and_keros_collects_on_derez"
+    ],
+    "digest": "44d874a690a568df346d2119"
+  }
+]

@@ -1,7 +1,7 @@
 //! Forecast a single paid window without resolving card text, spending
 //! credits, making random draws or advancing either seat's real priority.
 use super::{Action, Game, Phase, Side, Uid, Window, combined_movement, definition, toll};
-use trace7_cards::{Event, Modifier};
+use trace7_cards::Event;
 
 impl Game {
     /// The caller compares the offered choices again after the actual play.
@@ -127,11 +127,7 @@ impl Game {
                 ],
             )
         }) || observer(&next.corp.identity, &[Event::FirstAdvertisementRez])
-            || definition(next.corp.identity.id).is_some_and(|id| {
-                id.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::GrantOnRez { .. }))
-            })
+            || next.matches_subject(&next.corp.identity, Event::IceRezzed, Some(uid))
             || crate::runner::active(&next).any(|p| {
                 observer(p, &[Event::IceRezzed])
                     || !self.runner_state.ice_rezzed && observer(p, &[Event::FirstIceRezzed])

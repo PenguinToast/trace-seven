@@ -1,0 +1,1067 @@
+[
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "28:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "013f8c1198aca1c0a80458a4"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "35:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "9c7f1a3ded6ab2c75ba52c72"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "36:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "e515f380dee66621aec977cf"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "37:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "5ca3ef9c496f909c096a3ae5"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "38:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "6a879205adfdaa8b7bac3a77"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "89771494d6719d128a6fd765"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "9909a91f46d828a0445f0ff0"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "10:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "134635920c35e30b61ca44af"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "12:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "581288c9218041b916f55a70"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "ac24fb94af1ce61fafeb6cc1"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:22",
+    "digest": "a2ff66323f2bf6c582bcbb97",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::drain_previews_cap_the_loss_at_the_current_corp_pool_even_when_overpaying"
+    ],
+    "assertions": [
+      "31:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "f400e4b7b5f2e5acffe98add"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "48:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "2be5e82253ecc41b71663094"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "51:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "47ba8d44f70cefdaa541c4d6"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "52:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "8cb6c5dd37d83536bca3a138"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "0ed72c2e067f4c1a35ac9075"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "32aa346ba2856c98db4f6329"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "10:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "011814ec8536531e1847db4d"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "12:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "fab5d6ee2158e846439d98b5"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:42",
+    "digest": "915d64151722ee613ea83805",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal"
+    ],
+    "assertions": [
+      "13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "e1969a65c0eacb36d893df07"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "69:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "0c3de056340448f317cf3ea3"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "72:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "5d7e14ea70b096cbd6058af4"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "73:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "992d880cab25f77164d1b87e"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "74:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "d376fe637bfa264baa16492f"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "75:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "ebee778e92261bfa15a4b0b8"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "76:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "34c31d915a5b066fec74b436"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "77:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "819732fb9c9e53dc7c699a73"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "1f09b27b070546041a22a7f9"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "515b16d34b8ba667a0949eda"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "10:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "52916546ad4a05d67322d126"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "12:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "09660e18b88a480e91115191"
+    }
+  },
+  {
+    "ts": "tests/engine/amountCardChoices.test.ts:55",
+    "digest": "311753c0c3e412c3130bd3a1",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck"
+    ],
+    "assertions": [
+      "13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "683d0dbfa9ad932e0f74db77"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:14",
+    "digest": "e52636eca83612d9df2dce29",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::archives_damage_suggests_lethal_or_one_and_the_runner_can_take_the_point_instead"
+    ],
+    "assertions": [
+      "22:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "640a2efac6dd4d98be968c73"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:14",
+    "digest": "e52636eca83612d9df2dce29",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::archives_damage_suggests_lethal_or_one_and_the_runner_can_take_the_point_instead"
+    ],
+    "assertions": [
+      "23:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "8748fe6d1a82bd9f6fb26618"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:14",
+    "digest": "e52636eca83612d9df2dce29",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::archives_damage_suggests_lethal_or_one_and_the_runner_can_take_the_point_instead"
+    ],
+    "assertions": [
+      "24:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "1e9ac8bdc5e2d57a9245eb51"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:14",
+    "digest": "e52636eca83612d9df2dce29",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::archives_damage_suggests_lethal_or_one_and_the_runner_can_take_the_point_instead"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "2acd3f1fc674622f5bfcd96b"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:14",
+    "digest": "e52636eca83612d9df2dce29",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::archives_damage_suggests_lethal_or_one_and_the_runner_can_take_the_point_instead"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "16f82819a65bd9edfcb4a4bb"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:14",
+    "digest": "e52636eca83612d9df2dce29",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::archives_damage_suggests_lethal_or_one_and_the_runner_can_take_the_point_instead"
+    ],
+    "assertions": [
+      "9:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "9a896ec42319192b61225035"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:14",
+    "digest": "e52636eca83612d9df2dce29",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::archives_damage_suggests_lethal_or_one_and_the_runner_can_take_the_point_instead"
+    ],
+    "assertions": [
+      "10:16"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "567ff0b291781f8fd3cdbd6a"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "37:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "de6cbbe4c8e41e43f1f14c9e"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "38:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "ead5516bf958591967ce438c"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "39:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "e33557df4c42c5371b0764cb"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "3277470a6cb94f6d58187471"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "caca797b26cd4af39e6b29b9"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "6c5ed285b7b242303343bbd8"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "9:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "7171412d4685e92519a8c3c3"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:28",
+    "digest": "39125145896127884b993030",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::protecting_hq_suggests_only_complete_pairs_but_allows_an_odd_payment"
+    ],
+    "assertions": [
+      "10:16"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "f81a31987354949107ed152a"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:43",
+    "digest": "a66c13aef39979a413709c04",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::deposit_reserves_the_activation_fee"
+    ],
+    "assertions": [
+      "47:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "b3de1909cf869c6e78f0068f"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:43",
+    "digest": "a66c13aef39979a413709c04",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::deposit_reserves_the_activation_fee"
+    ],
+    "assertions": [
+      "48:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "a0aba693cd80b131904a4535"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:43",
+    "digest": "a66c13aef39979a413709c04",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::deposit_reserves_the_activation_fee"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "9c7bdd5d3eae7259abe7ed39"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:43",
+    "digest": "a66c13aef39979a413709c04",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::deposit_reserves_the_activation_fee"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "758f56e4b534ec463e26cbd3"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:43",
+    "digest": "a66c13aef39979a413709c04",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::deposit_reserves_the_activation_fee"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "d91ccd4c524ba8df915d462c"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:43",
+    "digest": "a66c13aef39979a413709c04",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::deposit_reserves_the_activation_fee"
+    ],
+    "assertions": [
+      "9:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "44279c383e2bcddedb433473"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:43",
+    "digest": "a66c13aef39979a413709c04",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::deposit_reserves_the_activation_fee"
+    ],
+    "assertions": [
+      "10:16"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "c12df58e847526f7009fe311"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:51",
+    "digest": "85b6036192783ddb13db8137",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::cashing_out_uses_the_counter_balance_before_trash"
+    ],
+    "assertions": [
+      "56:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "27f686353b499e0b094a23a8"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:51",
+    "digest": "85b6036192783ddb13db8137",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::cashing_out_uses_the_counter_balance_before_trash"
+    ],
+    "assertions": [
+      "57:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "93033bf13c283a09728f30ff"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:51",
+    "digest": "85b6036192783ddb13db8137",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::cashing_out_uses_the_counter_balance_before_trash"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "7d6fd945090b0dd5099b21f1"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:51",
+    "digest": "85b6036192783ddb13db8137",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::cashing_out_uses_the_counter_balance_before_trash"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "689bc2bf2517547a591c0b84"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:51",
+    "digest": "85b6036192783ddb13db8137",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::cashing_out_uses_the_counter_balance_before_trash"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "9ce07f7eaf2a5b317406307e"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:51",
+    "digest": "85b6036192783ddb13db8137",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::cashing_out_uses_the_counter_balance_before_trash"
+    ],
+    "assertions": [
+      "9:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "24ea383c817a7b70a6220b23"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:60",
+    "digest": "269bb281193a83f36b71da86",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::advancement_transfer_considers_the_break_threshold_and_external_strength_modifiers"
+    ],
+    "assertions": [
+      "70:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "b754a9fc934abac7a7cd5c6f"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:60",
+    "digest": "269bb281193a83f36b71da86",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::advancement_transfer_considers_the_break_threshold_and_external_strength_modifiers"
+    ],
+    "assertions": [
+      "71:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "7f9b8a04aae5e6c790be2cba"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:60",
+    "digest": "269bb281193a83f36b71da86",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::advancement_transfer_considers_the_break_threshold_and_external_strength_modifiers"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "c1a005d7d14f2a071b614437"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:60",
+    "digest": "269bb281193a83f36b71da86",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::advancement_transfer_considers_the_break_threshold_and_external_strength_modifiers"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "c941dca0a5e7718bd611a336"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:60",
+    "digest": "269bb281193a83f36b71da86",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::advancement_transfer_considers_the_break_threshold_and_external_strength_modifiers"
+    ],
+    "assertions": [
+      "9:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "c2e3ac0f42c4515cc4381736"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:75",
+    "digest": "bcc387c659eedcdb8ede7a82",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::tax_recommendation_counts_existing_power_and_other_taxes_on_the_server"
+    ],
+    "assertions": [
+      "84:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "05f8ec9cfe6686c2705b7e44"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:75",
+    "digest": "bcc387c659eedcdb8ede7a82",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::tax_recommendation_counts_existing_power_and_other_taxes_on_the_server"
+    ],
+    "assertions": [
+      "85:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "18d3a83bdc55813e76917c7f"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:75",
+    "digest": "bcc387c659eedcdb8ede7a82",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::tax_recommendation_counts_existing_power_and_other_taxes_on_the_server"
+    ],
+    "assertions": [
+      "86:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "780a6fbcb66adc60aa830451"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:75",
+    "digest": "bcc387c659eedcdb8ede7a82",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::tax_recommendation_counts_existing_power_and_other_taxes_on_the_server"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "d8e6af2acb8e973d1ae18146"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:75",
+    "digest": "bcc387c659eedcdb8ede7a82",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::tax_recommendation_counts_existing_power_and_other_taxes_on_the_server"
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "ac97019439d064754b9a9d6b"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:75",
+    "digest": "bcc387c659eedcdb8ede7a82",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::tax_recommendation_counts_existing_power_and_other_taxes_on_the_server"
+    ],
+    "assertions": [
+      "9:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "4609396cc0e466b640590a75"
+    }
+  },
+  {
+    "ts": "tests/engine/corpAssetAmounts.test.ts:75",
+    "digest": "bcc387c659eedcdb8ede7a82",
+    "rust": [
+      "rules/src/test_support/board/amounts.rs::tax_recommendation_counts_existing_power_and_other_taxes_on_the_server"
+    ],
+    "assertions": [
+      "10:16"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "c8d299817be4819954896ed9"
+    }
+  }
+]

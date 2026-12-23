@@ -701,4 +701,5 @@ fn virus_counters_are_removed_before_testing_whether_the_stack_loses_a_card() {
         );
     }
 }
+mod search;
 mod servers;

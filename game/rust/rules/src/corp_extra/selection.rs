@@ -222,7 +222,8 @@ fn drawn_destination(g: &Game, source: Uid, uid: Uid, discount: i16) -> Option<(
         .iter()
         .find(|s| s.root.iter().any(|q| q.uid == source && q.rezzed))?;
     g.install_destinations(p).find_map(|(id, cost)| {
-        let fee = (cost - discount).max(0);
+        let fee = trace7_cards::orders::InstallPrice::Discount(discount)
+            .fee(cost, g.designated_install_tax(&id));
         (id == site.id && g.affordable_site(p.id, &id, fee)).then(|| (id.into_owned(), fee))
     })
 }
@@ -274,7 +275,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         TrashKinds { kind, .. } => out.extend(
             g.rig
                 .iter()
-                .filter(|p| p.id.card().kind == kind && !g.selected.contains(&p.uid))
+                .filter(|p| p.faceup && p.id.card().kind == kind && !g.selected.contains(&p.uid))
                 .map(|p| Action::Select(p.uid)),
         ),
         BottomAgenda { archives } => {
@@ -1110,7 +1111,8 @@ fn installed<'a>(
         .filter(move |p| {
             let card = p.id.card();
             sufficient && target.owner.is_none_or(|s| s == card.side)
-                && (!matches!(target.destination, Destination::Trash) || !p.immune_to_trash())
+                && (!matches!(target.destination, Destination::Trash | Destination::MatchTrashCost)
+                    || !p.immune_to_trash())
                 && !matches!(target.destination, Destination::MarkWhileRezzed { ice_subtype: Some(s) }
                     if !g.ice_has_type(p, s))
                 && (target.eligible)(Candidate {
@@ -1186,19 +1188,8 @@ pub(super) fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> R
     let site = g.server_mut(&server).ok_or("Missing attacked server")?;
     if ice {
         site.ice.insert(index, next);
-        g.installed_ice = true;
-        if let Some(r) = &mut g.run
-            && r.ice == Some(outgoing)
-        {
-            match r.phase {
-                Window::ApproachIce => r.ice = Some(incoming),
-                Window::EncounterIce => {
-                    r.ice = None;
-                    r.subs.clear();
-                    r.phase = Window::Movement;
-                }
-                _ => {}
-            }
+        if let Some(run) = &mut g.run {
+            run.replace_ice(previous, installed);
         }
     } else {
         site.root.insert(index, next);
@@ -1208,13 +1199,13 @@ pub(super) fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> R
     if let Some(effect) = after {
         g.effects(Corp, source, &[effect])?;
     }
-    g.remote_install_event(incoming, &server)?;
-    if archives {
-        g.during_event(receipt, |g| g.trigger(incoming, Event::InstalledOutsideHq))?;
-    } else {
-        g.installed_hq = true;
+    crate::corp::install::Placement {
+        uid: incoming,
+        server,
+        from_hq: !archives,
+        created_remote: false,
     }
-    g.during_event(receipt, |g| g.trigger(incoming, Event::Installed))
+    .finish(g, receipt)
 }
 
 pub(crate) fn apply(
@@ -1321,18 +1312,19 @@ pub(crate) fn apply(
             } else if g
                 .rig
                 .iter()
-                .any(|p| p.id.card().kind == kind && !g.selected.contains(&p.uid))
+                .any(|p| p.faceup && p.id.card().kind == kind && !g.selected.contains(&p.uid))
             {
                 return g.ask(Corp, Corp, source, rule(effect));
             }
             if let Some(kind) = next {
                 return apply(g, source, None, TrashKinds { kind, next: None });
             }
-            for uid in std::mem::take(&mut g.selected) {
-                if g.rig.iter().any(|p| p.uid == uid) {
-                    g.trash_installed(Some(Corp), uid)?;
-                }
-            }
+            // Preserve the whole simultaneous selection until each protection
+            // offer resolves. An unprotected target must not leave early.
+            let targets = std::mem::take(&mut g.selected);
+            let batch = crate::runner::protect::Batch::selected(Corp, targets);
+            g.queue
+                .push(crate::effects::Task::ProtectRig(Box::new(batch)));
             Ok(())
         }
         (BottomAgenda { archives }, Some(choice)) => {
@@ -1464,6 +1456,7 @@ pub(crate) fn apply(
             g.piece_mut(next).ok_or("Missing card in HQ")?.advancement = counters;
             swap(g, source, source, next)
         }
+        (IncludeInBreach, Some(Answer(include))) => g.include_in_breach(source, include),
         (AccessReplacement(uid), None) => {
             if g.installed().any(|p| p.uid == uid) {
                 g.ask(Runner, Corp, source, rule(effect))
@@ -1486,7 +1479,7 @@ pub(crate) fn apply(
                 .any(|p| p.uid == uid && p.rezzed && p.host == Some(source))
                 && let Some(run) = g.run.as_mut()
             {
-                run.trash_on_end.push(uid);
+                run.defer_trash(source, uid, g.queue.origin());
                 return run::encounter_ice(g, uid);
             }
             Ok(())
@@ -1753,7 +1746,7 @@ pub(crate) fn apply(
         }
         (ExchangeIce(None), Some(Select(uid))) => apply(g, source, None, ExchangeIce(Some(uid))),
         (ExchangeIce(Some(first)), Some(Select(second))) => {
-            crate::runner::exchange(g, first, second)
+            crate::runner::swap_ice(g, crate::Side::Corp, first, second)
         }
         (ScoreByAdvancement, Some(Select(uid))) => {
             g.reveal_by_corp(g.piece(uid).ok_or("Missing agenda")?.id);
@@ -1802,7 +1795,9 @@ pub(crate) fn apply(
             apply(g, source, None, TrashRevealedGrip)
         }
         (TrashRevealedGrip, Some(Select(uid))) => g.trash_by(Corp, uid),
-        (SwapHere(ice), Some(Select(other))) => crate::runner::exchange(g, ice, other),
+        (SwapHere(ice), Some(Select(other))) => {
+            crate::runner::swap_ice(g, crate::Side::Corp, ice, other)
+        }
         (TrashToRepeat(ice), Some(Answer(true))) => {
             g.trash(source)?;
             run::reroute::repeat(g, source, ice, false)
@@ -1815,8 +1810,8 @@ pub(crate) fn apply(
             let handle = g.handle(g.piece(source).ok_or("Missing source")?);
             g.derez(other)?;
             if let Some(run) = &mut g.run {
-                run.strengthen(ice, amount);
                 run.ice_boosts.push((handle, id, ice, amount));
+                g.strengthen_ice_for_run(ice, amount, false);
             }
             Ok(())
         }
@@ -1966,25 +1961,17 @@ pub(crate) fn apply(
             Ok(())
         }
         (PaidTransaction, Some(Select(uid))) => {
-            let id = g
+            if !g
                 .corp
                 .discard
                 .iter()
-                .find(|p| {
-                    p.uid == uid
-                        && p.id.card().has_subtype("transaction")
-                        && g.can_grant_operation(p)
-                })
-                .ok_or("Transaction is no longer playable")?
-                .id;
-            g.spend(Corp, g.play_clicks(id).saturating_sub(1))?;
-            g.pay(Corp, g.operation_cost(id))?;
-            let operation = g.take(uid)?;
-            g.play_with_costs(
-                operation,
+                .any(|p| p.uid == uid && p.id.card().has_subtype("transaction"))
+            {
+                return Err("Transaction is no longer playable");
+            }
+            g.play_granted_operation(
+                uid,
                 Some(trace7_cards::orders::ArchivePlay { gain: 0, refund: 0 }),
-                false,
-                crate::Location::Discard,
             )
         }
         (ArchiveOperation, Some(Select(uid))) => {
@@ -2032,7 +2019,7 @@ pub(crate) fn apply(
                 .find(|p| p.uid == uid)
                 .ok_or("Missing copy in HQ")?
                 .id;
-            let by = g.piece(source).ok_or("Missing source")?.id;
+            let by = crate::Source::from(g.piece(source).ok_or("Missing source")?);
             g.spend_power(source, cost)?;
             g.reveal_by_corp(id);
             let prints = &mut g.run.as_mut().ok_or("Missing run")?.protected_prints;
@@ -2306,8 +2293,16 @@ pub(crate) fn apply(
             let old = approached(g).ok_or("Missing approached ice")?;
             swap(g, source, old, next)
         }
-        (JackOut { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
-        (JackOut { .. }, Some(Answer(true))) => run::finish(g),
+        (JackOut { .. }, None) => {
+            if g.run
+                .as_ref()
+                .is_some_and(|r| !r.jack_locked() && r.can_afford_exit(g))
+            {
+                g.ask(Runner, Corp, source, rule(effect))?;
+            }
+            Ok(())
+        }
+        (JackOut { .. }, Some(Answer(true))) => run::jack_out(g),
         (TopOfDeck | PutOnTop | ReturnTop | BottomHq | BottomDrawn, Some(Select(uid))) => {
             g.hand_to_deck(uid, matches!(effect, BottomHq | BottomDrawn))?;
             if effect == TopOfDeck {

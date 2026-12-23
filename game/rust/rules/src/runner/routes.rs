@@ -236,8 +236,9 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             g.record_occurrence(crate::Occurrence::Trash {
                 from: crate::Location::Scored,
                 card: crate::Source::from(&card),
-                by: Runner,
+                by: Some(Runner),
                 faceup: true,
+                prevented_draw: false,
             });
             card.faceup = true;
             g.discard_card(card);

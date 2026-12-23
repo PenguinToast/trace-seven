@@ -3,6 +3,7 @@ use crate::native::{KEY, matches::test_seats};
 use Side::{Corp, Runner};
 use serde_json::json;
 
+mod breaker_amounts;
 mod funding;
 
 fn fixture() -> Match {

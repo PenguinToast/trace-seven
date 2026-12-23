@@ -290,13 +290,31 @@ pub(super) fn answer(yes: bool) -> Value {
     row
 }
 
+/// An amount hint can inspect every visible ice and every live breaker.
+/// Share that calculation across all offered values in the same menu.
+pub fn action_offers(g: &Game, menu: &[Action]) -> Vec<Value> {
+    let hint = g.breaker_amount_hint();
+    menu.iter().map(|a| render(g, a, hint.as_ref())).collect()
+}
+
 pub fn action(g: &Game, a: &Action) -> Value {
+    render(g, a, g.breaker_amount_hint().as_ref())
+}
+
+fn render(g: &Game, a: &Action, hint: Option<&Action>) -> Value {
     if let Some(batch) = &g.prevention
         && g.funding.is_none()
     {
         return prevention::action(g, batch, a);
     }
     let mut row = offer(g, a);
+    if Some(a) == hint
+        && let Action::Runner(runner::Choice::Amount(n))
+        | Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) = a
+    {
+        row["amountOffer"]["value"] = (*n).into();
+        row["amountOffer"]["preferred"] = true.into();
+    }
     if matches!(g.phase, Phase::Start | Phase::End)
         && *a == Action::Continue
         && g.can_keep_turn_pass()

@@ -218,12 +218,42 @@ pub(super) fn repeated(row: Row, count: u16) -> impl Iterator<Item = Row> {
     std::iter::once(row).chain(std::iter::repeat_n(copy, usize::from(count)))
 }
 
+impl Game {
+    pub(crate) fn strengthen_ice_for_run(&mut self, ice: Uid, amount: i16, extra_row: bool) {
+        let target = self.public_piece(ice).map(crate::Source::from);
+        let origin = self.queue.origin().filter(|o| {
+            o.cause
+                .source()
+                .is_some_and(|s| self.public_piece(s.uid).is_some())
+        });
+        let Some(run) = self.run.as_mut() else { return };
+        run.strengthen(ice, amount);
+        if let Some(ice) = target {
+            if let Some(origin) = origin {
+                run.lasting_strength.push((ice, origin, amount));
+            }
+            self.record_reminder(crate::Occurrence::IceStrengthThisRun {
+                ice,
+                amount,
+                extra_row,
+            });
+        }
+    }
+}
+
 pub(crate) fn grant(g: &mut Game, uid: Uid, by: PrintId) -> Result<()> {
+    grant_rows(g, uid, by, 1)
+}
+
+/// One stable origin per granted row, even when the source and instruction
+/// are identical. Refresh once after installing the whole group.
+pub(crate) fn grant_rows(g: &mut Game, uid: Uid, by: PrintId, count: usize) -> Result<()> {
     if definition(by).and_then(|d| d.granted).is_none() {
         return Err("Missing granted subroutine");
     }
     let r = current(g)?;
-    r.grants.push(Grant::Target(uid, by));
+    r.grants
+        .extend(std::iter::repeat_n(Grant::Target(uid, by), count));
     if r.ice == Some(uid) && r.phase.name() == "encounter-ice" {
         encounter::refresh_rows(g)?;
     }

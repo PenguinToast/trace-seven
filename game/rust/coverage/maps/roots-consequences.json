@@ -1,0 +1,590 @@
+[
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["16:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"f81eba953ce91c6aa8cdd062"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"ab91280fe7d3e19689b8d187"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"315554e12edb2bb7d2e24983"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"6bd2501d833d6048767276d3"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"cbe3c7a12a25b345979f8db5"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"9af9e86b0f2114f14c7616b9"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"5be218d49ae63979dea4c8bd"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":10,"digest":"a838b852ee453f7d44572322"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:11",
+    "assertions": ["18:31"],
+    "matrix": {"registrations":true,"count":1,"digest":"99147be70ce0e650dad462a1"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::unrezzed_access_triggers_apply_the_printed_damage_tags_and_credits"],
+    "digest": "1c660925e59b22ac6469f978"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["28:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"fbc4936af1fe8cfe963d437f"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["29:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"537ba6a80029f2cf35b40210"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["30:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"ef657a3885dc36f703242fa2"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"923302a7c2600a21eec8ed55"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"2a017fc123ced7424f953965"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"6cc876954039ea939bae21aa"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"1ea8e5654682083dad73a4c0"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"6677be336898f88391f6dce0"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"b704d3218536d51bd7068d92"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:22",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"2400deec6228c1c4e39b66f3"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::paying_the_trash_cost_adds_the_accessed_executive_to_the_runner_score_area"],
+    "digest": "ca541026d81be33cd42c4e64"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["44:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"d67cb88eea4e54add429e732"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"6c19f307e3fc20ccf3a2b720"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"30918310dbdacdba9ba68b80"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"5cef8bf16bbb8060fa8f0936"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"8a9bce635e614aef75afcad4"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"71f3e3e5193593e38da2f838"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"3ab48c872fc1f7410674afc2"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"13ea2e96fdacba3d4a34fd51"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:37",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"3d6d93ad5860d46761a6f1b4"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_trashed_root_can_react_to_its_own_removal"],
+    "digest": "d4499fda431f4ff81289b15d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["58:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"bc8f1c34780f156f50676349"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"43ed117bde12e6b6e3b3c0da"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"10d53220f618b4f987e3bee1"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"340600244fc20bf4add37872"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"c466e5b3a82f09c246961812"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"7906df3da0c39979b081f769"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"2ab8e55396e63f210e193a78"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"8554c8ca176d7a2d13b6da0a"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["59:28"],
+    "matrix": {"registrations":true,"count":1,"digest":"6a58607c284dfdaa1c6bef3f"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:52",
+    "assertions": ["60:25"],
+    "matrix": {"registrations":true,"count":1,"digest":"45eef5c75f265290b32302f8"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_run_resolves_root_effects_without_a_trash"],
+    "digest": "f38e1d12848ad3dfdb6e67c6"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["72:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"1cfe6649541ace6fcfcaeaf9"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["78:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"e054d8a040247906fcf3f28a"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"a095b165a63fc368143080ab"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"37490161856c8d4f4be1cd44"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"a0d26a6883884331ce443346"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"7999a960bbb924a176b36369"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"a3962faafa3858f4b11417d1"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"5eabf72c85d2f337f3e00b79"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:63",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"b4c5fa2e478f70f6f3748be0"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::psychic_field_empties_the_grip_on_access_or_exposure_from_infiltration"],
+    "digest": "2a0f4554ea95eea5663f5f41"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["92:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ce7d36dd750caeb2962fb12c"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["93:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"21649e3facd262086ea10084"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["94:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2af1c6daf815654703abcb1f"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"05e17ab61fcc3c08124fd705"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"74771f0f0e7e9edd7ef6fd41"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"256f5292381d63b9734a8f85"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"19c95cb5d9b91cc904fb0cb0"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9ffdcbbf7de80c7f6b3c957f"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e07bbaaf5237daa583aafa6a"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"30d8c09dfe7fa307a017c39b"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:82",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2362920b86d118b208f7ffad"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::different_caprice_bids_trigger_both_observers_and_protect_the_agenda"],
+    "digest": "3f83321ad4de04b22c1d75ba"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["102:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"50d4c0b0c0efe5416c37c3c5"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5a9e1302c38ef01e092ad9de"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"81250c02836f57162cc732cd"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3cc38fec724704682da2137e"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"176530f05ab9d87f3c5a5f83"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7b6ad7b358cd87aa933e87ea"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c7272527efe8540400930cd9"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"18ab0aefcecb730614167f2a"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:97",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"920c032b5e7c5f62b5ddeaca"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::a_successful_ash_trace_protects_the_unrezzed_agenda"],
+    "digest": "bda06f1ae3532812376d591d"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["117:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"1060584c06db3cb66a16e180"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"488e00ef9084562f4025b475"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b572157135901863c618a3b5"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"85b52a8f629218b24b26f5ae"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"1c4b14822de448a45b6b0adb"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"32241a5d93f56cbc4f191a98"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"066ebcb52a4c91f49265a17e"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"d60ce73b775d72285ad5feec"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:105",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"a8accdddd0158fe8c53e589b"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::bernice_and_trace_observers_tag_and_tax_only_on_success"],
+    "digest": "c1900c019cfea6d119b858f4"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["126:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"8da2d75bfa71417575b527f5"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"1ad8a10de44f8a7fbf3ab128"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"ac17a84b0c74f3113d1b8148"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"0c8b2df275a0993c6ef23c05"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"16f84dbc47a22b2d1cb6a76c"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["tests/matches/roots.ts:61:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"aabe5b37700dd02c09e63c03"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["tests/matches/roots.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"546f153415bddab869851c13"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  },
+  {
+    "ts": "tests/matches/rootsConsequences.test.ts:121",
+    "assertions": ["tests/matches/roots.ts:50:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"820d515470b327949e1de655"},
+    "rust": ["rules/src/test_support/board/roots/consequences.rs::sundew_forfeits_income_only_for_a_first_click_run_on_its_own_server"],
+    "digest": "137cd39ad98a723a67e025c0"
+  }
+]

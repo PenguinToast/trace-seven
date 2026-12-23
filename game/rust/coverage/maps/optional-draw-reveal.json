@@ -1,0 +1,59 @@
+[
+  {
+    "ts": "tests/engine/auditProgramChoices.test.ts:303",
+    "title": "Bug can ignore the first draw and pay to reveal the next",
+    "params": [
+      {
+        "accept": false
+      },
+      {
+        "accept": true
+      }
+    ],
+    "assertions": [
+      312,
+      313,
+      314,
+      54,
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/choices.rs::a_declined_draw_reveal_does_not_consume_the_next_draw"
+    ],
+    "digest": "9741b882cc005a754baa1ed6"
+  },
+  {
+    "ts": "tests/engine/auditProgramChoices.test.ts:303",
+    "title": "Bug can ignore the first draw and pay to reveal the next",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/choices.rs::a_declined_draw_reveal_does_not_consume_the_next_draw"
+    ],
+    "digest": "9741b882cc005a754baa1ed6"
+  },
+  {
+    "ts": "tests/engine/auditProgramChoices.test.ts:303",
+    "title": "Bug can ignore the first draw and pay to reveal the next",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/choices.rs::a_declined_draw_reveal_does_not_consume_the_next_draw"
+    ],
+    "digest": "9741b882cc005a754baa1ed6"
+  }
+]

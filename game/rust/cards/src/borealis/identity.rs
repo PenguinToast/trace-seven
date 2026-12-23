@@ -115,10 +115,12 @@ fn thule(_: &Context) -> Decision {
     Decision::Choose(Choice {
         side: Side::Runner,
         prompt: Prompt::Message(Key("Spend 1 click and 2 credits to avoid 1 core damage?")),
-        yes: Branch::new(Label::Answer, |_| Ok(())).paying(Price {
-            clicks: 1,
-            credits: 2,
-        }),
+        yes: Branch::new(Label::Answer, |_| Ok(()))
+            .paying(Price {
+                clicks: 1,
+                credits: 2,
+            })
+            .avoiding_damage(Damage::Core, 1),
         no: Branch::new(Label::Answer, |game| game.damage(1, Damage::Core)),
     })
 }

@@ -143,6 +143,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "otto_campaign",
         &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
             ai: &[Hint::DeferredIncome],
             reactions: &[crate::shared::campaign_order::<2, 0>().quoted(|g| {
                 if g.credits() > 2 {
@@ -170,6 +171,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "anthill_excavation_contract",
         &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
             reactions: &[Reaction::new(Event::TurnStarted, |g| {
                 if g.credits() <= ANTHILL_PAYOUT {
                     return None;

@@ -14,6 +14,7 @@ pub(super) mod archives;
 mod bank;
 mod outcome;
 pub(super) mod stats;
+mod toll;
 fn card_cause(origin: trace7_live::manual::Origin, card: Source, uid: &str) -> Value {
     let mut cause = json!({"kind":"card","id":card.print.name(),"uid":uid});
     if origin.face != 0 && origin.cause.source() == Some(card) {
@@ -70,7 +71,7 @@ impl Anchors {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-struct Link {
+pub(super) struct Link {
     id: EventId,
     at: u64,
     ordinal: u64,
@@ -268,17 +269,18 @@ impl<'a> Writer<'a> {
     pub(super) fn stayed_rezzed(&self, card: Source) -> bool {
         self.events.stayed_rezzed(self.seat, card)
     }
-    /// The payer can identify the accessed print. For the opponent the
-    /// purchase can only name an already disclosed or actually stolen card.
-    pub(super) fn access_cost(&self, entry: &JournalEntry) -> Option<Source> {
+    /// Access costs use the card's audience at authorization. A later zone
+    /// change cannot grant access to a concealed payment or hide a public one.
+    pub(super) fn access_cost(&mut self, entry: &JournalEntry) -> Option<Source> {
         let Occurrence::Credits(t) = entry.fact else {
             return None;
         };
-        let Some(PaymentReason::Steal(card) | PaymentReason::Trash(card)) = t.purpose else {
+        let Some(PaymentReason::Steal { card, public } | PaymentReason::Trash { card, public }) =
+            t.purpose
+        else {
             return None;
         };
-        (self.seat==Side::Runner|| self.named(card).is_some() ||
-            self.events.journal.iter().any(|e|matches!(e.fact,Occurrence::Scored{side:Side::Runner,card:p,..} if p.uid==card.uid && p.print==card.print))).then_some(card)
+        (public || self.discloses(Side::Runner)).then_some(card)
     }
 
     /// A nested play receives its own action key. The granting action and
@@ -499,6 +501,32 @@ impl<'a> Writer<'a> {
                 event["revealAt"] = previous.at.into();
                 event["revealEvent"] = previous.reference(self.g);
             }
+            if let Cause::Rule(Rule::TrashResource { target, .. }) = entry.origin.cause
+                && let Occurrence::Trash {
+                    card, ref from, by, ..
+                } = entry.fact
+                && let Some(parent) = entry
+                    .parent
+                    .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
+            {
+                // An attachment lost with its host follows that host's
+                // trash, without being an additional result of the payment.
+                row["cause"] = json!({"kind":"entry","at":parent.at});
+                let role = if card.uid == target.uid {
+                    Some("result")
+                } else if by == Some(Side::Corp)
+                    && card.print.card().side == Side::Corp
+                    && matches!(from, trace7_live::manual::Location::Hand)
+                {
+                    Some("cost")
+                } else {
+                    None
+                };
+                if let Some(role) = role {
+                    event["owner"] = parent.at.into();
+                    event["role"] = role.into();
+                }
+            }
             let invocation = entry.origin.invocation;
             let cause = match entry.origin.cause {
                 Cause::Card(card) if unannounced_rez(entry).is_some() => {
@@ -558,6 +586,7 @@ impl<'a> Writer<'a> {
                     Rule::Mulligan | Rule::Setup => "setup",
                     Rule::Access => "access",
                     Rule::AccessTrash => "access-trash",
+                    Rule::TrashResource { .. } => "trash-resource",
                     Rule::Run => "run",
                     Rule::JackOut => "jack-out",
                     Rule::RemoveTag { .. } => "remove-tag",
@@ -816,7 +845,7 @@ impl<'a> Writer<'a> {
                     t.side
                 }
                 ("draw", Cause::Rule(Rule::Action), Occurrence::Draw { side, .. }) => *side,
-                ("run", Cause::Rule(Rule::Run | Rule::Action), Occurrence::RunStarted(_)) => {
+                ("run", Cause::Rule(Rule::Run | Rule::Action), Occurrence::RunStarted { .. }) => {
                     Side::Runner
                 }
                 (
@@ -899,6 +928,17 @@ impl<'a> Writer<'a> {
     pub(super) fn resource_count(&self) -> usize {
         self.report.resources.len()
     }
+    pub(super) fn funding_receipt(&self) -> Option<Link> {
+        self.current
+    }
+
+    pub(super) fn link_funding(&mut self, funding: Link) {
+        if let Some(row) = self.report.resources.last_mut() {
+            row["fundingAt"] = funding.at.into();
+            row["fundingEvent"] = funding.reference(self.g);
+        }
+    }
+
     pub(super) fn place_payment(&mut self, index: usize) {
         self.report.resources[index..].rotate_right(1);
     }
@@ -916,6 +956,17 @@ impl<'a> Writer<'a> {
             && matches!(entry.origin.cause, Cause::PrintOnly(_))
     }
 
+    pub(super) fn system_reward(&self, entry: &JournalEntry) -> Option<Source> {
+        if !matches!(entry.fact, Occurrence::Credits(t) if t.delta > 0)
+            || !matches!(entry.origin.cause, Cause::CardOnly(_))
+        {
+            return None;
+        }
+        let card = self.origin(entry)?;
+        trace7_live::manual::cards::definition(card.print)?.system?;
+        Some(card)
+    }
+
     pub(super) fn resource(
         &mut self,
         entry: &JournalEntry,
@@ -926,8 +977,10 @@ impl<'a> Writer<'a> {
         payment: bool,
     ) {
         let mut row = json!({"side":side,"kind":kind,"amount":amount});
+        let toll = self.run_toll(entry);
         let rez = unannounced_rez(entry);
         let source = match entry.fact {
+            Occurrence::RunStarted { .. } => None,
             _ if rez.is_some() => rez.filter(|_| self.discloses(Side::Corp)),
             // The rez announces its own print, even when a nested effect
             // derezzes it before the next frame. Keep the grantor as action.
@@ -939,7 +992,7 @@ impl<'a> Writer<'a> {
             Occurrence::Credits(t)
                 if matches!(
                     t.purpose,
-                    Some(PaymentReason::Steal(_) | PaymentReason::Trash(_))
+                    Some(PaymentReason::Steal { .. } | PaymentReason::Trash { .. })
                 ) =>
             {
                 self.access_cost(entry)
@@ -997,7 +1050,14 @@ impl<'a> Writer<'a> {
                 row["action"] = action.clone();
             }
         }
-        if let Some(card) = source {
+        if let Some(toll) = toll {
+            toll.label(self.g, &mut row);
+        } else if let Some(card) = self.system_reward(entry) {
+            let name = card.print.card().title.as_str();
+            row["activation"] = "system".into();
+            row["sourceMessage"] = json!({"key":name});
+            row["source"] = name.into();
+        } else if let Some(card) = source {
             row["sourceMessage"] = title(card);
             row["source"] = card.print.card().title.as_str().into();
             row["sourceId"] = card.print.name().into();
@@ -1006,9 +1066,13 @@ impl<'a> Writer<'a> {
             }
             // Tag and bad-publicity changes refer to the public slot at
             // activation, even if the card trashed itself to pay the cost.
-            // A scored agenda may fund income without occupying such a slot.
+            // A linked payout identifies its public account even in a score area.
             let show_slot = match entry.fact {
                 Occurrence::Tags { .. } | Occurrence::BadPublicity(_) => entry.origin.public_slot,
+                Occurrence::Credits(trace7_live::manual::Transaction {
+                    pool: trace7_live::manual::Pool::Payout { card: account, .. },
+                    ..
+                }) if account == card => kind == "credits" && amount > 0,
                 _ => {
                     kind == "credits"
                         && amount > 0
@@ -1026,10 +1090,17 @@ impl<'a> Writer<'a> {
                 row["sourceUid"] = self.uid(card).into();
             }
         } else {
-            let label = if rez.is_some() {
+            let label = if matches!(entry.fact, Occurrence::RunStarted { .. }) {
+                "Bad publicity"
+            } else if rez.is_some() {
                 "Rez"
             } else if matches!(entry.origin.cause, Cause::Rule(Rule::RemoveTag { .. })) {
                 "Remove tag"
+            } else if payment
+                && matches!(entry.fact, Occurrence::Credits(t)
+                if matches!(t.purpose, Some(PaymentReason::Steal { .. } | PaymentReason::Trash { .. })))
+            {
+                "Access"
             } else if payment && matches!(entry.fact, Occurrence::Installed { .. }) {
                 "Install"
             } else if payment
@@ -1060,7 +1131,15 @@ impl<'a> Writer<'a> {
         {
             row["bankMessage"] = title(bank);
             row["bank"] = bank.print.card().title.as_str().into();
-            row["bankUid"] = uid.into();
+            if !matches!(
+                entry.fact,
+                Occurrence::Counter {
+                    purpose: Some(trace7_live::manual::CounterPurpose::PrivateBalance),
+                    ..
+                }
+            ) {
+                row["bankUid"] = uid.into();
+            }
         }
         self.report.resources.push(row);
     }

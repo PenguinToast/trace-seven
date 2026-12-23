@@ -250,6 +250,10 @@ impl Game {
                     && p.id.card().points == Some(source.power)
             }),
             Requirement::UnrezzedCard => self.free_rez_targets().next().is_some(),
+            Requirement::TemporaryRezTarget => {
+                self.temporary_rez_targets(source.uid).next().is_some()
+            }
+            Requirement::InstallableIce => corp_extra::installable_ice(self).next().is_some(),
             Requirement::Heap => !self.runner.discard.is_empty() && !self.heap_locked(),
             Requirement::ProgramTrade => {
                 self.trashed_program()
@@ -308,12 +312,6 @@ impl Game {
                             .hand
                             .iter()
                             .any(|p| corp_extra::orders::install::eligible(self, spec, p))
-                }
-                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::TemporaryRez)) => {
-                    self.temporary_rez_targets(source.uid).next().is_some()
-                }
-                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::InstallIceAnywhere)) => {
-                    corp_extra::installable_ice(self).next().is_some()
                 }
                 Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::TrashApproachedIce)) => {
                     self.run.as_ref().is_some_and(|r| {

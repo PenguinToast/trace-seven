@@ -8,13 +8,31 @@ project's installed TypeScript parser.
 node --test rust/coverage/inventory.test.mjs
 node rust/coverage/collect.mjs --mapped
 node rust/coverage/report.mjs --verify-maps
+node rust/coverage/report.mjs --verify-maps --by-suite
 node rust/coverage/report.mjs --list tests/engine/auditProgramEffects.test.ts:10
 node rust/coverage/report.mjs --check tests/engine/cardPool.test.ts
 ```
 
-The parity check uses the first two **migration** commands, `collect --mapped`
-and `report --verify-maps`. This validates every submitted link and permits
-known open work. Add `--cargo-log /path/to/test.log` to the report to require
+The parity check runs `collect --mapped` followed by `report --verify-maps`
+to validate every submitted link. It also requires complete mappings for
+the groups below. The [selector](inventory.mjs) reads the reference tree so
+removing a mapping cannot silently drop its suite from the check.
+Run `node rust/coverage/report.mjs --observed --check --required --by-suite`
+to repeat it locally.
+
+| Required group | Test registrations | Scenarios | Assertion variants |
+| --- | ---: | ---: | ---: |
+| Match scenarios | 1,041 | 25,023 | 71,042 |
+| Engine card audits | 900 | 7,439 | 32,365 |
+| Engine outcomes | 188 | 1,218 | 3,292 |
+| Additional audits and card outcomes | 155 | 4,762 | 10,592 |
+| Amount choices and program installs | 48 | 93 | 612 |
+
+These groups include explicit changes to resumed gameplay and timing.
+The remaining suites permit open work. A mapping records what a native
+test checks. Its pass status comes from a separate native test run.
+
+Add `--cargo-log /path/to/test.log` to the report to require
 one passing result per referenced test from a standard, uncolored Cargo test
 log. The report checks source declarations independently. It never runs Rust
 or considers a successful TS call to an FFI binding a Rust test.
@@ -28,6 +46,16 @@ when observed, and all mapped Rust functions or the reviewed reason. A
 scenario with no identified assertion remains a separate review item. Counts
 are a navigation aid. They include each parameterized assertion separately.
 
+`--by-suite` groups the selected scenarios by authored test registration.
+Complete sites have a reviewed mapping or disposition for every inventoried
+variant. Partial sites still have pending work. Untouched sites have no
+reviewed checks. The pending columns count distinct assertion source locations
+(including shared helpers), expanded checks and separate placeholders for
+scenarios without assertions. Unresolved entries are a subset of those checks
+and placeholders. Repeated loops can exercise many behaviors at one location.
+The inventory can change as additional suites are observed. Grouping leaves
+the individual mappings and the strict check unchanged.
+
 ## Generated scenarios
 
 ```sh
@@ -35,9 +63,14 @@ node rust/coverage/collect.mjs engine matches rulings ai heist story
 node rust/coverage/report.mjs --observed --json tests/engine tests/matches tests/rulings tests/ai tests/heist tests/story > rust/target/test-coverage/observed.json
 ```
 
-The default report parses source without loading test modules. It expands
-literal arrays, tuples, simple expressions and numeric loops. For frozen
-continuations it reads the reviewed `tests/recovery/cases.json` manifest.
+The default report parses source without loading test modules. The optional
+collector runs up to four isolated test processes at once. Changes to the planner or observation
+worker invalidate the cached traces. Recollect affected suites before
+reviewing the mappings.
+
+The static inventory expands literal arrays, tuples, simple expressions
+and numeric loops. For frozen continuations it reads the reviewed
+`tests/recovery/cases.json` manifest.
 The sample index identifies both the owner check and the continuation check.
 It never opens saved positions.
 
@@ -84,8 +117,8 @@ It loads the physical copies and context for supported scenarios, opens a
 native frame, answers the restored question and checks the resulting state
 and follow-up offers against the reference. Run it with
 `cargo test --locked -p trace7-live --features checkpoint --test recovery frozen::`
-from `game/rust`. Seven complete histories and 455 partial snapshots have
-native continuations. The other 1,377 partial snapshots still need coverage.
+from `game/rust`. Seven complete histories and 531 partial snapshots have
+native continuations. The other 1,301 partial snapshots still need coverage.
 One batch of 167 positions includes 121 isolated decisions, five cold
 trigger prompts and 41 encounter forks. They exercise 585 moves, including
 private choices and the exact copies selected after a restore. Another 53
@@ -94,7 +127,18 @@ prevention cases across 123 answers. Another 35 isolated decisions and 21
 cold match forks cover 158 actions, including interruptions on access and
 triggered choices at the start of a turn. A further 52 [synchronous
 settlements](../live/tests/recovery/synchronous.rs) check the result after
-resuming an interrupted effect or a committed payment.
+resuming an interrupted effect or a committed payment. The [paid
+continuations](maps/frozen-paid.json) cover eight more positions and
+18 answers. [Movement after paid runs](maps/frozen-movement.json) covers
+seven positions across 14 branches and 52 inputs. It keeps the recorded
+answers and receipts and checks today's offers, including pumps that
+expire at an open movement window. [Semantic choices](maps/frozen-semantic.json)
+add 14 cold forks and 26 isolated decisions covering 128 inputs, plus seven
+settlements where the source has already left play. The harness compares
+the meaning of each answer even if the order of its menu has changed.
+[Interrupted abilities](maps/frozen-interrupts.json) and [rez
+payments](maps/frozen-rez.json) add 14 more positions across 29 answers.
+These check the exact cards offered and paid, including selected agendas.
 Decoding an old frame alone does not qualify as a continuation test. The
 test fixtures grant no additional permissions to import live games.
 

@@ -160,7 +160,7 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_almenara",
         &Definition {
             triggers: &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(1))),
+                on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(1))),
                 when(Event::PassedIce, |g| {
                     if g.power <= 0 {
                         return Decision::Done;
@@ -218,7 +218,7 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_caterpillar",
         &Definition {
             triggers: &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(3))),
+                on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(3))),
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
                         let power = g.count(Count::SourcePower);

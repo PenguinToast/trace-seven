@@ -396,7 +396,7 @@ fn program_trash_pays_once_for_the_whole_selection_after_restore() {
                 crate::Occurrence::Trash {
                     card,
                     from: crate::Location::Hand,
-                    by: Runner,
+                    by: Some(Runner),
                     ..
                 } => Some(card.uid),
                 _ => None,

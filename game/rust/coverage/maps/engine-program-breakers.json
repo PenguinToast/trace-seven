@@ -1,0 +1,2421 @@
+[
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      39
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 122,
+      "digest": "e6be1a272c5cab786ae19257"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      42
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 122,
+      "digest": "e01f4a1ca4bee1661f000986"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      44
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 122,
+      "digest": "23afe9c406fa82aaaa7fae58"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      45
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 122,
+      "digest": "f2545934fb6cfd13042c1d2e"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      47
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 122,
+      "digest": "b8c7022547927bc7250a6b3f"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 366,
+      "digest": "22784adcfd74fd9760bc705c"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 122,
+      "digest": "cc40f5ae5705c4836ea22363"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 122,
+      "digest": "41e8f05ea0658118b78d4bf9"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:34",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "43e6d9838ce23ccfd8e17006"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_pumps_charge_the_exact_price_and_expire_at_the_stated_boundary"
+    ],
+    "digest": "3a18c7292b266c2afe916ae7"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      66
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 136,
+      "digest": "e6988a048c68ef526ddb317a"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      70
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 111,
+      "digest": "0c526f4b50625f0e16db5f45"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      75
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 132,
+      "digest": "0b7c7aefccbce25403216e28"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      79
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 136,
+      "digest": "782c286a7e885b3c42b3083e"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      81
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 136,
+      "digest": "ac56459c6d1b0a4291e32903"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      82
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 136,
+      "digest": "22abbd2d01c898ddeabf41a2"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 408,
+      "digest": "09fe21d308c1e46f2917e6e7"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 136,
+      "digest": "9f8241a9d62a398a7924983e"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 136,
+      "digest": "81b0c0eac0cc5ac151d950da"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:54",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 135,
+      "digest": "80816e2f322aecf2503a6a38"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activation"
+    ],
+    "digest": "8d2486cd21cf281e15b9f983"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:86",
+    "title": "Panchatantra can give Sadyojata its third distinct subtype even if no ice has it printed",
+    "params": [
+      {
+        "type": "NEXT",
+        "breaks": false
+      },
+      {
+        "type": "Bioroid",
+        "breaks": true
+      }
+    ],
+    "assertions": [
+      95,
+      96,
+      97,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::panchatantra_needs_a_distinct_third_subtype_to_enable_the_break"
+    ],
+    "digest": "8d75f5c75df123a9e95c6a35"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:86",
+    "title": "Panchatantra can give Sadyojata its third distinct subtype even if no ice has it printed",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:87:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:87:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:87:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:87:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::panchatantra_needs_a_distinct_third_subtype_to_enable_the_break"
+    ],
+    "digest": "8d75f5c75df123a9e95c6a35"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:101",
+    "title": "Self-trash interfaces still break their paid batch after the program leaves play",
+    "params": [
+      {
+        "id": "crowbar",
+        "type": "code gate",
+        "count": 3
+      },
+      {
+        "id": "spike",
+        "type": "barrier",
+        "count": 3
+      },
+      {
+        "id": "shiv",
+        "type": "sentry",
+        "count": 3
+      },
+      {
+        "id": "sharpshooter",
+        "type": "destroyer",
+        "count": 5
+      },
+      {
+        "id": "deus_x",
+        "type": "ap",
+        "count": 5
+      },
+      {
+        "id": "revolver",
+        "type": "sentry",
+        "count": 1
+      }
+    ],
+    "assertions": [
+      109,
+      111,
+      112,
+      113,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_self_trashed_source_still_breaks_its_complete_batch"
+    ],
+    "digest": "1488dde2b318b790656ca6be"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:101",
+    "title": "Self-trash interfaces still break their paid batch after the program leaves play",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:102:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_self_trashed_source_still_breaks_its_complete_batch"
+    ],
+    "digest": "1488dde2b318b790656ca6be"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      126
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "cb2d1f649211ec06b7101586"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      129
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "bdfbcd0042c604bc6966dd52"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      131
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "d0432d9c4dd116c56ed18dc1"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      132
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "df9faa185a4c854de4b821b3"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      133
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "c83036cb19f973a3321d2248"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      134
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "d53b3061bc2eba92f4b0effe"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 27,
+      "digest": "db2faf047db17cde5967bf3b"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "72203bd673a95a8604fdb3b8"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "36f19ba0779e19ad6cdfc36c"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:117",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "f935c3adad3afaabf04ea1a1"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::the_last_counter_pays_for_one_batch_and_cannot_be_spent_again"
+    ],
+    "digest": "dea90a6cd1c8a153c564dc4f"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:138",
+    "title": "Dedicated stealth abilities cannot use pool credits and spend their exact stealth cost",
+    "params": [
+      {
+        "id": "dagger",
+        "type": "sentry",
+        "amount": 5
+      },
+      {
+        "id": "switchblade",
+        "type": "sentry",
+        "amount": 7
+      },
+      {
+        "id": "afterimage",
+        "type": "sentry",
+        "amount": 2
+      },
+      {
+        "id": "refractor",
+        "type": "code gate",
+        "amount": 3
+      },
+      {
+        "id": "penrose",
+        "type": "code gate",
+        "amount": 3
+      }
+    ],
+    "assertions": [
+      145,
+      148,
+      150,
+      151,
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::stealth_only_activations_refuse_pool_credits_and_spend_the_printed_cost"
+    ],
+    "digest": "621f365f466ba7ae46a5f65b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:138",
+    "title": "Dedicated stealth abilities cannot use pool credits and spend their exact stealth cost",
+    "params": [
+      {
+        "id": "dai_v",
+        "type": "mythic",
+        "cost": 2
+      }
+    ],
+    "assertions": [
+      158,
+      161,
+      163,
+      164,
+      165,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::stealth_only_activations_refuse_pool_credits_and_spend_the_printed_cost"
+    ],
+    "digest": "621f365f466ba7ae46a5f65b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:138",
+    "title": "Dedicated stealth abilities cannot use pool credits and spend their exact stealth cost",
+    "params": [
+      {
+        "id": "switchblade",
+        "type": "sentry",
+        "cost": 1
+      }
+    ],
+    "assertions": [
+      158,
+      161,
+      163,
+      164,
+      165,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::stealth_only_activations_refuse_pool_credits_and_spend_the_printed_cost"
+    ],
+    "digest": "621f365f466ba7ae46a5f65b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:138",
+    "title": "Dedicated stealth abilities cannot use pool credits and spend their exact stealth cost",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:139:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:154:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:154:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:154:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:154:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::stealth_only_activations_refuse_pool_credits_and_spend_the_printed_cost"
+    ],
+    "digest": "621f365f466ba7ae46a5f65b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:169",
+    "title": "Adept, Sage and Savant convert free memory into strength and pay for the correct subtype batch",
+    "params": [
+      {
+        "id": "adept",
+        "subtype": "sentry",
+        "base": 2,
+        "batch": 1
+      },
+      {
+        "id": "adept",
+        "subtype": "barrier",
+        "base": 2,
+        "batch": 1
+      },
+      {
+        "id": "sage",
+        "subtype": "code gate",
+        "base": 0,
+        "batch": 1
+      },
+      {
+        "id": "sage",
+        "subtype": "barrier",
+        "base": 0,
+        "batch": 1
+      },
+      {
+        "id": "savant",
+        "subtype": "code gate",
+        "base": 1,
+        "batch": 2
+      },
+      {
+        "id": "savant",
+        "subtype": "sentry",
+        "base": 1,
+        "batch": 1
+      }
+    ],
+    "assertions": [
+      176,
+      178,
+      180,
+      182,
+      183,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::free_memory_grants_strength_and_the_encounter_type_sets_the_batch"
+    ],
+    "digest": "5759c5334a96a10bf39bbf44"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:169",
+    "title": "Adept, Sage and Savant convert free memory into strength and pay for the correct subtype batch",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:170:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::free_memory_grants_strength_and_the_encounter_type_sets_the_batch"
+    ],
+    "digest": "5759c5334a96a10bf39bbf44"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:187",
+    "assertions": [
+      199
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "c953dd40ce3e48a5750a52f9"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::automatic_funding_reserves_stealth_for_a_different_program"
+    ],
+    "digest": "612a8e68a9b0e3e3d03fcc61"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:187",
+    "assertions": [
+      200
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "f05343991e8b7f1a21945ba7"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::automatic_funding_reserves_stealth_for_a_different_program"
+    ],
+    "digest": "612a8e68a9b0e3e3d03fcc61"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:187",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 42,
+      "digest": "875b1b8935f72f0fc67e300c"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::automatic_funding_reserves_stealth_for_a_different_program"
+    ],
+    "digest": "612a8e68a9b0e3e3d03fcc61"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:187",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "9a3c9f4e8694eca65e32bb80"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::automatic_funding_reserves_stealth_for_a_different_program"
+    ],
+    "digest": "612a8e68a9b0e3e3d03fcc61"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:187",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "0570bf476f3bd8919b6c7f1a"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::automatic_funding_reserves_stealth_for_a_different_program"
+    ],
+    "digest": "612a8e68a9b0e3e3d03fcc61"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:187",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 14,
+      "digest": "e5a6192397335cf23e57fea9"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::automatic_funding_reserves_stealth_for_a_different_program"
+    ],
+    "digest": "612a8e68a9b0e3e3d03fcc61"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:204",
+    "title": "Selective counter plans spend one counter per activation, including a partially used last batch",
+    "params": [
+      {
+        "id": "cerberus_cuj_0_h3",
+        "type": "sentry",
+        "counter": "power",
+        "batch": 2
+      },
+      {
+        "id": "cerberus_lady_h1",
+        "type": "barrier",
+        "counter": "power",
+        "batch": 2
+      },
+      {
+        "id": "cerberus_rex_h2",
+        "type": "code gate",
+        "counter": "power",
+        "batch": 2
+      },
+      {
+        "id": "overmind",
+        "type": "barrier",
+        "counter": "power",
+        "batch": 1
+      },
+      {
+        "id": "mammon",
+        "type": "mythic",
+        "counter": "power",
+        "batch": 1
+      },
+      {
+        "id": "god_of_war",
+        "type": "mythic",
+        "counter": "virus",
+        "batch": 1
+      },
+      {
+        "id": "audrey_v2",
+        "type": "mythic",
+        "counter": "virus",
+        "batch": 2
+      }
+    ],
+    "assertions": [
+      214,
+      216,
+      217,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::counter_plans_round_the_last_partial_activation_up"
+    ],
+    "digest": "feda194cfe51a1edf9cdf2eb"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:204",
+    "title": "Selective counter plans spend one counter per activation, including a partially used last batch",
+    "params": [
+      {
+        "id": "botulus",
+        "type": "barrier",
+        "counter": "virus",
+        "batch": 1
+      }
+    ],
+    "assertions": [
+      214,
+      216,
+      217,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::counter_plans_round_the_last_partial_activation_up"
+    ],
+    "digest": "feda194cfe51a1edf9cdf2eb"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:204",
+    "title": "Selective counter plans spend one counter per activation, including a partially used last batch",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 4,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 5,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 6,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 6,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 7,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:205:3": 7,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::counter_plans_round_the_last_partial_activation_up"
+    ],
+    "digest": "feda194cfe51a1edf9cdf2eb"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:221",
+    "title": "Selective plans can repeat a secondary printed interface for its own subtype and price",
+    "params": [
+      {
+        "id": "adept",
+        "type": "barrier",
+        "price": 2
+      },
+      {
+        "id": "sage",
+        "type": "barrier",
+        "price": 2
+      },
+      {
+        "id": "savant",
+        "type": "sentry",
+        "price": 2
+      },
+      {
+        "id": "penrose",
+        "type": "barrier",
+        "price": 1
+      }
+    ],
+    "assertions": [
+      227,
+      229,
+      230,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::selective_plans_repeat_the_secondary_mode_at_its_own_price"
+    ],
+    "digest": "92ac998cd8988e4f22b96d8a"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:221",
+    "title": "Selective plans can repeat a secondary printed interface for its own subtype and price",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:222:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::selective_plans_repeat_the_secondary_mode_at_its_own_price"
+    ],
+    "digest": "92ac998cd8988e4f22b96d8a"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:234",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 45,
+      "digest": "3453c394938950a64062e88c"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::every_cloud_breaker_toggles_its_exemption_on_the_second_link"
+    ],
+    "digest": "72090d0fe98224871967fa09"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:234",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "95aa6b393a8d8713dba53bb1"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::every_cloud_breaker_toggles_its_exemption_on_the_second_link"
+    ],
+    "digest": "72090d0fe98224871967fa09"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:234",
+    "assertions": [
+      238
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "1035a80e1e9a9afc0b49b698"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::every_cloud_breaker_toggles_its_exemption_on_the_second_link"
+    ],
+    "digest": "72090d0fe98224871967fa09"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:234",
+    "assertions": [
+      240
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "cfcb94e3bde111974c398284"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::every_cloud_breaker_toggles_its_exemption_on_the_second_link"
+    ],
+    "digest": "72090d0fe98224871967fa09"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:234",
+    "assertions": [
+      242
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "fdf103ebe547a3d36918657a"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::every_cloud_breaker_toggles_its_exemption_on_the_second_link"
+    ],
+    "digest": "72090d0fe98224871967fa09"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:234",
+    "assertions": [
+      244
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "ec9c369ee03def5d6101b602"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::every_cloud_breaker_toggles_its_exemption_on_the_second_link"
+    ],
+    "digest": "72090d0fe98224871967fa09"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:248",
+    "title": "Maven counts all installed programs while Echelon and the disposable cloud breakers count only icebreakers",
+    "params": [
+      {
+        "id": "maven"
+      },
+      {
+        "id": "echelon"
+      },
+      {
+        "id": "crowbar"
+      },
+      {
+        "id": "shiv"
+      },
+      {
+        "id": "spike"
+      }
+    ],
+    "assertions": [
+      251,
+      254,
+      256,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::program_and_icebreaker_counts_change_strength_independently"
+    ],
+    "digest": "eb273a5c1e52db28c687d9a3"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:248",
+    "title": "Maven counts all installed programs while Echelon and the disposable cloud breakers count only icebreakers",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 0,
+          "key": "maven"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 0,
+          "key": "maven"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 1,
+          "key": "echelon"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 1,
+          "key": "echelon"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 2,
+          "key": "crowbar"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 2,
+          "key": "crowbar"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 3,
+          "key": "shiv"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 3,
+          "key": "shiv"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 4,
+          "key": "spike"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:249:3": {
+          "index": 4,
+          "key": "spike"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::program_and_icebreaker_counts_change_strength_independently"
+    ],
+    "digest": "eb273a5c1e52db28c687d9a3"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:260",
+    "title": "The returning breakers pay two to derez only after they have fully broken the target",
+    "params": [
+      {
+        "id": "golden",
+        "type": "sentry"
+      },
+      {
+        "id": "peregrine",
+        "type": "code gate"
+      },
+      {
+        "id": "saker",
+        "type": "barrier"
+      }
+    ],
+    "assertions": [
+      265,
+      267,
+      269,
+      270,
+      271,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::returning_breakers_pay_two_and_derez_only_after_breaking_every_row"
+    ],
+    "digest": "b51cd5ccc3c117c217c603ac"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:260",
+    "title": "The returning breakers pay two to derez only after they have fully broken the target",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:261:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:261:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:261:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:261:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:261:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:261:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::returning_breakers_pay_two_and_derez_only_after_breaking_every_row"
+    ],
+    "digest": "b51cd5ccc3c117c217c603ac"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:275",
+    "title": "Musaazi and Yusuf may gain a counter after success and spend a counter from another virus to boost",
+    "params": [
+      {
+        "id": "musaazi"
+      },
+      {
+        "id": "yusuf"
+      }
+    ],
+    "assertions": [
+      279,
+      284,
+      286,
+      287,
+      288,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::an_optional_success_virus_can_be_kept_while_another_program_pays_to_pump"
+    ],
+    "digest": "706c5767b6dfb67073d919b5"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:275",
+    "title": "Musaazi and Yusuf may gain a counter after success and spend a counter from another virus to boost",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:276:3": {
+          "index": 0,
+          "key": "musaazi"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:276:3": {
+          "index": 0,
+          "key": "musaazi"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:276:3": {
+          "index": 1,
+          "key": "yusuf"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:276:3": {
+          "index": 1,
+          "key": "yusuf"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::an_optional_success_virus_can_be_kept_while_another_program_pays_to_pump"
+    ],
+    "digest": "706c5767b6dfb67073d919b5"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:292",
+    "title": "Three virtual resources unlock Utae’s repeatable interface without consuming its once-per-run batch",
+    "assertions": [
+      296,
+      302,
+      303,
+      305,
+      307,
+      308,
+      309,
+      310,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::three_virtual_resources_enable_repeatable_singles_independently_of_the_once_per_run_batch"
+    ],
+    "digest": "d805efa851b3c69b0277e816"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:292",
+    "title": "Three virtual resources unlock Utae’s repeatable interface without consuming its once-per-run batch",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      299,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::three_virtual_resources_enable_repeatable_singles_independently_of_the_once_per_run_batch"
+    ],
+    "digest": "d805efa851b3c69b0277e816"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:292",
+    "title": "Three virtual resources unlock Utae’s repeatable interface without consuming its once-per-run batch",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::three_virtual_resources_enable_repeatable_singles_independently_of_the_once_per_run_batch"
+    ],
+    "digest": "d805efa851b3c69b0277e816"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:292",
+    "title": "Three virtual resources unlock Utae’s repeatable interface without consuming its once-per-run batch",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:294:3": {
+          "index": 0,
+          "key": "amelia_earhart"
+        }
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:294:3": {
+          "index": 1,
+          "key": "trickster_taka"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::three_virtual_resources_enable_repeatable_singles_independently_of_the_once_per_run_batch"
+    ],
+    "digest": "d805efa851b3c69b0277e816"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:313",
+    "title": "GameDragon Pro retains strength bought between encounters with variable or stealth costs",
+    "params": [
+      {
+        "id": "blackat",
+        "price": 2,
+        "stealth": 0,
+        "boost": 1
+      }
+    ],
+    "assertions": [
+      318,
+      325,
+      327,
+      329,
+      330,
+      333,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_hosted_console_retains_variable_and_stealth_boosts_bought_during_movement"
+    ],
+    "digest": "933729cf4885e9a7d72e5f4b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:313",
+    "title": "GameDragon Pro retains strength bought between encounters with variable or stealth costs",
+    "params": [
+      {
+        "id": "blackat",
+        "price": 1,
+        "stealth": 1,
+        "boost": 2
+      },
+      {
+        "id": "switchblade",
+        "price": 0,
+        "stealth": 1,
+        "boost": 7
+      }
+    ],
+    "assertions": [
+      318,
+      325,
+      327,
+      328,
+      329,
+      330,
+      333,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_hosted_console_retains_variable_and_stealth_boosts_bought_during_movement"
+    ],
+    "digest": "933729cf4885e9a7d72e5f4b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:313",
+    "title": "GameDragon Pro retains strength bought between encounters with variable or stealth costs",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:314:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:314:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:314:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:314:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:314:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:314:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_hosted_console_retains_variable_and_stealth_boosts_bought_during_movement"
+    ],
+    "digest": "933729cf4885e9a7d72e5f4b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:337",
+    "title": "Faust can discard one card to boost between encounters with System Seizure",
+    "assertions": [
+      343,
+      345,
+      346,
+      347,
+      348,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::system_seizure_allows_discarding_one_selected_card_to_boost_between_encounters"
+    ],
+    "digest": "545b58e5ad6413f2a347b665"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:337",
+    "title": "Faust can discard one card to boost between encounters with System Seizure",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::system_seizure_allows_discarding_one_selected_card_to_boost_between_encounters"
+    ],
+    "digest": "545b58e5ad6413f2a347b665"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:351",
+    "title": "Sadyojata counts current subtypes, including those Mother Goddess inherits from other ice",
+    "assertions": [
+      360,
+      362,
+      366,
+      368,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::inherited_subtypes_are_live_and_morph_replaces_its_printed_subtype"
+    ],
+    "digest": "ad18593bcf870391158d96a4"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:351",
+    "title": "Sadyojata counts current subtypes, including those Mother Goddess inherits from other ice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::inherited_subtypes_are_live_and_morph_replaces_its_printed_subtype"
+    ],
+    "digest": "ad18593bcf870391158d96a4"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:371",
+    "assertions": [
+      397
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 16,
+      "digest": "f16ed7e2ccfb4c99ce2d0c2c"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::invalidated_targets_block_both_manual_and_complete_breaks"
+    ],
+    "digest": "cc50d22321822564236709d0"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:371",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 48,
+      "digest": "0118f87eb3bdb78e862dfbfc"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::invalidated_targets_block_both_manual_and_complete_breaks"
+    ],
+    "digest": "cc50d22321822564236709d0"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:371",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 16,
+      "digest": "7d939d604c29011c41074bf6"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::invalidated_targets_block_both_manual_and_complete_breaks"
+    ],
+    "digest": "cc50d22321822564236709d0"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:371",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 16,
+      "digest": "81c50fa15e3f7ae5ee6fcdb6"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::invalidated_targets_block_both_manual_and_complete_breaks"
+    ],
+    "digest": "cc50d22321822564236709d0"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:371",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "8f9d4ade9e081dc9b0d9e971"
+    },
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::invalidated_targets_block_both_manual_and_complete_breaks"
+    ],
+    "digest": "cc50d22321822564236709d0"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:401",
+    "title": "Blackstone, Houdini and Fawkes require one stealth credit and keep their boost until run end",
+    "params": [
+      {
+        "id": "blackstone",
+        "cost": 3,
+        "boost": 4
+      },
+      {
+        "id": "houdini",
+        "cost": 2,
+        "boost": 4
+      }
+    ],
+    "assertions": [
+      405,
+      409,
+      411,
+      412,
+      413,
+      415,
+      417,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_mixed_payment_needs_stealth_and_retains_its_boost_for_the_run_only"
+    ],
+    "digest": "50f31f91f09019c9c6829c8b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:401",
+    "title": "Blackstone, Houdini and Fawkes require one stealth credit and keep their boost until run end",
+    "params": [
+      {
+        "id": "fawkes",
+        "cost": 3,
+        "boost": 3
+      }
+    ],
+    "assertions": [
+      405,
+      409,
+      411,
+      412,
+      413,
+      415,
+      417,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_mixed_payment_needs_stealth_and_retains_its_boost_for_the_run_only"
+    ],
+    "digest": "50f31f91f09019c9c6829c8b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:401",
+    "title": "Blackstone, Houdini and Fawkes require one stealth credit and keep their boost until run end",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:402:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:402:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:402:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:402:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:402:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:402:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_mixed_payment_needs_stealth_and_retains_its_boost_for_the_run_only"
+    ],
+    "digest": "50f31f91f09019c9c6829c8b"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:421",
+    "title": "Corsair spends stealth to reduce the encountered barrier, leaving its own strength unchanged",
+    "assertions": [
+      426,
+      429,
+      431,
+      432,
+      433,
+      434,
+      435,
+      436,
+      438,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::stealth_weakens_only_the_encountered_barrier_and_never_the_program"
+    ],
+    "digest": "d1cfbd156c5d3ace4f15ce06"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:421",
+    "title": "Corsair spends stealth to reduce the encountered barrier, leaving its own strength unchanged",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::stealth_weakens_only_the_encountered_barrier_and_never_the_program"
+    ],
+    "digest": "d1cfbd156c5d3ace4f15ce06"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:441",
+    "title": "Crescentus trashes itself to derez the encountered ice only after the last subroutine breaks",
+    "assertions": [
+      446,
+      449,
+      451,
+      452,
+      453,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_derez_by_self_trash_requires_the_final_subroutine_to_be_broken"
+    ],
+    "digest": "aae22eeb426d3b7bb08ef0a4"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:441",
+    "title": "Crescentus trashes itself to derez the encountered ice only after the last subroutine breaks",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_derez_by_self_trash_requires_the_final_subroutine_to_be_broken"
+    ],
+    "digest": "aae22eeb426d3b7bb08ef0a4"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:456",
+    "title": "Savant selects pairs against code gates, or all remaining rows when fewer are available",
+    "assertions": [
+      459,
+      460,
+      461,
+      462,
+      463,
+      473,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::savant_requires_pairs_except_for_the_final_lone_row"
+    ],
+    "digest": "63882f5203f7b9f934f12349"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:456",
+    "title": "Savant selects pairs against code gates, or all remaining rows when fewer are available",
+    "params": [
+      {
+        "n": 2
+      },
+      {
+        "n": 4
+      }
+    ],
+    "assertions": [
+      466,
+      468,
+      471,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::savant_requires_pairs_except_for_the_final_lone_row"
+    ],
+    "digest": "63882f5203f7b9f934f12349"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:456",
+    "title": "Savant selects pairs against code gates, or all remaining rows when fewer are available",
+    "params": [
+      {
+        "n": 5
+      }
+    ],
+    "assertions": [
+      466,
+      471
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::savant_requires_pairs_except_for_the_final_lone_row"
+    ],
+    "digest": "63882f5203f7b9f934f12349"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:456",
+    "title": "Savant selects pairs against code gates, or all remaining rows when fewer are available",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::savant_requires_pairs_except_for_the_final_lone_row"
+    ],
+    "digest": "63882f5203f7b9f934f12349"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:476",
+    "title": "Paying X to break X requires distinct targets through manual selection",
+    "params": [
+      {
+        "id": "lobisomem",
+        "type": "barrier"
+      },
+      {
+        "id": "utae",
+        "type": "code gate"
+      },
+      {
+        "id": "matryoshka",
+        "type": "sentry"
+      }
+    ],
+    "assertions": [
+      482,
+      484,
+      487,
+      488,
+      489,
+      490,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::buying_two_rows_commits_two_distinct_targets_and_consumes_the_use"
+    ],
+    "digest": "75707cf699a06b7a8925d7b2"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:476",
+    "title": "Paying X to break X requires distinct targets through manual selection",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:477:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:477:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:477:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:477:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:477:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:477:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::buying_two_rows_commits_two_distinct_targets_and_consumes_the_use"
+    ],
+    "digest": "75707cf699a06b7a8925d7b2"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:494",
+    "title": "CR 9.5.6 · a combined pump needs the matching encounter but the Runner can leave every row intact",
+    "params": [
+      {
+        "id": "black_orchestra",
+        "type": "code gate"
+      },
+      {
+        "id": "paperclip",
+        "type": "barrier"
+      },
+      {
+        "id": "mkultra",
+        "type": "sentry"
+      }
+    ],
+    "assertions": [
+      497,
+      498,
+      501,
+      509,
+      511,
+      512,
+      515,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_combined_pump_needs_matching_ice_and_may_leave_all_rows_unbroken"
+    ],
+    "digest": "7c1430a5c83105011e9ee833"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:494",
+    "title": "CR 9.5.6 · a combined pump needs the matching encounter but the Runner can leave every row intact",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:495:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:495:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:495:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:495:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:495:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:495:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_combined_pump_needs_matching_ice_and_may_leave_all_rows_unbroken"
+    ],
+    "digest": "7c1430a5c83105011e9ee833"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:519",
+    "title": "Savant uses the pair price on a sentry code gate while still offering the single-row option",
+    "assertions": [
+      524,
+      525,
+      526,
+      527,
+      529,
+      530,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_dual_subtype_savant_can_choose_singles_and_the_full_break_buys_pairs"
+    ],
+    "digest": "cd9905eca3a88a083241a647"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:519",
+    "title": "Savant uses the pair price on a sentry code gate while still offering the single-row option",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_dual_subtype_savant_can_choose_singles_and_the_full_break_buys_pairs"
+    ],
+    "digest": "cd9905eca3a88a083241a647"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:533",
+    "title": "Archived combined breakers can still resolve an earlier movement-window strength purchase",
+    "params": [
+      {
+        "id": "black_orchestra"
+      },
+      {
+        "id": "mkultra"
+      },
+      {
+        "id": "paperclip"
+      }
+    ],
+    "assertions": [
+      537,
+      541,
+      544,
+      545,
+      546,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_resumed_older_pool_cannot_buy_combined_boosts_in_movement"
+    ],
+    "change": "An earlier catalog pin no longer authorizes buying a combined boost during movement. Reject the stale request without spending or changing strength.",
+    "digest": "4a72d93a9a64e737d9da0ffd"
+  },
+  {
+    "ts": "tests/engine/auditProgramBreakers.test.ts:533",
+    "title": "Archived combined breakers can still resolve an earlier movement-window strength purchase",
+    "params": [
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:534:3": {
+          "index": 0,
+          "key": "black_orchestra"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:534:3": {
+          "index": 0,
+          "key": "black_orchestra"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:534:3": {
+          "index": 1,
+          "key": "mkultra"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:534:3": {
+          "index": 1,
+          "key": "mkultra"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:534:3": {
+          "index": 2,
+          "key": "paperclip"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramBreakers.test.ts:534:3": {
+          "index": 2,
+          "key": "paperclip"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/breakers.rs::a_resumed_older_pool_cannot_buy_combined_boosts_in_movement"
+    ],
+    "change": "An earlier catalog pin no longer authorizes buying a combined boost during movement. Reject the stale request without spending or changing strength.",
+    "digest": "4a72d93a9a64e737d9da0ffd"
+  }
+]

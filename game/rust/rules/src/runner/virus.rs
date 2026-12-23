@@ -124,6 +124,15 @@ impl Game {
     /// Attribute a transfer or cost to the physical counter holder even
     /// when several programs can spend from the same pool.
     pub(crate) fn change_virus(&mut self, uid: Uid, delta: i16) -> Result<()> {
+        self.change_virus_for(uid, delta, None)
+    }
+
+    fn change_virus_for(
+        &mut self,
+        uid: Uid,
+        delta: i16,
+        purpose: Option<crate::CounterPurpose>,
+    ) -> Result<()> {
         if delta == 0 {
             return Ok(());
         }
@@ -133,12 +142,13 @@ impl Game {
             return Err(INVALID);
         }
         p.virus = remaining;
+        p.empty.virus = remaining == 0;
         let note = delta > 0 && p.id.card().kind == Kind::Program;
         let source = crate::Source::from(&*p);
         if note && !self.runner_state.gained_virus.contains(&uid) {
             self.runner_state.gained_virus.push(uid);
         }
-        self.record_counter(source, crate::CounterKind::Virus, delta, remaining);
+        self.record_counter_for(source, crate::CounterKind::Virus, delta, remaining, purpose);
         Ok(())
     }
 
@@ -156,7 +166,7 @@ impl Game {
 /// break plan cannot consume a signed target before paying its counter.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) enum Then {
-    Trigger(u8),
+    Draw { cost: u8, requested: u8 },
     Done,
     Break(u8),
     Ability(Uid, usize),
@@ -239,9 +249,9 @@ pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<
     }
     g.change_virus(source, -own.min(n))?;
     match then {
-        Then::Trigger(_) => g.trigger(source, crate::Event::PaidInstalledViruses),
+        Then::Draw { .. } => g.trigger(source, crate::Event::PaidInstalledViruses),
         Then::Done => Ok(()),
-        Then::Swap(a, b) => super::reactions::exchange(g, a, b),
+        Then::Swap(a, b) => super::reactions::swap_ice(g, crate::Side::Runner, a, b),
         Then::TrashAccess(target) => run::trash_after_payment(g, target),
         Then::Break(rows) => run::select(g, source, rows),
         Then::Ability(grantor, index) => run::resume_virus_ability(g, source, grantor, index),
@@ -269,7 +279,7 @@ pub(crate) fn installed_count(g: &Game) -> i16 {
         .fold(0i16, |n, p| n.saturating_add(p.virus))
 }
 
-pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8) -> Result<()> {
+pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8, requested: u8) -> Result<()> {
     if installed_count(g) < i16::from(count) {
         return Err(INVALID);
     }
@@ -279,7 +289,10 @@ pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8) -> Result<()> 
             source,
             count,
             pool: Pool::Installed,
-            then: Then::Trigger(count),
+            then: Then::Draw {
+                cost: count,
+                requested,
+            },
             batch: None,
         })),
     )
@@ -287,7 +300,7 @@ pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8) -> Result<()> 
 
 impl Payment {
     pub fn installment(&self) -> Option<u8> {
-        if let Then::Trigger(total) = self.then {
+        if let Then::Draw { cost: total, .. } = self.then {
             Some(total - self.count + 1)
         } else {
             None
@@ -338,7 +351,15 @@ impl Payment {
         if self.batch.as_ref().is_some_and(|batch| !batch.available(g)) {
             return finish(g);
         }
-        g.change_virus(uid, -1)?;
+        let purpose = match self.then {
+            Then::Draw { cost, requested } => Some(crate::CounterPurpose::Draw {
+                requested,
+                cost,
+                remaining: self.count - 1,
+            }),
+            _ => None,
+        };
+        g.change_virus_for(uid, -1, purpose)?;
         finish(g)?;
         if self.pool == Pool::Installed && self.count > 1 {
             return interrupt(

@@ -69,6 +69,16 @@ pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
                 tax = tax.saturating_sub(n);
             }
         }
+        // The permission to play programs from the heap and the extra
+        // cost of installing a card from there are independent effects.
+        let identity = &g.runner.identity;
+        if p.id.card().kind != Kind::Event
+            && !g.runner_state.free_install
+            && !g.suppressed(identity.uid)
+            && modifiers(identity).contains(&Modifier::HeapInstallTaxPerPower)
+        {
+            tax = tax.saturating_add(identity.power);
+        }
     }
     if p.id.card().kind == Kind::Event {
         if !g
@@ -88,26 +98,7 @@ pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
                 })
         });
     }
-    if p.id.card().kind != Kind::Program {
-        return tax;
-    }
-    tax.saturating_add(heap_tax(g, p))
-}
-
-fn heap_tax(g: &Game, p: &Piece) -> i16 {
-    let identity = &g.runner.identity;
-    if g.suppressed(identity.uid)
-        || !modifiers(identity).contains(&Modifier::HeapInstallTaxPerPower)
-        || g.runner_state.free_install
-    {
-        return 0;
-    }
-    if g.runner_state.heap_install == Some(p.uid) || g.runner.discard.iter().any(|q| q.uid == p.uid)
-    {
-        identity.power
-    } else {
-        0
-    }
+    tax
 }
 
 fn blocked(g: &Game, p: &Piece) -> bool {
@@ -123,11 +114,32 @@ fn blocked(g: &Game, p: &Piece) -> bool {
     })
 }
 
+/// Discounts apply to a card's adjusted price. An additional play cost
+/// survives even when that price has already been reduced to zero.
+pub(super) struct Price {
+    pub(super) base: i16,
+    additional: i16,
+}
+
+impl Price {
+    pub(super) fn discounted(&self, amount: i16) -> i16 {
+        self.base
+            .saturating_sub(amount)
+            .max(0)
+            .saturating_add(self.additional)
+            .max(0)
+    }
+}
+
+pub(super) fn price(g: &Game, p: &Piece) -> Price {
+    Price {
+        base: (printed_cost(g, p.id) - hosts::rules(g, p).map_or(0, |r| r.discount)).max(0),
+        additional: extra_cost(g, p),
+    }
+}
+
 pub fn cost(g: &Game, p: &Piece) -> i16 {
-    (printed_cost(g, p.id) - hosts::rules(g, p).map_or(0, |r| r.discount))
-        .max(0)
-        .saturating_add(extra_cost(g, p))
-        .max(0)
+    price(g, p).discounted(0)
 }
 
 pub fn printed_cost(g: &Game, id: PrintId) -> i16 {
@@ -142,12 +154,16 @@ impl Game {
     }
 }
 
-fn with_installed_breakers(g: &Game, (base, discount): (i16, i16)) -> i16 {
+fn with_installed_breakers(g: &Game, terms: (i16, i16)) -> i16 {
+    signed_price(g, terms).max(0)
+}
+
+fn signed_price(g: &Game, (base, discount): (i16, i16)) -> i16 {
     if discount == 0 {
-        return base.max(0);
+        return base;
     }
     let count = g.rig.iter().filter(|p| contributes(p)).count() as i16;
-    (base - count * discount).max(0)
+    base - count * discount
 }
 
 fn contributes(p: &Piece) -> bool {
@@ -206,6 +222,34 @@ fn adjusted(g: &Game, id: PrintId) -> (i16, i16) {
     adjusted_for(g, id, g.runner_state.install_discount)
 }
 
+/// Read install discounts before paying or marking a first install. The menu
+/// only needs their sum. A recorded payment also needs each physical source.
+fn install_discounts(g: &Game, id: PrintId, mut observe: impl FnMut(&Piece, i16)) -> i16 {
+    let mut total = first_discount(g, id);
+    if total > 0 {
+        observe(&g.runner.identity, total);
+    }
+    let program = id.card().kind == Kind::Program;
+    let first_program = g.runner_state.installed_program != Some(g.serial);
+    let first_equipment = first_program && g.runner_state.installed_hardware != Some(g.serial);
+    if !(program || id.card().kind == Kind::Hardware && first_equipment) {
+        return total;
+    }
+    for source in super::active(g) {
+        for &modifier in modifiers(source) {
+            let amount = match modifier {
+                Modifier::ProgramDiscount(n) if program => n,
+                Modifier::FirstProgramDiscount(n) if program && first_program => n,
+                Modifier::FirstHardwareOrProgramDiscount(n) if first_equipment => n,
+                _ => continue,
+            };
+            observe(source, amount);
+            total += amount;
+        }
+    }
+    total
+}
+
 fn adjusted_for(g: &Game, id: PrintId, install_discount: i16) -> (i16, i16) {
     let card = id.card();
     // Apply discounts for an event's own text and active effects together.
@@ -213,14 +257,7 @@ fn adjusted_for(g: &Game, id: PrintId, install_discount: i16) -> (i16, i16) {
     if card.kind == Kind::Event {
         value += event_adjustment(g);
     } else {
-        value -= install_discount + first_discount(g, id);
-        if card.kind == Kind::Program {
-            for modifier in bonuses(g) {
-                if let Modifier::ProgramDiscount(n) = modifier {
-                    value -= n;
-                }
-            }
-        }
+        value -= install_discount + install_discounts(g, id, |_, _| {});
         let first = first_install(g);
         for source in g.corp_sources() {
             for &m in modifiers(source) {
@@ -247,23 +284,7 @@ fn adjusted_for(g: &Game, id: PrintId, install_discount: i16) -> (i16, i16) {
         }
     }
     let (reduction, per_breaker) = printed_discount(g, id);
-    value -= reduction;
-    if matches!(card.kind, Kind::Program | Kind::Hardware)
-        && g.runner_state.installed_program != Some(g.serial)
-    {
-        for m in bonuses(g) {
-            match m {
-                Modifier::FirstProgramDiscount(n) if card.kind == Kind::Program => value -= n,
-                Modifier::FirstHardwareOrProgramDiscount(n)
-                    if g.runner_state.installed_hardware != Some(g.serial) =>
-                {
-                    value -= n
-                }
-                _ => {}
-            }
-        }
-    }
-    (value, per_breaker)
+    (value - reduction, per_breaker)
 }
 
 fn printed_discount(g: &Game, id: PrintId) -> (i16, i16) {
@@ -514,6 +535,60 @@ pub(super) fn after_discount(g: &mut Game, incoming: Piece) -> Result<()> {
     room(g, incoming, Vec::new())
 }
 
+/// Present the signed price before clamping. Each removed program takes
+/// its own eligible funds and discounts with it, including programs leaving
+/// with their host. The engine rechecks the whole selection at commit.
+pub struct ProgramQuote<'a> {
+    pub memory: i16,
+    pub max_memory: i16,
+    pub cost: i16,
+    pub credits: i16,
+    pub programs: Vec<ProgramContribution<'a>>,
+}
+
+pub struct ProgramContribution<'a> {
+    pub piece: &'a Piece,
+    pub memory: i16,
+    pub discount: i16,
+    pub credits: i16,
+}
+
+impl Game {
+    /// Physical program awaiting the Runner's memory decision. A replay
+    /// needs the original copy even if the legal removals have changed.
+    pub fn program_under_review(&self) -> Option<&Piece> {
+        match self.runner_pending.as_ref()? {
+            Pending::Memory { incoming, .. } => Some(incoming),
+            _ => None,
+        }
+    }
+
+    pub fn program_quote(&self, incoming: &Piece) -> ProgramQuote<'_> {
+        let terms = adjusted(self, incoming.id);
+        let mut pools = Ledger::new(self);
+        let memory = pools.total(self, &[]) + pools.allocate(self, incoming);
+        let host_discount = hosts::rules(self, incoming).map_or(0, |r| r.discount);
+        let programs = self
+            .rig
+            .iter()
+            .filter(|p| removable(p, &[]))
+            .map(|p| ProgramContribution {
+                piece: p,
+                memory: memory_cost(self, p),
+                discount: if contributes(p) { terms.1 } else { 0 },
+                credits: crate::pay::install_credit(self, p, incoming.id),
+            })
+            .collect();
+        ProgramQuote {
+            memory,
+            max_memory: max_with_install(self, incoming),
+            cost: signed_price(self, terms) - host_discount + extra_cost(self, incoming),
+            credits: crate::pay::install(self, incoming.id),
+            programs,
+        }
+    }
+}
+
 fn review(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
     incoming.id.card().kind == Kind::Program
         && replacement_options(g, incoming, replacing).next().is_some()
@@ -754,8 +829,10 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                     },
                 );
             }
+            // Rule enforcement after a memory limit change is distinct
+            // from the Runner paying to free memory for a new install.
             for uid in selected {
-                g.trash_by(Runner, uid)?;
+                g.trash(uid)?;
             }
             g.side = side;
             g.phase = phase;
@@ -882,89 +959,144 @@ pub(super) fn buy_power(
     )
 }
 
-fn commit_install(g: &mut Game, mut incoming: Piece, fee: i16, power: i16) -> Result<()> {
-    let intrinsic = if !g.runner_state.free_install && g.activity.is_some() {
-        printed_discount(g, incoming.id).0
-    } else {
-        0
-    };
-    let grant = if g.runner_state.free_install {
-        incoming.id.card().cost.unwrap_or_default()
-    } else {
-        g.runner_state.install_discount
-    };
-    crate::pay::install_pay(g, incoming.id, fee)?;
+/// The copy is out of the grip and the debit is final. An earlier
+/// payment reaction can still ask a question before the card is active.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct PaidInstall {
+    incoming: Piece,
+    fee: i16,
+    power: i16,
+    from: crate::Location,
+    intrinsic: i16,
+    grant: i16,
+    discounts: Vec<(crate::Source, i16)>,
+}
+
+fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result<()> {
+    let base = incoming.id.card().cost.unwrap_or_default();
+    let mut discounts = Vec::new();
+    let mut intrinsic = 0;
+    let mut grant = 0;
+    if g.activity.is_some() && fee < base {
+        if g.runner_state.free_install {
+            grant = base;
+        } else {
+            intrinsic = printed_discount(g, incoming.id).0;
+            let standing = install_discounts(g, incoming.id, |source, amount| {
+                discounts.push((crate::Source::from(source), amount));
+            });
+            grant = g.runner_state.install_discount.saturating_add(standing);
+        }
+    }
+    let before = g.queue.len();
+    if fee != 0 {
+        g.pay_for(crate::PaymentReason::Install(incoming.uid), |g| {
+            crate::pay::install_pay(g, incoming.id, fee)
+        })?;
+    }
     if first_discount(g, incoming.id) > 0 {
         g.runner.identity.used = Some(g.serial);
     }
     g.runner_state.install_discount = 0;
     g.runner_state.virus_offer_resolved = None;
     g.runner_state.free_install = false;
-    // Replacing an old console or unique copy never refunds its price.
-    let conflicts = conflicts(g, &incoming).map(|p| p.uid).collect::<Vec<_>>();
-    for uid in conflicts {
-        g.trash_by(Runner, uid)?;
-    }
-    let uid = incoming.uid;
-    incoming.installed = g.serial;
-    incoming.faceup = true;
-    let previous = incoming.credits;
-    if let Some(balance) = crate::bonus::printed(&incoming).recurring {
-        incoming.credits = crate::bonus::refill(g, &incoming, balance.amount);
-    }
-    let first_install = first_install(g);
-    let first_of_kind = match incoming.id.card().kind {
-        Kind::Program => g.runner_state.installed_program != Some(g.serial),
-        Kind::Hardware => g.runner_state.installed_hardware != Some(g.serial),
-        _ => false,
-    };
-    match incoming.id.card().kind {
-        Kind::Program => g.runner_state.installed_program = Some(g.serial),
-        Kind::Hardware => g.runner_state.installed_hardware = Some(g.serial),
-        Kind::Resource => g.runner_state.installed_resource = Some(g.serial),
-        _ => {}
-    }
-    let kind = incoming.id.card().kind;
-    let source = crate::Source::from(&incoming);
-    let credits = incoming.credits;
-    // Reinstallation is a new object for any earlier turn-long grant.
-    g.runner_state
-        .turn_strength
-        .retain(|&(target, _)| target != uid);
-    g.rig.push(incoming);
     let from = g
         .runner_state
         .install_from
         .take()
         .unwrap_or(crate::Location::Other);
-    let receipt = g.record_install(source, source, from, None);
-    if grant > 0 || intrinsic > 0 {
-        let base = source.print.card().cost.unwrap_or_default();
-        if fee.saturating_add(grant).saturating_add(intrinsic) >= base {
-            g.record_discount(receipt, base, fee, intrinsic);
-        }
-    }
-
-    if power > 0 {
-        g.during_event(receipt, |g| g.add_power(uid, power))?;
-    }
-    if credits != previous {
-        g.record_counter_on(
-            receipt,
-            source,
-            crate::CounterKind::Credits,
-            credits - previous,
-            credits,
+    let paid = PaidInstall {
+        incoming,
+        fee,
+        power,
+        from,
+        intrinsic,
+        grant,
+        discounts,
+    };
+    if g.queue.len() == before {
+        paid.place(g)?;
+    } else {
+        g.queue.insert(
+            before,
+            crate::effects::Task::PaidRunnerInstall(Box::new(paid)),
         );
     }
-    g.named_runner_card(uid)?;
-    g.trigger_current(crate::Side::Corp, crate::Event::RunnerCardInstalled)?;
-    if first_install {
-        g.trigger_current(crate::Side::Corp, crate::Event::FirstRunnerInstall)?;
-    }
-    super::reactions::installed(g, uid, first_of_kind, first_install, fee, receipt)?;
-    crate::heist::systems::runner_install(g, kind)?;
     super::finish(g)
+}
+
+impl PaidInstall {
+    pub(crate) fn place(self, g: &mut Game) -> Result<()> {
+        let Self {
+            mut incoming,
+            fee,
+            power,
+            from,
+            intrinsic,
+            grant,
+            discounts,
+        } = self;
+        let base = incoming.id.card().cost.unwrap_or_default();
+        let conflicts = conflicts(g, &incoming).map(|p| p.uid).collect::<Vec<_>>();
+        let uid = incoming.uid;
+        incoming.installed = g.serial;
+        incoming.faceup = true;
+        let previous = incoming.credits;
+        if let Some(balance) = crate::bonus::printed(&incoming).recurring {
+            incoming.credits = crate::bonus::refill(g, &incoming, balance.amount);
+        }
+        let first_install = first_install(g);
+        let first_of_kind = match incoming.id.card().kind {
+            Kind::Program => g.runner_state.installed_program != Some(g.serial),
+            Kind::Hardware => g.runner_state.installed_hardware != Some(g.serial),
+            _ => false,
+        };
+        match incoming.id.card().kind {
+            Kind::Program => g.runner_state.installed_program = Some(g.serial),
+            Kind::Hardware => g.runner_state.installed_hardware = Some(g.serial),
+            Kind::Resource => g.runner_state.installed_resource = Some(g.serial),
+            _ => {}
+        }
+        let kind = incoming.id.card().kind;
+        let source = crate::Source::from(&incoming);
+        let credits = incoming.credits;
+        // Reinstallation is a new object for any earlier turn-long grant.
+        g.runner_state
+            .turn_strength
+            .retain(|&(target, _)| target != uid);
+        g.rig.push(incoming);
+        let receipt = g.record_install(source, source, from, None);
+        if fee < base && fee.saturating_add(grant).saturating_add(intrinsic) >= base {
+            g.record_discount(receipt, base, fee, intrinsic, &discounts);
+        }
+
+        if power > 0 {
+            g.during_event(receipt, |g| g.add_power(uid, power))?;
+        }
+        if credits != previous {
+            g.record_counter_on(
+                receipt,
+                source,
+                crate::CounterKind::Credits,
+                credits - previous,
+                credits,
+            );
+        }
+        g.named_runner_card(uid)?;
+        g.trigger_current(crate::Side::Corp, crate::Event::RunnerCardInstalled)?;
+        if first_install {
+            g.trigger_current(crate::Side::Corp, crate::Event::FirstRunnerInstall)?;
+        }
+        super::reactions::installed(g, uid, first_of_kind, first_install, fee, receipt)?;
+        crate::heist::systems::runner_install(g, kind)?;
+        // CR 10.3.1 and 9.2.4e. Match install reactions with the new copy
+        // active. Rule removals and any losses of hosted cards then resolve
+        // above those reactions, with the install as their cause.
+        for conflict in conflicts {
+            g.during_event(receipt, |g| g.trash(conflict))?;
+        }
+        Ok(())
+    }
 }
 
 pub fn enforce_memory(g: &mut Game) -> bool {

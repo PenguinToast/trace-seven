@@ -201,6 +201,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "echo",
         &Definition {
+            reactions: &[Reaction::fixed(Event::CardRezzed)],
             triggers: &[crate::on_print(Event::CardRezzed, |id| {
                 id.card()
                     .has_subtype("harmonic")
@@ -262,7 +263,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "envelopment",
         &Definition {
             triggers: &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(4))),
+                on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(4))),
                 on(
                     Event::TurnStarted,
                     Effect::Corp(CorpEffect::ChangePower(-1)),
@@ -284,9 +285,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[on(
                 Event::RezzedAgainstThisServer,
-                Effect::Corp(CorpEffect::DerezToLockBioroids),
+                Effect::Corp(CorpEffect::DerezToLockIceAbilities),
             )],
             ice: Some(Ice {
+                paid_lock: Some(crate::ice::PrintedAbilityLock {
+                    subtype: "bioroid",
+                    label: "Bioroid",
+                    prompt: "Derez a card to prevent bioroid click breaks",
+                    effect: "The Runner can’t use paid abilities printed on bioroid ice this turn.",
+                }),
                 break_clicks: 1,
                 ..ice(&[Subroutine::Damage(Hit::core(1)), Subroutine::EndRun])
             }),

@@ -29,6 +29,7 @@ impl Offer {
         }
         let purpose = match g.prompt.map(|p| p.effect) {
             Some(Effect::AdvancePrevious(_)) => Some("advance"),
+            Some(Effect::TrashProgramOrHardware) => Some("trash"),
             Some(Effect::Corp(action)) => self.corp_pick(g, uid, action),
             Some(Effect::RunnerPile(rule)) => self.runner_pile(g, uid, rule),
             Some(Effect::StackFromGrip(_)) => Some("order"),
@@ -117,7 +118,8 @@ impl Offer {
                 let key = batch.purpose();
                 (!key.is_empty()).then_some(key)
             }
-            CorpEffect::Orders(
+            CorpEffect::TrashPrograms(_)
+            | CorpEffect::Orders(
                 Orders::TrashIceForSlot | Orders::TrashInstalled(_) | Orders::ProtectPrinted,
             ) => Some("trash"),
             CorpEffect::SelectCards(Selection::OfferAdvancement) => Some("advance"),

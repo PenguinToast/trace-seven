@@ -60,19 +60,23 @@ pub(super) fn prompt(g: &Game, progress: runner::Modes, v: &mut DecisionView) ->
         .iter()
         .map(|option| {
             let taken = progress.picked.contains(option.reward.key());
-            let label = label(g, option);
-            let mut row = json!({
-                "mode": option.id,
-                "labelMessage": label.fields, "taken": u8::from(taken)
-            });
-            if !taken && let Some(warning) = runner::mode_warning(g, option) {
-                let warning = msg(warning);
-                row["warningMessage"] = warning.fields;
+            selection::EffectRow {
+                mode: option.id,
+                label: label(g, option),
+                taken: taken.into(),
+                warning: if taken {
+                    None
+                } else {
+                    runner::mode_warning(g, option).map(msg)
+                },
             }
-            row
         })
-        .collect::<Vec<_>>();
-    v.selection.effects = json!({"step": progress.count() + 1, "limit": limit, "rows": rows});
+        .collect();
+    v.selection.effects = Some(selection::EffectChoices {
+        step: progress.count() + 1,
+        limit: Some(limit),
+        rows,
+    });
     match (progress.count(), menu.count) {
         (0, Count::OrderAll(text)) => msg(text),
         (0, Count::IcePassed { one, many }) => {

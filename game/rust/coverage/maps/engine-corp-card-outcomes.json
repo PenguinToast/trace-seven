@@ -1,0 +1,702 @@
+[
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:6",
+    "title": "Hansei Review and Corporate Hospitality move a chosen card out of HQ and back",
+    "assertions": [
+      9,
+      10,
+      12,
+      13,
+      14,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::hansei_review_and_hospitality_trash_then_return_the_same_agenda"
+    ],
+    "digest": "8e7a90320045c920ea48937b"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:6",
+    "title": "Hansei Review and Corporate Hospitality move a chosen card out of HQ and back",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::hansei_review_and_hospitality_trash_then_return_the_same_agenda"
+    ],
+    "digest": "8e7a90320045c920ea48937b"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:17",
+    "title": "Sudden Commandment can play a Government Subsidy just drawn from R&D",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests.rs::a_drawn_operation_keeps_the_grant_without_sharing_the_parent_action"
+    ],
+    "digest": "56e1d8972629e885228ed910"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:17",
+    "title": "Sudden Commandment can play a Government Subsidy just drawn from R&D",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests.rs::a_drawn_operation_keeps_the_grant_without_sharing_the_parent_action"
+    ],
+    "digest": "56e1d8972629e885228ed910"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:30",
+    "title": "Flipped Nebula adds a click for the first operation only, in addition to Nanomanagement",
+    "assertions": [
+      35,
+      38,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::reversed_nebula_stacks_one_click_with_nanomanagement_and_does_not_repeat_it"
+    ],
+    "digest": "84c27eec8e3646812df26edd"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:30",
+    "title": "Flipped Nebula adds a click for the first operation only, in addition to Nanomanagement",
+    "assertions": [
+      36
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes/corp.rs::reversed_identity_credits_the_click_to_the_public_face"
+    ],
+    "digest": "84c27eec8e3646812df26edd"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:30",
+    "title": "Flipped Nebula adds a click for the first operation only, in addition to Nanomanagement",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::reversed_nebula_stacks_one_click_with_nanomanagement_and_does_not_repeat_it"
+    ],
+    "digest": "84c27eec8e3646812df26edd"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:41",
+    "title": "Nebula’s credit receipt keeps the face that paid it before the identity flipped",
+    "assertions": [
+      47,
+      49,
+      50,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes/corp.rs::identity_income_keeps_the_face_that_paid_before_flipping"
+    ],
+    "digest": "3b277eec1edcc4cc89db9ee8"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:41",
+    "title": "Nebula’s credit receipt keeps the face that paid it before the identity flipped",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes/corp.rs::identity_income_keeps_the_face_that_paid_before_flipping"
+    ],
+    "digest": "3b277eec1edcc4cc89db9ee8"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:53",
+    "title": "Bring Them Home returns two cards to the top of the stack and ends the action phase",
+    "assertions": [
+      59,
+      60,
+      61,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::bring_them_home_returns_exactly_two_of_three_to_the_top_and_ends_actions"
+    ],
+    "digest": "4c8f1bd815322b6ab0d380a4"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:53",
+    "title": "Bring Them Home returns two cards to the top of the stack and ends the action phase",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::bring_them_home_returns_exactly_two_of_three_to_the_top_and_ends_actions"
+    ],
+    "digest": "4c8f1bd815322b6ab0d380a4"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:64",
+    "title": "SYNC Rerouting charges the Runner on every run or gives a tag",
+    "assertions": [
+      71,
+      72,
+      74,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::sync_rerouting_collects_the_pool_and_tags_on_the_very_next_run"
+    ],
+    "digest": "52aa618f084d15ac0b758174"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:64",
+    "title": "SYNC Rerouting charges the Runner on every run or gives a tag",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::sync_rerouting_collects_the_pool_and_tags_on_the_very_next_run"
+    ],
+    "digest": "52aa618f084d15ac0b758174"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:77",
+    "title": "Shipment splits four advancements, and Charlotte can cash in one by trashing herself",
+    "assertions": [
+      81,
+      84,
+      85,
+      87,
+      88,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::shipment_splits_one_and_three_and_charlotte_trashes_for_the_single_counter"
+    ],
+    "digest": "7fc583b822b8ca184b9acf96"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:77",
+    "title": "Shipment splits four advancements, and Charlotte can cash in one by trashing herself",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::shipment_splits_one_and_three_and_charlotte_trashes_for_the_single_counter"
+    ],
+    "digest": "7fc583b822b8ca184b9acf96"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:91",
+    "title": "Realloc refunds printed costs even when the selected ice was free to rez",
+    "assertions": [
+      94,
+      95,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::realloc_refunds_printed_rez_costs_after_free_rezzes"
+    ],
+    "digest": "a09dc13868aebfe1f06a270b"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:91",
+    "title": "Realloc refunds printed costs even when the selected ice was free to rez",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::realloc_refunds_printed_rez_costs_after_free_rezzes"
+    ],
+    "digest": "a09dc13868aebfe1f06a270b"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:98",
+    "title": "Hype Machine trashes itself to advance an agenda in its own root",
+    "assertions": [
+      102,
+      103,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::hype_machine_trashes_itself_to_advance_an_agenda_in_its_root"
+    ],
+    "digest": "54cb32cf8539eec8f8960535"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:98",
+    "title": "Hype Machine trashes itself to advance an agenda in its own root",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::hype_machine_trashes_itself_to_advance_an_agenda_in_its_root"
+    ],
+    "digest": "54cb32cf8539eec8f8960535"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:106",
+    "title": "Working Prototype counts its own rez and the next ice, then cashes in a counter",
+    "assertions": [
+      108,
+      110,
+      112,
+      113,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::working_prototype_counts_its_own_rez_and_the_next_ice_before_cashing_out"
+    ],
+    "digest": "0c02cc706fb795299cf74d1c"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:106",
+    "title": "Working Prototype counts its own rez and the next ice, then cashes in a counter",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::working_prototype_counts_its_own_rez_and_the_next_ice_before_cashing_out"
+    ],
+    "digest": "0c02cc706fb795299cf74d1c"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:116",
+    "title": "Reduced Service buys four counters and a successful run on another central removes one",
+    "assertions": [
+      118,
+      119,
+      121,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::reduced_service_buys_four_power_and_loses_one_to_a_run_elsewhere"
+    ],
+    "digest": "5dc64bfa8bc6fb530581b1bd"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:116",
+    "title": "Reduced Service buys four counters and a successful run on another central removes one",
+    "assertions": [
+      122
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes/corp.rs::buying_then_losing_power_keeps_the_original_copy_in_the_counter_ledger"
+    ],
+    "digest": "5dc64bfa8bc6fb530581b1bd"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:116",
+    "title": "Reduced Service buys four counters and a successful run on another central removes one",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::reduced_service_buys_four_power_and_loses_one_to_a_run_elsewhere"
+    ],
+    "digest": "5dc64bfa8bc6fb530581b1bd"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:126",
+    "title": "Mercia installs a second ice for free at action end and follows it to HQ",
+    "assertions": [
+      132,
+      133,
+      134,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::mercia_moves_from_rd_to_hq_after_installing_its_second_defender_for_free"
+    ],
+    "digest": "ff66d34918bd2af4a9268139"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:126",
+    "title": "Mercia installs a second ice for free at action end and follows it to HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::mercia_moves_from_rd_to_hq_after_installing_its_second_defender_for_free"
+    ],
+    "digest": "ff66d34918bd2af4a9268139"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:137",
+    "title": "Byte in HQ can tag and damage the Runner but is harmless in Archives",
+    "params": [
+      {
+        "active": true
+      },
+      {
+        "active": false
+      }
+    ],
+    "assertions": [
+      143,
+      144,
+      145,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::byte_damages_and_tags_from_hq_but_not_from_archives"
+    ],
+    "digest": "550450757770dfde9ab0563d"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:137",
+    "title": "Byte in HQ can tag and damage the Runner but is harmless in Archives",
+    "params": [
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:138:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:138:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:138:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:138:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::byte_damages_and_tags_from_hq_but_not_from_archives"
+    ],
+    "digest": "550450757770dfde9ab0563d"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:149",
+    "title": "Kingmaking can add a newly drawn Greenmail without triggering its score income",
+    "assertions": [
+      152,
+      154,
+      155,
+      157,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::kingmaking_adds_the_drawn_agenda_without_its_on_score_payout"
+    ],
+    "digest": "1d76dd91a4301b9416f0b53e"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:149",
+    "title": "Kingmaking can add a newly drawn Greenmail without triggering its score income",
+    "assertions": [
+      153
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes/corp.rs::adding_greenmail_reports_one_point_and_the_granting_agenda"
+    ],
+    "digest": "1d76dd91a4301b9416f0b53e"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:149",
+    "title": "Kingmaking can add a newly drawn Greenmail without triggering its score income",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::kingmaking_adds_the_drawn_agenda_without_its_on_score_payout"
+    ],
+    "digest": "1d76dd91a4301b9416f0b53e"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:160",
+    "title": "Superconducting Hub lets the Corp decline both draws on score",
+    "params": [
+      {
+        "draw": true
+      },
+      {
+        "draw": false
+      }
+    ],
+    "assertions": [
+      164,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::superconducting_hub_can_decline_both_draws"
+    ],
+    "digest": "b9e9afaf6dafc0979acb0c39"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:160",
+    "title": "Superconducting Hub lets the Corp decline both draws on score",
+    "params": [
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:161:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:161:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:161:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/corpCardOutcomes.test.ts:161:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::superconducting_hub_can_decline_both_draws"
+    ],
+    "digest": "b9e9afaf6dafc0979acb0c39"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:168",
+    "title": "Fujii Asset Retrieval on score empties a two-card grip without flatlining",
+    "assertions": [
+      173,
+      174,
+      175,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::scoring_fujii_empties_two_cards_without_flatlining_the_runner"
+    ],
+    "digest": "54e04c36b4937cd7962439eb"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:168",
+    "title": "Fujii Asset Retrieval on score empties a two-card grip without flatlining",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::scoring_fujii_empties_two_cards_without_flatlining_the_runner"
+    ],
+    "digest": "54e04c36b4937cd7962439eb"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:178",
+    "title": "Stealing SDS Drone Deployment trashes one installed program as a cost",
+    "assertions": [
+      181,
+      182,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::sds_drone_deployment_costs_one_installed_program_to_steal"
+    ],
+    "digest": "a4c3e331f6228e304f01070e"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:178",
+    "title": "Stealing SDS Drone Deployment trashes one installed program as a cost",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::sds_drone_deployment_costs_one_installed_program_to_steal"
+    ],
+    "digest": "a4c3e331f6228e304f01070e"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:185",
+    "title": "Stealing Send a Message turns on an ice for free and lets Tāo swap it",
+    "assertions": [
+      192,
+      193,
+      196,
+      197,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::send_a_message_rezzes_the_picked_ice_for_free_and_tao_swaps_it"
+    ],
+    "digest": "083547427f47cd5366639c9a"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:185",
+    "title": "Stealing Send a Message turns on an ice for free and lets Tāo swap it",
+    "assertions": [
+      194,
+      195
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/operation_modes/corp.rs::stolen_agenda_rezzes_for_zero_then_the_runner_swaps_without_revealing_the_other_ice"
+    ],
+    "digest": "083547427f47cd5366639c9a"
+  },
+  {
+    "ts": "tests/engine/corpCardOutcomes.test.ts:185",
+    "title": "Stealing Send a Message turns on an ice for free and lets Tāo swap it",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/corp.rs::send_a_message_rezzes_the_picked_ice_for_free_and_tao_swaps_it"
+    ],
+    "digest": "083547427f47cd5366639c9a"
+  }
+]

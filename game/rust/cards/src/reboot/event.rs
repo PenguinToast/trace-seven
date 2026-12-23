@@ -198,7 +198,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_repurpose",
         &Definition {
-            requires: &[Condition::TrashInstalledCards(3)],
+            pay_requires: &[Condition::TrashInstalledCards(3)],
             pay_extra: &[Effect::RunnerPile(RunnerPile::TrashAsCost(3))],
             play: &[Effect::Draw(7)],
             ..Definition::EMPTY

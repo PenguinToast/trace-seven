@@ -5,7 +5,7 @@ mod observers;
 mod reference;
 mod storage;
 #[cfg(test)]
-pub(super) use observers::test_views;
+pub(super) use observers::{Tracks, test_tracks, test_views};
 #[cfg(test)]
 mod tests;
 
@@ -203,6 +203,17 @@ impl Command {
         };
         let choice = match &self {
             Self::Move(_) if matches!(resolution, Resolution::RecordedPass) => Chosen::Pass,
+            Self::Move(selected)
+                if by == Side::Runner
+                    && selected.replacements().is_some_and(|ids| !ids.is_empty()) =>
+            {
+                Chosen::Group(
+                    Batch::Select,
+                    selected
+                        .replacements()
+                        .and_then(|ids| playback::Group::program_removals(state, ids)),
+                )
+            }
             Self::Move(selected) => match playback::Detail::capture(before, selected, prior) {
                 Some(detail) => Chosen::Detail(Box::new(detail)),
                 None => Chosen::single(

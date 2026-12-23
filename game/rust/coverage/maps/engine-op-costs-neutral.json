@@ -1,0 +1,24 @@
+[
+  {
+    "ts": "tests/rulings/historicalIdentities.test.ts:184",
+    "title": "NRDB 1268 · John Masanori’s first failure occurs before the run ends. Crisium is not a failure",
+    "params": [
+      {
+        "protect": true
+      },
+      {
+        "protect": false
+      }
+    ],
+    "assertions": [
+      190,
+      193,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_costs/history.rs::first_failure_is_still_during_the_run_after_a_neutral_breach"
+    ],
+    "digest": "502290073ec689d9795892ef"
+  }
+]

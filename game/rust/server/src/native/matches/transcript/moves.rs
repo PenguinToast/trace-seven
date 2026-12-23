@@ -56,6 +56,34 @@ fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
 pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
     let source = w.origin(entry);
     match &entry.fact {
+        Fact::IceSwap { side, from } => {
+            let [a, b] = from.as_ref();
+            if a.host.is_some() || b.host.is_some() {
+                let msg = language::msg(&format!("{} swaps hosted ice", seat(*side)));
+                w.record(
+                    entry,
+                    row("ice", Some(*side), attributed(msg, source)),
+                    json!({"kind":"effect","type":"board"}),
+                );
+                for (card, host) in [(a.card, b.host), (b.card, a.host)] {
+                    let mut detail = json!({"kind":"move","uid":w.uid(card)});
+                    if let Some(host) = host {
+                        detail["host"] = w.uid(host).into();
+                    }
+                    w.detail(detail);
+                }
+            } else {
+                let msg = if a.server == b.server {
+                    json!({"key":format!("{} swaps ice on {{server}}",seat(*side)),
+                        "args":{"server":site(&a.server)}})
+                } else {
+                    json!({"key":format!("{} swaps ice between {{server}} and {{server2}}",seat(*side)),
+                        "args":{"server":site(&a.server),"server2":site(&b.server)}})
+                };
+                w.record(entry, row("ice",Some(*side),attributed(msg,source)),
+                    json!({"kind":"iceSwap","side":side,"first":w.uid(a.card),"second":w.uid(b.card)}));
+            }
+        }
         Fact::SetAside { side, ids, batch } => {
             let cards = card_list(ids);
             let message = if *batch {

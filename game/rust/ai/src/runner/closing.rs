@@ -3,6 +3,7 @@
 use super::*;
 use crate::prizes::{combinations, prize};
 use trace7_rules::cards::Target;
+mod visits;
 
 #[derive(Clone, Copy)]
 enum Pile {
@@ -11,6 +12,21 @@ enum Pile {
 }
 
 impl Pile {
+    /// Condition on the one remote most likely to hold a payable prize.
+    /// Conditioning on several independent reads could remove the same
+    /// physical copy from the central pool more than once.
+    fn central_hit(self, slots: usize, prizes: usize, width: usize, placed: Option<f64>) -> f64 {
+        if prizes == 0 || slots < prizes {
+            return 0.;
+        }
+        let Some(chance) = placed else {
+            return self.hit(slots, prizes, width);
+        };
+        let remaining = slots - 1;
+        (1. - chance) * self.hit(remaining, prizes.min(remaining), width)
+            + chance * self.hit(remaining, prizes - 1, width)
+    }
+
     fn hit(self, slots: usize, prizes: usize, width: usize) -> f64 {
         if slots == 0 || prizes == 0 || prizes > slots {
             return 0.;
@@ -36,6 +52,56 @@ impl Pile {
 }
 
 impl Seat<'_> {
+    /// A future multiaccess event or a separate run ability can justify
+    /// drawing instead of paying for a single risky access this turn.
+    fn wider_breach_available(&self) -> bool {
+        let wider = |d: &Definition| {
+            d.play
+                .iter()
+                .chain(d.abilities.iter().flat_map(|a| a.effects()))
+                .any(|e| matches!(e, Effect::StartRun(p) if p.extra_access != Access::None))
+                || d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::FirstBreachHq(_) | Modifier::ExtraBreach(..)))
+        };
+        self.hand
+            .iter()
+            .chain(self.rig())
+            .filter_map(rules)
+            .any(wider)
+            || self.remaining_stack().is_some_and(|stack| {
+                stack
+                    .into_iter()
+                    .any(|(id, n)| n > 0 && definition(id).is_some_and(wider))
+            })
+    }
+
+    /// Resolution and opening estimates use the same public access count.
+    pub(super) fn access_width(&self, rd: bool, access: Access, via: Option<PrintId>) -> i64 {
+        let mut width = 1 + match access {
+            Access::Virus => self
+                .rig()
+                .find(|p| p.id == via)
+                .map_or(0, |p| p.counters.virus),
+            Access::Extra(n) => i64::from(n),
+            Access::UnusedMemory(n) => {
+                (self.view.runner.max_memory - self.view.runner.memory).clamp(0, i64::from(n))
+            }
+            _ => 0,
+        };
+        for m in self.rig().filter_map(rules).flat_map(|d| d.modifiers) {
+            match *m {
+                Modifier::FirstBreachHq(n) if !rd && self.memory.runs.visits("hq") == 0 => {
+                    width += i64::from(n)
+                }
+                Modifier::ExtraBreach(Target::Rd, n) if rd => width += i64::from(n),
+                Modifier::ExtraBreach(Target::Hq, n) if !rd => width += i64::from(n),
+                _ => (),
+            }
+        }
+        width
+    }
+
     pub(super) fn closing_pressure(
         &self,
         site: &Server,
@@ -44,9 +110,6 @@ impl Seat<'_> {
         after: &Approach,
         clicks: i64,
     ) -> f64 {
-        let Some(list) = self.opponent else {
-            return 0.;
-        };
         let v = self.view;
         let name = site.id.as_str();
         if (!near_win(&v.runner, 3) && !near_win(&v.corp, 3))
@@ -70,73 +133,16 @@ impl Seat<'_> {
         } else {
             Pile::Hq { size, held }
         };
-        let mut width = 1 + match access {
-            Access::Virus => self
-                .rig()
-                .find(|p| p.id == via)
-                .map_or(0, |p| p.counters.virus),
-            Access::Extra(n) => i64::from(n),
-            Access::UnusedMemory(n) => {
-                (v.runner.max_memory - v.runner.memory).clamp(0, i64::from(n))
-            }
-            _ => 0,
-        };
-        for m in self.rig().filter_map(rules).flat_map(|d| d.modifiers) {
-            match *m {
-                Modifier::FirstBreachHq(n) if !rd && self.memory.runs.visits("hq") == 0 => {
-                    width += i64::from(n)
-                }
-                Modifier::ExtraBreach(Target::Rd, n) if rd => width += i64::from(n),
-                Modifier::ExtraBreach(Target::Hq, n) if !rd => width += i64::from(n),
-                _ => (),
-            }
-        }
+        let width = self.access_width(rd, access, via);
         let width = size.min(width.max(0) as usize);
         if width == 0 {
             return 0.;
         }
-        let mut slots = 0;
-        let mut wins = 0;
-        let mut blocks = 0;
-        for &id in list.keys() {
-            let copies = usize::from(memory.possible(Some(list), id.name()));
-            let known = memory
-                .known_hq()
-                .chain(memory.prefix())
-                .filter(|&p| p == id)
-                .count();
-            let Some(count) = copies.checked_sub(known) else {
-                return 0.;
-            };
-            slots += count;
-            if count == 0 || id.card().kind != Kind::Agenda {
-                continue;
-            }
-            let Some((price, action, cards)) = self.future_steal(site, id) else {
-                continue;
-            };
-            if price > after.credits || action > clicks || cards > after.grip {
-                continue;
-            }
-            if prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64)) {
-                wins += count;
-            }
-            if near_win(&v.corp, i64::from(id.card().points.unwrap_or_default())) {
-                blocks += count;
-            }
-        }
-        // Face-down ice and additional root slots cannot contain agendas.
-        for server in &v.servers {
-            slots = slots.saturating_sub(server.ice.iter().filter(|p| p.id.is_none()).count());
-            let remote = !matches!(server.id.as_str(), "rd" | "hq" | "archives");
-            let hidden = server.root.iter().filter(|p| p.id.is_none()).count();
-            slots = slots.saturating_sub(hidden.saturating_sub(usize::from(remote)));
-        }
-        if slots + held + memory.prefix().count() < v.corp.deck.max(0) as usize + v.corp.hand_size {
+        let Some(pool) = self.prize_pool(site, after.credits, clicks, after.grip) else {
             return 0.;
-        }
-        let win = pile.hit(slots, wins, width);
-        let block = pile.hit(slots, blocks, width);
+        };
+        let win = pool.win(pile, width);
+        let block = pile.central_hit(pool.slots, pool.blocks, width, pool.placed_block);
         if win == 0.
             && v.servers.iter().flat_map(|s| &s.root).any(|p| {
                 p.id.is_none() && p.counters.advancement > 0 && memory.known_root(&p.uid).is_none()
@@ -147,23 +153,102 @@ impl Seat<'_> {
         if block == 0.
             && width == 1
             && (after.credits < self.credits || after.grip < 3)
-            && self
-                .hand
-                .iter()
-                .chain(self.rig())
-                .filter_map(rules)
-                .any(|d| {
-                    d.play
-                        .iter()
-                        .any(|e| matches!(e,Effect::StartRun(p) if p.extra_access!=Access::None))
-                        || d.modifiers.iter().any(|m| {
-                            matches!(m, Modifier::FirstBreachHq(_) | Modifier::ExtraBreach(..))
-                        })
-                })
+            && self.wider_breach_available()
         {
             return 0.;
         }
         12.5 * win.max(0.6 * block) + win * (0.6 * after.drained.clamp(0, 5) as f64)
+    }
+
+    fn prize_pool(&self, site: &Server, cash: i64, clicks: i64, grip: i64) -> Option<Pool> {
+        let list = self.opponent?;
+        let v = self.view;
+        let memory = &self.memory.knowledge;
+        let held = memory.known_hq().count();
+        let mut slots = 0;
+        let mut wins = 0;
+        let mut blocks = 0;
+        let mut hidden_agendas = 0;
+        let mut hidden_wins = 0;
+        let mut hidden_blocks = 0;
+        for &id in list.keys() {
+            let copies = usize::from(memory.possible(Some(list), id.name()));
+            let known = memory
+                .known_hq()
+                .chain(memory.prefix())
+                .filter(|&p| p == id)
+                .count();
+            let count = copies.checked_sub(known)?;
+            slots += count;
+            if count == 0 || id.card().kind != Kind::Agenda {
+                continue;
+            }
+            let hidden = !id.card().has_subtype("public");
+            if hidden {
+                hidden_agendas += count;
+            }
+            let Some((price, action, cards)) = self.future_steal(site, id) else {
+                continue;
+            };
+            if price > cash || action > clicks || cards > grip {
+                continue;
+            }
+            if prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64)) {
+                wins += count;
+                if hidden {
+                    hidden_wins += count;
+                }
+            }
+            if near_win(&v.corp, i64::from(id.card().points.unwrap_or_default())) {
+                blocks += count;
+                if hidden {
+                    hidden_blocks += count;
+                }
+            }
+        }
+        if wins == 0 && blocks == 0 {
+            return None;
+        }
+        // Face-down ice and additional root slots cannot contain agendas.
+        let mut placement: Option<f64> = None;
+        for server in &v.servers {
+            slots = slots.saturating_sub(server.ice.iter().filter(|p| p.id.is_none()).count());
+            let remote = !matches!(server.id.as_str(), "rd" | "hq" | "archives");
+            let hidden = server.root.iter().filter(|p| p.id.is_none()).count();
+            slots = slots.saturating_sub(hidden.saturating_sub(usize::from(remote)));
+            if remote && hidden > 0 {
+                let agenda = self.remote_forecast(server).map_or(0., |f| f.agenda);
+                placement = Some(placement.unwrap_or_default().max(agenda));
+            }
+        }
+        if slots + held + memory.prefix().count() < v.corp.deck.max(0) as usize + v.corp.hand_size {
+            return None;
+        }
+        let placed =
+            |count: usize| placement.map(|p| p * count as f64 / hidden_agendas.max(1) as f64);
+        Some(Pool {
+            slots,
+            wins,
+            blocks,
+            placed_win: placed(hidden_wins),
+            placed_block: placed(hidden_blocks),
+            hidden_win_share: hidden_wins as f64 / hidden_agendas.max(1) as f64,
+        })
+    }
+}
+
+struct Pool {
+    slots: usize,
+    wins: usize,
+    blocks: usize,
+    placed_win: Option<f64>,
+    placed_block: Option<f64>,
+    hidden_win_share: f64,
+}
+
+impl Pool {
+    fn win(&self, pile: Pile, width: usize) -> f64 {
+        pile.central_hit(self.slots, self.wins, width, self.placed_win)
     }
 }
 
@@ -212,6 +297,7 @@ mod tests {
                 grip: 3,
                 risk: 0,
                 anonymous: 0,
+                pending_install: false,
                 clicks: 1,
             };
             Seat::new(v, &memory, ctx).closing_pressure(&rd, access, via, &after, 1)
@@ -219,6 +305,20 @@ mod tests {
         assert_eq!(quote(&v, 4, Access::None), 0.);
         let single = quote(&v, 5, Access::None);
         let triple = quote(&v, 5, Access::Virus);
+        // The sole remaining root print is now necessarily installed.
+        // Knowing only its location is sufficient to stop chasing R&D.
+        v.corp.deck = 39;
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![Seen {
+                uid: "hidden".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        assert_eq!(quote(&v, 5, Access::Virus), 0.);
+        v.servers.clear();
+        v.corp.deck = 40;
         v.phase = "access";
         v.run = Some(Default::default());
         v.focus = Some(card("hedge_fund"));

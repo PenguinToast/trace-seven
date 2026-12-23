@@ -296,8 +296,11 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                 damage: Some(i64::from(hit.amount)),
                 ..Default::default()
             };
-            if let AfterDamage::ExtraIfChosenType(amount) = hit.after {
-                risk.damage = Some(i64::from(hit.amount + amount));
+            if let Some(amount) = definition(id)
+                .and_then(|d| d.ice)
+                .and_then(|ice| ice.chosen_bonus(hit.kind))
+            {
+                risk.damage = Some(i64::from(hit.amount) + i64::from(amount));
             }
             if hit.kind == trace7_cards::behavior::Damage::Core {
                 risk.core = true;

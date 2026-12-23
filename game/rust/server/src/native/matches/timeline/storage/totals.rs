@@ -89,7 +89,7 @@ impl Totals {
                         seat.non_pool += paid;
                     }
                 }
-                Occurrence::RunStarted(_) => self.runs += 1,
+                Occurrence::RunStarted { .. } => self.runs += 1,
                 Occurrence::SuccessfulRun(_) => self.successful_runs += 1,
                 Occurrence::Scored { card, side, .. } if card.print.card().points.is_some() => {
                     self.seats[side as usize].agendas += 1

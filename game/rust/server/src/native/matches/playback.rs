@@ -139,6 +139,54 @@ impl<'a> Faces<'a> {
 }
 
 impl Group {
+    /// These are the exact public copies selected by the Runner, before
+    /// their handles change in the heap. Do not add unselected descendants
+    /// or try to recreate a legal menu while reading a historical move.
+    pub(super) fn program_removals(
+        game: &trace7_live::manual::Game,
+        ids: &[String],
+    ) -> Option<Self> {
+        let incoming = game.program_under_review()?;
+        // An effect may offer an unseen stack card. Its owner can name
+        // the program, but only a visible copy has a trackable handle.
+        let source = CardRef {
+            id: incoming.id,
+            uid: game
+                .runner
+                .hand
+                .iter()
+                .chain(&game.runner.discard)
+                .chain(&game.rig)
+                .find(|p| p.uid == incoming.uid)
+                .map(|p| game.handle(p)),
+            face: None,
+        };
+        let mut programs: HashMap<_, _> = game
+            .rig
+            .iter()
+            .filter(|p| p.faceup && p.id.card().kind == trace7_live::manual::Kind::Program)
+            .map(|p| (game.handle(p), p.id))
+            .collect();
+        let targets = ids
+            .iter()
+            .map(|uid| {
+                Some(CardRef {
+                    id: programs.remove(uid)?,
+                    uid: Some(uid.clone()),
+                    face: None,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (!targets.is_empty()).then_some(Self {
+            targets,
+            action: GroupAction::Select {
+                verb: "Trash".into(),
+                source: Some(source),
+                purpose: Some("trash".into()),
+            },
+        })
+    }
+
     /// The engine validates the complete batch. Never turn a missing face
     /// or quote into an invalid move, a fabricated price, or a partial list.
     pub(super) fn capture(
@@ -222,7 +270,7 @@ impl Group {
         json!({"key":"@join","args":{"separator":" · ","0":prefix,"1":names}})
     }
 
-    fn movement(&self, actor: &str) -> Value {
+    pub(super) fn movement(&self, actor: &str) -> Value {
         match &self.action {
             GroupAction::Collect(n) => {
                 json!({"kind":"collect","actor":actor,"credits":n,"targets":self.targets})

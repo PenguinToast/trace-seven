@@ -1,13 +1,21 @@
 //! Evaluate projected consequences, never the localized text or row order.
 use super::*;
+use trace7_rules::cards::{CorpEffect, Event, Selection, effects};
 
 impl Seat<'_> {
     fn ice(&self) -> Option<&Seen> {
         self.view.run.as_ref()?.ice.as_ref()
     }
     fn row_damage(&self, row: &Row) -> i64 {
+        if row.broken || row.fired {
+            return 0;
+        }
+        self.fresh_damage(row)
+    }
+
+    fn fresh_damage(&self, row: &Row) -> i64 {
         let risk = &row.effect;
-        if row.broken || row.fired || risk.safe_to_fire {
+        if risk.safe_to_fire {
             return 0;
         }
         risk.damage.unwrap_or_default()
@@ -201,6 +209,68 @@ impl Seat<'_> {
         113 - cost(action).min(12) - clicks * 2 + action.break_count.min(6)
     }
 
+    /// On a new encounter all rows refresh, including rows broken or fired
+    /// on the way in. An optional damage toll may be declined to end the run.
+    fn lethal_encounter(&self, ice: &Seen, cash: i64, grip: i64) -> bool {
+        if !ice.rezzed || ice.suppressed {
+            return false;
+        }
+        let hit: i64 = ice
+            .subs
+            .iter()
+            .filter(|row| row.effect.end != Some("unless"))
+            .map(|row| self.fresh_damage(row))
+            .sum();
+        if hit <= grip {
+            return false;
+        }
+        let strength = ice
+            .strength
+            .or_else(|| printed(ice)?.strength.map(i64::from))
+            .unwrap_or_default();
+        !self.rig().any(|tool| {
+            self.breaker_price_at(tool, ice, strength, ice.subs.len())
+                .is_some_and(|fee| fee <= cash)
+        })
+    }
+
+    /// An automatic encounter payment comes before any break opportunity.
+    /// Leave with the last passage's income if that payment still leaves an
+    /// unavoidable stop. A bioroid can also be opened with clicks.
+    fn stranded_after_toll(&self, ice: &Seen, cash: i64) -> bool {
+        if !ice.rezzed || ice.suppressed {
+            return false;
+        }
+        let Some(id) = ice.id else { return false };
+        let toll: i64 = effects(id, Event::Encountered)
+            .filter_map(|effect| match effect {
+                Effect::PayIfAbleOrEndRun(n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .sum();
+        if toll == 0 {
+            return false;
+        }
+        if toll > cash {
+            return true;
+        }
+        let stops = ice
+            .subs
+            .iter()
+            .filter(|row| row.effect.end == Some("run"))
+            .count();
+        stops > 0
+            && !rules(ice).and_then(|d| d.ice).is_some_and(|b| {
+                b.break_clicks > 0
+                    && i64::from(b.break_clicks)
+                        * stops.div_ceil(usize::from(b.break_count.max(1))) as i64
+                        <= self.clicks
+            })
+            && self
+                .route_price(ice)
+                .is_none_or(|price| price > cash - toll)
+    }
+
     pub(super) fn jack_out(&self) -> i64 {
         if self.corp() || self.practice && self.level != ARCHITECT {
             return 0;
@@ -215,6 +285,35 @@ impl Seat<'_> {
         let ahead = run.ice_ahead;
         let budget = self.credits + run.credits;
         let ice = &site.ice;
+        if self.opponent.is_some() {
+            // A blocked run alone is no reason to abandon it. Reconsider
+            // immediate dangers at each movement window as the rig changes.
+            let grip = self.hand.len() as i64;
+            let escape = if ahead > 0 {
+                ice.get(ahead - 1).is_some_and(|p| {
+                    self.stranded_after_toll(p, budget) || self.lethal_encounter(p, budget, grip)
+                })
+            } else {
+                let forced = site
+                    .root
+                    .iter()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(|p| p.id)
+                    .flat_map(|id| effects(id, Event::AccessedOutsideArchives))
+                    .any(|fx| {
+                        matches!(
+                            fx,
+                            Effect::Corp(CorpEffect::SelectCards(Selection::EncounterLocalIce))
+                        )
+                    });
+                forced && ice.iter().any(|p| self.lethal_encounter(p, budget, grip))
+            };
+            return if escape || self.ambush_shortfall(site, grip) {
+                150
+            } else {
+                0
+            };
+        }
         if self
             .passage(&ice[..ahead.min(ice.len())], budget, self.hand.len() as i64)
             .is_none()
@@ -230,6 +329,59 @@ impl Seat<'_> {
 mod tests {
     use super::*;
     use trace7_rules::{Side::Runner, observation::Run};
+
+    #[test]
+    fn movement_rechecks_lethal_ice_but_does_not_concede_a_blocked_route() {
+        let mut v = crate::tests::position(Runner, "movement");
+        v.hand.resize_with(2, Seen::default);
+        v.run = Some(Run {
+            server: "hq".into(),
+            ice_ahead: 1,
+            ..Default::default()
+        });
+        let mut face = Seen {
+            rezzed: true,
+            ..Default::default()
+        };
+        let mut row = Row::default();
+        row.effect.end = Some("run");
+        face.subs.push(row);
+        v.servers.push(Server {
+            id: "hq".into(),
+            ice: vec![face],
+            ..Default::default()
+        });
+        let leave = |v: &Observation| {
+            Seat::new(
+                v,
+                &Memory::default(),
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    opponent: Some(&List::new()),
+                    ..Default::default()
+                },
+            )
+            .jack_out()
+                > 0
+        };
+        assert!(!leave(&v));
+        let hit = &mut v.servers[0].ice[0].subs[0];
+        hit.effect.end = None;
+        hit.effect.damage = Some(3);
+        assert!(leave(&v));
+        v.servers[0].ice[0].subs[0].fired = true;
+        v.run.as_mut().unwrap().ice_ahead = 0;
+        assert!(!leave(&v));
+        v.servers[0].root.push(Seen {
+            id: Some(trace7_rules::id("ganked").unwrap()),
+            rezzed: true,
+            ..Default::default()
+        });
+        assert!(leave(&v));
+        v.hand.push(Seen::default());
+        assert!(!leave(&v));
+    }
 
     #[test]
     fn surviving_the_last_row_is_enough_unless_more_ice_or_an_ambush_remains() {

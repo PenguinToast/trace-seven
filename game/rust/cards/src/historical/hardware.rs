@@ -915,18 +915,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 g.local_viruses() > 0 && g.virus_program()
             })],
             triggers: &[
-                crate::behavior::when(Event::RunnerTrashedCorp, |_| {
-                    use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
-                    Decision::Choose(Choice {
-                        side: Side::Runner,
-                        prompt: Prompt::Message(crate::ability::Text::Wrapped(
-                            "+{0}",
-                            &crate::ability::Text::Count("{n} virus counter", 1),
-                        )),
-                        yes: Branch::new(Label::Answer, |g| g.queue(&[Effect::AddVirus(1)])),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
-                    })
-                }),
+                on(Event::RunnerTrashedCorp, Effect::OptionalVirus(1)),
                 on(
                     Event::TurnStarted,
                     Effect::Runner(RunnerEffect::PlaceVirus(

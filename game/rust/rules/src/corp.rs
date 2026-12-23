@@ -8,6 +8,8 @@ mod asset_tests;
 pub(crate) mod history;
 pub(crate) mod install;
 mod rez;
+mod rez_price;
+pub(crate) use rez_price::RezPrice;
 mod scoring;
 pub mod temporary;
 mod upgrades;
@@ -159,6 +161,11 @@ impl Game {
     }
 
     pub fn resource_trashable(&self, p: &Piece) -> bool {
+        // A facedown installation has no printed type. Neither its name
+        // nor a type-specific target offer is public to the Corp.
+        if !p.faceup {
+            return false;
+        }
         !definition(p.id).is_some_and(|d| d.modifiers.contains(&cards::Modifier::LastResourceOnly))
             || !self.rig.iter().any(|other| {
                 other.uid != p.uid && other.faceup && other.id.card().kind == Kind::Resource
@@ -295,39 +302,6 @@ impl Game {
         self.installed_options(out, None, scoring);
         corp_extra::paid_options(self, out);
     }
-    pub(crate) fn rig_ice_rez_tax(&self, ice: &Piece) -> i16 {
-        runner::active(self)
-            .flat_map(|source| {
-                definition(source.id)
-                    .into_iter()
-                    .flat_map(|d| d.modifiers)
-                    .map(move |&m| (source.host, m))
-            })
-            .filter_map(|(host, m)| match m {
-                cards::Modifier::HostServerRezTax(n)
-                    if host.is_some_and(|id| {
-                        self.servers.iter().any(|s| {
-                            s.ice.iter().any(|p| p.uid == id)
-                                && s.ice.iter().any(|p| p.uid == ice.uid)
-                        })
-                    }) =>
-                {
-                    Some(n)
-                }
-                cards::Modifier::FirstIceRezTax(n) if !self.runner_state.ice_rezzed => Some(n),
-                cards::Modifier::IceRezTax(n) => Some(n),
-                cards::Modifier::IceFeePerSub { at_least } if self.corp.credits >= at_least => {
-                    Some(run::live_subroutines(self, ice).count() as i16)
-                }
-                cards::Modifier::IceSubtypeRezTax(class, n)
-                    if class.subtype().is_none_or(|t| self.ice_has_type(ice, t)) =>
-                {
-                    Some(n)
-                }
-                _ => None,
-            })
-            .sum()
-    }
     pub(crate) fn ice_rez_available(&self, reserved: usize) -> bool {
         self.run
             .as_ref()
@@ -335,51 +309,6 @@ impl Game {
             .is_none_or(|left| usize::from(left) > reserved)
     }
 
-    pub fn ice_rez_cost(&self, card: &Piece) -> Option<i16> {
-        if self.run.is_some()
-            && self.runner_state.outer_ice_block == Some(self.serial)
-            && self
-                .servers
-                .iter()
-                .any(|s| s.ice.last().is_some_and(|p| p.uid == card.uid))
-        {
-            return None;
-        }
-        let adjustment = self
-            .ice_text(card)?
-            .rez_adjustment
-            .map_or(0, |cost| cost(&run::IceContext { game: self, card }));
-        let mut price = card.id.card().cost? + self.ice_rez_tax(card) + adjustment;
-        if self.heist.is_some() {
-            price -= crate::heist::systems::ice_discount(self);
-        }
-        for m in self.local_modifiers(card, true) {
-            if let cards::Modifier::IceRezDiscountHere(n) = m {
-                price -= n;
-            }
-        }
-        if !self.runner_state.ice_rezzed && self.is_tagged() {
-            for source in self.corp_sources() {
-                for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
-                    if let cards::Modifier::FirstIceDiscountPerTag(rate) = modifier {
-                        price -= i16::from(self.effective_tags()) * rate;
-                    }
-                }
-            }
-        }
-        for m in self
-            .corp_sources()
-            .filter_map(|p| definition(p.id))
-            .flat_map(|d| d.modifiers)
-        {
-            if let cards::Modifier::IceDiscountPerClick(subtype) = m
-                && self.ice_has_type(card, subtype)
-            {
-                price -= i16::from(self.runner.clicks);
-            }
-        }
-        Some((price - self.ice_discount_from_agendas()).max(0))
-    }
     pub fn discounted_rez_cost(&self, p: &Piece, discount: i16) -> Option<i16> {
         if p.rezzed || self.rez_locked(p.uid) {
             return None;
@@ -408,6 +337,7 @@ impl Game {
                 || approached == Some(p.uid)
                 || (!p.rezzed
                     && definition(p.id).is_some_and(|d| d.timing.local_rez)
+                    && !self.suppressed(p.uid)
                     && self
                         .run
                         .as_ref()
@@ -436,6 +366,15 @@ impl Game {
     }
 
     pub(crate) fn mark_derezzed(&mut self, actor: Side, uid: Uid) -> Result<()> {
+        self.resolve_derez(actor, uid, None)
+    }
+
+    pub(crate) fn resolve_derez(
+        &mut self,
+        actor: Side,
+        uid: Uid,
+        lock: Option<Source>,
+    ) -> Result<()> {
         let p = self
             .piece_mut(uid)
             .filter(|p| p.rezzed && !p.fixed_installation())
@@ -444,7 +383,14 @@ impl Game {
         p.faceup = false;
         p.runner_seen = true;
         let card = Source::from(&*p);
-        let receipt = self.record_occurrence(Occurrence::Derezzed { card, by: actor });
+        if let Some(source) = lock {
+            self.printed_ice_locks.push(source);
+        }
+        let receipt = self.record_occurrence(Occurrence::Derezzed {
+            card,
+            by: actor,
+            lock,
+        });
         self.resolved_by(receipt);
         if card.print.card().kind == Kind::Ice
             && let Some(run) = &mut self.run
@@ -472,8 +418,17 @@ impl Game {
     }
 
     pub(crate) fn complete_rez(&mut self, uid: Uid, paid: i16) -> Result<()> {
+        self.complete_quoted_rez(uid, paid, RezPrice::default())
+    }
+
+    pub(crate) fn complete_quoted_rez(
+        &mut self,
+        uid: Uid,
+        paid: i16,
+        quote: RezPrice,
+    ) -> Result<()> {
         let first = !self.runner_state.ice_rezzed;
-        let (kind, receipt) = self.activate(uid, paid)?;
+        let (kind, receipt) = self.activate_quoted(uid, paid, quote)?;
         let ice = kind == Kind::Ice;
         if ice
             && self
@@ -496,10 +451,7 @@ impl Game {
                 runner::notify_on(self, Event::RootRezzed, Some(uid))?;
             }
         }
-        self.during_event(receipt, |g| g.rez_triggers(uid))?;
-        if ice && first {
-            self.trigger_on(self.corp.identity.uid, Event::FirstIceRezzed, Some(uid))?;
-        }
+        self.during_event(receipt, |g| g.rez_triggers(uid, ice && first))?;
         if self.active == Runner {
             if ice {
                 runner::ice_rezzed(self, uid, first)?;
@@ -516,6 +468,15 @@ impl Game {
         uid: Uid,
         paid: i16,
     ) -> Result<(Kind, Option<crate::EventRef>)> {
+        self.activate_quoted(uid, paid, RezPrice::default())
+    }
+
+    fn activate_quoted(
+        &mut self,
+        uid: Uid,
+        paid: i16,
+        quote: RezPrice,
+    ) -> Result<(Kind, Option<crate::EventRef>)> {
         let p = self.piece_mut(uid).ok_or("Unknown card")?;
         if p.rezzed {
             return Err("Already rezzed");
@@ -526,7 +487,7 @@ impl Game {
         self.disclose();
         let receipt = self.record_occurrence(Occurrence::Rezzed { card, paid });
         self.resolved_by(receipt);
-        self.record_grant(receipt, print.card().cost.unwrap_or_default(), paid);
+        quote.record(self, receipt, print.card().cost.unwrap_or_default(), paid);
         if definition(print).is_some_and(|d| {
             d.modifiers
                 .iter()
@@ -576,83 +537,13 @@ impl Game {
         self.trigger_on(self.corp.identity.uid, event, subject)
     }
 
-    pub(crate) fn rez_triggers(&mut self, uid: Uid) -> Result<()> {
-        if self
-            .run
-            .as_ref()
-            .is_some_and(|r| r.phase != run::Window::RunEnd)
-            && let Some(p) = self.piece(uid)
-            && p.id.card().kind == Kind::Ice
-            && !self.suppressed(self.corp.identity.uid)
-            && let Some(strength) = definition(self.corp.identity.id).and_then(|d| {
-                d.modifiers.iter().find_map(|m| match *m {
-                    cards::Modifier::GrantOnRez { subtypes, strength }
-                        if subtypes.iter().any(|s| self.ice_has_type(p, s)) =>
-                    {
-                        Some(strength)
-                    }
-                    _ => None,
-                })
-            })
-        {
-            let by = self.corp.identity.id;
-            run::grant(self, uid, by)?;
-            self.run
-                .as_mut()
-                .ok_or("Missing run")?
-                .strengthen(uid, strength);
-        }
-        if self
-            .piece(uid)
-            .is_some_and(|p| self.corp_has_type(p, "advertisement"))
-        {
-            self.first_identity_trigger(Event::FirstAdvertisementRez, Some(uid))?;
-        }
-        if self.run.as_ref().is_some_and(|r| {
-            self.server(&r.server)
-                .is_some_and(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == uid))
-        }) {
-            self.trigger(uid, Event::RezzedAgainstThisServer)?;
-        }
-        let observers: Vec<_> = self
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
-            .filter(|p| p.rezzed && self.matches_trigger(p, Event::CardRezzed))
-            .map(|p| p.uid)
-            .collect();
-        for source in observers.into_iter().rev() {
-            self.trigger_on(source, Event::CardRezzed, Some(uid))?;
-        }
-        if let Some(id) = self.piece(uid).map(|p| p.id) {
-            if id.card().kind == Kind::Ice {
-                self.trigger_rezzed_roots(Event::IceRezzed)?;
-            }
-            self.foreign_corp_card(id)?;
-        }
-        if let Some(site) = self
-            .servers
-            .iter()
-            .find(|site| site.root.iter().chain(&site.ice).any(|p| p.uid == uid))
-        {
-            let local: Vec<_> = site
-                .root
-                .iter()
-                .filter(|p| {
-                    p.uid != uid && p.rezzed && self.matches_trigger(p, Event::OtherRezzedHere)
-                })
-                .map(|p| p.uid)
-                .collect();
-            for source in local.into_iter().rev() {
-                self.trigger_on(source, Event::OtherRezzedHere, Some(uid))?;
-            }
-        }
-        self.trigger_ice_roots(uid, Event::IceRezzedHere)?;
-        self.trigger(uid, Event::Rezzed)
-    }
-    pub(crate) fn foreign_corp_card(&mut self, id: PrintId) -> Result<()> {
+    fn foreign_print(&self, id: PrintId) -> bool {
         let faction = id.card().faction.as_str();
-        if faction.starts_with("neutral") || faction != self.corp.identity.id.card().faction {
+        faction.starts_with("neutral") || faction != self.corp.identity.id.card().faction
+    }
+
+    pub(crate) fn foreign_corp_card(&mut self, id: PrintId) -> Result<()> {
+        if self.foreign_print(id) {
             self.trigger_rezzed_roots(Event::ForeignCorpCard)?;
         }
         Ok(())
@@ -673,8 +564,9 @@ impl Game {
         }
         Ok(())
     }
-    // Card effects may waive the advancement requirement, never a score lock.
-    pub(crate) fn may_score_installed(&self, p: &Piece) -> bool {
+    /// Whether an installed agenda could score if its advancement requirement
+    /// were satisfied. Ignore progress, but honor all scoring restrictions.
+    pub fn may_score_installed(&self, p: &Piece) -> bool {
         p.id.card().kind == Kind::Agenda
             && self
                 .servers
@@ -724,14 +616,17 @@ impl Game {
                 self.mission_collect(uid);
             }
         }
-        // Removing a root card does not destroy the empty server until settle.
-        let origin = self
-            .servers
-            .iter()
-            .position(|site| site.root.iter().any(|p| p.uid == uid));
+        // Local reactions follow the agenda's original zone, including central
+        // cards stolen outside a run or while breaching another server.
+        let from = match self.location_before_move(uid) {
+            Location::Resolving if self.is_set_aside_from_rd(uid) => Location::Deck,
+            zone => zone,
+        };
+        let server = from.origin(Corp);
+        let origin = server.and_then(|id| self.servers.iter().position(|site| site.id == id));
+        let installed = matches!(from, Location::Installed(_));
         let suppressed = self.suppressed(uid);
-        let solved = self.collected_for_puzzle(seat, uid);
-        let from_archives = self.corp.discard.iter().any(|p| p.uid == uid);
+        let from_archives = from == Location::Discard;
         let waited = seat == Corp
             && self
                 .piece(uid)
@@ -740,22 +635,22 @@ impl Game {
             .piece(uid)
             .filter(|p| seat == Corp && p.advancement > 0)
             .map_or(0, |p| (p.advancement - self.requirement(p)).max(0));
-        let from = self.location_before_move(uid);
-        if origin.is_some() {
+        if installed {
             self.trash_hosted(uid)?;
         }
         let mut agenda = self.take(uid)?;
-        if seat == Corp && origin.is_some() && !agenda.rezzed && !agenda.faceup {
+        if seat == Corp && installed && !agenda.rezzed && !agenda.faceup {
             self.disclose();
         }
         let points = agenda.id.card().points.ok_or("Expected agenda")?;
+        let solved = self.collected_for_puzzle(seat, agenda.id, server);
         if seat == Corp {
             self.scored_older_agenda |= agenda.installed < self.serial;
             agenda.scored_advancement = agenda.advancement;
             agenda.scored_excess = excess;
         }
         agenda.faceup = true;
-        let movement = self.award_agenda(agenda, seat, from)?;
+        let movement = self.award_agenda(agenda, seat, from, suppressed)?;
         if seat == Runner && !from_archives {
             self.stolen_outside_archives = true;
         }
@@ -804,7 +699,9 @@ impl Game {
                 .root
                 .iter()
                 .chain(&self.servers[index].ice)
-                .filter(|p| p.rezzed && self.matches_trigger(p, event))
+                .filter(|p| p.rezzed)
+                .chain(self.persistent_observers(&self.servers[index].id, event))
+                .filter(|p| self.matches_trigger(p, event))
                 .map(|p| p.uid)
                 .collect();
             self.order_triggers(event, sources, Vec::new())?;
@@ -822,9 +719,7 @@ impl Game {
             .filter(|p| self.matches_trigger(p, Event::AgendaStolen))
             .map(|p| p.uid)
             .collect();
-        for source in observers.into_iter().rev() {
-            self.trigger_on(source, Event::AgendaStolen, Some(uid))?;
-        }
+        self.queue_triggers_on(Event::AgendaStolen, Some(uid), observers, Vec::new());
         runner::notify_on(self, Event::Stolen, Some(uid))?;
         self.trigger(self.corp.identity.uid, Event::Stolen)?;
         if !suppressed {
@@ -986,7 +881,7 @@ impl Game {
                             Event::OperationOrExpend,
                             Some(uid),
                         )?;
-                        self.reveal_by_corp(id);
+                        self.corp_reveal(id, Some(crate::Location::Hand));
                         self.trash_by(Corp, uid)?;
                     }
                     _ => return Err("Invalid Corp cost"),
@@ -1003,23 +898,42 @@ impl Game {
                 if self.corp.hand.len() < count {
                     return Err("Not enough cards in HQ");
                 }
+                let target = crate::Source::from(self.piece(uid).ok_or("Missing resource")?);
+                self.start_rule(crate::Rule::TrashResource {
+                    target,
+                    hq: u16::try_from(count).map_err(|_| "Too many HQ costs")?,
+                });
                 self.spend(Corp, 1)?;
-                self.pay(Corp, self.trash_resource_price())?;
+                let cost = self.trash_resource_price();
+                let payment = if cost == 0 {
+                    // A discounted action still spends its click, but has no
+                    // credit transaction to carry the payment announcement.
+                    self.record_occurrence(crate::Occurrence::Clicks {
+                        side: Corp,
+                        amount: -1,
+                        spent: true,
+                    })
+                } else {
+                    self.pay_pool(Corp, cost)?
+                };
                 // Settle each payment separately. A saved hand choice keeps
                 // the remaining costs and target on the normal effect stack.
-                for i in 0..=count {
-                    self.queue.push(crate::effects::Task::Apply {
-                        owner: Corp,
-                        source: uid,
-                        subject: None,
-                        event: None,
-                        effect: if i == 0 {
-                            Effect::TrashSelf
-                        } else {
-                            Effect::Corp(cards::CorpEffect::TrashFromHand)
-                        },
-                    });
-                }
+                self.during_event(payment, |g| {
+                    for i in 0..=count {
+                        g.queue.push(crate::effects::Task::Apply {
+                            sibling: None,
+                            owner: Corp,
+                            source: uid,
+                            subject: None,
+                            event: None,
+                            effect: if i == 0 {
+                                Effect::TrashSelf
+                            } else {
+                                Effect::Corp(cards::CorpEffect::TrashFromHand)
+                            },
+                        });
+                    }
+                });
             }
             _ => return Err("Unexpected Corp choice"),
         }

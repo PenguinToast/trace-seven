@@ -21,6 +21,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
     OrderPart(Uid, crate::InstructionId),
+    SkipWindow {
+        scope: cards::reactions::Decline,
+        source: Uid,
+        remaining: Vec<(Uid, crate::InstructionId)>,
+    },
     Subroutine(u16),
     Reverse(trace7_catalog::PrintId),
     RevealGrip(bool),
@@ -150,12 +155,19 @@ pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
             }
         }
     }
-    let additional = if event && !staged_event(g, source) {
+    let waive_additional = printed.play_cost
+        && if event {
+            staged_event(g, source)
+        } else {
+            top::pending_price(g, source)
+        };
+    let additional = if event && !waive_additional {
         crate::runner::extra_cost(g, p)
     } else {
         0
     };
     let budget = Budget {
+        waive_additional,
         event_adjustment: if event {
             crate::runner::event_adjustment(g) + additional
         } else {
@@ -235,7 +247,7 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
         if let Some(cost) = quote.pay {
             crate::pay::event_pay(g, card.id, cost)?;
         }
-        let waived = staged_event(g, source);
+        let waived = budget.waive_additional;
         let from = if waived {
             crate::Location::Other
         } else {
@@ -260,7 +272,7 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
             g.remove_tags_by(Corp, quote.remove_tags)?;
         }
     }
-    if printed.play_cost && top::pending_price(g, source) {
+    if budget.waive_additional {
         top::play(g, source)?;
     } else if printed.play_cost {
         if !g
@@ -290,7 +302,7 @@ pub fn transfer_limit(g: &Game, source: Uid, op: trace7_cards::orders::Transfer)
 fn swap_pool(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
     g.servers
         .iter()
-        .flat_map(|s| s.root.iter().chain(&s.ice))
+        .flat_map(|s| s.root_cards().chain(&s.ice))
         .filter(move |p| p.uid != source)
 }
 
@@ -305,7 +317,7 @@ fn compatible(g: &Game, a: &Piece, b: &Piece) -> bool {
     let fits = |incoming: &Piece, out: &Piece| {
         site(g, out.uid).is_some_and(|s| {
             crate::corp::install::fits(incoming, &s.id)
-                && !s.root.iter().any(|q| {
+                && !s.root_cards().any(|q| {
                     q.uid != a.uid
                         && q.uid != b.uid
                         && crate::Replacement::required(incoming.id.card(), q.id.card())
@@ -455,13 +467,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             out.extend((0..=i16::from(max)).map(|n| CorpChoice(Choice::Amount(n))))
         }
         AdvanceThenAccess { .. } => {
-            out.extend(
-                g.servers
-                    .iter()
-                    .filter(|s| s.id.starts_with("remote"))
-                    .flat_map(|s| &s.root)
-                    .map(|p| Select(p.uid)),
-            );
+            out.extend(g.remote_roots().map(|p| Select(p.uid)));
             out.push(Answer(false));
         }
         OfferOutermost => out.extend([Answer(true), Answer(false)]),
@@ -497,7 +503,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                         .map(|p| Select(p.uid)),
                 );
             }
-            out.push(Answer(false));
+            out.push(CorpChoice(Choice::Decline));
         }
         OfferScore(uid) => {
             if g.piece(uid)
@@ -869,7 +875,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .iter()
                 .map(|s| CorpChoice(Choice::MoveTo(s.id.clone()))),
         ),
-        ChooseRigKind => out.extend(
+        ChooseRigKind { .. } => out.extend(
             [Kind::Resource, Kind::Hardware, Kind::Program]
                 .into_iter()
                 .map(|kind| CorpChoice(Choice::Type(kind))),
@@ -1001,11 +1007,12 @@ pub(super) fn apply(
                 g.effects(
                     Corp,
                     source,
-                    &[Effect::TrashStack(
-                        available
+                    &[Effect::TrashStack {
+                        by: Corp,
+                        count: available
                             .try_into()
                             .map_err(|_| "Too many cards to trash")?,
-                    )],
+                    }],
                 )?;
             }
         }
@@ -1040,13 +1047,23 @@ pub(super) fn apply(
                 )?;
             }
         }
-        (ChooseRigKind, Some(CorpChoice(Choice::Type(kind)))) => {
+        (
+            ChooseRigKind {
+                per_trashed,
+                per_remaining,
+            },
+            Some(CorpChoice(Choice::Type(kind))),
+        ) => {
             g.effects(
                 Corp,
                 source,
-                &[Effect::Corp(CorpEffect::Batch(
-                    cards::orders::Batch::RunnerTrashKind(kind),
-                ))],
+                &[
+                    Effect::Corp(CorpEffect::Batch(cards::orders::Batch::RunnerTrashKind {
+                        kind,
+                        per: per_trashed,
+                    })),
+                    rule(GainForInstalled(kind, per_remaining)),
+                ],
             )?;
         }
         (GainForInstalled(kind, rate), None) => {
@@ -1107,7 +1124,10 @@ pub(super) fn apply(
         (InstallReverse(printed), None) => return reverse::install(g, source, printed),
         (ClearViruses, Some(Select(uid))) => {
             let count = g.piece(uid).ok_or(missing)?.virus;
-            return g.change_virus(uid, -count);
+            g.change_virus(uid, -count)?;
+            // Clearing a counter type removes it entirely, unlike a purge.
+            g.piece_mut(uid).ok_or(missing)?.empty.virus = false;
+            return Ok(());
         }
         (
             Modes(progress @ trace7_cards::orders::modes::Progress::AfterFirst(first)),
@@ -1270,7 +1290,7 @@ pub(super) fn apply(
             }
         }
         (DerezOrPublicity(_), None) => return g.ask(Corp, Corp, source, rule(order)),
-        (DerezOrPublicity(n), Some(Answer(false))) => {
+        (DerezOrPublicity(n), Some(CorpChoice(Choice::Decline))) => {
             return g.effects(Corp, source, &[Effect::BadPublicity(n)]);
         }
         (DerezOrPublicity(_), Some(Select(uid))) => return g.derez_by(Corp, uid),
@@ -1528,6 +1548,7 @@ pub(super) fn apply(
                 .ok_or("Missing run")?
                 .printed_limits
                 .push((source, count));
+            g.record_reminder(crate::Occurrence::PrintedBreakLimit { count });
         }
         (ForceAnotherEncounter, Some(Select(uid))) => crate::run::encounter_ice(g, uid)?,
         (RecycleToRd, Some(Select(uid))) => return ask(g, source, PlaceInRd(uid)),
@@ -1632,7 +1653,7 @@ pub(super) fn apply(
             if g.piece(other)
                 .is_some_and(|p| p.id.card().kind == Kind::Ice)
             {
-                return crate::runner::exchange(g, source, other);
+                return crate::runner::swap_ice(g, crate::Side::Corp, source, other);
             }
             exchange_roots(g, source, other)?;
         }
@@ -1640,7 +1661,7 @@ pub(super) fn apply(
             if let Some(clicks) = cost {
                 g.spend(Corp, clicks)?;
             }
-            crate::runner::exchange(g, source, other)?;
+            crate::runner::swap_ice(g, crate::Side::Corp, source, other)?;
         }
         (BuyAdvancement(max), Some(Select(uid))) => return ask(g, uid, ChooseAdvancement(max)),
         (ChooseAdvancement(_), Some(CorpChoice(Choice::Amount(n)))) => {
@@ -1656,9 +1677,7 @@ pub(super) fn apply(
             }
             if op == Transfer::Deposit && n == 0 {
                 // Depositing zero places a labelled counter. Withdrawing zero does nothing.
-                g.piece_mut(source)
-                    .ok_or("Missing asset")?
-                    .empty_credit_counter = true;
+                g.piece_mut(source).ok_or("Missing asset")?.empty.credits = true;
             }
             match op {
                 Transfer::Deposit => {
@@ -1698,14 +1717,19 @@ pub(super) fn apply(
             }
         }
         (PreventBreaking, Some(Select(uid))) => {
+            let target = crate::Source::from(g.piece(uid).ok_or(missing)?);
+            let public = g.public_piece(uid).is_some();
             g.run.as_mut().ok_or("Missing run")?.cannot_break.push(uid);
+            g.record_reminder(crate::Occurrence::BreaksPrevented { target, public });
         }
         (ProtectPrinted, Some(Select(uid))) => {
-            g.trash_by(Corp, uid)?;
+            // Paying with unrezzed ice does not turn it faceup in Archives.
+            g.trash_installed(Some(Corp), uid)?;
             if let Some(run) = &mut g.run
                 && run.ice == Some(source)
             {
                 run.printed_protected = true;
+                g.record_reminder(crate::Occurrence::PrintedBreaksProtected);
             }
         }
         (DisableProgram, Some(Select(uid))) => {
@@ -1777,8 +1801,8 @@ pub(super) fn apply(
             return g.play_operation(uid);
         }
         (TrashGripToBreak, Some(Select(uid))) => {
+            g.validate_grip_break(source)?;
             g.trash_as_cost(uid)?;
-            crate::run::select(g, source, 1)?;
         }
         (LeaseInward(uid), None) => crate::run::lease_inward(g, source, uid)?,
         (DiscountIceRez(discount), Some(Select(uid))) => {

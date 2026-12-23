@@ -20,8 +20,7 @@ pub fn targets(g: &Game, source: Uid, search: Search) -> impl Iterator<Item = &P
         .filter(move |p| match search {
             Search::PlayMatching => {
                 eligible.is_some_and(|accepts| accepts(p.id))
-                    && crate::definition(p.id)
-                        .is_some_and(|d| g.play_restriction(d, true).is_none())
+                    && g.can_play_with_costs(p.id, 0, true)
                     && install::printed_cost(g, p.id) <= crate::pay::event(g, p.id)
             }
             Search::Take => true,

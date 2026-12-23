@@ -102,7 +102,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 Modifier::HeapInstallTaxPerPower,
             ],
             triggers: &[on(
-                Event::HeapProgramInstalled,
+                Event::HeapInstalled,
                 Effect::Runner(crate::RunnerEffect::Power(1)),
             )],
             ..Definition::EMPTY
@@ -167,14 +167,7 @@ pub(super) const CARDS: crate::Definitions = &[
     ),
     (
         "reboot_exile_streethawk",
-        &Definition {
-            ai: &[Hint::ExtraDraw],
-            reactions: &[Reaction::new(Event::HeapProgramInstalled, |g| {
-                OrderHint::draw(g, Side::Runner, 2)
-            })],
-            triggers: &[on(Event::HeapProgramInstalled, Effect::Draw(2))],
-            ..Definition::EMPTY
-        },
+        &crate::historical::identity::exile::<2>(),
     ),
     (
         "reboot_grndl_power_unleashed",

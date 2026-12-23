@@ -3,6 +3,7 @@ use crate::shared::prelude::*;
 macro_rules! dividends {
     ($amount:literal, $benefit:expr) => {
         &Definition {
+            decline_window: Some(crate::reactions::Decline::Copies(Event::DiscardEnded)),
             modifiers: &[Modifier::AgendaPerExcess {
                 rate: $amount,
                 threshold: None,

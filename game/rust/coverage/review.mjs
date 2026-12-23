@@ -9,6 +9,7 @@ const currentRules = new Map([
   ['tests/engine/archivesQuick.test.ts:303', () => true],
   ['tests/engine/archivesOrder.test.ts:468', p => !p.manual],
   ['tests/engine/auditAssetModes.test.ts:188', () => true],
+  ['tests/engine/auditOperationModes.test.ts:238', p => p.legacy === true],
   ['tests/engine/auditRigAlternatives.test.ts:400', () => true],
   ['tests/engine/auditAssetOptional.test.ts:981', () => true],
   ['tests/engine/auditAssetOptional.test.ts:985', () => true],

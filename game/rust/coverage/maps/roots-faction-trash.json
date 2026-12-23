@@ -1,0 +1,111 @@
+[
+  {
+    "ts": "tests/engine/corpCardsAudit.test.ts:162",
+    "title": "Storgotic Resonator cannot collect for a later trash after a matching grip card was trashed",
+    "assertions": [
+      "168:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements/faction_trash.rs::a_matching_grip_trash_spends_the_turn_limit_even_before_rez"
+    ],
+    "digest": "0f064ac75ed9f413bb521a2b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAssets.test.ts:37",
+    "title": "NRDB 389 · game-rule trashes, including a lost host, do not power Storgotic (fixture)",
+    "assertions": [
+      "46:3",
+      "47:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements/faction_trash.rs::losing_a_host_and_other_game_rule_trashes_do_not_count_as_corp_trashes"
+    ],
+    "digest": "c0da72c8fbccbf5bad64acf7"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:271",
+    "title": "NRDB 780 781 824 · neutral is factionless, singleton overrides copy limits and Ampère caps faction agendas",
+    "assertions": [
+      "276:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements/faction_trash.rs::neutral_runner_cards_do_not_match_a_factionless_identity"
+    ],
+    "digest": "641b3bfa38f32910caad62bf"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:659",
+    "title": "Storgotic Resonator counts Corp damage on the Runner turn, excluding Runner self-damage",
+    "assertions": [
+      "671:3",
+      "672:3",
+      "675:3",
+      "676:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements/faction_trash.rs::runner_self_damage_leaves_the_limit_for_corp_damage_during_the_run"
+    ],
+    "digest": "7aee35b7f7a3636dbd416b98"
+  },
+  {
+    "ts": "tests/engine/outcomesCorpAssets.test.ts:197",
+    "title": "Vera can trash a grip card on a steal to charge Storgotic Resonator",
+    "assertions": [
+      "204:3",
+      "205:3",
+      "206:3",
+      "212:3",
+      "213:3",
+      "214:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements/faction_trash.rs::vera_trashes_the_chosen_grip_card_on_steal_then_the_corp_spends_the_power"
+    ],
+    "digest": "bc9c952a84e3d38d1f3fb469"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedValues.test.ts:247",
+    "title": "Each first-trash ability fires once when several qualifying cards leave together",
+    "assertions": [
+      "253:3",
+      "255:3",
+      "256:3",
+      "261:3",
+      "262:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements/faction_trash.rs::simultaneous_qualifying_cards_trigger_each_first_trash_observer_once"
+    ],
+    "digest": "16a0c53012ad2d9413f3c378"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedValues.test.ts:247",
+    "title": "Each first-trash ability fires once when several qualifying cards leave together",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements/faction_trash.rs::simultaneous_qualifying_cards_trigger_each_first_trash_observer_once"
+    ],
+    "digest": "16a0c53012ad2d9413f3c378"
+  }
+]

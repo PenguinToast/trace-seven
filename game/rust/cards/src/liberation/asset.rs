@@ -78,6 +78,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "janaina_jk_dumont_kindelan",
         &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 quote: true,
                 ..crate::orders::Install::DEFAULT
@@ -296,6 +297,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "working_prototype",
         &Definition {
+            reactions: &[Reaction::fixed(Event::CardRezzed)],
             ai: &[Hint::EconomyAction {
                 mode: Some("gain"),
                 payout: Payout::Fixed(3),

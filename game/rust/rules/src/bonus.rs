@@ -167,11 +167,11 @@ impl Game {
             }
         }
         if asset && let Some(run) = &self.run {
-            for (site, print) in &run.lingering {
+            for (site, source) in &run.lingering {
                 if self
                     .server(site)
                     .is_some_and(|s| s.root.iter().any(|p| p.uid == target.uid))
-                    && let Some(d) = crate::definition(*print)
+                    && let Some(d) = crate::definition(source.print)
                 {
                     for &modifier in d.modifiers {
                         if let Modifier::AssetTrashCostHere(n) = modifier {

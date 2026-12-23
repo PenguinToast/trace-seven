@@ -170,7 +170,7 @@ impl Game {
                 if seat == Runner {
                     runner::ice_rezzed(self, id, first == Some(id))?;
                 } else if self.piece(id).is_some_and(|p| p.rezzed) {
-                    self.during_event(receipt, |g| g.rez_triggers(id))?;
+                    self.during_event(receipt, |g| g.rez_triggers(id, first == Some(id)))?;
                 }
             }
         }

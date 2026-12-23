@@ -42,7 +42,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "biawak",
         &Definition {
             rez_cost: Some(crate::rez::Cost::Forfeit {
-                discount: Some(10),
+                discount: Some(crate::rez::Discount::Reduce(10)),
                 prompt: "Forfeit an agenda to reduce the rez cost by 10",
                 verb: true,
             }),

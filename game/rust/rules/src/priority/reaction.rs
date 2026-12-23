@@ -32,27 +32,13 @@ fn runner_order(g: &Game, pending: &[runner::Trigger]) -> Option<usize> {
                 && t.target == trigger.target
                 && g.trigger_available(t.source, t.event)
         })
-    {
-        if trigger.event == Event::EncounterFromHeap
-            && trigger.target == g.run.as_ref().and_then(|run| run.ice)
-            && g.piece(trigger.source).is_some_and(|p| {
-                pending.iter().all(|t| {
-                    g.runner
-                        .discard
-                        .iter()
-                        .any(|q| q.uid == t.source && q.id == p.id)
-                })
-            })
-        {
-            return Some(0);
-        }
-        if g.equivalent_order(
+        && g.equivalent_order(
             Side::Runner,
             trigger.target,
             &pending.iter().map(|t| t.source).collect::<Vec<_>>(),
-        ) {
-            return Some(0);
-        }
+        )
+    {
+        return Some(0);
     }
     first(
         g,
@@ -75,7 +61,11 @@ pub(crate) fn take_reaction(g: &mut Game, menu: &[Action]) -> Result<bool> {
             match prompt.effect {
                 Effect::Order(_) if g.side == Side::Corp => {
                     let choices = g.corp_instructions();
-                    let i = first(g, choices.iter().map(|t| (t.source, t.event)));
+                    let i = if g.matching_window().is_some() {
+                        Some(0)
+                    } else {
+                        first(g, choices.iter().map(|t| (t.source, t.event)))
+                    };
                     i.and_then(|i| choices.get(i)).map(|t| t.action())
                 }
                 Effect::Resolve(event)

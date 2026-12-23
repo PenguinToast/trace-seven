@@ -640,7 +640,19 @@ fn power_limits_a_selective_pump_and_is_debited_once_per_batch() {
             }
         })
         .collect();
-    assert_eq!(costs, [(-2, 2)]);
+    // Two printed activations each pay one counter. The quote is the sum.
+    assert_eq!(costs, [(-1, 3), (-1, 2)]);
+    let activations: Vec<_> = all
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| {
+            matches!(entry.fact, crate::Occurrence::Broken { source, .. } if source.uid == lady)
+                .then_some(entry.origin.invocation)
+        })
+        .collect();
+    assert_eq!(activations.len(), 2);
+    assert_ne!(activations[0], activations[1]);
     assert!(active(&all).unwrap().subs.iter().all(|s| s.broken));
 
     g.piece_mut(lady).unwrap().power = 1;

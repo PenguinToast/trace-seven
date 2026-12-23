@@ -1,5 +1,6 @@
 //! Resolve all instructions from one source before the next simultaneous
 //! ability. The remaining sources stay below any nested payments or prompts.
+mod decline;
 mod instruction;
 pub(crate) use instruction::Binding;
 pub use instruction::InstructionId;
@@ -10,6 +11,9 @@ pub use schedule::{Schedule, TriggerPlan};
 use crate::{Action, Effect, Event, Game, Piece, Result, Side, Side::Corp, Uid, effects::Task};
 
 use serde::{Deserialize, Serialize};
+
+mod trash;
+pub(crate) use trash::LocalObserver;
 
 /// A previous suggestion is only a display preference. It never authorizes
 /// a response. Capture each physical copy and its card-defined terms
@@ -179,12 +183,7 @@ impl Game {
         let mut remaining = Vec::new();
         let mut include = |card: &Piece, event| {
             if self.matches_subject(card, event, Some(ice)) {
-                remaining.push(CorpInstruction {
-                    source: card.uid,
-                    event,
-                    binding: Binding::default(),
-                    target: None,
-                });
+                remaining.push(CorpInstruction::new(card.uid, event));
             }
         };
         if passed.rezzed {
@@ -222,21 +221,22 @@ impl Game {
         self.order_triggers(event, sources, Vec::new())
     }
 
-    pub(crate) fn trigger_rezzed_roots(&mut self, event: Event) -> Result<()> {
-        let sources: Vec<_> = self
-            .servers
+    pub(crate) fn rezzed_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
+        self.servers
             .iter()
             .flat_map(|s| &s.root)
-            .filter(|p| {
+            .filter(move |p| {
                 p.rezzed
                     || (event == Event::TurnEnded
                         && p.faceup
                         && p.id.card().kind == crate::Kind::Agenda)
             })
             .chain(self.hand_observers(event))
-            .filter(|p| self.matches_trigger(p, event))
-            .map(|p| p.uid)
-            .collect();
+            .filter(move |p| self.matches_trigger(p, event))
+    }
+
+    pub(crate) fn trigger_rezzed_roots(&mut self, event: Event) -> Result<()> {
+        let sources: Vec<_> = self.rezzed_root_observers(event).map(|p| p.uid).collect();
         if sources.len() > 1
             && matches!(
                 event,
@@ -252,117 +252,6 @@ impl Game {
         }
         for source in sources.into_iter().rev() {
             self.trigger(source, event)?;
-        }
-        Ok(())
-    }
-
-    /// Capture the simultaneous observers before moving the target. Its
-    /// own active text can react to leaving play, even when the Runner
-    /// has another reaction to finish before the Corp orders these.
-    pub(crate) fn corp_trash_observers(&mut self, uid: Uid) -> Result<()> {
-        use Event::*;
-        let first_installed = self.runner_state.trashed_installed_corp != Some(self.serial)
-            && self.installed().any(|p| p.uid == uid);
-        if first_installed {
-            self.runner_state.trashed_installed_corp = Some(self.serial);
-        }
-        let first_interference = !self.stolen_this_turn && !self.trashed_corp_this_turn;
-        let mut sources = Vec::new();
-        let mut observers = Vec::new();
-        // Intrinsic trash abilities precede the active sources. A card
-        // retaining an ordinary observer on itself follows those sources.
-        let installed = self
-            .servers
-            .iter()
-            .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid));
-        let (origin, content) = if let Some(site) = installed {
-            (
-                Some(site.id.as_str()),
-                site.root.iter().any(|p| p.uid == uid && p.host.is_none()),
-            )
-        } else if self.corp.hand.iter().any(|p| p.uid == uid) {
-            (Some("hq"), true)
-        } else if self.corp.deck.iter().any(|p| p.uid == uid) {
-            (Some("rd"), true)
-        } else if self.corp.discard.iter().any(|p| p.uid == uid) {
-            (Some("archives"), false)
-        } else {
-            (None, false)
-        };
-        let local = origin.and_then(|id| self.server(id));
-        let departing = self.piece(uid).filter(|p| p.rezzed);
-        if departing.is_some_and(|p| self.matches_trigger(p, TrashedRezzedByRunner)) {
-            sources.push(uid);
-            observers.push((uid, TrashedRezzedByRunner));
-        }
-        let roots = self
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
-            .filter(|p| p.rezzed && p.uid != uid);
-        let agendas = self.corp.scored.iter().filter(|p| {
-            self.active == Side::Runner || self.matches_trigger(p, FirstCorpCardTrashedByRunner)
-        });
-        for card in std::iter::once(&self.corp.identity)
-            .chain(roots)
-            .chain(agendas)
-            .chain(departing)
-        {
-            let event = if !self.trashed_corp_this_turn
-                && self.matches_trigger(card, FirstCorpCardTrashedByRunner)
-            {
-                FirstCorpCardTrashedByRunner
-            } else if first_installed && self.matches_trigger(card, FirstInstalledCorpTrash) {
-                FirstInstalledCorpTrash
-            } else if first_interference && self.matches_trigger(card, FirstInterference) {
-                FirstInterference
-            } else if local.is_some_and(|s| s.root.iter().any(|p| p.uid == card.uid))
-                && self.matches_trigger(card, RunnerTrashedHere)
-            {
-                RunnerTrashedHere
-            } else if content
-                && local.is_some_and(|s| s.root.iter().any(|p| p.uid == card.uid))
-                && self.matches_trigger(card, RunnerTrashedContentHere)
-            {
-                RunnerTrashedContentHere
-            } else if self.matches_trigger(card, CorpCardTrashedByRunner) {
-                CorpCardTrashedByRunner
-            } else {
-                continue;
-            };
-            if event != CorpCardTrashedByRunner {
-                observers.push((card.uid, event));
-            }
-            sources.push(card.uid);
-        }
-        if content && let (Some(site), Some(run)) = (origin, self.run.as_ref()) {
-            for (_, source) in run.persistent_trash.iter().filter(|(id, _)| id == site) {
-                if self
-                    .piece(*source)
-                    .is_some_and(|p| self.matches_trigger(p, RunnerTrashedContentHere))
-                {
-                    sources.push(*source);
-                    observers.push((*source, RunnerTrashedContentHere));
-                }
-            }
-        }
-        if let Some(site) = installed
-            && departing.is_some_and(|p| self.matches_trigger(p, RunnerTrashedContentHere))
-            && let Some(run) = self.run.as_mut()
-        {
-            run.persistent_trash.push((site.id.clone(), uid));
-        }
-        match &sources[..] {
-            [] => (),
-            [source] if observers.len() <= 1 => self.trigger(
-                *source,
-                matched(CorpCardTrashedByRunner, *source, &observers),
-            )?,
-            _ => self.queue.push(Task::Triggers {
-                event: CorpCardTrashedByRunner,
-                subject: None,
-                remaining: occurrences(sources, CorpCardTrashedByRunner, &observers),
-            }),
         }
         Ok(())
     }
@@ -439,6 +328,28 @@ impl Game {
         })
     }
 
+    fn persistent_sources(&self, event: Event) -> impl Iterator<Item = (&str, Uid)> {
+        self.run
+            .iter()
+            .flat_map(|r| &r.lingering)
+            .filter_map(move |(id, source)| {
+                crate::definition(source.print)?
+                    .persistent_events
+                    .contains(&event)
+                    .then_some((id.as_str(), source.uid))
+            })
+    }
+
+    pub(crate) fn persistent_observers<'a>(
+        &'a self,
+        site: &'a str,
+        event: Event,
+    ) -> impl Iterator<Item = &'a Piece> {
+        self.persistent_sources(event)
+            .filter(move |&(id, _)| id == site)
+            .filter_map(|(_, uid)| self.piece(uid))
+    }
+
     fn active_source(&self, uid: Uid, event: Event) -> Option<&Piece> {
         self.piece(uid).filter(|p| {
             p.uid == self.corp.identity.uid
@@ -451,6 +362,9 @@ impl Game {
                 || self.lockdown().is_some_and(|c| c.uid == uid)
                 || (p.host.is_some() && p.faceup && p.id.card().kind == crate::Kind::Operation)
                 || self.hand_observers(event).any(|q| q.uid == uid)
+                || self
+                    .persistent_sources(event)
+                    .any(|(_, source)| source == uid)
                 || (crate::definition(p.id).is_some_and(|d| d.archives_event == Some(event))
                     && self.corp.discard.iter().any(|q| q.uid == uid))
                 || self.corp.scored.iter().any(|agenda| agenda.uid == uid)
@@ -478,18 +392,49 @@ impl Game {
         self.resume_triggers(event, subject, occurrences(sources, event, &observers))
     }
 
+    /// Delay the order decision until the active player's reactions above
+    /// this window have settled. One suspended instruction per occurrence.
+    pub(crate) fn queue_triggers_on(
+        &mut self,
+        event: Event,
+        subject: Option<Uid>,
+        sources: Vec<Uid>,
+        observers: Vec<(Uid, Event)>,
+    ) {
+        self.queue_instructions(event, subject, occurrences(sources, event, &observers));
+    }
+
+    pub(crate) fn queue_instructions(
+        &mut self,
+        event: Event,
+        subject: Option<Uid>,
+        remaining: Vec<CorpInstruction>,
+    ) {
+        if !remaining.is_empty() {
+            self.queue.push(Task::Triggers {
+                event,
+                subject,
+                remaining,
+            });
+        }
+    }
+
     pub(super) fn resume_triggers(
         &mut self,
         event: Event,
         subject: Option<Uid>,
         mut remaining: Vec<CorpInstruction>,
     ) -> Result<()> {
+        // All trash instructions were earned together, before any of the
+        // targeted copies left play. Subsequent batches collect fresh sources.
         if event != Event::CorpCardTrashedByRunner {
             remaining.retain(|t| {
-                matches!(
-                    t.event,
-                    Event::DelayedSuccess | Event::NextEncounterUnbroken
-                ) || self.active_source(t.source, t.event).is_some()
+                t.intrinsic()
+                    || matches!(
+                        t.event,
+                        Event::DelayedSuccess | Event::NextEncounterUnbroken
+                    )
+                    || self.active_source(t.source, t.event).is_some()
             });
         }
         let Some(first) = remaining.first().map(|t| t.source) else {
@@ -502,6 +447,7 @@ impl Game {
             .or_else(|| (remaining.len() == 1).then_some(0));
         if let Some(i) = index {
             let t = remaining.remove(i);
+            let sibling = remaining.first().map(|t| t.binding.id);
             if !remaining.is_empty() {
                 self.queue.push(Task::Triggers {
                     event,
@@ -512,7 +458,7 @@ impl Game {
             if event == Event::TurnStarted {
                 self.note_turn_trigger(Corp, t.source, false)?;
             }
-            return t.resolve(self, subject);
+            return t.resolve(self, subject, sibling);
         }
         self.queue.push(Task::Triggers {
             event,
@@ -562,6 +508,29 @@ impl Game {
         self.ordered_instruction(action).map(|t| t.event)
     }
 
+    /// A repeated reaction may name a newly drawn card only for the
+    /// choosing player who owns that hand. Never identify its slot.
+    pub fn ordered_draw_subject(&self, action: &Action) -> Option<crate::PrintId> {
+        let uid = match action {
+            Action::CorpChoice(_) if self.side == Corp => {
+                let t = self.ordered_instruction(action)?;
+                t.binding.part()?;
+                (t.event == Event::CorpCardDrawn).then_some(t.target?.uid)?
+            }
+            Action::Runner(choice) if self.side == Side::Runner => {
+                let t = self.ordered_runner_trigger(choice)?;
+                t.binding.part()?;
+                (t.event == Event::RunnerCardDrawn).then_some(t.target?)?
+            }
+            _ => return None,
+        };
+        self.player(self.side)
+            .hand
+            .iter()
+            .find(|p| p.uid == uid)
+            .map(|p| p.id)
+    }
+
     pub(super) fn select_trigger(&mut self, event: Event, action: Action) -> Result<()> {
         let Some(Task::Triggers {
             event: pending,
@@ -579,12 +548,13 @@ impl Game {
             .position(|t| t.action() == action)
             .ok_or("Unknown trigger instruction")?;
         let t = remaining.remove(i);
+        let sibling = remaining.first().map(|t| t.binding.id);
         let subject = *subject;
         self.queue.resume_pending();
         if event == Event::TurnStarted {
             self.note_turn_trigger(Corp, t.source, true)?;
         }
-        t.resolve(self, subject)
+        t.resolve(self, subject, sibling)
     }
 }
 
@@ -596,22 +566,102 @@ pub(crate) struct TriggerTarget {
     pub(crate) movement: Option<crate::EventRef>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+/// A bid can bind the value of a reaction or a copied trace instruction.
+/// Keep it with that occurrence across other reactions and their choices.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+enum Consequence {
+    Bound(Effect),
+    Trace(crate::trace::Success),
+    Derez(crate::corp::temporary::DelayedDerez),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CorpInstruction {
     pub(crate) source: Uid,
     pub(crate) event: Event,
     pub(crate) binding: Binding,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) target: Option<TriggerTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    consequence: Option<Box<Consequence>>,
 }
 
 impl CorpInstruction {
-    fn resolve(self, g: &mut Game, subject: Option<Uid>) -> Result<()> {
+    pub(crate) fn new(source: Uid, event: Event) -> Self {
+        Self {
+            source,
+            event,
+            binding: Binding::default(),
+            target: None,
+            consequence: None,
+        }
+    }
+
+    pub(crate) fn for_target(mut self, uid: Uid, movement: Option<crate::EventRef>) -> Self {
+        self.target = Some(TriggerTarget { uid, movement });
+        self
+    }
+
+    pub(crate) fn bound(source: Uid, event: Event, effect: Effect) -> Self {
+        Self {
+            consequence: Some(Box::new(Consequence::Bound(effect))),
+            ..Self::new(source, event)
+        }
+    }
+
+    pub(crate) fn trace(source: Uid, success: crate::trace::Success) -> Self {
+        Self {
+            consequence: Some(Box::new(Consequence::Trace(success))),
+            ..Self::new(source, Event::SuccessfulTrace)
+        }
+    }
+
+    pub(crate) fn delayed_derez(delay: crate::corp::temporary::DelayedDerez) -> Self {
+        let source = delay.source.uid;
+        Self {
+            consequence: Some(Box::new(Consequence::Derez(delay))),
+            ..Self::new(source, Event::TurnEnded)
+        }
+    }
+
+    pub(crate) fn derez(&self) -> Option<&crate::corp::temporary::DelayedDerez> {
+        match self.consequence.as_deref()? {
+            Consequence::Derez(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    fn intrinsic(&self) -> bool {
+        matches!(
+            self.consequence.as_deref(),
+            Some(Consequence::Trace(_) | Consequence::Derez(_))
+        )
+    }
+
+    fn resolve(
+        self,
+        g: &mut Game,
+        subject: Option<Uid>,
+        sibling: Option<InstructionId>,
+    ) -> Result<()> {
+        if let Some(consequence) = self.consequence {
+            return match *consequence {
+                Consequence::Trace(success) => success.resolve(g, self.source),
+                Consequence::Derez(delay) => {
+                    g.deferred_derezzes.push(delay);
+                    g.finish_delayed_derez()
+                }
+                Consequence::Bound(effect) => {
+                    g.enqueue(Corp, self.source, Some(self.event), &[effect]);
+                    Ok(())
+                }
+            };
+        }
         match self.target {
             Some(t) => g.during_event(t.movement, |g| {
-                g.trigger_on(self.source, self.event, Some(t.uid))
+                g.trigger_instruction(self.source, self.event, Some(t.uid), sibling)
             }),
-            None => g.trigger_on(self.source, self.event, subject),
+            None => g.trigger_instruction(self.source, self.event, subject, sibling),
         }
     }
 
@@ -639,21 +689,9 @@ fn occurrences(
                 .filter_map(move |&(uid, e)| (source == uid).then_some(e));
             std::iter::once(parts.next().unwrap_or(event))
                 .chain(parts)
-                .map(move |event| CorpInstruction {
-                    source,
-                    event,
-                    binding: Binding::default(),
-                    target: None,
-                })
+                .map(move |event| CorpInstruction::new(source, event))
         })
         .collect()
-}
-
-fn matched(event: Event, uid: Uid, observers: &[(Uid, Event)]) -> Event {
-    observers
-        .iter()
-        .find(|(source, _)| *source == uid)
-        .map_or(event, |(_, matched)| *matched)
 }
 
 fn installed_start(p: &Piece) -> bool {
@@ -685,6 +723,40 @@ mod tests {
             g.piece_mut(uid).unwrap().credits = credits;
             uid
         })
+    }
+
+    #[test]
+    fn a_local_observer_sees_the_simultaneous_batch_but_not_unique_or_later_trashes() {
+        for actor in [Runner, Corp] {
+            for reversed in [false, true] {
+                let mut g = table();
+                let first = install(&mut g, "yakov_erikovich_avdakov");
+                let source = install(&mut g, "yakov_erikovich_avdakov");
+                let ice = install(&mut g, "palisade");
+                let later = install(&mut g, "tithe");
+                g.piece_mut(source).unwrap().rezzed = false;
+                let pool = g.corp.credits;
+                g.activate(source, 0).unwrap();
+                g.settle().unwrap();
+                assert_eq!(g.corp.credits, pool);
+                assert!(g.corp.discard.iter().any(|p| p.uid == first));
+                let mut batch = vec![source, ice];
+                if reversed {
+                    batch.reverse();
+                }
+                g.trash_corp_group(actor, batch, false).unwrap();
+                g.settle().unwrap();
+                assert_eq!(g.trigger_order(), [source, source]);
+                let mut resumed = restore(&g);
+                resumed.apply(resumed.actions()[1].clone()).unwrap();
+                assert_eq!(resumed.corp.credits, pool + 4);
+                assert_eq!(resumed.phase, crate::Phase::Action);
+                resumed.trash_by(actor, later).unwrap();
+                resumed.settle().unwrap();
+                assert_eq!(resumed.phase, crate::Phase::Action);
+                assert_eq!(resumed.corp.credits, pool + 4);
+            }
+        }
     }
 
     #[test]

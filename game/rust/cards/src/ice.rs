@@ -110,10 +110,24 @@ impl Protection {
     }
 }
 
+/// A turn-long restriction on the Runner's use of printed ice abilities.
+/// Resolve the subtype on the current target, including temporary grants.
+#[derive(Clone, Copy, Debug)]
+pub struct PrintedAbilityLock {
+    pub subtype: &'static str,
+    pub label: &'static str,
+    pub prompt: &'static str,
+    pub effect: &'static str,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Ice {
+    pub paid_lock: Option<PrintedAbilityLock>,
     pub alternatives: &'static [Alternative],
     pub subs: &'static [Subroutine],
+    /// Damage from this ice's subroutines can cause a second hit when the
+    /// first trashes the chosen type, including granted and replaced rows.
+    pub chosen_damage: Option<(Damage, u8)>,
     /// Remove printed rows from the end before applying granted rows.
     pub lose_rows: Option<fn(&dyn Strength) -> usize>,
     pub extra: Option<ExtraRows>,
@@ -193,8 +207,8 @@ pub trait Strength {
     fn corp_credits(&self) -> i16;
 }
 
-/// A continuous prefix follows the live board. A grant on
-/// encounter is evaluated once, before its first row can change the board.
+/// Continuous row modifiers follow live public facts. Rows granted by an
+/// ability use the same run-duration grants as any other card instead.
 #[derive(Clone, Copy, Debug)]
 pub struct ExtraRows {
     pub label: crate::ability::Text,
@@ -206,7 +220,6 @@ pub struct ExtraRows {
 pub enum RowCount {
     Before(fn(&dyn Strength) -> usize),
     After(fn(&dyn Strength) -> usize),
-    OnEncounter(fn(Stats) -> usize),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -214,6 +227,9 @@ pub enum RowLabel {
     /// A granted arrow retains the template that supplied it, even when
     /// copied again after the card granting it has left play.
     GrantedBy(trace7_catalog::PrintId, crate::ability::Text),
+    /// An encounter adds copies of a named instruction from this ice.
+    /// The template is the source, even when this print is a reissue.
+    NamedGrant(crate::ability::Text),
     Borrowed(Template),
     Printed(usize),
     Copied(usize),
@@ -263,6 +279,7 @@ impl Template {
         Some(match label {
             RowLabel::Printed(i) | RowLabel::Copied(i) => Self::Printed(print, i.try_into().ok()?),
             RowLabel::Granted(_) => Self::Generated(print),
+            RowLabel::NamedGrant(_) => Self::Granted(print),
             RowLabel::GrantedBy(from, _) => Self::Granted(from),
             RowLabel::Borrowed(template) => template,
         })
@@ -278,14 +295,22 @@ impl Template {
 }
 
 impl Ice {
+    pub fn chosen_bonus(self, kind: Damage) -> Option<u8> {
+        self.chosen_damage
+            .filter(|(required, _)| *required == kind)
+            .map(|(_, amount)| amount)
+    }
+
     /// Printed subroutines survive the loss of every other ability on ice.
     pub fn printed_only(self) -> Self {
         Self {
             alternatives: &[],
+            chosen_damage: None,
             lose_rows: None,
             extra: None,
             rez_adjustment: None,
             server_label: None,
+            paid_lock: None,
             break_clicks: 0,
             ..self
         }
@@ -297,11 +322,7 @@ impl Ice {
     }
 
     /// The printed index stays independent of inserted and granted rows.
-    pub fn rows(
-        self,
-        facts: &dyn Strength,
-        active_count: usize,
-    ) -> impl Iterator<Item = Row> + use<> {
+    pub fn rows(self, facts: &dyn Strength) -> impl Iterator<Item = Row> + use<> {
         let printed = self.printed(facts);
         let mut before = None;
         let mut after = None;
@@ -313,12 +334,6 @@ impl Ice {
             match extra.count {
                 RowCount::Before(count) => before = Some(std::iter::repeat_n(row, count(facts))),
                 RowCount::After(count) => after = Some(std::iter::repeat_n(row, count(facts))),
-                RowCount::OnEncounter(_) => {
-                    after = Some(std::iter::repeat_n(
-                        row,
-                        active_count.saturating_sub(printed.len()),
-                    ));
-                }
             }
         }
         let printed = printed.iter().enumerate().map(|(i, &instruction)| Row {
@@ -330,15 +345,6 @@ impl Ice {
             .flatten()
             .chain(printed)
             .chain(after.into_iter().flatten())
-    }
-
-    pub fn row_count(self, facts: &dyn Strength, stats: Stats) -> usize {
-        self.printed(facts).len()
-            + match self.extra.map(|e| e.count) {
-                Some(RowCount::Before(count) | RowCount::After(count)) => count(facts),
-                Some(RowCount::OnEncounter(count)) => count(stats),
-                None => 0,
-            }
     }
 }
 
@@ -517,7 +523,6 @@ pub struct Hit {
 #[derive(Clone, Copy, Debug)]
 pub enum AfterDamage {
     Continue,
-    ExtraIfChosenType(u8),
     OfferJackOut,
     EndIf {
         test: fn(&DamageReport) -> bool,
@@ -554,7 +559,6 @@ pub struct Trash {
     pub gain: i16,
     pub chooser: Side,
     pub trash_source: bool,
-    pub once: bool,
 }
 
 /// Modal instructions can require an eligible target or explicitly allow
@@ -575,6 +579,7 @@ pub enum TrashChoice {
 pub enum TrashTarget {
     Installed,
     OneInstalled,
+    OneInstalledKind(Kind),
     Icebreaker,
     Program,
     AiProgram,
@@ -593,7 +598,6 @@ impl Trash {
         gain: 0,
         chooser: Side::Corp,
         trash_source: false,
-        once: false,
     };
     pub const PROGRAM: Self = Self {
         target: TrashTarget::Program,
@@ -633,6 +637,7 @@ impl TrashTarget {
     pub fn accepts(self, card: &trace7_catalog::Card) -> bool {
         match self {
             TrashTarget::Installed | TrashTarget::OneInstalled => true,
+            TrashTarget::OneInstalledKind(kind) => card.kind == kind,
             TrashTarget::Icebreaker => card.has_subtype("icebreaker"),
             TrashTarget::Program => card.kind == Kind::Program,
             TrashTarget::Resource => card.kind == Kind::Resource,

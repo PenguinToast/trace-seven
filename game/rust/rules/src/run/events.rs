@@ -38,13 +38,62 @@ impl RunEvent {
     }
 }
 
+/// A delayed trash can be granted by another card. Keep the affected
+/// installation separate from the ability that created the instruction.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) struct DelayedTrash {
+    source: Uid,
+    target: Uid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) origin: Option<crate::Origin>,
+}
+
+impl DelayedTrash {
+    fn trigger(self) -> Trigger {
+        Trigger::new(self.source, RunEvent::Trash(self.target))
+    }
+}
+
 impl Run {
+    pub(crate) fn defer_trash(&mut self, source: Uid, target: Uid, origin: Option<crate::Origin>) {
+        if !self.trash_on_end.iter().any(|t| t.target == target) {
+            self.trash_on_end.push(DelayedTrash {
+                source,
+                target,
+                origin,
+            });
+        }
+    }
+
+    /// A follow-up run can move a card before the parent run has finished.
+    /// Reinstalling that same physical copy must not revive the instruction.
+    pub(crate) fn cancel_trash(&mut self, target: Uid) {
+        self.trash_on_end.retain(|t| t.target != target);
+        let keep = |t: &Trigger| !matches!(t.event, RunEvent::Trash(uid) if uid==target);
+        self.pending.retain(keep);
+        self.corp_end.retain(keep);
+        if let Some(parent) = &mut self.suspended {
+            parent.cancel_trash(target);
+        }
+    }
+
+    /// A run can reach the server without being declared successful. Keep
+    /// the distinction even if the suppressing upgrade leaves during access.
+    fn reached_server(&self) -> bool {
+        self.successful || self.phase == Window::Success || self.breached_target
+    }
+
+    /// CR 6.9.6c. A vanished server also ends the run without a failure.
+    /// Merely blocking success in advance does not protect a Runner who
+    /// jacks out or hits an end-the-run subroutine before reaching it.
+    pub(crate) fn unsuccessful(&self, g: &Game) -> bool {
+        !self.reached_server() && g.server(&self.server).is_some()
+    }
+
     fn follows(&self, g: &Game) -> bool {
         match self.spec.follow_up {
             Some(trace7_cards::FollowUp::RepeatRd { .. }) => self.successful && self.server == "rd",
-            Some(trace7_cards::FollowUp::RetryWithBypass) => {
-                !self.successful && g.server(&self.server).is_some()
-            }
+            Some(trace7_cards::FollowUp::RetryWithBypass) => self.unsuccessful(g),
             Some(trace7_cards::FollowUp::SuccessfulRemote) => {
                 self.successful && g.has_run_target(trace7_cards::Target::Remote)
             }
@@ -322,6 +371,7 @@ enum End {
 }
 
 fn finish_run(g: &mut Game, end: End) -> Result<()> {
+    current(g)?.active_breach = None;
     // A vanished server is an outcome of the run. An explicit end-the-run
     // instruction belongs to its source even if that source is private.
     let (reason, via) = match end {
@@ -398,6 +448,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             == 1;
     let first_mark_end = !g.runner_state.mark_run_ended
         && g.runner_state.mark.as_deref() == Some(run.server.as_str());
+    let unsuccessful = run.unsuccessful(g);
     for p in g.rig.iter().filter(|p| p.faceup) {
         if matches!(run.server.as_str(), "hq" | "rd")
             && g.matches_trigger(p, Event::CentralAccessEnded)
@@ -442,7 +493,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
                 RunEvent::Emit(Event::SuccessfulRunEnded),
             ));
         }
-        if !run.successful && g.matches_trigger(p, Event::UnsuccessfulRunEnded) {
+        if unsuccessful && g.matches_trigger(p, Event::UnsuccessfulRunEnded) {
             pending.push(Trigger::new(
                 p.uid,
                 RunEvent::Emit(Event::UnsuccessfulRunEnded),
@@ -478,8 +529,8 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
                 RunEvent::Emit(Event::FirstMarkRunEnded),
             ));
         }
-        if run.trash_on_end.contains(&p.uid) {
-            pending.push(Trigger::new(p.uid, RunEvent::Trash));
+        if let Some(trash) = run.trash_on_end.iter().find(|t| t.target == p.uid) {
+            pending.push(trash.trigger());
         }
         if run.successful
             && run.breaks.remembered(p.uid)
@@ -518,7 +569,8 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             .map(|&(uid, target)| Trigger::new(uid, RunEvent::BottomRd(target))),
     );
     let successful = run.successful;
-    let stopped = (!successful).then(|| (run.server.clone(), reason));
+    let stopped = (!successful && (!run.reached_server() || !matches!(end, End::Rule)))
+        .then(|| (run.server.clone(), reason));
     let ice_ahead = run.ice_ahead(g);
     if successful {
         pending.extend(
@@ -533,12 +585,12 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         .trash_on_end
         .iter()
         .copied()
-        .filter(|uid| g.corp_targets().any(|p| p.uid == *uid))
-        .map(|uid| Trigger::new(uid, RunEvent::Trash))
+        .filter(|t| g.corp_targets().any(|p| p.uid == t.target))
+        .map(DelayedTrash::trigger)
         .collect();
     for site in &g.servers {
         let local = site.id == run.server;
-        if !local && !successful {
+        if !successful && !(local && unsuccessful) {
             continue;
         }
         for p in site.root.iter().filter(|p| p.rezzed) {
@@ -557,13 +609,30 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             corp_end.push(Trigger::new(p.uid, RunEvent::Emit(event)));
         }
     }
+    // A replacement breach may have accessed a different server. Match
+    // the actual run target, including sources trashed during access, once
+    // before the active player's run-end abilities can move any cards.
+    if run.stolen {
+        let event = Event::RunEndedWithSteal;
+        let active = g
+            .server(&run.server)
+            .into_iter()
+            .flat_map(|s| s.root_cards())
+            .filter(|p| p.rezzed);
+        corp_end.extend(
+            active
+                .chain(g.persistent_observers(&run.server, event))
+                .filter(|p| g.matches_trigger(p, event))
+                .map(|p| Trigger::new(p.uid, RunEvent::Emit(event))),
+        );
+    }
     if run.index > 0 {
         g.accessed_turn = Some(g.serial);
     }
     // Even a failed run consumes the first occurrence. Redirected breaches
     // still refer to the server the Runner attacked.
     g.runner_state.mark_run_ended |= first_mark_end;
-    let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
+    let first_failure = unsuccessful && g.failed_run.replace(g.serial) != Some(g.serial);
     // A follow-up can suspend this run while resolving its end abilities.
     // Record the result now, before that second run can start.
     if matches!(end, End::Jack) {
@@ -581,8 +650,23 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     run.trigger_parent = ended;
     run.forced.clear();
     run.external.clear();
-    run.open(Window::RunEnd);
     run.corp_end = corp_end;
+    replace_pending(g, pending)?;
+    g.side = Side::Runner;
+    // The first failure precedes the run-end window (NRDB 1268). During
+    // its reactions and any interruptions, run-scoped prevention applies.
+    if first_failure
+        && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::FirstFailedRun))
+    {
+        g.queue.push(crate::effects::Task::OpenRunEnd);
+        return g.during_event(ended, |g| crate::runner::notify(g, Event::FirstFailedRun));
+    }
+    open_run_end(g)
+}
+
+pub(crate) fn open_run_end(g: &mut Game) -> Result<()> {
+    let run = current(g)?;
+    run.open(Window::RunEnd);
     run.credits = 0;
     run.boosts.clear();
     run.breaks.encounter_bonus.clear();
@@ -590,11 +674,6 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     run.card_types.clear();
     run.weakened = 0;
     run.zero_intrinsic = false;
-    replace_pending(g, pending)?;
-    g.side = Side::Runner;
-    if first_failure {
-        g.during_event(ended, |g| crate::runner::notify(g, Event::FirstFailedRun))?;
-    }
     Ok(())
 }
 
@@ -621,6 +700,11 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let outcome = run.trigger_parent;
     let started = run.started;
     let continuation = match effect {
+        RunEvent::Trash(target) => run
+            .trash_on_end
+            .iter()
+            .find(|t| t.target == target)
+            .and_then(|t| t.origin),
         // A payout on an installed run source is a fresh triggered
         // ability. Only a still-resolving run event continues its play.
         RunEvent::Source | RunEvent::Income(_) | RunEvent::FollowUp => g.resolving_run_play(uid),
@@ -644,9 +728,11 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
             }
             Ok(())
         }
-        RunEvent::Trash if g.corp_targets().any(|p| p.uid == uid) => g.trash(uid),
-        RunEvent::Trash if g.rig.iter().any(|p| p.uid == uid) => g.trash_by(Side::Runner, uid),
-        RunEvent::Trash => Ok(()),
+        RunEvent::Trash(target) if g.corp_targets().any(|p| p.uid == target) => g.trash(target),
+        RunEvent::Trash(target) if g.rig.iter().any(|p| p.uid == target) => {
+            g.trash_by(Side::Runner, target)
+        }
+        RunEvent::Trash(_) => Ok(()),
         RunEvent::BottomRd(target) => {
             if let Some(i) = g.corp.resolving.iter().position(|p| p.uid == target) {
                 let mut card = g.corp.resolving.remove(i);

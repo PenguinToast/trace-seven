@@ -35,8 +35,8 @@ pub(super) fn prompt(
     use CorpEffect::*;
     use Dividend::*;
     if effect == Orders(trace7_cards::Orders::ShuffleHandPick) {
-        v.selection.progress = json!({"picked":[],"limit":1});
-        v.selection.group = json!({"commitMessage":msg("Shuffle").fields,"distinct":false});
+        v.selection.handles(Vec::new(), 1);
+        v.selection.group("Shuffle");
     }
     if let Orders(trace7_cards::Orders::Modes(progress)) = effect
         && let Some(source) = source
@@ -279,6 +279,16 @@ pub(super) fn prompt(
         SelectCards(OfferRootSwap) => source.map_or_else(|| msg("Swap"), |p| printed(p.id)),
         SelectCards(OfferExit { .. }) => msg("Jack out"),
         SelectCards(SwapOnAccess) => msg("Choose a replacement from HQ"),
+        SelectCards(IncludeInBreach) => {
+            let board = crate::visibility::Board {
+                g,
+                seat: Side::Runner,
+            };
+            let card = source
+                .filter(|p| board.visible(p, Zone::Installed))
+                .map_or_else(|| msg("the newly installed root card"), |p| printed(p.id));
+            nested("Include {0} in this breach?", card)
+        }
         SelectCards(AccessReplacement(_)) => msg("Access 1 additional card this breach?"),
         SelectCards(ReplaceOnApproach) => {
             hint("The Runner may jack out");
@@ -390,7 +400,9 @@ pub(super) fn prompt(
         SelectCards(BottomHq | BottomDrawn) => msg("Bottom of R&D"),
         TrashResourceOrLose(_) => msg("Trash a resource"),
         OptionalTrashResource => msg("Trash a resource?"),
-        DerezToLockBioroids => msg("Derez a card to prevent bioroid click breaks"),
+        DerezToLockIceAbilities => source
+            .and_then(|p| definition(p.id)?.ice?.paid_lock)
+            .map_or_else(|| msg("Derez a card"), |lock| msg(lock.prompt)),
         DerezOtherIceForCredits(_) => msg("Derez to gain 1 credit"),
         OptionalDerez => msg("Derez a card"),
         OptionalTagForCredits { credits, tags, .. } => Message {
@@ -422,8 +434,7 @@ pub(super) fn prompt(
             }
         }
         ToHq(trace7_cards::orders::Search::Sysops(_)) => {
-            pending::pick_group(g, v, "Reveal");
-            v.selection.group["distinct"] = true.into();
+            pending::pick_group(g, v, "Reveal").distinct = Some(true);
             msg("Search for a card to reveal")
         }
         ToHq(trace7_cards::orders::Search::UpTo(_)) => {
@@ -483,7 +494,7 @@ pub(super) fn prompt(
                 }
                 OrderTop(_) => msg("Top of R&D"),
                 DerezForDiscount(_) => msg("Derez"),
-                RunnerTrashKind(_) => msg("Trash"),
+                RunnerTrashKind { .. } => msg("Trash"),
                 CycleHq(n) => {
                     let m = msg(
                         "Then shuffle that many cards from Archives into R&D and draw that many.",
@@ -716,8 +727,8 @@ pub(super) fn prompt(
         DerezScheduledIce(_) => {
             hint("Choose any 2 rezzed ice on this server.");
             pending::pick_group(g, v, "Derez");
-            match g.deferred_derezzes.last() {
-                Some(crate::corp::temporary::DelayedDerez::Ice { site, .. }) => {
+            match g.deferred_derezzes.last().map(|d| &d.target) {
+                Some(crate::corp::temporary::DerezTarget::Ice { site, .. }) => {
                     nested("Derez ice protecting {0}", server(site))
                 }
                 _ => msg("Derez"),
@@ -761,8 +772,8 @@ pub(super) fn prompt(
         SwapIce(_) => msg("Move ice"),
         AlternateTrash { .. } => msg("Trash"),
         TopFromArchives => msg("Top of R&D"),
-        BottomFromArchives(limit) => {
-            if limit > 1 {
+        BottomFromArchives { count, .. } => {
+            if count > 1 {
                 pending::pick_group(g, v, "Bottom of R&D");
             }
             msg("Bottom of R&D")
@@ -827,7 +838,7 @@ pub(super) fn pay_or_damage(g: &Game, yes: bool, damage: u8, credits: i16, kind:
 pub(super) fn advances_to_score(g: &Game, max: i16) -> Option<i16> {
     let needed = g.goal_for(Side::Corp) - g.corp.points;
     g.corp_targets()
-        .filter(|p| p.id.card().kind == Kind::Agenda && g.score_restriction(p).is_none())
+        .filter(|p| g.may_score_installed(p))
         .map(|p| {
             (
                 p.id.card().points.unwrap_or_default() < needed,
@@ -930,19 +941,19 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             row["terms"] = terms;
             row
         }
-        Choice::OrderPart(uid, id) => g.piece(*uid).map_or(Value::Null, |p| {
-            let Some(event) =
-                g.ordered_event(&crate::Action::CorpChoice(Choice::OrderPart(*uid, *id)))
-            else {
-                return Value::Null;
-            };
-            pending::order_entry(
-                g,
+        Choice::SkipWindow { source, scope, .. } => g.piece(*source).map_or(Value::Null, |p| {
+            use trace7_cards::reactions::Decline;
+            pending::skip_copies(
                 p,
-                Some(event),
-                None,
-                g.order_occurrences().map(|(id, _)| id),
+                match scope {
+                    Decline::Copies(_) => pending::DeclineScope::Window,
+                    Decline::Trashes(_) => pending::DeclineScope::Trashes,
+                },
             )
+        }),
+        Choice::OrderPart(uid, id) => g.piece(*uid).map_or(Value::Null, |p| {
+            let action = crate::Action::CorpChoice(Choice::OrderPart(*uid, *id));
+            pending::order_choice(g, p, &action)
         }),
         Choice::Subroutine(i) => {
             let Some(prompt) = g.prompt.as_ref() else {
@@ -1251,15 +1262,6 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
         {
             let mut row = amount_label(format_args!("{n}₡")).action("choice");
             row["mode"] = (*n).into();
-            if g.prompt
-                .filter(|p| {
-                    p.effect == Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::BuyIcePower))
-                })
-                .and_then(|p| g.ice_boost_amount(p.source, g.corp.credits))
-                == Some(*n)
-            {
-                row["amountOffer"] = json!({"value":n,"preferred":true});
-            }
             row
         }
         Choice::Amount(n)
@@ -1325,14 +1327,11 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
         }
         Choice::Amount(n) => {
             if let Some(Effect::Corp(CorpEffect::SelectCards(
-                trace7_cards::Selection::PayToBoostIce(uid),
+                trace7_cards::Selection::PayToBoostIce(_),
             ))) = g.prompt.map(|p| p.effect)
             {
                 let mut row = amount_label(format_args!("{n}₡")).action("choice");
                 row["mode"] = (*n).into();
-                if g.ice_boost_amount(uid, g.corp.credits) == Some(*n) {
-                    row["amountOffer"] = json!({"value":n,"preferred":true});
-                }
                 return row;
             }
             if let Some((
@@ -1609,12 +1608,10 @@ fn instruction(
                 hint(Message::from_text(text, Some(p.id)));
             } else if let Some((_, text)) = spec.pick {
                 hint(Message::from_text(text, Some(p.id)));
-            } else if let Some(text) = spec.hint.and_then(|format| {
-                format(trace7_cards::orders::Installed {
-                    source_advancement: p.advancement,
-                    tags: g.effective_tags(),
-                })
-            }) {
+            } else if let Some(text) = spec
+                .hint
+                .and_then(|format| format(crate::corp_extra::orders::install::context(g, p.uid)))
+            {
                 hint(msg(text));
             } else if let Some(note) = spec.empty_hint
                 && origin == trace7_cards::Origin::Search
@@ -1822,7 +1819,7 @@ fn instruction(
         | TrashStackPerPurged(_)
         | RevealAccessInRd => name(),
         ChooseIceToOrder => msg("Choose a server"),
-        ChooseRigKind => msg("Name a card type"),
+        ChooseRigKind { .. } => msg("Name a card type"),
         GainForInstalled(..) => name(),
         RezForDiscount(n) => msg("Rez").join(" · ", nested("−{0}", number("{0}₡", n))),
         ReduceMemory(_) => msg("Which memory will you lose?"),

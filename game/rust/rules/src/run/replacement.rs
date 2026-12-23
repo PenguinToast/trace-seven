@@ -159,7 +159,7 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
                 return Ok(true);
             }
         }
-        ShuffleUnadvancedRoot if unadvanced_roots(g).next().is_none() => return Ok(false),
+        ShuffleUnadvancedRoot if unadvanced_non_ice(g).next().is_none() => return Ok(false),
         Execute(rule) => {
             commit(g, source)?;
             super::instructions::start(g, source, rule)?;
@@ -217,11 +217,9 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
     Ok(true)
 }
 
-fn unadvanced_roots(g: &Game) -> impl Iterator<Item = Uid> + '_ {
-    g.servers
-        .iter()
-        .flat_map(|s| &s.root)
-        .filter(|p| !p.rezzed && p.advancement == 0)
+fn unadvanced_non_ice(g: &Game) -> impl Iterator<Item = Uid> + '_ {
+    g.corp_targets()
+        .filter(|p| p.id.card().kind != Kind::Ice && !p.rezzed && p.advancement == 0)
         .map(|p| p.uid)
 }
 
@@ -315,7 +313,7 @@ pub(crate) fn options(g: &Game, rule: Instead, out: &mut Vec<Action>) {
             out.extend(top.into_iter().map(|p| Action::Select(p.uid)));
         }
         ShuffleUnadvancedRoot => {
-            out.extend(unadvanced_roots(g).map(Action::Select));
+            out.extend(unadvanced_non_ice(g).map(Action::Select));
             out.push(Action::Answer(false));
         }
         PlaceHqSample(_) => {}
@@ -444,7 +442,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
         ),
         (SwapPairs(Some(first)), second @ (Action::Select(_) | Action::Answer(false))) => {
             if let Action::Select(second) = second {
-                runner::exchange(g, first, second)?;
+                runner::swap_ice(g, crate::Side::Runner, first, second)?;
             }
             g.ask(
                 Runner,
@@ -563,7 +561,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             g.trash_by(Runner, uid)
         }
         (ShuffleUnadvancedRoot, Action::Select(uid))
-            if unadvanced_roots(g).any(|target| target == uid) =>
+            if unadvanced_non_ice(g).any(|target| target == uid) =>
         {
             g.effects(Runner, source, &[Effect::ShuffleDeck(Corp)])?;
             let mut p = g.detach(uid)?;
@@ -611,23 +609,21 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
 fn root(g: &mut Game, shuffle: bool) -> Result<()> {
     let site = g.server(&active(g)?.server).ok_or(INVALID)?;
     let targets: Vec<_> = site
-        .root
-        .iter()
+        .root_cards()
         .filter(|p| shuffle || !g.runner_trash_blocked(p))
         .map(|p| p.uid)
         .collect();
+    if !shuffle {
+        // This is one simultaneous trash. Each copy retains its own
+        // movement as the cause of the corresponding reaction.
+        return g.trash_corp_group(Runner, targets, false);
+    }
     for uid in targets {
-        if shuffle {
-            let mut p = g.detach(uid)?;
-            p.faceup = false;
-            p.rezzed = false;
-            g.corp.deck.insert(0, p);
-        } else {
-            g.trash_installed(Some(Runner), uid)?;
-        }
+        let mut p = g.detach(uid)?;
+        p.faceup = false;
+        p.rezzed = false;
+        g.corp.deck.insert(0, p);
     }
-    if shuffle {
-        g.shuffle(Corp);
-    }
+    g.shuffle(Corp);
     Ok(())
 }

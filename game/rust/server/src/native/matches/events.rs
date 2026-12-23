@@ -181,7 +181,16 @@ impl<'a> Events<'a> {
                     remember(source);
                     remember(ice);
                 }
-                Occurrence::HostedFaceup { card, host } => {
+                Occurrence::IceSwap { ref from, .. } => {
+                    for slot in from.iter() {
+                        remember(slot.card);
+                        if let Some(host) = slot.host {
+                            remember(host);
+                        }
+                    }
+                }
+                Occurrence::Rehosted { card, host, .. }
+                | Occurrence::HostedFaceup { card, host } => {
                     remember(card);
                     remember(host);
                 }
@@ -192,9 +201,16 @@ impl<'a> Events<'a> {
                 | Occurrence::Damage { ref lost, .. } => {
                     lost.iter().copied().for_each(&mut remember)
                 }
+                Occurrence::RunToll { ref sources } => {
+                    for &(card, _) in sources {
+                        remember(card);
+                    }
+                }
                 Occurrence::Credits(t) => {
                     use trace7_live::manual::{PaymentReason, Pool};
-                    if let Some(PaymentReason::Steal(card) | PaymentReason::Trash(card)) = t.purpose
+                    if let Some(
+                        PaymentReason::Steal { card, .. } | PaymentReason::Trash { card, .. },
+                    ) = t.purpose
                     {
                         remember(card);
                     }

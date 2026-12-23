@@ -1,8 +1,8 @@
 //! Compare protected scoring lanes only in practice games where deck
 //! composition is public. Card order is never a policy input.
 use super::*;
-use defense::Guard;
-use schedule::{Bank, Window, regular};
+use defense::{Guard, Layer, Tools};
+use schedule::{Bank, regular};
 
 #[derive(Default, Clone, Copy)]
 struct Risk {
@@ -17,6 +17,35 @@ struct Start<'a> {
     first: Option<&'a Seen>,
     layer: Option<&'a Seen>,
     bank: Bank,
+}
+
+/// Cash available after reserving the run. A bioroid can consume
+/// clicks that would otherwise pay an approach toll or fund an install.
+struct Attack {
+    bank: [i64; 4],
+    spare: i64,
+    funding: i64,
+}
+
+impl Attack {
+    fn affordable(&self, wall: Guard, setup: i64, price: i64) -> bool {
+        if wall.stop {
+            return false;
+        }
+        let (gate, clicks) = wall.gate.unwrap_or_default();
+        for (spent, charge) in wall.passages() {
+            let pays = |n: i64, credits: i64| {
+                let spare = self.spare - setup - spent - n;
+                self.bank.get(spare as usize).is_some_and(|&bank| {
+                    bank >= price && (bank - price + self.funding - credits) as f64 >= charge
+                })
+            };
+            if pays(0, gate) || (clicks > 0 && pays(clicks, 0)) {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /// Sampling without replacement. A fractional last access is a mixture
@@ -95,21 +124,50 @@ impl Seat<'_> {
 
     /// A hard stop can still be answered by a single affordable install.
     /// Sample eligible copies from the *same* unknown grip and stack.
-    fn reveal_risk(&self, s: Start<'_>, wall: Guard, w: Window) -> f64 {
+    pub(super) fn reveal_risk(
+        &self,
+        room: &Server,
+        change: Layer<'_>,
+        rez: i64,
+        turns: i64,
+        agenda: &Seen,
+    ) -> f64 {
         let Some(list) = self.opponent else { return 0. };
         let runner = &self.view.runner;
-        let bank = runner.credits + self.view.corp.bad_pub + 3 + 4 * w.install;
-        if !wall.stop && wall.tax <= bank as f64 {
+        // In each intervening turn budget two clicks for money and two
+        // for cards. Preparation fills the grip, never draws past its
+        // limit, and moves unknown cards out of the same stack we sample.
+        let saved = 2 * turns;
+        let stack = runner.deck.max(0) as usize;
+        let space = (runner.limit.max(0) as usize).saturating_sub(runner.hand_size);
+        let drawn = (saved as usize).min(space).min(stack);
+        let unknown = runner.hand_size.saturating_sub(runner.visible_hand.len());
+        let pool = unknown + stack;
+        let text = rules(agenda);
+        let attack = Attack {
+            bank: [0, 1, 2, 3].map(|n| self.contest_bank(n) + saved),
+            spare: 3 - text.map_or(0, |d| i64::from(d.steal_clicks)),
+            funding: self.run_funding(room) - text.map_or(0, |d| i64::from(d.steal_fee)),
+        };
+        let public = self.prepared_defense(room, rez, change, Tools::Current, saved);
+        if attack.affordable(public, 0, 0) {
             return 1.;
         }
-        let change = s
-            .layer
-            .map_or(defense::Layer::Current, defense::Layer::Outside);
-        let mut chances = [0_usize; 4];
+
+        // Reserve a click for the run and a click for the install. Each
+        // additional draw on the attack turn competes with a credit action.
+        let discount = self.program_discount(true);
+        let mut chances = [0_usize; 3];
         for &id in list.keys() {
             let Some(_) = definition(id).and_then(|d| d.breaker) else {
                 continue;
             };
+            let card = id.card();
+            if (card.unique && self.installed(id.name()))
+                || i64::from(card.memory.unwrap_or(0)) > runner.max_memory - runner.memory
+            {
+                continue;
+            }
             let copies = self.memory.knowledge.possible(self.opponent, id.name()) as usize;
             if copies == 0 {
                 continue;
@@ -121,33 +179,28 @@ impl Seat<'_> {
             // Include the proposed layer, even if its stop depends on the
             // Runner's credits. A tool for a different class cannot answer
             // it simply because it has no unconditional end-run row.
-            let guard = self.price_defense(s.room, wall.paid, change, Some(&tool));
-            let total = 1 + i64::from(id.card().cost.unwrap_or(0)) + guard.tax.ceil() as i64;
-            if guard.stop || total > bank {
-                continue;
-            }
-            if self.memory.knowledge.held(id.name()) {
-                return 1.;
-            }
-            for (n, tally) in chances.iter_mut().enumerate() {
-                if total + n as i64 <= bank {
-                    *tally += copies
+            let guard = self.prepared_defense(room, rez, change, Tools::Install(&tool), saved);
+            let price = (i64::from(card.cost.unwrap_or(0)) - discount).max(0);
+            for (draws, tally) in chances.iter_mut().enumerate() {
+                if attack.affordable(guard, 1 + draws as i64, price) {
+                    if self.memory.knowledge.held(id.name()) {
+                        return 1.;
+                    }
+                    *tally += copies;
                 }
             }
         }
-        let stack = runner.deck.max(0) as usize;
-        let pool = runner.hand_size + stack;
-        let free = (4 * w.install) as usize;
         chances
             .into_iter()
             .enumerate()
-            .take(1 + stack.min(2))
-            .map(|(n, good)| sample(pool, good, (runner.hand_size + n + free) as f64))
+            .take(1 + stack - drawn)
+            .map(|(n, good)| sample(pool, good, (unknown + drawn + n) as f64))
             .fold(0., f64::max)
     }
 
     fn forecast(&self, start: Start<'_>, agendas: &[&Seen], current: bool) -> Option<(f64, f64)> {
-        let guard = self.coverage_after(start.room, i64::MAX / 2, start.layer);
+        let change = start.layer.map_or(Layer::Current, Layer::Outside);
+        let guard = self.coverage_with(start.room, i64::MAX / 2, change);
         if !guard.stop && guard.tax < 1.3 {
             return None;
         }
@@ -162,7 +215,7 @@ impl Seat<'_> {
             if w.install > if start.first.is_some() { 0 } else { 2 } {
                 continue;
             }
-            let risk = self.reveal_risk(start, guard, w);
+            let risk = self.reveal_risk(start.room, change, guard.paid, w.install, first);
             if risk >= 0.99 {
                 continue;
             }
@@ -190,7 +243,9 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let later = windows[1].map_or(0., |w| self.reveal_risk(start, guard, w));
+                let later = windows[1].map_or(0., |w| {
+                    self.reveal_risk(start.room, change, guard.paid, w.install, second)
+                });
                 let reward = schedule::reward(
                     start.bank,
                     windows,

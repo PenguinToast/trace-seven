@@ -7,6 +7,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lightning_laboratory",
         &Definition {
+            decline_window: Some(crate::reactions::Decline::Copies(Event::RunStarted)),
             triggers: &[
                 when(Event::Scored, |_| {
                     Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
@@ -271,6 +272,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "salvo_testing",
         &Definition {
+            decline_window: Some(crate::reactions::Decline::Copies(Event::AgendaScored)),
             scoring: Some(&crate::behavior::Scoring::CORP_EFFECT),
             triggers: &[when(Event::AgendaScored, |_| {
                 Decision::Choose(Choice {

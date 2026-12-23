@@ -2,7 +2,11 @@
 //! first matching decision. Require the planned answer on the current real
 //! menu, and resume through the same cold comparison on every submission.
 use super::*;
-use crate::{Phase, runner};
+use crate::{Occurrence, Phase, Side, runner};
+mod branches;
+mod prevention;
+mod runs;
+mod turns;
 
 const DECK: [&str; 7] = [
     "corroder",
@@ -37,6 +41,16 @@ fn open(print: &str, setup: Value) -> Board {
     "deck":field("rd",json!(CORP)),"discard":field("archives",json!([])),"scored":field("scored",json!([]))},
     "flags":field("flags",json!({})),"servers":servers,"rig":field("rig",json!([print]))
     }));
+    if let Some(cards) = setup["held"].as_array() {
+        let host = b.game.rig[0].uid;
+        for print in cards {
+            let card = b
+                .game
+                .create_copy(id(print.as_str().unwrap()).unwrap())
+                .unwrap();
+            b.game.host_card(card, host, true).unwrap();
+        }
+    }
     if setup["rezzedThisTurn"] == true {
         b.game.runner_state.ice_rezzed_this_turn = b
             .game
@@ -60,6 +74,12 @@ enum Step<'a> {
     Take(bool),
     Card(&'a str),
     Position(Option<i16>),
+    Server(&'a str),
+    AccessSource(&'a str),
+    Prevent(usize),
+    ById(&'a str),
+    AbilityMode(&'a str),
+    Count(i16),
     Access(&'a str),
     Break,
 }
@@ -76,6 +96,15 @@ impl Step<'_> {
             Self::Take(true) => row["kind"] == "select",
             Self::Take(false) => row["mode"] == "decline" || row["answer"] == false,
             Self::Card(print) => row["kind"] == "select" && row["id"] == print,
+            Self::Count(n) => *action == crate::Action::Runner(runner::Choice::Amount(n)),
+            Self::Server(server) => {
+                matches!(action,crate::Action::Runner(runner::Choice::Run(site)) if site==server)
+                    || (row["server"] == server && row["kind"] != "run")
+            }
+            Self::Prevent(n) => *action == crate::Action::Prevent(n),
+            Self::AccessSource(name) => row["accessSource"] == name,
+            Self::ById(name) => row["id"] == name,
+            Self::AbilityMode(mode) => row["abilityMode"] == mode,
             Self::Position(choice) => {
                 *action
                     == match choice {
@@ -90,7 +119,13 @@ impl Step<'_> {
 }
 
 #[track_caller]
-fn scenario(id: &str, setup: Value, mut commands: &[Step<'_>]) -> Board {
+fn scenario(id: &str, setup: Value, commands: &[Step<'_>]) -> Board {
+    record(id, setup, commands).0
+}
+
+#[track_caller]
+fn record(id: &str, setup: Value, mut commands: &[Step<'_>]) -> (Board, Vec<Occurrence>) {
+    let mut events = Vec::new();
     let mut b = open(id, setup);
     // Every port must reach a choice beyond the initial play or activation.
     assert!(commands.len() > 1);
@@ -107,7 +142,7 @@ fn scenario(id: &str, setup: Value, mut commands: &[Step<'_>]) -> Board {
             i
         } else if b.game.winner.is_some() || b.game.phase == Phase::Action {
             assert!(commands.is_empty(), "{id} missed {commands:?}: {offers:?}");
-            return b;
+            return (b, events);
         } else {
             offers
                 .iter()
@@ -120,6 +155,13 @@ fn scenario(id: &str, setup: Value, mut commands: &[Step<'_>]) -> Board {
                 .unwrap_or(0)
         };
         b.choose_index(index, None);
+        events.extend(
+            b.game
+                .activity()
+                .events
+                .iter()
+                .map(|event| event.fact.clone()),
+        );
     }
     panic!("Unresolved {id}")
 }

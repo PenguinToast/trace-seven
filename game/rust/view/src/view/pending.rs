@@ -434,28 +434,61 @@ fn show_order(g: &Game, seat: Side, v: &mut DecisionView, order: &[Uid], learn: 
     }
 }
 
-fn order_choice(g: &Game, p: &Piece, event: crate::Event) -> Value {
-    let key = match event {
+pub(super) fn order_choice(g: &Game, p: &Piece, action: &Action) -> Value {
+    use crate::corp::temporary::DerezTarget;
+    let Some(event) = g.ordered_event(action) else {
+        return Value::Null;
+    };
+    // A batch can include several event kinds (e.g. on-rez and a
+    // counter from that same rez). The menu names the shared window.
+    // Keep the individual event for that instruction's own hints.
+    let Some(Effect::Order(window)) = g.prompt.map(|p| p.effect) else {
+        return Value::Null;
+    };
+    let key = match window {
         crate::Event::TurnStarted | crate::Event::OpponentTurnStarted => Some("turnStart"),
         crate::Event::RunnerRemovedTag => Some("removeTag"),
         crate::Event::TagAvoided => Some("avoidedTag"),
         crate::Event::CorpCardTrashedByRunner => Some("trash"),
         crate::Event::Scored => Some("score"),
+        crate::Event::Rezzed => Some("rez"),
         crate::Event::FirstAgenda | crate::Event::StolenFromServer => Some("steal"),
         crate::Event::TurnEnded => Some("turnEnd"),
         crate::Event::SuccessfulRun => Some("success"),
+        crate::Event::SuccessfulTrace => Some("successfulTrace"),
+        crate::Event::SecretBid => Some("secretBid"),
         _ => None,
     };
-    let Some(matched) = g.ordered_event(&Action::Select(p.uid)) else {
-        return Value::Null;
-    };
-    order_entry(
+    let mut row = order_entry(
         g,
         p,
-        Some(matched),
+        Some(event),
         key,
+        g.ordered_draw_subject(action),
         g.order_occurrences().map(|(id, _)| id),
-    )
+    );
+    if let Some(delay) = g.ordered_derez(action) {
+        let text = match delay {
+            DerezTarget::Ice { site, .. } if g.server(site).is_some() => {
+                nested("Derez ice protecting {0}", server(site))
+            }
+            DerezTarget::Installation(card)
+                if g.installed().any(|target| {
+                    target.uid == card.uid && target.handle == card.handle && target.rezzed
+                }) =>
+            {
+                let title = msg("Derez").join(" · ", printed(card.print));
+                if let Some(position) = location(g, card.uid) {
+                    title.join(" · ", position)
+                } else {
+                    title
+                }
+            }
+            _ => msg("No effect if resolved now."),
+        };
+        row["triggerMessage"] = text.fields;
+    }
+    row
 }
 
 fn copy_label(g: &Game, p: &Piece) -> Option<Message> {
@@ -487,6 +520,7 @@ pub(super) fn order_entry(
     p: &Piece,
     event: Option<crate::Event>,
     key: Option<&str>,
+    subject: Option<PrintId>,
     mut order: impl Iterator<Item = Uid>,
 ) -> Value {
     let mut label = printed(p.id);
@@ -495,8 +529,15 @@ pub(super) fn order_entry(
     {
         label = label.join(" · ", suffix);
     }
+    if let Some(subject) = subject {
+        label = label.join(" · ", printed(subject));
+    }
     let mut row = actions::link(g, p, label.action("choice"));
     row["pickPurpose"] = "order".into();
+    let key = match event {
+        Some(crate::Event::CorpCardDrawn | crate::Event::RunnerCardDrawn) => Some("cardDrawn"),
+        _ => key,
+    };
     if let Some(key) = key {
         row["trigger"] = key.into();
     }
@@ -602,6 +643,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 p,
                 None,
                 Some("replaceBreach"),
+                None,
                 run.breach_choices.iter().copied(),
             );
         }
@@ -632,7 +674,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             return row;
         }
-        Some(Effect::Order(event)) => return order_choice(g, p, event),
+        Some(Effect::Order(_)) => return order_choice(g, p, &Action::Select(p.uid)),
         Some(Effect::Corp(e)) => match e {
             CorpEffect::OptionalAgendaCounter | CorpEffect::RepeatScore { .. } => "",
             CorpEffect::ForfeitCost if g.forfeit_substitutes().next().is_some() => "",
@@ -778,8 +820,8 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 if !matches!(batch, trace7_cards::orders::Batch::OrderIce { .. }) {
                     row["pickVerbMessage"] = msg(batch.verb()).fields;
                 }
-                if matches!(batch, trace7_cards::orders::Batch::RunnerTrashKind(_)) {
-                    row["pickGain"] = 1.into();
+                if let trace7_cards::orders::Batch::RunnerTrashKind { per, .. } = batch {
+                    row["pickGain"] = per.into();
                 }
                 if matches!(batch, trace7_cards::orders::Batch::DerezIceForCost(_)) {
                     row["pickGain"] = p.id.card().cost.unwrap_or_default().into();
@@ -1125,7 +1167,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 }
                 return row;
             }
-            CorpEffect::BottomFromArchives(1)
+            CorpEffect::BottomFromArchives { count: 1, .. }
             | CorpEffect::SelectCards(trace7_cards::Selection::BottomAgenda { archives: true }) => {
                 let mut row = target(g, p, "select", "");
                 if g.run
@@ -1477,6 +1519,7 @@ impl Board<'_> {
                             Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::Recover(_)))
                                 | Effect::Corp(CorpEffect::SelectCards(
                                     trace7_cards::Selection::SwapApproached
+                                        | trace7_cards::Selection::IncludeInBreach
                                 ))
                         )
                     {
@@ -1811,10 +1854,9 @@ impl Board<'_> {
                                 .deck
                                 .iter()
                                 .take(g.selected.len())
-                                .map(|p| p.id.name())
+                                .map(|p| p.id)
                                 .collect();
-                            v.selection.progress =
-                                json!({"picked":[],"limit":count,"orderedPrints":ordered});
+                            v.selection.ordered(Vec::new(), count.into(), ordered);
                             number(
                                 "Which card goes in position {0}?",
                                 g.selected.len() as i64 + 1,
@@ -1974,14 +2016,14 @@ pub(super) fn start_intent(g: &Game, seat: Side, v: &mut DecisionView) {
     }
 }
 
-pub(super) fn pick_group(g: &Game, v: &mut DecisionView, verb: &str) {
-    v.selection.group = json!({
-        "commitMessage": msg(verb).fields, "distinct": false,
-    });
-    v.selection.progress = json!({
-        "limit": g.selected.len() + g.picks_remaining().unwrap_or_default(),
-        "picked": g.selected.iter().map(|&uid|g.uid(uid)).collect::<Vec<_>>(),
-    });
+pub(super) fn pick_group<'a>(
+    g: &Game,
+    v: &'a mut DecisionView,
+    verb: &str,
+) -> &'a mut selection::PickGroup {
+    let limit = g.selected.len() + g.picks_remaining().unwrap_or_default();
+    v.selection.picked(g, &g.selected, limit);
+    v.selection.group(verb)
 }
 
 fn decline(g: &Game, effect: CorpEffect) -> Value {
@@ -2152,11 +2194,19 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
     row
 }
 
-pub(super) fn skip_copies(p: &Piece, archive: bool) -> Value {
-    let (label, mode) = if archive {
-        ("Skip {0} for this card", "skip-card")
-    } else {
-        ("Skip {0} this encounter", "skip-encounter")
+pub(super) enum DeclineScope {
+    Trashes,
+    Card,
+    Encounter,
+    Window,
+}
+
+pub(super) fn skip_copies(p: &Piece, scope: DeclineScope) -> Value {
+    let (label, mode) = match scope {
+        DeclineScope::Trashes => ("Skip {0} for these trashes", "skip-trashes"),
+        DeclineScope::Card => ("Skip {0} for this card", "skip-card"),
+        DeclineScope::Encounter => ("Skip {0} this encounter", "skip-encounter"),
+        DeclineScope::Window => ("Skip {0} this time", "skip-window"),
     };
     let mut row = nested(label, printed(p.id)).action("choice");
     row["id"] = p.id.name().into();
@@ -2430,7 +2480,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                 && g.archives_alternates(target).0
                 && let Some(p) = g.piece(prompt.source)
             {
-                return skip_copies(p, true);
+                return skip_copies(p, DeclineScope::Card);
             }
             let mut row = actions::answer(yes);
             if yes
@@ -2601,6 +2651,13 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             if yes {
                 row["terms"] = detail;
                 row["terms"]["effect"] = row["labelMessage"].clone();
+            }
+            row
+        }
+        Effect::Corp(SelectCards(IncludeInBreach)) => {
+            let mut row = actions::answer(yes);
+            if g.run.as_ref().is_some_and(|r| r.locked) {
+                row["pickPurpose"] = "accessLimit".into();
             }
             row
         }
@@ -2858,7 +2915,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                 | SearchSubtype(_),
             )
             | ReplaceHeapTrash
-            | DerezToLockBioroids
+            | DerezToLockIceAbilities
             | RezAttackedIce(_)
             | DiscountedSubtypeRez
             | BuildRemote { .. }
@@ -2886,7 +2943,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             | OptionalAgendaCounter
             | TrashResources { .. }
             | Recycle(_)
-            | BottomFromArchives(_)
+            | BottomFromArchives { .. }
             | TopFromArchives
             | RevealNonAgenda,
         ) if !yes => match prompt.effect {

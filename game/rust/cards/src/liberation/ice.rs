@@ -1,10 +1,10 @@
 use crate::ice::{Alternative, Hit, Trash, TrashTarget};
 use crate::shared::prelude::*;
 
-const fn trash_once(target: Trash) -> Subroutine {
+const fn trash_installed(kind: trace7_catalog::Kind) -> Subroutine {
     Subroutine::Trash(Trash {
-        once: true,
-        ..target
+        target: TrashTarget::OneInstalledKind(kind),
+        ..Trash::INSTALLED
     })
 }
 
@@ -266,18 +266,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 click_threat: Some(4),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            triggers: &[crate::behavior::when(Event::Encountered, |ctx| {
-                use crate::behavior::Decision;
-                if ctx.stats.threat < 4 {
-                    return Decision::Done;
-                }
-                Decision::Apply(|g| {
-                    g.queue(&[Effect::SpendOr {
-                        clicks: 1,
-                        penalty: crate::ice::Penalty::Tag,
-                    }])
-                })
-            })],
+            reactions: &[Reaction::when(Event::Encountered, |g| g.threat() >= 4)],
+            triggers: &[on(
+                Event::Encountered,
+                Effect::SpendOr {
+                    clicks: 1,
+                    penalty: crate::ice::Penalty::Tag,
+                },
+            )],
             ice: Some(ice(&[
                 Subroutine::Tag(1),
                 Subroutine::Damage(crate::ice::Hit {
@@ -312,10 +308,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sorocaban_blade",
         &Definition {
+            modifiers: &[Modifier::SingleRigTrashPerEncounter],
             ice: Some(ice(&[
-                trash_once(Trash::RESOURCE),
-                trash_once(Trash::HARDWARE),
-                trash_once(Trash::PROGRAM),
+                trash_installed(trace7_catalog::Kind::Resource),
+                trash_installed(trace7_catalog::Kind::Hardware),
+                trash_installed(trace7_catalog::Kind::Program),
             ])),
             ..Definition::EMPTY
         },
@@ -373,20 +370,17 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "starlit_knight",
         &Definition {
-            ice: Some(Ice {
-                extra: Some(crate::ice::ExtraRows {
-                    label: Key("End the run."),
-                    instruction: Subroutine::EndRun,
-                    count: crate::ice::RowCount::OnEncounter(|g| {
-                        if g.threat >= 4 {
-                            usize::from(g.tags)
-                        } else {
-                            0
-                        }
-                    }),
-                }),
-                ..ice(&[Subroutine::Tag(1), Subroutine::Tag(1)])
+            reactions: &[Reaction::when(Event::Encountered, |g| g.threat() >= 4)],
+            triggers: &[crate::behavior::when(Event::Encountered, |_| {
+                crate::behavior::Decision::Apply(|g| {
+                    g.grant_self_rows(usize::from(g.context().stats.tags))
+                })
+            })],
+            granted: Some(crate::ice::Row {
+                label: crate::ice::RowLabel::Granted(Key("End the run.")),
+                instruction: Subroutine::EndRun,
             }),
+            ice: Some(ice(&[Subroutine::Tag(1), Subroutine::Tag(1)])),
             ..Definition::EMPTY
         },
     ),

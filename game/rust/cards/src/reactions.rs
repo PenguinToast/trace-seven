@@ -5,6 +5,15 @@ use crate::{Definition, Event};
 use smallvec::SmallVec;
 use trace7_catalog::Side;
 
+/// The exact scope of an inert negative answer is a property of the card.
+/// Copies concern one subject. Trashes concern one observer and a single
+/// simultaneous group of movements, with one possible payout per target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Decline {
+    Copies(Event),
+    Trashes(Event),
+}
+
 pub trait Facts {
     fn successful_last_turn(&self) -> bool;
     fn ran_last_turn(&self) -> bool;
@@ -33,6 +42,8 @@ pub trait Facts {
     fn has_rezzed_protector(&self) -> bool;
     fn can_restore_ice(&self) -> bool;
     fn installed_ice(&self) -> usize;
+    fn rezzed_ice_count(&self) -> usize;
+    fn in_attacked_root(&self) -> bool;
     fn ice_in_hq(&self) -> bool;
     fn expiring_install(&self) -> bool;
     fn revealed_in_hand(&self) -> bool;
@@ -93,6 +104,7 @@ pub trait Facts {
     fn attacked_server(&self) -> Option<&str>;
     fn during_run(&self) -> bool;
     fn subject_rez_cost(&self) -> Option<i16>;
+    fn subject_ice_has_subtype(&self, subtype: &str) -> bool;
     fn ability_credits(&self) -> i16;
     fn resolved_subroutine(&self) -> bool;
     fn breached_target(&self) -> bool;

@@ -127,6 +127,8 @@ pub enum Requirement {
     ApproachingRezzed(&'static str),
     InstalledIce,
     UnrezzedCard,
+    TemporaryRezTarget,
+    InstallableIce,
     AdvancementTarget(crate::orders::Placement),
     Archives,
     Rd,

@@ -11,7 +11,11 @@ use smallvec::smallvec;
 const PER_TAG: i16 = 5;
 
 fn enforcement_limit(budget: Budget) -> i16 {
-    budget.credits.min(budget.tags)
+    if budget.waive_additional {
+        budget.credits
+    } else {
+        budget.credits.min(budget.tags)
+    }
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -185,14 +189,20 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install a stolen agenda",
                 price: crate::orders::InstallPrice::Standard,
-                after: Some(|state| (state.tags > 0).then_some(Benefit::Advance(1))),
+                after: Some(|state| state.tagged.then_some(Benefit::Advance(1))),
                 ..crate::orders::Install::DEFAULT
             })),
             amount: Some(&Amount {
                 play_cost: true,
                 confirm_zero: false,
                 numeric: true,
-                prompt: |_| Some(Key("Pay X credits and remove X tags")),
+                prompt: |b| {
+                    Some(Key(if b.waive_additional {
+                        "spend how many credits?"
+                    } else {
+                        "Pay X credits and remove X tags"
+                    }))
+                },
                 purpose: "recoverAgenda",
                 limit: enforcement_limit,
                 // The price is printed. Prioritize the points actually removed.
@@ -202,10 +212,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                         .max_by_key(|p| (p.value, -p.printed))
                         .map_or(0, |p| p.printed)
                 },
-                quote: |_, n| Quote {
+                quote: |b, n| Quote {
                     label: None,
                     pay: Some(n),
-                    remove_tags: n as u8,
+                    remove_tags: if b.waive_additional { 0 } else { n as u8 },
                     then: smallvec![order(Orders::Recover(n))],
                 },
             }),
@@ -227,8 +237,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Prevent 4 meat damage? You have {0} in grip.",
                         ctx.stats.grip as i32,
                     )),
-                    yes: Branch::new(Label::Prevent(Damage::Meat, 4), |_| Ok(()))
-                        .paying(Price::credits(8)),
+                    yes: Branch::new(Label::Prevent(Damage::Meat, 4), |game| {
+                        game.prevented_damage(Side::Runner, 4, Damage::Meat)
+                    })
+                    .paying(Price::credits(8)),
                     no: Branch::new(Label::Prevent(Damage::Meat, 4), |game| {
                         game.damage(4, Damage::Meat)
                     }),

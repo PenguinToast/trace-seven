@@ -17,6 +17,7 @@ const folder = root + 'rust/target/test-coverage/'
 const context = new AsyncLocalStorage()
 const records = new Map()
 const hashes = {}
+let collector
 let publicKeys
 
 function iteration(site, index, item) {
@@ -92,7 +93,9 @@ registerHooks({
     if (!url.startsWith('file:') || !url.endsWith('.ts')) return next(url, context)
     const file = relative(root, fileURLToPath(url))
     if (!file.startsWith('tests/')) return next(url, context)
-    const { hash, edits } = JSON.parse(readFileSync(folder + 'plans/' + file + '.json'))
+    const { hash, edits, collector: version } = JSON.parse(readFileSync(folder + 'plans/' + file + '.json'))
+    collector ??= version
+    if (!version || collector !== version) throw Error('Mixed observation plans for ' + file)
     const code = readFileSync(new URL(url), 'utf8')
     if (hash !== createHash('sha256').update(code).digest('hex').slice(0, 24))
       throw Error('Run report.mjs --prepare again for ' + file)
@@ -116,6 +119,6 @@ process.once('exit', code => {
   for (const [file, tests] of records) {
     const runs = tests.map(({ at, title, hits }) => ({ at, title,
       hits: [...hits].map(([key, count]) => [...JSON.parse(key), count]) }))
-    writeFileSync(folder + 'runs/' + file + '.json', JSON.stringify({ hashes, runs }))
+    writeFileSync(folder + 'runs/' + file + '.json', JSON.stringify({ collector, hashes, runs }))
   }
 })

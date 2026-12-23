@@ -94,7 +94,22 @@ impl Game {
             reward,
             extra_break,
             steal,
+            self.encounter_install_terms(action),
         )
+    }
+
+    /// These prompts select a copy, but also commit to the firing ice,
+    /// its destination and the price. A waived install can still carry
+    /// a server tax. Inward placement instead ignores all costs.
+    fn encounter_install_terms(&self, action: &Action) -> Option<impl Serialize + '_> {
+        let r = self.run.as_ref()?;
+        let (site, price) = match action {
+            Action::Select(_) => self.fixed_ice_install()?,
+            Action::Encounter(run::Choice::InstallIce(_)) => (self.inward_ice_install()?.0, 0),
+            _ => return None,
+        };
+        let source = Source::from(self.piece(r.focus?)?);
+        Some((r.install_source, source, site, price))
     }
 
     /// An ability slot can retain the same cost and unnamed mode after a
@@ -163,7 +178,7 @@ impl Game {
             mode,
             branch.price.credits,
             branch.price.clicks,
-            branch.ability_payment,
+            branch.payment,
         ))
     }
 
@@ -188,10 +203,12 @@ impl Game {
                 | Choice::Replace(uid)
                 | Choice::Reveal(uid),
             )
-            | Action::CorpChoice(orders::Choice::OrderPart(uid, _)) => *uid,
+            | Action::CorpChoice(orders::Choice::OrderPart(uid, _))
+            | Action::CorpChoice(orders::Choice::SkipWindow { source: uid, .. }) => *uid,
             Action::Encounter(
                 run::Choice::Order(uid)
                 | run::Choice::OrderPart(uid, _)
+                | run::Choice::InstallIce(uid)
                 | run::Choice::Root(uid)
                 | run::Choice::Archives(uid)
                 | run::Choice::Pump { uid, .. }

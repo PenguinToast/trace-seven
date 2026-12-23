@@ -154,6 +154,12 @@ impl Definition {
                 order.event
             );
         }
+        for &event in self.persistent_events {
+            assert!(
+                self.triggers.iter().any(|t| t.on == event),
+                "Missing persistent trigger for {name}: {event:?}"
+            );
+        }
         for (index, trigger) in self.triggers.iter().enumerate() {
             let earlier = &self.triggers[..index];
             if let Body::Callback(_) = trigger.body {

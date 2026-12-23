@@ -187,7 +187,7 @@ impl Selection {
             if game.trusted_game().activity().events.iter().any(|e| {
                 matches!(
                     e.fact,
-                    Occurrence::RunStarted(_) | Occurrence::RunEnded { .. }
+                    Occurrence::RunStarted { .. } | Occurrence::RunEnded { .. }
                 )
             }) {
                 break;

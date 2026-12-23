@@ -148,7 +148,21 @@ fn mandatory_review_rejects_an_invalid_set_without_spending_or_trashing() {
     let other = m.game.uid(incoming);
     m.apply(Runner, 0, i).unwrap();
     let before = board(&m, Runner);
-    assert!(before["programInstall"].is_object());
+    let review = &before["programInstall"];
+    assert!(review.is_object());
+    // Both breakers currently discount Principia. Losing both frees
+    // enough memory, but the new price then exceeds the available funds.
+    assert!(review["memory"].as_i64().unwrap() > review["maxMemory"].as_i64().unwrap());
+    let discounts = review["programs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| [first, second].iter().any(|&p| row["uid"] == m.game.uid(p)))
+        .map(|row| row["discount"].as_i64().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(discounts, [1, 1]);
+    assert_eq!(review["credits"], 3);
+    assert_eq!(review["cost"], 2);
     assert!(!m.menu.contains(&Action::Runner(Choice::Keep)));
     let i = index(&m, Choice::Replace(first));
     let a = m.game.uid(first);
@@ -368,7 +382,25 @@ fn a_later_replacement_removes_the_hosted_program_together_with_its_host() {
     replace(&mut m, &[]);
     assert_eq!(m.game.piece(incoming).unwrap().host, Some(muse));
     click_install(&mut m, later);
+    let review = &board(&m, Runner)["programInstall"];
+    let programs = review["programs"].as_array().unwrap();
+    let parent = m.game.uid(muse);
+    let child = programs
+        .iter()
+        .find(|row| row["uid"] == m.game.uid(incoming))
+        .unwrap();
+    assert_eq!(child["host"], parent);
+    let expected = review["memory"].as_i64().unwrap()
+        - programs
+            .iter()
+            .filter(|row| row["uid"] == parent || row["host"] == parent)
+            .map(|row| row["memory"].as_i64().unwrap())
+            .sum::<i64>();
+    let mut both = reopen(&m);
+    replace(&mut both, &[muse, incoming]);
     replace(&mut m, &[muse]);
+    assert_eq!(i64::from(memory(&m.game)), expected);
+    assert_eq!(memory(&m.game), memory(&both.game));
     assert!(installed(&m, later));
     assert!(trashed(&m, muse) && trashed(&m, incoming) && installed(&m, old));
 }
@@ -385,12 +417,20 @@ fn a_single_free_program_can_be_reviewed_before_a_run_install_commits() {
         let identity = m.game.runner.identity.uid;
         m.game.runner.identity.id = id("arissana_rocha_nahu_street_artist").unwrap();
         m.menu = m.game.actions();
+        let credit = m.menu.iter().position(|a| *a == Action::Credit).unwrap();
+        m.apply(Runner, m.revision(), credit).unwrap();
+        for _ in 0..2 {
+            if m.game.phase != Phase::Response {
+                break;
+            }
+            pass_window(&mut m);
+        }
         let run = m
             .menu
             .iter()
             .position(|a| *a == Action::Run("rd".into()))
             .unwrap();
-        m.apply(Runner, 0, run).unwrap();
+        m.apply(Runner, m.revision(), run).unwrap();
         let ability = m
             .menu(Runner)
             .iter()
@@ -411,5 +451,112 @@ fn a_single_free_program_can_be_reviewed_before_a_run_install_commits() {
         replace(&mut m, &[old]);
         assert!(trashed(&m, old) && installed(&m, incoming));
         assert_eq!(m.game.runner.credits, direct.game.runner.credits);
+        let mut m = reopen(&m);
+        let jack = Action::Encounter(trace7_rules::run::Choice::JackOut);
+        let jack = (0..12)
+            .find_map(|_| {
+                let index = m.menu(Runner).iter().position(|a| *a == jack);
+                if index.is_none() {
+                    pass_window(&mut m);
+                }
+                index
+            })
+            .expect("Arissana's install returns control to the run");
+        m.apply(Runner, m.revision(), jack).unwrap();
+        for _ in 0..12 {
+            if m.game.run.is_none() {
+                break;
+            }
+            let seat = m.game.side;
+            let menu = m.menu(seat);
+            let i = menu
+                .iter()
+                .position(|a| *a == Action::Continue)
+                .or_else(|| (menu.len() == 1).then_some(0))
+                .unwrap_or_else(|| panic!("post-run choices {menu:?}"));
+            m.apply(seat, m.revision(), i).unwrap();
+        }
+        assert!(m.game.run.is_none(), "{:?}", m.menu(m.game.side));
+        assert!(trashed(&m, incoming));
+    }
+}
+
+#[test]
+fn the_root_cannot_fund_its_own_replacement_when_diwan_taxes_the_install() {
+    for credits in [0, 1] {
+        let mut m = table(&["diwan"], &[]);
+        let g = &mut m.game;
+        g.side = Corp;
+        g.active = Corp;
+        g.corp.clicks = 3;
+        g.corp.credits = credits;
+        g.corp.hand[0].id = id("red_herrings").unwrap();
+        let incoming = g.corp.hand[0].uid;
+        let mut root = g.corp.deck.pop().unwrap();
+        root.id = id("the_root").unwrap();
+        root.rezzed = true;
+        root.credits = 3;
+        let source = root.uid;
+        let handle = g.handle(&root);
+        g.servers.push(trace7_rules::Server {
+            id: "remote1".into(),
+            root: vec![root],
+            ice: vec![],
+        });
+        g.runner_state
+            .designated
+            .push((g.rig[0].uid, "remote1".into()));
+        m.menu = g.actions();
+
+        let i = m.menu(Corp).iter().position(|action| matches!(
+            action, Action::Install { uid, server: Some(server), .. } if *uid == incoming && server == "remote1"
+        )).unwrap();
+        let can_remove = credits == 1;
+        assert_eq!(
+            view::action(&m.game, &m.menu[i])["serverInstall"].is_object(),
+            can_remove
+        );
+        let mut restored = reopen(&m);
+        if !can_remove {
+            assert_eq!(
+                restored.apply_install(Corp, 0, i, std::slice::from_ref(&handle)),
+                Err(INVALID)
+            );
+            assert_eq!(restored.view(Corp), m.view(Corp));
+            assert_eq!(restored.revision(), 0);
+        }
+        for game in [&mut m, &mut restored] {
+            if can_remove {
+                game.apply_install(Corp, 0, i, std::slice::from_ref(&handle))
+                    .unwrap();
+            } else {
+                game.apply(Corp, 0, i).unwrap();
+            }
+            for _ in 0..8 {
+                if game.game.phase == Phase::Action {
+                    break;
+                }
+                let side = game.game.side;
+                let pass = game
+                    .menu(side)
+                    .iter()
+                    .position(|a| *a == Action::Continue)
+                    .unwrap();
+                game.apply(side, game.revision(), pass).unwrap();
+            }
+            let g = &game.game;
+            assert_eq!(g.phase, Phase::Action);
+            assert_eq!(g.corp.credits, 0);
+            let row = &g.server("remote1").unwrap().root;
+            assert!(row.iter().any(|p| p.uid == incoming));
+            assert_eq!(g.corp.discard.iter().any(|p| p.uid == source), can_remove);
+            assert_eq!(
+                row.iter().find(|p| p.uid == source).map(|p| p.credits),
+                (!can_remove).then_some(2)
+            );
+        }
+        for side in [Corp, Runner] {
+            assert_eq!(restored.view(side), m.view(side));
+        }
     }
 }

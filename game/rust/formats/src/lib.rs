@@ -1,5 +1,7 @@
 //! Deck admission shared by the server and the standalone controller.
 //! Historical lists are loaded only for an edition or Unlimited submission.
+#[cfg(test)]
+mod construction;
 mod data;
 mod deck;
 mod history;
@@ -13,6 +15,20 @@ use std::{
 };
 
 impl Card<'_> {
+    fn copy_limit(&self, original: &str, print: &str) -> u8 {
+        match (original, print) {
+            ("ampere_cybernetics_for_anyone" | "nova_initiumia_catalyst_impetus", _) => {
+                self.copies.min(1)
+            }
+            (_, "reboot_gandiva_therapeutics_tailored_security")
+                if self.kind == "agenda" && self.points == Some(2) =>
+            {
+                self.copies.min(2)
+            }
+            _ => self.copies,
+        }
+    }
+
     fn outside(&self, faction: &str) -> bool {
         match &self.collaboration {
             Some(pair) => !pair.contains(&faction),
@@ -138,6 +154,30 @@ impl Rules<'_> {
         }
     }
 
+    fn influence(
+        &self,
+        deck: &Deck<'_>,
+        card: &Card<'_>,
+        copies: u32,
+        home: &Card<'static>,
+        original: &str,
+    ) -> Option<u32> {
+        if !card.outside(home.faction) {
+            return Some(0);
+        }
+        match card.influence {
+            Some(cost) if cost > 0 && !self.discounted(deck, card) => {
+                let free = u32::from(
+                    original == "the_professor_keeper_of_knowledge" && card.kind == "program",
+                );
+                Some(cost * copies.saturating_sub(free))
+            }
+            Some(_) => Some(0),
+            None if original == "ampere_cybernetics_for_anyone" && card.kind == "agenda" => Some(0),
+            None => None,
+        }
+    }
+
     fn constructed(&self, deck: &Deck<'_>, identity: &Card<'static>) -> bool {
         if !self.eligible(identity) {
             return false;
@@ -154,10 +194,7 @@ impl Rules<'_> {
             .as_ref()
             .map_or(identity.id, |edition| edition.original(identity.id));
         let ampere = original == "ampere_cybernetics_for_anyone";
-        let singleton = ampere || original == "nova_initiumia_catalyst_impetus";
-        let professor = original == "the_professor_keeper_of_knowledge";
         let biotics = original == "custom_biotics_engineered_for_success";
-        let gandiva = identity.id == "reboot_gandiva_therapeutics_tailored_security";
         let mut factions = HashMap::<&str, u8>::new();
         let (mut size, mut influence, mut points, mut big) = (0u32, 0u32, 0u32, 0u32);
         for (design, &copies) in &deck.cards {
@@ -168,9 +205,8 @@ impl Rules<'_> {
             if card.side != identity.side
                 || card.kind == "identity"
                 || !self.eligible(card)
-                || copies > card.copies
-                || (singleton && copies > 1)
-                || (gandiva && agenda && card.points == Some(2) && copies > 2)
+                || copies == 0
+                || copies > card.copy_limit(original, identity.id)
                 || (biotics
                     && card
                         .collaboration
@@ -190,17 +226,10 @@ impl Rules<'_> {
             if agenda && card.points.is_some_and(|value| value >= 3) {
                 big += n
             }
-            if card.outside(identity.faction) {
-                match card.influence {
-                    Some(cost) if cost > 0 && !self.discounted(deck, card) => {
-                        let free = u32::from(professor && card.kind == "program");
-                        influence += cost * (n - free);
-                    }
-                    Some(_) => {}
-                    None if ampere && agenda => {}
-                    None => return false,
-                }
-            }
+            let Some(cost) = self.influence(deck, card, n, identity, original) else {
+                return false;
+            };
+            influence += cost;
             if ampere && agenda && !card.faction.starts_with("neutral_") {
                 let count = factions.entry(card.faction).or_default();
                 *count += 1;

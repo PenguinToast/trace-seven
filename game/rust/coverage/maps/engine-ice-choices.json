@@ -1,0 +1,1811 @@
+[
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:15",
+    "title": "Aiki makes the Runner draw two cards only on mismatched psi bids",
+    "assertions": [
+      18,
+      20,
+      21,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::aiki_only_draws_on_mismatched_bids"
+    ],
+    "digest": "54b529cda73dfe39ed1f6626"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:15",
+    "title": "Aiki makes the Runner draw two cards only on mismatched psi bids",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::aiki_only_draws_on_mismatched_bids"
+    ],
+    "digest": "54b529cda73dfe39ed1f6626"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:25",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "e11ef823487ad91cb9f489c1"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::reversing_the_looked_at_prefix_preserves_all_other_copies"
+    ],
+    "digest": "a14c6c08e7f9ae2169ee42fb"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:25",
+    "variants": [
+      {
+        "title": "Anansi can reverse the top 5 cards of R&D without disturbing the rest",
+        "params": [
+          {
+            "id": "anansi",
+            "n": 5
+          }
+        ]
+      },
+      {
+        "title": "Shiro can reverse the top 3 cards of R&D without disturbing the rest",
+        "params": [
+          {
+            "id": "shiro",
+            "n": 3
+          }
+        ]
+      },
+      {
+        "title": "Sadaka can reverse the top 3 cards of R&D without disturbing the rest",
+        "params": [
+          {
+            "id": "sadaka",
+            "n": 3
+          }
+        ]
+      },
+      {
+        "title": "Knowledge Seeker can reverse the top 4 cards of R&D without disturbing the rest",
+        "params": [
+          {
+            "id": "knowledge_seeker",
+            "n": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      30,
+      35,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::reversing_the_looked_at_prefix_preserves_all_other_copies"
+    ],
+    "digest": "a14c6c08e7f9ae2169ee42fb"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:38",
+    "title": "Either Boto toll costs a card from HQ, and no payment means no end of run",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      42,
+      45,
+      46,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::boto_ends_the_run_only_after_a_paid_hq_trash"
+    ],
+    "digest": "621023206ecd3159cf774b0d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:38",
+    "title": "Either Boto toll costs a card from HQ, and no payment means no end of run",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:39:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:39:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:39:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:39:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::boto_ends_the_run_only_after_a_paid_hq_trash"
+    ],
+    "digest": "621023206ecd3159cf774b0d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:50",
+    "title": "Border Control counts itself and neighboring unrezzed ice but not ice on other servers",
+    "assertions": [
+      56,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::border_control_counts_only_local_ice_including_unrezzed"
+    ],
+    "digest": "d75067618f975436dbd17d52"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:50",
+    "title": "Border Control counts itself and neighboring unrezzed ice but not ice on other servers",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::border_control_counts_only_local_ice_including_unrezzed"
+    ],
+    "digest": "d75067618f975436dbd17d52"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:59",
+    "title": "Architect installs ice from Archives with the normal install cost on its second row",
+    "assertions": [
+      66,
+      67,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::architect_charges_the_normal_fee_for_a_single_archives_ice_install"
+    ],
+    "digest": "30062db87fa2e5607a7cfa15"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:59",
+    "title": "Architect installs ice from Archives with the normal install cost on its second row",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::architect_charges_the_normal_fee_for_a_single_archives_ice_install"
+    ],
+    "digest": "30062db87fa2e5607a7cfa15"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:70",
+    "title": "Both Builder rows can advance another eligible ice on the same server",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      76,
+      79
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::both_builder_rows_only_advance_other_eligible_local_ice"
+    ],
+    "digest": "004b3b3eda42bfdaba33a3ba"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:70",
+    "title": "Both Builder rows can advance another eligible ice on the same server",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::both_builder_rows_only_advance_other_eligible_local_ice"
+    ],
+    "digest": "004b3b3eda42bfdaba33a3ba"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:70",
+    "title": "Both Builder rows can advance another eligible ice on the same server",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::both_builder_rows_only_advance_other_eligible_local_ice"
+    ],
+    "digest": "004b3b3eda42bfdaba33a3ba"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:70",
+    "title": "Both Builder rows can advance another eligible ice on the same server",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::both_builder_rows_only_advance_other_eligible_local_ice"
+    ],
+    "digest": "004b3b3eda42bfdaba33a3ba"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:83",
+    "title": "Datapike mandates full payment and takes nothing if the Runner is short",
+    "params": [
+      {
+        "credit": 1
+      },
+      {
+        "credit": 2
+      }
+    ],
+    "assertions": [
+      88,
+      89,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::datapike_mandates_full_payment_or_keeps_the_short_balance"
+    ],
+    "digest": "31de5d8efaace7e5038cd0b4"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:83",
+    "title": "Datapike mandates full payment and takes nothing if the Runner is short",
+    "params": [
+      {
+        "credit": 1
+      },
+      {
+        "credit": 2
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:84:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:84:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:84:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:84:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::datapike_mandates_full_payment_or_keeps_the_short_balance"
+    ],
+    "digest": "31de5d8efaace7e5038cd0b4"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:93",
+    "title": "Enforcer trashes all virtual resources and leaves connections and programs alone",
+    "assertions": [
+      98,
+      99,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::enforcer_trashes_every_virtual_resource_and_only_those"
+    ],
+    "digest": "9b67ff6c2f4ce9fe2140a4ce"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:93",
+    "title": "Enforcer trashes all virtual resources and leaves connections and programs alone",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::enforcer_trashes_every_virtual_resource_and_only_those"
+    ],
+    "digest": "9b67ff6c2f4ce9fe2140a4ce"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:102",
+    "title": "Errand Boy can alternate credit and draw modes across all three rows",
+    "assertions": [
+      106,
+      107,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::errand_boy_can_alternate_modes_or_repeat_one_on_every_row"
+    ],
+    "digest": "699113e68b61245ba5ab1f00"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:102",
+    "title": "Errand Boy can alternate credit and draw modes across all three rows",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::errand_boy_can_alternate_modes_or_repeat_one_on_every_row"
+    ],
+    "digest": "699113e68b61245ba5ab1f00"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:102",
+    "title": "Errand Boy can alternate credit and draw modes across all three rows",
+    "params": [
+      {
+        "@tests/engine/auditIceChoices.test.ts:105:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:105:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:105:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::errand_boy_can_alternate_modes_or_repeat_one_on_every_row"
+    ],
+    "digest": "699113e68b61245ba5ab1f00"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:110",
+    "variants": [
+      {
+        "title": "Fairchild 1.0 charges the printed price per row or makes the Runner trash",
+        "params": [
+          {
+            "cost": 1
+          }
+        ]
+      },
+      {
+        "title": "Fairchild 2.0 charges the printed price per row or makes the Runner trash",
+        "params": [
+          {
+            "cost": 2
+          }
+        ]
+      },
+      {
+        "title": "Fairchild 3.0 charges the printed price per row or makes the Runner trash",
+        "params": [
+          {
+            "cost": 3
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      115,
+      116,
+      118,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::fairchild_charges_per_row_and_requires_a_trash_when_broke"
+    ],
+    "digest": "197e7ffbba1188c2c95754c8"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:110",
+    "variants": [
+      {
+        "title": "Fairchild 1.0 charges the printed price per row or makes the Runner trash",
+        "params": [
+          {
+            "cost": 1
+          },
+          {
+            "cost": 1,
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "cost": 1,
+            "@tests/rulings/rigCases.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Fairchild 2.0 charges the printed price per row or makes the Runner trash",
+        "params": [
+          {
+            "cost": 2
+          },
+          {
+            "cost": 2,
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "cost": 2,
+            "@tests/rulings/rigCases.ts:28:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Fairchild 3.0 charges the printed price per row or makes the Runner trash",
+        "params": [
+          {
+            "cost": 3
+          },
+          {
+            "cost": 3,
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "cost": 3,
+            "@tests/rulings/rigCases.ts:28:3": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::fairchild_charges_per_row_and_requires_a_trash_when_broke"
+    ],
+    "digest": "197e7ffbba1188c2c95754c8"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:121",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "44d8bef3393e745750750778"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::fairchild_assigns_the_end_or_core_choice_to_the_printed_player"
+    ],
+    "digest": "f569fddee798824540bfe79d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:121",
+    "variants": [
+      {
+        "title": "Fairchild 3.0 gives the correct player the choice of core damage or ending the run",
+        "params": [
+          {
+            "id": "fairchild_3_0",
+            "end": true
+          },
+          {
+            "id": "fairchild_3_0",
+            "end": false
+          }
+        ]
+      },
+      {
+        "title": "Fairchild gives the correct player the choice of core damage or ending the run",
+        "params": [
+          {
+            "id": "fairchild",
+            "end": true
+          },
+          {
+            "id": "fairchild",
+            "end": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      125,
+      128,
+      129,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::fairchild_assigns_the_end_or_core_choice_to_the_printed_player"
+    ],
+    "digest": "f569fddee798824540bfe79d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:133",
+    "assertions": [
+      150
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "aebabeafcab47e06f786168d"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::harvester_discards_the_chosen_excess_on_both_rows"
+    ],
+    "digest": "bd9b5b3d6e3a96b2c921635d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:133",
+    "title": "Each Harvester row draws three cards then discards excess grip cards",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      141,
+      146,
+      147,
+      148,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::harvester_discards_the_chosen_excess_on_both_rows"
+    ],
+    "digest": "bd9b5b3d6e3a96b2c921635d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:133",
+    "title": "Each Harvester row draws three cards then discards excess grip cards",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::harvester_discards_the_chosen_excess_on_both_rows"
+    ],
+    "digest": "bd9b5b3d6e3a96b2c921635d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:133",
+    "title": "Each Harvester row draws three cards then discards excess grip cards",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::harvester_discards_the_chosen_excess_on_both_rows"
+    ],
+    "digest": "bd9b5b3d6e3a96b2c921635d"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:158",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 18,
+      "digest": "7d7ea196f49632ef5c457dac"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_trash_row_leaves_the_correct_copies_with_the_chosen_player"
+    ],
+    "digest": "76a2aedcf45a70ab8589e778"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:158",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 11,
+      "digest": "b0190e4c01ac3c7052283ffd"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_trash_row_leaves_the_correct_copies_with_the_chosen_player"
+    ],
+    "digest": "76a2aedcf45a70ab8589e778"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:158",
+    "assertions": [
+      169
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 11,
+      "digest": "a8465f4385dc958c8e9078b8"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_trash_row_leaves_the_correct_copies_with_the_chosen_player"
+    ],
+    "digest": "76a2aedcf45a70ab8589e778"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:158",
+    "assertions": [
+      175
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 44,
+      "digest": "890764d71736e212f5a34a44"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_trash_row_leaves_the_correct_copies_with_the_chosen_player"
+    ],
+    "digest": "76a2aedcf45a70ab8589e778"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:158",
+    "variants": [
+      {
+        "title": "Bloop lets the corp choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "bloop",
+            "side": "corp",
+            "rows": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Stavka lets the corp choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "stavka",
+            "side": "corp",
+            "rows": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Grim lets the corp choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "grim",
+            "side": "corp",
+            "rows": [
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Anvil lets the runner choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "anvil",
+            "side": "runner",
+            "rows": [
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Tribunal lets the runner choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "tribunal",
+            "side": "runner",
+            "rows": [
+              0,
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Information Overload lets the runner choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "information_overload",
+            "side": "runner",
+            "rows": [
+              0,
+              1
+            ]
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_trash_row_leaves_the_correct_copies_with_the_chosen_player"
+    ],
+    "digest": "76a2aedcf45a70ab8589e778"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:158",
+    "variants": [
+      {
+        "title": "Bloop lets the corp choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "bloop",
+            "side": "corp",
+            "rows": [
+              1,
+              2
+            ],
+            "@tests/engine/auditIceChoices.test.ts:167:3": 0
+          },
+          {
+            "id": "bloop",
+            "side": "corp",
+            "rows": [
+              1,
+              2
+            ],
+            "@tests/engine/auditIceChoices.test.ts:167:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Stavka lets the corp choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "stavka",
+            "side": "corp",
+            "rows": [
+              0,
+              1
+            ],
+            "@tests/engine/auditIceChoices.test.ts:167:3": 0
+          },
+          {
+            "id": "stavka",
+            "side": "corp",
+            "rows": [
+              0,
+              1
+            ],
+            "@tests/engine/auditIceChoices.test.ts:167:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Grim lets the corp choose which installed cards survive its trash subroutines",
+        "params": [
+          {
+            "id": "grim",
+            "side": "corp",
+            "rows": [
+              0
+            ],
+            "@tests/engine/auditIceChoices.test.ts:167:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      170
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_trash_row_leaves_the_correct_copies_with_the_chosen_player"
+    ],
+    "digest": "76a2aedcf45a70ab8589e778"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:179",
+    "title": "Each Hydra subroutine checks whether the Runner is tagged as it resolves",
+    "assertions": [
+      183,
+      184,
+      186,
+      188,
+      190,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::hydra_checks_tags_again_after_each_resolution"
+    ],
+    "digest": "70ec4bcc3f14ea59e1c31306"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:179",
+    "title": "Each Hydra subroutine checks whether the Runner is tagged as it resolves",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::hydra_checks_tags_again_after_each_resolution"
+    ],
+    "digest": "70ec4bcc3f14ea59e1c31306"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:193",
+    "title": "Kamali offers only the printed type of installed card as an alternative to core damage",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::kamali_only_offers_the_printed_type_and_deals_core_without_it"
+    ],
+    "digest": "6c9f06d72211e27821a5edef"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:193",
+    "title": "Kamali offers only the printed type of installed card as an alternative to core damage",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::kamali_only_offers_the_printed_type_and_deals_core_without_it"
+    ],
+    "digest": "6c9f06d72211e27821a5edef"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:193",
+    "title": "Kamali offers only the printed type of installed card as an alternative to core damage",
+    "params": [
+      {
+        "@tests/engine/auditIceChoices.test.ts:196:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:196:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:196:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      198,
+      199,
+      202,
+      203,
+      205
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::kamali_only_offers_the_printed_type_and_deals_core_without_it"
+    ],
+    "digest": "6c9f06d72211e27821a5edef"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:209",
+    "title": "Mlinzi costs two, three or four cards from the stack and cannot accept partial payment",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      215,
+      216,
+      218,
+      219,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::mlinzi_cannot_take_a_partial_stack_payment"
+    ],
+    "digest": "14586df5936c6c0b3a692937"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:209",
+    "title": "Mlinzi costs two, three or four cards from the stack and cannot accept partial payment",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:210:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:210:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:210:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:210:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:210:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:210:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::mlinzi_cannot_take_a_partial_stack_payment"
+    ],
+    "digest": "14586df5936c6c0b3a692937"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:223",
+    "title": "Mausolus changes its credit, damage and tag subroutines at three advancements",
+    "params": [
+      {
+        "n": 2
+      },
+      {
+        "n": 3
+      }
+    ],
+    "assertions": [
+      231,
+      232,
+      233,
+      234,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::mausolus_switches_all_three_effects_at_three_advancements"
+    ],
+    "digest": "4fa28aae30c4bb869a0c8dd9"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:223",
+    "title": "Mausolus changes its credit, damage and tag subroutines at three advancements",
+    "params": [
+      {
+        "n": 2
+      },
+      {
+        "n": 3
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:224:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:224:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:224:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:224:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::mausolus_switches_all_three_effects_at_three_advancements"
+    ],
+    "digest": "4fa28aae30c4bb869a0c8dd9"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:238",
+    "title": "Macrophage removes only a virus from the heap if the trace succeeds",
+    "assertions": [
+      242,
+      244,
+      245,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::macrophage_removes_only_the_virus_after_a_successful_trace"
+    ],
+    "digest": "5d1acc75e5539a1b5fb3ad54"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:238",
+    "title": "Macrophage removes only a virus from the heap if the trace succeeds",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::macrophage_removes_only_the_virus_after_a_successful_trace"
+    ],
+    "digest": "5d1acc75e5539a1b5fb3ad54"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:248",
+    "title": "A duplicated Saisentan arrow does exactly one bonus hit, even if that hit trashes a matching card",
+    "assertions": [
+      257,
+      263,
+      264,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::the_duplicate_saisentan_arrow_adds_a_single_hit_without_recursion"
+    ],
+    "digest": "ee1088528bc0d3ae1ae4deaa"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:248",
+    "title": "A duplicated Saisentan arrow does exactly one bonus hit, even if that hit trashes a matching card",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::the_duplicate_saisentan_arrow_adds_a_single_hit_without_recursion"
+    ],
+    "digest": "ee1088528bc0d3ae1ae4deaa"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:268",
+    "variants": [
+      {
+        "title": "Sherlock 1.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_1_0",
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "id": "sherlock_1_0",
+            "@tests/rulings/rigCases.ts:28:3": 1
+          },
+          {
+            "id": "sherlock_1_0"
+          }
+        ]
+      },
+      {
+        "title": "Sherlock 2.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_2_0",
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "id": "sherlock_2_0",
+            "@tests/rulings/rigCases.ts:28:3": 1
+          },
+          {
+            "id": "sherlock_2_0"
+          }
+        ]
+      },
+      {
+        "title": "Sandman moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sandman",
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "id": "sandman",
+            "@tests/rulings/rigCases.ts:28:3": 1
+          },
+          {
+            "id": "sandman"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::program_return_rows_target_distinct_copies_after_resisted_traces"
+    ],
+    "digest": "21826d9b6d544fafc79491dd"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:268",
+    "variants": [
+      {
+        "title": "Sherlock 1.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_1_0"
+          }
+        ]
+      },
+      {
+        "title": "Sherlock 2.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_2_0"
+          }
+        ]
+      },
+      {
+        "title": "Sandman moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sandman"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::program_return_rows_target_distinct_copies_after_resisted_traces"
+    ],
+    "digest": "21826d9b6d544fafc79491dd"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:268",
+    "variants": [
+      {
+        "title": "Sherlock 1.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_1_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 0
+          },
+          {
+            "id": "sherlock_1_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 1
+          }
+        ]
+      },
+      {
+        "title": "Sherlock 2.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_2_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 0
+          },
+          {
+            "id": "sherlock_2_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 1
+          }
+        ]
+      },
+      {
+        "title": "Sandman moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sandman",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 0
+          },
+          {
+            "id": "sandman",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::program_return_rows_target_distinct_copies_after_resisted_traces"
+    ],
+    "digest": "21826d9b6d544fafc79491dd"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:268",
+    "variants": [
+      {
+        "title": "Sherlock 1.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_1_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 0
+          },
+          {
+            "id": "sherlock_1_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 1
+          }
+        ]
+      },
+      {
+        "title": "Sherlock 2.0 moves a different program with each row to the printed destination",
+        "params": [
+          {
+            "id": "sherlock_2_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 0
+          },
+          {
+            "id": "sherlock_2_0",
+            "@tests/engine/auditIceChoices.test.ts:271:5": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      274,
+      278
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::program_return_rows_target_distinct_copies_after_resisted_traces"
+    ],
+    "digest": "21826d9b6d544fafc79491dd"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:268",
+    "title": "Sandman moves a different program with each row to the printed destination",
+    "params": [
+      {
+        "id": "sandman",
+        "@tests/engine/auditIceChoices.test.ts:271:5": 0
+      },
+      {
+        "id": "sandman",
+        "@tests/engine/auditIceChoices.test.ts:271:5": 1
+      }
+    ],
+    "assertions": [
+      277
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::program_return_rows_target_distinct_copies_after_resisted_traces"
+    ],
+    "digest": "21826d9b6d544fafc79491dd"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:282",
+    "title": "Both Searchlight traces follow the counter count independently",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      287,
+      289,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_searchlight_trace_reads_the_current_counters"
+    ],
+    "digest": "9d577c04c5a846f1538c476b"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:282",
+    "title": "Both Searchlight traces follow the counter count independently",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_searchlight_trace_reads_the_current_counters"
+    ],
+    "digest": "9d577c04c5a846f1538c476b"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:282",
+    "title": "Both Searchlight traces follow the counter count independently",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::each_searchlight_trace_reads_the_current_counters"
+    ],
+    "digest": "9d577c04c5a846f1538c476b"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:294",
+    "variants": [
+      {
+        "title": "Orion resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "orion",
+            "i": 1
+          }
+        ]
+      },
+      {
+        "title": "Ravana 1.0 resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "ravana_1_0",
+            "i": 0
+          },
+          {
+            "id": "ravana_1_0",
+            "i": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      302,
+      307
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::copied_rows_target_only_the_permitted_active_ice"
+    ],
+    "digest": "e32e2e559bd7d2489d4eca8f"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:294",
+    "variants": [
+      {
+        "title": "Orion resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "orion",
+            "i": 1
+          },
+          {
+            "id": "orion"
+          }
+        ]
+      },
+      {
+        "title": "Ravana 1.0 resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "ravana_1_0",
+            "i": 0
+          },
+          {
+            "id": "ravana_1_0",
+            "i": 1
+          },
+          {
+            "id": "ravana_1_0"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::copied_rows_target_only_the_permitted_active_ice"
+    ],
+    "digest": "e32e2e559bd7d2489d4eca8f"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:294",
+    "variants": [
+      {
+        "title": "Orion resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "orion",
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "id": "orion",
+            "@tests/rulings/rigCases.ts:28:3": 1
+          },
+          {
+            "id": "orion"
+          }
+        ]
+      },
+      {
+        "title": "Ravana 1.0 resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "ravana_1_0",
+            "@tests/rulings/rigCases.ts:28:3": 0
+          },
+          {
+            "id": "ravana_1_0",
+            "@tests/rulings/rigCases.ts:28:3": 1
+          },
+          {
+            "id": "ravana_1_0"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::copied_rows_target_only_the_permitted_active_ice"
+    ],
+    "digest": "e32e2e559bd7d2489d4eca8f"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:294",
+    "variants": [
+      {
+        "title": "Orion resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "orion"
+          }
+        ]
+      },
+      {
+        "title": "Ravana 1.0 resolves uncopied subroutines only on eligible rezzed ice",
+        "params": [
+          {
+            "id": "ravana_1_0"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::copied_rows_target_only_the_permitted_active_ice"
+    ],
+    "digest": "e32e2e559bd7d2489d4eca8f"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:311",
+    "title": "Whirlpool prevents jacking out even after it trashes itself",
+    "assertions": [
+      314,
+      316,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::whirlpool_still_prevents_a_jack_out_after_it_leaves_play"
+    ],
+    "digest": "fce368310dc2b5facd497f33"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:311",
+    "title": "Whirlpool prevents jacking out even after it trashes itself",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::whirlpool_still_prevents_a_jack_out_after_it_leaves_play"
+    ],
+    "digest": "fce368310dc2b5facd497f33"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:319",
+    "title": "Gyri Labyrinth and Lockdown leave the Corp hand and draw unaffected after the run",
+    "assertions": [
+      325,
+      326,
+      329,
+      330,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::labyrinth_and_lockdown_persist_for_the_runner_only"
+    ],
+    "digest": "c3d24d4ed4c03ca7514f7f44"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:319",
+    "title": "Gyri Labyrinth and Lockdown leave the Corp hand and draw unaffected after the run",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/choices.rs::labyrinth_and_lockdown_persist_for_the_runner_only"
+    ],
+    "digest": "c3d24d4ed4c03ca7514f7f44"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:333",
+    "title": "Either Hudson row limits the breach to one access even with R&D Interface",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      342,
+      343,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::either_hudson_row_limits_the_actual_interface_breach_to_one_access"
+    ],
+    "digest": "3fb53a717556a3a6fe2f082c"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:333",
+    "title": "Either Hudson row limits the breach to one access even with R&D Interface",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:334:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:334:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:334:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditIceChoices.test.ts:334:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::either_hudson_row_limits_the_actual_interface_breach_to_one_access"
+    ],
+    "digest": "3fb53a717556a3a6fe2f082c"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:347",
+    "title": "Saisentan is the source of Bankhar’s replacement net damage",
+    "assertions": [
+      354,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::assigned_replacement_damage_still_comes_from_the_named_ice"
+    ],
+    "digest": "2e9679b383f4a2aa371bed04"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:347",
+    "title": "Saisentan is the source of Bankhar’s replacement net damage",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::assigned_replacement_damage_still_comes_from_the_named_ice"
+    ],
+    "digest": "2e9679b383f4a2aa371bed04"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:357",
+    "title": "Saisentan does no bonus net damage when a gained core damage subroutine trashes the chosen type",
+    "assertions": [
+      365,
+      370,
+      371,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::a_granted_core_hit_cannot_trigger_the_matching_net_bonus"
+    ],
+    "digest": "6f58169a2614fdc0610af196"
+  },
+  {
+    "ts": "tests/engine/auditIceChoices.test.ts:357",
+    "title": "Saisentan does no bonus net damage when a gained core damage subroutine trashes the chosen type",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::a_granted_core_hit_cannot_trigger_the_matching_net_bonus"
+    ],
+    "digest": "6f58169a2614fdc0610af196"
+  }
+]

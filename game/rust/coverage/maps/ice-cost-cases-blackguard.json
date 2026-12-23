@@ -1,0 +1,27 @@
+[
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:733",
+    "title": "NRDB 259 · Blackguard requires Tithonium’s credit cost even when an agenda could be forfeited",
+    "params": [{"credits": 0}, {"credits": 15}],
+    "assertions": [739, 740, 741, "tests/rulings/corpRulingsHelpers.ts:13", "tests/rulings/rigCases.ts:43"],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/restrictions.rs::blackguard_requires_tithoniums_full_price_without_forfeiture"
+    ],
+    "digest": "ad05b018a13325c4a03596f1"
+  },
+  {
+    "ts": "tests/rulings/historicalProgramRulings.test.ts:733",
+    "title": "NRDB 259 · Blackguard requires Tithonium’s credit cost even when an agenda could be forfeited",
+    "params": [
+      {"@tests/rulings/historicalProgramRulings.test.ts:734:3": 0, "@tests/rulings/rigCases.ts:28:3": 0},
+      {"@tests/rulings/historicalProgramRulings.test.ts:734:3": 0, "@tests/rulings/rigCases.ts:28:3": 1},
+      {"@tests/rulings/historicalProgramRulings.test.ts:734:3": 1, "@tests/rulings/rigCases.ts:28:3": 0},
+      {"@tests/rulings/historicalProgramRulings.test.ts:734:3": 1, "@tests/rulings/rigCases.ts:28:3": 1}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/restrictions.rs::blackguard_requires_tithoniums_full_price_without_forfeiture"
+    ],
+    "digest": "ad05b018a13325c4a03596f1"
+  }
+]

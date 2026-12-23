@@ -19,6 +19,10 @@ pub struct Receipt {
     pub kind: Damage,
     pub prevented: usize,
     pub remaining: usize,
+    /// A pre-hit payment can be made by the opponent of the source's
+    /// controller. During a damage window the preventer owns its source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyout: Option<Side>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +31,10 @@ pub(crate) enum After {
     Cost,
     Ice {
         row: trace7_cards::ice::Template,
+    },
+    MatchingType {
+        kind: crate::Kind,
+        amount: u8,
     },
     Repeat {
         owner: Side,
@@ -62,12 +70,20 @@ pub struct Pending {
     pub remaining: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     corp_net: Option<bool>,
+    /// Pending mandatory increase when the Runner has first priority.
+    /// Store the announced amount so a restored interrupt cannot add it twice.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    corp_increase: usize,
     #[serde(default)]
     runner_net: bool,
     pub(crate) selected: Option<Uid>,
     pub choosing_trash: bool,
     first: bool,
+    // Paid interrupts can be offered again if priority returns. Automatic
+    // interrupts resolve at most once for the entire incoming hit.
     asked: Vec<Uid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    resolved: Vec<Uid>,
     resume: Phase,
     side: Side,
     after: After,
@@ -75,7 +91,11 @@ pub struct Pending {
 
 impl Pending {
     fn offer(&self, g: &Game, p: &Piece) -> Option<Offer> {
-        if !p.faceup || g.suppressed(p.uid) || self.asked.contains(&p.uid) {
+        if !p.faceup
+            || g.suppressed(p.uid)
+            || self.asked.contains(&p.uid)
+            || self.resolved.contains(&p.uid)
+        {
             return None;
         }
         let rule = definition(p.id)?.prevention?;
@@ -274,9 +294,11 @@ impl Game {
             formula: None,
             remaining: n,
             corp_net: None,
+            corp_increase: 0,
             runner_net: false,
             first,
             asked: Vec::new(),
+            resolved: Vec::new(),
             selected: None,
             choosing_trash: false,
             selection: None,
@@ -338,8 +360,12 @@ impl Game {
         let corp = source
             .and_then(|id| self.piece(id))
             .is_none_or(|p| p.id.card().side == Side::Corp);
-        let initial = if corp {
-            n.saturating_add(self.extra_damage(kind))
+        // Unpreventable hits and Corp priority include the increase up
+        // front. On the Runner's turn the pending hit must still exist
+        // after the Runner's interrupts before the Corp can increase it.
+        let mut corp_increase = if corp { self.extra_damage(kind) } else { 0 };
+        let initial = if !preventable || self.active == Side::Corp {
+            n.saturating_add(std::mem::take(&mut corp_increase))
         } else {
             n
         };
@@ -366,6 +392,7 @@ impl Game {
             } else {
                 initial
             },
+            corp_increase,
             runner_net: preventable && first && kind == Damage::Net,
             corp_net: (preventable && kind == Damage::Net).then(|| {
                 corp && self
@@ -375,6 +402,7 @@ impl Game {
             }),
             first,
             asked: vec![],
+            resolved: Vec::new(),
             selected: None,
             choosing_trash: false,
             resume: self.phase,
@@ -426,6 +454,20 @@ impl Game {
         self.order_triggers(BeforeNetDamage, sources, observers)
     }
 
+    /// The innermost unresolved hit remains public while another choice,
+    /// such as a Corp interrupt or payment, suspends the prevention menu.
+    pub fn incoming_damage(&self) -> Option<&Pending> {
+        if self.winner.is_some() {
+            return None;
+        }
+        self.prevention.as_deref().or_else(|| {
+            self.queue.iter().rev().find_map(|t| match t {
+                Task::Prevent(batch) => Some(batch.as_ref()),
+                _ => None,
+            })
+        })
+    }
+
     pub fn pending_net(&self) -> usize {
         self.queue
             .iter()
@@ -453,6 +495,12 @@ impl Game {
         let n = amount.min(pending.remaining);
         let ice = pending.source;
         pending.remaining -= n;
+        // A paid interrupt can be used again when the other seat acts.
+        // A decline never enters this path. Already resolved automatic
+        // interrupts remain consumed for the entire damage batch.
+        if n > 0 && pending.remaining > 0 {
+            pending.asked.clear();
+        }
         let remaining = pending.remaining;
         self.prevent_in_cascade(source, ice, Some((Damage::Net, n)));
         if let Some(card) = self.piece(source).map(crate::Source::from) {
@@ -474,6 +522,7 @@ impl Game {
                 kind,
                 prevented,
                 remaining,
+                buyout: None,
             }));
         }
     }
@@ -535,7 +584,7 @@ impl Game {
                 // Finish synchronously, retaining the incoming hit's scope.
                 let card = crate::Source::from(p);
                 pending.selected = None;
-                pending.asked.push(card.uid);
+                pending.resolved.push(card.uid);
                 pending.remaining -= offer.limit;
                 self.prevent_in_cascade(
                     card.uid,
@@ -549,6 +598,7 @@ impl Game {
                         kind: pending.kind,
                         prevented: offer.limit,
                         remaining: pending.remaining,
+                        buyout: None,
                     }),
                 );
                 continue;
@@ -558,6 +608,13 @@ impl Game {
         }
         if pending.corp_net.is_some() && pending.remaining > 0 {
             return self.net_observers(pending);
+        }
+        if pending.remaining > 0 && pending.corp_increase > 0 {
+            let increase = std::mem::take(&mut pending.corp_increase);
+            pending.remaining = pending.remaining.saturating_add(increase);
+            pending.initial = pending.initial.saturating_add(increase);
+            pending.asked.clear();
+            return self.continue_prevention(pending);
         }
         self.apply_damage(pending)
     }
@@ -616,7 +673,7 @@ impl Game {
                 .selection
                 .as_ref()
                 .map_or(chosen.as_slice(), |selection| &selection.cards);
-            let report = self.suffer_damage_with(
+            let (report, hit) = self.suffer_damage_with(
                 pending.remaining,
                 pending.kind,
                 selected,
@@ -625,7 +682,7 @@ impl Game {
             if self.winner.is_some() {
                 return Ok(());
             }
-            self.after_damage(pending.kind)?;
+            self.during_event(hit, |g| g.after_damage(pending.kind))?;
             if matches!(pending.after, After::Cost) {
                 return Ok(());
             }
@@ -636,11 +693,24 @@ impl Game {
             if owner == Some(Side::Corp) {
                 self.runner_state.damaged_by_corp = Some(self.serial);
                 for &id in &report.trashed {
-                    self.faction_trash(id)?;
+                    self.faction_trash(id, hit)?;
                 }
             }
             if owner != Some(Side::Runner) {
-                self.trigger(self.corp.identity.uid, crate::Event::CorpDamageDealt)?;
+                self.during_event(hit, |g| {
+                    g.trigger(g.corp.identity.uid, crate::Event::CorpDamageDealt)
+                })?;
+            }
+            if let After::MatchingType { kind, amount } = pending.after
+                && report.trashed.iter().any(|id| id.card().kind == kind)
+            {
+                // A fresh hit follows reactions to the original damage. The
+                // queue retains that hit as parent through any interruption.
+                let source = pending.source.ok_or("Missing damage source")?;
+                self.during_event(hit, |g| {
+                    g.effects(Side::Corp, source, &[Effect::Damage(pending.kind, amount)])
+                })?;
+                self.queue.defer_last(before);
             }
             report
         };
@@ -655,6 +725,7 @@ impl Game {
             } if report.hit(named) => self.queue.insert(
                 before,
                 Task::Apply {
+                    sibling: None,
                     owner,
                     source: pending.source.ok_or("Missing repeat source")?,
                     subject: None,
@@ -756,6 +827,9 @@ impl Game {
                 Cost::Free | Cost::Credits(_) => (),
                 Cost::Power => {
                     self.spend_power(uid, u8::try_from(n).map_err(|_| "Invalid power cost")?)?;
+                    // Only a positive payment uses this hardware. Notify
+                    // observers while the final counter's source is installed.
+                    self.used_hardware(uid)?;
                     if self.piece(uid).ok_or("Missing power source")?.power == 0 {
                         self.trash_by(Side::Runner, uid)?
                     }
@@ -791,7 +865,14 @@ impl Game {
                 Cost::TrashAndMill | Cost::Trash | Cost::TrashAndCredits(_) => {
                     if offer.cost == Cost::TrashAndMill {
                         let count = u8::try_from(n).map_err(|_| "Invalid stack trash amount")?;
-                        self.effects(Side::Runner, uid, &[Effect::TrashStack(count)])?;
+                        self.effects(
+                            Side::Runner,
+                            uid,
+                            &[Effect::TrashStack {
+                                by: Side::Runner,
+                                count,
+                            }],
+                        )?;
                     }
                     self.trash_as_cost(uid)?;
                 }
@@ -1062,6 +1143,7 @@ mod tests {
                 kind: Damage::Meat,
                 prevented: 3,
                 remaining: 1,
+                buyout: None,
             })
         );
         assert_eq!(events[prevention].origin.cause, crate::Cause::Card(card));

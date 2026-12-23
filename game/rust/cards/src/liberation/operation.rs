@@ -128,11 +128,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: "Install a card from HQ?",
                 decline: Some("Skip install"),
                 hint: Some(|state| {
-                    (state.tags > 0).then_some(
+                    (state.removable_tags > 0).then_some(
                         "Then you may remove 1 tag to place an advancement counter on it.",
                     )
                 }),
-                after: Some(|s| (s.tags > 0).then_some(Benefit::OfferTagForAdvancement)),
+                after: Some(|s| (s.removable_tags > 0).then_some(Benefit::OfferTagForAdvancement)),
                 ..Install::DEFAULT
             })),
             ..Definition::EMPTY

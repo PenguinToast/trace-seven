@@ -346,3 +346,55 @@ fn installing_from_the_deck_or_archives_waives_only_the_base_price() {
         assert_eq!(g.corp.credits, before - 1, "{source}");
     }
 }
+
+// CR 8.5.6b. Ordinary charges still apply when a position is specified.
+// The remaining inward installs in printed effects are free.
+#[test]
+fn removing_two_ice_together_lowers_the_price_without_moving_the_declared_gap() {
+    let mut g = table();
+    g.phase = Phase::Action;
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let [first, middle, last] = ["tithe", "palisade", "tithe"].map(|name| install(&mut g, name));
+    let ice = incoming(&mut g, "ansel_1_0");
+    g.corp.credits = 1;
+    let full = match at(&g, ice, "hq").unwrap() {
+        Action::Install { cost, .. } => cost,
+        _ => unreachable!(),
+    };
+    assert_eq!(full, 3);
+    g.reserve_install(
+        ice,
+        "hq".into(),
+        full,
+        Some(1),
+        None,
+        super::Disclosure::Printed,
+    )
+    .unwrap();
+    for uid in [last, first] {
+        assert!(!g.actions().contains(&Action::Answer(false)));
+        g.apply(Action::Select(uid)).unwrap();
+        g = restore(&g);
+    }
+    assert_eq!(g.server("hq").unwrap().ice.len(), 3);
+    g.begin_recording();
+    g.apply(Action::Answer(false)).unwrap();
+    let row = &g.server("hq").unwrap().ice;
+    assert_eq!(row.iter().map(|p| p.uid).collect::<Vec<_>>(), [ice, middle]);
+    let trashed = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match e.fact {
+            crate::Occurrence::Trash { card, by: None, .. } => Some((card.uid, e.origin)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(trashed.len(), 2);
+    assert_eq!(trashed[0].1, trashed[1].1);
+    assert!(trashed.iter().any(|(uid, _)| *uid == first));
+    assert!(trashed.iter().any(|(uid, _)| *uid == last));
+    assert_eq!(g.corp.credits, 0);
+}

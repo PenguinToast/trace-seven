@@ -20,6 +20,8 @@ impl Automation<'_> {
     /// An optional spend may be legal with no productive target. The
     /// player menu can omit it in Smart mode, without changing the decision
     /// seen by a bot, a saved answer, or an explicit hold.
+    /// Only the owner sees this menu. Public timing must use the separate
+    /// concealed-target check in `smart_ability`.
     pub fn useful_offer(&self, action: &Action) -> bool {
         let Action::Ability { uid, index } = *action else {
             return true;
@@ -29,7 +31,7 @@ impl Automation<'_> {
         crate::definition(g.ability_print(p))
             .and_then(|d| d.ability(index))
             .and_then(|a| a.useful_when)
-            .is_none_or(|r| super::corp::useful_target(g, p, r))
+            .is_none_or(|r| g.requirement_met(p, r))
     }
 
     pub(crate) fn funding(&self, side: Side, needs_consent: bool) -> bool {

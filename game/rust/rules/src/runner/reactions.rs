@@ -8,6 +8,9 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use trace7_cards::behavior::Damage;
 
+mod swaps;
+pub(crate) use swaps::{exchange, swap_ice};
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Trigger {
     pub(crate) binding: crate::triggers::Binding,
@@ -39,7 +42,7 @@ impl Trigger {
         }
     }
 
-    fn new(g: &Game, p: &Piece, event: Event, target: Option<Uid>) -> Option<Self> {
+    pub(crate) fn new(g: &Game, p: &Piece, event: Event, target: Option<Uid>) -> Option<Self> {
         if !g.matches_subject(p, event, target) {
             return None;
         }
@@ -430,8 +433,15 @@ pub(crate) fn notify_on(g: &mut Game, event: Event, subject: Option<Uid>) -> Res
             .filter(|r| crate::run::remaining(g) > 0 && r.server == "hq")
             .and_then(|r| r.source)
             .and_then(|uid| g.piece(uid))
+        && let Some(consumer) = Trigger::new(g, source, Event::OwnHqAccessCount, None)
     {
-        pending.extend(Trigger::new(g, source, Event::OwnHqAccessCount, None));
+        // The run source uses the final quota. Queue it below all adjustments
+        // so even an explicit order cannot spend the initial quota early.
+        if pending.is_empty() {
+            pending.push(consumer);
+        } else {
+            g.queue.push(Task::RunnerTriggers(vec![consumer]));
+        }
     }
     if event == Event::TurnStarted && !g.heap_locked() {
         pending.extend(
@@ -582,8 +592,7 @@ pub(super) fn installed(
         p.id.card().kind,
         crate::Kind::Program | crate::Kind::Hardware
     );
-    let from_heap =
-        g.runner_state.heap_install.take() == Some(uid) && p.id.card().kind == crate::Kind::Program;
+    let from_heap = g.runner_state.heap_install.take() == Some(uid);
     let companion = p.id.card().has_subtype("companion")
         && g.runner_state.companion.replace(g.serial) != Some(g.serial);
     let sponsor = g
@@ -664,7 +673,7 @@ pub(super) fn installed(
             pending.extend(Trigger::new(g, q, Event::FirstCompanion, Some(uid)));
         }
         if from_heap {
-            pending.extend(Trigger::new(g, q, Event::HeapProgramInstalled, Some(uid)));
+            pending.extend(Trigger::new(g, q, Event::HeapInstalled, Some(uid)));
         }
         if first_grip_program {
             pending.extend(Trigger::new(
@@ -715,7 +724,7 @@ pub(super) fn installed(
         g.first_identity_trigger(Event::MatchingRunnerCard, Some(uid))?;
     }
     if from_heap {
-        g.scored_reactions(Event::HeapProgramInstalled, false)?;
+        g.scored_reactions(Event::HeapInstalled, false)?;
     }
     if technology {
         g.trigger_rezzed_roots(Event::TechnologyInstalled)?;
@@ -1203,7 +1212,7 @@ pub(super) fn swap_passed(g: &mut Game, source: Uid) -> Result<()> {
 }
 
 pub(super) fn swap(g: &mut Game, source: Uid) -> Result<()> {
-    if ice(g).nth(1).is_some() {
+    if swaps::choices(g, None).next().is_some() {
         interrupt(
             g,
             Pending::Swap {
@@ -1237,23 +1246,6 @@ fn slot(g: &Game, uid: Uid) -> Result<(usize, usize)> {
         .enumerate()
         .find_map(|(i, s)| s.ice.iter().position(|p| p.uid == uid).map(|j| (i, j)))
         .ok_or(INVALID)
-}
-
-pub(crate) fn exchange(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
-    if a == b {
-        return Err(INVALID);
-    }
-    let (s, i) = slot(g, a)?;
-    let (t, j) = slot(g, b)?;
-    if s == t {
-        g.servers[s].ice.swap(i, j);
-    } else {
-        let [x, y] = g.servers.get_disjoint_mut([s, t]).map_err(|_| INVALID)?;
-        std::mem::swap(&mut x.ice[i], &mut y.ice[j]);
-    }
-    // The permanent host reference remains the physical ice, even across
-    // servers. A swap never detaches a Runner's installed program.
-    Ok(())
 }
 
 fn same_heap_print(g: &Game, next: &Trigger, id: crate::PrintId) -> bool {
@@ -1295,16 +1287,6 @@ fn encounter_copies(
         }
     }
     (sources.contains(&first) && g.identical_sources(Runner, Some(ice), &sources)).then_some(id)
-}
-
-fn interchangeable(g: &Game, remaining: &[Trigger], uid: Uid) -> bool {
-    !remaining.is_empty()
-        && g.piece(uid)
-            .is_some_and(|p| remaining.iter().all(|t| same_heap_print(g, t, p.id)))
-}
-
-pub(super) fn can_skip_copies(g: &Game, uid: Uid) -> bool {
-    matches!(g.queue.last(), Some(Task::RunnerTriggers(next)) if interchangeable(g, next, uid))
 }
 
 fn archive_skip_target(g: &Game, remaining: &[Trigger]) -> Option<Uid> {
@@ -1453,16 +1435,15 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             }
             out.push(Action::Runner(Choice::Pass));
         }
-        Pending::SwapForVirus {
-            first: first @ Some(_),
-            ..
-        }
-        | Pending::Swap { first, .. } => {
+        Pending::SwapForVirus { first: Some(a), .. } => {
             out.extend(
                 ice(g)
-                    .filter(|p| Some(p.uid) != *first)
+                    .filter(|p| p.uid != *a)
                     .map(|p| Action::Runner(Choice::Pick(p.uid))),
             );
+        }
+        Pending::Swap { first, .. } => {
+            out.extend(swaps::choices(g, *first).map(|uid| Action::Runner(Choice::Pick(uid))));
             if first.is_none() {
                 out.push(Action::Runner(Choice::Pass));
             }
@@ -1556,9 +1537,20 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             }
             finish(g)
         }
-        (Pending::Virus { target, count, .. }, Choice::Confirm(yes)) => {
-            if *yes && g.rig.iter().any(|p| p.uid == target) {
-                g.effects(Runner, target, &[Effect::AddVirus(count)])?;
+        (
+            Pending::Virus {
+                source,
+                target,
+                count,
+            },
+            Choice::Confirm(yes),
+        ) => {
+            if *yes {
+                g.effects(
+                    Runner,
+                    source,
+                    &[Effect::AddVirusToTarget { target, count }],
+                )?;
             }
             finish(g)
         }
@@ -1588,7 +1580,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 first: None,
             },
             Choice::Pick(uid),
-        ) if ice(g).any(|p| p.uid == *uid) => ask(
+        ) if swaps::choices(g, None).any(|id| id == *uid) => ask(
             g,
             Pending::Swap {
                 source,
@@ -1605,7 +1597,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 && g.encounter_neighbors().any(|uid| uid == *other) =>
         {
             let (_, index) = slot(g, *other)?;
-            exchange(g, ice, *other)?;
+            swap_ice(g, crate::Side::Runner, ice, *other)?;
             g.run.as_mut().ok_or(INVALID)?.position = index + 1;
             finish(g)
         }
@@ -1646,7 +1638,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             Pending::SwapPassed { first: a, .. } | Pending::Swap { first: Some(a), .. },
             Choice::Pick(b),
         ) => {
-            exchange(g, a, *b)?;
+            swap_ice(g, crate::Side::Runner, a, *b)?;
             finish(g)
         }
         _ => Err(INVALID),

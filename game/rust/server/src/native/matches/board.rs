@@ -37,19 +37,15 @@ pub(super) fn menu(m: &Match, game: &ManualMatch, side: Side) -> Vec<Value> {
         return Vec::new();
     }
     let signed = SignedMenu::new(m, game, side);
-    actions
-        .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            let mut offer = manual::view::action(game.trusted_game(), a);
-            if offer["keepTurnPass"] == true
-                && !m.allow_turn_pass()
-                && let Some(fields) = offer.as_object_mut()
-            {
-                fields.remove("keepTurnPass");
-            }
-            offer["key"] = signed.key(i).into();
-            offer
-        })
-        .collect()
+    let mut offers = manual::view::action_offers(game.trusted_game(), actions);
+    for (i, offer) in offers.iter_mut().enumerate() {
+        if offer["keepTurnPass"] == true
+            && !m.allow_turn_pass()
+            && let Some(fields) = offer.as_object_mut()
+        {
+            fields.remove("keepTurnPass");
+        }
+        offer["key"] = signed.key(i).into();
+    }
+    offers
 }

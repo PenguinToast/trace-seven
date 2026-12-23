@@ -103,6 +103,11 @@ pub(super) struct Edition {
     pub list: Option<&'static List<'static>>,
 }
 
+#[cfg(test)]
+pub(super) fn unlimited() -> impl Iterator<Item = &'static str> {
+    HISTORY.unlimited.iter().copied()
+}
+
 pub(super) fn additional(id: &str) -> Option<&'static Card<'static>> {
     HISTORY.cards.get(id)
 }

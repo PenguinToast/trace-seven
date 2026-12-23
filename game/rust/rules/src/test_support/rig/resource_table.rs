@@ -20,9 +20,20 @@ pub(super) fn deal(rig: &[&str], hand: &[&str], config: Value) -> Board {
 pub(super) fn from_piles(
     rig: &[&str],
     hand: &[&str],
+    config: Value,
+    stack: &str,
+    rd: &str,
+) -> Board {
+    deal_as(rig, hand, config, stack, rd, None)
+}
+
+pub(in crate::test_support) fn deal_as(
+    rig: &[&str],
+    hand: &[&str],
     mut config: Value,
     stack: &str,
     rd: &str,
+    identity: Option<&str>,
 ) -> Board {
     config["rig"] = json!(rig);
     config["runner"]["hand"] = json!(hand);
@@ -58,7 +69,14 @@ pub(super) fn from_piles(
             .chain(&setup.runner.discard)
             .copied(),
     );
-    let mut g = Game::inventory("resources", [corp, runner], 5).unwrap();
+    // Install the identity before inventory initialization and the opening
+    // draw. Several passives already apply before either player can keep.
+    let mut decks = [corp, runner];
+    if let Some(name) = identity {
+        let print = id(name).unwrap();
+        decks[print.card().side as usize].identity = print;
+    }
+    let mut g = Game::inventory("resources", decks, 5).unwrap();
     if let Some(name) = scored {
         let mut agenda = g.create_copy(id(name.as_str().unwrap()).unwrap()).unwrap();
         agenda.faceup = true;
@@ -73,7 +91,7 @@ pub(super) fn from_piles(
 }
 
 #[track_caller]
-pub(super) fn until(b: &mut Board, stop: impl Fn(&Board) -> bool) {
+pub(in crate::test_support) fn until(b: &mut Board, stop: impl Fn(&Board) -> bool) {
     for _ in 0..60 {
         if stop(b) {
             return;
@@ -103,10 +121,10 @@ pub(super) fn until(b: &mut Board, stop: impl Fn(&Board) -> bool) {
     }
     assert!(stop(b));
 }
-pub(super) fn ready(b: &mut Board, side: Side) {
+pub(in crate::test_support) fn ready(b: &mut Board, side: Side) {
     until(b, |b| b.game.side == side && b.game.phase == Phase::Action);
 }
-pub(super) fn play(b: &mut Board, print: &str) -> Uid {
+pub(in crate::test_support) fn play(b: &mut Board, print: &str) -> Uid {
     ready(b, Side::Runner);
     let p = b
         .game
@@ -120,7 +138,7 @@ pub(super) fn play(b: &mut Board, print: &str) -> Uid {
     b.choose(|a| a["kind"] == "play" && a["card"] == uid);
     p
 }
-pub(super) fn end_runner(b: &mut Board) {
+pub(in crate::test_support) fn end_runner(b: &mut Board) {
     ready(b, Side::Runner);
     while b.game.runner.clicks > 0 {
         b.kind("credit");
@@ -129,7 +147,7 @@ pub(super) fn end_runner(b: &mut Board) {
 }
 
 #[track_caller]
-pub(super) fn run_at(b: &mut Board, server: &str) {
+pub(in crate::test_support) fn run_at(b: &mut Board, server: &str) {
     ready(b, Side::Runner);
     b.run(server);
 }
@@ -179,7 +197,7 @@ pub(super) fn target(b: &mut Board, uid: Uid) {
 }
 
 #[track_caller]
-pub(super) fn act(b: &mut Board, name: &str) {
+pub(in crate::test_support) fn act(b: &mut Board, name: &str) {
     ready(b, Side::Runner);
     ability(b, name);
 }

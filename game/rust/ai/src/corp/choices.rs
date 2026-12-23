@@ -1,9 +1,52 @@
 //! Corp prompts use the cost and target information disclosed to this seat.
 //! A declined install or rez must compete against exactly the offered cards.
 use super::*;
-use trace7_rules::cards::{Event, Subroutine, ai::Setup, effects};
+use trace7_rules::cards::{Event, RunnerEffect, Subroutine, ai::Setup, effects};
 
 impl Seat<'_> {
+    fn rig_removal_value(&self, target: &Seen) -> Option<i64> {
+        let id = target.id?;
+        let d = definition(id)?;
+        let repeated = d
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::BlockFastScore | Modifier::ExtraBreach(..)))
+            || d.ai
+                .iter()
+                .any(|h| matches!(h, Hint::Setup(Setup::GrowingAccess)))
+            || [Event::HqAccessCount, Event::RdAccessCount]
+                .into_iter()
+                .flat_map(|event| effects(id, event))
+                .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)));
+        let mut value = if repeated {
+            8.
+        } else if d
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::FirstBreachHq(_)))
+        {
+            4.
+        } else {
+            f64::from(id.card().cost.unwrap_or_default()) / 3.
+        };
+        if d.breaker.is_some() && !target.suppressed {
+            let cash = self.credits + 2;
+            for site in &self.view.servers {
+                let before = self.guard(site, cash);
+                let after = self.prepared_defense(
+                    site,
+                    cash,
+                    defense::Layer::Current,
+                    defense::Tools::Without(target),
+                    0,
+                );
+                let gain = after.tax.min(10.) - before.tax.min(10.);
+                value += gain * if remote(site) { 2. } else { 1. };
+            }
+        }
+        Some((value * 10.).round() as i64)
+    }
+
     pub(crate) fn discard_from_hq(&self, a: &Offer) -> i64 {
         let Some(id) = a.id else { return 0 };
         let retain = match id.name() {
@@ -30,6 +73,12 @@ impl Seat<'_> {
         }
         let source = self.view.focus.as_ref().and_then(Visible::print);
         let mode = a.mode.as_deref();
+        if self.level == ARCHITECT
+            && a.pick_purpose == Some("trash")
+            && let Some(target) = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())
+        {
+            return self.rig_removal_value(target);
+        }
         if a.id.is_some_and(|id| id.card().side.is_corp())
             && (a.pick_purpose == Some("trash")
                 || source.map(PrintId::name) == Some("hansei_review"))

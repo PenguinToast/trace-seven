@@ -48,7 +48,10 @@ fn recommend(b: crate::orders::Budget, goal: i16, fallback: i16) -> i16 {
 fn rez_price(b: crate::orders::Budget, n: i16, then: Instruction) -> crate::orders::Quote {
     crate::orders::Quote {
         label: None,
-        pay: Some((n + b.event_adjustment).max(0)),
+        pay: Some(
+            n.saturating_add(b.event_adjustment)
+                .max(b.additional.max(0)),
+        ),
         remove_tags: 0,
         then: smallvec::smallvec![Effect::RunInstruction(then)],
     }
@@ -206,7 +209,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_price_of_freedom",
         &Definition {
-            requires: &[Condition::InstalledSubtype(
+            pay_requires: &[Condition::InstalledSubtype(
                 "connection",
                 "No eligible installed card",
             )],
@@ -513,7 +516,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "trade_in",
         &Definition {
-            requires: &[Condition::TrashInstalled(
+            pay_requires: &[Condition::TrashInstalled(
                 trace7_catalog::Kind::Hardware,
                 "Trash 1 hardware",
             )],
@@ -532,7 +535,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "scavenge",
         &Definition {
-            requires: &[Condition::TrashInstalled(
+            pay_requires: &[Condition::TrashInstalled(
                 trace7_catalog::Kind::Program,
                 "Trash 1 installed program",
             )],
@@ -1345,7 +1348,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             remove_after_play: Some(crate::Removal::Cleanup),
             play: &[
-                Effect::TrashStack(3),
+                Effect::TrashStack {
+                    by: Side::Runner,
+                    count: 3,
+                },
                 Effect::RunnerPile(RunnerPile::Recycle(3)),
                 Effect::Draw(1),
             ],
@@ -1713,8 +1719,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..Run::ANY
             })],
             triggers: &[
-                on(Event::OwnRunSuccessful, Effect::Gain(9)),
-                on(Event::OwnRunSuccessful, Effect::Tag(1)),
+                on(Event::OwnTargetSuccessful, Effect::Gain(9)),
+                on(Event::OwnTargetSuccessful, Effect::Tag(1)),
             ],
             ..Definition::EMPTY
         },

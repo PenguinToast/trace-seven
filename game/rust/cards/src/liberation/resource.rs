@@ -223,7 +223,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Trash the top of your stack to draw a card?")),
                     yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::TrashStack(1), Effect::Draw(1)])
+                        g.queue(&[
+                            Effect::TrashStack {
+                                by: Side::Runner,
+                                count: 1,
+                            },
+                            Effect::Draw(1),
+                        ])
                     }),
                     no: Branch::new(Label::Answer, |_| Ok(())),
                 })

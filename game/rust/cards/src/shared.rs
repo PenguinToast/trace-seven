@@ -75,11 +75,13 @@ pub(crate) const fn campaign<const LOAD: i16, const AMOUNT: i16, const DRAW: u8>
 pub(crate) const fn ice(subs: &'static [Subroutine]) -> Ice {
     Ice {
         subs,
+        chosen_damage: None,
         alternatives: &[],
         lose_rows: None,
         extra: None,
         rez_adjustment: None,
         server_label: None,
+        paid_lock: None,
         break_clicks: 0,
         break_count: 1,
     }

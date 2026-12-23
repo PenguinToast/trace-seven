@@ -226,6 +226,19 @@ impl Seat<'_> {
                 "Only while encountering this ice."
             }));
         }
+        if !matches!(ability, Interface::Program(_))
+            && let Some(target) = self
+                .game
+                .run
+                .as_ref()
+                .and_then(|r| r.ice)
+                .and_then(|uid| self.game.piece(uid))
+            && let Some((source, lock)) = self.game.printed_ability_lock(target)
+        {
+            return blocked(
+                json!({"key":"@join","args":{"0":view::printed_title(source.print),"1":msg(lock.effect),"separator":"\n"}}),
+            );
+        }
         if let Some(message) = self.break_restriction(piece, ice) {
             return blocked(message);
         }
@@ -247,6 +260,25 @@ impl Seat<'_> {
                 return blocked(json!({"key":key, "args":{"0":n}}));
             }
             if strength > breaker {
+                // An unmatched observation can still explain the visible
+                // threshold, but cannot borrow another copy's modifiers.
+                if let Some((handle, id)) = printed(piece)
+                    && let Some(tool) = self
+                        .game
+                        .rig
+                        .iter()
+                        .find(|p| p.id == id && self.game.handle(p) == handle)
+                    && let Some(target) = self
+                        .game
+                        .run
+                        .as_ref()
+                        .and_then(|r| self.game.public_piece(r.ice?))
+                    && self.game.handle(target) == slot
+                {
+                    return gap(view::strength_requirement(
+                        self.game, target, tool, strength,
+                    ));
+                }
                 return gap(json!({"key":"Requires strength {0}.", "args":{"0":strength}}));
             }
         }

@@ -32,6 +32,7 @@ const env = {
 const checks = [
   ['coverage/collect.mjs', '--mapped'],
   ['coverage/report.mjs', '--verify-maps'],
+  ['coverage/report.mjs', '--observed', '--check', '--required'],
   ['coverage.mjs', '--summary', '--require-all'],
   ['rules/causes.mjs'],
   ['rules/check.mjs', '--all-fields', '--extended'],

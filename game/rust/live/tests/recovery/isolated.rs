@@ -19,6 +19,8 @@ mod continuations;
 mod interruptions;
 #[path = "knowledge.rs"]
 mod knowledge;
+#[path = "semantic.rs"]
+mod semantic;
 #[path = "snapshot.rs"]
 mod snapshot;
 #[path = "standalone.rs"]
@@ -89,6 +91,13 @@ fn same(expected: &Value, actual: &Value, step: &str) {
 
 fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize> {
     let g = game.trusted_game();
+    let bind_values = expected
+        .as_array()
+        .is_some_and(|rows| rows.iter().any(|o| o.get("value").is_some()));
+    let check_activations = expected.as_array().is_some_and(|rows| {
+        rows.iter()
+            .any(|option| option.get("dynamic").is_some() || option.get("creditCost").is_some())
+    });
     let actual = game
         .menu(g.side)
         .iter()
@@ -101,8 +110,14 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
                 matches!(
                     k.as_str(),
                     "kind" | "id" | "mode" | "server" | "amount" | "answer" | "card" | "access"
-                )
+                ) || (check_activations && matches!(k.as_str(), "dynamic" | "creditCost"))
             });
+            if bind_values && row["kind"] == "choice" {
+                let fields = row.as_object_mut().unwrap();
+                fields.remove("answer");
+                fields.remove("mode");
+                row["value"] = semantic::value(g, a);
+            }
             if let Some(card) = row["card"].as_str().and_then(|name| aliases.get(name)) {
                 row["card"] = card.clone().into();
             }
@@ -160,7 +175,7 @@ fn check(record: &Value) {
     let fixture = &FIXTURES[index];
     let seed = fixture["match"]["seed"].as_str().unwrap();
     let history = history(fixture["frames"].as_array().unwrap());
-    let (g, aliases) = snapshot::read(fixture, history.head().unwrap());
+    let (mut g, aliases) = snapshot::read(fixture, history.head().unwrap());
     let mut before = material(&g);
     if let Some(encounter) = record
         .get("encounter")
@@ -176,14 +191,33 @@ fn check(record: &Value) {
         digest(&serde_json::to_vec(&rows).unwrap()),
         "initial snapshot"
     );
-    let game = if let Some(encounter) = record.get("encounter") {
+    if let Some(points) = record.get("points") {
+        // Convert the unrefreshed cached score only after authenticating
+        // the initial material, and check it against the TS scoring rules.
+        g.corp.points = g
+            .corp
+            .scored
+            .iter()
+            .map(|p| p.score_points(Side::Corp).unwrap())
+            .sum();
+        assert_eq!(points, g.corp.points);
+        before["corp"][3] = points.clone();
+    }
+    let encounter_trigger = case["ids"][1] == "@trigger" && record.get("route").is_some();
+    let mut game = if let Some(encounter) = record.get("encounter") {
         interruptions::encounter(g, encounter, &aliases)
     } else if record.get("standalone").is_some() {
         standalone::fire(g, history.head().unwrap())
     } else if case["ids"][1] == "@encounter" {
         interruptions::encounter(g, &record["route"], &aliases)
+    } else if encounter_trigger {
+        continuations::encounter_trigger(g, record, &aliases)
     } else if record.get("route").is_some() {
         continuations::through_run(g, record, &aliases)
+    } else if case["ids"][1] == "@play" && case["ids"][2] == "@trigger" {
+        continuations::exposure(g, history.head().unwrap())
+    } else if case["ids"][1] == "@rez" {
+        continuations::rez(g, history.head().unwrap())
     } else if case["ids"][1] == "@turn-start" || case["ids"][1] == "@turn-end" {
         continuations::turn(g, history.head().unwrap())
     } else if case["ids"][1] == "@access-card" {
@@ -195,6 +229,11 @@ fn check(record: &Value) {
     } else {
         interruptions::resume(g, history.head().unwrap())
     };
+    if record["manual"] == true {
+        // Match the isolated generator's first yield, before any forced
+        // selection. Verify this policy survives the opening checkpoint.
+        game.set_priority([true; 2], false, false);
+    }
     same(&before, &material(game.trusted_game()), "before");
     assert_eq!(record["actor"], json!(game.trusted_game().side));
     let key = format!("play-{index}");
@@ -215,7 +254,7 @@ fn check(record: &Value) {
                 &before,
                 fork,
                 &aliases,
-                record.get("standalone").is_some(),
+                record.get("standalone").is_some() || encounter_trigger,
             );
         }
     } else {
@@ -260,7 +299,34 @@ fn reopen(mut g: Game, record: &Value) -> ManualMatch {
         .iter()
         .position(|p| p.id == source)
         .expect("missing source");
+    // An isolated answer can complete its printed instruction while the
+    // enclosing play is still resolving. Stage the remaining instructions
+    // on that exact copy. Do not replay payment or finish the outer play.
+    if let Some(at) = record["completed"].as_u64() {
+        let uid = g.player(side).resolving[pos].uid;
+        let def = trace7_rules::definition(source).unwrap();
+        let effects = &def.play[at as usize..];
+        assert!(!effects.is_empty());
+        g.effects(side, uid, effects).unwrap();
+        g.phase = Phase::Response;
+        g.passed = true;
+        let mut game = ManualMatch::opened(g);
+        let action = game
+            .menu(side)
+            .iter()
+            .position(|a| *a == Action::Continue)
+            .unwrap();
+        game.apply(side, game.revision(), action).unwrap();
+        game.set_priority([false; 2], false, false);
+        game.set_smart(true, [true; 2]);
+        return game;
+    }
+    replay_play(g, side, pos)
+}
+
+fn replay_play(mut g: Game, side: Side, pos: usize) -> ManualMatch {
     let mut card = g.player_mut(side).resolving.remove(pos);
+    let source = card.id;
     card.faceup = false;
     card.credits = 0;
     let uid = card.uid;
@@ -311,6 +377,37 @@ fn verify_answer(
         .extend(fork["delta"].as_object().unwrap().clone());
     let end = child.trusted_game();
     same(&expected, &material(end), "after");
+    if let Some(forfeited) = fork.get("forfeited") {
+        let removed = end
+            .corp
+            .removed
+            .iter()
+            .map(|p| &aliases[&end.handle(p)])
+            .collect::<Vec<_>>();
+        assert_eq!(*forfeited, json!(removed));
+    }
+    if let Some(mark) = fork["mark"].as_str() {
+        let target = end
+            .servers
+            .iter()
+            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .find(|p| aliases.get(&end.handle(p)).map(String::as_str) == fork["target"].as_str())
+            .expect("marked copy");
+        let saved = serde_json::to_value(&end.runner_state).unwrap();
+        if mark == "rez_observers" {
+            let source = end
+                .runner
+                .discard
+                .iter()
+                .find(|p| {
+                    aliases.get(&end.handle(p)).map(String::as_str) == fork["source"].as_str()
+                })
+                .expect("delayed source");
+            assert_eq!(saved[mark], json!([[source.uid, target.uid]]));
+        } else {
+            assert_eq!(saved[mark], json!([target.uid]));
+        }
+    }
     if let Some(info) = fork.get("information") {
         assert_eq!(&knowledge::information(end, aliases), info, "knowledge");
     }
@@ -376,4 +473,36 @@ fn standalone_instructions() {
 #[test]
 fn continuation_points() {
     verify_group(include_str!("continuations.json"), 56);
+}
+
+#[test]
+fn paid_continuations() {
+    verify_group(include_str!("decisions.json"), 8);
+}
+
+// tests/server/frozenPositions.test.ts:105. Current timing keeps the
+// original actions but adds the expiring Cleaver pump at an open stop.
+#[test]
+fn movement_after_paid_runs() {
+    verify_group(include_str!("movement.json"), 7);
+}
+
+#[test]
+fn semantic_choices() {
+    verify_group(include_str!("semantic.json"), 40);
+}
+
+#[test]
+fn required_follow_up_targets() {
+    verify_group(include_str!("pending.json"), 2);
+}
+
+#[test]
+fn nested_exposure_and_encounter() {
+    verify_group(include_str!("triggered.json"), 2);
+}
+
+#[test]
+fn interrupted_rez_payments() {
+    verify_group(include_str!("rez-payments.json"), 10);
 }

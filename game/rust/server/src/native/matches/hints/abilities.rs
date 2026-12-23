@@ -259,7 +259,10 @@ impl Seat<'_> {
                 trace7_live::manual::cards::orders::Placement::AdvanceableIce,
             ) => msg("No eligible ice"),
             Requirement::AdvancementTarget(_) => msg("No eligible cards"),
-            Requirement::Archives | Requirement::Rd => msg("No eligible cards"),
+            Requirement::Archives
+            | Requirement::Rd
+            | Requirement::TemporaryRezTarget
+            | Requirement::InstallableIce => msg("No eligible cards"),
             Requirement::OtherServer => msg("Only during a run on another server."),
             Requirement::CanCharge => msg("Requires an installed card with a power counter."),
             Requirement::CanSwap if self.view["run"].is_null() => msg("Only during a run."),

@@ -605,8 +605,7 @@ impl RunnerTiming for Game {
                 .click_threat
                 .is_some_and(|n| self.corp.points.max(self.runner.points) >= n)
                 || (card.ice.as_ref().is_some_and(|ice| ice.break_clicks > 0)
-                    && !(self.bioroid_lock == Some(self.serial)
-                        && p.id.card().has_subtype("bioroid")))
+                    && self.printed_ability_lock(p).is_none())
         };
         match window {
             "approach-ice" => run.ice.and_then(|uid| self.piece(uid)).is_some_and(demands),
@@ -811,7 +810,10 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
         return false;
     };
     let ability = def.ability(index);
-    if !g.automation().useful_offer(&Action::Ability { uid, index }) {
+    if ability
+        .and_then(|a| a.useful_when)
+        .is_some_and(|target| !corp::useful_target(g, p, target))
+    {
         return false;
     }
     use trace7_cards::ability::Requirement;

@@ -25,6 +25,29 @@ fn positions(g: &Game) -> impl Iterator<Item = (Site, &Piece)> {
     })
 }
 
+impl Game {
+    pub(crate) fn rehost_on_ice(&mut self, program: Uid, target: Uid) -> Result<()> {
+        let (site, ice) = positions(self)
+            .find(|(_, p)| p.uid == target)
+            .ok_or(INVALID)?;
+        let host = crate::Source::from(ice);
+        let hidden_server = (!ice.rezzed).then(|| self.servers[site.server].id.clone());
+        let piece = self
+            .rig
+            .iter_mut()
+            .find(|p| p.uid == program && p.faceup)
+            .ok_or(INVALID)?;
+        piece.host = Some(target);
+        let card = crate::Source::from(&*piece);
+        self.record_occurrence(crate::Occurrence::Rehosted {
+            card,
+            host,
+            hidden_server,
+        });
+        Ok(())
+    }
+}
+
 fn legal_host(p: &Piece) -> bool {
     !p.rezzed || !modifiers(p).contains(&Modifier::CannotHost)
 }
@@ -77,8 +100,7 @@ pub(super) fn advance(g: &mut Game, source: Uid) -> Result<()> {
         && legal_host(&g.servers[site.server].ice[previous])
     {
         let uid = g.servers[site.server].ice[previous].uid;
-        g.piece_mut(source).ok_or(INVALID)?.host = Some(uid);
-        return Ok(());
+        return g.rehost_on_ice(source, uid);
     }
     // Finish reactions to the trash before offering a discounted install.
     g.effects(Runner, source, &[Effect::Runner(RunnerEffect::Promote)])?;
@@ -129,7 +151,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if let Some(fee) = price {
                 crate::pay::ability_pay(g, program, fee)?;
             }
-            g.piece_mut(program).ok_or(INVALID)?.host = Some(*target);
+            g.rehost_on_ice(program, *target)?;
             finish(g)
         }
         (Pending::Promote { source }, Choice::Pick(uid))

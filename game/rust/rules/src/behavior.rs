@@ -90,7 +90,9 @@ impl Game {
             advancement: if event == Event::Scored {
                 piece.scored_advancement
             } else {
-                piece.advancement
+                // A callback reads the same effective count as printed
+                // subroutines. Paying costs still spends real counters.
+                self.advancement(piece)
             }
             .max(0) as usize,
             rezzed: piece.rezzed,
@@ -252,7 +254,7 @@ impl Game {
         let player = self.player(side);
         let credits = match side {
             Side::Corp => player.credits,
-            Side::Runner if branch.ability_payment => pay::ability(self, uid),
+            Side::Runner if branch.ability_payment() => pay::ability(self, uid),
             Side::Runner => pay::ordinary(self),
         };
         price.credits >= 0 && credits >= price.credits && player.clicks >= price.clicks
@@ -364,10 +366,20 @@ impl Resolution<'_> {
         }
         match side {
             Side::Corp => self.game.pay(side, price.credits)?,
-            Side::Runner if branch.ability_payment => {
+            Side::Runner if branch.ability_payment() => {
                 pay::ability_pay(self.game, self.source, price.credits)?
             }
-            Side::Runner if self.owner == Side::Corp => pay::demand(self.game, price.credits)?,
+            Side::Runner if self.owner == Side::Corp => match branch.payment {
+                trace7_cards::behavior::Payment::AvoidDamage { kind, amount } => {
+                    let reason = crate::PaymentReason::AvoidDamage {
+                        kind,
+                        amount,
+                        clicks: price.clicks,
+                    };
+                    pay::pay_receipt(self.game, price.credits, reason)?;
+                }
+                _ => pay::demand(self.game, price.credits)?,
+            },
             Side::Runner => pay::debit(self.game, price.credits)?,
         }
         self.game.spend(side, price.clicks)?;
@@ -456,6 +468,23 @@ impl Actions for Resolution<'_> {
         self.game.damage_from(self.source, amount, kind)
     }
 
+    fn prevented_damage(&mut self, payer: Side, amount: usize, kind: Damage) -> Result<()> {
+        let card = self
+            .game
+            .piece(self.source)
+            .ok_or("Missing prevention source")?;
+        let receipt = crate::prevention::Receipt {
+            card: card.into(),
+            kind,
+            prevented: amount,
+            remaining: 0,
+            buyout: Some(payer),
+        };
+        self.game
+            .record_occurrence(crate::Occurrence::DamagePrevented(receipt));
+        Ok(())
+    }
+
     fn damage_with_bonus(
         &mut self,
         formula: crate::cards::behavior::DamageFormula,
@@ -533,8 +562,7 @@ impl Actions for Resolution<'_> {
                 self.game.start_source(self.source, crate::Cause::PrintOnly);
             }
             let from = self.game.location_before_move(self.source);
-            self.game.reveal_one(Side::Corp, id, Some(from));
-            self.game.first_corp_reveal();
+            self.game.corp_reveal(id, Some(from));
         } else {
             self.game.reveal_one(Side::Runner, id, None);
         }
@@ -615,6 +643,10 @@ impl Actions for Resolution<'_> {
 
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result<()> {
         self.game.gain_clicks(side, count)
+    }
+
+    fn lose_clicks(&mut self, side: Side, count: u8) -> Result<()> {
+        self.game.lose_clicks(side, count)
     }
 
     fn count(&self, what: trace7_cards::behavior::Count) -> i16 {
@@ -912,6 +944,10 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
+    fn spend_agenda_counters(&mut self, count: u8) -> Result<()> {
+        self.game.spend_agenda(self.source, count)
+    }
+
     fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
         if count < 0 {
             return Err("Invalid agenda counters");
@@ -1019,6 +1055,18 @@ impl Actions for Resolution<'_> {
             .ok_or("Missing granting card")?
             .id;
         run::grant(self.game, target, source)
+    }
+
+    fn grant_self_rows(&mut self, count: usize) -> Result<()> {
+        if count == 0 || self.game.run.as_ref().is_none_or(|r| r.off_run()) {
+            return Ok(());
+        }
+        let print = self
+            .game
+            .piece(self.source)
+            .ok_or("Missing granting ice")?
+            .id;
+        run::grant_rows(self.game, self.source, print, count)
     }
 
     fn add_run_strength(&mut self, amount: i16) -> Result<()> {

@@ -3,10 +3,9 @@
 use super::{After, Choice, INVALID, Pending, ask, finish, install};
 use crate::{Action, Game, Kind, Piece, Result, Side::Runner, Uid, effects::Task};
 
-/// Multiple simultaneous installs can reserve disjoint groups. Keep the
-/// actual pieces in the public set-aside zone throughout install prompts.
-pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep: u8) -> Result<()> {
-    let n = g.runner.deck.len().min(usize::from(count));
+/// The public trail uses one entry per physical copy in stack order,
+/// including repeated prints. Only the prefix actually set aside is public.
+fn announce_faceup_stack(g: &mut Game, n: usize) {
     for index in 0..n {
         g.record_occurrence(crate::Occurrence::SetAside {
             side: Runner,
@@ -14,6 +13,13 @@ pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep:
             batch: false,
         });
     }
+}
+
+/// Multiple simultaneous installs can reserve disjoint groups. Keep the
+/// actual pieces in the public set-aside zone throughout install prompts.
+pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep: u8) -> Result<()> {
+    let n = g.runner.deck.len().min(usize::from(count));
+    announce_faceup_stack(g, n);
     for mut p in g.runner.deck.drain(..n) {
         p.faceup = true;
         g.runner_state.reserved.push((source, p.uid));
@@ -177,6 +183,7 @@ fn hold(g: &mut Game, source: Uid, mut count: u8, kind: Kind) -> Result<()> {
     if end > 0 {
         g.disclose();
     }
+    announce_faceup_stack(g, end);
     for mut p in g.runner.deck.drain(..end) {
         p.faceup = true;
         g.runner_state.held_install.push(p.uid);

@@ -128,7 +128,7 @@ pub(super) fn passed(g: &mut Game, uid: Uid) -> Result<()> {
 }
 
 pub(super) fn enter(g: &mut Game) -> Result<()> {
-    let (uid, text) = ice(g)?;
+    let (uid, _) = ice(g)?;
     let p = g.piece(uid).ok_or("Missing ice")?;
     if !p.rezzed {
         current(g)?.movement(Some(uid));
@@ -145,10 +145,8 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     grants::entering(current(g)?, uid);
     grants::entering_prefixes(g, uid)?;
     let p = g.piece(uid).ok_or("Missing ice")?;
-    let facts = IceContext { game: g, card: p };
-    let count = text.row_count(&facts, g.stats());
     let mut next = g.next_row;
-    let rows = layout(g, p, true, count)
+    let rows = layout(g, p, true)
         .map(|(origin, row)| new_sub(&mut next, origin, row))
         .collect::<Result<Vec<_>>>()?;
     g.next_row = next;
@@ -182,11 +180,10 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             r.assigned.push(assignment.source);
         }
     }
-    r.encounter_rows = count;
     r.subs = rows;
     r.advanced_before_removal = None;
     r.full_break_triggered = false;
-    r.trash_limit_reached = false;
+    r.spent_trash.clear();
     r.breaks.skip = std::mem::take(&mut r.breaks.skip_next);
     r.breaks.blocked = std::mem::take(&mut r.breaks.block_next);
     r.jack_until_encounter = false;
@@ -319,7 +316,7 @@ pub(super) fn refresh_rows(g: &mut Game) -> Result<()> {
     };
     let mut next = g.next_row;
     let rows = {
-        let mut desired = align(&r.subs, layout(g, card, true, r.encounter_rows)).peekable();
+        let mut desired = align(&r.subs, layout(g, card, true)).peekable();
         let mut matched = 0;
         while desired
             .peek()
@@ -541,7 +538,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             current(g)?.open(Fire);
         }
         (AvoidTag, Encounter(Choice::Pay(n))) => {
-            crate::pay::demand(g, n)?;
+            crate::pay::pay_receipt(g, n, crate::PaymentReason::AvoidTag)?;
             current(g)?.open(Fire);
         }
         (LeaveIce, Action::Answer(false)) => current(g)?.open(Fire),
@@ -551,8 +548,23 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
 }
 
 pub(super) fn leave(g: &mut Game) -> Result<()> {
-    let uid = active(g)?.ice.ok_or("Missing encountered ice")?;
-    let rezzed = g.installed().find(|p| p.uid == uid).map(|p| p.rezzed);
+    let r = active(g)?;
+    let (uid, rezzed) = if let Some(replacement) = r.replacement_ice {
+        // A further move can remove or reinstall even the same physical copy.
+        let present = r
+            .position
+            .checked_sub(1)
+            .and_then(|i| g.server(&r.server)?.ice.get(i))
+            .filter(|p| crate::Source::from(*p) == replacement)
+            .map(|p| p.rezzed);
+        let r = current(g)?;
+        r.replacement_ice = None;
+        r.ice = present.map(|_| replacement.uid);
+        (replacement.uid, present)
+    } else {
+        let uid = r.ice.ok_or("Missing encountered ice")?;
+        (uid, g.installed().find(|p| p.uid == uid).map(|p| p.rezzed))
+    };
     let installed = rezzed.is_some();
     let r = current(g)?;
     let mut boosts = std::mem::take(&mut r.boosts);
@@ -744,22 +756,22 @@ pub(super) fn resolve_row(
         g.add_power(source, 1)?;
     }
     use Subroutine::*;
-    if let Some(id) = replacement.map(|c| c.print)
+    let sub = if let Some(id) = replacement.map(|c| c.print)
         && let Some(rule) = definition(id).and_then(|d| d.assignment)
     {
         current(g)?.subs[index].replacement = Some(id);
-        return g.damage_from(
-            uid,
-            usize::from(rule.net),
-            trace7_cards::behavior::Damage::Net,
-        );
-    }
+        Damage(trace7_cards::ice::Hit::net(rule.net))
+    } else {
+        instruction.instruction
+    };
     let label = instruction.label;
-    if let trace7_cards::ice::RowLabel::Borrowed(template) = label {
+    if replacement.is_none()
+        && let trace7_cards::ice::RowLabel::Borrowed(template) = label
+    {
         current(g)?.copied_rule = Some((uid, template.print()));
     }
     let print = g.instruction_print(uid).ok_or("Missing ice")?;
-    match instruction.instruction {
+    match sub {
         Trace(_) => {
             let row = trace7_cards::ice::Template::capture(print, label)
                 .ok_or("Invalid trace template")?;
@@ -819,9 +831,7 @@ pub(super) fn resolve_row(
         }
         CoreOrEnd(offer) => {
             let chooser = offer.chooser();
-            if chooser == Side::Runner && g.runner.hand.is_empty()
-                || matches!(offer, trace7_cards::ice::CoreOffer::Suffer) && g.damage_cost_blocked()
-            {
+            if chooser == Side::Runner && (g.runner.hand.is_empty() || g.damage_cost_blocked()) {
                 return super::end_from_card(g, uid);
             }
             current(g)?.ask(
@@ -886,7 +896,17 @@ pub(super) fn resolve_row(
         Damage(hit) => {
             if g.effective_tags() >= hit.minimum_tags {
                 let after = if matches!(hit.after, AfterDamage::Continue) {
-                    crate::prevention::After::Continue
+                    let bonus = g
+                        .piece(uid)
+                        .and_then(|p| g.ice_text(p))
+                        .and_then(|ice| ice.chosen_bonus(hit.kind));
+                    let chosen = active(g)?.card_types.iter().find(|(src, _)| *src == uid);
+                    match (bonus, chosen) {
+                        (Some(amount), Some(&(_, kind))) => {
+                            crate::prevention::After::MatchingType { kind, amount }
+                        }
+                        _ => crate::prevention::After::Continue,
+                    }
                 } else {
                     crate::prevention::After::Ice {
                         row: trace7_cards::ice::Template::capture(print, label)
@@ -914,7 +934,7 @@ pub(super) fn resolve_row(
             })],
         )?,
         Tag(n) => g.tag(n)?,
-        TrashAll(target) => targets::trash_all(g, target)?,
+        TrashAll(target) => targets::trash_all(g, uid, target)?,
         Trash(rule) => targets::trash(g, uid, rule)?,
         Install(source) => targets::install(g, uid, source)?,
         PreventStealTrash => super::lock_access(g, uid)?,
@@ -966,19 +986,14 @@ fn displayed_layout<'a>(
         .map(Run::displayed)
         .filter(|r| r.ice == Some(p.uid));
     let entering = live.is_some_and(|r| r.phase.name() == "encounter-ice");
-    (
-        live,
-        layout(g, p, entering, live.map_or(0, |r| r.encounter_rows)),
-    )
+    (live, layout(g, p, entering))
 }
 
-/// Display, activation and refresh all use this order. Only rows generated
-/// from encounter-time statistics consume the snapshot count.
+/// Display, activation and refresh all use this order.
 fn layout<'a>(
     g: &'a Game,
     p: &'a Piece,
     entering: bool,
-    count: usize,
 ) -> impl Iterator<Item = (grants::RowOrigin, Row)> + 'a {
     use grants::RowOrigin;
     let copies = g
@@ -990,7 +1005,10 @@ fn layout<'a>(
     let facts = IceContext { game: g, card: p };
     let native = g
         .ice_text(p)
-        .map(|ice| ice.rows(&facts, count))
+        // Unrezzed ice keeps its printed arrows. Its own modifiers cannot
+        // add or remove rows yet. Independent grants still apply below.
+        .map(|ice| if p.rezzed { ice } else { ice.printed_only() })
+        .map(|ice| ice.rows(&facts))
         .into_iter()
         .flatten()
         .map(|row| {
@@ -1016,21 +1034,6 @@ pub(crate) fn after_damage(
     let Subroutine::Damage(hit) = row.instruction else {
         return Err("Expected damage row");
     };
-    if let AfterDamage::ExtraIfChosenType(amount) = hit.after
-        && let Some(&(_, kind)) = active(g)?
-            .card_types
-            .iter()
-            .find(|(source, _)| *source == uid)
-        && report.trashed.iter().any(|id| id.card().kind == kind)
-    {
-        // Resolve a fresh, preventable packet without replaying this trigger.
-        g.offer_damage(
-            Some(uid),
-            amount.into(),
-            hit.kind,
-            crate::prevention::After::Continue,
-        )?;
-    }
     if hit.ends_run(report) {
         super::end_from_card(g, uid)?;
     } else if matches!(hit.after, AfterDamage::OfferJackOut)

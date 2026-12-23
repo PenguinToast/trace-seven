@@ -239,6 +239,11 @@ pub enum Effect {
     /// Register this instance of an effect, even if the source later leaves play.
     AtRunSuccess,
     EncounterOffer,
+    /// Give this copy the source's extra row and strength for this run.
+    GrantIceRow {
+        ice: u32,
+        strength: i16,
+    },
     OnPass {
         ice: u32,
         offer: crate::selection::Passing,
@@ -328,13 +333,19 @@ pub enum Effect {
     TrashTop,
     /// The Corp trashes the top card of R&D, even for a Runner trigger.
     TrashTopRd,
+    PreventDrawByTrashingRd,
     GainAgendaValue {
         agenda: u32,
         side: Side,
     },
     /// Remove one power counter, then resolve the Emptied ability on the last one.
     Countdown,
-    TrashStack(u8),
+    /// The instruction names the player doing the trashing, which can
+    /// differ from both the owner of the source and the active player.
+    TrashStack {
+        by: Side,
+        count: u8,
+    },
     /// Offer an installation from this batch only, after its trash triggers.
     TrashStackAndInstall {
         count: u8,
@@ -490,7 +501,7 @@ pub enum CorpEffect {
 
     Orders(Orders),
     SelectCards(Selection),
-    DerezToLockBioroids,
+    DerezToLockIceAbilities,
     OptionalDerez,
     OptionalTagForCredits {
         minimum: u8,
@@ -543,6 +554,8 @@ pub enum CorpEffect {
     TrashResources {
         count: u8,
         optional: bool,
+        #[serde(default)]
+        unpreventable: bool,
     },
     /// The Runner chooses the installed cards, then the Corp receives
     /// bad publicity if a card was actually trashed.
@@ -554,7 +567,10 @@ pub enum CorpEffect {
     Recycle(u8),
     RecycleIfChosen(u8),
     /// Return cards from Archives to the bottom of R&D in chosen order.
-    BottomFromArchives(u8),
+    BottomFromArchives {
+        count: u8,
+        optional: bool,
+    },
     TopFromArchives,
     OptionalSearchNonAgenda,
     RevealNonAgenda,
@@ -563,6 +579,9 @@ pub enum CorpEffect {
     },
     OptionalPaidAdvance(i16),
     MatchAdvancementOnOtherIce,
+    /// Load the initial power balance as part of rez. A subsequent gain,
+    /// even one triggered by that rez, is a separate ChangePower.
+    LoadPower(i16),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -605,7 +624,10 @@ pub enum RunnerEffect {
         credit_change: i16,
     },
     SpendPowerIfAny,
-    PayInstalledVirusPair,
+    PayInstalledVirusesForDraw {
+        cost: u8,
+        requested: u8,
+    },
     DrawForBadPublicity(u8),
     TrashInstalled,
     Boost(i16),

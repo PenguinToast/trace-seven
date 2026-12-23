@@ -259,10 +259,7 @@ impl Seat<'_> {
             let remote = site.id != "hq" && site.id != "rd";
             let priority = if remote { 1.2 } else { 1. } / (site.ice.len() as f64).sqrt();
             let expiry = if remote && !site.root.is_empty() {
-                self.memory
-                    .knowledge
-                    .remote(self.view, site, self.opponent)
-                    .estimate
+                self.score_window(site).ready
             } else {
                 0.
             };
@@ -428,7 +425,7 @@ impl Seat<'_> {
         let scores = v
             .offers
             .iter()
-            .map(|a| self.rank(a) as f64 / 10.)
+            .map(|a| self.menu_score(a) as f64 / 100.)
             .collect::<Vec<_>>();
         let mut best = scores.iter().copied().fold(0., f64::max);
         if best >= 9. {

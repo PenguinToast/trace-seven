@@ -8,6 +8,10 @@ use trace7_cards::{ability::Requirement, eligibility::AccessBenefit, orders::Pla
 pub(super) fn useful_target(g: &Game, source: &Piece, target: Requirement) -> bool {
     let concealed = match target {
         Requirement::Archives => g.corp.discard.iter().any(|p| !p.faceup),
+        Requirement::TemporaryRezTarget => g.corp_targets().any(|p| !p.faceup && !p.rezzed),
+        Requirement::InstallableIce => {
+            !g.corp.hand.is_empty() || g.corp.discard.iter().any(|p| !p.faceup)
+        }
         Requirement::AdvancementTarget(placement) => g.corp_targets().any(|p| {
             !p.rezzed
                 && !p.faceup

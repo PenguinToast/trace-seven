@@ -35,7 +35,7 @@ pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{
     after_first_event, collect_observers, ice_rezzed, observe, played, queue as queue_observers,
 };
-pub(crate) use reactions::{archive_replacements, exchange};
+pub(crate) use reactions::{archive_replacements, exchange, swap_ice};
 pub use returns::AfterInstall;
 mod routes;
 pub mod stack;
@@ -43,7 +43,7 @@ pub mod targets;
 pub(crate) use depths::heap_installable;
 pub use install::memory_cost;
 pub use install::{
-    ProgramReview, conflicts, cost, enforce_memory, install_price, max_memory, memory,
+    PaidInstall, ProgramReview, conflicts, cost, enforce_memory, install_price, max_memory, memory,
     needs_memory, printed_cost, replacement_options,
 };
 pub(crate) use reactions::{agenda_accessed, bypassed};
@@ -524,16 +524,14 @@ pub enum Pending {
     CombinedPump {
         source: Uid,
         from: Uid,
-        preferred: Option<i16>,
         fee: i16,
     },
     VariablePump {
         source: Uid,
-        preferred: Option<i16>,
+        from: Uid,
     },
     BuyPower {
         source: Uid,
-        preferred: Option<i16>,
     },
     MarkIce {
         source: Uid,
@@ -886,8 +884,10 @@ fn action_sources(g: &Game) -> impl Iterator<Item = &Piece> {
 }
 
 impl Game {
-    pub(crate) fn used_hardware(&mut self, uid: Uid) -> Result<()> {
-        if self.run.is_some()
+    /// Mark the use once. A payment collects this occurrence alongside the
+    /// other accounts it debited instead of opening a separate window.
+    pub(crate) fn note_first_run_hardware_use(&mut self, uid: Uid) -> bool {
+        if self.active_run().is_some()
             && self.runner_state.hardware_during_run != Some(self.serial)
             && self
                 .rig
@@ -895,6 +895,14 @@ impl Game {
                 .any(|p| p.uid == uid && p.faceup && p.id.card().kind == Kind::Hardware)
         {
             self.runner_state.hardware_during_run = Some(self.serial);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn used_hardware(&mut self, uid: Uid) -> Result<()> {
+        if self.note_first_run_hardware_use(uid) {
             notify(self, Event::FirstRunHardwareUse)?;
         }
         Ok(())
@@ -1264,7 +1272,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                         .map(|n| Action::Runner(Choice::Amount(n))),
                 );
             }
-            Pending::BuyPower { source, .. } => power::options(g, *source, out),
+            Pending::BuyPower { source } => power::options(g, *source, out),
             Pending::HoldFromGrip { .. }
             | Pending::HoldPrograms { .. }
             | Pending::InstallHeld { .. } => holding::options(g, pending, out),
@@ -1531,7 +1539,11 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         }
         Cost::ClickPower(n) => {
             let purpose = match ability.effects() {
-                [Effect::Draw(count)] => Some(crate::CounterPurpose::Draw(*count)),
+                [Effect::Draw(count)] => Some(crate::CounterPurpose::Draw {
+                    requested: *count,
+                    cost: n,
+                    remaining: 0,
+                }),
                 _ => None,
             };
             g.spend_power_for(uid, n, purpose)?;
@@ -1911,9 +1923,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 run::extra_access(g, n as usize)?;
                 finish(g)
             }
-            Pending::CombinedPump {
-                source, from, fee, ..
-            } => {
+            Pending::CombinedPump { source, from, fee } => {
                 let Choice::Amount(n) = *choice else {
                     return Err(INVALID);
                 };
@@ -1927,7 +1937,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 finish(g)?;
                 g.pay_mixed_boost(source, n, n)
             }
-            Pending::BuyPower { source, .. } => power::resume(g, source, choice),
+            Pending::BuyPower { source } => power::resume(g, source, choice),
             Pending::HoldFromGrip { .. }
             | Pending::HoldPrograms { .. }
             | Pending::InstallHeld { .. } => holding::resume(g, pending, choice),
@@ -2009,6 +2019,7 @@ pub(crate) fn search_stack(g: &mut Game, next: After) -> Result<()> {
         .corp
         .scored
         .iter()
+        .chain(g.copied_agenda())
         .any(|p| g.matches_trigger(p, Event::SearchedStack))
     {
         return after(g, next);
@@ -2272,7 +2283,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                 )
             }
         }
-        RunnerEffect::PayInstalledVirusPair => virus::pay_installed(g, uid, 2),
+        RunnerEffect::PayInstalledVirusesForDraw { cost, requested } => {
+            virus::pay_installed(g, uid, cost, requested)
+        }
         RunnerEffect::RevealEquipment => {
             let Some(top) = g.runner.deck.first() else {
                 return Ok(());

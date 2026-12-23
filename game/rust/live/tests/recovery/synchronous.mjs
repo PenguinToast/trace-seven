@@ -38,6 +38,15 @@ export const continuations = [
   ...after('TurnEnded', 1814),
 ].sort(([left], [right]) => left - right)
 
+// The payment already removed the source and reset its counters. Bind
+// the original pre-trash amount from the continuation, never the oracle
+// balance delta (which may be capped by the opponent's remaining credits).
+export const cashouts = [
+  [1106, 'advancement'], [1108, 'advancement'],
+  [1596, 'credits'], [1598, 'credits'], [1599, 'power'],
+  [1684, 'power'], [1696, 'credits'],
+].map(([i, counter]) => [i, { counter, completed: 0 }])
+
 export function synchronous(item, index, expected, material, hash, resume) {
   const { owner, progress, image, facts } = item.settlement
   const links = new PositionLinks()

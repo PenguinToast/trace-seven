@@ -306,6 +306,26 @@ impl ApproachOffer {
 }
 
 impl Definition {
+    /// Only local access modifiers and explicitly retained reactions keep
+    /// their source when a rezzed upgrade is trashed during access. Other
+    /// text on the same card stops applying when it leaves play.
+    pub fn persists_after_access_trash(&self) -> bool {
+        use crate::Modifier::*;
+        !self.persistent_events.is_empty()
+            || self.modifiers.iter().any(|modifier| {
+                matches!(
+                    modifier,
+                    StealClicksHere(_)
+                        | AssetTrashCostHere(_)
+                        | StealCreditsHere(_)
+                        | StealNetHere(_)
+                        | StealGripHere(_)
+                        | StealRequiresCopy
+                        | LimitOtherAccess
+                )
+            })
+    }
+
     /// Registration checks that each source has at most one approach offer.
     pub fn approach_offer(&self) -> Option<ApproachOffer> {
         self.triggers

@@ -74,6 +74,21 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     value == &T::default()
 }
 
+/// A counter emptied in play is still present. Removing a counter type or
+/// moving the card clears the marker. Unused cards omit this entire field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct EmptyCounters {
+    #[serde(skip_serializing_if = "is_default")]
+    advancement: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    credits: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    power: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    virus: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Piece {
     #[serde(default, skip_serializing_if = "is_default")]
@@ -107,15 +122,10 @@ pub struct Piece {
     /// Set by an actual score ability, including replayed score text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scored_turn: Option<u32>,
-    /// Spending the last counter leaves a public zero until the card moves.
     #[serde(default, skip_serializing_if = "is_default")]
-    pub advancement_spent: bool,
+    empty: EmptyCounters,
     #[serde(default, skip_serializing_if = "is_default")]
     pub credit_spent: i16,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub empty_credit_counter: bool,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub power_spent: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub agenda: i16,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -379,8 +389,8 @@ pub struct Game {
     pub received_tag: bool,
     #[serde(default)]
     pub next_clicks: i16,
-    #[serde(default)]
-    pub bioroid_lock: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub printed_ice_locks: Vec<Source>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub advance_blocked: bool,
     #[serde(default, skip_serializing_if = "is_default")]

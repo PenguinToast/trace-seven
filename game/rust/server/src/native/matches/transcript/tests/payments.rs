@@ -318,3 +318,70 @@ fn a_granted_rez_pays_for_the_exact_ice_even_if_another_copy_costs_the_same() {
         assert_eq!(charge["owner"], receipt["at"]);
     }
 }
+
+// outcomesShared.test.ts:100. The action pays the adjusted install price.
+// Resolve the receipt by its public event ID and check the caption separately.
+#[test]
+fn dzmz_discount_names_the_optimizer_and_links_the_unity_install() {
+    use trace7_live::manual::{Action, Side::Runner, id, view::printed_title};
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":30,
+            "hand":["unity","cleaver"],"deck":["sure_gamble"]},
+        "rig":["dzmz_optimizer","t400_memory_diamond"]
+    }))
+    .unwrap();
+    for _ in 0..2 {
+        let actor = game.trusted_game().side;
+        let Some(i) = game.menu(actor).iter().position(|a| a == &Action::Continue) else {
+            break;
+        };
+        game.apply(actor, game.revision(), i).unwrap();
+    }
+    let unity = game
+        .trusted_game()
+        .runner
+        .hand
+        .iter()
+        .find(|p| p.id.name() == "unity")
+        .unwrap()
+        .uid;
+    let install = game
+        .menu(Runner)
+        .iter()
+        .find(|a| matches!(a, Action::Install { uid, .. } if *uid == unity))
+        .unwrap()
+        .clone();
+    let views = submit_as(&mut game, install, "play");
+    let v = &views[Runner as usize];
+    let charge = &v["resources"][0];
+    assert_eq!(charge["amount"], -2);
+    assert_eq!(charge["sourceId"], "unity");
+    let price = v["boardReceipts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rfind(|r| r["kind"] == "price")
+        .unwrap();
+    assert_eq!(price["base"], 3);
+    assert_eq!(price["paid"], 2);
+    assert_eq!(
+        price["parts"],
+        json!([{"label":printed_title(id("dzmz_optimizer").unwrap()),"amount":-1}])
+    );
+    let event = v["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["eventId"] == price["event"])
+        .unwrap();
+    assert_eq!(event["kind"], "install");
+    assert_eq!(event["id"], "unity");
+    assert_eq!(charge["cause"]["event"], event["eventId"]);
+    let lines = v["logMessages"].as_array().unwrap();
+    let offset = v["logCount"].as_u64().unwrap() - price["at"].as_u64().unwrap();
+    let line = &lines[lines.len() - 1 - offset as usize]["message"];
+    assert_eq!(line["key"], "Runner installs {card}");
+    assert_eq!(line["args"]["card"], printed_title(id("unity").unwrap()));
+}

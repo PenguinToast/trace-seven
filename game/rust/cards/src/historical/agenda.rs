@@ -140,7 +140,10 @@ pub(crate) const fn hades_fragment<const COUNT: u8>() -> Definition {
         triggers: const {
             &[on(
                 Event::TurnStarted,
-                Effect::Corp(CorpEffect::BottomFromArchives(COUNT)),
+                Effect::Corp(CorpEffect::BottomFromArchives {
+                    count: COUNT,
+                    optional: true,
+                }),
             )]
         },
         ..Definition::EMPTY
@@ -426,7 +429,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     badge: Badge::Verb(Key("Rez")),
                     ..Offer::new(Key("Rez"))
                 },
-            )],
+            )
+            .useful_when(Requirement::TemporaryRezTarget)],
             ..Definition::EMPTY
         },
     ),
@@ -456,7 +460,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     badge: Badge::Verb(Key("Install ice")),
                     ..Offer::new(Key("Install ice"))
                 },
-            )],
+            )
+            .useful_when(Requirement::InstallableIce)],
             ..Definition::EMPTY
         },
     ),
@@ -495,7 +500,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "personality_profiles",
         &Definition {
             triggers: &[
-                when(Event::HeapProgramInstalled, random_grip),
+                when(Event::HeapInstalled, random_grip),
                 when(Event::SearchedStack, random_grip),
             ],
             ..Definition::EMPTY
@@ -751,7 +756,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::Advanced, |_| {
                 Decision::Apply(|g| {
                     let mill = if g.context().advancement >= 4 { 2 } else { 1 };
-                    g.queue(&[Effect::TrashStack(mill)])
+                    g.queue(&[Effect::TrashStack {
+                        by: Side::Corp,
+                        count: mill,
+                    }])
                 })
             })],
             ..Definition::EMPTY
@@ -954,7 +962,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         side: Corp,
                         prompt: Prompt::Source,
                         yes: Branch::new(Label::AnswerWith(Key("Spend 1 agenda counter")), |g| {
-                            g.remove_agenda_counters(Corp, 1)?;
+                            g.spend_agenda_counters(1)?;
                             g.queue(&[Effect::LoseClicks(Runner, 1)])
                         }),
                         no: Branch::new(Label::Answer, |_| Ok(())),
@@ -1220,6 +1228,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Corp(CorpEffect::TrashResources {
                     count: 1,
                     optional: false,
+                    unpreventable: true,
                 }),
             )],
             ..Definition::EMPTY

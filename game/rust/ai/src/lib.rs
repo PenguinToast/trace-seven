@@ -412,12 +412,16 @@ fn observe_choice(
         memory.psi.observe(view, level);
     }
     memory.intent.observe(view, level);
-    let preferred = match replay {
-        Some(i) => i,
-        None => Seat::new(view, &memory, ctx)
-            .preferred()
-            .ok_or("Missing acting menu")?,
+    let seat = Seat::new(view, &memory, ctx);
+    let planning = listed && !seat.corp() && view.run.is_none() && view.phase == "action";
+    // A recorded choice may have changed the ordinary pilot's recommendation.
+    // Recover that intention only when the recorded action starts the plan.
+    let pilot = match replay {
+        Some(i) if !planning => i,
+        _ => seat.preferred().ok_or("Missing acting menu")?,
     };
+    let plan = planning.then(|| seat.visit_plan(pilot)).flatten();
+    let preferred = replay.unwrap_or_else(|| plan.as_ref().map_or(pilot, |p| p.index));
     let guarded = if practice {
         memory.visits.avoid(view, level, preferred)
     } else {
@@ -425,6 +429,11 @@ fn observe_choice(
     };
     let index = replay.unwrap_or(guarded);
     let selected = view.offers.get(index).ok_or("Invalid selected offer")?;
+    if planning {
+        memory.runs.goal = plan.filter(|p| p.index == index).map(|p| p.goal);
+    } else if listed && !view.side.is_corp() && view.phase == "access" {
+        memory.runs.after_steal(view, selected);
+    }
     let mut intent = std::mem::take(&mut memory.intent);
     intent.remember_for(&Seat::new(view, &memory, ctx), selected);
     memory.intent = intent;

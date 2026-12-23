@@ -1045,6 +1045,8 @@ pub enum Selection {
     },
     TagToPreventTrash,
     PenaltyFor(u32, Penalty),
+    /// CR 7.4.6a. The Runner decides whether a new root joins this breach.
+    IncludeInBreach,
 }
 
 pub(crate) const fn selection(effect: Selection) -> Effect {

@@ -817,5 +817,600 @@
     "matrix": {"registrations":true,"count":2,"digest":"844c0e5bfe6fcc396d57206c"},
     "rust": ["rules/src/test_support/board/agenda/operations.rs::no_target_warning_still_allows_an_operation_to_be_played_without_a_target"],
     "digest": "7ac092f075afe1bdf80728e8"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:105",
+    "assertions": ["108:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0ca60e40634df519cfcfe647"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_react_to_the_later_score_run_or_matching_event"],
+    "digest": "e6dfaaed36ca5046afd7695f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:105",
+    "assertions": ["114:42"],
+    "matrix": {"registrations":true,"count":1,"digest":"e4fe016d2caa6a20922cf321"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_react_to_the_later_score_run_or_matching_event"],
+    "digest": "e6dfaaed36ca5046afd7695f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:105",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"d2f80cb9b004197caef8e2e7"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_react_to_the_later_score_run_or_matching_event"],
+    "digest": "e6dfaaed36ca5046afd7695f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:105",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"83a45a1cea231e460b4770c2"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_react_to_the_later_score_run_or_matching_event"],
+    "digest": "e6dfaaed36ca5046afd7695f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:105",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"415b2541caf963043da78356"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_react_to_the_later_score_run_or_matching_event"],
+    "digest": "e6dfaaed36ca5046afd7695f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:105",
+    "assertions": ["115:10"],
+    "matrix": {"registrations":true,"count":1,"digest":"da0691a8923c74d9c4ab5904"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_react_to_the_later_score_run_or_matching_event"],
+    "digest": "e6dfaaed36ca5046afd7695f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:105",
+    "assertions": ["123:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"3c9ec4b0f36e6fb41a2f3ae9"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_react_to_the_later_score_run_or_matching_event"],
+    "digest": "e6dfaaed36ca5046afd7695f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:126",
+    "assertions": ["130:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ee84de50695d683fe297957e"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::door_to_door_checks_existing_tags_when_the_turn_begins"],
+    "digest": "55a0767123da0c1f4de4fa92"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:126",
+    "assertions": ["131:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"410d37889c53308223123adc"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::door_to_door_checks_existing_tags_when_the_turn_begins"],
+    "digest": "55a0767123da0c1f4de4fa92"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:126",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"3732672174e6c5978376afd4"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::door_to_door_checks_existing_tags_when_the_turn_begins"],
+    "digest": "55a0767123da0c1f4de4fa92"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:126",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"50a923b7ee1a93df5e7e95ad"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::door_to_door_checks_existing_tags_when_the_turn_begins"],
+    "digest": "55a0767123da0c1f4de4fa92"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:126",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"c2edc48620bfb864802e64d9"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::door_to_door_checks_existing_tags_when_the_turn_begins"],
+    "digest": "55a0767123da0c1f4de4fa92"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:134",
+    "assertions": ["139:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"50fcd5d7a38413bbea0ee85f"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::kill_switch_traces_once_on_scoring_then_again_on_agenda_access"],
+    "digest": "35d11886b9e963a7d92e7b51"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:134",
+    "assertions": ["142:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e473053703cb085e8bb6de7f"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::kill_switch_traces_once_on_scoring_then_again_on_agenda_access"],
+    "digest": "35d11886b9e963a7d92e7b51"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:134",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"56f7640d4360e4f117cf77ee"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::kill_switch_traces_once_on_scoring_then_again_on_agenda_access"],
+    "digest": "35d11886b9e963a7d92e7b51"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:134",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"8ca22a44741a6da8508f6237"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::kill_switch_traces_once_on_scoring_then_again_on_agenda_access"],
+    "digest": "35d11886b9e963a7d92e7b51"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:134",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"967376b4d4d89c54f4d9c329"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::kill_switch_traces_once_on_scoring_then_again_on_agenda_access"],
+    "digest": "35d11886b9e963a7d92e7b51"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:144",
+    "assertions": ["147:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"949b27f046a644b2d1c5b0fa"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::run_success_and_encounter_are_distinct_windows_for_the_tagging_trace"],
+    "digest": "8bf50f5995dbd57578ddd6bf"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:144",
+    "assertions": ["150:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9bd01ad5618286021d07cf77"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::run_success_and_encounter_are_distinct_windows_for_the_tagging_trace"],
+    "digest": "8bf50f5995dbd57578ddd6bf"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:144",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"e3566403dfe75d12e37e57c5"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::run_success_and_encounter_are_distinct_windows_for_the_tagging_trace"],
+    "digest": "8bf50f5995dbd57578ddd6bf"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:144",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"a88a4279fdf9470e87a854fe"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::run_success_and_encounter_are_distinct_windows_for_the_tagging_trace"],
+    "digest": "8bf50f5995dbd57578ddd6bf"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:144",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"84e89a7096ef8ee3c736ac66"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::run_success_and_encounter_are_distinct_windows_for_the_tagging_trace"],
+    "digest": "8bf50f5995dbd57578ddd6bf"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["157:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9b72507122bd4ddb6646bf54"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["160:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f27bfabf580c11baeba05892"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["161:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3dae1af6d69df86ee6fdb6ec"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["162:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"113ac1488aab019b7b981526"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["164:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"326f64886abdabf8dce36af1"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["165:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"56ad53bffb1635bcd517fd88"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7394028a405befe3376aba6e"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3f8ad24f03c00688a519d92b"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:152",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a851f82d1593ed6e2b3bf9cb"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored"],
+    "digest": "58f8b710412ccb0d2c4d1ed5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["172:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6626fd201370a9fe31f77c36"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["175:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4f0732e75945d457660c59e0"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["178:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f560b217ef973769a59a02b6"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["179:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d14c991d4a6412a0869927c6"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["180:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9af6e57c7ff8b97a4084f78e"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["181:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb0d21399fde6f514f0f6740"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"680619839fdea6571ec207fe"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"48fb393408dd9f1d7987a916"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:167",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"8d2421efc11bc75f57af4a09"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag"],
+    "digest": "7943661b82384a3d77cc0407"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["188:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"2a0afba9022b14a0cdd99951"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["197:7"],
+    "matrix": {"registrations":true,"count":2,"digest":"05b6c03ac42e59f587e71492"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["199:12"],
+    "matrix": {"registrations":true,"count":1,"digest":"7a273ac1b8809e6a15d8aec5"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"5379b5b280b4ac1e33b6b890"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"f370f02636b01a6810337311"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"37c72eb36a2aeeae4c439326"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["198:34"],
+    "matrix": {"registrations":true,"count":1,"digest":"46eef8f9bb4617c4b4375961"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:183",
+    "assertions": ["195:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"6e26c30bcc04baacfa049ac0"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass"],
+    "digest": "18a574ae6438efb4e9785fdb"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:311",
+    "assertions": ["318:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"cadda396ae764e7108746e79"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_affect_the_first_install_price_and_the_runner_discard_limit"],
+    "digest": "39d32041a458957bcf9f3a6f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:311",
+    "assertions": ["319:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"8829c20f657fbee3e85d657a"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_affect_the_first_install_price_and_the_runner_discard_limit"],
+    "digest": "39d32041a458957bcf9f3a6f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:311",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"b3d8ee1813b61c46f372a879"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_affect_the_first_install_price_and_the_runner_discard_limit"],
+    "digest": "39d32041a458957bcf9f3a6f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:311",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"12416280a5cd6250459c796d"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_affect_the_first_install_price_and_the_runner_discard_limit"],
+    "digest": "39d32041a458957bcf9f3a6f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:311",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"87a747d3285c9880f72aca54"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_affect_the_first_install_price_and_the_runner_discard_limit"],
+    "digest": "39d32041a458957bcf9f3a6f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:311",
+    "assertions": ["325:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"523993d58a51dded079b0d6b"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::currents_affect_the_first_install_price_and_the_runner_discard_limit"],
+    "digest": "39d32041a458957bcf9f3a6f"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:328",
+    "assertions": ["332:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3767f7b9f36b290e1d6c139e"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::surveillance_sweep_reverses_the_bid_order_of_the_ice_trace"],
+    "digest": "b2b9c6b257fd73e385c0512a"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:328",
+    "assertions": ["334:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a8033f87f109c818edd8b759"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::surveillance_sweep_reverses_the_bid_order_of_the_ice_trace"],
+    "digest": "b2b9c6b257fd73e385c0512a"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:328",
+    "assertions": ["336:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"06f8df2e82b001488d2dc263"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::surveillance_sweep_reverses_the_bid_order_of_the_ice_trace"],
+    "digest": "b2b9c6b257fd73e385c0512a"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:328",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"e8449365dbf5392ee5d3db1b"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::surveillance_sweep_reverses_the_bid_order_of_the_ice_trace"],
+    "digest": "b2b9c6b257fd73e385c0512a"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:328",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"a1904085a6cc56753c675e98"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::surveillance_sweep_reverses_the_bid_order_of_the_ice_trace"],
+    "digest": "b2b9c6b257fd73e385c0512a"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:328",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"e2da6a32d075f692f0a6ffd1"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::surveillance_sweep_reverses_the_bid_order_of_the_ice_trace"],
+    "digest": "b2b9c6b257fd73e385c0512a"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:339",
+    "assertions": ["344:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"db474cca8fe5a3e13267faed"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::bioroid_click_lock_is_independent_of_the_strength_increase"],
+    "digest": "b8f31b8066d6160ab20442b4"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:339",
+    "assertions": ["345:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"e9b6b60d209a089c41e6b449"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::bioroid_click_lock_is_independent_of_the_strength_increase"],
+    "digest": "b8f31b8066d6160ab20442b4"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:339",
+    "assertions": ["349:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"508b1b6eee0f21fd86bf2900"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::bioroid_click_lock_is_independent_of_the_strength_increase"],
+    "digest": "b8f31b8066d6160ab20442b4"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:339",
+    "assertions": ["351:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"7bd2dbbcceffa95659856c79"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::bioroid_click_lock_is_independent_of_the_strength_increase"],
+    "digest": "b8f31b8066d6160ab20442b4"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:339",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"ae191d41cfb25542b61c6465"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::bioroid_click_lock_is_independent_of_the_strength_increase"],
+    "digest": "b8f31b8066d6160ab20442b4"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:339",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"f33bd6e3a0c25d303a553407"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::bioroid_click_lock_is_independent_of_the_strength_increase"],
+    "digest": "b8f31b8066d6160ab20442b4"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:339",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"54072e6946881de059bc3f3f"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::bioroid_click_lock_is_independent_of_the_strength_increase"],
+    "digest": "b8f31b8066d6160ab20442b4"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:355",
+    "assertions": ["361:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f3ebdc1acf23456635431a05"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::granting_the_barrier_subtype_allows_a_fracter_to_break_enigma"],
+    "digest": "103e295284b466bb4cd3004e"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:355",
+    "assertions": ["362:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1be1211bacb7be762ce75e50"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::granting_the_barrier_subtype_allows_a_fracter_to_break_enigma"],
+    "digest": "103e295284b466bb4cd3004e"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:355",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c4dffb05cf6eb493592c1305"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::granting_the_barrier_subtype_allows_a_fracter_to_break_enigma"],
+    "digest": "103e295284b466bb4cd3004e"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:355",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"909f8f2491b11b6cc79b78b7"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::granting_the_barrier_subtype_allows_a_fracter_to_break_enigma"],
+    "digest": "103e295284b466bb4cd3004e"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:355",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"bf55791edd3dc461a6efee66"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::granting_the_barrier_subtype_allows_a_fracter_to_break_enigma"],
+    "digest": "103e295284b466bb4cd3004e"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:365",
+    "assertions": ["371:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"07c75cb33812e956b2398369"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run"],
+    "digest": "02335db4926276c2156ad704"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:365",
+    "assertions": ["373:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"812e07265ce85f9e38e03aa0"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run"],
+    "digest": "02335db4926276c2156ad704"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:365",
+    "assertions": ["374:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"c0052fca696447cad457907c"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run"],
+    "digest": "02335db4926276c2156ad704"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:365",
+    "assertions": ["375:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b5a04d68e00386eae0ac760e"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run"],
+    "digest": "02335db4926276c2156ad704"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:365",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"49fdcc9c456a8fda1262f6b3"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run"],
+    "digest": "02335db4926276c2156ad704"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:365",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"b6bb301848652857cf7e52d9"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run"],
+    "digest": "02335db4926276c2156ad704"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:365",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"f614e4d827189347c5fcb7f4"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run"],
+    "digest": "02335db4926276c2156ad704"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:379",
+    "assertions": ["387:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1211b9e672ea91b2e651ae95"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_informant_tag_allows_predictive_model_to_score_without_a_permanent_tag"],
+    "digest": "546e23a923d20fe6cc8ecdb5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:379",
+    "assertions": ["388:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"47efa1a317a5d6c59efe6c4e"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_informant_tag_allows_predictive_model_to_score_without_a_permanent_tag"],
+    "digest": "546e23a923d20fe6cc8ecdb5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:379",
+    "assertions": ["389:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dd187144c72c23e19454a161"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_informant_tag_allows_predictive_model_to_score_without_a_permanent_tag"],
+    "digest": "546e23a923d20fe6cc8ecdb5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:379",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c78fb9e46c17f7b977a87c1b"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_informant_tag_allows_predictive_model_to_score_without_a_permanent_tag"],
+    "digest": "546e23a923d20fe6cc8ecdb5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:379",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"d2e231b7934d3c64c976ab87"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_informant_tag_allows_predictive_model_to_score_without_a_permanent_tag"],
+    "digest": "546e23a923d20fe6cc8ecdb5"
+  },
+  {
+    "ts": "tests/matches/operationEffects.test.ts:379",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c217c31139b6a6ff1be28c53"},
+    "rust": ["rules/src/test_support/board/agenda/operations.rs::an_informant_tag_allows_predictive_model_to_score_without_a_permanent_tag"],
+    "digest": "546e23a923d20fe6cc8ecdb5"
   }
 ]

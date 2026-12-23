@@ -143,15 +143,24 @@ fn receipt(a: &Value, b: &Value, full: bool) -> Value {
 
 fn resource(a: &Value, b: &Value, full: bool) -> Value {
     if full {
-        // The source and its message are a single disclosure. Keep the
-        // named row wholesale instead of interpolating the other label.
-        return if a["sourceId"].is_string()
+        // The action and the account are separate disclosures. Retiring a
+        // facedown bank deliberately omits its handle even for its owner.
+        let (source, other) = if a["sourceId"].is_string()
             || !b["sourceId"].is_string() && a["bankUid"].is_string()
         {
-            a.clone()
+            (a, b)
         } else {
-            b.clone()
+            (b, a)
         };
+        let mut row = source.clone();
+        if !source["bank"].is_string() && other["bank"].is_string() {
+            for field in ["bank", "bankMessage", "bankUid"] {
+                if let Some(value) = other.get(field) {
+                    row[field] = value.clone();
+                }
+            }
+        }
+        return row;
     }
     let mut row = receipt(a, b, false);
     if a["sourceId"] != b["sourceId"]
@@ -418,6 +427,26 @@ mod tests {
         let mut unpaired = json!({});
         project(&mut unpaired, &views, false);
         assert!(unpaired.get("events").is_none());
+    }
+
+    #[test]
+    fn full_receipt_keeps_the_action_and_the_other_seats_private_bank_name() {
+        let bank = json!({"bank":"Nico Campaign",
+            "bankMessage":{"key":"@card","args":{"0":"Nico Campaign"}}});
+        let action = json!({"sourceId":"source","source":"Source",
+            "sourceMessage":{"key":"@card","args":{"0":"Source"}}});
+        for (a, b) in [(&bank, &action), (&action, &bank)] {
+            let full = resource(a, b, true);
+            assert_eq!(full["sourceId"], action["sourceId"]);
+            assert_eq!(full["sourceMessage"], action["sourceMessage"]);
+            assert_eq!(full["bank"], bank["bank"]);
+            assert_eq!(full["bankMessage"], bank["bankMessage"]);
+            assert!(full.get("bankUid").is_none());
+            let public = resource(a, b, false);
+            for field in ["sourceId", "bank", "bankMessage", "bankUid"] {
+                assert!(public.get(field).is_none());
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,450 @@
+[
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:7",
+    "assertions": ["13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"55e8e1b28f64adf0aa1f2ae2"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::rex_can_remove_a_bad_publicity_on_its_third_turn"],
+    "digest": "2aa32b856d5ef68134436d28"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:7",
+    "assertions": ["14:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"565817f7ed25d4e8cd46e46b"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::rex_can_remove_a_bad_publicity_on_its_third_turn"],
+    "digest": "2aa32b856d5ef68134436d28"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:7",
+    "assertions": ["15:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f384caf3148ef64f485caba8"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::rex_can_remove_a_bad_publicity_on_its_third_turn"],
+    "digest": "2aa32b856d5ef68134436d28"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:7",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d688f62690d6ebf890b6b36e"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::rex_can_remove_a_bad_publicity_on_its_third_turn"],
+    "digest": "2aa32b856d5ef68134436d28"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:7",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"250f0faa4c7169935fd2158e"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::rex_can_remove_a_bad_publicity_on_its_third_turn"],
+    "digest": "2aa32b856d5ef68134436d28"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:18",
+    "assertions": ["24:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"543e6ede9752a6bb7858ec32"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::clyde_can_save_the_top_card_now_and_trash_the_same_copy_later"],
+    "digest": "d1e1e2439d8dfbca75db34be"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:18",
+    "assertions": ["25:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"997613a1e7aada190df17e9e"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::clyde_can_save_the_top_card_now_and_trash_the_same_copy_later"],
+    "digest": "d1e1e2439d8dfbca75db34be"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:18",
+    "assertions": ["27:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b8c670cbc06d6d757254fbb3"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::clyde_can_save_the_top_card_now_and_trash_the_same_copy_later"],
+    "digest": "d1e1e2439d8dfbca75db34be"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:18",
+    "assertions": ["28:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ed243a8f48480008576d2c1e"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::clyde_can_save_the_top_card_now_and_trash_the_same_copy_later"],
+    "digest": "d1e1e2439d8dfbca75db34be"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:18",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5fc8d0e085aae509ec07dda8"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::clyde_can_save_the_top_card_now_and_trash_the_same_copy_later"],
+    "digest": "d1e1e2439d8dfbca75db34be"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:18",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"65ba809fea177418273ad0ac"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::clyde_can_save_the_top_card_now_and_trash_the_same_copy_later"],
+    "digest": "d1e1e2439d8dfbca75db34be"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:31",
+    "assertions": ["39:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"999af5c3c15bc64056689f73"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::a_second_rezzed_asset_limits_wall_to_wall_to_just_the_advance"],
+    "digest": "18ea438db3992c48abdc9e61"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:31",
+    "assertions": ["40:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2dd0225d5b613f465d97b05e"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::a_second_rezzed_asset_limits_wall_to_wall_to_just_the_advance"],
+    "digest": "18ea438db3992c48abdc9e61"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:31",
+    "assertions": ["41:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3a224e4606d63e7d8c018654"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::a_second_rezzed_asset_limits_wall_to_wall_to_just_the_advance"],
+    "digest": "18ea438db3992c48abdc9e61"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:31",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e8c43e9ff017fb78b02ff13c"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::a_second_rezzed_asset_limits_wall_to_wall_to_just_the_advance"],
+    "digest": "18ea438db3992c48abdc9e61"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:31",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"c27b51c62c1e1993ff954e81"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::a_second_rezzed_asset_limits_wall_to_wall_to_just_the_advance"],
+    "digest": "18ea438db3992c48abdc9e61"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:44",
+    "assertions": ["50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"122a342d367ba82389379fab"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_incorrect_coverage_guess_is_a_private_look_and_pays_nothing"],
+    "digest": "e7182865eeb748b94e81e347"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:44",
+    "assertions": ["51:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dad5a6ea862fd94fb584bda6"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_incorrect_coverage_guess_is_a_private_look_and_pays_nothing"],
+    "digest": "e7182865eeb748b94e81e347"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:44",
+    "assertions": ["52:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"32a835ed498610c345e61d61"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_incorrect_coverage_guess_is_a_private_look_and_pays_nothing"],
+    "digest": "e7182865eeb748b94e81e347"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:44",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"227edaaeb3919cb86a43712d"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_incorrect_coverage_guess_is_a_private_look_and_pays_nothing"],
+    "digest": "e7182865eeb748b94e81e347"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:44",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"0c29e7a786c834d1855df99c"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_incorrect_coverage_guess_is_a_private_look_and_pays_nothing"],
+    "digest": "e7182865eeb748b94e81e347"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7ab9f1460625d650f363da1f"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["63:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e1590607b2ec05b9e92c8e29"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["64:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b49d523a5cee1904710e0ef4"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["65:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"44fd14cd65e164102663eed5"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["67:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a768ee2a00a9d1fabea448cb"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["68:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ebfbed39999dffc6e2f2bf2a"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["69:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e8abc96bc9b3a43035c097b1"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3102a5bd5a1bacb43d6b1f4b"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:55",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"349a12d724c78f5df98edb68"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::cohort_can_reveal_its_own_prior_discard_for_an_advancement"],
+    "digest": "00a2b3bba3b6918b91217690"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:72",
+    "assertions": ["76:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f0717be33c73990bde691ccd"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::paying_for_shi_kyu_in_archives_can_deal_damage_without_changing_the_score"],
+    "digest": "5190bb2bdaf7b4dc82f1c1a8"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:72",
+    "assertions": ["77:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1e46dd13db4c2dc90fb89295"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::paying_for_shi_kyu_in_archives_can_deal_damage_without_changing_the_score"],
+    "digest": "5190bb2bdaf7b4dc82f1c1a8"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:72",
+    "assertions": ["78:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f8dd7cac8b75f9432f38129f"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::paying_for_shi_kyu_in_archives_can_deal_damage_without_changing_the_score"],
+    "digest": "5190bb2bdaf7b4dc82f1c1a8"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:72",
+    "assertions": ["79:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2dadf2b8a1e0c4d3f3b802b0"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::paying_for_shi_kyu_in_archives_can_deal_damage_without_changing_the_score"],
+    "digest": "5190bb2bdaf7b4dc82f1c1a8"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:72",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cb02065f709c793f14e7ff99"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::paying_for_shi_kyu_in_archives_can_deal_damage_without_changing_the_score"],
+    "digest": "5190bb2bdaf7b4dc82f1c1a8"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:72",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"1c7d49f2cd824b16c5358d61"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::paying_for_shi_kyu_in_archives_can_deal_damage_without_changing_the_score"],
+    "digest": "5190bb2bdaf7b4dc82f1c1a8"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:82",
+    "assertions": ["86:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9145ebafc05e6534991a7a4f"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::taking_two_news_team_tags_leaves_the_copy_in_rd"],
+    "digest": "80a3425fb34dfe175298dc12"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:82",
+    "assertions": ["87:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c58aa4c8a3985e960c672470"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::taking_two_news_team_tags_leaves_the_copy_in_rd"],
+    "digest": "80a3425fb34dfe175298dc12"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:82",
+    "assertions": ["88:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b44e4c77b4f0b18813d68118"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::taking_two_news_team_tags_leaves_the_copy_in_rd"],
+    "digest": "80a3425fb34dfe175298dc12"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:82",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1106693e134a91165c33222a"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::taking_two_news_team_tags_leaves_the_copy_in_rd"],
+    "digest": "80a3425fb34dfe175298dc12"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:82",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"859ac3ddad9f142fa22afbf8"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::taking_two_news_team_tags_leaves_the_copy_in_rd"],
+    "digest": "80a3425fb34dfe175298dc12"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:91",
+    "assertions": ["97:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c3bc9901e7dd95f222be085d"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_empty_credit_pool_does_not_prevent_zaibatsu_trashing_itself"],
+    "digest": "6a0990e598e232375022bd9f"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:91",
+    "assertions": ["98:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7a31499196c3fc40b2a2f6ca"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_empty_credit_pool_does_not_prevent_zaibatsu_trashing_itself"],
+    "digest": "6a0990e598e232375022bd9f"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:91",
+    "assertions": ["99:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"604efe53e5e6b2a3437e78c0"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_empty_credit_pool_does_not_prevent_zaibatsu_trashing_itself"],
+    "digest": "6a0990e598e232375022bd9f"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:91",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"491bcb0059ea99e78c6e59a0"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_empty_credit_pool_does_not_prevent_zaibatsu_trashing_itself"],
+    "digest": "6a0990e598e232375022bd9f"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:91",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"05ad8d9776e0efde51ddd07c"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::an_empty_credit_pool_does_not_prevent_zaibatsu_trashing_itself"],
+    "digest": "6a0990e598e232375022bd9f"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:102",
+    "assertions": ["111:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"39dd6ca3eb51da56a58ea824"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::discounts_cannot_pay_the_additional_cost_for_a_duplicate_event"],
+    "digest": "d87e6d9d7c71677378545073"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:102",
+    "assertions": ["112:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d68dde5cc06bb6df015d876c"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::discounts_cannot_pay_the_additional_cost_for_a_duplicate_event"],
+    "digest": "d87e6d9d7c71677378545073"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:102",
+    "assertions": ["115:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"367da0a668b489f6035e8319"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::discounts_cannot_pay_the_additional_cost_for_a_duplicate_event"],
+    "digest": "d87e6d9d7c71677378545073"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:102",
+    "assertions": ["116:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"58510165cbff07ca06730566"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::discounts_cannot_pay_the_additional_cost_for_a_duplicate_event"],
+    "digest": "d87e6d9d7c71677378545073"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:102",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"69928c95656f5d7445c2167a"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::discounts_cannot_pay_the_additional_cost_for_a_duplicate_event"],
+    "digest": "d87e6d9d7c71677378545073"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:102",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"7f6ec3efafb97dacd8f27a34"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::discounts_cannot_pay_the_additional_cost_for_a_duplicate_event"],
+    "digest": "d87e6d9d7c71677378545073"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:119",
+    "assertions": ["129:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c6ad9b2cfb5058684b52b9b7"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::planned_assault_waives_student_loans_only_for_the_granted_run"],
+    "digest": "36b1b5c59dc25a1ec3cb3b9c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:119",
+    "assertions": ["130:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0e37091349a27c58a4ad6425"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::planned_assault_waives_student_loans_only_for_the_granted_run"],
+    "digest": "36b1b5c59dc25a1ec3cb3b9c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:119",
+    "assertions": ["131:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3fb8ed1ca4ad7742b0601dcc"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::planned_assault_waives_student_loans_only_for_the_granted_run"],
+    "digest": "36b1b5c59dc25a1ec3cb3b9c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:119",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"be78f31718c9a417e1a01b86"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::planned_assault_waives_student_loans_only_for_the_granted_run"],
+    "digest": "36b1b5c59dc25a1ec3cb3b9c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:119",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"7f9173c4ffafd1e1d47c1fc8"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::planned_assault_waives_student_loans_only_for_the_granted_run"],
+    "digest": "36b1b5c59dc25a1ec3cb3b9c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:134",
+    "assertions": ["150:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"93abe13291f9c1c1458722f3"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::bribery_quotes_the_discounted_bid_plus_the_full_student_loans_cost"],
+    "digest": "e2ecad4612e4c91e180fb21c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:134",
+    "assertions": ["151:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"efe393bf6089d78c5b85ad0f"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::bribery_quotes_the_discounted_bid_plus_the_full_student_loans_cost"],
+    "digest": "e2ecad4612e4c91e180fb21c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:134",
+    "assertions": ["152:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"2cd5f38b6a0906034813b9c0"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::bribery_quotes_the_discounted_bid_plus_the_full_student_loans_cost"],
+    "digest": "e2ecad4612e4c91e180fb21c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:134",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"5077c2c68394b521f78f20e4"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::bribery_quotes_the_discounted_bid_plus_the_full_student_loans_cost"],
+    "digest": "e2ecad4612e4c91e180fb21c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:134",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"ecb00279ac17151324f4a45e"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::bribery_quotes_the_discounted_bid_plus_the_full_student_loans_cost"],
+    "digest": "e2ecad4612e4c91e180fb21c"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:159",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"564e31a2af3762174496b4c6"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::both_fund_orders_follow_a_pair_of_keep_decisions_on_current_and_older_pools"],
+    "digest": "29d2e285c73d050726019829"
+  },
+  {
+    "ts": "tests/engine/auditAssetModes.test.ts:179",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"69f390a794c065fdbb1f3d2b"},
+    "rust": ["rules/src/test_support/board/asset_audit/modes.rs::both_fund_orders_follow_a_pair_of_keep_decisions_on_current_and_older_pools"],
+    "digest": "890cbb853d5a705750054f9d"
+  }
+]

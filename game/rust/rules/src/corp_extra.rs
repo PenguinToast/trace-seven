@@ -59,6 +59,16 @@ impl Game {
     }
 
     pub(crate) fn play_operation(&mut self, uid: Uid) -> Result<()> {
+        self.play_granted_operation(uid, None)
+    }
+
+    /// Bind the grant before paying so the operation owns its cost and
+    /// subsequent choices, including transactions replayed from Archives.
+    fn play_granted_operation(
+        &mut self,
+        uid: Uid,
+        archive: Option<trace7_cards::orders::ArchivePlay>,
+    ) -> Result<()> {
         let id = self
             .piece(uid)
             .filter(|p| self.can_grant_operation(p))
@@ -72,7 +82,7 @@ impl Game {
         }
         let from = self.operation_origin(uid);
         let card = self.take(uid)?;
-        self.play_with_costs(card, None, false, from)
+        self.play_with_costs(card, archive, false, from)
     }
 
     fn operation_origin(&self, uid: Uid) -> crate::Location {
@@ -138,7 +148,12 @@ pub(crate) fn score_reactions(
             }
         }
         if Some(i) == origin {
-            for p in site.ice.iter().filter(|p| p.rezzed) {
+            for p in site
+                .ice
+                .iter()
+                .filter(|p| p.rezzed)
+                .chain(g.persistent_observers(&site.id, Event::ScoredFromServer))
+            {
                 add(p, Event::ScoredFromServer);
             }
         }
@@ -197,13 +212,19 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     } else {
         ability.effects()
     };
+    // Capture the paid effect while the source and its counters are still
+    // available. The trash is a Corp cost, and reactions to that payment
+    // resolve above the effect before its targets are determined.
+    let pay_trash = |g: &mut Game| {
+        crate::run::before_paid_trash(g, uid);
+        g.effects(Corp, uid, effects)?;
+        g.trash_corp_cost(uid)
+    };
     match ability.cost {
         Cost::Pay(n) => g.pay(Corp, n)?,
         Cost::TrashAndPay(n) => {
             g.pay(Corp, n)?;
-            crate::run::before_paid_trash(g, uid);
-            g.effects(Corp, uid, effects)?;
-            return g.trash(uid);
+            return pay_trash(g);
         }
         Cost::Power(n) => g.spend_power(uid, n)?,
         Cost::TrashAfterSelection | Cost::SelectPayment => {}
@@ -214,8 +235,7 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             if n > 0 {
                 g.spend_advancement(uid, n)?;
             }
-            crate::run::before_paid_trash(g, uid);
-            g.trash(uid)?;
+            return pay_trash(g);
         }
         // Transfers spend when a legal target is chosen, never on opening
         // the picker or a second time when a pending choice resumes.
@@ -296,9 +316,9 @@ impl Game {
             .collect::<Vec<_>>();
         let mut removed = 0i16;
         for &(card, n) in &removals {
-            self.piece_mut(card.uid)
-                .ok_or("Missing virus holder")?
-                .virus -= n;
+            let holder = self.piece_mut(card.uid).ok_or("Missing virus holder")?;
+            holder.virus -= n;
+            holder.empty.virus = holder.virus == 0;
             removed = removed.saturating_add(n);
         }
         self.record_occurrence(crate::Occurrence::Purged {
@@ -411,7 +431,7 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
             .iter()
             .find(|s| s.ice.first().is_some_and(|p| p.uid == first))
             .map_or(&[][..], |s| s.ice.as_slice()),
-        Batch(Group::RunnerTrashKind(_)) => &g.rig,
+        Batch(Group::RunnerTrashKind { .. }) => &g.rig,
         Batch(Group::OrderTop(_) | Group::ExchangeHand(_)) => &g.corp.hand,
         Batch(Group::ExchangeArchives(_)) => &g.corp.discard,
         Batch(Group::ShuffleRig(_) | Group::NominatePair) => &g.rig,
@@ -445,7 +465,7 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
         FlipArchives { .. } | RecycleFlipped(_) | StackFlipped => &g.corp.discard,
         Recycle(_)
         | RecycleIfChosen(_)
-        | BottomFromArchives(_)
+        | BottomFromArchives { .. }
         | TopFromArchives
         | OptionalRecover => &g.corp.discard,
         ToHq(s) if s.from_archives() => &g.corp.discard,
@@ -491,7 +511,7 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
                     Batch(Group::TrashExceptProgram(_)) => !p.faceup || p.id.card().kind!=Kind::Program,
                     Batch(Group::DerezIceForCost(_)) => p.id.card().kind==Kind::Ice&&p.rezzed,
                     Batch(Group::DerezForDiscount(_)) => p.rezzed,
-                    Batch(Group::RunnerTrashKind(kind)) => p.faceup && p.id.card().kind == kind,
+                    Batch(Group::RunnerTrashKind { kind, .. }) => p.faceup && p.id.card().kind == kind,
                     Batch(Group::TrashForTags | Group::TrashRezzed { .. }) => {
                         p.id.card().side == Corp && p.rezzed && !p.immune_to_trash()
                     }
@@ -834,7 +854,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             out.push(Action::Answer(false));
             return;
         }
-        OptionalDerez | DerezToLockBioroids => {
+        OptionalDerez | DerezToLockIceAbilities => {
             out.extend(derez_targets(g, source).map(|p| Action::Select(p.uid)));
             out.push(Action::Answer(false));
             return;
@@ -875,7 +895,10 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
     if !matches!(
         effect,
         TrashFromHand
-            | BottomFromArchives(1)
+            | BottomFromArchives {
+                optional: false,
+                ..
+            }
             | Batch(Group::OrderIce { .. } | Group::OrderTop(_))
             | Batch(
                 Group::RevealTrashHq(_)
@@ -982,7 +1005,7 @@ pub fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<usize> {
         ToHq(Search::Many { count, .. } | Search::UpTo(count)) => {
             g.corp.deck.len().min(usize::from(count))
         }
-        BottomFromArchives(1) => return None,
+        BottomFromArchives { count: 1, .. } => return None,
         ShuffleInstalledForSteal(count) => usize::from(count),
         RezAttackedIce(n) | DerezScheduledIce(n) => {
             let available = g.temporary_ice(matches!(effect, RezAttackedIce(_))).count();
@@ -991,7 +1014,7 @@ pub fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<usize> {
         KeepFromRd(n) | TrashFromRd(n) => g.corp.deck.len().min(usize::from(n)),
         FlipArchives { count, .. } => g.corp.discard.len().min(usize::from(count)),
         RecycleFlipped(n) => g.flipped_archives.len().min(usize::from(n)),
-        Recycle(n) | RecycleIfChosen(n) | BottomFromArchives(n) => {
+        Recycle(n) | RecycleIfChosen(n) | BottomFromArchives { count: n, .. } => {
             g.corp.discard.len().min(usize::from(n))
         }
         _ => return None,
@@ -1070,7 +1093,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
     let limit = match effect {
         TrashFromHand
         | ShuffleOneFromHq
-        | BottomFromArchives(1)
+        | BottomFromArchives { count: 1, .. }
         | StackFlipped
         | TopFromArchives
         | TrashResources { count: 1, .. }
@@ -1093,7 +1116,10 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         limit
     };
     if !done && g.selected.len() < required && targets(g, source, effect).next().is_some() {
-        let chooser = if matches!(effect, TrashRig { .. } | Batch(Group::RunnerTrashKind(_))) {
+        let chooser = if matches!(
+            effect,
+            TrashRig { .. } | Batch(Group::RunnerTrashKind { .. })
+        ) {
             crate::Side::Runner
         } else {
             Corp
@@ -1220,8 +1246,19 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         return g.return_selected(Corp, source);
     }
     if matches!(effect, TrashResources { .. } | TrashPrograms(_)) {
+        let bypass = matches!(
+            effect,
+            TrashResources {
+                unpreventable: true,
+                ..
+            }
+        );
         for uid in std::mem::take(&mut g.selected) {
-            g.trash_installed(Some(Corp), uid)?;
+            if bypass {
+                g.trash_unpreventable(Corp, uid)?;
+            } else {
+                g.trash_installed(Some(Corp), uid)?;
+            }
         }
         return Ok(());
     }
@@ -1351,22 +1388,15 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 }
                 return Ok(());
             }
-            Group::RunnerTrashKind(kind) => {
-                let mut count = 0;
-                for uid in std::mem::take(&mut g.selected) {
-                    if g.rig.iter().any(|p| p.uid == uid) {
-                        g.trash_by(crate::Side::Runner, uid)?;
-                        count += i16::from(!g.rig.iter().any(|p| p.uid == uid));
-                    }
-                }
-                g.gain(crate::Side::Runner, count)?;
-                return g.effects(
-                    Corp,
+            Group::RunnerTrashKind { per, .. } => {
+                let targets = std::mem::take(&mut g.selected);
+                return crate::runner::protect::Batch::for_credits(
+                    crate::Side::Runner,
+                    targets,
                     source,
-                    &[Effect::Corp(Orders(
-                        trace7_cards::Orders::GainForInstalled(kind, 2),
-                    ))],
-                );
+                    per,
+                )
+                .offer(g);
             }
             Group::TrashForTags => {
                 let targets = std::mem::take(&mut g.selected);
@@ -1629,7 +1659,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         let mut p = g.take(uid)?;
         p.faceup = false;
         g.rotate(&mut p);
-        if matches!(effect, TopFromArchives | BottomFromArchives(_)) {
+        if matches!(effect, TopFromArchives | BottomFromArchives { .. }) {
             g.record_occurrence(crate::Occurrence::DiscardToDeck(Corp));
         }
         if shuffle || effect == TopFromArchives {
@@ -1637,7 +1667,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             g.corp.deck.insert(0, p);
         } else if matches!(
             effect,
-            CycleToBottom | BottomFromHand | BottomFromArchives(_)
+            CycleToBottom | BottomFromHand | BottomFromArchives { .. }
         ) {
             g.corp.deck.push(p);
         } else {
@@ -1767,14 +1797,18 @@ pub(crate) fn apply(
         }
         Orders(rule) => return orders::apply(g, source, answer, rule),
         SelectCards(rule) => return selection::apply(g, source, answer, rule),
-        OptionalDerez | DerezToLockBioroids => {
+        OptionalDerez | DerezToLockIceAbilities => {
             if answer.is_none() && derez_targets(g, source).next().is_some() {
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
             }
             if let Some(Action::Select(uid)) = answer {
-                g.derez(uid)?;
-                if effect == DerezToLockBioroids {
-                    g.bioroid_lock = Some(g.serial);
+                if effect == DerezToLockIceAbilities {
+                    let lock =
+                        crate::Source::from(g.piece(source).ok_or("Missing restriction source")?);
+                    g.resolve_derez(Corp, uid, Some(lock))?;
+                    crate::runner::derezzed(g, uid, false)?;
+                } else {
+                    g.derez(uid)?;
                 }
             }
         }
@@ -1786,7 +1820,7 @@ pub(crate) fn apply(
                 return g.ask(Corp, Corp, source, Effect::Corp(SwapIce(Some(next))));
             }
             Some(Action::Select(next)) => {
-                crate::runner::exchange(g, first.ok_or("Missing ice")?, next)?;
+                crate::runner::swap_ice(g, crate::Side::Corp, first.ok_or("Missing ice")?, next)?;
                 return apply(g, source, None, SwapIce(None));
             }
             Some(Action::Answer(false)) if first.is_some() => {
@@ -2364,11 +2398,11 @@ pub(crate) fn apply(
         PreventSuccess => g.run.as_mut().ok_or("Missing run")?.prevent_success = true,
         Purge => g.purge()?,
         ClearPower => g.clear_power(source)?,
-        ChangePower(amount) => {
+        ChangePower(amount) | LoadPower(amount) => {
             let p = g.piece_mut(source).ok_or("Missing hosted counter source")?;
             let previous = p.power;
             if amount < 0 {
-                p.power_spent |= p.power > 0;
+                p.empty.power |= p.power > 0;
             }
             p.power = p
                 .power
@@ -2377,11 +2411,12 @@ pub(crate) fn apply(
                 .max(0);
             let remaining = p.power;
             let card = crate::Source::from(&*p);
-            let change = g.record_counter(
+            let change = g.record_counter_for(
                 card,
                 crate::CounterKind::Power,
                 remaining - previous,
                 remaining,
+                matches!(effect, LoadPower(_)).then_some(crate::CounterPurpose::Load),
             );
             if source == g.corp.identity.uid && g.has_winning_score(Corp) {
                 g.counter_win(Corp, change);
@@ -2450,7 +2485,7 @@ pub(crate) fn apply(
         | TrashResources { .. }
         | TrashPrograms(_)
         | TrashRig { .. }
-        | BottomFromArchives(_)
+        | BottomFromArchives { .. }
         | TopFromArchives
         | ToHq(Search::Copies { .. } | Search::Many { .. } | Search::UpTo(_) | Search::Sysops(_)) =>
         {

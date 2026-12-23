@@ -1,0 +1,353 @@
+[
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["15:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"940c2e9d3416f737ef44226e"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["17:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f08cd261fd46986410dee8c6"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"8a171fcf78b9f439080865bd"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8e15227c6d27a4dc5d972273"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["22:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"8eb5a50b0b3a6b5cd5bdf04f"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"804965cfc66d59f0131f2ad1"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["24:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"0eba9bb166b47b655bebc06b"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["26:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4ce1686e6eefb35a49718e6f"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["27:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d9d6ffabec017c6c8cc7eaee"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:6",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"e26ed85653bdc31519d69f83"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore"],
+    "digest": "45d00b61ceaea594fee950ed"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:31",
+    "assertions": ["41:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"acea52926a35cb6ef263a4fd"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::a_decline_or_an_empty_bank_stops_only_the_current_batch_of_tag_offers"],
+    "digest": "91983a151913dce142fb1914"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:31",
+    "assertions": ["42:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"8e2ff1f020a34c74db9bd112"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::a_decline_or_an_empty_bank_stops_only_the_current_batch_of_tag_offers"],
+    "digest": "91983a151913dce142fb1914"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:31",
+    "assertions": ["43:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"62ceeaec992b72c8a0fcabbf"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::a_decline_or_an_empty_bank_stops_only_the_current_batch_of_tag_offers"],
+    "digest": "91983a151913dce142fb1914"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:31",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"84bbcab81980a076ddeef17d"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::a_decline_or_an_empty_bank_stops_only_the_current_batch_of_tag_offers"],
+    "digest": "91983a151913dce142fb1914"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:31",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"83bc28d6e82a5dc210d893b6"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::a_decline_or_an_empty_bank_stops_only_the_current_batch_of_tag_offers"],
+    "digest": "91983a151913dce142fb1914"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:47",
+    "assertions": ["55:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"13c7839e528f6bc25a9a49e7"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::an_unresolved_security_tag_prevents_grouping_overseer_declines"],
+    "digest": "1e868611ea0b3e3371ab12ba"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:47",
+    "assertions": ["58:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"80836a75091faa933e56af22"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::an_unresolved_security_tag_prevents_grouping_overseer_declines"],
+    "digest": "1e868611ea0b3e3371ab12ba"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:47",
+    "assertions": ["61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5f29cea4ceaeca103b75dbb1"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::an_unresolved_security_tag_prevents_grouping_overseer_declines"],
+    "digest": "1e868611ea0b3e3371ab12ba"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:47",
+    "assertions": ["62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c9b3f2b7bc6d2c39d67c51a0"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::an_unresolved_security_tag_prevents_grouping_overseer_declines"],
+    "digest": "1e868611ea0b3e3371ab12ba"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:47",
+    "assertions": ["63:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9d64fc02592c7f4b42bac260"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::an_unresolved_security_tag_prevents_grouping_overseer_declines"],
+    "digest": "1e868611ea0b3e3371ab12ba"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:47",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6b61744bb4ee6656d417ad28"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::an_unresolved_security_tag_prevents_grouping_overseer_declines"],
+    "digest": "1e868611ea0b3e3371ab12ba"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:47",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"e8f8fa55062c4e1d16507ef8"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::an_unresolved_security_tag_prevents_grouping_overseer_declines"],
+    "digest": "1e868611ea0b3e3371ab12ba"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:66",
+    "assertions": ["71:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ee9825c3bf71a1d9c116cf6b"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::decoy_can_prevent_the_first_paid_tag_before_the_next_offer"],
+    "digest": "879ac13e64b2695c83c1f885"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:66",
+    "assertions": ["72:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"03c633411341e7becbb57dde"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::decoy_can_prevent_the_first_paid_tag_before_the_next_offer"],
+    "digest": "879ac13e64b2695c83c1f885"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:66",
+    "assertions": ["73:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"56fd535b8bd2d776c0c11707"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::decoy_can_prevent_the_first_paid_tag_before_the_next_offer"],
+    "digest": "879ac13e64b2695c83c1f885"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:66",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7200845230a61fd4ff174c8e"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::decoy_can_prevent_the_first_paid_tag_before_the_next_offer"],
+    "digest": "879ac13e64b2695c83c1f885"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:66",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"124113729164f19869e3902e"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::decoy_can_prevent_the_first_paid_tag_before_the_next_offer"],
+    "digest": "879ac13e64b2695c83c1f885"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:76",
+    "assertions": ["82:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"07e59c26d2c5de210abdd86d"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::nanoetching_can_fund_both_overseer_tags_after_singularity_empties_the_root"],
+    "digest": "de479f760f1f51e69d8df2b5"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:76",
+    "assertions": ["83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dd45f0ddf0b7758acde28241"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::nanoetching_can_fund_both_overseer_tags_after_singularity_empties_the_root"],
+    "digest": "de479f760f1f51e69d8df2b5"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:76",
+    "assertions": ["84:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"87d1fb7ea494cc2ba5735cd9"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::nanoetching_can_fund_both_overseer_tags_after_singularity_empties_the_root"],
+    "digest": "de479f760f1f51e69d8df2b5"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:76",
+    "assertions": ["85:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a6468e16b33984ca1cbb4c90"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::nanoetching_can_fund_both_overseer_tags_after_singularity_empties_the_root"],
+    "digest": "de479f760f1f51e69d8df2b5"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:76",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"79ac437606b68dd785c8e1a1"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::nanoetching_can_fund_both_overseer_tags_after_singularity_empties_the_root"],
+    "digest": "de479f760f1f51e69d8df2b5"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:76",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"b3b4223871588bc38fdedbe2"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::nanoetching_can_fund_both_overseer_tags_after_singularity_empties_the_root"],
+    "digest": "de479f760f1f51e69d8df2b5"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:88",
+    "assertions": ["95:7"],
+    "matrix": {"registrations":true,"count":2,"digest":"4638d5b2bd04c27362aa5da1"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::individual_declines_remain_legal_in_both_timing_modes_and_catalog_pools"],
+    "digest": "752372d2d459cf53ce6283c2",
+    "change": "Earlier pools and Manual timing used to remove the batch shortcut. All live games now use current rules. The catalog stays pinned, and either mode can decline a single tag between payments. Timing may change presentation only."
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:88",
+    "assertions": ["99:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"796dcd3418898a94dd119ad0"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::individual_declines_remain_legal_in_both_timing_modes_and_catalog_pools"],
+    "digest": "752372d2d459cf53ce6283c2"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:88",
+    "assertions": ["100:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"5d1e7743b3330523b98990d2"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::individual_declines_remain_legal_in_both_timing_modes_and_catalog_pools"],
+    "digest": "752372d2d459cf53ce6283c2"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:88",
+    "assertions": ["101:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"aec0393f3fdcb0e359a5f67e"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::individual_declines_remain_legal_in_both_timing_modes_and_catalog_pools"],
+    "digest": "752372d2d459cf53ce6283c2"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:88",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"e6e53f2bc0ad07804329c063"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::individual_declines_remain_legal_in_both_timing_modes_and_catalog_pools"],
+    "digest": "752372d2d459cf53ce6283c2"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:88",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"edbe242e6b5e9b0133cc041c"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::individual_declines_remain_legal_in_both_timing_modes_and_catalog_pools"],
+    "digest": "752372d2d459cf53ce6283c2"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:105",
+    "assertions": ["109:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"b1e7a0df424d886a31378109"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::wanton_destruction_forces_a_corp_trash_without_offering_overseer_tags"],
+    "digest": "682769256f8345995519785b"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:105",
+    "assertions": ["112:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9a67dfb7d9343db05ddf63de"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::wanton_destruction_forces_a_corp_trash_without_offering_overseer_tags"],
+    "digest": "682769256f8345995519785b"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:105",
+    "assertions": ["113:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1cb99752f2ed4d48e1dd6027"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::wanton_destruction_forces_a_corp_trash_without_offering_overseer_tags"],
+    "digest": "682769256f8345995519785b"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:105",
+    "assertions": ["114:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2c978064a14a0c581a4f2eea"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::wanton_destruction_forces_a_corp_trash_without_offering_overseer_tags"],
+    "digest": "682769256f8345995519785b"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:105",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a98d2123ce153fb52c8a3f23"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::wanton_destruction_forces_a_corp_trash_without_offering_overseer_tags"],
+    "digest": "682769256f8345995519785b"
+  },
+  {
+    "ts": "tests/engine/overseerMatrix.test.ts:105",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"30bd3aadd92729930664a16d"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::wanton_destruction_forces_a_corp_trash_without_offering_overseer_tags"],
+    "digest": "682769256f8345995519785b"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:7",
+    "assertions": ["20:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"5de6585c9b05d5bfab0220bd"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::skipping_death_and_taxes_preserves_earlier_and_later_income"],
+    "digest": "e6a428744b07e490c76b6bee"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:7",
+    "assertions": ["21:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"9f6c26366f06a5ec28760581"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::skipping_death_and_taxes_preserves_earlier_and_later_income"],
+    "digest": "e6a428744b07e490c76b6bee"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:7",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fe60051350399dfb28c4d8ad"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::skipping_death_and_taxes_preserves_earlier_and_later_income"],
+    "digest": "e6a428744b07e490c76b6bee"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:7",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"1312459a140d3070bad16f3d"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::skipping_death_and_taxes_preserves_earlier_and_later_income"],
+    "digest": "e6a428744b07e490c76b6bee"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:7",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"a3c1df270322112b726ab1b5"},
+    "rust": ["rules/src/test_support/board/roots/trash.rs::skipping_death_and_taxes_preserves_earlier_and_later_income"],
+    "digest": "e6a428744b07e490c76b6bee"
+  }
+]

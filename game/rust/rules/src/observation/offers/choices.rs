@@ -74,6 +74,12 @@ impl Offer {
                     }
                 }
             }
+            Some(Effect::Corp(CorpEffect::SelectCards(Selection::IncludeInBreach))) => {
+                self.answer = Some(yes);
+                if g.run.as_ref().is_some_and(|r| r.locked) {
+                    self.pick_purpose = Some("accessLimit");
+                }
+            }
             Some(Effect::GainOrDraw { .. }) => self.mode(if yes { "gain" } else { "draw" }),
             Some(
                 Effect::OfferJackOut { .. }
@@ -133,6 +139,7 @@ impl Offer {
                 }
             }
             OrderPart(uid, _) => self.target(b, *uid),
+            SkipWindow { .. } => self.mode("decline"),
             Amount(amount) => self.amount = Some((*amount).into()),
             Pay(n) => {
                 self.mode("pay");

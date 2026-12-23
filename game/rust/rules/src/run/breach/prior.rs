@@ -58,7 +58,7 @@ fn leave(g: &Game, r: &Run, p: &Piece) -> AccessResult {
         let rule = if let Some(source) = r.lock_source {
             Restriction::Run(source)
         } else if let Some(&(_, source)) = r.protected_prints.iter().find(|(id, _)| *id == p.id) {
-            Restriction::Copies(source)
+            Restriction::Copies(source.print)
         } else {
             Restriction::Prohibited
         };

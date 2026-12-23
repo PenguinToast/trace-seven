@@ -9,7 +9,7 @@ pub(crate) const fn remove_publicity_campaign<const CREDITS: i16>() -> Definitio
     Definition {
         triggers: const {
             &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(3))),
+                on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(3))),
                 on(Event::TurnStarted, Effect::Countdown),
                 on(Event::Emptied, Effect::TrashSelf),
                 when(Event::Emptied, |_| {

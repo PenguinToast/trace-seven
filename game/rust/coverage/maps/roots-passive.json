@@ -1,0 +1,991 @@
+[
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:12",
+    "digest": "aca8c5e02c60902fac82b536",
+    "variants": [
+      {
+        "title": "aggressive_secretary can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "aggressive_secretary"
+          }
+        ]
+      },
+      {
+        "title": "allele_repression can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "allele_repression"
+          }
+        ]
+      },
+      {
+        "title": "cerebral_overwriter can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "cerebral_overwriter"
+          }
+        ]
+      },
+      {
+        "title": "charlotte_cacador can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "charlotte_cacador"
+          }
+        ]
+      },
+      {
+        "title": "chekist_scion can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "chekist_scion"
+          }
+        ]
+      },
+      {
+        "title": "clearinghouse can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "clearinghouse"
+          }
+        ]
+      },
+      {
+        "title": "contract_killer can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "contract_killer"
+          }
+        ]
+      },
+      {
+        "title": "drago_ivanov can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "drago_ivanov"
+          }
+        ]
+      },
+      {
+        "title": "expose can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "expose"
+          }
+        ]
+      },
+      {
+        "title": "false_flag can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "false_flag"
+          }
+        ]
+      },
+      {
+        "title": "gene_splicer can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "gene_splicer"
+          }
+        ]
+      },
+      {
+        "title": "ghost_branch can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "ghost_branch"
+          }
+        ]
+      },
+      {
+        "title": "grndl_refinery can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "grndl_refinery"
+          }
+        ]
+      },
+      {
+        "title": "idiosyncresis can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "idiosyncresis"
+          }
+        ]
+      },
+      {
+        "title": "neurostasis can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "neurostasis"
+          }
+        ]
+      },
+      {
+        "title": "ngo_front can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "ngo_front"
+          }
+        ]
+      },
+      {
+        "title": "plan_b can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "plan_b"
+          }
+        ]
+      },
+      {
+        "title": "project_junebug can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "project_junebug"
+          }
+        ]
+      },
+      {
+        "title": "reversed_accounts can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "reversed_accounts"
+          }
+        ]
+      },
+      {
+        "title": "ronin can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "ronin"
+          }
+        ]
+      },
+      {
+        "title": "shattered_remains can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "shattered_remains"
+          }
+        ]
+      },
+      {
+        "title": "test_ground can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "test_ground"
+          }
+        ]
+      },
+      {
+        "title": "thomas_haas can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "thomas_haas"
+          }
+        ]
+      },
+      {
+        "title": "toshiyuki_sakai can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "toshiyuki_sakai"
+          }
+        ]
+      },
+      {
+        "title": "ubiquitous_vig can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "ubiquitous_vig"
+          }
+        ]
+      },
+      {
+        "title": "urtica_cipher can be advanced without revealing the asset",
+        "params": [
+          {
+            "id": "urtica_cipher"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      15,
+      18,
+      19,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::advancing_facedown_assets_keeps_their_identity_private"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:12",
+    "digest": "aca8c5e02c60902fac82b536",
+    "title": "haas_arcology_ai can be advanced without revealing the asset",
+    "params": [
+      {
+        "id": "haas_arcology_ai"
+      }
+    ],
+    "assertions": [
+      15,
+      18,
+      19,
+      23,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::advancing_facedown_assets_keeps_their_identity_private",
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::rezzing_an_advanced_asset_does_not_name_it_in_the_earlier_record"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:29",
+    "digest": "f1478946edd9d359910cfebc",
+    "variants": [
+      {
+        "title": "behold access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "behold"
+          }
+        ]
+      },
+      {
+        "title": "breached_dome access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "breached_dome"
+          }
+        ]
+      },
+      {
+        "title": "byte access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "byte"
+          }
+        ]
+      },
+      {
+        "title": "esca access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "esca"
+          }
+        ]
+      },
+      {
+        "title": "honeyfarm access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "honeyfarm"
+          }
+        ]
+      },
+      {
+        "title": "shock access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "shock"
+          }
+        ]
+      },
+      {
+        "title": "snare access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "snare"
+          }
+        ]
+      },
+      {
+        "title": "space_camp access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "space_camp"
+          }
+        ]
+      },
+      {
+        "title": "pad_campaign access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "pad_campaign"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      43
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::rd_access_logs_only_name_cards_the_viewer_may_see"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:29",
+    "digest": "f1478946edd9d359910cfebc",
+    "variants": [
+      {
+        "title": "behold access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "behold"
+          }
+        ]
+      },
+      {
+        "title": "byte access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "byte"
+          }
+        ]
+      },
+      {
+        "title": "news_team access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "news_team"
+          }
+        ]
+      },
+      {
+        "title": "nightmare_archive access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "nightmare_archive"
+          }
+        ]
+      },
+      {
+        "title": "snare access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "snare"
+          }
+        ]
+      },
+      {
+        "title": "space_camp access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "space_camp"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::rd_reactions_belong_to_the_print_that_was_accessed"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:29",
+    "digest": "f1478946edd9d359910cfebc",
+    "variants": [
+      {
+        "title": "behold access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "behold",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "behold",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "breached_dome access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "breached_dome",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "breached_dome",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "byte access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "byte",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "byte",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "esca access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "esca",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "esca",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "honeyfarm access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "honeyfarm",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "honeyfarm",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "news_team access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "news_team",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "news_team",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "nightmare_archive access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "nightmare_archive",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "nightmare_archive",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "shock access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "shock",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "shock",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "snare access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "snare",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "snare",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "space_camp access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "space_camp",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "space_camp",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      },
+      {
+        "title": "pad_campaign access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "pad_campaign",
+            "@tests/matches/rootsPassive.test.ts:44:5": 0
+          },
+          {
+            "id": "pad_campaign",
+            "@tests/matches/rootsPassive.test.ts:44:5": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      44
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::rd_access_logs_only_name_cards_the_viewer_may_see"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:29",
+    "digest": "f1478946edd9d359910cfebc",
+    "variants": [
+      {
+        "title": "breached_dome access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "breached_dome"
+          }
+        ]
+      },
+      {
+        "title": "esca access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "esca"
+          }
+        ]
+      },
+      {
+        "title": "honeyfarm access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "honeyfarm"
+          }
+        ]
+      },
+      {
+        "title": "shock access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "shock"
+          }
+        ]
+      },
+      {
+        "title": "pad_campaign access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "pad_campaign"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::rd_reactions_belong_to_the_print_that_was_accessed"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:29",
+    "digest": "f1478946edd9d359910cfebc",
+    "variants": [
+      {
+        "title": "news_team access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "news_team"
+          }
+        ]
+      },
+      {
+        "title": "nightmare_archive access from R&D respects printed visibility for both seats and spectators",
+        "params": [
+          {
+            "id": "nightmare_archive"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      38,
+      43
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::rd_access_logs_only_name_cards_the_viewer_may_see"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:50",
+    "digest": "775772d01b24825f94232e4f",
+    "variants": [
+      {
+        "title": "chairman_hiro changes the allotted clicks or hand size for the correct seat",
+        "params": [
+          {
+            "id": "chairman_hiro",
+            "side": "runner",
+            "clicks": 4,
+            "size": 3
+          }
+        ]
+      },
+      {
+        "title": "victoria_jenkins changes the allotted clicks or hand size for the correct seat",
+        "params": [
+          {
+            "id": "victoria_jenkins",
+            "side": "runner",
+            "clicks": 3,
+            "size": 5
+          }
+        ]
+      },
+      {
+        "title": "director_haas changes the allotted clicks or hand size for the correct seat",
+        "params": [
+          {
+            "id": "director_haas",
+            "side": "corp",
+            "clicks": 4,
+            "size": 5
+          }
+        ]
+      },
+      {
+        "title": "cybernetics_court changes the allotted clicks or hand size for the correct seat",
+        "params": [
+          {
+            "id": "cybernetics_court",
+            "side": "corp",
+            "clicks": 3,
+            "size": 9
+          }
+        ]
+      },
+      {
+        "title": "mental_health_clinic changes the allotted clicks or hand size for the correct seat",
+        "params": [
+          {
+            "id": "mental_health_clinic",
+            "side": "runner",
+            "clicks": 4,
+            "size": 6
+          }
+        ]
+      },
+      {
+        "title": "dr_vientiane_keeling changes the allotted clicks or hand size for the correct seat",
+        "params": [
+          {
+            "id": "dr_vientiane_keeling",
+            "side": "runner",
+            "clicks": 4,
+            "size": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      55,
+      56,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::active_roots_adjust_only_the_affected_turn_and_discard_limit"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:63",
+    "digest": "a43ef0ea25fe65b9945f9f51",
+    "title": "Jeeves refunds the third credit action once",
+    "params": [
+      {
+        "left": 2
+      },
+      {
+        "left": 1,
+        "@tests/matches/rootsPassive.test.ts:67:3": 1
+      },
+      {
+        "left": 1,
+        "@tests/matches/rootsPassive.test.ts:67:3": 2
+      },
+      {
+        "left": 0
+      }
+    ],
+    "assertions": [
+      69,
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::jeeves_returns_a_click_only_on_the_third_credit_action"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:63",
+    "digest": "a43ef0ea25fe65b9945f9f51",
+    "title": "Jeeves refunds the third credit action once",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      71,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::jeeves_returns_a_click_only_on_the_third_credit_action"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:74",
+    "digest": "d996c348ffc6688d771e985e",
+    "title": "Genetics Pavilion limits a three-card Diesel to two cards",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      81,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::genetics_pavilion_caps_diesel_at_two_draws"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:84",
+    "digest": "cb88b7fc8e6dca14f0f8cb1c",
+    "title": "Student Loans charges two more to play a second Sure Gamble",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      93,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::student_loans_surcharges_a_second_copy_of_sure_gamble"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:96",
+    "digest": "1dc457e79e8864e69081fc95",
+    "title": "Synchrocyclotron waives only the first Double operation’s additional click",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      102,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::synchrocyclotron_waives_only_the_first_double_surcharge"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:107",
+    "digest": "52d3837078d8e83202673178",
+    "title": "The Board discounts a stolen agenda until the Runner trashes it",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      113,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::trashing_the_board_restores_the_stolen_agendas_value"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:120",
+    "digest": "b68d6fc61a5e5092e1bad3cb",
+    "title": "Magistrate charges for a steal even at a different server",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      126,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::magistrate_taxes_a_steal_from_another_remote"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:129",
+    "digest": "ecb81f95d8f7bc1737c27cc0",
+    "title": "Daily Quest cannot be rezzed during a run on its server",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      136,
+      138,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::daily_quest_remains_unrezzable_during_an_ice_rez_window"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:141",
+    "digest": "af59a25a577f71f7fc9fccbf",
+    "title": "Franchise City publicly reveals an agenda in R&D before the Runner steals it",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      148,
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::franchise_city_scores_before_the_runner_can_steal_from_rd"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:141",
+    "digest": "af59a25a577f71f7fc9fccbf",
+    "title": "Franchise City publicly reveals an agenda in R&D before the Runner steals it",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      149
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/roots.rs::franchise_city_makes_the_steal_target_public_before_the_steal"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:155",
+    "digest": "96453db405a16173020be90a",
+    "title": "Two simultaneous matching trashes from Fractal Threat Matrix charge Storgotic only once",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      164,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::the_first_faction_trash_charges_storgotic_once_for_both_milled_copies"
+    ]
+  },
+  {
+    "ts": "tests/matches/rootsPassive.test.ts:167",
+    "digest": "f0259b44e12e871088c6fb95",
+    "title": "Light the Fire trashes two cards but Hostile Architecture deals damage only once",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      177,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/passive.rs::hostile_architecture_triggers_once_for_both_light_the_fire_trashes"
+    ]
+  }
+]

@@ -57,13 +57,17 @@ impl Seat<'_> {
     /// strongest visible option. Once started use the public source,
     /// preserving its handle so a second copy contributes no counters.
     pub(super) fn installed_accesses(&self, name: &str) -> f64 {
+        self.central_access_width(name, false) as f64
+    }
+
+    fn central_access_width(&self, name: &str, purged: bool) -> i64 {
         let (breach, count) = match name {
             "rd" => (Event::RdBreach, Event::RdAccessCount),
             "hq" => (Event::HqBreach, Event::HqAccessCount),
-            _ => return 1.,
+            _ => return 1,
         };
         if self.level != ARCHITECT {
-            return 1.;
+            return 1;
         }
         let live = self.view.run.as_ref().filter(|r| r.server == name);
         let runner = &self.view.runner;
@@ -101,6 +105,7 @@ impl Seat<'_> {
                 .unwrap_or(0);
         }
         for card in self.rig().filter(|p| !p.suppressed) {
+            let viruses = if purged { 0 } else { card.counters.virus };
             let Some(id) = card.id else { continue };
             let Some(def) = definition(id) else { continue };
             for &m in def.modifiers {
@@ -118,7 +123,7 @@ impl Seat<'_> {
             }
             if live.is_none_or(|r| r.source_handle.as_ref() == Some(&card.uid)) {
                 for e in def.abilities.iter().flat_map(|a| a.effects()) {
-                    best = best.max(source_bonus(e, card.counters.virus));
+                    best = best.max(source_bonus(e, viruses));
                 }
             }
             for e in effects(id, breach) {
@@ -129,14 +134,79 @@ impl Seat<'_> {
             if effects(id, count)
                 .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
             {
-                draws += card.counters.virus;
+                draws += viruses;
             }
             multi |= name == "rd"
                 && effects(id, Event::RdMultiAccess)
                     .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraMultiAccess)));
         }
         let total = draws + best;
-        (total + i64::from(total > 1 && multi)) as f64
+        total + i64::from(total > 1 && multi)
+    }
+
+    /// Compare the breach before and after clearing viruses. Counters on
+    /// a different program cannot extend this attack, and a short pile
+    /// cannot yield more cards than it contains.
+    pub(super) fn purge_multiaccess(&self) -> Option<i64> {
+        use trace7_rules::cards::CorpEffect;
+        let mut prevented = 0;
+        let mut rd_win = false;
+        for (name, size) in [("rd", self.view.corp.deck), ("hq", self.hand.len() as i64)] {
+            let before = self.central_access_width(name, false).min(size);
+            let denied = before - self.central_access_width(name, true);
+            if denied < 3 {
+                continue;
+            }
+            let site = self.server(name);
+            if site.ice.iter().any(|p| {
+                !p.rezzed
+                    && !p.suppressed
+                    && defense::fee(p) <= self.credits
+                    && p.id.is_some_and(|id| {
+                        effects(id, Event::RezzedAgainstThisServer)
+                            .any(|e| matches!(e, Effect::Corp(CorpEffect::Purge)))
+                    })
+            }) {
+                continue;
+            }
+            let odds = if name == "rd" {
+                self.rd_risk(before as usize)
+            } else {
+                Some(self.hq_risk(None, before as usize))
+            };
+            if odds.is_some_and(|(hit, _)| hit == 0.) {
+                continue;
+            }
+            if name == "rd" && odds.is_some_and(|(_, win)| win > 0.) {
+                let guard = self.coverage_after(site, self.credits, None);
+                rd_win = !guard.stop && guard.tax <= self.view.runner.credits as f64;
+            }
+            prevented = prevented.max(denied);
+        }
+        if prevented < 3 {
+            return None;
+        }
+        let bill: i64 = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .flat_map(|id| effects(id, Event::Purged))
+            .filter_map(|e| match e {
+                Effect::TrashRandomHq { count, .. } => Some(i64::from(count)),
+                _ => None,
+            })
+            .sum();
+        let penalty =
+            bill.min(self.hand.len() as i64) * if self.hand.iter().any(agenda) { 5 } else { 2 };
+        Some(if rd_win && prevented >= 4 && penalty == 0 {
+            125
+        } else if 2 * prevented - penalty < 6 {
+            0
+        } else if prevented >= 4 {
+            106
+        } else {
+            76
+        })
     }
 
     /// Moving an agenda out of a crowded HQ can justify a narrow scoring
@@ -284,5 +354,120 @@ impl Seat<'_> {
         }
         let (random, win) = sample(unseen, draws - picks, &prizes, self.needed() - points);
         Some((if hit { 1. } else { random }, win))
+    }
+}
+
+/// Across separate breaches HQ can show the same cards again. Within
+/// each breach a fresh sample excludes cards just accessed in that breach.
+fn hq_samples(size: usize, first: usize, repeat: usize, runs: usize) -> Vec<f64> {
+    let mut mass = vec![0.; size + 1];
+    mass[first.min(size)] = 1.;
+    for _ in 1..runs {
+        for j in 0..repeat.min(size) {
+            for seen in (j..size).rev() {
+                let new = mass[seen] * (size - seen) as f64 / (size - j) as f64;
+                mass[seen] -= new;
+                mass[seen + 1] += new;
+            }
+        }
+    }
+    mass
+}
+
+impl Seat<'_> {
+    /// Count ordinary breaches available to the visible rig next turn.
+    /// Spend hosted money once and refresh bad publicity on each run.
+    fn funded_breaches(&self, site: &Server, wall: defense::Guard) -> usize {
+        if wall.stop {
+            return 0;
+        }
+        let (gate, clicks) = wall.gate.unwrap_or_default();
+        let bad_pub = self.view.corp.bad_pub;
+        let shared = self.run_funding(site) - bad_pub;
+        let mut best = 0;
+        for (spent, tax) in wall.passages() {
+            let per_run = 1 + spent;
+            let max = if site.id == "rd" { 1 } else { 4 / per_run };
+            'attempt: for runs in (best + 1..=max).rev() {
+                let spare = 4 - runs * per_run;
+                if spare < 0 {
+                    continue;
+                }
+                let options = if clicks > 0 {
+                    runs.min(spare / clicks)
+                } else {
+                    0
+                };
+                let clicked = (tax - bad_pub as f64).max(0.);
+                let paid = (tax + gate as f64 - bad_pub as f64).max(0.);
+                for gates in 0..=options {
+                    let money = self.contest_bank(spare - gates * clicks) + shared;
+                    if money as f64 >= gates as f64 * clicked + (runs - gates) as f64 * paid {
+                        best = runs;
+                        break 'attempt;
+                    }
+                }
+            }
+        }
+        best as usize
+    }
+
+    pub(super) fn central_odds(
+        &self,
+        site: &Server,
+        wall: defense::Guard,
+        removed: Option<&Seen>,
+    ) -> Option<(f64, f64)> {
+        let runs = self.funded_breaches(site, wall);
+        if runs == 0 {
+            return Some((0., 0.));
+        }
+        let width = self.installed_accesses(&site.id) as usize;
+        if site.id == "rd" {
+            // An ordinary repeat R&D breach starts at the same top card.
+            return self.rd_risk(width);
+        }
+        let size = self
+            .hand
+            .len()
+            .saturating_sub(usize::from(removed.is_some()));
+        let once: usize = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .flat_map(|d| d.modifiers)
+            .filter_map(|m| match m {
+                Modifier::FirstBreachHq(n) => Some(usize::from(*n)),
+                _ => None,
+            })
+            .sum();
+        let repeat = width.saturating_sub(once).max(1);
+        let mut odds = (0., 0.);
+        for (seen, p) in hq_samples(size, width, repeat, runs)
+            .into_iter()
+            .enumerate()
+        {
+            if p > 0. {
+                let (hit, win) = self.hq_risk(removed, seen);
+                odds.0 += p * hit;
+                odds.1 += p * win;
+            }
+        }
+        Some(odds)
+    }
+
+    pub(super) fn central_relief(&self, site: &Server, ice: &Seen, cash: i64) -> Option<f64> {
+        let before = self.central_odds(site, self.guard(site, cash), None)?;
+        if before.0 == 0. {
+            return Some(0.);
+        }
+        let after = self.coverage_after(site, cash - site.ice.len() as i64, Some(ice));
+        let after = self.central_odds(site, after, Some(ice))?;
+        let reduction = before.0 - after.0 + 2. * (before.1 - after.1);
+        Some(if reduction < 0.1 {
+            0.
+        } else {
+            (5. + 9. * reduction).min(10.5)
+        })
     }
 }

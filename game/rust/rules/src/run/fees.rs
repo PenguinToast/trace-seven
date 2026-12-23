@@ -26,14 +26,20 @@ impl Price {
         // Record each physical toll independently of the event or ability
         // that started the run. A credit debit can itself fire a reaction.
         let mut clicks = Vec::new();
-        if self.clicks > 0 {
+        let mut credits = Vec::new();
+        if !self.free() {
             let site = g.server(server).ok_or("Missing server")?;
-            clicks.extend(charges(g, site, basic).filter_map(|(card, price)| {
-                (price.clicks > 0).then_some((crate::Source::from(card), price.clicks))
-            }));
+            for (card, price) in charges(g, site, basic) {
+                if price.clicks > 0 {
+                    clicks.push((crate::Source::from(card), price.clicks));
+                }
+                if price.credits > 0 {
+                    credits.push((crate::Source::from(card), card.face));
+                }
+            }
         }
         if self.credits > 0 {
-            pay::debit(g, self.credits)?;
+            pay::run_toll(g, self.credits, credits)?;
         }
         for (source, n) in clicks {
             g.spend_from(Side::Runner, n, Some(source))?;

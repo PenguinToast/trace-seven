@@ -13,11 +13,13 @@ mod event_access;
 mod event_economy;
 mod event_ice;
 mod event_installs;
+mod event_outcomes;
 mod event_runs;
 mod event_table;
 mod event_turns;
 mod exchanges;
 mod hardware_choices;
+mod hardware_outcomes;
 mod hardware_payments;
 mod hardware_runs;
 mod hardware_turns;
@@ -33,11 +35,15 @@ mod resource_interrupts;
 mod resource_passives;
 mod resource_rig;
 mod resource_score;
-mod resource_table;
+pub(super) mod resource_table;
 mod rewards;
-mod runner_table;
+pub(super) mod runner_table;
 
-fn starter() -> crate::Game {
+pub(super) fn starter() -> crate::Game {
+    crate::Game::new("rules", starter_decks()).unwrap()
+}
+
+pub(super) fn starter_decks() -> [crate::Deck; 2] {
     let decks: Value = serde_json::from_str(include_str!("../../../../data/decks.json")).unwrap();
     let starter = |key: &str| {
         let list = &decks[key];
@@ -54,18 +60,14 @@ fn starter() -> crate::Game {
                 .collect(),
         }
     };
-    crate::Game::new(
-        "rules",
-        [starter("starter-corp"), starter("starter-runner")],
-    )
-    .unwrap()
+    [starter("starter-corp"), starter("starter-runner")]
 }
 
 fn table(rig: Value, hand: &[&str], ice: Value, scored: &[&str]) -> Board {
     Board::open(position(rig, hand, ice, scored))
 }
 
-fn position(rig: Value, hand: &[&str], ice: Value, scored: &[&str]) -> Value {
+pub(super) fn position(rig: Value, hand: &[&str], ice: Value, scored: &[&str]) -> Value {
     json!({
         "id":"rig", "side":"runner", "target":{"kind":"points"}, "clicks":4, "turns":3,
         "corp":{

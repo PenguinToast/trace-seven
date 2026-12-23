@@ -159,3 +159,61 @@ pub(super) fn reward(
         - bank.goal as f64 * central_win.max(reply_win / (1. + first.score as f64))
         - central_hit * first.score as f64 / 2.
 }
+
+impl Seat<'_> {
+    /// A spare advance can leave a click to install the second agenda
+    /// directly after scoring. Count acceleration only on the older card
+    /// and reserve the entire rez liability before pricing either score.
+    pub(super) fn advance_for_followup(&self, first: &Seen) -> Option<i64> {
+        self.opponent?;
+        let c = &self.view.corp;
+        let points = i64::from(printed(first)?.points?);
+        if self.view.phase != "action"
+            || c.deck <= 1 + mandatory_draw(first)
+            || near_win(c, points)
+            || self.credits < 1
+            || self.clicks < 1
+            || first.cannot_score
+            || !regular(first)
+        {
+            return None;
+        }
+        let site = self
+            .view
+            .servers
+            .iter()
+            .find(|s| !s.ice.is_empty() && s.root.iter().any(|p| p.uid == first.uid))?;
+        let acceleration = self.delayed_advances();
+        let actions = |n: i64| n - acceleration.min(n / 2);
+        let remaining = left(first);
+        // If this turn's advance doesn't bring the next install forward,
+        // preserve the facedown card.
+        if actions(remaining) != 3 || actions(remaining - 1) != 2 {
+            return None;
+        }
+        let refund = self.bank().refund;
+        let funds = self.credits - 1 + refund;
+        let guard = self.coverage_after(site, funds, None);
+        let spare = funds + self.start_income() - guard.paid - 2;
+        if guard.tax == 0.
+            || spare < 1
+            || self.exposes_score(first.id?, site, guard)
+            || (!guard.stop && guard.tax <= (self.contest_bank(3) + self.run_funding(site)) as f64)
+        {
+            return None;
+        }
+        let next = self
+            .hand
+            .iter()
+            .filter(|p| regular(p) && left(p) == 3 && left(p) <= spare + refund)
+            .filter_map(|p| Some(i64::from(printed(p)?.points?)))
+            .max()?;
+        if near_win(c, points + next) {
+            Some(70)
+        } else if remaining == 3 && refund == 0 {
+            None
+        } else {
+            Some(48)
+        }
+    }
+}

@@ -223,7 +223,12 @@ fn play(
             .activity()
             .events
             .iter()
-            .filter(|entry| matches!(entry.fact, trace7_live::manual::Occurrence::RunStarted(_)))
+            .filter(|entry| {
+                matches!(
+                    entry.fact,
+                    trace7_live::manual::Occurrence::RunStarted { .. }
+                )
+            })
             .count();
     }
     assert!(runs >= basic, "{seed} missed a basic run in the journal");

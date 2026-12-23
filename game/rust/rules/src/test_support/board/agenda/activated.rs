@@ -17,7 +17,7 @@ fn use_score(b: &mut Board) {
     b.choose(|a| a["card"] == uid);
 }
 
-fn active(print: &str) -> Board {
+pub(super) fn active(print: &str) -> Board {
     activate(print, json!([{"id":"hq","ice":["ice_wall","fire_wall"]}]))
 }
 

@@ -587,10 +587,7 @@ impl Board<'_> {
                         nested("Pay this cost to trash {0}.", printed(target.id))
                     };
                     v.selection.hint = Some(hint);
-                    v.selection.progress = json!({
-                        "limit": count,
-                        "picked": selected.iter().map(|uid|g.uid(*uid)).collect::<Vec<_>>(),
-                    });
+                    v.selection.picked(g, selected, count.into());
                     prompt.prompt(v);
                 }
             }
@@ -606,13 +603,10 @@ impl Board<'_> {
                         nested("Trash a {0} or end the run", msg(name)).prompt(v);
                     } else if matches!(rule.alternative, TrashChoice::PayOrEnd { explicit: true }) {
                         msg(rule.prompt()).join(" / ", msg("End the run")).prompt(v);
-                    } else if rule.once {
-                        let name = match rule.target {
-                            trace7_cards::ice::TrashTarget::Program => "program",
-                            trace7_cards::ice::TrashTarget::Resource => "resource",
-                            _ => "hardware",
-                        };
-                        nested("Trash one installed {0}", msg(name)).prompt(v);
+                    } else if let trace7_cards::ice::TrashTarget::OneInstalledKind(kind) =
+                        rule.target
+                    {
+                        nested("Trash one installed {0}", msg(kind.name())).prompt(v);
                     } else {
                         msg(rule.prompt()).prompt(v);
                     }
@@ -1643,7 +1637,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             let Some(p) = g.piece(uid) else {
                 return Value::Null;
             };
-            pending::skip_copies(p, false)
+            pending::skip_copies(p, pending::DeclineScope::Encounter)
         }
         BypassDecline => mode(msg("Don’t bypass"), "decline"),
         BypassPower => {
@@ -1951,15 +1945,14 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row
         }
         InstallIce(uid) => {
-            let Some(p) = g.piece(uid) else {
+            let (Some(p), Some((site, source))) = (g.piece(uid), g.inward_ice_install()) else {
                 return Value::Null;
             };
             let mut row = actions::select(g, p, "install");
-            row["fixedServer"] = r.server.as_str().into();
+            row["fixedServer"] = site.into();
             row["installCost"] = 0.into();
-            if let Some(ice) = r.ice {
-                row["serverInstall"] = json!({"server":r.server,"zone":"ice","minimum":0,"cost":0,"inwardFrom":g.uid(ice)});
-            }
+            row["serverInstall"] =
+                json!({"server":site,"zone":"ice","minimum":0,"cost":0,"inwardFrom":g.uid(source)});
             row
         }
         Decline if r.phase == Window::SelectTrash => {
@@ -2090,6 +2083,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     p,
                     event,
                     r.order_key(),
+                    None,
                     r.pending_order().map(|(id, _)| id),
                 );
                 if r.phase == Window::Bypass
@@ -2158,4 +2152,46 @@ pub(super) fn tag(n: u8) -> Value {
     let mut row = mode(label, "take-tag");
     row["subEffect"] = json!({"tag":true});
     row
+}
+
+/// Cite only public effects that widen a strength gap. A run-long effect
+/// retains its public source when the granting card leaves play. A live
+/// modifier must still be active and visible when the Runner asks.
+pub fn strength_requirement(g: &Game, ice: &Piece, tool: &Piece, required: i16) -> Value {
+    let mut names = Vec::new();
+    let mut include = |print| {
+        if !names.contains(&print) {
+            names.push(print);
+        }
+    };
+    if let Some(run) = &g.run {
+        for &(target, origin, delta) in &run.lasting_strength {
+            if target == crate::Source::from(ice)
+                && delta > 0
+                && let Some(source) = origin.cause.source()
+                && source.uid != tool.uid
+            {
+                include(source.print);
+            }
+        }
+    }
+    for (target, positive) in [(ice, true), (tool, false)] {
+        run::with_sources(g, target, |source, delta| {
+            if delta != 0
+                && (delta > 0) == positive
+                && let run::StrengthSource::Contributor(p) = source
+                && p.uid != target.uid
+                && p.uid != tool.uid
+                && g.public_piece(p.uid).is_some()
+            {
+                include(p.id);
+            }
+        });
+    }
+    let gap = number("Requires strength {0}.", required);
+    match Message::series_with(" + ", names.into_iter().map(printed)) {
+        Some(sources) => sources.join("\n", gap),
+        None => gap,
+    }
+    .fields
 }

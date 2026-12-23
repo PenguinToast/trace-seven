@@ -1,0 +1,453 @@
+[
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:157:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:161:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"rabbit_hole resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:162:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:167:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"replicator resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:171:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::searches_shuffle_even_when_a_found_copy_is_declined"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"reboot_p3tri resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::optional_virus_discount_can_spend_the_existing_counter_before_placing_another"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"reboot_p3tri resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::optional_virus_discount_can_spend_the_existing_counter_before_placing_another"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"reboot_p3tri resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::optional_virus_discount_can_spend_the_existing_counter_before_placing_another"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"reboot_p3tri resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::optional_virus_discount_can_spend_the_existing_counter_before_placing_another"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"reboot_p3tri resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::optional_virus_discount_can_spend_the_existing_counter_before_placing_another"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"reboot_p3tri resumes each hardware decision","matrix":{"count":2,"digest":"1d0332725ba9e81ecf62d142"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::optional_virus_discount_can_spend_the_existing_counter_before_placing_another"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"reboot_p3tri resumes each hardware decision","matrix":{"count":2,"digest":"1d0332725ba9e81ecf62d142"},"assertions":["tests/matches/hardware.test.ts:180:13"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::optional_virus_discount_can_spend_the_existing_counter_before_placing_another"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":2,"digest":"e928d3053f86a0a7c98e3ff9"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":2,"digest":"e928d3053f86a0a7c98e3ff9"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":2,"digest":"e928d3053f86a0a7c98e3ff9"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":2,"digest":"e928d3053f86a0a7c98e3ff9"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/hardware.test.ts:187:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"clone_chip resumes each hardware decision","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/hardware.test.ts:188:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":3,"digest":"76f17b91d97b67fdd159713e"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":3,"digest":"76f17b91d97b67fdd159713e"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":3,"digest":"76f17b91d97b67fdd159713e"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":3,"digest":"76f17b91d97b67fdd159713e"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/hardware.test.ts:187:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"simulchip resumes each hardware decision","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/hardware.test.ts:188:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::a_heap_install_pays_the_chip_and_the_second_chip_also_requires_a_sacrifice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":5,"digest":"d943cea9c50e022ab37cc7b7"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":2,"digest":"1d0332725ba9e81ecf62d142"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":2,"digest":"1d0332725ba9e81ecf62d142"},"assertions":["tests/matches/hardware.test.ts:199:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gachapon resumes each hardware decision","matrix":{"count":2,"digest":"1d0332725ba9e81ecf62d142"},"assertions":["tests/matches/hardware.test.ts:200:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declining_the_install_leaves_the_same_number_of_cards_in_the_stack"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/driver.ts:34:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:240:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:241:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:242:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"detente uses hosted agendas","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:243:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::returning_two_hosted_agendas_offers_exactly_one_random_hq_access"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "prognostic_q_loop triggers on a run",
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/branches.rs::a_run_look_preserves_order_and_never_discloses_the_prefix_to_the_corp"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "prognostic_q_loop triggers on a run",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,251,260,261],
+    "rust": ["rules/src/test_support/rig/hardware_choices/branches.rs::a_run_look_preserves_order_and_never_discloses_the_prefix_to_the_corp"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":10,"digest":"3d9dee80ea860eb61f7a051b"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":10,"digest":"3d9dee80ea860eb61f7a051b"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":10,"digest":"3d9dee80ea860eb61f7a051b"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":10,"digest":"3d9dee80ea860eb61f7a051b"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":6,"digest":"37b6ed0d35c47a78344344f6"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":6,"digest":"37b6ed0d35c47a78344344f6"},"assertions":["tests/matches/hardware.test.ts:378:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":6,"digest":"37b6ed0d35c47a78344344f6"},"assertions":["tests/matches/hardware.test.ts:382:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":6,"digest":"37b6ed0d35c47a78344344f6"},"assertions":["tests/matches/hardware.test.ts:386:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":6,"digest":"37b6ed0d35c47a78344344f6"},"assertions":["tests/matches/hardware.test.ts:387:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"the_wizards_chest resumes each hardware decision","matrix":{"count":6,"digest":"37b6ed0d35c47a78344344f6"},"assertions":["tests/matches/hardware.test.ts:388:5"],"rust":["rules/src/test_support/rig/hardware_choices/branches.rs::declaring_each_installable_type_stops_on_its_second_copy_and_shuffles_the_rest"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "madani uses hosted programs",
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/branches.rs::a_held_program_can_move_to_the_rig"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "madani uses hosted programs",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,617],
+    "rust": ["rules/src/test_support/rig/hardware_choices/branches.rs::a_held_program_can_move_to_the_rig"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"forger resumes each hardware decision"},
+      {"title":"recon_drone resumes each hardware decision"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/prevention.rs::a_paid_snare_allows_tag_prevention_and_paid_access_damage_prevention"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "forger resumes each hardware decision",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,489],
+    "rust": ["rules/src/test_support/rig/hardware_choices/prevention.rs::a_paid_snare_allows_tag_prevention_and_paid_access_damage_prevention"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "recon_drone resumes each hardware decision",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,607],
+    "rust": ["rules/src/test_support/rig/hardware_choices/prevention.rs::a_paid_snare_allows_tag_prevention_and_paid_access_damage_prevention"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"airbladex_jsrf_ed responds to net damage"},
+      {"title":"feedback_filter responds to net damage"},
+      {"title":"ramujan_reliant_550_bmi responds to net damage"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/prevention.rs::each_amount_can_save_a_card_or_accept_all_three_net_damage"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"airbladex_jsrf_ed responds to net damage","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]},
+      {"title":"feedback_filter responds to net damage","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]},
+      {"title":"ramujan_reliant_550_bmi responds to net damage","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,573],
+    "rust": ["rules/src/test_support/rig/hardware_choices/prevention.rs::each_amount_can_save_a_card_or_accept_all_three_net_damage"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"heartbeat responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"heartbeat responds to net damage","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"heartbeat responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"heartbeat responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"heartbeat responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"heartbeat responds to net damage","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"heartbeat responds to net damage","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:574:36"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:578:9"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:579:9"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"monolith responds to net damage","matrix":{"count":1,"digest":"44461000d04d1cc06b71ddbf"},"assertions":["tests/matches/hardware.test.ts:582:11"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"buffer_drive responds to net damage","matrix":{"count":3,"digest":"0580ee041cf9be66f584482c"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"buffer_drive responds to net damage","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"buffer_drive responds to net damage","matrix":{"count":3,"digest":"0580ee041cf9be66f584482c"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"buffer_drive responds to net damage","matrix":{"count":3,"digest":"0580ee041cf9be66f584482c"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"buffer_drive responds to net damage","matrix":{"count":3,"digest":"0580ee041cf9be66f584482c"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"buffer_drive responds to net damage","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"buffer_drive responds to net damage","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:587:14"],"rust":["rules/src/test_support/rig/hardware_choices/prevention.rs::trashing_as_a_cost_is_distinct_from_damage_loss_and_recovery"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "plascrete_carapace resumes each hardware decision",
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/prevention.rs::the_corp_operation_can_spend_one_prevention_counter_or_none"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "plascrete_carapace resumes each hardware decision",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,601],
+    "rust": ["rules/src/test_support/rig/hardware_choices/prevention.rs::the_corp_operation_can_spend_one_prevention_counter_or_none"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"doppelganger resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_extra_server_is_offered_only_after_accepting_the_second_run"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"doppelganger resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_extra_server_is_offered_only_after_accepting_the_second_run"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"doppelganger resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_extra_server_is_offered_only_after_accepting_the_second_run"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"doppelganger resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_extra_server_is_offered_only_after_accepting_the_second_run"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"doppelganger resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_extra_server_is_offered_only_after_accepting_the_second_run"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"doppelganger resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_extra_server_is_offered_only_after_accepting_the_second_run"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"doppelganger resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:263:47"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_extra_server_is_offered_only_after_accepting_the_second_run"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"maglectric_rapid_748_mod resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"maglectric_rapid_748_mod resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"maglectric_rapid_748_mod resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"maglectric_rapid_748_mod resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"maglectric_rapid_748_mod resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"maglectric_rapid_748_mod resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"maglectric_rapid_748_mod resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:276:13"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"cataloguer resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"cataloguer resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"cataloguer resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"cataloguer resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"cataloguer resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"cataloguer resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"cataloguer resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:310:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::optional_replacements_spend_only_on_acceptance"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"archives_interface resumes each hardware decision"},
+      {"title":"archives_interface orders two replacements"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::one_and_two_replacements_leave_the_other_archive_copy_in_place"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "archives_interface resumes each hardware decision",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,323],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::one_and_two_replacements_leave_the_other_archive_copy_in_place"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "archives_interface orders two replacements",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,663],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::one_and_two_replacements_leave_the_other_archive_copy_in_place"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "carnivore resumes each hardware decision",
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::trashing_a_zero_access_cost_operation_requires_two_grip_copies"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "carnivore resumes each hardware decision",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,345,346],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::trashing_a_zero_access_cost_operation_requires_two_grip_copies"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"dorm_computer resumes each hardware decision"},
+      {"title":"reboot_stim_graft resumes each hardware decision"},
+      {"title":"net_ready_eyes resumes each hardware decision"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::a_run_spends_one_power_or_boosts_a_specific_breaker"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"dorm_computer resumes each hardware decision","params":[{"@tests/matches/hardware.test.ts:109:9":0}]},
+      {"title":"reboot_stim_graft resumes each hardware decision","params":[{"@tests/matches/hardware.test.ts:109:9":0}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,363],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::a_run_spends_one_power_or_boosts_a_specific_breaker"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "net_ready_eyes resumes each hardware decision",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,369],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::a_run_spends_one_power_or_boosts_a_specific_breaker"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":9,"digest":"52bb721dd15f9e0cb028cfca"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":9,"digest":"52bb721dd15f9e0cb028cfca"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":9,"digest":"52bb721dd15f9e0cb028cfca"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":9,"digest":"52bb721dd15f9e0cb028cfca"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:365:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"severnius_stim_implant resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:366:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"blackguard resumes each hardware decision"},
+      {"title":"zamba resumes each hardware decision"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::exposing_a_forfeit_rez_requires_corp_consent_and_exposure_income_is_optional"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"blackguard resumes each hardware decision","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]},
+      {"title":"zamba resumes each hardware decision","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,463,464],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::exposing_a_forfeit_rez_requires_corp_consent_and_exposure_income_is_optional"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":7,"digest":"01f18e874e9b418cace950f2"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":7,"digest":"01f18e874e9b418cace950f2"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":7,"digest":"01f18e874e9b418cace950f2"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":7,"digest":"01f18e874e9b418cace950f2"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:469:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:470:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:471:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"gpi_net_tap resumes each hardware decision","matrix":{"count":4,"digest":"e5ab528c0b65ed3abd1721c3"},"assertions":["tests/matches/hardware.test.ts:472:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"capybara reacts to a bypass"},
+      {"title":"jeitinho reacts to a bypass"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::after_bypass_hardware_can_leave_play_or_be_installed_from_the_heap"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "capybara reacts to a bypass",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,"tests/matches/driver.ts:34",100,515,516],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::after_bypass_hardware_can_leave_play_or_be_installed_from_the_heap"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"capybara reacts to a bypass","params":[{"@tests/matches/hardware.test.ts:109:9":1}]},
+      {"title":"jeitinho reacts to a bypass","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,515,516],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::after_bypass_hardware_can_leave_play_or_be_installed_from_the_heap"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"flip_switch responds to a trace with 1 installed"},
+      {"title":"flip_switch responds to a trace with 2 installed"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::a_trace_response_trashes_exactly_one_selected_copy"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"flip_switch responds to a trace with 1 installed","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]},
+      {"title":"flip_switch responds to a trace with 2 installed","params":[{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,542],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::a_trace_response_trashes_exactly_one_selected_copy"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"security_chip resumes each hardware decision","matrix":{"count":6,"digest":"46b62242af02b8895d105c5a"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_chip_is_spent_even_when_declining_a_boost_or_stopping_at_one_cloud_breaker"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"security_chip resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_chip_is_spent_even_when_declining_a_boost_or_stopping_at_one_cloud_breaker"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"security_chip resumes each hardware decision","matrix":{"count":6,"digest":"46b62242af02b8895d105c5a"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_chip_is_spent_even_when_declining_a_boost_or_stopping_at_one_cloud_breaker"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"security_chip resumes each hardware decision","matrix":{"count":6,"digest":"46b62242af02b8895d105c5a"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_chip_is_spent_even_when_declining_a_boost_or_stopping_at_one_cloud_breaker"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"security_chip resumes each hardware decision","matrix":{"count":6,"digest":"46b62242af02b8895d105c5a"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_chip_is_spent_even_when_declining_a_boost_or_stopping_at_one_cloud_breaker"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"security_chip resumes each hardware decision","matrix":{"count":4,"digest":"77db515f4f5124f861dcf9ec"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_chip_is_spent_even_when_declining_a_boost_or_stopping_at_one_cloud_breaker"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"security_chip resumes each hardware decision","matrix":{"count":4,"digest":"77db515f4f5124f861dcf9ec"},"assertions":["tests/matches/hardware.test.ts:551:8"],"rust":["rules/src/test_support/rig/hardware_choices/runs.rs::the_chip_is_spent_even_when_declining_a_boost_or_stopping_at_one_cloud_breaker"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "boomerang can shuffle a copy after use",
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::selecting_a_trash_breaker_after_use_puts_one_copy_in_the_stack"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "boomerang can shuffle a copy after use",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,644],
+    "rust": ["rules/src/test_support/rig/hardware_choices/runs.rs::selecting_a_trash_breaker_after_use_puts_one_copy_in_the_stack"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:397:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:398:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"alarm_clock resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:399:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::accepting_the_run_and_paying_for_the_bypass_are_separate_decisions"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":5,"digest":"5c1e97459d3b0b79aedf6f18"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:402:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:403:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"chop_bot_3000 resumes each hardware decision","matrix":{"count":3,"digest":"b0ae6a8ceeb08edc4911f00e"},"assertions":["tests/matches/hardware.test.ts:404:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::a_sacrifice_can_pay_for_either_a_draw_or_tag_removal"],"digest":"d0411fc80f77c242ed60cd19"},
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "solidarity_badge resumes each hardware decision",
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/turns.rs::the_power_spend_can_be_declined_or_used_for_either_reward"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "solidarity_badge resumes each hardware decision",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1},{"@tests/matches/hardware.test.ts:109:9":2}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,417,418],
+    "rust": ["rules/src/test_support/rig/hardware_choices/turns.rs::the_power_spend_can_be_declined_or_used_for_either_reward"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "variants": [
+      {"title":"friday_chip can move a counter at turn start"},
+      {"title":"friday_chip triggers for simultaneous trashes"}
+    ],
+    "assertions": [93,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_choices/turns.rs::a_start_window_transfer_and_a_simultaneous_trash_reward_have_separate_limits"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "friday_chip can move a counter at turn start",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,414],
+    "rust": ["rules/src/test_support/rig/hardware_choices/turns.rs::a_start_window_transfer_and_a_simultaneous_trash_reward_have_separate_limits"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {
+    "ts": "tests/matches/hardware.test.ts:88",
+    "title": "friday_chip triggers for simultaneous trashes",
+    "params": [{"@tests/matches/hardware.test.ts:109:9":0},{"@tests/matches/hardware.test.ts:109:9":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",93,100,651,652],
+    "rust": ["rules/src/test_support/rig/hardware_choices/turns.rs::a_start_window_transfer_and_a_simultaneous_trash_reward_have_separate_limits"],
+    "digest": "d0411fc80f77c242ed60cd19"
+  },
+  {"ts":"tests/matches/hardware.test.ts:88","title":"logos resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/hardware.test.ts:93:7"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::the_runner_can_decline_the_search_after_a_corp_score"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"logos resumes each hardware decision","matrix":{"count":1,"digest":"e10808d43975dc4007310533"},"assertions":["tests/matches/hardware.test.ts:124:5"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::the_runner_can_decline_the_search_after_a_corp_score"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"logos resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:43:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::the_runner_can_decline_the_search_after_a_corp_score"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"logos resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:45:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::the_runner_can_decline_the_search_after_a_corp_score"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"logos resumes each hardware decision","matrix":{"count":4,"digest":"7887722fb54e141f46a11f02"},"assertions":["tests/matches/driver.ts:62:3"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::the_runner_can_decline_the_search_after_a_corp_score"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"logos resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:100:9"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::the_runner_can_decline_the_search_after_a_corp_score"],"digest":"d0411fc80f77c242ed60cd19"},
+  {"ts":"tests/matches/hardware.test.ts:88","title":"logos resumes each hardware decision","matrix":{"count":2,"digest":"bcfb7a8db9728ca64abf09ba"},"assertions":["tests/matches/hardware.test.ts:431:13"],"rust":["rules/src/test_support/rig/hardware_choices/turns.rs::the_runner_can_decline_the_search_after_a_corp_score"],"digest":"d0411fc80f77c242ed60cd19"}
+]

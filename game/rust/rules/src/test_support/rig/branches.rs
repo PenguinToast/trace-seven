@@ -215,7 +215,7 @@ fn a_held_encounter_can_spend_the_new_counter_to_boost_a_different_breaker() {
     assert_eq!(installed(&declined, "takobi").unwrap().power, 1);
     b.answer(true);
     assert_eq!(installed(&b, "takobi").unwrap().power, 2);
-    b.hold_encounter = true;
+    b.hold(Side::Runner, "encounter-ice");
     b.card("takobi");
     b.card("mimic");
     assert_eq!(installed(&b, "takobi").unwrap().power, 0);

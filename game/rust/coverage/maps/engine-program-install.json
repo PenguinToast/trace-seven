@@ -1,0 +1,192 @@
+[
+  {
+    "ts": "tests/engine/programInstall.test.ts:18",
+    "title": "A Runner can review one affordable install, trash multiple programs together, or keep everything",
+    "assertions": [
+      33,
+      34,
+      42,
+      43,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::voluntary_review_retains_the_price_and_restores_both_replacement_branches",
+      "server/src/native/matches/transcript/tests/transactions/program_install.rs::the_review_is_private_but_the_recorded_selection_keeps_both_original_targets"
+    ],
+    "digest": "305623cf5df1d8bd19012e66"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:53",
+    "title": "A mandatory memory decision allows extra trashes but rejects an insufficient or unaffordable set atomically",
+    "assertions": [
+      68,
+      69,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::mandatory_review_rejects_an_invalid_set_without_spending_or_trashing"
+    ],
+    "digest": "e14ab9e8212a73f22452bccf"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:82",
+    "title": "A private next-install stop survives non-program actions and a reload, including a sole automatic Madani install",
+    "assertions": [
+      91,
+      92,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::the_next_program_stop_survives_hardware_and_applies_to_a_single_hosted_install",
+      "server/src/native/matches/transcript/tests/transactions/program_install.rs::only_the_runner_controls_program_reviews_and_neither_setting_survives_in_replay"
+    ],
+    "digest": "1451bf3e338912ce2c6a54b2"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:105",
+    "title": "Arissana shows even one free program before committing to its run-end trash",
+    "assertions": [
+      135,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::a_single_free_program_can_be_reviewed_before_a_run_install_commits"
+    ],
+    "params": [
+      {
+        "id": "marjanah"
+      },
+      {
+        "id": "leech"
+      }
+    ],
+    "digest": "3d08d886d68687580452330f"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:139",
+    "title": "Always privately reviews successive eligible installs, including automatic installs, until the Runner switches back to Smart",
+    "assertions": [
+      147,
+      148,
+      150,
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::switching_off_recurring_reviews_does_not_answer_an_open_review",
+      "server/src/native/matches/transcript/tests/transactions/program_install.rs::only_the_runner_controls_program_reviews_and_neither_setting_survives_in_replay"
+    ],
+    "digest": "163f42788bc2c513eeb57961"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:170",
+    "title": "Neither Always nor Stop at all windows offers a review if the only installed program is the incoming card’s host",
+    "assertions": [
+      186,
+      187,
+      188,
+      189,
+      191,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::a_program_cannot_replace_its_only_host_even_in_manual_windows",
+      "server/src/native/matches/transcript/tests/transactions/program_install.rs::the_hosted_install_retains_the_muse_action_and_cause_under_both_review_policies"
+    ],
+    "params": [
+      {
+        "setting": "stop/program-install/always"
+      },
+      {
+        "setting": "windows"
+      }
+    ],
+    "digest": "240ff6e6931a8b5890a1d525"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:195",
+    "title": "An effect picker protects the incoming host and a later install accounts for its hosted program",
+    "assertions": [
+      214,
+      215,
+      217,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::a_later_replacement_removes_the_hosted_program_together_with_its_host"
+    ],
+    "digest": "766f29ff1f4c90c02a5ec264"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:221",
+    "title": "Dropping on an installed program preselects the exact copy and lets the Runner change their mind",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::the_selected_copy_is_a_suggestion_even_after_reload"
+    ],
+    "digest": "121085b9ddeb34f649c19f2a"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:243",
+    "title": "Choosing an ice host before installation preserves the drop target through recovery",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::choosing_ice_preserves_the_suggestion_without_forcing_a_trash"
+    ],
+    "digest": "11a765a2bb6b8c7fe218c5d1"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:261",
+    "title": "Moving an installed trojan retains its installation, destination and public cause without exposing the ice",
+    "assertions": [
+      272,
+      273,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/program_install.rs::moving_a_trojan_keeps_its_installation_and_public_action_while_hiding_the_destination_print"
+    ],
+    "digest": "e2b57c37249871076a4c77c8"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:261",
+    "title": "Moving an installed trojan retains its installation, destination and public cause without exposing the ice",
+    "assertions": [
+      278,
+      281,
+      282,
+      283,
+      284,
+      285
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/program_install.rs::moving_a_trojan_keeps_its_installation_and_public_action_while_hiding_the_destination_print"
+    ],
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "digest": "e2b57c37249871076a4c77c8"
+  }
+]

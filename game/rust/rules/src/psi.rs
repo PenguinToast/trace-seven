@@ -4,8 +4,9 @@ use crate::{
     Game, Kind, Result, Side,
     Side::{Corp, Runner},
     Uid, definition, pay, runner,
+    triggers::CorpInstruction,
 };
-use trace7_cards::{Effect, Modifier};
+use trace7_cards::{Effect, Event, Modifier, psi::Bids};
 
 /// Only a disclosed pair belongs in history. The sealed Corp amount
 /// lives solely in the private question until the Runner confirms.
@@ -100,38 +101,51 @@ pub(super) fn commit(
         corp: corp as u8,
         runner: n as u8,
     };
-    g.record_occurrence(crate::Occurrence::Psi(reveal));
+    let parent = g.record_occurrence(crate::Occurrence::Psi(reveal));
     let first = g
         .observed
         .reveal_psi(reveal.source.print, [reveal.corp, reveal.runner]);
-    let income: Vec<_> = std::iter::once(&g.corp.identity)
+    let bids = Bids {
+        corp: reveal.corp,
+        runner: reveal.runner,
+        first_this_turn: first,
+    };
+    let mut reactions = Vec::new();
+    let mut income = Vec::new();
+    for p in std::iter::once(&g.corp.identity)
         .chain(&g.corp.scored)
         .chain(g.installed().filter(|p| p.rezzed))
         .filter(|p| !g.suppressed(p.uid))
-        .filter_map(|p| {
-            definition(p.id)?.modifiers.iter().find_map(|m| match *m {
-                Modifier::PsiIncome(n) => Some((p.uid, n)),
-                Modifier::FirstPsiRefund if first => Some((p.uid, corp)),
-                _ => None,
-            })
-        })
-        .collect();
-    for (source, gain) in income {
-        g.income_from(source, gain)?;
+    {
+        let Some(card) = definition(p.id) else {
+            continue;
+        };
+        for modifier in card.modifiers {
+            if let Modifier::PsiIncome(n) = modifier {
+                income.push((p.uid, *n));
+            }
+        }
+        if let Some(effect) = card.secret_bid_response(bids) {
+            reactions.push(CorpInstruction::bound(p.uid, Event::SecretBid, effect));
+        }
     }
-    g.enqueue(
-        Corp,
-        source,
-        event,
-        if corp == n {
-            rule.on_same
-        } else {
-            rule.on_different
-        },
-    );
-    // The secret-bid timing precedes the contest's printed consequence.
-    if corp != n {
-        g.trigger_rezzed_roots(trace7_cards::Event::DifferentSecretBids)?;
-    }
-    Ok(())
+    g.during_event(parent, |g| {
+        // Payment modifiers apply immediately. All observers of the reveal
+        // resolve in the same window before the printed consequence.
+        for (uid, gain) in income {
+            g.income_from(uid, gain)?;
+        }
+        g.enqueue(
+            Corp,
+            source,
+            event,
+            if corp == n {
+                rule.on_same
+            } else {
+                rule.on_different
+            },
+        );
+        g.queue_instructions(Event::SecretBid, Some(source), reactions);
+        Ok(())
+    })
 }

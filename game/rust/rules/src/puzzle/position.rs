@@ -79,7 +79,7 @@ struct Placement {
     #[serde(default)]
     marks: BTreeMap<String, u32>,
     #[serde(default)]
-    hosted: Vec<serde::de::IgnoredAny>,
+    hosted: Vec<Slot>,
 }
 
 #[derive(Deserialize, Default)]
@@ -95,6 +95,13 @@ struct Counters {
 }
 
 impl Slot {
+    fn children(&self) -> &[Slot] {
+        match self {
+            Self::Print(_) => &[],
+            Self::Copy(p) => &p.hosted,
+        }
+    }
+
     fn id(&self) -> PrintId {
         match self {
             Self::Print(id) => *id,
@@ -102,16 +109,50 @@ impl Slot {
         }
     }
 
-    fn supported(&self) -> Result<()> {
-        if let Self::Copy(p) = self
-            && (!p.hosted.is_empty() || p.marks.iter().any(|(k, n)| k != "removed" || *n != 1))
+    fn supported(&self, rig: bool) -> Result<()> {
+        let Self::Copy(p) = self else {
+            return Ok(());
+        };
+        if p.marks.iter().any(|(k, n)| k != "removed" || *n != 1)
+            || (!p.hosted.is_empty() && (!rig || p.faceup == Some(false) || !p.marks.is_empty()))
         {
             return Err(UNSUPPORTED);
+        }
+        for child in &p.hosted {
+            child.supported(false)?;
+            if matches!(child, Self::Copy(c) if c.faceup==Some(false) || c.rezzed==Some(true) || !c.marks.is_empty())
+            {
+                return Err(UNSUPPORTED);
+            }
+        }
+        Ok(())
+    }
+
+    /// Rig attachments are installed copies, distinct from cards a host
+    /// privately stores. Only the former can enter the rig this way.
+    fn place_rig(mut self, g: &mut Game, pool: &mut Vec<Piece>, serial: u32) -> Result<()> {
+        let children = match &mut self {
+            Self::Print(_) => Vec::new(),
+            Self::Copy(p) => std::mem::take(&mut p.hosted),
+        };
+        let host = self.install(pool, serial)?;
+        let parent = host.uid;
+        let index = g.rig.len();
+        g.rig.push(host);
+        for child in children {
+            let mut card = child.install(pool, serial)?;
+            if !crate::runner::targets::can_attach(g, &card, &g.rig[index])
+                || crate::runner::conflicts(g, &card).next().is_some()
+            {
+                return Err(UNSUPPORTED);
+            }
+            card.host = Some(parent);
+            g.rig.push(card);
         }
         Ok(())
     }
     fn take(&self, pile: &mut Vec<Piece>, faceup: bool) -> Result<Piece> {
-        self.supported()?;
+        self.supported(false)?;
         let index = pile
             .iter()
             .position(|p| p.id == self.id())
@@ -139,7 +180,11 @@ impl Slot {
             p.installed = details.installed.unwrap_or(serial);
             p.rezzed = details.rezzed.unwrap_or(p.rezzed);
         }
-        p.faceup = !p.rezzed && p.installs_faceup();
+        // A Runner card may have been installed facedown. Respect the
+        // authored placement instead of applying a fresh install default.
+        if p.id.card().side == Side::Corp {
+            p.faceup = !p.rezzed && p.installs_faceup();
+        }
         Ok(p)
     }
 }
@@ -163,7 +208,7 @@ impl Seat {
     }
 
     fn place(&self, player: &mut Player, pool: &mut Vec<Piece>) -> Result<()> {
-        self.identity.supported()?;
+        self.identity.supported(false)?;
         player.credits = self.credits;
         player.tags = self.tags;
         let mut pile = |cards: &[Slot], up| {
@@ -204,9 +249,16 @@ impl Position {
             .servers
             .iter()
             .flat_map(|s| s.root.iter().chain(&s.ice));
-        for slot in table.clone().chain(&self.rig) {
-            slot.supported()?;
+        for slot in table.clone() {
+            slot.supported(false)?;
         }
+        for slot in &self.rig {
+            slot.supported(true)?;
+        }
+        let rig = self
+            .rig
+            .iter()
+            .flat_map(|s| std::iter::once(s).chain(s.children()));
         let corp = self
             .corp
             .scored
@@ -216,7 +268,7 @@ impl Position {
             .map(Slot::id);
         Ok([
             self.corp.inventory(corp),
-            self.runner.inventory(self.rig.iter().map(Slot::id)),
+            self.runner.inventory(rig.map(Slot::id)),
         ])
     }
 
@@ -268,7 +320,7 @@ impl Position {
         self.runner.removed(&mut g.runner, &mut runner)?;
         g.player_mut(g.active).clicks = self.clicks;
         for slot in self.rig {
-            g.rig.push(slot.install(&mut runner, solver_serial - 2)?);
+            slot.place_rig(&mut g, &mut runner, solver_serial - 2)?;
         }
         for site in self.servers {
             g.ensure_server(&site.id)?;

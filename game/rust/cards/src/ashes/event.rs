@@ -89,7 +89,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "moshing",
         &Definition {
-            requires: &[Condition::OtherCardsInGrip(
+            pay_requires: &[Condition::OtherCardsInGrip(
                 3,
                 "Requires 3 other cards in your grip.",
             )],
@@ -108,7 +108,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "isolation",
         &Definition {
-            requires: &[Condition::InstalledKind(trace7_catalog::Kind::Resource)],
+            pay_requires: &[Condition::InstalledKind(trace7_catalog::Kind::Resource)],
             pay_extra: &[Effect::TrashAsCost(trace7_catalog::Kind::Resource)],
             play: &[Effect::Gain(7)],
             ..Definition::EMPTY
@@ -117,7 +117,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "spec_work",
         &Definition {
-            requires: &[Condition::InstalledKind(trace7_catalog::Kind::Program)],
+            pay_requires: &[Condition::InstalledKind(trace7_catalog::Kind::Program)],
             pay_extra: &[Effect::TrashAsCost(trace7_catalog::Kind::Program)],
             play: &[Effect::Gain(4), Effect::Draw(2)],
             ..Definition::EMPTY
@@ -150,7 +150,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "rejig",
         &Definition {
-            requires: &[Condition::HardwareOrProgramInstalled],
+            pay_requires: &[Condition::HardwareOrProgramInstalled],
             pay_extra: &[Effect::Runner(RunnerEffect::ReturnForDiscount)],
             play: &[Effect::Runner(RunnerEffect::InstallEquipment {
                 discount: 0,

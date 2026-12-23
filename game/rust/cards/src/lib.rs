@@ -93,12 +93,20 @@ pub enum Removal {
 pub struct TranscriptStyle {
     pub look_separator: &'static str,
     pub plain_purge: bool,
+    /// The two sides of a reserve payout are atomic, but their order in
+    /// the player's resource ledger follows the printed instruction.
+    pub pool_first: bool,
 }
 
 impl TranscriptStyle {
     pub const STANDARD: Self = Self {
         look_separator: ", ",
         plain_purge: false,
+        pool_first: false,
+    };
+    pub const POOL_FIRST: Self = Self {
+        pool_first: true,
+        ..Self::STANDARD
     };
 }
 
@@ -127,6 +135,9 @@ pub struct Definition {
     /// Declining this program's encounter trigger has no side effects.
     /// A single explicit decline may cover matching copies on this ice.
     pub decline_encounter: bool,
+    /// A negative answer is inert across identical simultaneous copies,
+    /// including when the subject of this event is itself a source.
+    pub decline_window: Option<reactions::Decline>,
     pub modes: Option<&'static modes::Menu>,
     pub order_rule: Option<&'static orders::Rule>,
     pub amount: Option<&'static orders::Amount>,
@@ -166,6 +177,9 @@ pub struct Definition {
     pub archives_event: Option<Event>,
     /// Observes these events only while this physical copy remains in HQ.
     pub hand_events: &'static [Event],
+    /// Local reactions still active in the original server after the Runner
+    /// trashes a rezzed copy during access. Expire when that run ends.
+    pub persistent_events: &'static [Event],
     pub opening_stack: bool,
     /// Selection stays with the event. The engine additionally checks install legality.
     pub stack_target: Option<fn(trace7_catalog::PrintId) -> bool>,
@@ -231,6 +245,7 @@ impl Definition {
         timing: eligibility::Timing::DEFAULT,
         decline_archives: false,
         decline_encounter: false,
+        decline_window: None,
         modes: None,
         order_rule: None,
         amount: None,
@@ -261,6 +276,7 @@ impl Definition {
         triggers: &[],
         archives_event: None,
         hand_events: &[],
+        persistent_events: &[],
         opening_stack: false,
         stack_target: None,
         starting_rig: &[],
@@ -402,7 +418,7 @@ pub enum Event {
     EncounterFinished,
     AccessedFromRd,
     TechnologyInstalled,
-    DifferentSecretBids,
+    SecretBid,
     FullBreak,
     Played,
     /// After the last granted run and all its nested decisions have completed.
@@ -640,7 +656,8 @@ pub enum Event {
     FirstCompanion,
     FirstStealthSpend,
     FirstInstalledSpend,
-    HeapProgramInstalled,
+    #[serde(alias = "HeapProgramInstalled")]
+    HeapInstalled,
     InstalledSelfFromHeap,
     SponsoredInstall,
     VirusInstalled,
@@ -712,6 +729,7 @@ pub struct Trigger {
 #[derive(Clone, Copy, Debug)]
 enum Body {
     Instruction(Effect),
+    SecretBid(fn(psi::Bids) -> Option<Effect>),
     PublicQuestion(CorpEffect),
     Subject(fn(u32) -> Effect),
     PrintedSubject(fn(u32, PrintId) -> Option<Effect>),
@@ -720,6 +738,13 @@ enum Body {
 }
 
 impl Trigger {
+    const fn secret_bid(bind: fn(psi::Bids) -> Option<Effect>) -> Self {
+        Self {
+            on: Event::SecretBid,
+            body: Body::SecretBid(bind),
+        }
+    }
+
     /// A choice with public terms can also be offered while passing priority.
     /// This declaration is the trigger itself, so the preview and resolution
     /// cannot point at different instructions.
@@ -743,12 +768,19 @@ impl Trigger {
             Body::PublicQuestion(effect) => Some(Effect::Corp(effect)),
             Body::Callback(_) => Some(Effect::Resolve(self.on)),
             Body::Subject(bind) => subject.map(bind),
-            Body::Printed(_) | Body::PrintedSubject(_) => None,
+            Body::Printed(_) | Body::PrintedSubject(_) | Body::SecretBid(_) => None,
         }
     }
 }
 
 impl Definition {
+    pub fn secret_bid_response(&self, bids: psi::Bids) -> Option<Effect> {
+        self.triggers.iter().find_map(|t| match t.body {
+            Body::SecretBid(bind) => bind(bids),
+            _ => None,
+        })
+    }
+
     pub fn recurring_credits(&self) -> Option<bonuses::Balance> {
         if let Some(r) = self.bonuses.recurring {
             return Some(r.amount);
@@ -871,6 +903,8 @@ pub enum Modifier {
     NoBypassHere,
     PrefixOnIce(&'static str),
     PrefixOnHost,
+    /// Intrinsic to the firing ice. Copying an instruction does not copy this limit.
+    SingleRigTrashPerEncounter,
     HostStrength(i16),
     HostStrengthPerPower(i16),
     HostSubtype(&'static str),
@@ -957,7 +991,6 @@ pub enum Modifier {
     HostPoints(i16),
     ExtraFirstCorpDraw,
     LockNonBreakerAbilities,
-    FirstPsiRefund,
     FirstRunCentralOnly,
     TrashScoreUnlessSuccessfulHq,
     PreventExposure(i16),
@@ -1161,10 +1194,6 @@ pub enum Modifier {
     TagActionCosts {
         remove_surcharge: i16,
         reverse_trash_discount: i16,
-    },
-    GrantOnRez {
-        subtypes: &'static [&'static str],
-        strength: i16,
     },
     CannotRunnerTrash,
     SuccessfulBreakDiscount(i16),

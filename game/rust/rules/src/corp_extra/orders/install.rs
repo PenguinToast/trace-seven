@@ -196,7 +196,7 @@ pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool
         return Ok(());
     };
     let id = p.id;
-    if answer.is_none() && g.rez_cost(target).is_some() {
+    if answer.is_none() && g.additional_rez_cost(target) {
         return ask(g, target, ConfirmAdditionalRez(allowance));
     }
     let price = if id.card().kind == Kind::Ice {
@@ -272,6 +272,14 @@ pub(super) fn advance_and_lock(
     g.place_advancement(target, count)
 }
 
+pub fn context(g: &Game, source: Uid) -> Installed {
+    Installed {
+        source_advancement: g.piece(source).map_or(0, |p| p.advancement),
+        removable_tags: g.runner.tags,
+        tagged: g.is_tagged(),
+    }
+}
+
 pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
     let spec = terms(g, source);
     let Some(p) = installed(g).find(|p| p.uid == target) else {
@@ -286,10 +294,7 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
     let Some(then) = spec.after else {
         return Ok(());
     };
-    match then(Installed {
-        source_advancement: g.piece(source).map_or(0, |p| p.advancement),
-        tags: g.runner.tags,
-    }) {
+    match then(context(g, source)) {
         Some(Benefit::MoveSourceHere) => {
             if let Some(site) = g
                 .servers
@@ -318,10 +323,10 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
             }
         }
         Some(Benefit::WaiveRezCredits) if !p.rezzed && g.rez_restriction(p.id).is_none() => {
-            if g.rez_cost(target).is_some() {
+            if g.additional_rez_cost(target) {
                 ask(g, target, OfferRez)?;
             } else {
-                g.rez(target, 0)?;
+                g.begin_rez(target, 0)?;
             }
         }
         Some(Benefit::RezFree) if !p.rezzed => {

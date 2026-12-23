@@ -1,0 +1,138 @@
+[
+  {
+    "ts": "tests/matches/rootsLocks.test.ts:7",
+    "title": "News Now Hour blocks a current event until the Runner trashes it",
+    "assertions": [
+      12,
+      18,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/locks.rs::the_news_now_hour_blocks_currents_only_while_in_play"
+    ],
+    "digest": "81e5f70908487f2702d13c95"
+  },
+  {
+    "ts": "tests/matches/rootsLocks.test.ts:21",
+    "title": "Blacklist prevents Clone Chip from installing a heap program until it leaves play",
+    "assertions": [
+      27,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/locks.rs::trashing_blacklist_unlocks_clone_chip_for_the_same_program_in_the_heap"
+    ],
+    "digest": "fc9eddb2abf8c174894a4b64"
+  },
+  {
+    "ts": "tests/matches/rootsLocks.test.ts:37",
+    "title": "Trashing Malia restores the selected resource and its printed action",
+    "assertions": [
+      42,
+      47,
+      50,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/locks.rs::trashing_malia_restores_the_selected_resource_and_its_printed_action"
+    ],
+    "digest": "784500f99e933645bc67288f"
+  },
+  {
+    "ts": "tests/matches/rootsLocks.test.ts:53",
+    "title": "Warden Fatuma’s first arrow fires before Eli can end the run",
+    "assertions": [
+      58,
+      59,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/locks.rs::wardens_first_subroutine_fires_before_eli_ends_the_run"
+    ],
+    "digest": "e991c7ff218bb9eb5351a85f"
+  },
+  {
+    "ts": "tests/matches/rootsLocks.test.ts:62",
+    "title": "Trieste prevents breaker use on Eli but cannot prevent spending clicks on Eli itself",
+    "assertions": [
+      67,
+      70,
+      71,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/locks.rs::trieste_blocks_a_breaker_but_allows_spending_a_click_on_eli"
+    ],
+    "digest": "39f687cb89545d78dfea34ba"
+  },
+  {
+    "ts": "tests/matches/rootsLocks.test.ts:74",
+    "title": "Front Company can only be rezzed on the Corp turn",
+    "assertions": [
+      81,
+      87,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/locks.rs::front_company_can_only_be_rezzed_on_the_corp_turn"
+    ],
+    "digest": "11073f2f68db7f8b7a8df436"
+  },
+  {
+    "ts": "tests/matches/rootsLocks.test.ts:90",
+    "title": "Zealous Judge needs a tag before rez and can then give a second",
+    "assertions": [
+      96,
+      100,
+      103,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/locks.rs::zealous_judge_needs_a_first_tag_before_rez_and_can_then_give_a_second"
+    ],
+    "digest": "2d85d6e23a95251d55aacea0"
+  }
+]

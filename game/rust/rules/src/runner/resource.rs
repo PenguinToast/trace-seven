@@ -192,7 +192,7 @@ pub(crate) fn full_break(g: &mut Game, first_host: Option<Uid>) -> Result<bool> 
     else {
         return Ok(false);
     };
-    if r.subs.iter().any(|row| !row.broken) {
+    if r.subs.is_empty() || r.subs.iter().any(|row| !row.broken) {
         return Ok(false);
     }
     let Some(ice) = r.ice else { return Ok(false) };

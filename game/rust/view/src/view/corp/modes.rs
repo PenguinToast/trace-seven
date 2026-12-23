@@ -152,28 +152,8 @@ pub(super) fn prompt(
     let Some(menu) = menu(g, source.uid) else {
         return msg("Choose one effect");
     };
-    let rows = menu
-        .rows
-        .iter()
-        .copied()
-        .filter(|(_, benefit)| visible(g, *benefit))
-        .map(|(id, benefit)| {
-            let mut row = json!({
-                "mode":id.name(), "labelMessage":label(benefit, source).fields,
-                "taken":progress.taken(id),
-            });
-            if progress.available(id)
-                && let Some(warning) = warning(g, menu, benefit)
-            {
-                row["warningMessage"] = warning.fields;
-            }
-            row
-        })
-        .collect::<Vec<_>>();
-    v.selection.effects = json!({"step":progress.step(),"rows":rows});
     let (limit, prompt) = match (menu.count, progress) {
         (Count::SecondAtThreat(min), _) => {
-            v.selection.effects = Value::Null;
             if let Progress::AfterFirst(first) = progress {
                 let Some((_, benefit)) = menu.other(first) else {
                     return msg("Choose one effect");
@@ -188,7 +168,6 @@ pub(super) fn prompt(
             });
         }
         (Count::One, _) => {
-            v.selection.effects = Value::Null;
             return printed(source.id);
         }
         (Count::MoreIfOnlyAsset { one, many, .. }, _) => {
@@ -200,16 +179,36 @@ pub(super) fn prompt(
             } else {
                 "Choose a different effect"
             };
-            (u16::from(count), prompt)
+            (Some(usize::from(count)), prompt)
         }
-        (Count::RepeatPerDefendedRemote(first), Progress::First) => return msg(first),
-        (_, Progress::Repeating { total, .. }) => (total, "Repeat or switch effects"),
-        (Count::TwoDifferent, Progress::First) => (2, "Choose what happens first"),
-        (Count::TwoDifferent, _) => (2, "Choose a different effect"),
-        (Count::RepeatPerDefendedRemote(_), _) => {
-            return msg("Repeat or switch effects");
+        (Count::RepeatPerDefendedRemote(first), Progress::First) => (None, first),
+        (_, Progress::Repeating { total, .. }) => {
+            (Some(usize::from(total)), "Repeat or switch effects")
         }
+        (Count::TwoDifferent, Progress::First) => (Some(2), "Choose what happens first"),
+        (Count::TwoDifferent, _) => (Some(2), "Choose a different effect"),
+        (Count::RepeatPerDefendedRemote(_), _) => (None, "Repeat or switch effects"),
     };
-    v.selection.effects["limit"] = limit.into();
+    let rows = menu
+        .rows
+        .iter()
+        .copied()
+        .filter(|(_, benefit)| visible(g, *benefit))
+        .map(|(id, benefit)| selection::EffectRow {
+            mode: id.name(),
+            label: label(benefit, source),
+            taken: progress.taken(id),
+            warning: if progress.available(id) {
+                warning(g, menu, benefit)
+            } else {
+                None
+            },
+        })
+        .collect();
+    v.selection.effects = Some(selection::EffectChoices {
+        step: progress.step(),
+        limit,
+        rows,
+    });
     msg(prompt)
 }

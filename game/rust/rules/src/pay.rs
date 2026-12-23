@@ -41,6 +41,7 @@ impl Game {
         movement: Option<crate::EventRef>,
         card: crate::Source,
         amount: i16,
+        public: bool,
     ) {
         if amount > 0 && movement.is_some() {
             self.record_child(
@@ -49,7 +50,7 @@ impl Game {
                     card,
                     kind: crate::CounterKind::Credits,
                     delta: -amount,
-                    purpose: None,
+                    purpose: (!public).then_some(crate::CounterPurpose::PrivateBalance),
                     remaining: 0,
                 },
             );
@@ -149,7 +150,9 @@ impl Game {
             let delta = balance - p.credits;
             p.credits = balance;
             let source = crate::Source::from(&*p);
-            self.record_counter(source, crate::CounterKind::Credits, delta, balance);
+            self.with_source(crate::Cause::CardOnly(source), |g| {
+                g.record_counter(source, crate::CounterKind::Credits, delta, balance);
+            });
         }
     }
 }
@@ -292,6 +295,14 @@ pub(crate) fn demand(g: &mut Game, n: i16) -> Result<()> {
 pub fn debit(g: &mut Game, n: i16) -> Result<()> {
     charge(g, Purpose::Ordinary, n)
 }
+
+pub(crate) fn run_toll(g: &mut Game, n: i16, sources: Vec<(crate::Source, u8)>) -> Result<()> {
+    let payment = settle_for(g, Purpose::Ordinary, n, Some(crate::PaymentReason::RunToll))?;
+    if let Some(debit) = payment.receipt {
+        g.record_child(Some(debit), crate::Occurrence::RunToll { sources });
+    }
+    Ok(())
+}
 pub fn trash_pay(g: &mut Game, n: i16) -> Result<()> {
     charge(g, Purpose::Trash, n)
 }
@@ -313,7 +324,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
     if let Action::Play { uid, .. } | Action::Install { uid, .. } = *action
         && g.side == Runner
         && g.piece(uid)
-            .is_some_and(|p| crate::runner::discount::funding(g, p) > 0)
+            .is_some_and(|p| crate::runner::discount::available(g, p).is_some())
     {
         return None;
     }
@@ -446,7 +457,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
                 return None;
             };
             let branch = choice.branch(yes);
-            let purpose = if branch.ability_payment {
+            let purpose = if branch.ability_payment() {
                 Purpose::Ability(prompt.source)
             } else {
                 Purpose::Ordinary
@@ -604,7 +615,7 @@ impl Pending {
         // non-pool credit is committed the payment can no longer avoid it.
         if !matches!(self.resume, Resume::Corp(..))
             && self.assigned.iter().all(|n| *n == 0)
-            && g.run.as_ref().is_some_and(|r| !r.off_run())
+            && g.active_run().is_some()
             && remaining
                 .last()
                 .is_some_and(|a| a.source == Source::Pool && a.total >= owed)
@@ -693,6 +704,7 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> Result<bool> {
     review(g, purpose, cost, Some(action))
 }
 
+/// A Corp instruction makes the Runner pay without a separate action.
 pub(crate) fn mandatory(g: &mut Game, cost: i16) -> Result<()> {
     mandatory_for(g, Purpose::Ordinary, cost)
 }
@@ -708,7 +720,17 @@ fn mandatory_for(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     if review(g, purpose, cost, None)? {
         return Ok(());
     }
-    charge(g, purpose, cost)
+    settle_mandatory(g, purpose, cost)
+}
+
+/// Both direct payments and accepted splits finish the same instruction.
+/// Only a Corp demand earns income, once for the total actually paid.
+fn settle_mandatory(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
+    match purpose {
+        Purpose::Ordinary => demand(g, cost),
+        Purpose::Ability(_) => charge(g, purpose, cost),
+        _ => Err(INVALID),
+    }
 }
 
 // Selection happens before programs are trashed. The same accounts must be
@@ -888,7 +910,7 @@ fn commit(g: &mut Game, mut pending: Box<Pending>) -> Result<()> {
         Resume::Debit => {
             let purpose = pending.purpose;
             g.funding = Some(pending);
-            charge(g, purpose, cost)?;
+            settle_mandatory(g, purpose, cost)?;
         }
     }
     if g.funding.is_some() {
@@ -929,6 +951,63 @@ struct Payment {
 }
 
 fn settle(g: &mut Game, purpose: Purpose, cost: i16) -> Result<Payment> {
+    settle_for(g, purpose, cost, None)
+}
+
+pub(crate) fn pay_receipt(g: &mut Game, cost: i16, reason: crate::PaymentReason) -> Result<()> {
+    let trash = matches!(reason, crate::PaymentReason::Trash { .. });
+    let purpose = if trash {
+        Purpose::Trash
+    } else {
+        Purpose::Ordinary
+    };
+    settle_for(g, purpose, cost, Some(reason))?;
+    if !trash {
+        g.corp_demand(cost);
+    }
+    Ok(())
+}
+
+/// Each first-use reaction belongs to the specific account that earned
+/// it. The receipt for the entire split may belong to an earlier debit,
+/// e.g. temporary run credits before credits on an installed card.
+fn observe_card_spend(
+    g: &mut Game,
+    account: Account,
+    uid: Uid,
+    debit: Option<crate::EventRef>,
+    triggers: &mut Vec<crate::runner::Trigger>,
+) {
+    use crate::Event;
+    let first_hardware = g.note_first_run_hardware_use(uid);
+    let first_stealth = account.stealth
+        && g.active_run().is_some()
+        && g.run
+            .as_mut()
+            .is_some_and(|run| !std::mem::replace(&mut run.spent_stealth, true));
+    let installed = account.installed(g);
+    let first_installed =
+        installed && !std::mem::replace(&mut g.runner_state.installed_spend, true);
+    let first_companion = installed
+        && account.companion
+        && g.runner_state.companion.replace(g.serial) != Some(g.serial);
+    let events = [
+        first_hardware.then_some(Event::FirstRunHardwareUse),
+        first_stealth.then_some(Event::FirstStealthSpend),
+        first_installed.then_some(Event::FirstInstalledSpend),
+        first_companion.then_some(Event::FirstCompanion),
+    ];
+    if events.iter().any(Option::is_some) {
+        crate::runner::collect_observers(g, &events, debit, triggers);
+    }
+}
+
+fn settle_for(
+    g: &mut Game,
+    purpose: Purpose,
+    cost: i16,
+    reason: Option<crate::PaymentReason>,
+) -> Result<Payment> {
     if cost == 0 {
         return Ok(Payment::default());
     }
@@ -955,9 +1034,11 @@ fn settle(g: &mut Game, purpose: Purpose, cost: i16) -> Result<Payment> {
             r.credits -= paid;
             receipt = g.record_payment(Runner, crate::Pool::Run, paid);
         }
+        g.payment_receipt(reason, None, receipt);
         let pool = g.pay_pool(Runner, cost - paid)?;
+        g.payment_receipt(reason, receipt, pool);
         if paid > 0 {
-            g.trigger_attacked_roots(crate::Event::OutsideSpent)?;
+            g.queue_outside_spend(receipt, Vec::new())?;
         }
         return Ok(Payment {
             stealth: false,
@@ -983,13 +1064,12 @@ fn settle(g: &mut Game, purpose: Purpose, cost: i16) -> Result<Payment> {
     };
     validate_split(&sources, &used, cost)?;
     let mut emptied = Vec::new();
+    let mut triggers = Vec::new();
     let mut stealth = false;
     let mut receipt = None;
     let mut outside = false;
-    let mut companion = false;
-    let mut installed = false;
+    let mut outside_receipt = None;
     for (a, n) in sources.into_iter().zip(used) {
-        outside |= n > 0 && !matches!(a.source, Source::Pool);
         if n == 0 {
             continue;
         }
@@ -1001,47 +1081,40 @@ fn settle(g: &mut Game, purpose: Purpose, cost: i16) -> Result<Payment> {
             Source::Pool => g.pay_pool(Runner, n)?,
             Source::Card(uid) => {
                 stealth |= a.stealth;
-                companion |= a.companion;
-                installed |= a.installed(g);
                 g.record_program_use(uid);
-                g.used_hardware(uid)?;
                 let debit = g.pay_hosted(Runner, uid, n)?;
+                observe_card_spend(g, a, uid, debit, &mut triggers);
                 if g.piece(uid)
                     .is_some_and(|p| g.matches_trigger(p, crate::Event::CreditSpentTurnEnded))
                 {
                     g.piece_mut(uid).ok_or("Missing credit source")?.used = Some(g.serial);
                 }
                 if a.empty && n == a.total {
-                    emptied.push(uid)
+                    emptied.push((uid, debit))
                 }
                 debit
             }
         };
+        if !outside && !matches!(a.source, Source::Pool) {
+            outside = true;
+            outside_receipt = debit;
+        }
+        g.payment_receipt(reason, receipt, debit);
         receipt = receipt.or(debit);
     }
-    if outside && g.run.is_some() {
-        g.trigger_attacked_roots(crate::Event::OutsideSpent)?;
+    // Emptying a bank and spending from an installed card are
+    // simultaneous payment reactions. Each retains the debit it saw.
+    for (uid, parent) in emptied {
+        if let Some(mut trigger) = g
+            .piece(uid)
+            .and_then(|p| crate::runner::Trigger::new(g, p, crate::Event::Emptied, None))
+        {
+            trigger.parent = parent;
+            triggers.push(trigger);
+        }
     }
-    let first_stealth = stealth
-        && g.run
-            .as_mut()
-            .is_some_and(|run| !std::mem::replace(&mut run.spent_stealth, true));
-    if installed || first_stealth {
-        let first_installed =
-            installed && !std::mem::replace(&mut g.runner_state.installed_spend, true);
-        let first_companion =
-            companion && g.runner_state.companion.replace(g.serial) != Some(g.serial);
-        crate::runner::observe(
-            g,
-            &[
-                first_stealth.then_some(crate::Event::FirstStealthSpend),
-                first_installed.then_some(crate::Event::FirstInstalledSpend),
-                first_companion.then_some(crate::Event::FirstCompanion),
-            ],
-        )?;
-    }
-    for uid in emptied {
-        g.trash_by(Runner, uid)?;
+    if outside {
+        g.queue_outside_spend(outside_receipt, triggers)?;
     }
     Ok(Payment { stealth, receipt })
 }

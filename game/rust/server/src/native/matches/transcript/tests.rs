@@ -480,6 +480,7 @@ fn a_rez_and_derez_in_one_decision_have_separate_receipts_even_if_the_board_is_u
                 fact: Fact::Derezzed {
                     card,
                     by: Side::Corp,
+                    lock: None,
                 },
             },
         ],

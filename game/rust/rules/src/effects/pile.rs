@@ -46,7 +46,7 @@ fn granted_event(g: &Game, p: &Piece, free: bool) -> Option<(u8, i16)> {
         g.play_clicks(p.id).saturating_sub(1)
     };
     let price = if free { 0 } else { runner::cost(g, p) };
-    (g.can_play_with_clicks(p.id, clicks)
+    (g.can_play_with_costs(p.id, clicks, free)
         && price <= crate::pay::event(g, p.id).saturating_add(runner::discount::funding(g, p)))
     .then_some((clicks, price))
 }
@@ -92,6 +92,10 @@ fn can_offer_event(g: &Game, p: &Piece) -> bool {
 }
 
 fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
+    let remote = matches!(
+        rule,
+        AdvanceRemote { .. } | ExposeRemote | PredictExposure { .. }
+    );
     let board = matches!(
         rule,
         SwapUnrezzedIce
@@ -104,7 +108,6 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             | ExposeOptional
             | Expose
             | ExposeRoot
-            | PredictExposure { .. }
             | ExposeMany(_)
             | DerezIce
             | DerezMany(_)
@@ -114,9 +117,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             | WatchRez
             | ForceRez
             | ExposeIce
-            | ExposeRemote
             | BlockRemoteRez
-            | AdvanceRemote { .. }
             | AccessRoot
     );
     let zone = match rule {
@@ -160,12 +161,13 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
         | TrashForDraw { .. }
         | VirusOnEmpty(_)
         | VirusOnGains(_) => &g.rig[..],
-        _ if board => &[],
+        _ if board || remote => &[],
         _ if g.heap_locked() => &[],
         _ => &g.runner.discard[..],
     };
     zone.iter()
         .chain(board.then(|| g.corp_targets()).into_iter().flatten())
+        .chain(remote.then(|| g.remote_roots()).into_iter().flatten())
         .filter(move |p| !g.selected.contains(&p.uid))
         .filter(move |p| match rule {
             BottomDrawn { first, count } => (first..first + u64::from(count)).contains(&p.handle),
@@ -260,19 +262,9 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
                     && !p.fixed_installation()
                     && !g.runner_state.no_access.contains(&p.uid)
             }
-            AdvanceRemote { .. } => {
-                !p.rezzed
-                    && g.servers
-                        .iter()
-                        .any(|s| !run::central(&s.id) && s.root.iter().any(|q| q.uid == p.uid))
-            }
+            AdvanceRemote { .. } => !p.rezzed,
             ExposeIce => g.can_expose(p) && p.id.card().kind == Kind::Ice,
-            ExposeRemote => {
-                g.can_expose(p)
-                    && g.servers
-                        .iter()
-                        .any(|s| !run::central(&s.id) && s.root.iter().any(|q| q.uid == p.uid))
-            }
+            ExposeRemote => g.can_expose(p),
             BlockRemoteRez => g.servers.iter().any(|s| {
                 !run::central(&s.id) && s.root.iter().chain(&s.ice).any(|q| q.uid == p.uid)
             }),
@@ -303,13 +295,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             Expose | ExposeRoot => {
                 g.can_expose(p) && (rule != ExposeRoot || p.id.card().kind != Kind::Ice)
             }
-            PredictExposure { .. } => {
-                !p.rezzed
-                    && !p.faceup
-                    && g.servers
-                        .iter()
-                        .any(|s| !run::central(&s.id) && s.root.iter().any(|q| q.uid == p.uid))
-            }
+            PredictExposure { .. } => !p.rezzed && !p.faceup,
             ExposeMany(_) => p.id.card().side == Corp && !p.rezzed && !p.faceup,
             RecycleTrash(_) => p.id.card().text.lines().any(|line| {
                 line.split_once(':')
@@ -607,7 +593,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
         SwapUnrezzedIce => {
             let group = std::mem::take(&mut g.selected);
             if let [a, b] = group[..] {
-                runner::exchange(g, a, b)?;
+                runner::swap_ice(g, crate::Side::Runner, a, b)?;
             }
         }
         ScrapEquipment => {
@@ -969,7 +955,8 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                 g.attempt_exposure(uid, follow)
             }
             ExposeIce | Expose | ExposeRoot => g.expose(uid),
-            AccessRoot => run::access_root(g, uid),
+            // This selection covers installed non-ice, including hosted cards.
+            AccessRoot => run::access_installed(g, uid),
             AdvanceRemote { limit, reward } => g.ask(
                 Runner,
                 Runner,

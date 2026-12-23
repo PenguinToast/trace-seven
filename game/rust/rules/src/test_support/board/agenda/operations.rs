@@ -376,3 +376,414 @@ fn no_target_warning_still_allows_an_operation_to_be_played_without_a_target() {
         assert_eq!(b.game.corp.clicks, if print == "mitosis" { 0 } else { 1 });
     }
 }
+
+// A current can pause at the other seat's start window (before a normal action).
+// Leave such a question open instead of demanding a pass through it.
+fn pass_to_runner(b: &mut Board) {
+    for _ in 0..20 {
+        if b.game.active == crate::Side::Runner {
+            return;
+        }
+        let offers = b.offers();
+        let i = ["credit", "end-turn", "continue"]
+            .into_iter()
+            .find_map(|kind| offers.iter().position(|a| a["kind"] == kind))
+            .expect("unresolved Corp decision");
+        b.choose_index(i, None);
+    }
+    panic!("no Runner turn")
+}
+
+fn until(b: &mut Board, ready: impl Fn(&Board) -> bool) {
+    for _ in 0..25 {
+        if ready(b) {
+            return;
+        }
+        b.kind("continue");
+    }
+    panic!("missing decision")
+}
+
+fn select_if_offered(b: &mut Board, print: &str) {
+    if let Some(index) = b
+        .offers()
+        .iter()
+        .position(|a| a["kind"] == "select" && a["id"] == print)
+    {
+        b.choose_index(index, None);
+    }
+}
+
+fn score_observed(b: &mut Board, print: &str) {
+    b.kind("score");
+    if b.offers().iter().any(|a| a["id"] == print) {
+        b.card(print);
+    }
+}
+
+fn pending_bid(b: &Board) -> bool {
+    b.game
+        .actions()
+        .iter()
+        .any(|a| matches!(a, crate::Action::Bid(_)))
+}
+
+#[test]
+fn currents_react_to_the_later_score_run_or_matching_event() {
+    let mut b = play("clones_are_not_people");
+    score_observed(&mut b, "clones_are_not_people");
+    assert!(
+        b.game
+            .corp
+            .scored
+            .iter()
+            .any(|p| p.id.name() == "clones_are_not_people")
+    );
+    for print in ["paywall_implementation", "argus_crackdown"] {
+        let mut b = play_with(print, |p| {
+            p["servers"] = json!([{"id":"rd","ice":["neural_katana"]}])
+        });
+        finish_turn(&mut b);
+        let credits = b.game.corp.credits;
+        b.run("rd");
+        if print == "paywall_implementation" {
+            until(&mut b, |b| b.game.corp.credits != credits);
+            assert_eq!(b.game.corp.credits, credits + 1);
+        } else {
+            until(&mut b, |b| b.game.runner.hand.is_empty());
+            assert!(b.game.runner.hand.is_empty());
+        }
+    }
+    for (print, bonus) in [("rolling_brownout", 1), ("targeted_marketing", 10)] {
+        let mut b = play(print);
+        if print == "targeted_marketing" {
+            pick(&mut b, "sure_gamble");
+        }
+        finish_turn(&mut b);
+        let credits = b.game.corp.credits;
+        b.card("sure_gamble");
+        assert_eq!(b.game.corp.credits, credits + bonus);
+    }
+}
+
+#[test]
+fn door_to_door_checks_existing_tags_when_the_turn_begins() {
+    for tagged in [false, true] {
+        let mut b = play_with("door_to_door", |p| {
+            p["runner"]["tags"] = u8::from(tagged).into()
+        });
+        pass_to_runner(&mut b);
+        until(&mut b, pending_bid);
+        contest(&mut b, 2, 0);
+        assert_eq!(b.game.runner.hand.len(), if tagged { 4 } else { 5 });
+        assert_eq!(b.game.runner.tags, 1);
+    }
+}
+
+#[test]
+fn kill_switch_traces_once_on_scoring_then_again_on_agenda_access() {
+    let mut b = play_with("kill_switch", |p| {
+        p["corp"]["deck"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, json!("hostile_takeover"))
+    });
+    score_observed(&mut b, "kill_switch");
+    contest(&mut b, 0, 0);
+    assert_eq!(b.game.runner.core, 1);
+    finish_turn(&mut b);
+    b.run("rd");
+    until(&mut b, pending_bid);
+    contest(&mut b, 0, 0);
+    assert_eq!(b.game.runner.core, 2);
+}
+
+#[test]
+fn run_success_and_encounter_are_distinct_windows_for_the_tagging_trace() {
+    for (print, site) in [("manhunt", "rd"), ("eavesdrop", "remote2")] {
+        let mut b = play(print);
+        if print == "eavesdrop" {
+            pick(&mut b, "ice_wall");
+        }
+        finish_turn(&mut b);
+        b.run(site);
+        until(&mut b, pending_bid);
+        contest(&mut b, 0, 0);
+        assert_eq!(b.game.runner.tags, 3);
+    }
+}
+
+#[test]
+fn an_exposed_agenda_refunds_its_advance_then_loses_the_public_subtype_when_scored() {
+    let mut b = play("transparency_initiative");
+    select_if_offered(&mut b, "offworld_office");
+    let uid = installed(&b, "offworld_office").unwrap().uid;
+    let board = crate::view::view(&b.game, crate::Side::Runner, &b.game.actions());
+    let remote = board["servers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|site| site["id"] == "remote1")
+        .unwrap();
+    assert_eq!(remote["root"][0]["id"], "offworld_office");
+    let before = b.game.corp.credits;
+    b.choose(|a| a["kind"] == "advance" && a["id"] == "offworld_office");
+    let card = b.game.piece(uid).unwrap();
+    assert!(b.game.corp_has_type(card, "public"));
+    assert_eq!(card.advancement, 5);
+    assert_eq!(b.game.corp.credits, before);
+    b.kind("score");
+    let scored = b.game.corp.scored.iter().find(|p| p.uid == uid).unwrap();
+    assert!(!b.game.corp_has_type(scored, "public"));
+}
+
+#[test]
+fn casting_call_tags_are_permanent_but_removing_the_informant_clears_its_virtual_tag() {
+    let mut b = play("casting_call");
+    select_if_offered(&mut b, "hostile_takeover");
+    pick(&mut b, "new");
+    finish_turn(&mut b);
+    let site = b
+        .game
+        .servers
+        .iter()
+        .find(|s| s.root.iter().any(|p| p.id.name() == "hostile_takeover"))
+        .unwrap()
+        .id
+        .clone();
+    b.run(&site);
+    until(&mut b, |b| b.game.runner.tags != 2);
+    assert_eq!(b.game.runner.tags, 4);
+    let mut b = play_with("mca_informant", |p| {
+        p["rig"] = json!(["kati_jones", "lucky_charm"])
+    });
+    select_if_offered(&mut b, "kati_jones");
+    assert_eq!(b.game.effective_tags(), 3);
+    if b.game.active == crate::Side::Corp {
+        finish_turn(&mut b);
+    }
+    b.card("mca_informant");
+    assert!(
+        b.game
+            .runner
+            .discard
+            .iter()
+            .any(|p| p.id.name() == "kati_jones")
+    );
+    assert!(
+        b.game
+            .corp
+            .discard
+            .iter()
+            .any(|p| p.id.name() == "mca_informant")
+    );
+    assert_eq!(b.game.effective_tags(), 2);
+    assert_eq!(b.game.runner.credits, 10);
+}
+
+fn can_full_break(b: &Board) -> bool {
+    b.offers()
+        .iter()
+        .any(|a| a["id"] == "corroder" && a["dynamic"] == "auto-pump-and-break")
+}
+
+fn full_break(b: &mut Board) {
+    b.choose(|a| a["id"] == "corroder" && a["dynamic"] == "auto-pump-and-break");
+}
+
+#[test]
+fn after_breaking_every_row_conditions_can_trash_derez_or_wait_for_the_pass() {
+    for print in [
+        "bioroid_efficiency_research",
+        "oversight_ai",
+        "rover_algorithm",
+    ] {
+        let mut b = play_with(
+            print,
+            |p| {
+                p["servers"] =
+                    json!([{"id":"rd","ice":[{"id":"eli_1_0","rezzed":print=="rover_algorithm"}]}])
+            },
+        );
+        select_if_offered(&mut b, "eli_1_0");
+        let ice = installed(&b, "eli_1_0").unwrap();
+        assert!(ice.rezzed);
+        let uid = ice.uid;
+        let condition = b.game.operations_on(uid).next().unwrap().uid;
+        finish_turn(&mut b);
+        b.run("rd");
+        until(&mut b, can_full_break);
+        full_break(&mut b);
+        if print == "rover_algorithm" {
+            until(&mut b, |b| {
+                b.offers().iter().any(|a| a["kind"] == "jack-out")
+            });
+            b.kind("jack-out");
+            assert_eq!(b.game.piece(condition).unwrap().power, 1);
+        } else {
+            assert!(b.game.corp.discard.iter().any(|p| p.uid == condition));
+            if print == "oversight_ai" {
+                assert!(b.game.corp.discard.iter().any(|p| p.uid == uid));
+            } else {
+                assert!(!b.game.piece(uid).unwrap().rezzed);
+            }
+        }
+    }
+}
+
+#[test]
+fn currents_affect_the_first_install_price_and_the_runner_discard_limit() {
+    for (current, target, price) in [
+        ("scarcity_of_resources", "kati_jones", 4),
+        ("cerebral_static", "yog_0", 5),
+    ] {
+        let mut b = play_with(current, |p| p["runner"]["hand"] = json!([target]));
+        finish_turn(&mut b);
+        b.card(target);
+        assert_eq!(b.game.runner.credits, 12 - price);
+        assert!(b.game.rig.iter().any(|p| p.id.name() == target));
+    }
+    let mut b = play("enforced_curfew");
+    finish_turn(&mut b);
+    for _ in 0..20 {
+        let offers = b.offers();
+        if offers
+            .iter()
+            .any(|a| a["pickPurpose"] == "discard" && a["id"] == "sure_gamble")
+        {
+            break;
+        }
+        let i = ["credit", "end-turn", "continue"]
+            .into_iter()
+            .find_map(|kind| offers.iter().position(|r| r["kind"] == kind))
+            .expect("missing discard window");
+        b.choose_index(i, None);
+    }
+    b.choose(|a| a["pickPurpose"] == "discard" && a["id"] == "sure_gamble");
+    assert_eq!(b.game.runner.hand.len(), 4);
+}
+
+#[test]
+fn surveillance_sweep_reverses_the_bid_order_of_the_ice_trace() {
+    let mut b = play_with("surveillance_sweep", |p| {
+        p["servers"] = json!([{"id":"rd","ice":["hunter"]}])
+    });
+    finish_turn(&mut b);
+    b.run("rd");
+    until(&mut b, pending_bid);
+    assert_eq!(b.game.side, crate::Side::Runner);
+    amount(&mut b, 2);
+    assert_eq!(b.game.side, crate::Side::Corp);
+    amount(&mut b, 1);
+    assert_eq!(b.game.runner.tags, 3);
+}
+
+#[test]
+fn bioroid_click_lock_is_independent_of_the_strength_increase() {
+    for locked in [true, false] {
+        let mut b = play_with(
+            if locked {
+                "next_activation_command"
+            } else {
+                "lag_time"
+            },
+            |p| {
+                p["corp"]["hand"] = json!(["napd_cordon"]);
+                p["servers"] = json!([{"id":"rd","ice":["eli_1_0"]}]);
+            },
+        );
+        assert_eq!(
+            b.offers()
+                .iter()
+                .any(|a| a["kind"] == "play" && a["id"] == "napd_cordon"),
+            !locked
+        );
+        let ice = installed(&b, "eli_1_0").unwrap();
+        assert_eq!(
+            crate::run::strength(&b.game, ice.uid),
+            Some(if locked { 6 } else { 5 })
+        );
+        finish_turn(&mut b);
+        b.run("rd");
+        until(&mut b, can_full_break);
+        assert_eq!(
+            b.offers()
+                .iter()
+                .any(|a| a["id"] == "eli_1_0" && a["kind"] == "runner-ability"),
+            !locked
+        );
+        full_break(&mut b);
+        assert_eq!(b.game.runner.credits, if locked { 6 } else { 7 });
+    }
+}
+
+#[test]
+fn granting_the_barrier_subtype_allows_a_fracter_to_break_enigma() {
+    let mut b = play_with("sub_boost", |p| {
+        p["servers"] = json!([{"id":"rd","ice":["enigma"]}])
+    });
+    select_if_offered(&mut b, "enigma");
+    finish_turn(&mut b);
+    b.run("rd");
+    until(&mut b, can_full_break);
+    full_break(&mut b);
+    assert!(
+        b.game
+            .ice_has_type(installed(&b, "enigma").unwrap(), "barrier")
+    );
+    assert_eq!(b.game.runner.credits, 9);
+}
+
+#[test]
+fn declining_the_only_toll_prompt_scores_the_offer_instead_of_starting_a_run() {
+    let mut b = play_with(
+        "an_offer_you_cant_refuse",
+        |p| p["servers"] = json!([{"id":"rd","root":[{"id":"reduced_service","rezzed":true,"counters":{"power":1}}],"ice":["ice_wall"]}]),
+    );
+    let assign = crate::Action::Runner(crate::runner::Choice::Assign(Some("rd".into())));
+    b.choose_index(
+        b.game.actions().iter().position(|a| a == &assign).unwrap(),
+        None,
+    );
+    assert!(
+        matches!(b.game.runner_pending.as_ref(),Some(crate::runner::Pending::RunToll{server,..}) if server=="rd")
+    );
+    for pay in [false, true] {
+        let mut branch = b.reopen();
+        let choice = crate::Action::Runner(crate::runner::Choice::Confirm(pay));
+        branch.choose_index(
+            branch
+                .game
+                .actions()
+                .iter()
+                .position(|a| a == &choice)
+                .unwrap(),
+            None,
+        );
+        assert_eq!(branch.game.corp.points, if pay { 1 } else { 2 });
+        assert_eq!(branch.game.runner.credits, if pay { 10 } else { 12 });
+        assert_eq!(
+            branch.game.run.as_ref().map(|r| r.server.as_str()),
+            pay.then_some("rd")
+        );
+    }
+}
+
+#[test]
+fn an_informant_tag_allows_predictive_model_to_score_without_a_permanent_tag() {
+    let mut b = play_with("mca_informant", |p| {
+        p["runner"]["tags"] = 0.into();
+        p["runner"]["scored"] = json!([]);
+        p["rig"] = json!(["kati_jones"]);
+        p["servers"] = json!([{"id":"remote1","root":["quantum_predictive_model"]}]);
+    });
+    select_if_offered(&mut b, "kati_jones");
+    if b.game.active == crate::Side::Corp {
+        finish_turn(&mut b);
+    }
+    b.run("remote1");
+    until(&mut b, |b| b.game.corp.scored.len() == 2);
+    assert_eq!(b.game.runner.tags, 0);
+    assert_eq!(b.game.corp.scored[1].id.name(), "quantum_predictive_model");
+    assert_eq!(b.game.runner.points, 0);
+}

@@ -180,7 +180,8 @@ pub(super) fn resume(g: &mut Game, source: Uid, step: Inspection, action: Action
                 return begin(g, source, Save { kind, price });
             }
             if matches!(step, Name(GripMatch::InspectToTrash)) {
-                // Only the Corp sees the grip, never include it in the public reveal list.
+                g.record_reminder(crate::Occurrence::NamedType(kind));
+                g.inspect_hand(Corp, Runner);
                 return if grip(g, kind).next().is_some() {
                     begin(g, source, TrashNamed(kind))
                 } else {

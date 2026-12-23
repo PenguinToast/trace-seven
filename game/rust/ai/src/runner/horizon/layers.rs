@@ -1,5 +1,6 @@
 //! Price a complete approach with one bank for all layers. Only a route
 //! that becomes more reachable than the existing rig justifies setup.
+mod draw;
 use super::*;
 use trace7_rules::cards::{Event, effects};
 
@@ -66,21 +67,21 @@ impl Kit<'_> {
     }
 }
 
-// Use the exact unordered distribution for a pair of distinct titles.
-// Each physical copy is drawn without replacement.
-fn acquire(deck: i64, draws: i64, missing: &[u16]) -> f64 {
-    let miss = |n: i64| {
-        (0..draws.min(deck)).fold(1., |p, i| {
-            p * (deck - n - i).max(0) as f64 / (deck - i) as f64
-        })
-    };
-    match missing {
-        [] => 1.,
-        [a] => 1. - miss(i64::from(*a)),
-        [a, b] => {
-            1. - miss(i64::from(*a)) - miss(i64::from(*b)) + miss(i64::from(*a) + i64::from(*b))
-        }
-        _ => 0.,
+struct Line<'a> {
+    kit: &'a Kit<'a>,
+    fetch: Option<PrintId>,
+    value: f64,
+    #[cfg(test)]
+    paid: Reach,
+}
+
+impl Line<'_> {
+    fn needs(&self) -> impl Iterator<Item = (PrintId, u16)> + '_ {
+        self.kit
+            .tools
+            .iter()
+            .filter(|t| t.held.is_none() && Some(t.id) != self.fetch)
+            .map(|t| (t.id, t.count))
     }
 }
 
@@ -126,6 +127,12 @@ impl Seat<'_> {
             if now >= 0.98 {
                 continue;
             }
+            let (weight, window) = if remote {
+                (1.1, self.score_window(site))
+            } else {
+                let width = self.access_width(site.id == "rd", Access::None, None);
+                ((0.6 + 0.2 * width as f64).min(1.2), Default::default())
+            };
             for &(action, step, base) in steps {
                 let funding = matches!(step.choice, Preparation::Fund);
                 let install = matches!(step.choice, Preparation::Install(_));
@@ -134,37 +141,33 @@ impl Seat<'_> {
                 } else {
                     0
                 };
-                for kit in &kits {
-                    let mut missing = kit
-                        .tools
-                        .iter()
-                        .filter(|t| t.held.is_none())
-                        .map(|t| t.count)
-                        .collect::<Vec<_>>();
-                    match step.choice {
-                        Preparation::Install(i) if !kit.tools.iter().any(|t| t.held == Some(i)) => {
-                            continue;
-                        }
-                        Preparation::Fund if !missing.is_empty() => continue,
-                        Preparation::Draw(_) if missing.is_empty() => continue,
-                        Preparation::Search if missing.is_empty() => continue,
-                        // The tutor commits to the first missing tool, before
-                        // any draws. Keep this in sync with breaker_tutor.
-                        Preparation::Search => {
-                            missing.remove(0);
-                        }
-                        _ => (),
-                    }
-                    for (turn, &income) in payouts.iter().enumerate().skip(usize::from(staged)) {
-                        let bank = self.credits + income + if install { 0 } else { step.income };
-                        let clicks = self.clicks - step.clicks + turn as i64 * 4;
-                        let extra = if missing.is_empty() {
-                            0
-                        } else {
-                            4.min(self.view.runner.deck - drawn).min(clicks - 1)
-                        };
-                        for n in 0..=extra {
-                            if drawn + n < missing.len() as i64 {
+                let mut hits = Vec::with_capacity(kits.len());
+                for (turn, &income) in payouts.iter().enumerate().skip(usize::from(staged)) {
+                    let bank = self.credits + income + if install { 0 } else { step.income };
+                    let clicks = self.clicks - step.clicks + turn as i64 * 4;
+                    let extra = if funding {
+                        0
+                    } else {
+                        4.min(self.view.runner.deck - drawn).min(clicks - 1)
+                    };
+                    for n in 0..=extra {
+                        hits.clear();
+                        for kit in &kits {
+                            let mut missing = kit.tools.iter().filter(|t| t.held.is_none());
+                            let fetch = match step.choice {
+                                Preparation::Search => {
+                                    let Some(t) = missing.next() else { continue };
+                                    Some(t.id)
+                                }
+                                Preparation::Install(i)
+                                    if !kit.tools.iter().any(|t| t.held == Some(i)) =>
+                                {
+                                    continue;
+                                }
+                                _ => None,
+                            };
+                            let need = missing.count() as i64;
+                            if drawn + n < need || need == 0 && drawn + n != 0 {
                                 continue;
                             }
                             let spare = clicks - n - kit.tools.len() as i64 + i64::from(install);
@@ -179,33 +182,61 @@ impl Seat<'_> {
                                 continue;
                             }
                             let effort = n + kit.tools.len() as i64 + (paid.required - bank).max(0);
-                            let weight = if remote { 1.1 } else { 0.8 };
-                            let probability = acquire(self.view.runner.deck, drawn + n, &missing);
-                            let value = probability * gain * weight
-                                / (1. + 0.1 * effort as f64 + 0.15 * turn as f64);
-                            let score = if funding {
-                                6.4_f64.min(base.max(2.5) + value * 3.2)
+                            let priority = if turn == 0 {
+                                weight + 0.5 * window.ready
                             } else {
-                                7.8_f64
-                                    .min(base.max(if drawn > 0 { 3.2 } else { 2.5 }) + value * 6.)
+                                weight * (1. - window.wins)
                             };
-                            if value > 0. && score > best {
-                                best = score;
-                                plan = Some(Plan {
-                                    action,
-                                    score: (score * 100.).round() as i64,
-                                    tools: [
-                                        kit.tools.first().map(|t| t.id),
-                                        kit.tools.get(1).map(|t| t.id),
-                                    ],
-                                    #[cfg(test)]
-                                    turn: turn as i64,
-                                    #[cfg(test)]
-                                    bank: paid.required,
-                                    #[cfg(test)]
-                                    reach: Some(paid.mass),
-                                });
+                            let value =
+                                gain * priority / (1. + 0.1 * effort as f64 + 0.15 * turn as f64);
+                            hits.push(Line {
+                                kit,
+                                fetch,
+                                value,
+                                #[cfg(test)]
+                                paid,
+                            });
+                        }
+                        let Some(best_line) =
+                            hits.iter().rev().max_by(|a, b| a.value.total_cmp(&b.value))
+                        else {
+                            continue;
+                        };
+                        // Name the search target before observing a random draw.
+                        // The rest of the kit may depend on which cards arrive.
+                        let value = if drawn + n == 0 {
+                            best_line.value
+                        } else {
+                            let mut outcomes = draw::Outcomes::default();
+                            for line in &hits {
+                                if line.fetch == best_line.fetch {
+                                    outcomes.offer(line.needs(), line.value);
+                                }
                             }
+                            outcomes.expected(self.view.runner.deck as usize, (drawn + n) as usize)
+                        };
+                        let score = if funding {
+                            6.4_f64.min(base.max(2.5) + value * 3.2)
+                        } else {
+                            7.8_f64.min(base.max(if drawn > 0 { 3.2 } else { 2.5 }) + value * 6.)
+                        };
+                        if value > 0. && score > best {
+                            best = score;
+                            let kit = best_line.kit;
+                            plan = Some(Plan {
+                                action,
+                                score: (score * 100.).round() as i64,
+                                tools: [
+                                    kit.tools.first().map(|t| t.id),
+                                    kit.tools.get(1).map(|t| t.id),
+                                ],
+                                #[cfg(test)]
+                                turn: turn as i64,
+                                #[cfg(test)]
+                                bank: best_line.paid.required,
+                                #[cfg(test)]
+                                reach: Some(best_line.paid.mass),
+                            });
                         }
                     }
                 }
@@ -221,6 +252,7 @@ impl Seat<'_> {
             return vec![];
         }
         let prices = self.steal_prices(site);
+        let tag_stops_run = self.tag_stops_run(&site.id);
         let bank = self.view.corp.credits + if staged { 2 } else { 0 };
         let mut result = Vec::new();
         let mut kits = vec![Vec::new()];
@@ -242,7 +274,7 @@ impl Seat<'_> {
                 .cmp(&a.held.is_some())
                 .then_with(|| y.total_cmp(x))
         });
-        for (candidate, _) in ranked.into_iter().take(4) {
+        for (candidate, _) in ranked.into_iter().take(draw::TITLES) {
             for i in 0..kits.len() {
                 if kits[i].len() < 2 {
                     let mut kit = kits[i].clone();
@@ -311,6 +343,11 @@ impl Seat<'_> {
                     if p.suppressed || impact(p) == 0. {
                         continue;
                     }
+                    let tag_fee = routes::tag_passage(p);
+                    if tag_stops_run && tag_fee.is_some() {
+                        paid.clicks = 4;
+                        break;
+                    }
                     if let Some(fee) = self
                         .rig()
                         .chain(&cards)
@@ -326,6 +363,7 @@ impl Seat<'_> {
                             }
                             self.breaker_price(t, p)
                         })
+                        .chain(tag_fee)
                         .min()
                     {
                         paid.spent += fee;

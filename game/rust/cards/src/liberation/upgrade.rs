@@ -28,6 +28,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "tucana",
         &Definition {
             modifiers: &[Modifier::RemoteOnly],
+            persistent_events: &[Event::ScoredFromServer, Event::StolenFromServer],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 prompt: "Choose ice",
                 filter: crate::orders::Filter::Ice,
@@ -47,7 +48,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         "brasilia_government_grid",
         &Definition {
             turn_limits: &[TurnLimit::new("Ice boost", Usage::Source)],
-            triggers: &[crate::on_subject(Event::CardRezzed, |ice| {
+            reactions: &[
+                Reaction::when(Event::IceRezzed, |f| f.in_attacked_root() && !f.used())
+                    .available_if(|f| f.rezzed_ice_count() > 1),
+            ],
+            triggers: &[crate::on_subject(Event::IceRezzed, |ice| {
                 selection(Selection::DerezToBoost { ice, amount: 3 })
             })],
             ..Definition::EMPTY

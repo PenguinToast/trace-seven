@@ -88,7 +88,7 @@ impl Match {
             .activity()
             .events
             .iter()
-            .any(|entry| matches!(entry.fact, Occurrence::RunStarted(_)))
+            .any(|entry| matches!(entry.fact, Occurrence::RunStarted { .. }))
             && let Some(index) = bound.follow(game.trusted_game(), game.menu(side))
         {
             return self

@@ -40,6 +40,10 @@ impl Game {
         {
             return true;
         }
+        self.is_set_aside_from_rd(uid)
+    }
+
+    pub(crate) fn is_set_aside_from_rd(&self, uid: Uid) -> bool {
         self.runner_state
             .aside
             .as_ref()

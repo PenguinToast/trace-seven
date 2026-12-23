@@ -1,6 +1,14 @@
 //! Resolve competing secret bids with card-owned stakes.
 use crate::{Effect, ability::Text};
 
+/// Available to observers only after both secret bids are paid and revealed.
+#[derive(Clone, Copy, Debug)]
+pub struct Bids {
+    pub corp: u8,
+    pub runner: u8,
+    pub first_this_turn: bool,
+}
+
 /// What the two bids put at risk. The pilot prices these consequences
 /// against its view of the board, independent of labels and execution order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

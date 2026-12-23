@@ -233,7 +233,7 @@ fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
     let journal = &g.activity().events;
     let start = journal
         .iter()
-        .find(|e| matches!(e.fact, Occurrence::RunStarted(_)))
+        .find(|e| matches!(e.fact, Occurrence::RunStarted { .. }))
         .unwrap();
     assert!(
         journal
@@ -389,6 +389,8 @@ fn stealth_and_trash_costs_keep_their_restrictions() {
     assert_eq!(g.piece(azimat).unwrap().credits, 0);
     assert_eq!(g.run.as_ref().unwrap().credits, 0);
     stealth_pay(&mut g, hardware, 3).unwrap();
+    // Debiting the last hosted credit queues the printed empty reaction.
+    g.settle().unwrap();
     assert_eq!(g.piece(taka).unwrap().credits, 3);
     assert_eq!(g.piece(mantle).unwrap().credits, 0);
     assert!(g.runner.discard.iter().any(|p| p.uid == toolkit));
@@ -763,6 +765,48 @@ fn only_a_public_avoidable_reaction_interrupts_the_suggested_run_payment() {
 }
 
 #[test]
+fn standalone_access_and_run_end_keep_payment_effects_but_skip_run_only_reactions() {
+    for access in [true, false] {
+        let mut g = table();
+        let grid = put(&mut g, "shackleton_grid");
+        let back = put(&mut g, "the_back");
+        let hardware = loaded(&mut g, "cybsoft_macrodrive", 1);
+        let market = loaded(&mut g, "open_market", 1);
+        if access {
+            run::access_root(&mut g, grid).unwrap();
+            assert!(g.run.as_ref().unwrap().off_run());
+        } else {
+            g.apply(Action::Run("hq".into())).unwrap();
+            g.run.as_mut().unwrap().phase = run::Window::RunEnd;
+        }
+        let program = crate::id("cleaver").unwrap();
+        let purpose = Purpose::Install(program);
+        let quote = Pending {
+            resume: Resume::Debit,
+            purpose,
+            cost: 1,
+            sources: accounts(&g, purpose).collect(),
+            assigned: Vec::new(),
+            paid_corp_bid: None,
+            batch: None,
+        };
+        assert_eq!(quote.sources.len(), 2);
+        assert_eq!(quote.advice(&g).warning, None);
+        g.runner.credits = 0;
+        let before = g.queue.len();
+        install_pay(&mut g, program, 1).unwrap();
+        assert_eq!(g.piece(hardware).unwrap().credits, 0);
+        assert_eq!(g.queue.len(), before);
+        assert_ne!(g.runner_state.hardware_during_run, Some(g.serial));
+        assert_eq!(g.piece(back).unwrap().power, 0);
+        install_pay(&mut g, crate::id("decoy").unwrap(), 1).unwrap();
+        g.settle().unwrap();
+        assert!(g.runner.discard.iter().any(|p| p.uid == market));
+        assert_ne!(g.piece(grid).unwrap().used, Some(g.serial));
+    }
+}
+
+#[test]
 fn missed_companion_reward_is_private_and_consumed_once_per_payment_or_install() {
     let mut g = table();
     let console = put(&mut g, "keiko");
@@ -904,6 +948,7 @@ fn hosted_accounts_follow_the_install_target_and_the_printed_empty_rule() {
     install_pay(&mut g, program, 1).unwrap();
     assert!(g.rig.iter().any(|p| p.uid == analyzer && p.credits == 0));
     install_pay(&mut g, contact, 1).unwrap();
+    g.settle().unwrap();
     assert!(g.runner.discard.iter().any(|p| p.uid == market));
 }
 

@@ -25,7 +25,7 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
         Ok(Decision::CardType { prompt, .. }) => return prompt.map_or_else(title, msg),
         Ok(Decision::Identity { prompt, .. }) => return msg(prompt),
         Ok(Decision::Name { hint, .. }) => {
-            v.selection.naming = Some(hint.name());
+            v.selection.naming = Some(hint);
             return match hint {
                 trace7_cards::behavior::Naming::Agenda => msg("Steal which agenda for free?"),
                 _ => msg("Name a card"),
@@ -43,20 +43,23 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
                     return title();
                 };
                 let label = Message::from_text(label, source);
-                let mut row = json!({
-                    "mode": id, "labelMessage": label.fields, "taken": 0
-                });
                 let warning = match warning {
                     Some(ModeWarning::Draw(n)) => draw_warning(g, n),
                     Some(ModeWarning::NoTags) if g.runner.tags == 0 => Some(msg("No tags")),
                     _ => None,
                 };
-                if let Some(warning) = warning {
-                    row["warningMessage"] = warning.fields;
-                }
-                rows.push(row);
+                rows.push(selection::EffectRow {
+                    mode: id,
+                    label,
+                    taken: 0,
+                    warning,
+                });
             }
-            v.selection.effects = json!({"step":1,"limit":1,"rows":rows});
+            v.selection.effects = Some(selection::EffectChoices {
+                step: 1,
+                limit: Some(1),
+                rows,
+            });
             msg("Choose one effect")
         }
         Prompt::Message(text) => Message::from_text(text, g.piece(uid).map(|p| p.id)),
@@ -110,7 +113,7 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
         Label::AnswerEffect(effect) => {
             let mut row = actions::answer(yes);
             row["terms"]["effect"] = Message::from_text(effect, g.piece(uid).map(|p| p.id)).fields;
-            if branch.ability_payment {
+            if branch.ability_payment() {
                 row["terms"]["cost"] = number("{0}₡", branch.price.credits).fields;
             }
             row

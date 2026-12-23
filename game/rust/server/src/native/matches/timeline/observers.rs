@@ -108,9 +108,24 @@ pub(in super::super) fn test_views(
     kind: &str,
     seats: &[Value; 2],
 ) -> [Value; 2] {
-    let tracks = project(game, facts, actor, kind, seats, None);
-    ["public", "omni"].map(|name| {
+    test_tracks(game, facts, actor, kind, seats, None).0
+}
+
+/// Replay the prior observer cursors, including all still-live event links.
+/// A private access can precede a payment by several saved decisions.
+#[cfg(test)]
+pub(in super::super) fn test_tracks(
+    game: &ManualMatch,
+    facts: Events<'_>,
+    actor: Side,
+    kind: &str,
+    seats: &[Value; 2],
+    previous: Option<&Tracks>,
+) -> ([Value; 2], Box<Tracks>) {
+    let tracks = project(game, facts, actor, kind, seats, previous.map(cursors));
+    let views = ["public", "omni"].map(|name| {
         let track = &tracks[usize::from(name == "omni")];
         super::super::perspective::with_history(seats, &track.history, &track.masked, name).unwrap()
-    })
+    });
+    (views, tracks)
 }
