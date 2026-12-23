@@ -12,7 +12,10 @@ explain which parts of each decision were compared. Run the
 load. The [bot comparison](AI.md) tracks completed games by matchup.
 The [test migration ledger](coverage/README.md) links individual reference
 cases and assertions to Rust tests. Run its full check to see open cases.
-The print sweep and the ledger answer separate questions.
+[Decision ownership](DECISIONS.md) traces the path from a legal move to a
+signed offer, a policy input or a recorded command.
+The [sampling guide](sampling/README.md) covers in-memory self-play,
+seat-limited training features and reproducible throughput measurements.
 
 ## Local play
 
@@ -82,6 +85,12 @@ follows commit. Rewinds reissue offers on a new branch. Seat projections come
 from the authenticated position. Spectator views apply the current viewing
 grant to those projections. Signed choices are issued only for live play.
 
+Each replica tracks [viewer presence](server/src/native/audience.rs) by
+account and connection. Tabs following the same game, invitation or public
+alias count once across replicas. Only seats receive watcher names in the
+directory or on the board. Spectator chat permissions are checked separately
+for the waiting room, live game and each rematch.
+
 * A native match requires an executable
   [definition](cards/src/lib.rs) for every print in both decks. Knowing a title
   in the [catalog](catalog/src/lib.rs) lets players name it, independently
@@ -99,18 +108,33 @@ grant to those projections. Signed choices are issued only for live play.
   cards, puzzle listings, comments, recording and publication, bug reports,
   admin directories and authorized admin spectating and playback.
   The [campaign selector](server/src/native/rooms/campaign.rs)
-  supports Second Shift, including journal branches. Guided lessons use
-  [server-controlled scripts](server/src/native/matches/lessons.rs).
+  supports Second Shift, including journal branches. Early story archives
+  can recover branch choices from their recorded decks. Guided lessons use
+  [server-controlled scripts](server/src/native/matches/lessons.rs). A
+  saved guide must still match its course, seed and chapter. Only the
+  learner in lesson mode can receive the teaching view of the other hand.
+  In Skirmish the player can inspect the fixed opponent list at any
+  difficulty. Only a fixed Hard practice bot sees the player's list.
+  [Solo integration tests](server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo)
+  exercise the actual server commands on isolated PostgreSQL schemas,
+  including the move queue, pace changes, rewinds and cross-replica delivery.
   [Built-in puzzles](server/src/native/rooms/puzzle.rs) use pinned definitions.
   The server keeps solver progress and checks a demonstration against the
   legal choices in a fresh position. Community attempts pin a published
   edition to the solver. [The socket comparison](checkPuzzles.mjs)
   reports each of the 54 bundled puzzles separately. It checks openings,
   demonstrations, player moves, scorecards, replay and undo. Every published
-  puzzle must open and complete.
+  puzzle must open and complete. The [native catalog CLI](server/src/native/puzzles/catalog.rs)
+  accepts `trace7-server puzzle check [file.json]`, `puzzle export id` and
+  `puzzle import file.json`. Only import and export require a database.
+  See [puzzle authoring](../PUZZLES.md) for local commands.
 * The [puzzle editor](server/src/native/matches/puzzles/solution/author.rs)
-  replays the supplied line from a fresh setup. It binds choices to the
-  displayed position and verifies recorded moves against the current menu.
+  replays the supplied line from a fresh setup. It binds each button to
+  the game state, acting seat and terms of one legal offer. The
+  [recorder](server/src/native/matches/puzzles/solution/menu/record.rs)
+  converts that offer and the submitted plan to a portable command. The
+  script reader must resolve it to the same choice. Reordering buttons
+  or translating a caption leaves the command unchanged.
   The publication check repeats verification on the locked draft and
   checks all lines before rotating an edition. The editor and demonstration
   player resolve [grouped decisions](server/src/native/matches/puzzles/solution/bundle.rs)
@@ -138,7 +162,12 @@ grant to those projections. Signed choices are issued only for live play.
   1,728 seat views.
   The [socket check](checkHeist.mjs) exercises setup and recovery on a
   private database. The server validates a continuation against the
-  latest signed position.
+  latest signed position. [Database tests](server/src/native/matches/heist/tests.rs)
+  follow the same deal over four raids, including rewinds, trial rewards,
+  missed deadlines and retired recordings. A game in progress resumes under
+  current rules. If an authenticated pending decision can no longer be
+  resolved, only the owner can view the paused raid and concede. The server
+  still rejects damaged frames and invalid signatures.
 * Two local Rust processes can share a PostgreSQL database. They coordinate
   room membership, table revisions, retries, reconnects and revocations.
   The [replica check](checkReplicas.mjs) exercises races over real sockets,
@@ -152,7 +181,9 @@ grant to those projections. Signed choices are issued only for live play.
   `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.
   Cumulative metrics use protobuf. Sampled traces use JSON, bounded queues
   and a restricted set of operation names. Gameplay counts are published
-  only after the command succeeds. See [monitoring](../monitoring/README.md)
+  only after the command succeeds. A canceled HTTP request closes in-flight
+  timing spans at disconnection. A later account commit cannot change the
+  reported duration. See [monitoring](../monitoring/README.md)
   for collector and dashboard configuration.
 * [Schema setup](database/src/native.rs) prepares fresh local databases and
   verifies existing migration checksums. The three [native tables](database/native.sql)
@@ -172,11 +203,27 @@ grant to those projections. Signed choices are issued only for live play.
   transport requires a trusted private network. TLS is unsupported and
   a request for it fails closed.
 * The [retention worker](server/src/native/matches/retention.rs) closes
-  expired rewind windows, preserves eligible results and removes recordings
-  that reach their deadlines. The [admission checks](server/src/native/matches/quota.rs)
+  expired rewind windows after authenticating the completed branch. It
+  retains the result and removes the recording at its separate deadline.
+  [Waiting rooms](server/src/native/rooms/activity.rs) expire after a day
+  without seat activity. A deal transfers that clock to the match, and a
+  rematch starts a new waiting period. A sweep skips locked rooms and
+  grants undated rooms one grace period. A committed deletion refreshes
+  previews and waiting chat on every replica.
+  [Transient cleanup](server/src/native/receipts/cleanup.rs) retires
+  expired records in bounded batches. Signed start guards have their own
+  deadlines so eviction of a retry receipt cannot create a second game.
+  The [admission checks](server/src/native/matches/quota.rs)
   apply hosted limits under both owners’ locks. Local games have no hosted
   quota. A hosted decision leaves space for consent and another move when
   reopening a completed game. Concession remains available at the limit.
+* [Account tests](server/src/native/account/tests) use the HTTP listener's
+  cookie policy, a local verification mailbox and signed test proofs. The
+  PostgreSQL tests open real socket sessions on isolated replicas to check
+  recovery, concurrent saves, expiry and guest claims. Membership checks
+  apply to pushed boards as well as requests. When an administrator follows
+  a game, each replica checks the roles of its observers before publishing
+  the board. If the check fails twice, affected sockets reconnect.
 * The [release ledger](server/src/native/releases.rs) assigns each published
   change to a build once. Local preview does not claim changes. The
   [mail service](server/src/native/account/mail.rs) can use Resend or SES
@@ -203,6 +250,34 @@ For changes to a server operation, use the [socket checks below](#native-checkpo
 and the affected tests under `tests/server`. A test that creates games by calling the
 TypeScript match store directly exercises legacy tables. Use a socket client to create
 a native game, or use the offline importer to test a supported transfer.
+
+### Checking native saves
+
+Before switching releases, check whether the candidate binary can resume
+current decisions and every point players may still rewind to. Use the
+candidate `GAME_RELEASE_NUMBER` and the same database and signing key as
+the server. For the local cluster, run the following command from `game/`.
+
+```sh
+env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-saves
+```
+
+The [checker](server/src/native/matches/timeline/storage/preflight.rs)
+takes a read-only snapshot of each selected branch. It authenticates the
+chain and loads playable decisions with current rules, including outstanding
+payments. It skips permanently closed matches and discarded branches. It
+never runs a recorded move again. Stop writers for a single cutoff across
+all games.
+
+The JSON summary counts one result per checked game. `refreshed` means
+at least one playable decision came from a different numbered release and
+can be resumed. `unchanged` covers other compatible games, including local
+recordings without release numbers. Both counts use newly computed offers.
+Neither compares rendered menus. A nonzero `blocked` count sets exit status
+1. A database or configuration failure sets status 2. The command prints
+no game identifiers, player data, or raw errors. Server diagnostics also
+use bounded error categories, operation context and SQLSTATE when available,
+omitting query text, browser input and credentials.
 
 ### Existing live games
 
@@ -244,6 +319,14 @@ price and progress. The reader rejects an incompatible unfinished contract
 before another debit. Smart timing chooses from the same rules and keeps
 its preferences private. A change of settings never replays a prior pass.
 
+For [psi](rules/src/psi.rs) and [traces](rules/src/trace.rs), a payment
+reaction can interrupt the contest between the debit and the reveal. The
+saved continuation keeps the bids and their cause. Resume finishes the
+reaction before disclosing the bids, without charging either seat again.
+For a series of Corp installs, validate the remaining picks and selected
+copies against the [card's instructions](cards/src/orders.rs). Keep an
+already chosen count even when a later effect changes credits or points.
+
 Ordinary replay and rewind previews read authenticated historical positions.
 They do not re-execute commands. Knowledge, the actual effects, their causes,
 the selected cards and branch come from that step. Current display code
@@ -280,7 +363,19 @@ The original grip handles are visible only to the Runner and in an authorized
 full replay. Break events keep selected indices and the number of live subroutines before reactions. For an authorized
 finished game, [scorecards](server/src/native/matches/timeline/storage/totals.rs)
 fold these events, basic actions and each step’s run history over the
-authenticated branch. Changing branches invalidates the previous request.
+authenticated branch. The verified head cache keeps running counts in memory.
+A rewind can carry those counts forward from its authenticated target.
+A game with a verified prefix can include totals immediately when it ends.
+A missing prefix marks totals pending until an authorized request or the
+retention worker scans the recording.
+The completed scorecard is bound to its branch. A rewind clears it, and a
+delayed request cannot write to a new branch.
+
+The engine distinguishes a win, a simultaneous agenda-point draw and a
+game still in progress. A draw ends play, enables replay and counts for
+both players in the multiplayer record. Neither seat earns a win, a puzzle
+solve or a victory reward. The server checks the result against the signed
+head when restoring play and clears it when a rewind reopens the table.
 
 [Seat boards](server/src/native/matches/board.rs), spectator views, action
 captions, logs, receipts and replays are derived on demand. Resolve
@@ -390,10 +485,10 @@ cargo build --locked --release -p trace7-server --features native-metrics
 From `game/`, run `node rust/checkParity.mjs` to check the runtime dependency
 graph, coverage, scripted decisions, print fixtures, Heist and shared
 definitions. The [coverage check](coverage/README.md) requires a reviewed
-native counterpart or explicit disposition for every match scenario,
-engine audit, outcome, amount choice and program install test. It also
-covers the listed choice, timing, ordering, stats, card pool and achievement
-suites, including generated cases and helper assertions.
+native counterpart or explicit disposition for every reference test,
+including generated cases and helper assertions. It reports which checks
+remain on the frontend and which intentionally changed under current rules.
+Execution results can be verified separately against a native test log.
 [The graph check](checkEngineDeps.mjs) rejects a runtime
 `serde_json` path from the rules, including paths enabled by the server's
 production features. Build-time catalog readers and the browser presentation

@@ -1,0 +1,131 @@
+# Native decision sampling
+
+`trace7-sampling` is an offline Rust library. It uses [the production rules](../rules/src/lib.rs)
+for moves and outcomes and [the native AI](../ai/src/lib.rs) for policy decisions.
+The [throughput example](examples/throughput.rs) plays complete matches in memory.
+It measures the ordinary policy and rules loop. It runs no training, expert search,
+browser rendering, network requests or database operations.
+
+## Run the throughput example
+
+Use a Rust toolchain with edition 2024 support from `game/rust/`. The workspace
+lockfile pins the dependencies. [build.rs](build.rs) reads the checked-in deck
+data and expert weights under `game/data/` and the Swiss registrations in
+`game/bench/worlds2026/swiss.json`. Keep those files in place. On a machine
+with an empty Cargo cache, run `cargo fetch --locked` first.
+
+```sh
+cargo build --locked --offline --release -p trace7-sampling --example throughput
+bin=target/release/examples/throughput
+"$bin" --help
+"$bin" --games 8 --threads 1 --pool starter --seed comparison --offset 0
+"$bin" --games 8 --threads 4 --pool starter --seed comparison --offset 0
+```
+
+Adjust the binary path for a custom Cargo target directory. For a debug build,
+omit `--release` and use `target/debug/examples/throughput`.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--games` | `8` | Number of measured deals. |
+| `--threads` | `1` | Worker count from 1 through the number of games. Workers claim whole matches. |
+| `--offset`, `--seed` | `0`, `t7-throughput` | First schedule index and seed prefix. Deal `i` uses `<seed>/<i>`. |
+| `--pool` | `starter` | `starter`, `standard`, `open`, `all`, `varied`, `swiss`, `dev` or `confirm`. |
+| `--level` | `2` | Both policies use level 0, 1 or 2. Only level 2 receives the opposite registration in this practice harness. |
+| `--timing` | `smart` | `smart` or `manual` for both seats, including funding. Smart settles authorized passes and combined priority windows. |
+| `--warmup` | `1` | Complete unmeasured games using `<seed>/warmup/<i>`. Zero skips warmup. |
+| `--max-decisions` | `4200` | Positive per-game limit on policy decisions. An unfinished game fails the run. |
+
+### Compare runs
+
+1. Keep the build profile, toolchain, machine load, warmup, deal range and
+   policy settings fixed. Change only the variable under study. Alternate the
+   runs and retain the JSON reports from multiple repetitions.
+2. Check `schedule_sha256` first. It hashes seeds and ordered deck registrations.
+   The report sorts matches by deal index before hashing, so worker completion
+   order is immaterial. For a speed-only change, also compare `choices_sha256`
+   (acting side and serialized typed terms of each policy choice),
+   `outcomes_sha256` (result, turn, both scores and reason), decisions, offers
+   and automatic passes. Investigate divergence before attributing a speedup.
+   The hashes omit intermediate states and automatic actions. Smart and Manual
+   can ask different questions and require separate comparisons.
+3. Use `matches_per_second` and `decisions_per_second` against `wall_ms`.
+   Schedule construction, warmup and reporting are outside the timer. Worker
+   startup, dealing, decision checksums and play are inside it. `match_ms` and
+   stage times sum elapsed durations across workers and can exceed wall time.
+   `observe_ms` builds the seat observation, `ai_ms` includes context creation
+   and policy choice, and `apply_offer_ms` includes the next menu and subsequent
+   Smart settlement. `checksum_ms` times the per-choice identity check and hash.
+   Review `corp` and `runner` separately for offer counts, stage timings and wins.
+
+The example derives a reproducible scalar policy roll from a separate hash
+stream. The [server](../server/src/native/matches/bot.rs) uses its own private
+sampling scheme. A matching seed alone cannot reproduce a server game.
+
+## Operations
+
+| Module | What it does |
+| --- | --- |
+| [decks](src/decks.rs) | `matchups(pool, round)` schedules Corp and Runner registrations. Starter includes the starter and boosted pairs. All adds those pairs to Open. Varied rotates three substitution passes before changing opponents. Swiss registrations are held out of construction. Dev and Confirm use separate evaluation recipes. |
+| [curriculum](src/curriculum.rs) | `curriculum` cycles through scoring, advancement, economy, building, installation, theft, defense and racing positions. `breaker_lesson` varies the rig, guard and run commitment. Both use Standard or Varied. `opening_handicap` grants the Corp nonwinning points at mulligan. `settle` handles priority until a decision remains. |
+| [features](src/features.rs) and [selection](src/selection.rs) | `encode` produces 48 state integers, 32 per board row and 36 per action in offer order. `encode_with_selections` appends up to 64 quoted break plans per eligible offer. `selections` retains the actual ice and row handles for each plan. |
+| [priors](src/priors.rs) | Proposes possible opposing registrations from visible cards, public presets and applicable Heist information. Runner scouting reports belong to that seat. |
+| [worlds](src/worlds.rs) | For open lists, `Evidence::observe` combines one observation and its seat memory. `worlds` samples hidden placements by attempted index. Contradictions can yield fewer worlds than requested. [World::branch](src/worlds/branch.rs) opens a fresh game and checks the acting window, restrictions and one-to-one offer matching. |
+| [hypotheses](src/hypotheses.rs) | `describe` combines seat features, installation ages and recent visible events. It addresses unknown installations, opposing hand slots and unknown top cards. `hypothesis` and `truth` align proposed assignments and executor-only labels to the same slots. |
+| [refine](src/refine.rs) | `draw_worlds` samples without replacement using keyed Gumbel noise and finite log weights. `leaves` follows two base offers in each shared world to a terminal result or the next decision, retaining forced inputs. A failed child rejects the pair. |
+| [expert](src/expert.rs) | `proposals` infers opposing lists. A [Pilot](src/expert/search.rs) can challenge the baseline on its first eligible action window of a turn. It compares shortlisted moves in matched worlds using terminal outcomes or the next turn's [value estimate](src/expert/models.rs). It excludes incomplete worlds and keeps the baseline if evidence is insufficient. |
+| [milestones](src/milestones.rs) and [run_audit](src/run_audit.rs) | Track voluntary agenda actions and basic runs for delayed labels, and record run commitments, opportunities, accesses and consequences for analysis. `Milestones::outcomes` requires a finished game. |
+
+## Use the production engine
+
+Keep the game, entropy, hidden placements and full journal in the trusted
+executor. Give a policy one acting observation, that seat's memory and only
+the lists and scouting information it is allowed to know. The caller controls
+these inputs. Preserve separate memory, `Pilot`, `Ages` and `Recent` per seat and
+match. Restore the corresponding history when branching.
+
+This first-decision example uses the same [ManualMatch](../live/src/manual.rs)
+adapter as the harness. It is available to this crate's examples through the
+`trace7-live` development dependency with feature `manual`.
+
+```rust
+use trace7_ai::{Context, Memory, decide};
+use trace7_live::manual::ManualMatch;
+use trace7_rules::Game;
+use trace7_sampling::{decks::{Pool, matchups}, features};
+
+fn first_move() -> Result<(ManualMatch, [Memory; 2]), String> {
+    let pair = matchups(Pool::Starter, 0)[0];
+    let deal = Game::recorded_deal("example/0", pair.map(|d| d.deck()), None)?;
+    let mut game = ManualMatch::opened(deal);
+    let mut memory: [Memory; 2] = Default::default();
+    let actor = game.trusted_game().side;
+    let view = game.observation(actor)?;
+    let rows = features::encode(&view, &features::Context::default())?;
+    let i = actor as usize;
+    let choice = decide(&view, &memory[i], Context { level: 2, ..Default::default() })?;
+    assert!(choice.index < rows.actions.len());
+    game.begin_revision(1);
+    game.apply(actor, game.revision(), choice.index)?;
+    memory[i] = choice.memory;
+    Ok((game, memory))
+}
+```
+
+- An appended break-plan row is outside the base menu. Look up the corresponding
+  `Selection` using `row - view.offers.len()` in `selections(&view)`. Pass its
+  original offer index, ice and ordered handles to `ManualMatch::check_break`
+  and `apply_break`. The numeric mode is a feature only. If the policy's
+  recommendation changes, use `trace7_ai::memory_after` for the accepted base
+  offer and commit that seat's resulting memory only after successful play.
+- For labels, call each collector's `selected` before applying the chosen
+  action. After resolution and any automatic steps, call `resolved` once and
+  feed each seat's `Recent::record` the resulting `game.trusted_game().activity()`
+  before beginning the next revision. Keep `Description::truth` for offline
+  labeling at the corresponding pre-move position. Withhold labels from play.
+- For counterfactuals, [Deal::open](../rules/src/puzzle/position/simulation.rs)
+  accepts active action windows outside runs and missions. Branches infer
+  Starter for two six-point goals and Open otherwise. Treat these as speculative
+  positions. Discard a failed reconstruction and keep the original game intact.
+  A refinement callback receives the hypothetical registrations and the
+  acting seat's inputs. Keep proposed deals and both seats' labels in the executor.

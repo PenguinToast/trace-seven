@@ -1,5 +1,5 @@
 [workspace]
-members = ["ai", "catalog", "cards", "rules", "view", "command", "entropy", "server", "network", "assets", "archive", "database", "live", "formats", "heist"]
+members = ["ai", "catalog", "cards", "rules", "view", "command", "entropy", "server", "network", "assets", "archive", "database", "live", "formats", "heist", "sampling"]
 resolver = "3"
 
 [profile.dev]

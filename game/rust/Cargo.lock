@@ -1922,6 +1922,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "trace7-heist",
  "trace7-live",
  "trace7-rules",
 ]
@@ -2080,6 +2081,22 @@ dependencies = [
  "trace7-chance",
  "trace7-entropy",
  "trace7-heist",
+]
+
+[[package]]
+name = "trace7-sampling"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "trace7-ai",
+ "trace7-catalog",
+ "trace7-formats",
+ "trace7-heist",
+ "trace7-live",
+ "trace7-rules",
 ]
 
 [[package]]
