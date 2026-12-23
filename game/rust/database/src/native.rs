@@ -17,6 +17,7 @@ mod schema;
 
 #[derive(Debug)]
 enum Failure {
+    Standby,
     Message(&'static str),
     Database(Error),
 }
@@ -27,10 +28,20 @@ impl From<Error> for Failure {
     }
 }
 
+/// A socket loss or PostgreSQL startup/shutdown can interrupt a command
+/// before its caller knows whether the transaction committed.
+pub fn connection_lost(err: &Error) -> bool {
+    err.is_closed()
+        || err.code().is_some_and(|code| {
+            code.code().starts_with("08") || matches!(code.code(), "57P01" | "57P02" | "57P03")
+        })
+}
+
 impl Failure {
     // Server errors can quote credentials, puzzle definitions or save data.
     fn message(&self) -> String {
         match self {
+            Self::Standby => "PostgreSQL is read-only".into(),
             Self::Message(text) => (*text).into(),
             Self::Database(e) => match e.code() {
                 Some(code) => format!("PostgreSQL setup failed (SQLSTATE {})", code.code()),
@@ -41,9 +52,8 @@ impl Failure {
 
     fn retryable(&self) -> bool {
         match self {
-            Self::Database(err) => err.code().is_none_or(|code| {
-                code.code().starts_with("08") || matches!(code.code(), "57P01" | "57P02" | "57P03")
-            }),
+            Self::Database(err) => err.code().is_none() || connection_lost(err),
+            Self::Standby => true,
             Self::Message(_) => false,
         }
     }
@@ -83,7 +93,7 @@ async fn primary(config: &Config, notices: Option<mpsc::Sender<Notification>>) -
                                'pg_read_all_data','pg_write_all_data','pg_signal_backend')))",
         &[&public]).await?;
     if !row.try_get::<_, bool>(0)? {
-        return Err(Failure::Message("PostgreSQL is read-only"));
+        return Err(Failure::Standby);
     }
     if !row.try_get::<_, bool>(1)? {
         return Err(Failure::Message(
@@ -108,12 +118,26 @@ async fn open(
 ) -> Result<Client, String> {
     let mut config = config::settings().ok_or("Unsupported PostgreSQL settings or TLS mode.")?;
     config.application_name("trace7-native");
-    let mut endpoint = Endpoint::new(config, scope).ok_or(match scope {
+    let endpoint = Endpoint::new(config, scope).ok_or(match scope {
         Scope::Local => {
             "Set DATABASE_URL to a local PostgreSQL socket or loopback address without TLS."
         }
         Scope::Managed => "Set DATABASE_URL to a local or private PostgreSQL service without TLS.",
     })?;
+    wait_for_primary(wait, endpoint, |config| {
+        let sender = notices.clone();
+        async move { primary(&config, sender).await }
+    })
+    .await
+}
+
+// DNS, authentication and the writable-session check share a deadline.
+// Each retry opens a fresh session against the same pinned endpoint.
+async fn wait_for_primary<F: Future<Output = Setup<Client>>>(
+    wait: Duration,
+    mut endpoint: Endpoint,
+    mut connect: impl FnMut(Config) -> F,
+) -> Result<Client, String> {
     let deadline = Instant::now() + wait;
     let mut backoff = Duration::from_millis(250);
     loop {
@@ -121,13 +145,11 @@ async fn open(
         if remaining.is_zero() {
             return Err("Timed out waiting for writable PostgreSQL".into());
         }
-        // DNS and primary health checks share one deadline. Successful
-        // resolution stays pinned even if the primary is not ready yet.
         let attempt = async {
             let Some(config) = endpoint.resolve().await.map_err(Failure::Message)? else {
                 return Ok(None);
             };
-            primary(config, notices.clone()).await.map(Some)
+            connect(config.clone()).await.map(Some)
         };
         match timeout(remaining.min(Duration::from_secs(3)), attempt).await {
             Ok(Ok(Some(db))) => return Ok(db),

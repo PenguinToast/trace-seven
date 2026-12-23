@@ -1,5 +1,8 @@
 //! Requires this checkout's PostgreSQL socket. No URL, credentials or schema
 //! are inherited, and all application queries use the new schema exclusively.
+#[path = "schema_test/initialize.rs"]
+mod initialize;
+
 use super::{Setup, bootstrap, sql};
 use crate::native::primary;
 use std::path::Path;
@@ -234,4 +237,91 @@ fn isolated<F: Future<Output = Setup<()>> + Send + 'static>(run: impl FnOnce(Con
                 .unwrap();
             result.unwrap().unwrap();
         });
+}
+
+fn endpoint(mut config: Config) -> crate::native::Endpoint {
+    config.ssl_mode(tokio_postgres::config::SslMode::Disable);
+    crate::native::Endpoint::new(config, crate::native::Scope::Local).unwrap()
+}
+
+fn standby(config: &mut Config) {
+    config.options(format!(
+        "{} -cdefault_transaction_read_only=on",
+        config.get_options().unwrap()
+    ));
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn writable_startup_discards_starting_and_standby_sessions() {
+    isolated(|config| async move {
+        let mut attempts = 0;
+        let client = crate::native::wait_for_primary(
+            std::time::Duration::from_secs(5),
+            endpoint(config),
+            |mut next| {
+                attempts += 1;
+                let number = attempts;
+                async move {
+                    if number == 2 {
+                        standby(&mut next);
+                    }
+                    let db = primary(&next, None).await?;
+                    if number == 1 {
+                        db.batch_execute(
+                            "DO $$ BEGIN RAISE EXCEPTION USING ERRCODE='57P03'; END $$",
+                        )
+                        .await?;
+                    }
+                    Ok(db)
+                }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(attempts, 3);
+        assert_eq!(
+            client
+                .query_one("SHOW transaction_read_only", &[])
+                .await?
+                .get::<_, String>(0),
+            "off"
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn standby_wait_has_a_deadline_and_invalid_credentials_fail_immediately() {
+    use std::time::Duration;
+    isolated(|config| async move {
+        let err = crate::native::wait_for_primary(
+            Duration::from_millis(400),
+            endpoint(config.clone()),
+            |mut replica| async move {
+                standby(&mut replica);
+                primary(&replica, None).await
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err, "Timed out waiting for writable PostgreSQL");
+        let mut attempts = 0;
+        let err =
+            crate::native::wait_for_primary(Duration::from_secs(1), endpoint(config), |config| {
+                attempts += 1;
+                async move {
+                    let db = primary(&config, None).await?;
+                    db.batch_execute("DO $$ BEGIN RAISE EXCEPTION USING ERRCODE='28P01'; END $$")
+                        .await?;
+                    Ok(db)
+                }
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(attempts, 1);
+        assert_eq!(err, "PostgreSQL setup failed (SQLSTATE 28P01)");
+        Ok(())
+    });
 }

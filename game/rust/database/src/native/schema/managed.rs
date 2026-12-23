@@ -10,6 +10,15 @@ const SIGNING: usize = 24;
 const SUMMARIES: usize = 25;
 const NATIVE_TABLES: usize = 26;
 
+// Standalone installs have already normalized release history. Verify the
+// complete ledger before adoption. Running migration 6 twice would erase
+// intentionally repeated highlights.
+const RELEASE_COLUMNS: &str = "
+    ('game_releases','number','bigint',1), ('game_releases','commit_sha','text',0),
+    ('game_releases','notes','jsonb',0),
+    ('game_releases','first_live','timestamp with time zone',0),
+    ('game_release_changes','change_id','text',1), ('game_release_changes','number','bigint',0)";
+
 fn checksum(parts: &[&str]) -> String {
     let mut hash = Sha256::new();
     for part in parts {
@@ -225,8 +234,48 @@ async fn seed(tx: &Transaction<'_>, seed: sql::Seed) -> Setup<()> {
 
 // The initializer consumes the single owner connection. The session lock
 // spans batch commits and is released on success, SQL error or cancellation.
-pub(in crate::native) async fn initialize_owner(mut db: Client, login: &str) -> Setup<()> {
+pub(in crate::native) async fn initialize_owner(db: Client, login: &str) -> Setup<()> {
     db.batch_execute("SET search_path = public").await?;
+    migrate(db, Runtime::Dedicated(login)).await
+}
+
+enum Runtime<'a> {
+    Dedicated(&'a str),
+    #[cfg(all(test, unix))]
+    Isolated,
+}
+
+#[cfg(all(test, unix))]
+pub(super) async fn initialize_fixture(db: Client, owner_check: bool) -> Setup<()> {
+    assert!(
+        db.query_one(
+            "SELECT current_schema() ~ '^nr_test_[0-9a-f]{32}$' AND current_user='nr_game'",
+            &[]
+        )
+        .await?
+        .get::<_, bool>(0)
+    );
+    migrate(
+        db,
+        if owner_check {
+            Runtime::Dedicated("nr_game")
+        } else {
+            Runtime::Isolated
+        },
+    )
+    .await
+}
+
+#[cfg(all(test, unix))]
+pub(super) async fn verify_fixture(db: &Client) -> Setup<()> {
+    if history(db).await?.count < SUMMARIES {
+        return Err(Message("Missing match summary migration."));
+    }
+    super::inspect(db, true).await?;
+    super::verify_storage(db).await
+}
+
+async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
     super::pin(&db).await?;
     let mut tx = db.transaction().await?;
     tx.batch_execute(
@@ -234,8 +283,15 @@ pub(in crate::native) async fn initialize_owner(mut db: Client, login: &str) -> 
          SELECT pg_advisory_lock(hashtext('netrunner-schema'),hashtext(current_schema()))",
     )
     .await?;
-    let names = Identifiers::lookup(&tx, login).await?;
-    check_role(&tx, login, true).await?;
+    let serving = match runtime {
+        Runtime::Dedicated(login) => {
+            let names = Identifiers::lookup(&tx, login).await?;
+            check_role(&tx, login, true).await?;
+            Some((login, names))
+        }
+        #[cfg(all(test, unix))]
+        Runtime::Isolated => None,
+    };
     let mut state = history(&tx).await?;
     let native = super::inspect(&tx, state.count >= SIGNING).await?;
     if state.count >= NATIVE_TABLES && !native {
@@ -249,6 +305,13 @@ pub(in crate::native) async fn initialize_owner(mut db: Client, login: &str) -> 
         ));
     }
 
+    let adopting_releases =
+        native && state.count == 0 && super::store_exists(&tx, RELEASE_COLUMNS).await?;
+    if adopting_releases && !super::column(&tx, "game_releases", "notes_id").await? {
+        return Err(Message(
+            "Restore release history before adopting this standalone database.",
+        ));
+    }
     for (index, migration) in sql::MIGRATIONS.iter().enumerate().skip(state.count) {
         let version = index + 1;
         let sql::Migration {
@@ -260,13 +323,26 @@ pub(in crate::native) async fn initialize_owner(mut db: Client, login: &str) -> 
         state.validate_next(minimum, online)?;
         prepare(&tx, version, online).await?;
         if version == SUMMARIES {
-            check_role(&tx, login, true).await?;
+            let role = if let Some((login, names)) = &serving {
+                check_role(&tx, login, true).await?;
+                Some(names.role.as_str())
+            } else {
+                None
+            };
             tx.commit().await?;
-            super::upgrade_summaries(&db, Some(&names.role)).await?;
+            super::upgrade_summaries(&db, role).await?;
             tx = db.transaction().await?;
             tx.batch_execute("SET LOCAL lock_timeout='5s'").await?;
         } else {
-            for part in parts {
+            for &part in parts {
+                if adopting_releases
+                    && matches!(
+                        part,
+                        sql::RELEASE | sql::RELEASE_HISTORY | sql::RELEASE_CHANGES
+                    )
+                {
+                    continue;
+                }
                 tx.batch_execute(part).await?;
             }
         }
@@ -285,13 +361,15 @@ pub(in crate::native) async fn initialize_owner(mut db: Client, login: &str) -> 
         return Err(Message(super::PERMISSIONS));
     }
     super::verify_storage(&tx).await?;
-    if !granted(&tx, login).await? {
-        tx.batch_execute(&names.grants()).await?;
+    if let Some((login, names)) = serving {
         if !granted(&tx, login).await? {
-            return Err(Message("Could not prepare Netrunner runtime grants."));
+            tx.batch_execute(&names.grants()).await?;
+            if !granted(&tx, login).await? {
+                return Err(Message("Could not prepare Netrunner runtime grants."));
+            }
         }
+        check_role(&tx, login, true).await?;
     }
-    check_role(&tx, login, true).await?;
     tx.commit().await?;
     Ok(())
 }
