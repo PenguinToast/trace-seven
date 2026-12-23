@@ -40,6 +40,44 @@ fn win(t: &mut Office) {
 }
 
 #[test]
+fn a_hosted_tag_scales_damage_after_the_only_counter_is_spent() {
+    let mut t = setup(5, &["high_profile_target", "end_of_the_line"]);
+    t.informant();
+    assert_eq!(
+        forecast(&t).unwrap(),
+        [op("end_of_the_line"), op("high_profile_target")]
+    );
+    win(&mut t);
+    assert_eq!(t.game.runner.tags, 0);
+
+    let mut t = setup(3, &["end_of_the_line"]);
+    t.game.runner.tags = 0;
+    t.informant();
+    assert!(forecast(&t).is_none());
+    assert!(!t.observe().offers.iter().any(|a| a.kind == "play"));
+    t.add("big_brother");
+    assert_eq!(
+        forecast(&t).unwrap(),
+        [op("big_brother"), op("end_of_the_line")]
+    );
+    win(&mut t);
+}
+
+#[test]
+fn considered_tagged_enables_hypoxia_but_provides_no_damage_multiplier() {
+    let mut t = setup(0, &["mindscaping"]);
+    t.game.runner.tags = 0;
+    t.rig("paparazzi");
+    let r = t.observe().runner;
+    assert!(r.tagged());
+    assert_eq!(r.effective_tags(), 0);
+    assert!(forecast(&t).is_none());
+    t.add("hypoxia");
+    assert_eq!(forecast(&t).unwrap(), [op("hypoxia")]);
+    win(&mut t);
+}
+
+#[test]
 fn grow_tags_before_the_multiplier_and_use_an_emp_only_after_a_run() {
     let mut t = setup(6, &["high_profile_target", "big_brother", "neural_emp"]);
     assert!(forecast(&t).is_none());

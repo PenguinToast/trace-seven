@@ -298,7 +298,7 @@ impl<'a> Board<'a> {
             && !d.run_notes.bypasses.is_empty()
         {
             f["runLimits"]=d.run_notes.bypasses.iter().enumerate()
-                .filter(|(_,limit)|g.stats().threat>=limit.threat)
+                .filter(|(_,limit)|g.threat()>=limit.threat)
                 .map(|(index,limit)|json!({"label":limit.label,"used":usize::from(r.encounters)>index})).collect();
         }
         if installed && p.faceup && !g.runner_state.server_uses.is_empty() {
@@ -339,7 +339,7 @@ impl<'a> Board<'a> {
                     minimum,
                     label,
                 }) = a.requirement
-                    && g.stats().threat >= minimum
+                    && g.threat() >= minimum
                 {
                     f["runLimits"] = json!([{"label":label, "used":r.activated.contains(&p.uid)}]);
                 }

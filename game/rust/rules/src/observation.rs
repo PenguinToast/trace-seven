@@ -277,13 +277,35 @@ pub struct Player {
     pub clicks: i64,
     pub points: i64,
     pub goal: i64,
+    /// Physical counters available for removal and costs.
     pub tags: i64,
+    pub additional_tags: i64,
+    pub always_tagged: bool,
     pub bad_pub: i64,
     pub memory: i64,
     pub max_memory: i64,
     pub deck: i64,
     pub hand_size: usize,
     pub discard: Vec<Card>,
+}
+
+impl Player {
+    pub fn effective_tags(&self) -> i64 {
+        self.effective_tags_with(self.tags)
+    }
+
+    pub fn tagged(&self) -> bool {
+        self.tagged_with(self.tags)
+    }
+
+    /// Project a change in counters without spending the Runner's additional tags.
+    pub fn effective_tags_with(&self, physical: i64) -> i64 {
+        (physical.max(0) + self.additional_tags).min(i64::from(u16::MAX))
+    }
+
+    pub fn tagged_with(&self, physical: i64) -> bool {
+        self.effective_tags_with(physical) > 0 || self.always_tagged
+    }
 }
 
 #[derive(Default, Debug, PartialEq)]

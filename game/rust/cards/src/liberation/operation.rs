@@ -173,7 +173,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mindscaping",
         &Definition {
             timing: crate::eligibility::Timing {
-                damage_threat: Some(|p| p.grip < usize::from(p.tags.min(u16::from(DAMAGE_CAP)))),
+                damage_threat: Some(|p| {
+                    p.removable_tags > 0
+                        && p.grip < usize::from(mindscaping_damage(p.effective_tags))
+                }),
                 ..crate::eligibility::Timing::DEFAULT
             },
             ai: &[Hint::DamagePerTag {
@@ -210,12 +213,20 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
 ];
 
+fn mindscaping_damage(tags: u16) -> u16 {
+    tags.min(u16::from(DAMAGE_CAP))
+}
+
 fn mindscaping(ctx: &Context) -> Decision {
     const GAIN: i16 = 4;
     const DRAW: u8 = 2;
+    let damage = mindscaping_damage(ctx.stats.effective_tags);
     Decision::Choose(Choice {
         side: Side::Corp,
-        prompt: Prompt::OneMode([Some(ModeWarning::Draw(DRAW)), Some(ModeWarning::NoTags)]),
+        prompt: Prompt::OneMode([
+            Some(ModeWarning::Draw(DRAW)),
+            (damage == 0).then_some(ModeWarning::Message(Key("No tags"))),
+        ]),
         yes: Branch::new(
             ChoiceLabel::Mode {
                 id: "gain-4-credits-draw-2-return-1-to-r-d",
@@ -243,15 +254,12 @@ fn mindscaping(ctx: &Context) -> Decision {
         no: Branch::new(
             ChoiceLabel::Mode {
                 id: DAMAGE_MODE,
-                label: Number(
-                    "Deal {0} net damage",
-                    ctx.stats.tags.min(u16::from(DAMAGE_CAP)).into(),
-                ),
+                label: Number("Deal {0} net damage", damage.into()),
                 terms: None,
             },
             |game| {
                 game.damage(
-                    game.context().stats.tags.min(u16::from(DAMAGE_CAP)).into(),
+                    mindscaping_damage(game.context().stats.effective_tags).into(),
                     Damage::Net,
                 )
             },

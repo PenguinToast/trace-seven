@@ -159,7 +159,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "end_of_the_line",
         &Definition {
             timing: crate::eligibility::Timing {
-                damage_threat: Some(|p| p.tags > 0 && p.grip < usize::from(HIT)),
+                damage_threat: Some(|p| p.removable_tags > 0 && p.grip < usize::from(HIT)),
                 ..crate::eligibility::Timing::DEFAULT
             },
             ai: &[Hint::TaggedDamage {
@@ -196,7 +196,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "hypoxia",
         &Definition {
             timing: crate::eligibility::Timing {
-                damage_threat: Some(|p| p.tags > 0 && p.grip == 0),
+                damage_threat: Some(|p| p.removable_tags > 0 && p.grip == 0),
                 ..crate::eligibility::Timing::DEFAULT
             },
             requires: &[Condition::RunnerTagged],

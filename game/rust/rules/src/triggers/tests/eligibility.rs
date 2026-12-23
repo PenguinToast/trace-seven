@@ -62,6 +62,71 @@ fn order(source: Uid) -> Action {
     Action::Runner(runner::Choice::Order(source))
 }
 
+#[test]
+fn first_runner_credit_orders_each_rezzed_generator_once_across_restore() {
+    let mut g = table();
+    let [a, b, hidden] = ["remote1", "remote2", "remote3"].map(|site| {
+        let uid = install(&mut g, "cpc_generator");
+        let mut remote = Server::new(site.into());
+        remote
+            .root
+            .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+        g.servers.push(remote);
+        uid
+    });
+    g.piece_mut(hidden).unwrap().rezzed = false;
+    let (corp, runner) = (g.corp.credits, g.runner.credits);
+    step(&mut g, Action::Credit);
+    assert_eq!(g.side, Corp);
+    assert_eq!((g.corp.credits, g.runner.credits), (corp, runner + 1));
+    let menu = g.legal_actions();
+    assert_eq!(menu, [Select(a), Select(b)]);
+    let bindings = |game: &Game| {
+        menu.iter()
+            .map(|offer| game.order_binding(offer).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let bound = bindings(&g);
+    assert_ne!(bound[0].0, bound[1].0);
+    let board = crate::view::view(&g, Corp, &menu);
+    for (i, uid) in [a, b].into_iter().enumerate() {
+        assert_eq!(bound[i].1, uid);
+        assert_eq!(bound[i].2, Some(crate::Event::RunnerCreditAction));
+        assert_eq!(g.order_subject(&menu[i]), Some(g.runner.identity.uid));
+        assert_eq!(board["actions"][i]["trigger"], "basicCredit");
+    }
+    let mut resumed = restore(&g);
+    resumed.manual_windows[Corp as usize] = false;
+    assert_eq!(resumed.legal_actions(), menu);
+    assert_eq!(bindings(&resumed), bound);
+    for (mut branch, order) in [(g, [a, b]), (resumed, [b, a])] {
+        branch.begin_recording();
+        branch.apply(Select(order[0])).unwrap();
+        let gains = branch
+            .activity()
+            .events
+            .iter()
+            .filter_map(|entry| match entry.fact {
+                crate::Occurrence::Credits(t) if t.side == Corp => {
+                    Some((entry.origin.cause.source().unwrap().uid, t.delta))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gains, order.map(|uid| (uid, 1)));
+        assert_eq!(branch.corp.credits, corp + 2);
+        assert_eq!(branch.piece(hidden).unwrap().used, None);
+        let mut next = restore(&branch);
+        finish(&mut next);
+        step(&mut next, Action::Credit);
+        assert!(next.trigger_order().is_empty());
+        assert_eq!(
+            (next.corp.credits, next.runner.credits),
+            (corp + 2, runner + 2)
+        );
+    }
+}
+
 fn runner_start(credits: i16, other: &str, funding: Option<&str>) -> (Game, Uid, Uid) {
     let mut g = table();
     g.runner.identity.id = id("adam_compulsive_hacker").unwrap();
@@ -206,6 +271,37 @@ fn encounter(g: &mut Game) {
         step(g, Continue);
     }
     panic!("did not reach encounter");
+}
+
+#[test]
+fn full_break_orders_the_protecting_ice_observers_with_their_original_subject() {
+    let mut g = table();
+    let wall = install(&mut g, "ice_wall");
+    let grid = install(&mut g, "valley_grid");
+    let matrix = install(&mut g, "fractal_threat_matrix");
+    let breaker = install(&mut g, "corroder");
+    let (size, limit) = (g.runner.deck.len(), g.hand_limit(Runner));
+    encounter(&mut g);
+    let offer = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Encounter(crate::run::Choice::Break { uid, .. }) if *uid == breaker))
+        .unwrap();
+    g.apply_break(offer, &g.uid(wall), vec![0]).unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.actions(), [Select(grid), Select(matrix)]);
+    assert_eq!((g.runner.deck.len(), g.hand_limit(Runner)), (size, limit));
+    let mut g = restore(&g);
+    for action in g.actions() {
+        assert_eq!(g.order_subject(&action), Some(wall));
+        assert_eq!(g.ordered_event(&action), Some(crate::Event::FullBreakHere));
+    }
+    step(&mut g, Select(matrix));
+    assert_eq!(
+        (g.runner.deck.len(), g.hand_limit(Runner)),
+        (size - 2, limit - 1)
+    );
+    assert!(g.trigger_order().is_empty());
 }
 
 #[test]

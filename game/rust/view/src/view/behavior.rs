@@ -47,8 +47,8 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
                 let label = Message::from_text(label, source);
                 let warning = match warning {
                     Some(ModeWarning::Draw(n)) => draw_warning(g, n),
-                    Some(ModeWarning::NoTags) if g.runner.tags == 0 => Some(msg("No tags")),
-                    _ => None,
+                    Some(ModeWarning::Message(text)) => Some(Message::from_text(text, source)),
+                    None => None,
                 };
                 rows.push(selection::EffectRow {
                     mode: id,

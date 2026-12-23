@@ -51,7 +51,7 @@ impl Seat<'_> {
                 }
             }
         }
-        if self.view.runner.tags > 0 {
+        if self.view.runner.tagged() {
             hit +=
                 d.ai.iter()
                     .find_map(|h| match h {
@@ -154,7 +154,9 @@ impl Seat<'_> {
                 continue;
             };
             let stats = trace7_rules::cards::behavior::Stats {
-                tags: card_tags(r.tags + tag_delta),
+                effective_tags: card_tags(r.effective_tags_with(r.tags + tag_delta)),
+                removable_tags: card_tags(r.tags + tag_delta),
+                tagged: r.tagged_with(r.tags + tag_delta),
                 archives: c.discard.len() + 1,
                 corp_credits: credits as i16,
                 hq: self.hand.len().saturating_sub(1),
@@ -181,7 +183,9 @@ impl Seat<'_> {
         let r = &self.view.runner;
         trace7_rules::cards::behavior::Stats {
             grip,
-            tags: card_tags(r.tags),
+            effective_tags: card_tags(r.effective_tags()),
+            removable_tags: card_tags(r.tags),
+            tagged: r.tagged(),
             archives: c.discard.len(),
             corp_action_phase: true,
             corp_turn: true,

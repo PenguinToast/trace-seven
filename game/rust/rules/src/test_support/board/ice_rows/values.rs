@@ -243,6 +243,39 @@ fn conditional_tag_on_a_connection_expires_with_its_host() {
 }
 
 #[test]
+fn paparazzi_enables_the_full_connectivity_fee_without_increasing_tag_totals() {
+    for keep in [true, false] {
+        let mut g = table();
+        let resource = put(&mut g, "paparazzi", "");
+        let [fee, doom, overload] = [
+            "universal_connectivity_fee",
+            "doomscroll",
+            "information_overload",
+        ]
+        .map(|print| rez(&mut g, print, "hq"));
+        add(&mut g, "sure_gamble");
+        add(&mut g, "sure_gamble");
+        encounter(&mut g, fee);
+        if !keep {
+            trash(&mut g, resource);
+        }
+        let mut g = restore(&g);
+        assert_eq!(g.is_tagged(), keep);
+        assert_eq!(g.effective_tags(), 0);
+        assert_eq!(count(&g, overload), 0);
+        g.runner.tags = 1;
+        resolve(&mut g, doom, 2);
+        assert_eq!(g.runner.hand.len(), 2);
+        g.runner.tags = 0;
+        let before = g.runner.credits;
+        resolve(&mut g, fee, 0);
+        assert_eq!(g.runner.credits, if keep { 0 } else { before - 1 });
+        assert_eq!(g.corp.discard.iter().any(|p| p.uid == fee), keep);
+        assert_eq!(g.runner.tags, 0);
+    }
+}
+
+#[test]
 fn a_large_tag_total_survives_hardware_and_ice_modifiers() {
     let mut g = table();
     put(&mut g, "obelus", "");

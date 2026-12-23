@@ -67,6 +67,7 @@ pub trait Facts {
     fn scored_this_turn(&self) -> bool;
     fn stolen(&self) -> bool;
     fn tagged(&self) -> bool;
+    fn removable_tags(&self) -> u16;
     fn run_event(&self) -> bool;
     fn bad_publicity(&self) -> u8;
     fn incoming_tags(&self) -> u16;

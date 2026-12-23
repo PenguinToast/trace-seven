@@ -658,7 +658,7 @@ impl Seat<'_> {
     }
 
     fn tag_before_scoring(&self, line: &score::Line<'_>) -> Option<usize> {
-        if self.level != ARCHITECT || line.installing || line.wins || self.view.runner.tags > 0 {
+        if self.level != ARCHITECT || line.installing || line.wins || self.view.runner.tagged() {
             return None;
         }
         let target = self
@@ -707,7 +707,7 @@ impl Seat<'_> {
             let combo = cost(a) + printed(hit).and_then(|c| c.cost).map_or(0, i64::from);
             return if self.credits >= combo { 180 } else { 30 };
         }
-        if self.view.runner.tags > 0 {
+        if self.view.runner.tagged() {
             return 0;
         }
         let trash = self
@@ -929,7 +929,7 @@ impl Seat<'_> {
                 .knowledge
                 .top()
                 .is_some_and(|p| p.card().kind == Kind::Agenda)
-            || self.clicks == 2 && self.view.runner.tags > 0
+            || self.clicks == 2 && self.view.runner.tagged()
         {
             return None;
         }

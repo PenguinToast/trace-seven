@@ -137,16 +137,20 @@ pub(super) fn stop(p: &Seen) -> bool {
 
 /// Resolve only the plain consequences the defender can account for
 /// without opponent choices. Earlier tags can enable a later damage row.
-fn pass_damage(ice: &Seen, mut tags: i64) -> Option<i64> {
+fn pass_damage(ice: &Seen, runner: &Player) -> Option<i64> {
     use trace7_rules::cards::ice::AfterDamage;
     let mut total = 0;
+    let mut tags = card_tags(runner.effective_tags());
     for row in rules(ice)?.ice?.subs {
         match row {
-            Subroutine::Tag(n) => tags += i64::from(*n),
+            Subroutine::Tag(n) => tags = tags.saturating_add((*n).into()),
             Subroutine::Damage(hit)
                 if matches!(hit.after, AfterDamage::Continue | AfterDamage::OfferJackOut) =>
             {
-                if tags >= i64::from(hit.minimum_tags) {
+                if hit
+                    .requires
+                    .is_none_or(|r| r.met(tags > 0 || runner.tagged(), tags))
+                {
                     total += i64::from(hit.amount);
                 }
             }
@@ -154,6 +158,22 @@ fn pass_damage(ice: &Seen, mut tags: i64) -> Option<i64> {
         }
     }
     (total > 0).then_some(total)
+}
+
+#[test]
+fn projected_tag_gains_enable_damage_without_counting_tagged_status_as_a_tag() {
+    let ice = |name| Seen {
+        id: Some(trace7_rules::id(name).unwrap()),
+        ..Seen::default()
+    };
+    let mut runner = Player::default();
+    // Jaguarundi gives a tag before the core damage.
+    assert_eq!(pass_damage(&ice("jaguarundi"), &runner), Some(1));
+    // Doomscroll's own tag needs one more to enable the final two damage.
+    runner.always_tagged = true;
+    assert_eq!(pass_damage(&ice("doomscroll"), &runner), Some(1));
+    runner.additional_tags = 1;
+    assert_eq!(pass_damage(&ice("doomscroll"), &runner), Some(3));
 }
 
 fn encounter_tag(p: &Seen) -> bool {
@@ -1491,7 +1511,7 @@ impl Seat<'_> {
                 for row in rows {
                     match row {
                         Subroutine::Damage(hit)
-                            if hit.minimum_tags == 0
+                            if hit.requires.is_none()
                                 && matches!(
                                     hit.after,
                                     trace7_rules::cards::ice::AfterDamage::Continue
@@ -1614,7 +1634,7 @@ impl Seat<'_> {
                         } else {
                             price.min(threat as i64)
                         };
-                    } else if let Some(hits) = pass_damage(ice, self.view.runner.tags) {
+                    } else if let Some(hits) = pass_damage(ice, &self.view.runner) {
                         guard.damage += hits;
                         guard.damage_tax += threat;
                     }

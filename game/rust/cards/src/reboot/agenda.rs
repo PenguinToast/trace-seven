@@ -551,7 +551,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 ..Scoring::COUNTER_BONUS
             }),
             triggers: &[when(Event::Scored, |c| {
-                if c.stats.tags > 0 {
+                if c.stats.tagged {
                     Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
                 } else {
                     Decision::Done

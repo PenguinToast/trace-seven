@@ -394,8 +394,9 @@ impl Seat<'_> {
 
     /// Printed ice is observed before its encounter trigger grants extra
     /// rows. Once the encounter starts use its actual live row identities.
-    pub(crate) fn project_tag_rows(&self, ice: &Seen, site: &str, tags: i64) -> Option<Seen> {
+    pub(crate) fn project_tag_rows(&self, ice: &Seen, site: &str, counters: i64) -> Option<Seen> {
         use trace7_rules::observation::{Consequence, Row};
+        let tags = self.view.runner.effective_tags_with(counters);
         if tags <= 0
             || ice.suppressed
             || self.view.run.as_ref().is_some_and(|r| {

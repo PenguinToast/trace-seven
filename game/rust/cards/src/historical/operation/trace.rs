@@ -38,7 +38,7 @@ pub(super) const THREAT_LEVEL_ALPHA: Definition = Definition {
         &[Effect::Resolve(Event::TraceSuccess)],
     )),
     triggers: &[when(Event::TraceSuccess, |_| {
-        Decision::Apply(|g| g.tag(g.context().stats.tags.max(1)))
+        Decision::Apply(|g| g.tag(g.context().stats.effective_tags.max(1)))
     })],
     play: &[TRACE],
     ..Definition::EMPTY

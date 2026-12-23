@@ -56,7 +56,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[Hint::ScoreDamageIfTagged(TAGGED_HIT)],
             triggers: &[when(Event::Scored, |g| {
-                if g.stats.tags > 0 {
+                if g.stats.tagged {
                     Decision::Apply(|game| game.damage(TAGGED_HIT.into(), Damage::Meat))
                 } else {
                     Decision::Apply(|game| game.tag(1))

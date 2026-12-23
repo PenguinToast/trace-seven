@@ -179,7 +179,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Subroutine, |_| {
                 Decision::Apply(|g| {
-                    let amount = g.context().stats.tags;
+                    let amount = g.context().stats.effective_tags;
                     if amount > 0 {
                         g.queue(&[
                             Effect::Damage(crate::behavior::Damage::Net, amount),

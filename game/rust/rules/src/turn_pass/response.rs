@@ -230,7 +230,8 @@ impl Game {
         };
         let risk = trace7_cards::eligibility::DamageThreat {
             grip: self.runner.hand.len(),
-            tags: self.runner.tags,
+            effective_tags: self.effective_tags(),
+            removable_tags: self.runner.tags,
             scored: self.scored_points,
             can_draw,
         };

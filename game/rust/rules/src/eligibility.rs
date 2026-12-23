@@ -218,10 +218,9 @@ impl Game {
                     .next()
                     .is_some()
             }
-            Requirement::Threat(n) => self.stats().threat >= n,
+            Requirement::Threat(n) => self.threat() >= n,
             Requirement::OncePerRunAtThreat { minimum, .. } => {
-                self.stats().threat >= minimum
-                    && self.requirement_met(source, Requirement::OncePerRun)
+                self.threat() >= minimum && self.requirement_met(source, Requirement::OncePerRun)
             }
             Requirement::OncePerRun => self
                 .run

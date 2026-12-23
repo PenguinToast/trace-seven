@@ -275,7 +275,7 @@ impl Seat<'_> {
                     continue;
                 }
                 let cash = c.credits + 1 - i64::from(tag.card().cost.unwrap_or_default());
-                if self.lethal_tag_follow_up(grip, cash, 1) {
+                if self.lethal_tag_follow_up(grip, cash, self.view.runner.tags + 1) {
                     return true;
                 }
             }
@@ -299,30 +299,7 @@ impl Seat<'_> {
                 let Some(d) = definition(id) else {
                     return false;
                 };
-                let needs_tag = d
-                    .requires
-                    .iter()
-                    .any(|r| matches!(r, Condition::RunnerTagged | Condition::MinimumTags(..)))
-                    || d.ai.iter().any(|h| {
-                        matches!(h, Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. })
-                    });
-                if !needs_tag
-                    || d.requires
-                        .iter()
-                        .any(|r| matches!(r,Condition::MinimumTags(n,_) if tags<i64::from(*n)))
-                {
-                    return false;
-                }
-                self.strike(
-                    &Seen {
-                        id: Some(id),
-                        ..Default::default()
-                    },
-                    d,
-                    tags,
-                )
-                .damage
-                    > grip
+                self.tag_attack(id, d, tags) > grip
             })
     }
 

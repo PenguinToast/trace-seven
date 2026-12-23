@@ -1799,7 +1799,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "zealous_judge",
         &Definition {
-            rez_restriction: Some(|s| (s.tags == 0).then_some("The Runner must be tagged.")),
+            rez_restriction: Some(|s| (!s.tagged).then_some("The Runner must be tagged.")),
             abilities: &[action(Cost::ClickAndPay(1), &[Effect::Tag(1)], |_| {
                 Offer::new(Number("Give {0} tag", 1))
             })],
@@ -2355,7 +2355,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Rezzed, Effect::BadPublicity(1)),
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
-                        g.gain(Side::Corp, if g.context().stats.tags > 0 { 2 } else { 1 })
+                        g.gain(Side::Corp, if g.context().stats.tagged { 2 } else { 1 })
                     })
                 }),
             ],

@@ -38,7 +38,8 @@ impl Strike {
 
 #[derive(Clone, Copy)]
 struct Race {
-    tags: i64,
+    /// Only these counters can be spent. Re-evaluate modifiers after each hit.
+    physical_tags: i64,
     grip: i64,
     clicks: i64,
     funds: i64,
@@ -50,21 +51,49 @@ impl Race {
         let blocked = self.shield.min(hit.meat);
         self.shield -= blocked;
         self.grip -= hit.damage - blocked;
-        self.tags += hit.tags;
+        self.physical_tags += hit.tags;
         self.funds -= hit.bid;
     }
 }
 
-fn conditions(d: &Definition, tags: i64, offered: bool) -> bool {
-    d.requires.iter().chain(d.pay_requires).all(|c| match *c {
-        Condition::MinimumTags(n, _) => tags >= i64::from(n),
-        Condition::RunnerTagged | Condition::RemovableTag => tags > 0,
-        Condition::RunnerUntagged => tags == 0,
-        _ => offered,
-    })
-}
-
 impl Seat<'_> {
+    // A future operation may gain or lose its tag requirement between steps.
+    // Only the live menu can vouch for unrelated play restrictions.
+    fn conditions(&self, d: &Definition, physical: i64, offered: bool) -> bool {
+        let r = &self.view.runner;
+        d.requires.iter().chain(d.pay_requires).all(|c| match *c {
+            Condition::MinimumTags(n, _) => r.effective_tags_with(physical) >= i64::from(n),
+            Condition::RunnerTagged => r.tagged_with(physical),
+            Condition::RunnerUntagged => !r.tagged_with(physical),
+            Condition::RemovableTag => physical > 0,
+            _ => offered,
+        })
+    }
+
+    /// Both seats evaluate a possible follow-up on the same projected
+    /// counters. Non-tag attacks are irrelevant to spending on tag pressure.
+    pub(crate) fn tag_attack(&self, id: PrintId, d: &Definition, physical: i64) -> i64 {
+        let depends_on_tags = d.requires.iter().chain(d.pay_requires).any(|r| {
+            matches!(
+                r,
+                Condition::RunnerTagged | Condition::MinimumTags(..) | Condition::RemovableTag
+            )
+        }) || d.ai.iter().any(|h| {
+            matches!(
+                h,
+                Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. } | Hint::MeatPerTag(_)
+            )
+        });
+        if !depends_on_tags {
+            return 0;
+        }
+        let card = Seen {
+            id: Some(id),
+            ..Default::default()
+        };
+        self.strike(&card, d, physical).damage
+    }
+
     pub(super) fn meat_shield(&self) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed)
@@ -73,7 +102,8 @@ impl Seat<'_> {
                 let offer = rule(prevention::Facts {
                     kind: Damage::Meat,
                     first: !p.used.first().copied().unwrap_or(false),
-                    remaining: 255,
+                    // An automatic prevention can cover a scaled hit well above 255.
+                    remaining: u32::MAX as usize,
                     power: p.counters.power as i16,
                     funds: 0,
                     copies: 1,
@@ -82,7 +112,9 @@ impl Seat<'_> {
                 })?;
                 use prevention::Cost::*;
                 match offer.cost {
-                    Free | Trash | Power | PayToKeep(_) => Some(offer.limit.min(255) as i64),
+                    Free | Trash | Power | PayToKeep(_) => {
+                        Some(offer.limit.min(u32::MAX as usize) as i64)
+                    }
                     _ => None,
                 }
             })
@@ -99,7 +131,7 @@ impl Seat<'_> {
                 .is_some_and(|d| d.modifiers.contains(&Modifier::PreventFlatlineOnReverse))
     }
 
-    fn shot(&self, card: &impl Visible, d: &Definition, tags: i64) -> Strike {
+    fn shot(&self, card: &impl Visible, d: &Definition, physical: i64) -> Strike {
         let mut hit = Strike::default();
         let Some(id) = card.print() else { return hit };
         let r = &self.view.runner;
@@ -112,19 +144,22 @@ impl Seat<'_> {
                 hit.effect(e)
             }
         }
+        let count = r.effective_tags_with(physical);
         for hint in d.ai {
             match *hint {
-                Hint::TaggedDamage { damage, spend } if tags > 0 && tags >= i64::from(spend) => {
+                Hint::TaggedDamage { damage, spend }
+                    if r.tagged_with(physical) && physical >= i64::from(spend) =>
+                {
                     hit.damage += i64::from(damage);
                     hit.meat += i64::from(damage);
                     hit.tags -= i64::from(spend);
                 }
                 Hint::TagUnlessPay(n) if i64::from(n) > r.credits => hit.tags += 1,
                 Hint::MeatPerTag(n) => {
-                    hit.damage += tags * i64::from(n);
-                    hit.meat += tags * i64::from(n);
+                    hit.damage += count * i64::from(n);
+                    hit.meat += count * i64::from(n);
                 }
-                Hint::DamagePerTag { cap, .. } => hit.damage += tags.min(i64::from(cap)),
+                Hint::DamagePerTag { cap, .. } => hit.damage += count.min(i64::from(cap)),
                 Hint::DamagePerPointScored
                     if card.damage_play() || self.view.corp.scored_this_turn > 0 =>
                 {
@@ -163,8 +198,11 @@ impl Seat<'_> {
             .sum()
     }
 
-    pub(super) fn strike(&self, card: &impl Visible, d: &Definition, tags: i64) -> Strike {
-        let mut hit = self.shot(card, d, tags);
+    pub(super) fn strike(&self, card: &impl Visible, d: &Definition, physical: i64) -> Strike {
+        if !self.conditions(d, physical, true) {
+            return Strike::default();
+        }
+        let mut hit = self.shot(card, d, physical);
         if hit.bid > self.credits || self.flatline_blocked() {
             return Strike::default();
         }
@@ -179,7 +217,7 @@ impl Seat<'_> {
     /// cannot yet be in the current decision menu.
     pub(super) fn lethal_after_tag(&self) -> bool {
         let mut state = self.race();
-        state.tags += 1;
+        state.physical_tags += 1;
         !self.flatline_blocked() && self.hits(state, 1, false).is_some()
     }
 
@@ -187,7 +225,7 @@ impl Seat<'_> {
     /// distinct, payable attacks as an already tagged Runner.
     pub(super) fn lethal_after_replay(&self, replay: &Offer, tags: i64) -> bool {
         let mut race = self.race();
-        race.tags += tags;
+        race.physical_tags += tags;
         race.funds -= cost(replay);
         race.clicks -= replay.click_cost.max(1);
         !self.flatline_blocked() && self.hits(race, 1, false).is_some()
@@ -198,12 +236,14 @@ impl Seat<'_> {
     /// credits the Corp can still click for.
     pub(super) fn funded_from_hand(&self) -> bool {
         let state = self.race();
-        state.tags > 0 && !self.flatline_blocked() && self.hits(state, 1, false).is_some()
+        self.view.runner.tagged()
+            && !self.flatline_blocked()
+            && self.hits(state, 1, false).is_some()
     }
 
     pub(super) fn lethal_on_current_tags(&self) -> bool {
         let state = self.race();
-        state.tags > 0
+        self.view.runner.tagged()
             && !self.flatline_blocked()
             && (self.hits(state, 1, false).is_some() || self.hits(state, 0, true).is_some())
     }
@@ -248,7 +288,7 @@ impl Seat<'_> {
 
     fn race(&self) -> Race {
         Race {
-            tags: self.view.runner.tags,
+            physical_tags: self.view.runner.tags,
             grip: self.view.runner.hand_size as i64,
             clicks: self.clicks,
             funds: self.credits,
@@ -276,7 +316,7 @@ impl Seat<'_> {
                     && a.card.as_deref() == Some(&p.uid)
             });
             let action = live.map(|index| &self.view.offers[index]);
-            if !conditions(def, state.tags, action.is_some()) {
+            if !self.conditions(def, state.physical_tags, action.is_some()) {
                 continue;
             }
             let clicks = action.map_or_else(
@@ -295,7 +335,7 @@ impl Seat<'_> {
             if state.clicks < clicks || depth == 0 && !fund && live.is_none() {
                 continue;
             }
-            let hit = self.shot(p, def, state.tags);
+            let hit = self.shot(p, def, state.physical_tags);
             if !hit.matters() {
                 continue;
             }
@@ -304,7 +344,7 @@ impl Seat<'_> {
             next.clicks -= clicks;
             next.funds -= price;
             next.apply(hit);
-            if next.tags < 0 || next.funds + if fund { next.clicks } else { 0 } < 0 {
+            if next.physical_tags < 0 || next.funds + if fund { next.clicks } else { 0 } < 0 {
                 continue;
             }
             let lethal = if next.grip < 0 {
@@ -323,7 +363,7 @@ impl Seat<'_> {
         let id = self.memory.knowledge.top()?;
         let face = id.card();
         let d = definition(id)?;
-        if face.kind != Kind::Operation || !conditions(d, self.view.runner.tags, false) {
+        if face.kind != Kind::Operation || !self.conditions(d, self.view.runner.tags, false) {
             return None;
         }
         let piece = Seen {
@@ -342,7 +382,7 @@ impl Seat<'_> {
         if self.clicks < 1 + play + credits {
             return None;
         }
-        race.apply(self.shot(&piece, d, race.tags));
+        race.apply(self.shot(&piece, d, race.physical_tags));
         if race.grip >= 0 {
             return None;
         }
@@ -409,7 +449,7 @@ impl Seat<'_> {
         }
         let mut tags = self.stored_tags();
         let (first, uses, n) = tags.next()?;
-        state.tags += uses * n + tags.map(|(_, uses, n)| uses * n).sum::<i64>();
+        state.physical_tags += uses * n + tags.map(|(_, uses, n)| uses * n).sum::<i64>();
         // The next menu can contain operations requiring the new tags.
         self.hits(state, 1, false).map(|_| first)
     }
@@ -425,7 +465,7 @@ impl Seat<'_> {
             return None;
         }
         let mut race = self.race();
-        race.apply(self.shot(p, d, race.tags));
+        race.apply(self.shot(p, d, race.physical_tags));
         if race.grip < 0 || self.hits(race, 1, false).is_some() || self.spends_last_turns(1) {
             self.view
                 .offers

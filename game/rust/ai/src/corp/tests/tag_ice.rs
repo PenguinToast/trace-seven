@@ -52,6 +52,37 @@ fn an_avoidable_trace_tag_does_not_deter_like_a_mandatory_encounter_tag() {
 }
 
 #[test]
+fn knight_forecasts_count_attached_tags_and_prior_gains_but_not_paparazzi() {
+    let mut t = Office::new();
+    t.live("starlit_knight", "rd");
+    t.rig("paparazzi");
+    t.game.corp.points = 4;
+    for extra in [0, 1] {
+        if extra == 1 {
+            let mut informant = t.copy("mca_informant");
+            informant.host = Some(t.rig("kati_jones"));
+            informant.faceup = true;
+            t.game.hosted.push(informant);
+        }
+        for side in [Corp, Runner] {
+            t.game.active = side;
+            t.game.side = side;
+            let v = t.observe();
+            assert!(v.runner.tagged());
+            assert_eq!(v.runner.tags, 0);
+            let seat = Seat::new(&v, &t.memory, t.context());
+            let ice = &seat.server("rd").ice[0];
+            let granted = |counters| {
+                seat.project_tag_rows(ice, "rd", counters)
+                    .map_or(0, |p| p.subs.iter().filter(|r| r.granted).count())
+            };
+            assert_eq!(granted(0), extra);
+            assert_eq!(granted(1), extra + 1);
+        }
+    }
+}
+
+#[test]
 fn a_prior_tag_or_an_outer_pass_tag_activates_the_knight_only_at_threat_four() {
     let mut t = Office::new();
     t.opponent = pool(&[("starlit_knight", 1), ("virtual_service_agent", 1)]);

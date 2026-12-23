@@ -321,6 +321,11 @@ price and progress. The reader rejects an incompatible unfinished contract
 before another debit. Smart timing chooses from the same rules and keeps
 its preferences private. A change of settings never replays a prior pass.
 
+Collect simultaneous reactions before applying timing policy. Each eligible
+copy in a server root contributes a separate [instruction](rules/src/triggers.rs).
+Keep the event and its subject attached through ordering and restore. A
+manual player can choose between two copies even when both pay the same amount.
+
 For [psi](rules/src/psi.rs) and [traces](rules/src/trace.rs), a payment
 reaction can interrupt the contest between the debit and the reveal. The
 saved continuation keeps the bids and their cause. Resume finishes the
@@ -348,11 +353,15 @@ Only printed agendas supply agenda abilities in the score area. Paying a
 Corp trash cost preserves the card's visibility in Archives, including
 when the Corp pays with a random hidden card from HQ.
 
-Keep physical tags, effective tags and changes to tags separate. Physical
-totals use checked 16-bit unsigned counts. Effects that remove all tags use
-the physical total and record one signed 32-bit change. Modifiers can add
-virtual tags for calculations without creating counters to remove. Signed
-prices and stats are bounded separately from the stored count.
+Use the [card facts](cards/src/behavior.rs) that match the instruction.
+`tagged` includes effects such as Paparazzi even at zero tags.
+`effective_tags` counts additional tags such as MCA Informant's.
+`removable_tags` counts only physical counters. A cost requires the full
+number of counters. A removal effect takes up to the available number and
+continues at zero. Record one signed 32-bit change for the actual loss and
+skip reactions when nothing moved. Physical totals use checked 16-bit
+unsigned counts. AI forecasts adjust counters separately from the public
+modifiers so an additional tag survives a projected payment.
 
 For [breaks](rules/src/terms/encounter.rs), use `BreakRate::capacity`
 to price a selection. An exact purchase keeps its count, including 255.

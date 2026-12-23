@@ -748,8 +748,7 @@ impl RunnerTiming for Game {
         ice.rezzed
             && crate::run::live_subroutines(self, ice).any(|row| match row.instruction {
                 Subroutine::Damage(hit) => {
-                    hit.kind == trace7_cards::behavior::Damage::Net
-                        && self.effective_tags() >= u16::from(hit.minimum_tags)
+                    hit.kind == trace7_cards::behavior::Damage::Net && self.ice_hit_applies(hit)
                 }
                 Subroutine::OnFire(Risk::DamageAndTagsPerTag) => self.effective_tags() > 0,
                 _ => false,

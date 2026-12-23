@@ -96,7 +96,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 when(Event::Stolen, award),
                 when(Event::ScoredActionPhaseEnded, |_| {
                     Decision::Apply(|g| {
-                        g.remove_tags(g.context().stats.tags)?;
+                        g.remove_all_tags()?;
                         g.mark_scored_this_turn(false)?;
                         g.tag(3)
                     })

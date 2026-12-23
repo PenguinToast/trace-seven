@@ -423,6 +423,8 @@ impl Board<'_> {
                 }
                 stats.pending_net = g.pending_net();
                 stats.tags = p.tags.into();
+                stats.additional_tags = g.additional_tags().into();
+                stats.always_tagged = g.always_tagged();
                 stats.link = runner::link(g).into();
                 stats.stolen_last_turn = g.last_stolen_points.into();
                 stats.stolen_from.clone_from(&g.observed.stolen_from);

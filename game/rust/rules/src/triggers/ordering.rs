@@ -243,6 +243,10 @@ impl Facts for Context<'_> {
         self.game.is_tagged()
     }
 
+    fn removable_tags(&self) -> u16 {
+        self.game.runner.tags
+    }
+
     fn has_target(&self) -> bool {
         crate::corp_extra::selection::has_target(self.game, self.source)
     }
@@ -477,7 +481,7 @@ impl Facts for Context<'_> {
         self.game.all_centrals()
     }
     fn threat(&self) -> i16 {
-        self.game.stats().threat
+        self.game.threat()
     }
     fn corp_ahead(&self) -> bool {
         self.game.corp.points > self.game.runner.points

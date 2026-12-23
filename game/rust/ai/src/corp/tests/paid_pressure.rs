@@ -180,6 +180,22 @@ fn pay_for_extra_tags_only_with_a_funded_live_follow_up() {
 }
 
 #[test]
+fn an_unclearable_tag_counts_toward_the_damage_cap_after_paid_clears() {
+    for capped in [false, true] {
+        let mut t = Office::listed(&[("sure_gamble", 8)]);
+        steal(&mut t);
+        if capped {
+            t.informant();
+        }
+        t.game.runner.tags = 2;
+        t.game.runner.credits = 4;
+        t.add("mindscaping");
+        // Two compulsory tags, then the Runner can clear two next turn.
+        assert_eq!(play(&mut t, "oppo_research", 7), !capped);
+    }
+}
+
+#[test]
 fn shared_income_that_enables_the_last_tag_clear_is_unsafe() {
     for (credits, badge, answer) in [(4, false, false), (4, true, true), (6, false, true)] {
         let mut t = Office::listed(&[("sure_gamble", 8)]);

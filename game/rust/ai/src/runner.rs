@@ -1096,9 +1096,7 @@ impl Seat<'_> {
             {
                 projected_tags += 1;
             }
-            let extra_rows = (projected_tags > 0)
-                .then(|| self.project_tag_rows(ice, site, projected_tags))
-                .flatten();
+            let extra_rows = self.project_tag_rows(ice, site, projected_tags);
             let ice = extra_rows.as_ref().unwrap_or(ice);
             // Price the same projected face once even if several encounter
             // restrictions inspect it before the normal break forecast.

@@ -546,13 +546,29 @@ pub const fn pay_end(credits: i16) -> Subroutine {
     }
 }
 
+/// Counting as tagged does not supply a tag toward a numeric threshold.
+#[derive(Clone, Copy, Debug)]
+pub enum TagRequirement {
+    Tagged,
+    AtLeast(u8),
+}
+
+impl TagRequirement {
+    pub fn met(self, tagged: bool, count: u16) -> bool {
+        match self {
+            Self::Tagged => tagged,
+            Self::AtLeast(n) => count >= u16::from(n),
+        }
+    }
+}
+
 /// A follow-up sees only the cards trashed by this hit. A replacement
 /// may already have moved one of those cards out of the heap.
 #[derive(Clone, Copy, Debug)]
 pub struct Hit {
     pub amount: u8,
     pub kind: Damage,
-    pub minimum_tags: u8,
+    pub requires: Option<TagRequirement>,
     pub after: AfterDamage,
 }
 
@@ -571,7 +587,7 @@ impl Hit {
         Self {
             amount,
             kind: Damage::Net,
-            minimum_tags: 0,
+            requires: None,
             after: AfterDamage::Continue,
         }
     }

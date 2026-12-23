@@ -69,7 +69,7 @@ const fn double_bioroid(rows: &'static [Subroutine]) -> Definition {
 }
 
 const CORE: Subroutine = Damage(Hit::core(1));
-const TAGGED_END: Subroutine = EndIf(|g| g.tags > 0);
+const TAGGED_END: Subroutine = EndIf(|g| g.tagged);
 const TRASH_PROGRAM: Subroutine = Trash(TrashTarget::PROGRAM);
 const TRASH_RESOURCE: Subroutine = Trash(TrashTarget::RESOURCE);
 const TRASH_HARDWARE: Subroutine = Trash(TrashTarget::HARDWARE);
@@ -1956,14 +1956,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Subroutine, |_| {
                 Decision::Apply(|g| {
-                    let tagged = g.context().stats.tags > 0;
-                    let amount = if tagged {
-                        g.context().stats.runner_credits
+                    let stats = g.context().stats;
+                    let amount = if stats.tagged {
+                        stats.runner_credits
                     } else {
                         1
                     };
                     g.lose_credits(Side::Runner, amount);
-                    if tagged {
+                    if stats.tagged {
                         g.trash_source()?;
                     }
                     Ok(())

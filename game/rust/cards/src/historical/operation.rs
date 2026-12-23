@@ -793,7 +793,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
-                    let count = g.context().stats.tags;
+                    let count = g.context().stats.effective_tags;
                     if count == 0 {
                         return Ok(());
                     }
@@ -920,10 +920,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Effect::Trace(crate::trace::Bid::ABILITY),
                 ),
                 when(Event::SuccessfulTrace, |ctx| {
-                    if ctx.stats.tags == 0 {
-                        Decision::Apply(|g| g.queue(&[Effect::Tag(1)]))
-                    } else {
+                    if ctx.stats.tagged {
                         Decision::Apply(|g| g.damage(1, Damage::Meat))
+                    } else {
+                        Decision::Apply(|g| g.queue(&[Effect::Tag(1)]))
                     }
                 }),
             ],
@@ -1486,7 +1486,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[Hint::MeatPerTag(2)],
             requires: &[Condition::RunnerTagged],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.damage(usize::from(g.context().stats.tags) * 2, Damage::Meat))
+                Decision::Apply(|g| {
+                    g.damage(
+                        usize::from(g.context().stats.effective_tags) * 2,
+                        Damage::Meat,
+                    )
+                })
             })],
             ..Definition::EMPTY
         },
@@ -1528,7 +1533,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
                     let stats = g.context().stats;
-                    let n = crate::tag_amount(stats.tags)
+                    let n = crate::tag_amount(stats.effective_tags)
                         .saturating_mul(3)
                         .min(stats.runner_credits);
                     g.queue(&[

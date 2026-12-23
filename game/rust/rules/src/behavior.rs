@@ -7,7 +7,13 @@ use trace7_cards::behavior::{
 use trace7_catalog::{Kind, PrintId};
 
 impl Game {
+    /// A threat check only needs the scores, even when evaluating an entire menu.
+    pub fn threat(&self) -> i16 {
+        self.corp.points.max(self.runner.points)
+    }
+
     pub fn stats(&self) -> Stats {
+        let (effective_tags, tagged) = self.tag_status();
         Stats {
             archives: self.corp.discard.len(),
             corp_turn: self.active == Side::Corp,
@@ -21,7 +27,9 @@ impl Game {
             core: self.runner.core,
             grip: self.runner.hand.len(),
             hq: self.corp.hand.len(),
-            tags: self.effective_tags(),
+            tagged,
+            effective_tags,
+            removable_tags: self.runner.tags,
             bad_pub: self.bad_pub,
             runner_installed: self.rig.len(),
             corp_credits: self.corp.credits,
@@ -29,7 +37,7 @@ impl Game {
             runner_scored: self.runner.scored.len(),
             runner_clicks: self.runner.clicks,
             successful_run: !self.successful.is_empty(),
-            threat: self.corp.points.max(self.runner.points),
+            threat: self.threat(),
             scored_this_turn: self.scored_points,
         }
     }
@@ -721,11 +729,8 @@ impl Actions for Resolution<'_> {
         self.game.tag(count)
     }
 
-    fn remove_tags(&mut self, count: u16) -> Result<()> {
-        if self.game.runner.tags < count {
-            return Err("Missing tag");
-        }
-        self.game.remove_tags_by(self.owner, count)
+    fn remove_all_tags(&mut self) -> Result<()> {
+        self.game.remove_tags_by(self.owner, self.game.runner.tags)
     }
 
     fn spend_advancement(&mut self, count: u8) -> Result<()> {

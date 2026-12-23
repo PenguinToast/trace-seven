@@ -136,7 +136,7 @@ impl Seat<'_> {
             let viruses = if purged { 0 } else { card.counters.virus };
             let Some(id) = card.id else { continue };
             let Some(def) = definition(id) else { continue };
-            if runner.tags > 0 && matches!(name, "hq" | "rd") {
+            if runner.tagged() && matches!(name, "hq" | "rd") {
                 draws += i64::from(def.tagged_central_access().unwrap_or_default());
             }
             for &m in def.modifiers {

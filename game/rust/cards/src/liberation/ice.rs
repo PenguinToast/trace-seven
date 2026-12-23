@@ -283,7 +283,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(ice(&[
                 Subroutine::Tag(1),
                 Subroutine::Damage(crate::ice::Hit {
-                    minimum_tags: 1,
+                    requires: Some(crate::ice::TagRequirement::Tagged),
                     ..crate::ice::Hit::core(1)
                 }),
             ])),
@@ -363,7 +363,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             strength: Some(|p| if p.tagged() { 2 } else { 0 }),
             triggers: &[crate::behavior::when(Event::Subroutine, |_| {
                 crate::behavior::Decision::Apply(|g| {
-                    g.gain(Side::Corp, crate::tag_amount(g.context().stats.tags))
+                    g.gain(
+                        Side::Corp,
+                        crate::tag_amount(g.context().stats.effective_tags),
+                    )
                 })
             })],
             ice: Some(ice(&[
@@ -380,7 +383,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::when(Event::Encountered, |g| g.threat() >= 4)],
             triggers: &[crate::behavior::when(Event::Encountered, |_| {
                 crate::behavior::Decision::Apply(|g| {
-                    g.grant_self_rows(usize::from(g.context().stats.tags))
+                    g.grant_self_rows(usize::from(g.context().stats.effective_tags))
                 })
             })],
             granted: Some(crate::ice::Row {

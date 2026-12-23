@@ -1859,9 +1859,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "paper_tripping",
         &Definition {
             requires: &[Condition::FirstAction],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.remove_tags(g.context().stats.tags))
-            })],
+            triggers: &[on(Event::Played, Effect::RemoveAllTags)],
             ..Definition::EMPTY
         },
     ),

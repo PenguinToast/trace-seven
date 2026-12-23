@@ -144,6 +144,13 @@ impl Office {
         self.game.rig.push(p);
         uid
     }
+    pub(super) fn informant(&mut self) {
+        let host = self.rig("kati_jones");
+        let mut p = self.copy("mca_informant");
+        p.faceup = true;
+        p.host = Some(host);
+        self.game.hosted.push(p);
+    }
     pub(crate) fn put(&mut self, print: &str, destination: &str) -> Uid {
         let mut p = self.copy(print);
         assert_eq!(p.id.card().side, Corp);

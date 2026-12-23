@@ -41,7 +41,7 @@ impl Seat<'_> {
             || clicks < 1
             || self.credits < price
             || n as i64 > self.view.corp.deck
-            || self.view.runner.tags == 0
+            || !self.view.runner.tagged()
             || self.lethal_on_current_tags()
         {
             return false;
@@ -77,7 +77,7 @@ impl Seat<'_> {
 
     pub(super) fn damage_draw(&self) -> Option<usize> {
         let c = &self.view.corp;
-        if self.level == APPRENTICE || self.view.runner.tags == 0 || !self.practice {
+        if self.level == APPRENTICE || !self.view.runner.tagged() || !self.practice {
             return None;
         }
         let prefix = self.memory.knowledge.depths();
@@ -129,7 +129,7 @@ impl Seat<'_> {
                     continue;
                 };
                 if id.card().kind != Kind::Operation
-                    || !conditions(d, self.view.runner.tags, false)
+                    || !self.conditions(d, self.view.runner.tags, false)
                     || i64::from(id.card().cost.unwrap_or_default())
                         > self.credits + self.clicks - 2
                     || !d.ai.iter().any(|h| {

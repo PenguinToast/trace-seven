@@ -663,7 +663,10 @@ impl Game {
                 if action == Action::Credit {
                     self.gain(seat, 1)?;
                     if seat == Runner {
-                        self.trigger_rezzed_roots(Event::RunnerCreditAction)?;
+                        self.trigger_rezzed_roots_on(
+                            Event::RunnerCreditAction,
+                            Some(self.runner.identity.uid),
+                        )?;
                     }
                 } else if seat == Runner {
                     let n = runner::basic_draw(self)?;

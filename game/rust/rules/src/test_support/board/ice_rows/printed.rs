@@ -42,14 +42,23 @@ fn scenario(print: &str) -> (Game, Uid) {
 }
 
 fn check_rows(condition: Condition, result: Outcome, rows: &[(&str, usize)]) {
+    let variants: &[(bool, bool)] = match condition {
+        Always => &[(true, false)],
+        Tagged => &[(true, false), (true, true), (false, false)],
+        _ => &[(true, false), (false, false)],
+    };
     for &(print, number) in rows {
-        for applies in [true, false] {
-            if !applies && matches!(condition, Always) {
-                continue;
-            }
-            let context = format!("{print} #{number}, {condition:?}, applies={applies}");
+        for &(applies, paparazzi) in variants {
+            let context = format!(
+                "{print} #{number}, {condition:?}, applies={applies}, paparazzi={paparazzi}"
+            );
             let (mut g, ice) = scenario(print);
-            if matches!(condition, Tagged) {
+            if paparazzi {
+                put(&mut g, "paparazzi", "");
+                g = restore(&g);
+                assert!(g.is_tagged());
+                assert_eq!(g.effective_tags(), 0);
+            } else if matches!(condition, Tagged) {
                 g.runner.tags = u16::from(applies);
             }
             let target = result.trash.map(|card| put(&mut g, card, ""));

@@ -204,11 +204,9 @@ impl Game {
                             used || self.runner_state.installed_hardware == Some(self.serial),
                         ))
                     }
-                    Modifier::IceRezTax(_) if roots => offers.push(Offer::Funding(
-                        p.handle,
-                        counters(p),
-                        self.stats().threat >= 4,
-                    )),
+                    Modifier::IceRezTax(_) if roots => {
+                        offers.push(Offer::Funding(p.handle, counters(p), self.threat() >= 4))
+                    }
                     _ => (),
                 }
             }

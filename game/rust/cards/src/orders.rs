@@ -625,7 +625,7 @@ pub struct Budget {
     pub planned_installs: i16,
     pub credits: i16,
     pub bad_pub: i16,
-    pub tags: i16,
+    pub removable_tags: i16,
     pub runner_credits: i16,
     pub runner_funds: i16,
     pub rd: i16,

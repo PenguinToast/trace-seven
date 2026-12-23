@@ -103,23 +103,7 @@ impl Seat<'_> {
                 return 0;
             }
             let Some(d) = definition(id) else { return 0 };
-            let tags = self.view.runner.tags;
-            if !d
-                .ai
-                .iter()
-                .any(|h| matches!(h, Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. }))
-            {
-                return 0;
-            }
-            self.strike(
-                &Seen {
-                    id: Some(id),
-                    ..Seen::default()
-                },
-                d,
-                tags,
-            )
-            .damage
+            self.tag_attack(id, d, self.view.runner.tags)
         };
         if self.corp() {
             self.hand.iter().filter_map(Visible::print).map(hit).max()
@@ -383,7 +367,7 @@ impl Seat<'_> {
                 })
             })
             .unwrap_or(0);
-        if corp && aim == Stakes::CoreInsteadOfNet && r.tags > 0 && c.clicks > 0 && r.hand_size > 0
+        if corp && aim == Stakes::CoreInsteadOfNet && r.tagged() && c.clicks > 0 && r.hand_size > 0
         {
             retain(&mut bids, &|b| {
                 self.tag_hit(c.credits - b.amount as i64 + refund) >= r.hand_size as i64

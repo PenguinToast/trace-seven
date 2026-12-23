@@ -135,7 +135,7 @@ impl Seat<'_> {
                             .any(|a| crate::corp::placement_count(a.effects(), false).is_some())
                     })
             });
-        let can_attack = self.view.runner.tags > 0
+        let can_attack = self.view.runner.tagged()
             || self
                 .hand
                 .iter()

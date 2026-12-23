@@ -105,7 +105,12 @@ pub struct Stats {
     pub corp_turn: bool,
     pub corp_income: bool,
     pub unbroken_rows: usize,
-    pub tags: u16,
+    /// Includes "considered tagged" effects even when the count is zero.
+    pub tagged: bool,
+    /// Quantities include additional tags from active modifiers.
+    pub effective_tags: u16,
+    /// Only counters can be spent or removed.
+    pub removable_tags: u16,
     pub bad_pub: u8,
     pub corp_credits: i16,
     pub runner_credits: i16,
@@ -234,7 +239,7 @@ pub trait Actions {
     fn trash_attacked_root(&mut self) -> Result;
     fn tag(&mut self, count: u16) -> Result;
     fn unpreventable_tag(&mut self, count: u8) -> Result;
-    fn remove_tags(&mut self, count: u16) -> Result;
+    fn remove_all_tags(&mut self) -> Result;
     fn spend_advancement(&mut self, count: u8) -> Result;
     /// Remove the physical counters on this source, excluding virtual bonuses.
     fn clear_advancements(&mut self) -> Result;
@@ -579,7 +584,7 @@ impl Branch {
 
 pub enum ModeWarning {
     Draw(u8),
-    NoTags,
+    Message(Text),
 }
 
 pub enum Prompt {

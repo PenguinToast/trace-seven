@@ -14,7 +14,7 @@ fn enforcement_limit(budget: Budget) -> i16 {
     if budget.waive_additional {
         budget.credits
     } else {
-        budget.credits.min(budget.tags)
+        budget.credits.min(budget.removable_tags)
     }
 }
 
@@ -153,13 +153,14 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             amount: Some(&Amount {
                 play_cost: false,
-                confirm_zero: false,
+                // Being tagged can allow the play with no counters to spend.
+                confirm_zero: true,
                 numeric: true,
                 prompt: |_| Some(Key("How many tags will you remove?")),
                 purpose: "removeTags",
-                limit: |b| b.tags,
+                limit: |b| b.removable_tags,
                 preferred: |b, _| {
-                    b.tags.min(
+                    b.removable_tags.min(
                         b.runner_credits / PER_TAG + i16::from(b.runner_credits % PER_TAG != 0),
                     )
                 },

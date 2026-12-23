@@ -131,7 +131,10 @@ pub enum EncounterRez {
 
 #[derive(Clone, Copy, Debug)]
 pub struct DamageThreat {
-    pub tags: u16,
+    /// Includes additional tags from active modifiers when calculating damage.
+    pub effective_tags: u16,
+    /// A declined tag removal can respond only to actual counters.
+    pub removable_tags: u16,
     pub grip: usize,
     pub scored: i16,
     /// Can the declined response increase the size of the grip?

@@ -143,7 +143,7 @@ pub(super) const CARDS: crate::Definitions = &[
                     side: Side::Runner,
                     prompt: Prompt::Source,
                     yes: Branch::new(Answer::PayCredits, |_| Ok(())).paying(
-                        crate::behavior::Price::credits(crate::tag_amount(g.stats.tags)),
+                        crate::behavior::Price::credits(crate::tag_amount(g.stats.effective_tags)),
                     ),
                     no: Branch::new(Answer::EndRun(Key("End the run")), |g| {
                         g.queue(&[Effect::Corp(CorpEffect::EndRun)])

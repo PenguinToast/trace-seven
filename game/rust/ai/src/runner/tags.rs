@@ -52,7 +52,8 @@ impl Seat<'_> {
                     Hint::ScoreDamageIfTagged(n) => Some(i64::from(*n)),
                     _ => None,
                 })?;
-                self.can_score_next_turn(id, list).then_some(hit)
+                self.can_score_next_turn(id, list)
+                    .then_some((hit - self.meat_shield()).max(0))
             })
             .max()
             .unwrap_or_default()
@@ -88,7 +89,7 @@ impl Seat<'_> {
 
     pub(crate) fn tag_damage_at(&self, tags: i64, last_chance: bool) -> i64 {
         let know = &self.memory.knowledge;
-        if tags <= 0 {
+        if !self.view.runner.tagged_with(tags) {
             return 0;
         }
         let mut danger = self.tagged_score_damage();
@@ -103,30 +104,12 @@ impl Seat<'_> {
             if id.card().kind != Kind::Operation {
                 continue;
             }
-            let needs_tags = d
-                .requires
-                .iter()
-                .any(|r| matches!(r, Condition::RunnerTagged | Condition::MinimumTags(..)))
-                || d.ai
-                    .iter()
-                    .any(|h| matches!(h, Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. }));
-            if !needs_tags
-                || d.requires
-                    .iter()
-                    .any(|r| matches!(r,Condition::MinimumTags(n,_) if tags<i64::from(*n)))
-            {
-                continue;
-            }
             let fee = i64::from(id.card().cost.unwrap_or(0));
             let clicks = i64::from(trace7_rules::printed_play_clicks(id));
             if fee + clicks > cash + 3 {
                 continue;
             }
-            let visible = Seen {
-                id: Some(id),
-                ..Default::default()
-            };
-            let hit = self.strike(&visible, d, tags).damage;
+            let hit = self.tag_attack(id, d, tags);
             danger = danger.max(hit);
             // Price a scalable hit before a second operation spends its tags.
             // Away from the last decision require evidence of one location.
@@ -273,7 +256,7 @@ fn tagged_hit(card: &Seen) -> i64 {
 
 impl Seat<'_> {
     fn after_success_damage(&self) -> i64 {
-        if self.view.runner.tags == 0 {
+        if !self.view.runner.tagged() {
             return 0;
         }
         self.view
@@ -323,7 +306,7 @@ impl Seat<'_> {
     }
 
     pub(crate) fn prevents_retaliation(&self, source: &Seen) -> bool {
-        self.view.runner.tags > 0
+        self.view.runner.tagged()
             && tagged_hit(source) > 0
             && self.after_success_damage() > self.hand.len() as i64 + self.meat_shield()
     }

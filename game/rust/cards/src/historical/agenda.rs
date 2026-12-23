@@ -97,9 +97,7 @@ pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
                         g.tag(u16::from(TAGS))
                     })
                 }),
-                when(Event::ScoredTurnEnded, |_| {
-                    Decision::Apply(|g| g.remove_tags(u16::from(TAGS).min(g.context().stats.tags)))
-                }),
+                on(Event::ScoredTurnEnded, Effect::RemoveTags(TAGS)),
             ]
         },
         ..Definition::EMPTY
@@ -1420,7 +1418,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             scoring: Some(&Scoring::COUNTER_BONUS),
             triggers: &[when(Event::Scored, |c| {
-                if c.stats.tags > 0 {
+                if c.stats.tagged {
                     load::<1>(c)
                 } else {
                     Decision::Done
@@ -1590,7 +1588,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::Accessed, |c| {
-                if c.stats.tags > 0 {
+                if c.stats.tagged {
                     Decision::Apply(|g| g.add_to_score(Corp, 1))
                 } else {
                     Decision::Done
@@ -1630,7 +1628,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "escalate_vitriol",
         &Definition {
             triggers: &[when(Event::Activated, |_| {
-                Decision::Apply(|g| g.gain(Corp, crate::tag_amount(g.context().stats.tags)))
+                Decision::Apply(|g| {
+                    g.gain(Corp, crate::tag_amount(g.context().stats.effective_tags))
+                })
             })],
             abilities: &[action(
                 Cost::Click(1),
@@ -1650,7 +1650,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 numeric: false,
                 prompt: |_| None,
                 purpose: "",
-                limit: |b| if b.tags >= 2 { 2 } else { 1 },
+                limit: |b| if b.effective_tags >= 2 { 2 } else { 1 },
                 preferred: |_, _| 0,
                 quote: |_, n| {
                     let (label, then) = match n {

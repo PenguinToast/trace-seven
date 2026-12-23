@@ -39,7 +39,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     credits: 3,
                     penalty: crate::ice::Penalty::Tag,
                 },
-                Subroutine::EndIf(|stats| stats.tags > 0),
+                Subroutine::EndIf(|stats| stats.tagged),
             ])),
             ..Definition::EMPTY
         },
@@ -101,7 +101,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Subroutine::Tag(1),
                 Subroutine::Damage(Hit::net(1)),
                 Subroutine::Damage(Hit {
-                    minimum_tags: 2,
+                    requires: Some(crate::ice::TagRequirement::AtLeast(2)),
                     ..Hit::net(2)
                 }),
             ])),

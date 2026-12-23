@@ -131,9 +131,9 @@ impl Seat<'_> {
         }
         if d.triggers.iter().any(|t| t.on == Event::BeforeNetDamage) {
             let imminent = ice.is_some_and(|p| {
-                p.subs
-                    .iter()
-                    .any(|r| r.effect.net_damage || r.effect.damage_per_tag && v.runner.tags > 0)
+                p.subs.iter().any(|r| {
+                    r.effect.net_damage || r.effect.damage_per_tag && v.runner.effective_tags() > 0
+                })
             }) || breach.is_some_and(|s| {
                 s.root.iter().any(|p| {
                     !p.suppressed

@@ -153,7 +153,7 @@ impl Seat<'_> {
                 let benefit = d.install_order(false)?.after?(Installed {
                     source_advancement: 0,
                     removable_tags: card_tags(self.view.runner.tags),
-                    tagged: self.view.runner.tags > 0,
+                    tagged: self.view.runner.tagged(),
                 });
                 match benefit {
                     Some(Benefit::Advance(n)) if n > 0 => Some(Route::Recover(n.into())),

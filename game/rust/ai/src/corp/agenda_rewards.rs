@@ -128,7 +128,7 @@ impl Seat<'_> {
         for modifier in d.modifiers {
             gain += match *modifier {
                 Modifier::MaxRunnerHand(n) => i64::from(n),
-                Modifier::MaxHandWhileTagged(n) if self.view.runner.tags > 0 => i64::from(n),
+                Modifier::MaxHandWhileTagged(n) if self.view.runner.tagged() => i64::from(n),
                 _ => 0,
             };
         }

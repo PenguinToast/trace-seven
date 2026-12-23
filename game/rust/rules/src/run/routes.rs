@@ -436,7 +436,7 @@ impl Run {
             return None;
         };
         let spend = power_available(g, g.piece(self.focus?)?, self.ice?, max_strength);
-        Some((spend, g.stats().threat >= remove_at_threat))
+        Some((spend, g.threat() >= remove_at_threat))
     }
 }
 
@@ -458,7 +458,7 @@ impl Run {
                 remove_at_threat,
             } => (
                 power_available(g, p, self.ice?, max_strength),
-                g.stats().threat >= remove_at_threat,
+                g.threat() >= remove_at_threat,
             ),
             _ => (false, false),
         };
@@ -543,9 +543,7 @@ impl Run {
             BypassCost::PowerOrRemove {
                 max_strength,
                 remove_at_threat,
-            } => {
-                power_available(g, p, ice.uid, max_strength) || g.stats().threat >= remove_at_threat
-            }
+            } => power_available(g, p, ice.uid, max_strength) || g.threat() >= remove_at_threat,
             BypassCost::Trash | BypassCost::TrashOnUse => true,
             BypassCost::PerSubroutine(unit) => self
                 .per_row(unit)

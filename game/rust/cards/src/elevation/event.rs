@@ -125,12 +125,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     no: Branch::new(
                         Answer::Mode {
                             id: "remove-tags",
-                            label: Key(if ctx.stats.tags == 0 {
+                            label: Key(if ctx.stats.removable_tags == 0 {
                                 "Remove tags · no tags"
                             } else {
                                 "Remove up to 2 tags"
                             }),
-                            terms: if ctx.stats.tags > 0 {
+                            terms: if ctx.stats.removable_tags > 0 {
                                 None
                             } else {
                                 Some(&ModeTerms {

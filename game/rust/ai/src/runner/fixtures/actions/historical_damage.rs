@@ -38,6 +38,29 @@ fn one_click_can_switch_off_a_double_tag_attack_without_removing_every_tag() {
 }
 
 #[test]
+fn a_clear_leaves_a_hosted_tag_but_nothing_to_spend_on_damage() {
+    let mut p = listed_position(
+        json!({"corp":{"hand":["mca_informant"],"credits":10},"runner":{"tags":1},"rig":["kati_jones"]}),
+        &[
+            ("boom", 1),
+            ("end_of_the_line", 1),
+            ("high_profile_target", 1),
+        ],
+    );
+    let mut condition = p.game.corp.hand.pop().unwrap();
+    condition.faceup = true;
+    condition.host = Some(p.game.rig[0].uid);
+    p.game.hosted.push(condition);
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert_eq!(seat.tag_damage(1), 7);
+    assert!(seat.lethal_tag_follow_up(3, 10, 1));
+    assert_eq!(seat.tag_damage(0), 2);
+    assert!(!seat.lethal_tag_follow_up(3, 10, 0));
+}
+
+#[test]
 fn obokata_is_payable_at_match_point_but_retaliation_would_kill_an_earlier_steal() {
     let mut p = listed_position(
         json!({"corp":{"identity":"jinteki_personal_evolution","hand":["obokata_protocol"]},"runner":{"hand":vec!["sure_gamble";4]}}),

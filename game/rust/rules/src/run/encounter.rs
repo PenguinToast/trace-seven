@@ -15,6 +15,13 @@ pub struct Assignment {
 }
 
 impl Game {
+    pub(crate) fn ice_hit_applies(&self, hit: trace7_cards::ice::Hit) -> bool {
+        hit.requires.is_none_or(|requirement| {
+            let (count, tagged) = self.tag_status();
+            requirement.met(tagged, count)
+        })
+    }
+
     /// Unanswered turn previews are private. A committed assignment remains
     /// visible through the first encounter, including its suspended choices.
     pub(crate) fn assigned_server(&self, source: Uid) -> Option<(&str, bool)> {
@@ -42,12 +49,16 @@ impl Game {
     /// Virtual tags affect being tagged and card strength, but cannot be
     /// spent, removed, or recorded as a physical tag token.
     pub fn effective_tags(&self) -> u16 {
+        self.runner.tags.saturating_add(self.additional_tags())
+    }
+
+    pub(crate) fn additional_tags(&self) -> u16 {
         let tags = self
             .hosted
             .iter()
             .filter(|p| p.faceup && p.host.is_some())
             .flat_map(|p| definition(p.id).into_iter().flat_map(|d| d.modifiers))
-            .fold(self.runner.tags, |tags, modifier| match modifier {
+            .fold(0u16, |tags, modifier| match modifier {
                 trace7_cards::Modifier::HostedTags(n) => tags.saturating_add((*n).into()),
                 _ => tags,
             });
@@ -80,8 +91,16 @@ impl Game {
     }
 
     pub fn is_tagged(&self) -> bool {
-        self.effective_tags() != 0
-            || crate::runner::bonuses(self).any(|m| m == trace7_cards::Modifier::AlwaysTagged)
+        self.tag_status().1
+    }
+
+    pub(crate) fn tag_status(&self) -> (u16, bool) {
+        let count = self.effective_tags();
+        (count, count > 0 || self.always_tagged())
+    }
+
+    pub(crate) fn always_tagged(&self) -> bool {
+        crate::runner::bonuses(self).any(|m| m == trace7_cards::Modifier::AlwaysTagged)
     }
 
     /// The active face-up source replacing this ice's subroutines. A row
@@ -204,7 +223,7 @@ impl Game {
         let limits = definition(p.id)?.run_notes.bypasses;
         limits
             .get(usize::from(r.encounters.checked_sub(1)?))
-            .filter(|l| self.stats().threat >= l.threat)
+            .filter(|l| self.threat() >= l.threat)
     }
 
     pub(crate) fn answer_bypass(&mut self, yes: bool) -> Result<()> {
@@ -852,7 +871,7 @@ pub(super) fn resolve_row(
             }
         }
         Damage(hit) => {
-            if g.effective_tags() >= u16::from(hit.minimum_tags) {
+            if g.ice_hit_applies(hit) {
                 let after = if matches!(hit.after, AfterDamage::Continue) {
                     let bonus = g
                         .piece(uid)

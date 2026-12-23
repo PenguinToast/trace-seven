@@ -105,7 +105,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::Memory(1)],
             triggers: &[when(Event::Installed, |_| {
                 Decision::Apply(|g| {
-                    if g.context().stats.tags == 0 {
+                    if g.context().stats.removable_tags == 0 {
                         g.tag(1)?;
                     }
                     Ok(())

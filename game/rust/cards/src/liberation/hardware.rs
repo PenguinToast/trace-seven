@@ -167,7 +167,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::Memory(1)],
             ai: &[Hint::ExtraDraw],
             reactions: &[
-                Reaction::fixed(Event::DiscardEnded).only_if(|g| g.tagged()),
+                Reaction::fixed(Event::DiscardEnded).only_if(|g| g.removable_tags() > 0),
                 Reaction::new(Event::RunnerRemovedTag, |_| Some(OrderHint::CHOICE))
                     .only_if(|g| g.power() > 0),
             ],

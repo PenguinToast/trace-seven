@@ -1520,7 +1520,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     if g.available {
                         Decision::Apply(|g| {
                             g.queue(&[Effect::Runner(RunnerEffect::Power(
-                                crate::tag_amount(g.context().stats.tags).saturating_add(3),
+                                crate::tag_amount(g.context().stats.effective_tags)
+                                    .saturating_add(3),
                             ))])
                         })
                     } else {

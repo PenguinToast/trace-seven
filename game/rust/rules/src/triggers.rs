@@ -161,13 +161,10 @@ impl Game {
         let observers = site
             .root
             .iter()
-            .filter(|p| p.rezzed && self.matches_trigger(p, event))
+            .filter(|p| p.rezzed && self.matches_subject(p, event, Some(ice)))
             .map(|p| p.uid)
-            .collect::<Vec<_>>();
-        for source in observers.into_iter().rev() {
-            self.trigger_on(source, event, Some(ice))?;
-        }
-        Ok(())
+            .collect();
+        self.order_triggers_on(event, Some(ice), observers, Vec::new())
     }
 
     pub(crate) fn attacked_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
@@ -199,23 +196,18 @@ impl Game {
     }
 
     pub(crate) fn trigger_rezzed_roots(&mut self, event: Event) -> Result<()> {
-        let sources: Vec<_> = self.rezzed_root_observers(event).map(|p| p.uid).collect();
-        if sources.len() > 1
-            && matches!(
-                event,
-                Event::RunnerRemovedTag
-                    | Event::TagAvoided
-                    | Event::TurnEnded
-                    | Event::AfterMandatoryDraw
-            )
-        {
-            self.queue_triggers_on(event, None, sources, Vec::new());
-            return Ok(());
-        }
-        for source in sources.into_iter().rev() {
-            self.trigger(source, event)?;
-        }
-        Ok(())
+        self.trigger_rezzed_roots_on(event, None)
+    }
+
+    pub(crate) fn trigger_rezzed_roots_on(
+        &mut self,
+        event: Event,
+        subject: Option<Uid>,
+    ) -> Result<()> {
+        // Each eligible copy contributes an instruction. Timing policy can
+        // settle an interchangeable group only after the order is offered.
+        let sources = self.rezzed_root_observers(event).map(|p| p.uid).collect();
+        self.order_triggers_on(event, subject, sources, Vec::new())
     }
 
     fn hand_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {

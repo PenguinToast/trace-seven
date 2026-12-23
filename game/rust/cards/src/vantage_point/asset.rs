@@ -47,14 +47,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(3))),
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
-                        let facts = g.context().stats;
-                        if facts.bad_pub > 0 {
-                            g.queue(&[Effect::RemoveBadPublicity(1)])?;
-                        }
-                        if facts.tags > 0 {
-                            g.remove_tags(1)?;
-                        }
-                        Ok(())
+                        g.queue(&[Effect::RemoveTags(1), Effect::RemoveBadPublicity(1)])
                     })
                 }),
                 on(Event::TurnEnded, Effect::Tag(1)),
@@ -78,7 +71,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Effect::Corp(CorpEffect::LoseRunnerCredits(1)),
                 ),
                 when(Event::Accessed, |g| {
-                    if g.stats.tags > 0 {
+                    if g.stats.tagged {
                         Decision::Apply(|g| g.damage(1, Damage::Net))
                     } else {
                         Decision::Done

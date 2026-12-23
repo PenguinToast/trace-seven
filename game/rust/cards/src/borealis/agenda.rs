@@ -128,7 +128,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "freedom_of_information",
         &Definition {
-            requirement: Some(|stats| -crate::tag_amount(stats.tags)),
+            requirement: Some(|stats| -crate::tag_amount(stats.effective_tags)),
             ..Definition::EMPTY
         },
     ),

@@ -92,10 +92,10 @@ impl Strength for Installation<'_> {
         .max(0) as i16
     }
     fn tags(&self) -> u16 {
-        card_tags(self.board.runner.tags)
+        card_tags(self.board.runner.effective_tags())
     }
     fn tagged(&self) -> bool {
-        self.tags() > 0
+        self.board.runner.tagged()
     }
     fn hand(&self) -> usize {
         let moved = self
@@ -196,6 +196,37 @@ impl Strength for Installation<'_> {
     }
     fn other_unrezzed_ice(&self) -> i16 {
         0
+    }
+}
+
+#[test]
+fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
+    use trace7_rules::{Side, id};
+
+    let target = Server::default();
+    for (always, extra, bonus, amount) in [(true, 0, 2, 0), (false, 1, 2, 1), (false, 0, 0, 0)] {
+        let mut board = crate::tests::position(Side::Corp, "action");
+        board.runner.always_tagged = always;
+        board.runner.additional_tags = extra;
+        let strength = |name| {
+            let id = id(name).unwrap();
+            let guard = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            let installed = Installation {
+                board: &board,
+                id,
+                target: &target,
+                retired: None,
+                guard: Some(&guard),
+                grip: 0,
+                core: 0,
+            };
+            definition(id).unwrap().strength.unwrap()(&installed)
+        };
+        assert_eq!(strength("capacitor"), bonus);
+        assert_eq!(strength("resistor"), amount);
     }
 }
 

@@ -68,7 +68,7 @@ impl Search<'_, '_> {
         match m.effect {
             Step::Income(n) => race.funds += n,
             Step::ExtraClicks(n) => race.clicks += n,
-            Step::Tags(n) => race.tags += n,
+            Step::Tags(n) => race.physical_tags += n,
             Step::Install if !state.installed => state.installed = true,
             Step::Advance if state.installed && state.need > 0 => state.need -= 1,
             Step::Place(count) if state.installed && state.need > 0 => state.need -= count,
@@ -91,7 +91,9 @@ impl Search<'_, '_> {
                 for h in d.ai {
                     match *h {
                         Hint::TemporaryScoreTags(n) => hit.tags += i64::from(n),
-                        Hint::ScoreDamageIfTagged(n) if race.tags > 0 => {
+                        Hint::ScoreDamageIfTagged(n)
+                            if self.seat.view.runner.tagged_with(race.physical_tags) =>
+                        {
                             hit.damage += i64::from(n);
                             hit.meat += i64::from(n);
                         }
@@ -111,14 +113,17 @@ impl Search<'_, '_> {
                     return None;
                 };
                 let d = definition(id)?;
-                if !conditions(d, race.tags, m.action.is_some()) {
+                if !self
+                    .seat
+                    .conditions(d, race.physical_tags, m.action.is_some())
+                {
                     return None;
                 }
                 let p = Seen {
                     id: Some(id),
                     ..Default::default()
                 };
-                let hit = self.seat.shot(&p, d, race.tags);
+                let hit = self.seat.shot(&p, d, race.physical_tags);
                 if !hit.matters() || hit.bid > race.funds {
                     return None;
                 }
@@ -126,7 +131,7 @@ impl Search<'_, '_> {
             }
             _ => return None,
         }
-        (race.funds >= 0 && race.tags >= 0).then_some(state)
+        (race.funds >= 0 && race.physical_tags >= 0).then_some(state)
     }
 
     fn visit(&mut self, state: State, first: Option<usize>, depth: usize) -> Option<Forecast> {
@@ -317,7 +322,7 @@ impl Seat<'_> {
                     && !a.secondary
                     && !a.play_warning
             });
-            if action.is_none() && !conditions(d, 99, false) {
+            if action.is_none() && !self.conditions(d, 99, false) {
                 continue;
             }
             let offer = action.map(|i| &self.view.offers[i]);

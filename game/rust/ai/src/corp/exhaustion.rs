@@ -43,7 +43,7 @@ impl Seat<'_> {
         let c = &self.view.corp;
         let (priority, draws) = match name {
             "top_down_solutions" | "corporate_hospitality" | "sudden_commandment" => (93, 2),
-            "mindscaping" if self.view.runner.tags > 0 => return Some(90),
+            "mindscaping" if self.view.runner.effective_tags() > 0 => return Some(90),
             "sprint" | "mindscaping" => (90, 1),
             _ => {
                 let (credits, draw) = rules(a)?.ai.iter().find_map(|h| match h {

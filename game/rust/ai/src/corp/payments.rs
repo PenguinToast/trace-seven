@@ -10,18 +10,6 @@ struct Clear {
     clicks: i64,
 }
 
-fn tagged_damage(d: &Definition) -> bool {
-    d.ai.iter().any(|h| {
-        matches!(
-            h,
-            Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. } | Hint::MeatPerTag(_)
-        )
-    }) || d
-        .requires
-        .contains(&trace7_rules::cards::Condition::RunnerTagged)
-        && d.timing.damage_threat.is_some()
-}
-
 impl Seat<'_> {
     fn clear_window(&self, count: i64, next: bool, mut bank: i64) -> Clear {
         let mut clicks = if next { 4 } else { self.view.runner.clicks };
@@ -79,7 +67,9 @@ impl Seat<'_> {
         let Some(d) = definition(id) else {
             return false;
         };
-        if count == 0 || i64::from(id.card().cost.unwrap_or_default()) > bank + 2 {
+        if !self.view.runner.tagged_with(count)
+            || i64::from(id.card().cost.unwrap_or_default()) > bank + 2
+        {
             return false;
         }
         if d.play
@@ -90,7 +80,7 @@ impl Seat<'_> {
                 printed(p).is_some_and(|f| matches!(f.kind, Kind::Program | Kind::Hardware))
             });
         }
-        tagged_damage(d)
+        self.tag_attack(id, d, count) > 0
     }
 
     fn welcomes_tags(&self) -> bool {
@@ -128,10 +118,10 @@ impl Seat<'_> {
         let play = |id| self.tag_payoff(id, base.left, bank);
         let boost = |id| self.tag_payoff(id, boosted.left, after);
         let grows = |id| {
-            definition(id).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h,Hint::DamagePerTag{cap,..} if i64::from(*cap)>base.left))
-            }) && boosted.left > base.left
+            boosted.left > base.left
+                && definition(id).is_some_and(|d| {
+                    self.tag_attack(id, d, boosted.left) > self.tag_attack(id, d, base.left)
+                })
         };
         let held = || {
             self.hand
@@ -139,8 +129,12 @@ impl Seat<'_> {
                 .filter(|p| Some(p.uid.as_str()) != spent)
                 .filter_map(Visible::print)
         };
-        if base.left > 0
-            && held().any(|id| definition(id).is_some_and(tagged_damage) && play(id) && !boost(id))
+        if r.tagged_with(base.left)
+            && held().any(|id| {
+                play(id)
+                    && !boost(id)
+                    && definition(id).is_some_and(|d| self.tag_attack(id, d, base.left) > 0)
+            })
             || self.loses_window(bank, after)
         {
             return false;
@@ -152,7 +146,7 @@ impl Seat<'_> {
             return false;
         }
         let pool = self.remaining_corp_deck().unwrap_or_default();
-        if base.left > 0 {
+        if r.tagged_with(base.left) {
             return pool.iter().any(|(&id, &n)| {
                 n > 0 && grows(id) && i64::from(id.card().cost.unwrap_or_default()) <= after
             });
@@ -425,7 +419,7 @@ impl Seat<'_> {
                     return None;
                 }
                 let d = rules(p)?;
-                tagged_damage(d).then(|| self.strike(p, d, 1).damage)
+                Some(self.tag_attack(p.id?, d, 1))
             })
             .max()
             .unwrap_or(0);

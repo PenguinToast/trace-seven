@@ -135,6 +135,9 @@ pub(super) fn printed_cases() {
         ("data_ward", 4), ("ip_block", 2), ("muckraker", 4), ("pachinko", 1), ("pachinko", 2),
         ("reboot_muckraker", 4), ("reboot_pachinko", 1), ("reboot_pachinko", 2),
     ]);
+    rows!(Tagged, { damage: 1, core: 1 }, [
+        ("jaguarundi", 2),
+    ]);
     rows!(Credits(3), { damage: 2 }, [
         ("lionsmane", 2),
     ]);
