@@ -258,3 +258,92 @@ test('edition grants apply to a new deal and a withdrawal leaves only the solver
   await db.query("UPDATE native_matches SET data=jsonb_set(data,'{guestExpiresAt}','1') WHERE id=$1", [match])
   await assert.rejects(resume.send('communityPuzzle', { puzzle }), /no longer available/)
 })
+
+test('a hosted Botulus spends one virus to break the selected Ansel row on R&D', { skip: communityOnly, timeout: 30000 }, async t => {
+  const { db, peer, url } = await server(t)
+  const solver = await peer('solver')
+  const puzzle = 'user-01234567-89ab-4cde-9123-456789abcdef'
+  const position = {
+    id: 'counter-break', title: 'Selective break', hints: [], insight: '', goal: 'Steal an agenda.', side: 'runner', clicks: 4,
+    target: { kind: 'steal', card: 'offworld_office' },
+    corp: { identity: 'the_syndicate_profit_over_principle', credits: 10,
+      hand: ['hedge_fund'], deck: ['offworld_office'] },
+    runner: { identity: 'the_catalyst_convention_breaker', credits: 4,
+      hand: ['botulus', 'sure_gamble', 'carmen'], deck: ['creative_commission'] },
+    rig: [{ id: 'fermenter', counters: { virus: 2 } }, 'marrow', 'ghosttongue'],
+    servers: [{ id: 'rd', root: [], ice: [{ id: 'ansel_2_0', rezzed: false }] }],
+    moves: [],
+  }
+  await db.query(`INSERT INTO puzzle_drafts(id, owner, edition, definition, published, published_at)
+    SELECT 'draft', owner, $1, $2, $2, now() FROM accounts WHERE username='solver'`, [puzzle, position])
+  const { watch, stamp } = soloSession(await solver.send('solo', { puzzle }))
+  let s = await watch(solver)
+  const move = async (action, plan) => {
+    await solver.send('move', { ...stamp(s), ...boardMove(s.view, action.key, plan) })
+    s = await watch(solver)
+  }
+  const install = s.view.actions.find(a => a.kind === 'play' && a.id === 'botulus')
+  assert.ok(install?.iceHosts?.length)
+  await move(install, { iceHost: install.iceHosts[0] })
+  for (let i = 0; i < 3 && !s.view.actions.some(a => a.kind === 'run'); i++) {
+    const pick = s.view.actions.find(a => a.kind === 'choice')
+    assert.ok(pick)
+    await move(pick)
+  }
+  await move(s.view.actions.find(a => a.kind === 'run' && a.server === 'rd'))
+  for (let i = 0; i < 10 && !s.view.actions.some(a => a.breakQuote); i++)
+    await move(s.view.actions.find(a => a.kind === 'continue') ?? assert.fail(JSON.stringify(s.view.actions)))
+  assert.equal(s.view.corp.credits, 2)
+  const ability = s.view.actions.find(a => a.id === 'botulus' && a.breakQuote)
+  assert.ok(ability)
+  assert.deepEqual(ability.breakQuote.breakCounter, { type: 'virus', count: 1 })
+  const ice = () => s.view.servers.find(v => v.id === 'rd').ice[0]
+  assert.equal(ice().hosted[0].counters.virus, 1)
+  const { credits, clicks } = s.view.runner
+  const rows = ice().subs.map(r => r.rowId)
+  const plan = { breakPlan: { ice: ability.breakQuote.ice, subs: [0] } }
+  if (process.argv.includes('--browser')) {
+    const { launchBrowser } = await import('../tests/audit/responsive.mjs')
+    const browser = await launchBrowser('chromium')
+    t.after(() => browser.close())
+    const ctx = await browser.newContext({ viewport: { width: 1798, height: 1356 }, reducedMotion: 'reduce' })
+    const [name, value] = solver.cookie.split('=')
+    await ctx.addCookies([{ name, value, url: url() }])
+    await ctx.addInitScript({ path: 'tests/audit/muteAudio.js' })
+    await ctx.addInitScript(() => { localStorage.homeScreenTipDismissed = '1' })
+    const page = await ctx.newPage()
+    page.setDefaultTimeout(8000)
+    const requests = []
+    const sent = Promise.withResolvers()
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
+      const cmd = JSON.parse(payload)
+      if (cmd.op === 'move') {
+        requests.push(cmd)
+        sent.resolve()
+      }
+    }))
+    await page.goto(new URL('/match/' + s.brief.id, url()).href)
+    const first = page.locator('.task button.subRow[data-sub="0"]')
+    await first.click()
+    assert.equal(await first.getAttribute('aria-pressed'), 'true')
+    const control = page.locator('.task button[data-action="' + ability.key + '"]:visible').last()
+    await control.click()
+    await sent.promise
+    assert.equal(requests.length, 1)
+    assert.deepEqual(requests[0].breakPlan, boardMove(s.view, ability.key, plan).breakPlan)
+    assert.equal(requests[0].key, 'break/' + ability.key)
+    await first.waitFor({ state: 'hidden' })
+    assert.deepEqual(errors, [])
+    s = await watch(solver)
+  } else {
+    await move(ability, plan)
+  }
+  assert.equal(s.view.runner.credits, credits)
+  assert.equal(s.view.runner.clicks, clicks)
+  assert.deepEqual(ice().subs.map(r => r.rowId), rows)
+  assert.deepEqual(ice().subs.map(r => r.broken), [true, false, false, false])
+  assert.equal(ice().hosted[0].counters?.virus ?? 0, 0)
+  assert.equal(s.view.rig.find(c => c.id === 'fermenter').counters.virus, 2)
+})

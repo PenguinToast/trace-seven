@@ -360,6 +360,14 @@ env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-stri
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkAuthor.mjs
 ```
 
+The puzzle check also installs a virus, runs R&D, and spends its last
+counter on one row of a newly rezzed sentry. Pass `--browser` to
+`checkPuzzles.mjs` to select the row and submit the payment in the served
+Chromium client. This checks the actual WebSocket command against the
+source encoder, catching stale bundles that send array indexes. See the
+[Playwright setup](../CHECKS.md#responsive-ui-checks) for external installations.
+Use `--debug` with the corresponding debug server.
+
 The lesson check covers the authored sequence of choices and separate
 campaign path selection through sockets. The puzzle check requires every
 published solution and checks concurrent retries, rewind, retention and

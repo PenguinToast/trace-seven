@@ -225,3 +225,51 @@ fn an_older_pool_signs_and_resumes_the_current_total_price() {
     assert_eq!(g.runner.credits, 0);
     assert_eq!(g.rig[0].power, 1);
 }
+
+#[test]
+fn a_hosted_virus_breaks_only_the_selected_ansel_row_after_reconnect() {
+    let mut m = fixture();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","side":"runner","clicks":3,
+        "target":{"kind":"steal","card":"offworld_office"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+                "hand":["hedge_fund"],"deck":["offworld_office"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":4,
+                  "hand":["sure_gamble","carmen"],"deck":["creative_commission"]},
+        "rig":[{"id":"fermenter","counters":{"virus":2}},"marrow","ghosttongue"],
+        "servers":[{"id":"rd","root":[],"ice":[{"id":"ansel_2_0","rezzed":true,
+          "hosted":[{"id":"botulus","counters":{"virus":1}}]}]}]
+    }))
+    .unwrap();
+    for _ in 0..24 {
+        let g = game.trusted_game();
+        let actor = g.side;
+        if actor == Runner && g.phase_name() == "encounter-ice" {
+            break;
+        }
+        let menu = game.menu(actor);
+        let index = menu
+            .iter()
+            .position(|a| matches!(a, Action::Run(id) if id == "rd"))
+            .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+            .unwrap();
+        game.apply(actor, game.revision(), index).unwrap();
+    }
+    let action = offer(&m, &game, |v| {
+        v["id"] == "botulus" && v["breakQuote"].is_object()
+    });
+    let request = plan(&game, &action, &[0]);
+    let mut game = restore(&game);
+    let events = play(&mut m, &mut game, &request);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["source"]["id"], "botulus");
+    assert_eq!(events[0]["indices"], json!([0]));
+    let g = game.trusted_game();
+    let viruses = |name| g.rig.iter().find(|p| p.id.name() == name).unwrap().virus;
+    assert_eq!((viruses("botulus"), viruses("fermenter")), (0, 2));
+    let run = g.run.as_ref().unwrap();
+    assert_eq!(
+        run.subs.iter().map(|s| s.broken).collect::<Vec<_>>(),
+        [true, false, false, false]
+    );
+}
