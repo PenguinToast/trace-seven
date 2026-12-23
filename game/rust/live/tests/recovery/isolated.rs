@@ -352,8 +352,20 @@ fn check(record: &Value) {
             for (j, fork) in path.as_array().unwrap().iter().enumerate() {
                 assert_eq!(fork["token"], fixture["paths"][n][j]);
                 assert_eq!(fork["receipt"], answer_sets[n][j]);
+                let prior = game.trusted_game().run.as_ref();
+                let forced = prior.filter(|r| r.forced_encounter()).and_then(|r| r.ice);
                 let child = branch(game, &options, fork);
                 let (restored, frame) = reload(&child, seed, &key, j as u32 + 1, Some(&parent));
+                // A temporary encounter can span a trace. The breach resumes
+                // with its original access copy and no dangling ice reference.
+                if let Some(ice) = forced
+                    && let Some(r) = restored.trusted_game().run.as_ref()
+                    && !r.forced_encounter()
+                    && restored.trusted_game().piece(ice).is_none()
+                {
+                    assert_ne!(r.last_encountered, Some(ice));
+                    assert_ne!(r.ice, Some(ice));
+                }
                 options = verify_answer(&restored, &expected, fork, &names, false);
                 expected = material(restored.trusted_game());
                 parent = frame;
@@ -811,4 +823,9 @@ fn resume_paid_runs_at_redirection_replacement_and_follow_up() {
 #[test]
 fn continue_after_the_saved_target_bid_or_purchase() {
     verify_group(include_str!("routed.json"), 22);
+}
+
+#[test]
+fn declarations_current_bids_and_required_archives_targets() {
+    verify_group(include_str!("declarations.json"), 13);
 }

@@ -53,6 +53,19 @@ export const cashouts = [
 const pending = (...Pending) => ({ committed: { Pending } })
 const corp = Corp => ({ Corp })
 const order = Orders => corp({ Orders })
+// These continuations include disclosures, removals and persistent strength
+// changes which do not necessarily alter the material piles in the receipt.
+export const disclosures = [
+  [495, { committed: 'FinishPlay' }],
+  [719, { committed: 'Expose' }],
+  [720, { committed: 'Expose' }],
+  [1055, { event: 'Played', completed: 2 }],
+  [1105, { committed: 'RevealHq' }],
+  [1603, { instruction: 'AfterGuess', completed: 0 }],
+  [1605, { instruction: { Ability: 0 }, completed: 0 }],
+  [1613, { committed: { AfterSubject: { event: 'Activated', target: 't', completed: 1 } } }],
+  [1810, { instruction: 'PaidSearch', completed: 0 }],
+]
 // These paid interruptions can change the encounter without changing a pile.
 // Restore the outstanding instruction and compare the observed run effect.
 export const runEffects = [
@@ -211,12 +224,38 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
       runFact = { Boost: { source, amount } }
     }
   }
-  assert.ok(Object.keys(delta).length || next || stop || runFact)
+  let settlement
+  if (index === 495 || index === 1055) {
+    assert.equal(state.p.marks.removed, 1)
+    assert.equal(state.p.zone, 'other')
+    settlement = { Removed: { copy: state.p.uid } }
+  }
+  if ([719, 720, 1105].includes(index)) {
+    const target = state.cards?.[0] ?? state.t
+    const event = game.transcript.project('runner').events.at(-1)
+    assert.equal(event.kind, 'reveal')
+    assert.deepEqual(event.ids, [target.id])
+    assert.equal(event.side, index === 1105 ? 'corp' : 'runner')
+    if (index !== 1105) assert.equal(target.marks.runnerSeen, 1)
+    settlement = { Disclosed: { copy: target.uid, print: target.id, from: event.from } }
+  }
+  if (index === 1613) {
+    const amount = game.run.flags['gripBoost:' + state.t.uid]
+    assert.equal(amount, 1)
+    settlement = { GripStrength: { copy: state.t.uid, amount } }
+  }
+  assert.ok(Object.keys(delta).length || next || stop || runFact || settlement)
   const initial = hash(Object.entries(before).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
   const actions = next && menu(next)
   if (index === 1048) {
     assert.deepEqual(actions.map(a => a.value), ['damage', 'agenda'])
     for (const a of actions) a.value = a.value === 'damage'
+  }
+  if (index === 1605) {
+    // Security Chip's “any number” includes zero under current rules. The
+    // original targets remain legal alongside the explicit zero selection.
+    assert.ok(actions.length === 2 && actions.every(a => a.kind === 'select'))
+    actions.push({ kind: 'choice', mode: 'decline' })
   }
   if (index === 1687) {
     // CR 1.15.2e and 1.16.4b. Installing an eligible card from the heap
@@ -232,7 +271,7 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
     assert.deepEqual(before.servers.slice(3), [['remote1', [], []]])
     delta.servers = before.servers.slice(0, 3)
   }
-  return { index, owner: owner.card ?? '@' + owner.mechanic, resume, receipt, initial, delta, stop, runFact,
+  return { index, owner: owner.card ?? '@' + owner.mechanic, resume, receipt, initial, delta, stop, runFact, settlement,
     next: next ? [next.side, next.phase, actions] : undefined,
   }
 }

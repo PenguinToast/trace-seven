@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { decision as open } from '../../../../tests/recovery/continuation.mjs'
 import { interruptedReplies, paidQuestions, protectionQuestions, routedChoices, runQuestions, simultaneous } from './replies.mjs'
-import { interruptedSettlements, pendingMenus, runEffects, synchronous } from './synchronous.mjs'
+import { interruptedSettlements, pendingMenus, runEffects, disclosures, synchronous } from './synchronous.mjs'
 
 // A recorded prompt or inline rule can start after an earlier installment,
 // draw or cost. A route supplies a print-scoped ability ID, event or Play
@@ -418,7 +418,7 @@ const scored = [
   ['AddedToRunnerScore', 0, [1554]],
 ]
 export const refreshed = new Set([
-  592, 935, 950, 975, 1174, 1184, 1191, 1358, 1367, 1443, 1449, 1456, 1803,
+  592, 935, 950, 975, 1174, 1184, 1191, 1358, 1367, 1443, 1449, 1456, 1545, 1803,
   ...scored.flatMap(([, , cases]) => cases),
 ])
 
@@ -438,6 +438,63 @@ export function reviewed({ visibility, continuation, instruction: standalone, fi
       if (i === 1139) return pending(decision(i), 'Play', 0, fixtures[i], cases[i].ids)
       visibility.add(i)
       return { ...continuation(i), completed: i === 1268 ? 1 : 0 }
+    })],
+    ['declarations', [
+      [106, 'Play'],
+      [331, { Trigger: 'CorpAction' }],
+      [340, null],
+      [1232, 'Play'],
+      [1251, { Ability: 0 }],
+      [1272, { Trigger: 'Scored' }],
+      [1431, { Trigger: 'Encountered' }],
+      [1433, 'Play'],
+      [1545, { Trigger: 'TurnStarted' }],
+      [1772, { Trigger: 'Scored' }],
+      [1775, 'RecycleFlipped'],
+      [1777, 'StackFlipped'],
+      [1787, { Trigger: 'Rezzed' }],
+    ].map(([i, instruction]) => {
+      const sample = fixtures[i]
+      const row = decision(i)
+      if (instruction === null) return row
+      pending(row, instruction, 0, sample, cases[i].ids)
+      // The old menus listed only the types in that seat's deck. Keep the
+      // archived answers and verify the complete current declaration domain.
+      if ([106, 1431, 1433, 1545].includes(i)) {
+        const key = [106, 1431].includes(i) ? 'mode' : 'value'
+        const choices = row.actions.map(a => a[key])
+        const runner = ['event', 'hardware', 'program', 'resource']
+        const corp = ['agenda', 'asset', 'ice', 'operation', 'upgrade']
+        assert.deepEqual(choices.slice().sort(), i === 1433 ? corp : runner)
+        const legal = i === 106 ? [...runner, 'identity'] : [...corp, ...runner, 'identity']
+        for (const type of legal) {
+          if (!choices.includes(type)) row.actions.push({ kind: 'choice', [key]: type })
+        }
+      }
+      // Declining a bonus or selecting no breakers is legal today. The
+      // original answers still address the same modes and physical copies.
+      if ([331, 1251].includes(i)) {
+        assert.equal(row.actions.length, 2)
+        row.actions.push({ kind: 'choice', mode: 'decline' })
+      }
+      if (i === 1272) {
+        row.actions.push({ kind: 'choice', mode: 'shuffle' })
+        const game = open(sample)
+        for (const answer of row.answers) {
+          if (row.actions[answer.pick].mode === 'decline') {
+            assert.deepEqual(answer.delta, {})
+            continue
+          }
+          const { card, id } = row.actions[answer.pick]
+          const ice = game.corp.deck.find(p => p.uid === card)
+          assert.equal(ice.id, id)
+          const targets = game.installServers(ice).filter(s => s.id.startsWith('remote') || s.id === 'new')
+          const menu = answer.next[2]
+          assert.deepEqual(menu.map(a => a.value), targets.map((_, i) => i))
+          answer.next[2] = targets.map(s => ({ kind: 'choice', server: s.id }))
+        }
+      }
+      return row
     })],
     ['routed', routedChoices(decision, fixtures)],
     ['run-questions', runQuestions(decision, fixtures)],
@@ -540,6 +597,8 @@ export function reviewed({ visibility, continuation, instruction: standalone, fi
       row.stage.parent = 'Run'
       return row
     })],
+    ['disclosures', disclosures.map(([index, resume]) =>
+      synchronous(fixtures[index], index, cases[index].expected, material, hash, resume, menu))],
     ['menus', pendingMenus.map(([index, resume]) =>
       synchronous(fixtures[index], index, cases[index].expected, material, hash, resume, menu))],
     ['runfacts', runEffects.map(([index, resume]) =>

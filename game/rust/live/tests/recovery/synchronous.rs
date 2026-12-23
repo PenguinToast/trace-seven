@@ -116,15 +116,7 @@ fn load(
             && saved["marks"]["playing"] == 1
             && saved["marks"]["resolving"] == 1
         {
-            let owner = piece.id.card().side;
-            assert!(g.player(owner).resolving.iter().any(|p| p.uid == piece.uid));
-            assert!(g.current.is_none());
-            g.current = Some(
-                serde_json::from_value(json!({
-                    "source":piece.uid, "owner":owner, "remove_on_expiry":false
-                }))
-                .unwrap(),
-            );
+            super::snapshot::activate_current(&mut g, piece);
         }
     }
     g.runner.tags = board["runner"]["tags"]
@@ -492,6 +484,85 @@ fn verify_run_fact(
     }
 }
 
+#[test]
+fn settle_board_disclosures_and_costs() {
+    verify_settlements(include_str!("disclosures.json"), 9);
+}
+
+#[derive(serde::Deserialize)]
+enum Settlement {
+    Removed {
+        copy: String,
+    },
+    Disclosed {
+        copy: String,
+        print: String,
+        from: String,
+    },
+    GripStrength {
+        copy: String,
+        amount: i16,
+    },
+}
+
+fn verify_settlement(record: &Value, live: &Game, after: &Game, aliases: &super::Aliases) {
+    use trace7_rules::{Location, Occurrence, Side};
+    let sample = &FIXTURES[record["index"].as_u64().unwrap() as usize]["settlement"];
+    let find = |copy: &str| {
+        let uid = sample["image"]["pieces"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .position(|name| name == copy)
+            .unwrap() as u32;
+        after.piece(uid).expect("physical copy")
+    };
+    match serde_json::from_value::<Settlement>(record["settlement"].clone()).unwrap() {
+        Settlement::Removed { copy } => {
+            let p = find(&copy);
+            let seat = after.player(p.id.card().side);
+            assert_eq!(
+                seat.removed.iter().filter(|card| card.uid == p.uid).count(),
+                1
+            );
+            assert!(seat.resolving.iter().all(|card| card.uid != p.uid));
+        }
+        Settlement::Disclosed { copy, print, from } => {
+            let p = find(&copy);
+            assert_eq!(aliases[&after.handle(p)], copy);
+            assert_eq!(p.id.name(), print);
+            let (actor, location) = match from.as_str() {
+                "hand" => {
+                    assert!(after.corp.hand.iter().any(|q| q.uid == p.uid));
+                    (Side::Corp, Location::Hand)
+                }
+                "installed" => {
+                    assert!(p.runner_seen && !p.rezzed);
+                    (Side::Runner, Location::Installed(None))
+                }
+                _ => panic!("unsupported disclosure"),
+            };
+            let seen = live
+                .activity()
+                .events
+                .iter()
+                .filter_map(|e| match &e.fact {
+                    Occurrence::Reveal {
+                        side, ids, from, ..
+                    } => Some((*side, ids.clone(), from.clone())),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(seen, [(actor, vec![p.id], Some(location))]);
+        }
+        Settlement::GripStrength { copy, amount } => {
+            let p = find(&copy);
+            let run = json!(after.run.as_ref().unwrap());
+            assert_eq!(run["breaks"]["grip_boosts"], json!([[p.uid, amount]]));
+        }
+    }
+}
+
 fn settle(mut g: Game, record: &Value, seed: &str, aliases: &super::Aliases) -> ManualMatch {
     if record["resume"]["run"] == true {
         assert!(g.run.is_some());
@@ -609,6 +680,9 @@ fn settle(mut g: Game, record: &Value, seed: &str, aliases: &super::Aliases) -> 
     }
     let (restored, _) = reload(&game, seed, &key, 1, Some(&parent));
     let after = restored.trusted_game();
+    if record.get("settlement").is_some() {
+        verify_settlement(record, game.trusted_game(), after, aliases);
+    }
     if let Some(fact) = record.get("runFact") {
         verify_run_fact(
             fact,
@@ -672,6 +746,7 @@ fn check_source(record: &Value, candidate: Option<(usize, usize)>) {
             || record.get("next").is_some()
             || record.get("stop").is_some()
             || record.get("runFact").is_some()
+            || record.get("settlement").is_some()
     );
     let before = material(&g);
     let mut rows = before.as_object().unwrap().iter().collect::<Vec<_>>();
@@ -739,6 +814,7 @@ fn check_source(record: &Value, candidate: Option<(usize, usize)>) {
     };
     assert!(completed < instructions.len());
     let mut remaining = &instructions[completed..];
+    let decision;
     if let Some(yes) = route["accepted"].as_bool() {
         use trace7_rules::cards::{CorpEffect::SelectCards, Effect, Selection, behavior::Decision};
         // The original payment and any effects it triggered have already
@@ -756,7 +832,8 @@ fn check_source(record: &Value, candidate: Option<(usize, usize)>) {
                 preview
                     .ask(side, side, uid, Effect::Resolve(event))
                     .unwrap();
-                let Decision::Choose(choice) = preview.decision_for(uid, event).unwrap() else {
+                decision = preview.decision_for(uid, event).unwrap();
+                let Decision::Choose(choice) = &decision else {
                     panic!("not a binary instruction");
                 };
                 let steps = choice.branch(yes).instructions().unwrap();

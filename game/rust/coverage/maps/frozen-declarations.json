@@ -1,0 +1,178 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 97–108",
+    "params": [
+      {
+        "index": 106
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "change": "The current choice of Runner types includes Identity.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 325–336",
+    "params": [
+      {
+        "index": 331
+      },
+      {
+        "index": 340
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "change": "A Corp may now decline both the credits and the distinct action reward.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 577–588",
+    "params": [
+      {
+        "index": 1232
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 589–600",
+    "params": [
+      {
+        "index": 1251
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "change": "Any number includes zero breakers, even when resuming an older match.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 613–624",
+    "params": [
+      {
+        "index": 1272
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "change": "Installation destinations are identified by server, with both the original skip and an explicit shuffle without selecting a card.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 769–780",
+    "params": [
+      {
+        "index": 1431
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "change": "The current nameable types cover the full card type vocabulary.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 781–792",
+    "params": [
+      {
+        "index": 1433
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "change": "All types can be declared. Preserve the identity declaration visible before the interrupted effect.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 889–900",
+    "params": [
+      {
+        "index": 1545
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "change": "All types can be declared. A manually inserted scored card now contributes to the total at resume.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 937–948",
+    "params": [
+      {
+        "index": 1772
+      },
+      {
+        "index": 1775
+      },
+      {
+        "index": 1777
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 949–960",
+    "params": [
+      {
+        "index": 1787
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::declarations_current_bids_and_required_archives_targets"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

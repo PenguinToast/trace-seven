@@ -115,6 +115,37 @@ pub(super) fn read(index: usize, sample: &Value, pos: &Position) -> (Game, Alias
                     .contains(&trace7_rules::cards::Modifier::HostedCondition)
             })
     }));
+    if let Some(index) = pieces
+        .iter()
+        .nth(g.corp.identity.uid as usize)
+        .and_then(|p| pieces.marks(p))
+        .and_then(|marks| marks.get("namedType"))
+        .and_then(Node::as_i64)
+    {
+        // Historical kitaraEffects.ts stored its public declaration as a
+        // slot in this frozen list. Resolve that number once at the boundary.
+        use trace7_rules::Kind::*;
+        const TYPES: &[trace7_rules::Kind] = &[
+            Asset, Ice, Operation, Upgrade, Agenda, Event, Program, Hardware, Resource, Identity,
+        ];
+        g.chosen_type = Some(TYPES[usize::try_from(index).unwrap()]);
+    }
+    for p in pieces.iter() {
+        let card = &copies[p.key];
+        if !card.faceup || !card.id.card().has_subtype("current") {
+            continue;
+        }
+        let marked = |name| {
+            pieces
+                .marks(p)
+                .and_then(|m| m.get(name))
+                .and_then(Node::as_i64)
+                == Some(1)
+        };
+        if marked("playing") && marked("resolving") {
+            activate_current(&mut g, card);
+        }
+    }
     g.servers = root
         .get("servers")
         .unwrap()
@@ -149,6 +180,18 @@ pub(super) fn read(index: usize, sample: &Value, pos: &Position) -> (Game, Alias
     g.bind(seed, ["starter"; 2]).unwrap();
     let names = pieces.iter().map(|p| p.uid.to_owned()).collect();
     (g, aliases, names)
+}
+
+pub(super) fn activate_current(g: &mut Game, piece: &Piece) {
+    let owner = piece.id.card().side;
+    assert!(g.player(owner).resolving.iter().any(|p| p.uid == piece.uid));
+    assert!(g.current.is_none());
+    g.current = Some(
+        serde_json::from_value(json!({
+            "source":piece.uid, "owner":owner, "remove_on_expiry":false
+        }))
+        .unwrap(),
+    );
 }
 
 fn context(g: &mut Game, root: &Node) {

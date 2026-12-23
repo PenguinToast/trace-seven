@@ -20,6 +20,9 @@ pub(super) enum Commitment {
     /// The original frame was between two primitive instructions.
     /// Only the remaining, already authorized queue is restored here.
     Pending(Vec<Effect>),
+    FinishPlay,
+    Expose,
+    RevealHq,
     PaidBreak,
     RunAtSite,
     RunCost,
@@ -97,6 +100,36 @@ impl Commitment {
             index
         };
         let effects = match self {
+            Self::FinishPlay => {
+                assert!(game.player(owner).resolving.iter().any(|p| p.uid == source));
+                let remove_after = trace7_rules::definition(id)
+                    .unwrap()
+                    .remove_after_play
+                    .expect("missing cleanup");
+                return vec![Task::FinishPlay {
+                    source,
+                    owner,
+                    remove_after: Some(remove_after),
+                }];
+            }
+            Self::Expose => {
+                let card = if let Some(cards) = progress["cards"].as_array() {
+                    let [card] = cards.as_slice() else {
+                        panic!("unfinished exposure group")
+                    };
+                    card
+                } else {
+                    &progress["t"]
+                };
+                let uid = copy(card);
+                assert!(game.can_expose(game.piece(uid).unwrap()));
+                return vec![Task::Expose(uid)];
+            }
+            Self::RevealHq => {
+                let target = copy(&progress["t"]);
+                assert!(game.corp.hand.iter().any(|p| p.uid == target));
+                vec![Effect::RevealInHq(target)]
+            }
             Self::InstallBenefit => vec![Effect::Corp(Corp::Orders(Orders::AfterInstall {
                 target: copy(&progress["t"]),
             }))],

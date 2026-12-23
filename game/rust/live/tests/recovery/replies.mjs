@@ -174,7 +174,8 @@ export function protectionQuestions(decision, fixtures) {
     if (index === 603) {
       assert.equal(game.flags.incomingTags, 1)
       assert.deepEqual(row.actions.map(a => a.mode), [0, 1])
-      row.actions[1].amount = 1
+      // A two-button question is below the threshold for an amount picker.
+      assert.ok(row.actions.every(a => a.amount === undefined))
     }
     return row
   })

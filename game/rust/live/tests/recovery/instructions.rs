@@ -37,6 +37,8 @@ pub(super) enum Body {
         draw: bool,
     },
     AfterReveal,
+    RecycleFlipped,
+    StackFlipped,
     LastMode(cards::orders::modes::ModeId),
     Trace {
         base: i16,
@@ -107,6 +109,22 @@ impl Body {
         let def = definition(id).expect("printed rule");
         match self {
             Self::Play => def.play.to_vec(),
+            Self::RecycleFlipped | Self::StackFlipped => {
+                use cards::CorpEffect::{FlipArchives, RecycleFlipped, StackFlipped};
+                let effects = Body::Trigger(Event::Scored).effects(g, uid, None);
+                let [Effect::Corp(FlipArchives { count, recycle })] = effects.as_slice() else {
+                    panic!("expected a printed archive selection")
+                };
+                let n = g.flipped_archives.len();
+                assert!(n > 0 && n <= usize::from(*count));
+                let step = if matches!(self, Self::RecycleFlipped) {
+                    RecycleFlipped(*recycle)
+                } else {
+                    assert!(n <= usize::from(count - recycle));
+                    StackFlipped
+                };
+                vec![Effect::Corp(step)]
+            }
             Self::Purchase(n) => {
                 use cards::selection::{GripMatch, Inspection::*};
                 assert!(matches!(
@@ -301,6 +319,26 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     };
     let mut stage: Stage = serde_json::from_value(record["stage"].clone()).unwrap();
     let source = lookup(&stage.source);
+    if matches!(stage.instruction, Body::RecycleFlipped | Body::StackFlipped) {
+        let selection = &archive.runtime.resolution.selection;
+        assert!(g.flipped_archives.is_empty());
+        if let Body::RecycleFlipped = stage.instruction {
+            assert!(
+                selection
+                    .get("picked")
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        for card in selection.get("rest").unwrap().as_array().unwrap() {
+            let uid = super::continuations::physical_copy(&archive, card);
+            assert!(g.corp.discard.iter().any(|p| p.uid == uid && !p.faceup));
+            assert!(!g.flipped_archives.contains(&uid));
+            g.flipped_archives.push(uid);
+        }
+    }
     let subject = stage.subject.as_deref().map(lookup);
     let id = g.piece(source).expect("missing task source").id;
     let owner = id.card().side;

@@ -1,0 +1,121 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 13–24",
+    "params": [
+      {
+        "index": 495
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::settle_board_disclosures_and_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 97–108",
+    "params": [
+      {
+        "index": 719
+      },
+      {
+        "index": 720
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::settle_board_disclosures_and_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 181–192",
+    "params": [
+      {
+        "index": 1055
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::settle_board_disclosures_and_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 229–240",
+    "params": [
+      {
+        "index": 1105
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::settle_board_disclosures_and_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 277–288",
+    "params": [
+      {
+        "index": 1603
+      },
+      {
+        "index": 1605
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::settle_board_disclosures_and_costs"
+    ],
+    "change": "Security Chip still offers both frozen targets. Current rules also allow an explicit zero-target selection in older matches.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 289–300",
+    "params": [
+      {
+        "index": 1613
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::settle_board_disclosures_and_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 397–408",
+    "params": [
+      {
+        "index": 1810
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::settle_board_disclosures_and_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]
