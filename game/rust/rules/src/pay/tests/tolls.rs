@@ -30,11 +30,23 @@ fn event_funds_are_unavailable_before_initiation_and_refusal_does_not_reverse_pl
     assert_eq!(g.offered_servers(&play).unwrap(), ["hq", "archives"]);
     g.runner.clicks = 2;
     assert_eq!(g.offered_servers(&play).unwrap(), ["hq", "rd", "archives"]);
+    let observed = g.observe(Runner, &g.actions()).unwrap();
+    let opening = observed.offers.iter().find_map(|a| a.run_start()).unwrap();
+    assert_eq!(opening.run.credits, 5);
+    assert!(observed.pending_run.is_none());
     g.apply(play).unwrap();
     assert!(matches!(g.runner_pending,Some(runner::Pending::Route{source,..}) if source == uid));
+    assert_eq!(
+        g.observe(Runner, &g.actions()).unwrap().pending_run,
+        Some(*opening.run)
+    );
     g.apply(Action::Runner(Run("rd".into()))).unwrap();
     let mut g = restore(&g);
     assert!(matches!(g.runner_pending,Some(runner::Pending::RunToll{source,..}) if source==uid));
+    assert_eq!(
+        g.observe(Runner, &g.actions()).unwrap().pending_run,
+        Some(*opening.run)
+    );
     assert_eq!(g.piece(uid).unwrap().credits, 0);
     assert!(g.actions().contains(&Action::Runner(Confirm(true))));
     g.apply(Action::Runner(Confirm(false))).unwrap();

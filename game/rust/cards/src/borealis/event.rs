@@ -77,7 +77,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "carpe_diem",
         &Definition {
-            ai: &[Hint::credits(4)],
+            ai: &[Hint::Refill],
             play: &[
                 Effect::Runner(RunnerEffect::IdentifyMark),
                 Effect::Gain(4),

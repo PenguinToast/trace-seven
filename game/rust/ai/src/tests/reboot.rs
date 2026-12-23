@@ -6,6 +6,29 @@ use trace7_rules::{Phase, Side::Runner, id};
 const NOISE: &str = "reboot_noise_hacker_extraordinaire";
 
 #[test]
+fn a_visible_ice_flips_only_for_a_run_event_while_its_text_is_active() {
+    let mut ice = Seen {
+        id: Some(id("reboot_foxtrot").unwrap()),
+        rezzed: true,
+        ..Default::default()
+    };
+    let face = |ice: &Seen, via: &str| {
+        crate::runner::event_face(ice, "hq", Some(id(via).unwrap())).and_then(|p| p.id)
+    };
+    assert_eq!(
+        face(&ice, "overclock"),
+        Some(id("reboot_blockade").unwrap())
+    );
+    assert_eq!(face(&ice, "sure_gamble"), None);
+    assert_eq!(face(&ice, "conduit"), None);
+    ice.suppressed = true;
+    assert_eq!(face(&ice, "overclock"), None);
+    ice.suppressed = false;
+    ice.rezzed = false;
+    assert_eq!(face(&ice, "overclock"), None);
+}
+
+#[test]
 fn a_flipped_ice_counts_as_its_front_and_an_identity_upgrade_is_outside_the_deck() {
     let mut deck = vec!["hedge_fund"; 8];
     deck.push("reboot_foxtrot");

@@ -48,17 +48,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "pennyshaver",
         &Definition {
             reactions: &[Reaction::fixed(Event::SuccessfulRun)],
-            ai: &[Hint::EconomyAction {
-                mode: None,
-                payout: Payout::TakeAllPlus(1),
-            }],
             modifiers: &[Modifier::Memory(1)],
             triggers: &[on(Event::SuccessfulRun, Effect::Load(1))],
             abilities: &[click(&[Effect::Load(1), Effect::TakeAll], |_| Offer {
                 label: Label::Brief,
                 badge: Badge::Verb(Key("Collect")),
                 ..Offer::new(Key("Load 1 and take all credits"))
-            })],
+            })
+            .income()],
             ..Definition::EMPTY
         },
     ),

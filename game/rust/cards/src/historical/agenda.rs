@@ -83,7 +83,6 @@ pub(crate) const fn cleaners<const BONUS: u8>() -> Definition {
 
 pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
     Definition {
-        ai: const { &[crate::ai::Hint::TemporaryScoreTags(TAGS)] },
         reactions: const {
             &[Reaction::when(Event::ScoredTurnEnded, |f| {
                 f.scored_this_turn()
@@ -91,12 +90,7 @@ pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
         },
         triggers: const {
             &[
-                when(Event::Scored, |_| {
-                    Decision::Apply(|g| {
-                        g.mark_scored_this_turn(true)?;
-                        g.tag(u16::from(TAGS))
-                    })
-                }),
+                crate::combat::Instruction::ScoreTurnTags(TAGS).on(Event::Scored),
                 on(Event::ScoredTurnEnded, Effect::RemoveTags(TAGS)),
             ]
         },
@@ -115,18 +109,13 @@ fn optional(prompt: &'static str, yes: Handler, no: Handler) -> Decision {
 
 pub(crate) const fn income<const CLICKS: u8, const CREDITS: u8>() -> Definition {
     Definition {
-        ai: const {
-            &[Hint::EconomyAction {
-                mode: None,
-                payout: Payout::Fixed(CREDITS),
-            }]
-        },
         abilities: const {
-            &[action(
-                Cost::Click(CLICKS),
-                &[Effect::Gain(CREDITS as i16)],
-                |_| Offer::gain(CREDITS.into()),
-            )]
+            &[
+                action(Cost::Click(CLICKS), &[Effect::Gain(CREDITS as i16)], |_| {
+                    Offer::gain(CREDITS.into())
+                })
+                .income(),
+            ]
         },
         ..Definition::EMPTY
     }
@@ -338,7 +327,6 @@ pub(crate) const fn helium<const LIMIT: u8>() -> Definition {
 pub(crate) const fn license<const COUNT: u16>() -> Definition {
     const {
         Definition {
-            ai: &[crate::ai::Hint::FreeRootsOnScore(COUNT)],
             order_rule: Some(&Rule::Install(Install {
                 filter: Filter::AssetOrUpgrade,
                 prompt: "Install and rez",
@@ -820,11 +808,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "oaktown_renovation",
         &Definition {
-            ai: &[crate::ai::Hint::AdvanceIncome(2)],
             modifiers: &[Modifier::InstallFaceup],
-            triggers: &[when(Event::Advanced, |_| {
-                Decision::Apply(|g| g.gain(Corp, if g.context().advancement >= 5 { 3 } else { 2 }))
-            })],
+            triggers: &[
+                crate::economy::Income::Advancement(|n| if n >= 5 { 3 } else { 2 })
+                    .on(Event::Advanced),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -847,20 +835,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "city_works_project",
         &Definition {
-            ai: &[crate::ai::Hint::AccessDamage {
-                cost: 0,
-                base: 2,
-                per_advance: 1,
-                installed_only: true,
-            }],
             modifiers: &[Modifier::InstallFaceup],
             scoring: Some(&Scoring {
                 overadvance: Some(1),
                 ..Scoring::DEFAULT
             }),
-            triggers: &[when(Event::AccessedInstalled, |_| {
-                Decision::Apply(|g| g.damage(2 + g.context().advancement, Damage::Meat))
-            })],
+            triggers: &[crate::combat::Access::Damage {
+                credits: 0,
+                hit: crate::combat::ScaledDamage::advanced(Damage::Meat, 2, 1),
+            }
+            .on(Event::AccessedInstalled)],
             ..Definition::EMPTY
         },
     ),
@@ -1177,12 +1161,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fetal_ai",
         &Definition {
-            ai: &[crate::ai::Hint::AccessDamage {
-                cost: 0,
-                base: 2,
-                per_advance: 0,
-                installed_only: false,
-            }],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[on(
                 Event::AccessedOutsideArchives,
@@ -1318,13 +1296,12 @@ pub(crate) const CARDS: crate::Definitions = &[
         "efficiency_committee",
         &Definition {
             ai: &[crate::ai::Hint::Scoring(
-                crate::ai::ScoringTool::LockAdvance { clicks: 2 },
+                crate::ai::ScoringTool::LockAdvance,
             )],
             triggers: &[
                 when(Event::Scored, load::<3>),
                 when(Event::Activated, |_| {
                     Decision::Apply(|g| {
-                        g.gain_clicks(Corp, 2)?;
                         g.prevent_advance_this_turn();
                         Ok(())
                     })
@@ -1333,7 +1310,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::fixed(Event::Scored)],
             abilities: &[action(
                 Cost::ClickAgenda(1),
-                &[Effect::Resolve(Event::Activated)],
+                &[Effect::GainClicks(2), Effect::Resolve(Event::Activated)],
                 |_| Offer {
                     detail: Some(Key("Cannot advance this turn.")),
                     ..Offer::new(Key("Gain [click][click]."))
@@ -1417,12 +1394,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         "market_research",
         &Definition {
             scoring: Some(&Scoring::COUNTER_BONUS),
-            triggers: &[when(Event::Scored, |c| {
-                if c.stats.tagged {
-                    load::<1>(c)
-                } else {
-                    Decision::Done
-                }
+            triggers: &[crate::Trigger::if_tagged(Event::Scored, |g| {
+                g.load_agenda_counters(Corp, 1)
             })],
             ..Definition::EMPTY
         },
@@ -1800,7 +1773,6 @@ fn daylight(g: &mut dyn Actions) -> crate::behavior::Result {
 pub(crate) const fn beta_test<const COUNT: u8>() -> Definition {
     use crate::orders::{Benefit, Build, Filter, Install, InstallPrice, Rule};
     Definition {
-        ai: const { &[Hint::FreeIceFromTop(COUNT)] },
         order_rule: Some(&Rule::Install(Install {
             filter: Filter::Ice,
             price: InstallPrice::Free,

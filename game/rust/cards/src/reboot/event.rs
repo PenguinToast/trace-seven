@@ -1,10 +1,7 @@
 use crate::behavior::{Count, Decision, when};
+use crate::economy::Income;
 use crate::selection::{GripInstall, RunnerPile, StackChoice, ToGrip};
 use crate::shared::prelude::*;
-
-const TRAIL_PAYOUT: i16 = 3;
-const TRAIL_REVERSE: &str = "reboot_moment_of_truth";
-const FUTURE_REVERSE: &str = "reboot_epiph4ny";
 
 fn lose_credit(g: &mut dyn crate::behavior::Actions) -> crate::behavior::Result {
     g.lose_credits(Side::Corp, 1);
@@ -82,25 +79,20 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_on_the_trail",
         &Definition {
-            ai: &[crate::ai::Hint::FirstCentralPayout {
-                amount: TRAIL_PAYOUT,
-                reverse: TRAIL_REVERSE,
-            }],
-            triggers: &[when(Event::FirstCentralSuccess, |_| {
-                Decision::Apply(|g| {
-                    if g.count(Count::SourceCredits) == TRAIL_PAYOUT - 1 {
-                        let back = trace7_catalog::id(TRAIL_REVERSE)
+            triggers: &[crate::Trigger::queue(
+                Event::FirstCentralSuccess,
+                |credits| {
+                    const PAYOUT: i16 = 3;
+                    let mut steps = smallvec::smallvec![Effect::Load(1)];
+                    if credits == PAYOUT - 1 {
+                        let back = trace7_catalog::id("reboot_moment_of_truth")
                             .map_err(|_| "Missing current reverse")?;
-                        g.queue(&[
-                            Effect::Load(1),
-                            Effect::Take(TRAIL_PAYOUT),
-                            Effect::FlipTo(back),
-                        ])
-                    } else {
-                        g.queue(&[Effect::Load(1)])
+                        steps.push(Effect::Take(PAYOUT));
+                        steps.push(Effect::FlipTo(back));
                     }
-                })
-            })],
+                    Ok(steps)
+                },
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -163,12 +155,7 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[crate::ai::Hint::PayForRevealedPrograms],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    g.offer_revealed_stack(5, 1, |id| {
-                        let card = id.card();
-                        card.kind == trace7_catalog::Kind::Event && card.has_subtype("run")
-                    })
-                })
+                Decision::Apply(|g| g.offer_revealed_stack(5, 1, |id| id.card().is_run_event()))
             })],
             ..Definition::EMPTY
         },
@@ -191,27 +178,23 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_stolen_contacts",
         &Definition {
-            ai: &[crate::ai::Hint::FillGripWithIncome {
+            triggers: &[Income::CreateEvents {
+                print: "easy_mark",
                 copies: 3,
-                credits: 3,
-            }],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.create_events("easy_mark", 3))
-            })],
+            }
+            .on_play()],
             ..Definition::EMPTY
         },
     ),
     (
         "reboot_blue_monday",
         &Definition {
-            ai: &[crate::ai::Hint::ResetBank(3)],
             triggers: &[
-                when(Event::Played, |_| {
-                    Decision::Apply(|g| {
-                        g.lose_credits(Side::Runner, g.context().stats.runner_credits);
-                        g.gain(Side::Runner, 3)
-                    })
-                }),
+                Income::ResetPool {
+                    side: Side::Runner,
+                    credits: 3,
+                }
+                .on_play(),
                 on(Event::BrokeAtStartFromHeap, Effect::RecoverSelf),
             ],
             ..Definition::EMPTY
@@ -255,19 +238,16 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_futureproofing",
         &Definition {
-            ai: &[crate::ai::Hint::InstallOnSuccess(FUTURE_REVERSE)],
             run_notes: crate::RunNotes::CHOOSE,
             play: &[Effect::StartRun(Run {
                 target: Target::HqOrRd,
                 ..Run::ANY
             })],
-            reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.successful_run())],
-            triggers: &[when(Event::OwnRunEnded, |_| {
-                Decision::Apply(|g| {
-                    let reverse =
-                        trace7_catalog::id(FUTURE_REVERSE).map_err(|_| "Missing Epiph4ny print")?;
-                    g.queue(&[Effect::InstallReverse(reverse)])
-                })
+            reactions: &[Reaction::on_run(Event::OwnRunEnded, |run| run.successful)],
+            triggers: &[crate::Trigger::queue(Event::OwnRunEnded, |_| {
+                let reverse =
+                    trace7_catalog::id("reboot_epiph4ny").map_err(|_| "Missing Epiph4ny print")?;
+                Ok(smallvec::smallvec![Effect::InstallReverse(reverse)])
             })],
             ..Definition::EMPTY
         },
@@ -326,7 +306,7 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_day_job",
         &Definition {
             extra_play_clicks: 3,
-            ai: &[Hint::credits(11)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(11)],
             ..Definition::EMPTY
         },
@@ -346,7 +326,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_market_disruption",
         &Definition {
-            ai: &[Hint::credits(2)],
+            ai: &[Hint::Refill],
             triggers: &[
                 on(Event::Played, Effect::Gain(2)),
                 when(Event::Played, |_| {

@@ -631,10 +631,10 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
         }
         Some(Effect::RezPayment(_)) => {
             let cost = g.prompt.and_then(|prompt| g.rez_cost(prompt.source));
-            let Some(trace7_cards::rez::Cost::Forfeit { verb, discount, .. }) = cost else {
+            let Some(cost @ trace7_cards::rez::Cost::Forfeit { verb, .. }) = cost else {
                 return target(g, p, "select", "");
             };
-            if discount.is_none() && g.forfeit_substitutes().next().is_some() {
+            if cost.requires_forfeit() && g.forfeit_substitutes().next().is_some() {
                 return target(g, p, "select", "");
             }
             let mut row = target(g, p, "select", "forfeit");
@@ -1612,11 +1612,9 @@ impl Board<'_> {
                             Some(trace7_cards::rez::Cost::ForfeitOrTrashHq(_)) => {
                                 msg("How will you pay the extra rez cost?")
                             }
-                            Some(trace7_cards::rez::Cost::Forfeit {
-                                discount: None,
-                                prompt,
-                                ..
-                            }) => {
+                            Some(cost @ trace7_cards::rez::Cost::Forfeit { prompt, .. })
+                                if cost.requires_forfeit() =>
+                            {
                                 let question = msg(prompt);
                                 if let Some(replacement) = g.forfeit_substitutes().next() {
                                     question

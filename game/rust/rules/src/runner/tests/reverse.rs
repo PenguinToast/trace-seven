@@ -204,9 +204,14 @@ fn a_terminal_event_waits_for_all_four_runs_even_after_an_interrupted_run() {
     for i in 0..4 {
         g = restore(&g);
         assert!(g.runner.resolving.iter().any(|p| p.uid == source));
+        let pending = g.observe(Runner, &g.actions()).unwrap();
+        assert_eq!(pending.pending_run, Some(trace7_cards::Run::ANY));
+        assert!(g.observe(crate::Side::Corp, &g.actions()).is_err());
         g.apply(Action::Runner(Choice::Run("hq".into()))).unwrap();
         assert!(g.run.is_some());
         assert!(g.runner_pending.is_none());
+        let live = g.observe(g.side, &g.actions()).unwrap();
+        assert_eq!(live.run.unwrap().instruction, pending.pending_run);
         if i == 1 {
             crate::run::finish(&mut g).unwrap();
             g.settle().unwrap();

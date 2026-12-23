@@ -2,7 +2,6 @@
 //! The visible table and the published list bound both immediate
 //! punishment and the window in which a known agenda can be scored.
 use super::*;
-use trace7_rules::cards::Condition;
 
 impl Seat<'_> {
     /// A revealed installed card has left the unknown pool but still
@@ -48,12 +47,8 @@ impl Seat<'_> {
                 if id.card().kind != Kind::Agenda {
                     return None;
                 }
-                let hit = definition(id)?.ai.iter().find_map(|h| match h {
-                    Hint::ScoreDamageIfTagged(n) => Some(i64::from(*n)),
-                    _ => None,
-                })?;
-                self.can_score_next_turn(id, list)
-                    .then_some((hit - self.meat_shield()).max(0))
+                (definition(id)?.tagged_score() && self.can_score_next_turn(id, list))
+                    .then(|| self.printed_hit(id, self.view.combat_facts(1)))
             })
             .max()
             .unwrap_or_default()
@@ -66,20 +61,17 @@ impl Seat<'_> {
         if self.memory.knowledge.tag_plan(self.opponent) || self.tagged_score_damage() > 0 {
             return None;
         }
-        if tags > 1 && tags + (2 * tags - self.credits).max(0) > self.clicks {
+        if tags > 1 && self.clicks_to_clear_tags(tags, self.credits) > self.clicks {
             return Some(20);
         }
         let exposed = self
             .rig()
             .chain(self.hand)
             .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Resource));
-        let restricted = self.hand.iter().any(|p| {
-            rules(p).is_some_and(|d| {
-                d.requires
-                    .iter()
-                    .any(|r| matches!(r, Condition::RunnerUntagged))
-            })
-        });
+        let restricted = self
+            .hand
+            .iter()
+            .any(|p| rules(p).is_some_and(|d| d.requires_untagged()));
         (!exposed && !restricted).then_some(10)
     }
 
@@ -117,7 +109,7 @@ impl Seat<'_> {
                 && self.opponent.is_some()
                 && self.view.corp.hand_size > 0
                 && self.view.corp.deck > 0
-                && d.ai.iter().any(|h| matches!(h, Hint::DamagePerTag { .. }))
+                && d.damage_mode().is_some()
             {
                 let known = |p| know.top() == Some(p) || know.known_hq().any(|id| id == p);
                 let budget = cash + self.start_income() + 1 - fee;
@@ -128,17 +120,10 @@ impl Seat<'_> {
                     {
                         continue;
                     }
-                    if let Some(amount) = definition(spend).and_then(|d| {
-                        d.ai.iter().find_map(|h| match *h {
-                            Hint::TaggedDamage { spend: n, damage }
-                                if n > 0 && i64::from(n) <= tags =>
-                            {
-                                Some(i64::from(damage))
-                            }
-                            _ => None,
-                        })
-                    }) {
-                        danger = danger.max(hit + amount);
+                    if let Some(d) = definition(spend)
+                        && d.tag_cost_damage().is_some()
+                    {
+                        danger = danger.max(hit + self.tag_attack(spend, d, tags));
                     }
                 }
             }
@@ -166,7 +151,7 @@ impl Seat<'_> {
             return alt.or(remove);
         }
         let price = remove.map_or_else(
-            || self.view.runner.remove_tag_price.unwrap_or(2),
+            || self.view.runner.basic_remove_tag_cost(),
             |i| cost(&choices[i]),
         );
         let clears = tags + (tags * price - self.credits).max(0);

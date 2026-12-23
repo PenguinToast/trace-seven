@@ -17,7 +17,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
                 (g.credits() > RED_TEAM_PAYOUT).then_some(OrderHint::FIXED)
             })],
-            ai: &[Hint::RunFunding, Hint::HqReward { power_cap: None }],
+            ai: &[Hint::RunFunding],
             triggers: &[
                 on(Event::Installed, Effect::Load(12)),
                 on(Event::Emptied, Effect::TrashSelf),
@@ -62,7 +62,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         "telework_contract",
         &Definition {
             turn_limits: &[TurnLimit::new("Payout", Usage::Source)],
-            ai: &[Hint::collect(3)],
             triggers: &[
                 on(Event::Installed, Effect::Load(9)),
                 on(Event::Emptied, Effect::TrashSelf),

@@ -56,6 +56,7 @@ fn position(side: Role, phase: &'static str) -> Observation {
         corp_draws: 0,
         hq_changes: Default::default(),
         run_bottom_access: false,
+        pending_run: None,
         reveals: vec![],
         ordering: false,
         psi_result: None,
@@ -66,6 +67,25 @@ fn action(kind: &'static str) -> Offer {
     Offer {
         kind,
         ..Default::default()
+    }
+}
+
+fn printed_ability(source: &Seen, mode: Option<&str>) -> Offer {
+    let definition = trace7_rules::cards::definition(source.id.unwrap()).unwrap();
+    let mut matches = definition
+        .abilities
+        .iter()
+        .filter(|a| a.mode.and_then(|m| m.id) == mode);
+    let ability = matches.next().expect("missing printed ability");
+    assert!(matches.next().is_none(), "ambiguous printed ability");
+    Offer {
+        id: source.id,
+        card: Some(source.uid.clone()),
+        ability_id: Some(ability.id),
+        ability_mode: ability.mode.and_then(|m| m.id),
+        ability_order: ability.mode.and_then(|m| m.order),
+        click_cost: i64::from(ability.cost.clicks().unwrap()),
+        ..action("ability")
     }
 }
 
@@ -94,15 +114,7 @@ fn a_payout_uses_the_visible_counters_of_the_selected_copy() {
             ..Default::default()
         },
     ];
-    board.offers = vec![
-        action("credit"),
-        Offer {
-            kind: "ability",
-            id: Some(id("pennyshaver").unwrap()),
-            card: Some("b".into()),
-            ..Default::default()
-        },
-    ];
+    board.offers = vec![action("credit"), printed_ability(&board.rig[1], None)];
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
     board.rig[1].counters.credit = 0;
     assert_eq!(choose(&board, ARCHITECT), Ok(0));
@@ -120,18 +132,10 @@ fn income_uses_the_larger_available_power_payout_before_the_ordinary_one() {
         ..Default::default()
     };
     source.counters.power = 5;
-    let ability = |mode| Offer {
-        kind: "ability",
-        id: source.id,
-        card: Some(source.uid.clone()),
-        click_cost: 1,
-        ability_mode: Some(mode),
-        ..Default::default()
-    };
     board.offers = vec![
-        ability("gain"),
+        printed_ability(&source, Some("gain")),
         action("credit"),
-        ability("return-resource"),
+        printed_ability(&source, Some("return-resource")),
     ];
     board.servers.push(Server {
         id: "remote1".into(),

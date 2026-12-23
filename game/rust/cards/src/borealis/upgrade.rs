@@ -1,19 +1,11 @@
 use crate::ability::Text::Nested;
-use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Price, Prompt, when};
+use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Prompt, when};
 use crate::shared::prelude::*;
 
 const GRID_COUNTERS: u8 = 2;
 
 fn purge_window(w: &crate::eligibility::Window<'_>) -> bool {
     w.runner.purge_before(w.name)
-}
-
-fn access_damage(ctx: &crate::behavior::Context) -> Decision {
-    if ctx.rezzed {
-        Decision::Apply(|g| g.damage(1, Damage::Net))
-    } else {
-        Decision::Done
-    }
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -51,10 +43,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mavirus",
         &Definition {
-            ai: &[crate::ai::Hint::RezzedAccessDamage {
-                amount: 1,
-                credits: 0,
-            }],
             timing: crate::eligibility::Timing {
                 smart_rez: Some(purge_window),
                 smart_stop: Some(purge_window),
@@ -91,7 +79,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                         }),
                     })
                 }),
-                when(Event::Activated, access_damage),
+                crate::combat::Access::Rezzed {
+                    hit: crate::combat::RezzedDamage {
+                        amount: 1,
+                        credits: 0,
+                        kind: Damage::Net,
+                    },
+                    offer: None,
+                }
+                .on(Event::Activated),
             ],
             ..Definition::EMPTY
         },
@@ -166,10 +162,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mr_hendrik",
         &Definition {
-            ai: &[crate::ai::Hint::AccessOrClicks { credits: 2 }],
             triggers: &[
-                when(Event::AccessedInstalled, |ctx| {
-                    Decision::Choose(Choice {
+                crate::combat::Access::PreventForClicks {
+                    credits: 2,
+                    offer: |ctx, credits| Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Nested(
                             "Pay 2₡ to do 1 core damage? {0}",
@@ -181,16 +177,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                             None,
                         )),
                         yes: Branch::new(
-                            Answer::PurposeChoice("optional", Number("Pay {0}₡", 2)),
+                            Answer::PurposeChoice("optional", Number("Pay {0}₡", credits.into())),
                             |g| g.queue(&[Effect::Resolve(Event::Activated)]),
-                        )
-                        .paying(Price::credits(2)),
+                        ),
                         no: Branch::new(
                             Answer::PurposeChoice("optional", Key("Skip damage")),
                             |_| Ok(()),
                         ),
-                    })
-                }),
+                    },
+                }
+                .on(Event::AccessedInstalled),
                 when(Event::Activated, |ctx| {
                     let clicks = ctx.stats.runner_clicks;
                     if clicks == 0 {

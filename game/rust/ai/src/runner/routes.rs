@@ -4,32 +4,9 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, Cost, Event, Run, ability::Requirement, effects};
 
-/// Some ice offers its own paid break. Blanking removes that
-/// permission without suppressing any of the printed subroutines.
-pub(super) fn printed_price(ice: &Seen, count: usize) -> Option<(i64, i64)> {
-    if ice.suppressed || count == 0 {
-        return None;
-    }
-    let d = rules(ice)?;
-    let printed = d.ice?;
-    if printed.break_clicks > 0 {
-        let uses = count.div_ceil(usize::from(printed.break_count.max(1)));
-        return Some((uses as i64 * i64::from(printed.break_clicks), 0));
-    }
-    d.modifiers.iter().find_map(|m| match m {
-        Modifier::BreakWithCredits(n) => Some((0, i64::from(*n) * count as i64)),
-        _ => None,
-    })
-}
-
-pub(crate) fn printed_break(ice: &Seen) -> Option<(i64, i64)> {
-    printed_price(
-        ice,
-        ice.subs
-            .iter()
-            .filter(|row| !row.broken && !row.fired && !row.effect.safe_to_fire)
-            .count(),
-    )
+pub(crate) fn printed_break(ice: &Seen, runner: &Player) -> Option<(i64, i64)> {
+    ice.printed_break_price(runner, None)
+        .filter(|&cost| cost != (0, 0))
 }
 
 /// Public resources still available after initiating the run. Discarding
@@ -44,28 +21,41 @@ pub(super) struct Entry<'a> {
     pub pending_install: bool,
 }
 
-/// Both the current run and a future route must have the full
-/// threshold in the pool. Run-only credits cannot absorb a loss.
-pub(super) fn pass_loss(ice: &Seen) -> Option<(i64, i64)> {
-    if ice.suppressed {
-        return None;
-    }
-    rules(ice)?.ai.iter().find_map(|hint| match *hint {
-        Hint::PassWithLoss { loss, reserve } => Some((i64::from(loss), i64::from(reserve))),
-        _ => None,
-    })
-}
-
 /// Accepting a tag to continue the encounter leaves a tag-only layer
 /// passable. Budget the cost of clearing the additional tag if that
 /// is cheaper than breaking it. The first tag carries a separate risk.
-pub(super) fn tag_passage(ice: &Seen) -> Option<i64> {
-    if ice.suppressed || ice.subs.is_empty() || !ice.subs.iter().all(|s| s.effect.tag) {
+pub(super) fn tag_passage(ice: &Seen, runner: &Player) -> Option<i64> {
+    if !ice
+        .subs
+        .iter()
+        .filter(|r| r.unresolved())
+        .all(|s| s.effect.tag)
+    {
         return None;
     }
-    effects(ice.print()?, Event::Encountered)
-        .any(|e| matches!(e, Effect::EndUnlessTagged(_)))
-        .then_some(2)
+    let trace7_rules::observation::row::EncounterTag::Cost(n) = ice.encounter_tag()? else {
+        return None;
+    };
+    Some(runner.basic_remove_tag_cost() * i64::from(n))
+}
+
+#[test]
+fn projected_passage_uses_the_seats_current_clearance_price() {
+    let id = trace7_rules::id("funhouse").unwrap();
+    let mut ice = Seen {
+        id: Some(id),
+        subs: trace7_rules::observation::row::printed_rows(id, None),
+        ..Default::default()
+    };
+    let runner = Player {
+        remove_tag_price: Some(3),
+        ..Default::default()
+    };
+    assert_eq!(tag_passage(&ice, &runner), Some(3));
+    ice.subs[0].broken = true;
+    assert_eq!(tag_passage(&ice, &runner), Some(3));
+    ice.suppressed = true;
+    assert_eq!(tag_passage(&ice, &runner), None);
 }
 
 pub(super) fn odd_cost_stop(ice: &Seen) -> bool {
@@ -112,20 +102,17 @@ pub(super) struct SuccessBudget {
     pub drawn: i64,
 }
 
-/// Observations include the source copy but do not disambiguate several
-/// different ways to initiate a run with it. Only price a unique plan.
+/// A hypothetical card without a selected ability can be priced only
+/// when it has one opening. A live run carries the resolved instruction.
+#[cfg(test)]
 pub(super) fn source_run(via: PrintId) -> Option<&'static Run> {
     let d = definition(via)?;
     let mut plans = d
-        .play
-        .iter()
-        .chain(d.abilities.iter().flat_map(|a| a.effects()))
-        .filter_map(|e| match e {
-            Effect::StartRun(plan) => Some(plan),
-            _ => None,
-        });
+        .play_runs()
+        .take(1)
+        .chain(d.run_abilities().map(|(_, step)| step));
     let plan = plans.next()?;
-    plans.next().is_none().then_some(plan)
+    plans.next().is_none().then_some(plan.run)
 }
 
 impl Seat<'_> {
@@ -155,7 +142,7 @@ impl Seat<'_> {
     pub(super) fn success_budget(&self, grip: i64) -> Option<SuccessBudget> {
         use trace7_rules::cards::modes::Reward;
         let run = self.view.run.as_ref()?;
-        let plan = run.source.and_then(source_run);
+        let plan = run.instruction.as_ref();
         let first_success = self.first_success_draw();
         let choice = run
             .source
@@ -208,8 +195,8 @@ impl Seat<'_> {
 
 impl Entry<'_> {
     pub(super) fn loss(&self, ice: &Seen, budget: i64) -> Option<i64> {
-        let (loss, reserve) = pass_loss(ice)?;
-        (self.cash.min(budget) >= loss + reserve).then_some(loss)
+        let pass = ice.pool_pass()?;
+        pass.available(self.cash.min(budget)).then_some(pass.loss)
     }
 
     pub(super) fn unbroken(
@@ -254,7 +241,9 @@ impl Entry<'_> {
             })
             .count();
         if stops > 0 {
-            let (spent, _) = printed_price(ice, stops).filter(|(clicks, _)| *clicks > 0)?;
+            let (spent, _) = seat
+                .native_break(ice, stops)
+                .filter(|(clicks, _)| *clicks > 0)?;
             if spent > self.clicks {
                 return None;
             }
@@ -264,7 +253,7 @@ impl Entry<'_> {
                 fx.install_from.is_some()
                     && (fx.ice_only != Some("inward") || seat.possible_inward_ice())
             });
-            let (all, _) = printed_price(ice, stops + usize::from(install))?;
+            let (all, _) = seat.native_break(ice, stops + usize::from(install))?;
             if all <= self.clicks {
                 self.clicks -= all;
                 return Some(12 * all);
@@ -294,20 +283,16 @@ impl Seat<'_> {
         rules(ice)?
             .modifiers
             .iter()
-            .filter_map(|m| match *m {
-                Modifier::LimitHqBreaks(n)
-                    if self.view.servers.iter().any(|s| {
-                        s.id == "hq" && s.ice.iter().any(|p| !p.uid.is_empty() && p.uid == ice.uid)
-                    }) =>
-                {
-                    Some(usize::from(n))
-                }
-                Modifier::LimitPrintedBreaks { limit, advancement }
-                    if ice.counters.advancement >= i64::from(advancement) =>
-                {
-                    Some(usize::from(limit))
-                }
-                _ => None,
+            .filter_map(|m| {
+                m.printed_break_limit(
+                    || ice.ice_advancement(),
+                    || {
+                        self.view.servers.iter().any(|s| {
+                            s.id == "hq"
+                                && s.ice.iter().any(|p| !p.uid.is_empty() && p.uid == ice.uid)
+                        })
+                    },
+                )
             })
             .min()
             .map(|n| n.saturating_sub(ice.subs.iter().filter(|s| s.broken && !s.granted).count()))
@@ -346,7 +331,7 @@ impl Seat<'_> {
         live.sort_by_key(|s| std::cmp::Reverse(self.threat(s)));
         live.into_iter()
             .skip(limit)
-            .map(|s| s.effect.credit_loss.unwrap_or(0))
+            .map(|s| s.credit_loss().unwrap_or(0))
             .sum()
     }
 
@@ -395,9 +380,9 @@ impl Seat<'_> {
     /// Printed ice is observed before its encounter trigger grants extra
     /// rows. Once the encounter starts use its actual live row identities.
     pub(crate) fn project_tag_rows(&self, ice: &Seen, site: &str, counters: i64) -> Option<Seen> {
-        use trace7_rules::observation::{Consequence, Row};
-        let tags = self.view.runner.effective_tags_with(counters);
-        if tags <= 0
+        use trace7_rules::observation::Row;
+        let tags = self.view.combat_facts(counters).effective_tags;
+        if tags == 0
             || ice.suppressed
             || self.view.run.as_ref().is_some_and(|r| {
                 r.ice.as_ref().is_some_and(|p| p.uid == ice.uid) && r.phase != "approach-ice"
@@ -405,24 +390,19 @@ impl Seat<'_> {
         {
             return None;
         }
+        let (grant, row) = rules(ice)?.encounter_grant()?;
         let threat = self.view.runner.points.max(self.view.corp.points);
-        if !rules(ice)?.ai.iter().any(|hint| {
-            matches!(hint,
-            trace7_rules::cards::ai::Hint::StopPerTagAtThreat(n) if threat >= i64::from(*n))
-        }) {
+        if !grant.active(i16::try_from(threat).ok()?) {
             return None;
         }
-        let mut projected = horizon::possible_layer(ice, ice.print()?, site);
+        let count = grant.count(None, Some(tags))?;
+        let id = ice.print()?;
+        let mut projected = horizon::possible_layer(ice, id, site);
         projected.rezzed = ice.rezzed;
         projected.strength = ice.strength;
-        projected.subs.extend((0..tags).map(|_| Row {
-            granted: true,
-            effect: Consequence {
-                end: Some("run"),
-                ..Default::default()
-            },
-            ..Default::default()
-        }));
+        projected
+            .subs
+            .extend(std::iter::repeat_n(Row::projected(id, row), count));
         Some(projected)
     }
 
@@ -440,34 +420,24 @@ impl Seat<'_> {
                     if id.card().kind == Kind::Agenda {
                         return None;
                     }
-                    Some(self.single_access_damage(id, p.counters.advancement))
+                    Some(self.single_access_damage(
+                        id,
+                        AccessSite::Installed,
+                        p.counters.advancement,
+                    ))
                 })
                 .sum::<i64>()
     }
 
-    pub(super) fn single_access_damage(&self, id: PrintId, advancement: i64) -> i64 {
-        definition(id)
-            .into_iter()
-            .flat_map(|d| d.ai)
-            .find_map(|h| match *h {
-                Hint::AccessDamage {
-                    cost,
-                    base,
-                    per_advance,
-                    ..
-                } if i64::from(cost) <= self.view.corp.credits => {
-                    Some(i64::from(base) + i64::from(per_advance) * advancement)
-                }
-                _ => None,
-            })
-            .unwrap_or_else(|| {
-                effects(id, Event::Accessed)
-                    .map(|e| match e {
-                        Effect::Damage(_, n) => i64::from(n),
-                        _ => 0,
-                    })
-                    .sum()
-            })
+    pub(super) fn single_access_damage(
+        &self,
+        id: PrintId,
+        site: AccessSite,
+        advancement: i64,
+    ) -> i64 {
+        definition(id).map_or(0, |d| {
+            d.access_damage(site, self.view.corp.credits, advancement)
+        })
     }
 
     /// Reveal several cards and choose a single access. Unlike multiaccess,
@@ -607,17 +577,7 @@ impl Seat<'_> {
             let via = self.memory.runs.pending_source(self.view);
             // After choosing an event or ability, the destination is a
             // separate decision. Reuse its effect but not its entry cost.
-            let plan = via.and_then(definition).and_then(|d| {
-                d.play
-                    .iter()
-                    .chain(d.abilities.iter().flat_map(|a| a.effects()))
-                    .find_map(|e| match e {
-                        Effect::StartRun(p) if runs::fixed(p.target).is_none_or(|s| s == name) => {
-                            Some(p)
-                        }
-                        _ => None,
-                    })
-            });
+            let plan = self.view.pending_run.as_ref();
             return Some(self.route_cents(name, via, cost(a), 0, plan, Launch::Now));
         }
         let plan = runs::run_plan(a)?;
@@ -625,9 +585,7 @@ impl Seat<'_> {
             .iter()
             .map(String::as_str)
             .chain(runs::fixed(plan.target).filter(|_| a.run_targets.is_empty()))
-            .map(|site| {
-                self.route_cents(site, a.id, cost(a), a.click_cost, Some(plan), Launch::Now)
-            })
+            .map(|site| self.offered_route_cents(a, site))
             .max()
     }
 

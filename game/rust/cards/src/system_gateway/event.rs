@@ -6,11 +6,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "creative_commission",
         &Definition {
-            ai: &[Hint::Refill {
-                credits: 5,
-                draw: 0,
-                lose_click: true,
-            }],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(5), Effect::LoseClick],
             ..Definition::EMPTY
         },
@@ -57,7 +53,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sure_gamble",
         &Definition {
-            ai: &[Hint::credits(9)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(9)],
             ..Definition::EMPTY
         },
@@ -75,11 +71,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "vrcation",
         &Definition {
-            ai: &[Hint::Refill {
-                credits: 0,
-                draw: 4,
-                lose_click: true,
-            }],
+            ai: &[Hint::Refill],
             play: &[Effect::Draw(4), Effect::LoseClick],
             ..Definition::EMPTY
         },

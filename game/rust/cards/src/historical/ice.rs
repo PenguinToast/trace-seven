@@ -69,7 +69,7 @@ const fn double_bioroid(rows: &'static [Subroutine]) -> Definition {
 }
 
 const CORE: Subroutine = Damage(Hit::core(1));
-const TAGGED_END: Subroutine = EndIf(|g| g.tagged);
+const TAGGED_END: Subroutine = Subroutine::end_if(|g| g.tagged);
 const TRASH_PROGRAM: Subroutine = Trash(TrashTarget::PROGRAM);
 const TRASH_RESOURCE: Subroutine = Trash(TrashTarget::RESOURCE);
 const TRASH_HARDWARE: Subroutine = Trash(TrashTarget::HARDWARE);
@@ -112,12 +112,7 @@ const fn variable(instruction: Subroutine, label: Text, count: RowCount) -> Defi
 
 const fn per_grip_card(instruction: Subroutine, label: Text) -> Definition {
     Definition {
-        ai: &[crate::ai::Hint::RowsPerGrip],
-        triggers: const {
-            &[when(Event::Encountered, |_| {
-                Decision::Apply(|g| g.grant_self_rows(g.context().stats.grip))
-            })]
-        },
+        triggers: const { &[crate::ice::EncounterRows::PerGripCard.trigger()] },
         granted: Some(crate::ice::Row {
             label: crate::ice::RowLabel::NamedGrant(label),
             instruction,
@@ -250,11 +245,11 @@ pub(crate) const fn order_stack_trace<const BASE: i16>() -> Definition {
         const {
             &[Trace(&Contest {
                 margin_trash: true,
-                on_success: Some(|n| {
+                on_success: Some(crate::trace::Consequence::ByMargin(|n| {
                     Ok(Effect::TrashThenOrderStack(
                         u16::try_from(n).unwrap_or(u16::MAX),
                     ))
-                }),
+                })),
                 ..Contest::new(BASE, Text::Join(&Key("Top of stack"), &Key("Trash")), &[])
             })]
         },
@@ -702,7 +697,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "waiver",
         &printed(&[Trace(&Contest {
             margin_trash: true,
-            on_success: Some(|n| Ok(Effect::RevealAndTrashByCost(n))),
+            on_success: Some(crate::trace::Consequence::ByMargin(|n| {
+                Ok(Effect::RevealAndTrashByCost(n))
+            })),
             ..Contest::new(
                 5,
                 Text::Opaque("Reveal the grip and trash {0} card?", "X"),

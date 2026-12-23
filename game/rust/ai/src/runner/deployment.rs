@@ -1,6 +1,6 @@
 //! Emergency installs use a visible terminating layer and only the Runner's
 //! own remaining registration. Pay the ability, install and break once each.
-pub(crate) mod reactive;
+mod reactive;
 use super::*;
 use trace7_rules::cards::selection::GripInstall;
 
@@ -53,21 +53,13 @@ impl Seat<'_> {
                 let price = if let Some(breaker) = self.deployed_price(ice, id, discount) {
                     breaker
                 } else {
-                    let activation = definition(id)?.abilities.iter().find_map(|a| {
-                        match (a.cost, a.effects()) {
-                            (
-                                Cost::TrashAndPay(n),
-                                [Effect::Runner(RunnerEffect::SearchProgram)],
-                            ) => Some(i64::from(n)),
-                            _ => None,
-                        }
-                    })?;
+                    let activation = definition(id)?.program_search_fee()?;
                     let answer = self
                         .remaining_stack()?
                         .keys()
                         .filter_map(|&title| self.deployed_price(ice, title, 0))
                         .min()?;
-                    cash + activation + answer
+                    cash + i64::from(activation) + answer
                 };
                 (price <= budget).then_some((id, price))
             })

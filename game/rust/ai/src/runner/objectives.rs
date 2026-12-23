@@ -2,7 +2,7 @@
 //! of a follow-up event before committing the last spare click.
 use super::*;
 use trace7_rules::cards::{
-    Central, Condition, Cost, Event, Redirect,
+    Central, Cost, Event, Redirect,
     ability::Encounter,
     selection::{Aside, RunnerPile},
 };
@@ -178,14 +178,14 @@ impl Seat<'_> {
                     && !r.effect.no_steal
                     && r.effect.damage.is_none()
             })
-            .filter_map(|r| r.effect.credit_loss)
+            .filter_map(|r| r.credit_loss())
             .collect();
         fees.sort_unstable();
         Some(fees.get(..unpaid)?.iter().sum())
     }
 
     pub(crate) fn central_payoff(&self, d: &Definition) -> bool {
-        d.requires.contains(&Condition::AllCentrals)
+        d.requires_all_centrals()
             && d.play.iter().any(|fx| match fx {
                 Effect::Aside(Aside::FromTop(_)) => self.view.corp.deck > 0,
                 Effect::RunnerPile(RunnerPile::TrashCorp(n)) => {
@@ -302,30 +302,22 @@ impl Seat<'_> {
         {
             return payoff + 230;
         }
-        for hint in rule.ai {
-            if let Hint::SuccessTransfer {
-                maximum,
-                multiplier,
-                tags,
-            } = *hint
-            {
-                let credits = self.view.corp.credits.min(i64::from(maximum));
-                let gain = credits * i64::from(multiplier);
-                let likes_tags = self
-                    .rig()
-                    .filter_map(rules)
-                    .any(|d| d.tagged_central_access().is_some());
-                let premium = if tags == 0 {
-                    0
-                } else if likes_tags {
-                    100
-                } else if self.clicks <= 1 {
-                    -280
-                } else {
-                    -100
-                };
-                return payoff + gain * 75 + credits * 35 + premium;
-            }
+        if let Some(terms) = rule.success_transfer() {
+            let (credits, gain) = terms.payout(self.view.corp.credits);
+            let likes_tags = self
+                .rig()
+                .filter_map(rules)
+                .any(|d| d.tagged_central_access().is_some());
+            let premium = if terms.tags == 0 {
+                0
+            } else if likes_tags {
+                100
+            } else if self.clicks <= 1 {
+                -280
+            } else {
+                -100
+            };
+            return payoff + gain * 75 + credits * 35 + premium;
         }
         payoff + 100 * refund
     }

@@ -65,6 +65,11 @@ fn self_trash_frees_memory_and_one_search_pays_for_the_same_breaker_on_every_lay
         assert_eq!(v.runner.memory, v.runner.max_memory);
         x.coverage_after(x.server(&room), 0, None)
     };
+    // Three credit clicks before a run still cannot fund both the
+    // activation and the install from an empty pool.
+    t.game.runner.credits = 0;
+    assert!(quote(&t).stop);
+    t.game.runner.credits = 5;
     let first = quote(&t);
     assert_eq!(
         (first.tax, first.toll, first.paid, first.stop),

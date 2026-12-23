@@ -194,7 +194,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<()> {
     let event = r
         .source
         .and_then(|uid| g.piece(uid))
-        .is_some_and(|p| p.id.card().kind == Kind::Event && p.id.card().has_subtype("run"));
+        .is_some_and(|p| p.id.card().is_run_event());
     // Use the opening pool even if an earlier system awards credits.
     let pool = g.runner.credits;
     if g.ran.len() == 2 {

@@ -171,8 +171,14 @@ fn equal_cost_grants_preserve_duration_payment_and_recipient_on_reopen() {
     g.apply(grant(retained, boost)).unwrap();
     g.apply(grant(retained, boost)).unwrap();
     let mut g = restore(&g);
-    g.apply(grant(retained, Grant::Break { cost: 1, count: 1 }))
-        .unwrap();
+    g.apply(grant(
+        retained,
+        Grant::Break {
+            cost: 1,
+            count: trace7_cards::ice::BreakLimit::Fixed(1),
+        },
+    ))
+    .unwrap();
     g.apply(Encounter(Choice::Sub(0))).unwrap();
     assert_eq!(active(&g).unwrap().subs[0].by, Some(host));
 }

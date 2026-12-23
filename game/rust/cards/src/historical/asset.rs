@@ -8,7 +8,6 @@ const RESPONSE_DAMAGE: u16 = 2;
 
 pub(crate) const fn advancement_bank<const RATE: u8>() -> Definition {
     Definition {
-        ai: const { &[Hint::CashOutPerAdvance(RATE)] },
         advanceable: true,
         abilities: const {
             &[cash_out(
@@ -36,14 +35,8 @@ fn transfer_warning(counters: i16, target: bool) -> Option<&'static str> {
 
 const fn earn<const CLICKS: u8, const AMOUNT: u8>() -> Definition {
     Definition {
-        ai: const {
-            &[Hint::EconomyAction {
-                mode: None,
-                payout: Payout::Fixed(AMOUNT),
-            }]
-        },
         abilities: const {
-            &[if CLICKS == 1 {
+            &[(if CLICKS == 1 {
                 click(&[Effect::Gain(AMOUNT as i16)], |_| {
                     Offer::gain(AMOUNT.into())
                 })
@@ -51,7 +44,8 @@ const fn earn<const CLICKS: u8, const AMOUNT: u8>() -> Definition {
                 action(Cost::Click(CLICKS), &[Effect::Gain(AMOUNT as i16)], |_| {
                     Offer::gain(AMOUNT.into())
                 })
-            }]
+            })
+            .income()]
         },
         ..Definition::EMPTY
     }
@@ -387,11 +381,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "franchise_city",
         &Definition {
-            ai: &[crate::ai::Hint::ScoreOnAgendaAccess(1)],
             modifiers: &[Modifier::RevealAccessKind(trace7_catalog::Kind::Agenda)],
-            triggers: &[when(Event::AgendaAccessed, |_| {
-                Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
-            })],
+            triggers: &[
+                crate::combat::Instruction::AddToScore(Side::Corp, 1).on(Event::AgendaAccessed)
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -1409,7 +1402,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jeeves_model_bioroids",
         &Definition {
-            ai: &[crate::ai::Hint::RepeatClick(3)],
             modifiers: &[Modifier::RepeatActionRefund {
                 threshold: 3,
                 clicks: 1,
@@ -1899,10 +1891,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "city_surveillance",
         &Definition {
-            triggers: &[when(
-                Event::OpponentTurnStarted,
-                crate::shared::tag_unless_paid::<1>,
-            )],
+            triggers: &[
+                crate::combat::Instruction::TagUnlessPaid(crate::combat::TagOffer {
+                    credits: 1,
+                    tags: 1,
+                })
+                .on(Event::OpponentTurnStarted),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -1939,35 +1934,31 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "project_junebug",
         &Definition {
-            ai: &[crate::ai::Hint::AccessDamage {
-                cost: 1,
-                base: 0,
-                per_advance: 2,
-                installed_only: true,
-            }],
             advanceable: true,
             timing: Timing::ADVANCED_AMBUSH,
-            triggers: &[when(Event::AccessedInstalled, |_| {
-                paid_trigger(Side::Corp, 1, |g| {
-                    g.damage(2 * g.context().advancement, Damage::Net)
-                })
-            })],
+            triggers: &[crate::combat::Access::Damage {
+                credits: 1,
+                hit: crate::combat::ScaledDamage::advanced(Damage::Net, 0, 2),
+            }
+            .on(Event::AccessedInstalled)],
             ..Definition::EMPTY
         },
     ),
     (
         "news_team",
         &Definition {
-            ai: &[crate::ai::Hint::TagsOrPoint(2)],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::Accessed, |_| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose one effect")),
-                    yes: Branch::new(Label::Choice(Key("Take 2 tags")), |g| g.tag(2)),
-                    no: Branch::new(
+                    yes: Branch::impact(
+                        Label::Choice(Key("Take 2 tags")),
+                        crate::combat::Impact::Tags(2),
+                    ),
+                    no: Branch::impact(
                         Label::Choice(crate::ability::Text::Count("{n} agenda point", -1)),
-                        |g| g.add_to_score(Side::Runner, -1),
+                        crate::combat::Impact::AddToScore(Side::Runner, -1),
                     ),
                 })
             })],
@@ -1977,18 +1968,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "snare",
         &Definition {
-            ai: &[crate::ai::Hint::AccessDamage {
-                cost: 4,
-                base: 3,
-                per_advance: 0,
-                installed_only: false,
-            }],
             modifiers: &[Modifier::RevealFromRd],
-            triggers: &[when(Event::AccessedOutsideArchives, |_| {
-                paid_trigger(Side::Corp, 4, |g| {
-                    g.queue(&[Effect::TagThenNet { tags: 1, net: 3 }])
-                })
-            })],
+            triggers: &[crate::combat::Access::Paid {
+                credits: 4,
+                steps: &[Effect::TagThenNet { tags: 1, net: 3 }],
+            }
+            .on(Event::AccessedOutsideArchives)],
             ..Definition::EMPTY
         },
     ),
@@ -2322,7 +2307,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "private_contracts",
         &Definition {
-            ai: &[Hint::collect(2)],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(14)),
                 on(Event::Emptied, Effect::TrashSelf),

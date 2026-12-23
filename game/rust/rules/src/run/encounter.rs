@@ -15,13 +15,6 @@ pub struct Assignment {
 }
 
 impl Game {
-    pub(crate) fn ice_hit_applies(&self, hit: trace7_cards::ice::Hit) -> bool {
-        hit.requires.is_none_or(|requirement| {
-            let (count, tagged) = self.tag_status();
-            requirement.met(tagged, count)
-        })
-    }
-
     /// Unanswered turn previews are private. A committed assignment remains
     /// visible through the first encounter, including its suspended choices.
     pub(crate) fn assigned_server(&self, source: Uid) -> Option<(&str, bool)> {
@@ -44,63 +37,6 @@ impl Game {
         }
         self.locked_server(card)
             .filter(|(site, _)| self.server(site).is_some())
-    }
-
-    /// Virtual tags affect being tagged and card strength, but cannot be
-    /// spent, removed, or recorded as a physical tag token.
-    pub fn effective_tags(&self) -> u16 {
-        self.runner.tags.saturating_add(self.additional_tags())
-    }
-
-    pub(crate) fn additional_tags(&self) -> u16 {
-        let tags = self
-            .hosted
-            .iter()
-            .filter(|p| p.faceup && p.host.is_some())
-            .flat_map(|p| definition(p.id).into_iter().flat_map(|d| d.modifiers))
-            .fold(0u16, |tags, modifier| match modifier {
-                trace7_cards::Modifier::HostedTags(n) => tags.saturating_add((*n).into()),
-                _ => tags,
-            });
-        let Some(r) = self.run.as_ref() else {
-            return tags;
-        };
-        let Some(ice) = r.ice else { return tags };
-        if r.phase.name() != "encounter-ice" {
-            return tags;
-        }
-        let identity = &self.corp.identity;
-        let extra = definition(identity.id)
-            .into_iter()
-            .flat_map(|d| d.modifiers)
-            .find_map(|m| match *m {
-                trace7_cards::Modifier::OutermostEncounterTags(n) => Some(n),
-                _ => None,
-            });
-        if let Some(n) = extra
-            && !self.suppressed(identity.uid)
-            && self
-                .servers
-                .iter()
-                .any(|s| s.ice.last().is_some_and(|p| p.uid == ice))
-        {
-            tags.saturating_add(n.into())
-        } else {
-            tags
-        }
-    }
-
-    pub fn is_tagged(&self) -> bool {
-        self.tag_status().1
-    }
-
-    pub(crate) fn tag_status(&self) -> (u16, bool) {
-        let count = self.effective_tags();
-        (count, count > 0 || self.always_tagged())
-    }
-
-    pub(crate) fn always_tagged(&self) -> bool {
-        crate::runner::bonuses(self).any(|m| m == trace7_cards::Modifier::AlwaysTagged)
     }
 
     /// The active face-up source replacing this ice's subroutines. A row
@@ -866,7 +802,7 @@ pub(super) fn resolve_row(
             }
         }
         EndIf(test) => {
-            if test(g.stats()) {
+            if test.met(g.stats()) {
                 super::end_from_card(g, uid)?;
             }
         }

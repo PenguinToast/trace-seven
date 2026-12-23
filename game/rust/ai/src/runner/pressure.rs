@@ -137,7 +137,7 @@ impl Seat<'_> {
                     && !e.tag
                     && !e.trash
                     && !e.credit
-                    && e.credit_loss.is_none()
+                    && r.credit_loss().is_none()
             }) && !d.triggers.iter().any(|t| {
                 matches!(
                     t.on,

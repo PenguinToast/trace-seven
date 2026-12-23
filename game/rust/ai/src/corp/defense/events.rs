@@ -34,12 +34,14 @@ impl Seat<'_> {
                 if fee(ice) > budget {
                     continue;
                 }
-                if rules(ice).is_some_and(|d| {
-                    d.ai.iter().any(|hint| {
-                        matches!(hint,Hint::StopOnRezUnless(subtype)
-                    if !self.rig().any(|p|printed(p).is_some_and(|c|c.has_subtype(subtype))))
+                if !ice.suppressed
+                    && rules(ice).is_some_and(|d| {
+                        d.stops_on_rez(|subtype| {
+                            self.rig()
+                                .any(|p| printed(p).is_some_and(|c| c.has_subtype(subtype)))
+                        })
                     })
-                }) {
+                {
                     return Guard {
                         paid: fee(ice),
                         stop: true,
@@ -61,7 +63,7 @@ impl Seat<'_> {
                 layers.push(ice)
             }
         }
-        let event = via.card().kind == Kind::Event && via.card().has_subtype("run");
+        let event = via.card().is_run_event();
         let grip = (self.view.runner.hand_size as i64
             - i64::from(event && self.view.run.is_none()))
         .max(0);

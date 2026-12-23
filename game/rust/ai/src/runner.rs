@@ -15,13 +15,13 @@ mod cross_access;
 pub(crate) mod danger;
 mod denial;
 mod deployment;
-pub(crate) use deployment::reactive::search_fee;
 mod development;
 mod disrupt;
 mod drain;
 mod draw_priority;
 mod economy;
 mod exchange;
+pub(crate) use exchange::repeatable_swap;
 mod faceup;
 #[cfg(test)]
 mod fixtures;
@@ -47,11 +47,20 @@ fn infection(d: &Definition, ice: &Seen) -> Option<i64> {
 
 /// Forecast only the public face change caused by a run event.
 pub(crate) fn event_face(ice: &Seen, server: &str, via: Option<PrintId>) -> Option<Seen> {
-    if !ice.rezzed || ice.suppressed || via?.card().kind != Kind::Event {
+    if !ice.rezzed || ice.suppressed {
         return None;
     }
-    let face = rules(ice)?.ai.iter().find_map(|hint| match hint {
-        Hint::RunEventFace(name) => trace7_rules::id(name).ok(),
+    let facts = trace7_rules::cards::reactions::RunFacts {
+        via,
+        successful: false,
+    };
+    let steps = rules(ice)?.run_effects(
+        trace7_rules::cards::Event::RunStarted,
+        facts,
+        ice.counters.credit.try_into().ok()?,
+    );
+    let face = steps.into_iter().find_map(|step| match step {
+        Effect::TurnOver { reverse, .. } => Some(reverse),
         _ => None,
     })?;
     let mut card = horizon::possible_layer(ice, face, server);
@@ -78,10 +87,12 @@ mod tags;
 mod trace_passage;
 use super::*;
 use std::cell::OnceCell;
+use std::num::NonZeroUsize;
+use trace7_rules::cards::combat::AccessSite;
 use trace7_rules::cards::{
     Access, Pump, RunnerEffect,
     ability::Cost,
-    ice::{BreakPayment, break_capacity},
+    ice::{BreakLimit, BreakPayment},
 };
 
 /// These two scales differ for runs. A single immutable decision can ask
@@ -108,11 +119,14 @@ struct BreakCost {
     power: i64,
     virus: i64,
     grip: i64,
+    /// Rows broken by one payment. Derezzing the ice does not break any.
+    batch: Option<NonZeroUsize>,
 }
 impl BreakCost {
-    fn credits(credits: i64) -> Self {
+    fn activation(credits: i64, batch: usize) -> Self {
         Self {
             credits,
+            batch: NonZeroUsize::new(batch),
             ..Default::default()
         }
     }
@@ -161,27 +175,17 @@ enum Launch<'a> {
 }
 
 pub fn matches_class(ice: &Seen, class: Class) -> bool {
-    class.subtype().is_none_or(|name| {
-        if matches!(class, Class::Barrier | Class::CodeGate | Class::Sentry)
-            && ice.ice_types.is_some()
-        {
-            ice.ice_types
-                .as_ref()
-                .is_some_and(|types| types.contains(&name))
-        } else {
-            printed(ice).is_some_and(|p| p.has_subtype(name))
-        }
-    })
+    class.subtype().is_none_or(|name| ice.ice_has_type(name))
 }
 
 /// The printed contribution available to either planner before installing
 /// or revealing a candidate. Never consult the actual hidden card.
-pub(super) fn projected_strength(id: PrintId, server: &str, suppressed: bool) -> Option<i64> {
+pub(super) fn projected_strength(id: PrintId, server: &str, ice: &Seen) -> Option<i64> {
     let base = id.card().strength?;
     let bonus = definition(id)
         .and_then(|d| d.protection)
-        .filter(|_| !suppressed)
-        .map_or(0, |p| p.bonus(server));
+        .filter(|_| !ice.suppressed)
+        .map_or(0, |p| p.bonus(Some(server), || ice.ice_advancement()));
     Some(i64::from(base + bonus))
 }
 
@@ -372,11 +376,21 @@ impl Seat<'_> {
         strength: i64,
         rows: usize,
     ) -> Option<i64> {
+        self.breaker_quote_at(tool, ice, strength, rows)
+            .map(|price| price.credits)
+    }
+
+    fn breaker_quote_at(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        strength: i64,
+        rows: usize,
+    ) -> Option<BreakCost> {
         self.break_cost(tool, ice, strength, rows, EarlierBreaks::default())
             .filter(|price| {
                 price.power <= tool.counters.power && price.virus <= tool.counters.virus
             })
-            .map(|price| price.credits)
     }
 
     pub(crate) fn attack_break(
@@ -435,16 +449,16 @@ impl Seat<'_> {
         let mut breaker = d
             .breaker
             .or_else(|| rig::declared_breaker(d, tool.declared?))?;
-        if tool.installed_this_turn
-            && d.ai.iter().any(|h| matches!(h, Hint::AlternateOnInstall))
-            && let Some(alt) = d.alternate_break
-            && matches_class(ice, alt.class)
-        {
-            breaker.class = alt.class;
-            breaker.break_cost = alt.credits;
-            breaker.break_count = 1;
+        let accepts = |class| matches_class(ice, class) || self.first_subtype(ice, class);
+        if let Some(alt) = d.alternate_break {
+            let quote = alt.quote(
+                breaker,
+                tool.installed_this_turn,
+                self.rig().filter_map(|p| p.id),
+            );
+            breaker = quote.preferred(accepts).unwrap_or(breaker);
         }
-        if !(matches_class(ice, breaker.class) || self.first_subtype(ice, breaker.class))
+        if !accepts(breaker.class)
             || tool.suppressed
             || !self.supports_layer(tool, ice, d, prior.used_elsewhere, prior.installation_host)
         {
@@ -463,11 +477,8 @@ impl Seat<'_> {
             i64::from(start)
         };
         let gap = (i64::from(defending) - start).max(0);
-        if let Some(cards) = rig::grip_required(d, gap, rows) {
-            return (cards <= grip).then_some(BreakCost {
-                grip: cards,
-                ..Default::default()
-            });
+        if let Some(price) = rig::manual_cost(d, gap, rows, || self.break_surcharge(ice)) {
+            return (price.grip <= grip).then_some(price);
         }
         if let Some(fixed) = d.modifiers.iter().find_map(|m| match m {
             Modifier::BoostAndBreak { fixed } => Some(*fixed),
@@ -482,10 +493,18 @@ impl Seat<'_> {
                 let n = i64::from(power).max(1);
                 let boosts = ((gap + n - 1) / n - 1).max(0);
                 let batches = (rows + n - 1) / n;
-                Some(BreakCost::credits((boosts + batches) * (minimum + fee)))
+                Some(BreakCost::activation(
+                    (boosts + batches) * (minimum + fee),
+                    n as usize,
+                ))
             } else {
-                Some(BreakCost::credits(gap.max(rows) + fee))
+                Some(BreakCost::activation(gap.max(rows) + fee, rows as usize))
             };
+        }
+        let stealth_break = d.abilities.iter().find_map(|a| a.stealth_break());
+        if let Some((limit, price)) = stealth_break {
+            breaker.break_count = limit;
+            breaker.break_cost = price;
         }
         let amount = match breaker.pump {
             Pump::Fixed(n) | Pump::Power(n) | Pump::Virus(n) => i64::from(n),
@@ -522,7 +541,8 @@ impl Seat<'_> {
             amount
         };
         let boosts = (gap + amount.max(1) - 1) / amount.max(1);
-        if stealth.is_some() && boosts > tool.stealth {
+        let stealth_pumps = if stealth.is_some() { boosts } else { 0 };
+        if stealth_pumps > tool.stealth {
             return None;
         }
         let boosted = i16::try_from(start + boosts * amount).ok()?;
@@ -533,8 +553,51 @@ impl Seat<'_> {
         {
             return None;
         }
-        let capacity = break_capacity(breaker.break_count, rows).max(1);
-        let batches = rows.max(1).div_ceil(capacity) as i64;
+        let discount = if prior.run_event
+            || !prior.new_run
+                && self
+                    .view
+                    .run
+                    .as_ref()
+                    .and_then(|r| r.source)
+                    .is_some_and(|id| id.card().is_run_event())
+        {
+            d.modifiers
+                .iter()
+                .filter_map(|m| match m {
+                    Modifier::RunEventPumpDiscount(n) => Some(i64::from(*n)),
+                    _ => None,
+                })
+                .sum()
+        } else {
+            0
+        };
+        let pump = if stealth.is_some() {
+            boosts
+        } else {
+            boosts * (i64::from(breaker.pump_cost) - discount).max(0)
+        };
+        let rows = rows.max(1);
+        // No primary break is printed. A separately paid derez can still
+        // let us pass, but must not trigger any per-row losses.
+        let Some(capacity) = NonZeroUsize::new(breaker.break_count.capacity(rows)) else {
+            use trace7_rules::cards::ability::Encounter;
+            let price = d
+                .abilities
+                .iter()
+                .find_map(|a| match (a.cost, a.encounter()) {
+                    (Cost::Pay(price), Some(Encounter::Derez(class))) if accepts(class) => {
+                        Some(i64::from(price))
+                    }
+                    _ => None,
+                })?;
+            return Some(BreakCost {
+                credits: pump + price,
+                ..Default::default()
+            });
+        };
+        let capacity = capacity.get();
+        let batches = rows.div_ceil(capacity) as i64;
         if batches > 1
             && matches!(
                 breaker.payment,
@@ -553,30 +616,13 @@ impl Seat<'_> {
         } else {
             (batches, 0)
         };
-        let discount = if prior.run_event
-            || !prior.new_run
-                && self
-                    .view
-                    .run
-                    .as_ref()
-                    .and_then(|r| r.source)
-                    .is_some_and(|id| id.card().kind == Kind::Event && id.card().has_subtype("run"))
-        {
-            d.modifiers
-                .iter()
-                .filter_map(|m| match m {
-                    Modifier::RunEventPumpDiscount(n) => Some(i64::from(*n)),
-                    _ => None,
-                })
-                .sum()
-        } else {
-            0
-        };
-        let mut price = BreakCost::credits(
-            boosts * (i64::from(breaker.pump_cost) - discount).max(0)
-                + batches * (i64::from(breaker.break_cost) + self.break_surcharge(ice))
-                + extra
-                + infection(d, ice).unwrap_or_default(),
+        let activations = batches * (i64::from(breaker.break_cost) + self.break_surcharge(ice));
+        if stealth_break.is_some() && activations + stealth_pumps > tool.stealth {
+            return None;
+        }
+        let mut price = BreakCost::activation(
+            pump + activations + extra + infection(d, ice).unwrap_or_default(),
+            capacity,
         );
         if discard {
             price.grip = boosts;
@@ -918,9 +964,8 @@ impl Seat<'_> {
                 .modifiers
                 .iter()
                 .any(|m| matches!(m, Modifier::ExtraBreach(trace7_rules::cards::Target::Rd, _)))
-                || d.play.iter().any(
-                    |e| matches!(e,Effect::StartRun(plan) if plan.extra_access == Access::Bottom),
-                )
+                || d.play_runs()
+                    .any(|step| step.run.extra_access == Access::Bottom)
         };
         let runs_rd = site.id == "rd"
             && match self.own {
@@ -1211,7 +1256,7 @@ impl Seat<'_> {
                 if protect.is_some() && quote.is_none() {
                     return None;
                 }
-                if let Some(clear) = routes::tag_passage(ice) {
+                if let Some(clear) = routes::tag_passage(ice, &self.view.runner) {
                     let fee = clear.min(quote.unwrap_or(clear));
                     if self.tag_stops_run(site) {
                         return None;
@@ -1339,15 +1384,7 @@ impl Seat<'_> {
     pub(super) fn run(&self, name: &str, fee: i64) -> i64 {
         // In an event's second menu the credit and click were already paid.
         let via = self.memory.runs.pending_source(self.view);
-        let plan = via.and_then(definition).and_then(|d| {
-            d.play
-                .iter()
-                .chain(d.abilities.iter().flat_map(|a| a.effects()))
-                .find_map(|e| match e {
-                    Effect::StartRun(run) => Some(run),
-                    _ => None,
-                })
-        });
+        let plan = self.view.pending_run.as_ref();
         // A basic run still needs its click. A second destination menu
         // follows payment and must use the remaining budget as-is.
         let clicks = i64::from(self.view.phase == "action");
@@ -1355,13 +1392,23 @@ impl Seat<'_> {
     }
 
     pub(super) fn offered_route(&self, selected: &Offer, name: &str) -> i64 {
-        let plan = runs::run_plan(selected);
-        self.route(
+        route_rank(self.offered_route_cents(selected, name))
+    }
+
+    fn offered_route_cents(&self, selected: &Offer, name: &str) -> i64 {
+        let opening = selected.run_start();
+        if self.clicks <= selected.click_cost
+            && opening.is_some_and(|step| step.takes_tag())
+            && self.memory.knowledge.tag_plan(self.opponent)
+        {
+            return 0;
+        }
+        self.route_cents(
             name,
             selected.id,
             cost(selected),
-            selected.click_cost,
-            plan,
+            runs::entry_clicks(selected),
+            opening.map(|step| step.run),
             Launch::Now,
         )
     }
@@ -1390,21 +1437,6 @@ impl Seat<'_> {
     ) -> i64 {
         // Pay and traverse the entry server. A changed success target
         // uses that root's reactions, a replacement breach does not.
-        if self.clicks <= clicks
-            && self.memory.knowledge.tag_plan(self.opponent)
-            && via.and_then(definition).is_some_and(|d| {
-                d.abilities.iter().any(|a| {
-                    a.effects()
-                        .iter()
-                        .any(|e| matches!(e, Effect::UnpreventableTag(1..)))
-                        && a.effects()
-                            .iter()
-                            .any(|e| matches!(e, Effect::StartRun(p) if Some(p) == plan))
-                })
-            })
-        {
-            return 0;
-        }
         let alternate = via
             .and_then(|id| self.alternate(id))
             .filter(|a| a.entry.id() == name);
@@ -1895,17 +1927,9 @@ impl Seat<'_> {
         if let Some(score) = self.draw_and_bank(action) {
             return score;
         }
-        let mut options = d.abilities.iter().filter(|ability| {
-            let mode = ability.mode.and_then(|x| x.id);
-            let order = ability.mode.and_then(|x| x.order).map(u64::from);
-            mode == action.ability_mode && order == action.ability_order.map(u64::from)
-        });
-        let Some(ability) = options.next() else {
+        let Some(ability) = action.direct_ability() else {
             return 0;
         };
-        if options.next().is_some() {
-            return 0;
-        }
         if let Cost::Power(n) = ability.cost
             && n > 0
             && self.opponent.is_some()
@@ -1922,26 +1946,20 @@ impl Seat<'_> {
             return score;
         }
         let mut best = 0;
-        for effect in ability.effects() {
-            match effect {
-                Effect::StartRun(plan) => {
-                    let route = action
-                        .run_targets
-                        .iter()
-                        .map(String::as_str)
-                        .chain(runs::fixed(plan.target).filter(|_| action.run_targets.is_empty()))
-                        .map(|site| self.offered_route(action, site))
-                        .max()
-                        .unwrap_or_default();
-                    if route <= 0 {
-                        continue;
-                    }
-                    if self.practice {
-                        // The full approach already prices the success payout
-                        // and the access depth. The ability is its entry point.
-                        best = best.max(route);
-                        continue;
-                    }
+        if let Some(plan) = runs::run_plan(action) {
+            let route = action
+                .run_targets
+                .iter()
+                .map(String::as_str)
+                .chain(runs::fixed(plan.target).filter(|_| action.run_targets.is_empty()))
+                .map(|site| self.offered_route(action, site))
+                .max()
+                .unwrap_or_default();
+            if route > 0 {
+                // Practice prices the success payout and access depth
+                // in the full approach, before choosing the ability.
+                best = route;
+                if !self.practice {
                     let extra = match plan.extra_access {
                         Access::Extra(n) => i64::from(n),
                         Access::Virus => self
@@ -1953,13 +1971,14 @@ impl Seat<'_> {
                     let access_value = if self.level == ARCHITECT { 15 } else { 19 };
                     let growth = i64::from(plan.extra_access == Access::Virus) * 8;
                     let credits = i64::from(plan.gain_after_success + plan.take_on_success);
-                    best = best.max(
-                        route
-                            + extra.min(3) * access_value
-                            + growth
-                            + credits * if self.credits < 8 { 10 } else { 5 },
-                    );
+                    best += extra.min(3) * access_value
+                        + growth
+                        + credits * if self.credits < 8 { 10 } else { 5 };
                 }
+            }
+        }
+        for effect in ability.effects() {
+            match effect {
                 Effect::Draw(n) if *n >= 2 && self.hand.len() < 4 => best = best.max(109),
                 Effect::Gain(n) if i64::from(*n) - cost(action) > 1 && self.credits < 6 => {
                     best = best.max(104)

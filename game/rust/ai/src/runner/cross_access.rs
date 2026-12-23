@@ -56,7 +56,11 @@ impl Seat<'_> {
                 ..Default::default()
             };
             let hit = self.installed_trash_damage() as i64;
-            let damage = self.single_access_damage(id, target.counters.advancement);
+            let damage = if target.suppressed {
+                0
+            } else {
+                self.single_access_damage(id, AccessSite::Installed, target.counters.advancement)
+            };
             let trash = i64::from(print.trash?);
             let host = self
                 .host_fee()

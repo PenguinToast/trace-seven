@@ -33,15 +33,17 @@ impl Seat<'_> {
         let id = asset
             .print()
             .or_else(|| self.memory.knowledge.known_root(&asset.uid))?;
-        definition(id)?.ai.iter().find_map(|hint| match hint {
-            Hint::StartDamagePerAdvancement(n)
-                if asset.counters.advancement * i64::from(*n) >= self.hand.len() as i64 =>
-            {
-                Some(230)
-            }
-            Hint::GlobalThreat | Hint::StartDamagePerAdvancement(_) => Some(130),
-            _ => None,
-        })
+        let d = definition(id)?;
+        if let Some(damage) = d.start_damage(asset.counters.advancement) {
+            return Some(if damage >= self.hand.len() as i64 {
+                230
+            } else {
+                130
+            });
+        }
+        d.ai.iter()
+            .any(|hint| matches!(hint, Hint::GlobalThreat))
+            .then_some(130)
     }
 
     pub(super) fn paywall(&self) -> bool {

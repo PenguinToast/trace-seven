@@ -85,17 +85,17 @@ impl Seat<'_> {
             }
             let fee = i64::from(card.cost.unwrap_or_default());
             let setup = fee - self.credits;
-            let clicks = 1 + i64::from(card.has_subtype("double"));
+            let clicks = play_clicks(id);
             if !(1..=1 + i64::from(self.level == ARCHITECT)).contains(&setup)
                 || self.clicks < setup + clicks
             {
                 continue;
             }
             let Some(d) = definition(id) else { continue };
-            let [Effect::StartRun(run)] = d.play else {
+            let Some(run) = d.play_runs().standalone() else {
                 continue;
             };
-            if !d.requires.is_empty()
+            if d.has_play_restrictions()
                 || (run.gain_after == 0 && run.credits == 0 && run.rez_tax == 0)
             {
                 continue;
@@ -236,7 +236,7 @@ impl Seat<'_> {
         let mut count = 0;
         let taxes = self.taxes_with_local(local);
         let copy = local.copy;
-        let mut add = |id: PrintId, advancement: i64, active: bool| {
+        let mut add = |id: PrintId, advancement: i64, active: bool, place: AccessSite| {
             let card = id.card();
             if card.kind != Kind::Agenda
                 || limits.denied.contains(&id)
@@ -277,43 +277,45 @@ impl Seat<'_> {
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
                 prize.spend.cards += i64::from(d.steal_net);
-                if site.id != "archives" {
-                    let installed = !matches!(site.id.as_str(), "hq" | "rd");
-                    prize.spend.cards += access::access_damage(
-                        d,
-                        self.view.corp.credits,
-                        installed.then_some(advancement),
-                    );
-                }
+                prize.spend.cards += d.access_damage(place, self.view.corp.credits, advancement);
             }
         };
         if let Some((print, advances)) = candidate {
-            add(print, advances, true);
+            let origin = match site.id.as_str() {
+                "hq" | "rd" | "archives" => AccessSite::pile(&site.id),
+                _ => AccessSite::Installed,
+            };
+            add(print, advances, true, origin);
             prize.spend.credits = prize.spend.credits.max(0);
             return prize;
         }
         let k = &self.memory.knowledge;
         for p in &site.root {
             if let Some(id) = p.print().or_else(|| k.known_root(&p.uid)) {
-                add(id, p.counters.advancement, !p.suppressed);
+                add(
+                    id,
+                    p.counters.advancement,
+                    !p.suppressed,
+                    AccessSite::Installed,
+                );
             }
         }
         match site.id.as_str() {
             "archives" => {
                 for p in &self.view.corp.discard {
                     if let Some(id) = p.id {
-                        add(id, 0, true);
+                        add(id, 0, true, AccessSite::pile(&site.id));
                     }
                 }
             }
             "rd" if self.view.corp.deck > 0 => {
                 if let Some(id) = k.top() {
-                    add(id, 0, true);
+                    add(id, 0, true, AccessSite::pile(&site.id));
                 }
             }
             "hq" if self.view.corp.hand_size == 1 => {
                 if let Some(id) = k.known_hq().next() {
-                    add(id, 0, true);
+                    add(id, 0, true, AccessSite::pile(&site.id));
                 }
             }
             _ => (),
@@ -645,7 +647,7 @@ impl Seat<'_> {
             .min();
         if let Some(n) = price {
             spend.credits += n;
-        } else if let Some((clicks, credits)) = printed_break(ice) {
+        } else if let Some((clicks, credits)) = printed_break(ice, &self.view.runner) {
             spend.clicks += clicks;
             spend.credits += credits;
         } else if ice.subs.iter().all(|row| {

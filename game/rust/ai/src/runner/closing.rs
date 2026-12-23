@@ -69,10 +69,9 @@ impl Seat<'_> {
     /// drawing instead of paying for a single risky access this turn.
     fn wider_breach_available(&self) -> bool {
         let wider = |d: &Definition| {
-            d.play
-                .iter()
-                .chain(d.abilities.iter().flat_map(|a| a.effects()))
-                .any(|e| matches!(e, Effect::StartRun(p) if p.extra_access != Access::None))
+            d.play_runs()
+                .chain(d.run_abilities().map(|(_, step)| step))
+                .any(|step| step.run.extra_access != Access::None)
                 || d.modifiers
                     .iter()
                     .any(|m| matches!(m, Modifier::FirstBreachHq(_) | Modifier::ExtraBreach(..)))

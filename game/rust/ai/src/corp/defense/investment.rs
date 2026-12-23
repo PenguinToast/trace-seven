@@ -12,12 +12,13 @@ impl Seat<'_> {
             return false;
         }
         let Some(d) = rules(ice) else { return false };
+        let rows = ice.forecast_rows(None);
+        let mut live = rows.iter().filter(|r| r.unresolved()).peekable();
         if d.triggers
             .iter()
             .any(|t| matches!(t.on, Event::Rezzed | Event::RezzedAgainstThisServer))
-            || !d.ice.is_some_and(|text| {
-                !text.subs.is_empty() && text.subs.iter().all(|s| matches!(s, Subroutine::EndRun))
-            })
+            || live.peek().is_none()
+            || !live.all(|row| row.passage == Passage::EndRun)
         {
             return false;
         }
@@ -49,28 +50,25 @@ impl Seat<'_> {
         subtype: &str,
         current: bool,
     ) -> bool {
-        if !ice.rezzed
-            || ice.suppressed
-            || ice.uid == target.uid
-            || !printed(ice).is_some_and(|p| p.has_subtype(subtype))
-        {
+        if !ice.rezzed || ice.suppressed || ice.uid == target.uid || !ice.ice_has_type(subtype) {
             return false;
         }
-        let Some(text) = rules(ice).and_then(|d| d.ice) else {
+        let Some(ability @ trace7_rules::cards::ice::PrintedBreak::Clicks { .. }) =
+            ice.printed_break(&self.view.runner)
+        else {
             return false;
         };
-        if text.break_clicks == 0 {
-            return false;
-        }
         if let Some(price) = self.route_price(ice) {
             return current && price > self.view.runner.credits + self.run_funding(site);
         }
-        let stops = text
-            .subs
+        let stops = ice
+            .forecast_rows(None)
             .iter()
-            .filter(|s| matches!(s, Subroutine::EndRun | Subroutine::PreventStealTrash))
+            .filter(|row| {
+                row.unresolved() && (row.effect.end == Some("run") || row.effect.no_steal)
+            })
             .count();
-        let bill = stops as i64 * i64::from(text.break_clicks);
+        let bill = ability.price(stops).0;
         bill > 0
             && bill <= self.view.runner.clicks - i64::from(!current)
             && self.grip_answer_risk(ice, site) < 0.5

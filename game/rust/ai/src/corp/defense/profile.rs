@@ -29,31 +29,16 @@ fn stops_run(id: PrintId) -> bool {
 
 fn sustained(d: &Definition) -> bool {
     d.triggers.iter().any(|t| t.on == Event::TurnStarted)
-        || (d.ai.iter().any(|h| matches!(h, Hint::DeferredIncome))
-            && d.ai.iter().any(|h| {
-                matches!(
-                    h,
-                    Hint::EconomyAction {
-                        payout: Payout::FromCounters(_),
-                        ..
-                    }
-                )
-            }))
+        || (d.ai.iter().any(|h| matches!(h, Hint::DeferredIncome)) && d.collects_counters())
 }
 
 fn threatens_damage(d: &Definition) -> bool {
     d.timing.damage_threat.is_some()
+        || d.tag_scaled_damage()
         || d.timing.threatens_start.is_some()
-        || d.ai.iter().any(|h| {
-            matches!(
-                h,
-                Hint::AccessDamage { .. }
-                    | Hint::FirstAgendaDamage { .. }
-                    | Hint::RezzedAccessDamage { .. }
-                    | Hint::TaggedDamage { .. }
-                    | Hint::DamagePerTag { .. }
-            )
-        })
+        || d.ambush(AccessSite::Installed).is_some()
+        || d.first_agenda_damage(0).is_some()
+        || d.rezzed_damage().is_some()
         || d.play.iter().any(|e| matches!(e, Effect::Damage(..)))
 }
 

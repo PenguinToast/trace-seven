@@ -242,6 +242,70 @@ fn advanced_ice_restricts_printed_breaks_and_preserves_the_granted_row() {
     assert_eq!(p.game.runner.credits, 0);
 }
 
+fn grid_position(print: &str, grid: bool, visible: bool, counters: i16) -> Pilot {
+    access_position(json!({
+        "rig":[{"id":"aumakua","counters":{"virus":10}}],
+        "servers":[{
+            "id":"hq",
+            "ice":[{"id":print,"rezzed":visible,"counters":{"advancement":counters}}],
+            "root":[{"id":"satellite_grid","rezzed":grid}]
+        }]
+    }))
+}
+
+#[test]
+fn satellite_grid_changes_break_prices_without_disclosing_hidden_ice() {
+    for (print, advanced) in [("hortum", None), ("akhet", Some(1))] {
+        for active in [true, false] {
+            let p = grid_position(print, active, true, 2);
+            let view = p.observe();
+            let seat = Seat::new(&view, &p.memory, p.context());
+            let ice = &seat.server("hq").ice[0];
+            assert_eq!(ice.counters.advancement, 2);
+            assert_eq!(ice.ice_advancement(), 2 + i16::from(active));
+            assert_eq!(
+                seat.route_price(ice),
+                if active { advanced } else { Some(2) },
+                "{print} active={active}"
+            );
+        }
+    }
+    let mut p = grid_position("hortum", true, false, 2);
+    let first = p.observe();
+    let ice = &p.game.server("hq").unwrap().ice[0];
+    let uid = ice.uid;
+    p.game.piece_mut(uid).unwrap().id = id("akhet").unwrap();
+    let second = p.observe();
+    let slot = |v: &Observation| v.servers.iter().find(|s| s.id == "hq").unwrap().ice[0].clone();
+    let hidden = slot(&first);
+    assert_eq!(hidden, slot(&second));
+    assert_eq!(hidden.id, None);
+    assert_eq!(hidden.ice_advancement(), 3);
+    // A projected print inherits only the visible layer and server facts.
+    let seat = Seat::new(&first, &p.memory, p.context());
+    let candidate = horizon::possible_layer(&hidden, id("hortum").unwrap(), "hq");
+    assert_eq!(seat.route_price(&candidate), None);
+}
+
+#[test]
+fn satellite_grid_activates_an_encounter_hit_but_cannot_pay_to_drain_credits() {
+    for active in [true, false] {
+        let p = grid_position("reboot_anglerfish", active, true, 0);
+        let view = p.observe();
+        let seat = Seat::new(&view, &p.memory, p.context());
+        let ice = &seat.server("hq").ice[0];
+        assert_eq!(passage::encounters::encounter_hit(ice), i64::from(active));
+    }
+    for n in [0, 1] {
+        let p = grid_position("mestnichestvo", true, true, n);
+        let view = p.observe();
+        let seat = Seat::new(&view, &p.memory, p.context());
+        let ice = &seat.server("hq").ice[0];
+        let funds = seat.encounter_funds(ice, "hq", None);
+        assert_eq!(funds.entry, 3 * i64::from(n));
+    }
+}
+
 // runFunding:167
 #[test]
 fn draw_on_success_covers_the_access_after_the_approach_hit() {

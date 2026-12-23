@@ -86,7 +86,7 @@ fn the_spare_host_waives_an_optional_steal_but_never_an_access_hit() {
         let mut v = p.observe();
         v.rig[0].suppressed = suppressed;
         let x = Seat::new(&v, &p.memory, p.context());
-        x.virus_access(id("obokata_protocol").ok(), n)
+        x.virus_access(AccessSite::Rd, id("obokata_protocol").ok(), n)
     };
     assert!(extra(&p, false, 1) > 0);
     assert!(extra(&p, false, 3) < 0);

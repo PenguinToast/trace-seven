@@ -148,6 +148,25 @@ fn jacking_preserves_the_mark_which_is_consumed_by_the_first_success() {
     assert!(next.arrivals().iter().any(|b| b.kind == End::Access));
 }
 
+#[test]
+fn a_current_cannot_pay_early_or_again_on_the_next_central() {
+    let p = Pilot::rig(trace7_rules::Side::Runner);
+    for (balance, previous) in [(1, false), (2, true)] {
+        let mut v = p.observe();
+        let mut current = card("reboot_on_the_trail");
+        current.counters.credit = balance;
+        v.runner.other.push(current);
+        if previous {
+            v.central_runs.push("rd".into());
+        }
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let r = attack(&seat, "hq", None);
+        let access = pick(&r, End::Access);
+        assert_eq!(access.route.left.cash, r.left.cash);
+        assert_eq!(access.route.carry.flipped, None);
+    }
+}
+
 // runBoundary:120
 #[test]
 fn a_charged_current_pays_before_access_and_only_later_breakers_can_spend_the_new_bank() {

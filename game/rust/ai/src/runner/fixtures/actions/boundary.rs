@@ -183,15 +183,7 @@ fn an_automatic_replacement_consumes_only_the_first_success_and_leaves_hidden_pr
     let v = p.observe();
     let s = Seat::new(&v, &p.memory, p.context());
     let via = id("dirty_laundry").unwrap();
-    let plan = definition(via)
-        .unwrap()
-        .play
-        .iter()
-        .find_map(|e| match e {
-            Effect::StartRun(r) => Some(r),
-            _ => None,
-        })
-        .unwrap();
+    let plan = definition(via).unwrap().play_runs().next().unwrap().run;
     assert!(s.route("archives", Some(via), 2, 1, Some(plan), Launch::Now) > 0);
     p.choose(|o| o.id == Some(id("temujin_contract").unwrap()) && o.kind == "play");
     for _ in 0..10 {

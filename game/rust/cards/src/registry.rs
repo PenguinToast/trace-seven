@@ -153,16 +153,6 @@ impl Definition {
                 "Duplicate ability mode or order for {name}"
             );
         }
-        for hint in self.ai {
-            if let ai::Hint::EconomyAction { mode: Some(id), .. } = hint {
-                assert!(
-                    self.abilities
-                        .iter()
-                        .any(|a| a.mode.is_some_and(|mode| mode.id == Some(*id))),
-                    "Unknown economy mode {id} for {name}"
-                );
-            }
-        }
         for (index, order) in self.reactions.iter().enumerate() {
             assert!(
                 self.reactions[..index]
@@ -180,11 +170,11 @@ impl Definition {
         }
         for (index, trigger) in self.triggers.iter().enumerate() {
             let earlier = &self.triggers[..index];
-            if let Body::Callback(_) = trigger.body {
+            if trigger.body.callback().is_some() {
                 assert!(
                     !earlier
                         .iter()
-                        .any(|t| t.on == trigger.on && matches!(t.body, Body::Callback(_))),
+                        .any(|t| t.on == trigger.on && t.body.callback().is_some()),
                     "Ambiguous saved reaction for {name}: {:?}",
                     trigger.on
                 );

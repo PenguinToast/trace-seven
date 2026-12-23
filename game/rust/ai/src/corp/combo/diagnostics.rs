@@ -3,13 +3,13 @@
 use super::*;
 
 pub(super) fn play_top(p: &impl Visible) -> bool {
-    rules(p).is_some_and(|d| {
-        d.play.iter().any(|e| {
-            matches!(
-                e,
-                Effect::Corp(CorpEffect::Orders(Orders::PlayTopOperations(_)))
-            )
-        })
+    play_limit(p).is_some()
+}
+
+fn play_limit(p: &impl Visible) -> Option<i64> {
+    rules(p)?.play.iter().find_map(|e| match e {
+        Effect::Corp(CorpEffect::Orders(Orders::PlayTopOperations(n))) => Some(i64::from(*n)),
+        _ => None,
     })
 }
 fn shutdown(p: &impl Visible) -> bool {
@@ -55,19 +55,14 @@ impl Seat<'_> {
                     )
             })
         })?;
-        if left(p) == 0
-            || left(p) > 6
-            || c.points == 0
-            || !near_win(c, i64::from(printed(p)?.points?))
-        {
+        if left(p) == 0 || c.points == 0 || !near_win(c, i64::from(printed(p)?.points?)) {
             return None;
         }
-        let need = (left(p) + 1) / 2;
-        let (id, total) = list.iter().find(|(id, _)| {
-            definition(**id).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::Scoring(ScoringTool::AdvanceUpTo(2))))
-            })
+        let limit = self.hand.iter().filter_map(play_limit).max()?;
+        let (id, total, need) = list.iter().find_map(|(id, total)| {
+            let per = free_placement(definition(*id)?)?;
+            let need = (left(p) + per - 1) / per;
+            (need <= limit).then_some((id, total, need))
         })?;
         let copies = i64::from(*total)
             - self
@@ -76,11 +71,11 @@ impl Seat<'_> {
                 .chain(&c.other)
                 .filter(|p| p.id == Some(*id))
                 .count() as i64;
-        if copies < need || !self.hand.iter().any(play_top) {
+        if copies < need {
             return None;
         }
         let ready = c.deck > 0
-            && c.deck <= 3
+            && c.deck <= limit
             && copies - c.discard.iter().filter(|p| p.id == Some(*id)).count() as i64 >= need;
         Some(Finish {
             agenda: p,
@@ -95,9 +90,9 @@ impl Seat<'_> {
         if self.clicks >= 2
             && c.deck > 5
             && self.credits >= 5
-            && let Some(i) = menu.iter().position(|a| {
-                a.kind == "play" && legal(a) && matches!(tool(a), Some(ScoringTool::ArrangeTop(_)))
-            })
+            && let Some(i) = menu
+                .iter()
+                .position(|a| a.kind == "play" && legal(a) && arranges_top(a))
         {
             return Some(i);
         }
@@ -157,7 +152,7 @@ impl Seat<'_> {
 
     pub(super) fn diagnostics_choice(&self, f: &Seen) -> Option<usize> {
         let menu = &self.view.offers;
-        if matches!(tool(f), Some(ScoringTool::ArrangeTop(_))) && self.hand.iter().any(play_top) {
+        if arranges_top(f) && self.hand.iter().any(play_top) {
             return menu.iter().position(|a| !a.unselect && bank(a));
         }
         if play_top(f) {

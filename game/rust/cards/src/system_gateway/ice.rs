@@ -1,10 +1,6 @@
 use crate::ice::{AfterDamage, Hit, InstallFrom, Trash};
 use crate::shared::prelude::*;
 
-const PHAROS_THRESHOLD: u8 = 3;
-const WHITESPACE_LOSS: i16 = 3;
-const WHITESPACE_RESERVE: i16 = 7;
-
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "ansel_1_0",
@@ -98,13 +94,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "pharos",
         &Definition {
             advanceable: true,
-            ai: &[Hint::StrengthThreshold(PHAROS_THRESHOLD)],
-            strength: Some(|p| {
-                if p.advancement() >= i16::from(PHAROS_THRESHOLD) {
-                    5
-                } else {
-                    0
-                }
+            protection: Some(crate::ice::Protection::Advanced {
+                threshold: 3,
+                bonus: 5,
             }),
             ice: Some(ice(&[
                 Subroutine::Tag(1),
@@ -132,17 +124,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "whitespace",
         &Definition {
-            ai: &[Hint::PassWithLoss {
-                loss: WHITESPACE_LOSS,
-                reserve: WHITESPACE_RESERVE,
-            }],
             triggers: &[on(
                 Event::Subroutine,
-                Effect::Corp(CorpEffect::LoseRunnerCredits(WHITESPACE_LOSS)),
+                Effect::Corp(CorpEffect::LoseRunnerCredits(3)),
             )],
             ice: Some(ice(&[
                 Subroutine::OnFire(crate::ice::Risk::Credits),
-                Subroutine::EndIf(|g| g.runner_credits < WHITESPACE_RESERVE),
+                Subroutine::EndIf(crate::ice::StopCondition::RunnerCreditsBelow(7)),
             ])),
             ..Definition::EMPTY
         },

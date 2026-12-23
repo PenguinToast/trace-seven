@@ -1,6 +1,19 @@
 use super::*;
 use trace7_rules::Side as Role;
 
+/// Exercise the same printed instructions that an unmodified, rezzed
+/// layer supplies to both seats. Tests can then mark individual rows spent.
+pub(crate) fn rezzed_ice(name: &str, uid: &str) -> Seen {
+    let id = trace7_rules::id(name).unwrap();
+    Seen {
+        uid: uid.into(),
+        id: Some(id),
+        rezzed: true,
+        subs: trace7_rules::observation::row::printed_rows(id, None),
+        ..Default::default()
+    }
+}
+
 pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
     Observation {
         pool: trace7_rules::observation::PublicPool::current_solo(),
@@ -43,6 +56,7 @@ pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
         hq_changes: Default::default(),
         stack: Default::default(),
         run_bottom_access: false,
+        pending_run: None,
         reveals: vec![],
         ordering: false,
         psi_result: None,

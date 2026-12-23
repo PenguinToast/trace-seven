@@ -180,6 +180,41 @@ fn a_forfeit_is_a_distinct_uncertain_defense_even_with_an_empty_bank() {
 }
 
 #[test]
+fn a_public_forfeit_replacement_enables_mandatory_costs_but_no_discount() {
+    let mut p = table(json!([{"id":"archer","rezzed":false}]), json!([]), &[]);
+    p.game.corp.credits = id("archer").unwrap().card().cost.unwrap();
+    move_to_score(&mut p, "word_on_the_street", 0);
+    p.game.corp.scored[0].score_value = Some(-1);
+    p.game.corp.points = -1;
+    let mut bow = p.game.corp.deck.pop().unwrap();
+    bow.id = id("reboot_bowstring").unwrap();
+    p.game.server_mut("rd").unwrap().ice.push(bow);
+    let possible = [("archer", 1), ("tithonium", 1)];
+    assert_eq!(replies(&p, "", &possible), [Reply::Decline]);
+    p.game.server_mut("rd").unwrap().ice[0].rezzed = true;
+    assert_eq!(
+        replies(&p, "", &possible),
+        [Reply::Uncertain, Reply::Decline]
+    );
+    assert_eq!(replies(&p, "", &[("tithonium", 1)]), [Reply::Decline]);
+}
+
+#[test]
+fn bloop_is_a_possible_reply_only_with_a_rezzed_harmonic() {
+    let mut p = table(json!([{"id":"bloop","rezzed":false}]), json!([]), &[]);
+    let mut donor = p.game.corp.deck.pop().unwrap();
+    donor.id = id("echo").unwrap();
+    p.game.server_mut("rd").unwrap().ice.push(donor);
+    let possible = [("bloop", 1)];
+    assert_eq!(replies(&p, "", &possible), [Reply::Decline]);
+    p.game.server_mut("rd").unwrap().ice[0].rezzed = true;
+    assert_eq!(
+        replies(&p, "", &possible),
+        [Reply::Uncertain, Reply::Decline]
+    );
+}
+
+#[test]
 fn hypothetical_guards_use_post_launch_clicks_and_additional_payments() {
     // Warehouse reduces the normal price as low as zero. Cortez still
     // charges the full additional cost and checks the Corp's current bank.

@@ -20,6 +20,58 @@ fn a_second_rd_run_has_no_click_cost_and_can_pay_a_success_bonus() {
 }
 
 #[test]
+fn a_prohibited_follow_up_finishes_the_original_run_in_either_trigger_order() {
+    const ID: &str = "zahya_sadeghi_versatile_smuggler";
+    for first in [ID, "mobius"] {
+        let mut t = Table::new("mobius");
+        t.b.game.runner.identity.id = crate::id(ID).unwrap();
+        t.put("excalibur", "rd", true);
+        t.rig("red_team");
+        t.top("project_atlas", 2);
+        // The driver reopens each decision, including the blocked route.
+        // If Mobius resolves first, Zahya must still have her opportunity.
+        t.play_with(&[Print(first), Answer(true), Answer(true)]);
+        assert!(t.b.game.run.is_none());
+        assert!(t.discarded(t.source));
+        assert_eq!(t.b.game.runner.points, 2);
+        assert_eq!(t.b.game.runner.credits, t.balance + 1);
+        assert!(t.b.game.runner_state.runs_blocked);
+
+        t.end_turn();
+        t.end_turn();
+        t.b.card("red_team");
+        t.b.choose(|a| a["mode"] == "hq");
+        assert_eq!(t.b.game.run.as_ref().unwrap().server, "hq");
+    }
+}
+
+#[test]
+fn a_run_prohibition_warns_before_spending_the_click_but_cannot_launch_a_run() {
+    let mut t = Table::new("sure_gamble");
+    let team = t.rig("red_team");
+    t.put("excalibur", "rd", true);
+    t.top("project_atlas", 1);
+    t.run("rd", &[]);
+    let menu = t.b.offers();
+    let row = menu.iter().find(|a| a["id"] == "red_team").unwrap();
+    assert_eq!(row["secondary"], true);
+    assert_eq!(row["runTargets"], serde_json::json!([]));
+    assert!(!row["playWarningMessage"].is_null());
+    assert!(!menu.iter().any(|a| a["kind"] == "run"));
+    let before = t.b.game.runner.clicks;
+    t.b.card("red_team");
+    assert_eq!(
+        t.b.game.actions(),
+        [Action::Runner(crate::runner::Choice::Pass)]
+    );
+    t.finish(&[]);
+    assert_eq!(t.b.game.runner.clicks, before - 1);
+    assert_eq!(t.b.game.piece(team).unwrap().credits, 12);
+    assert!(t.b.game.run.is_none());
+    assert_eq!(t.b.game.ran.servers(), ["rd"]);
+}
+
+#[test]
 fn direct_access_can_shuffle_the_resolving_copy_back_on_success() {
     for yes in [false, true] {
         let mut t = Table::new("direct_access");

@@ -67,13 +67,11 @@ impl Seat<'_> {
     pub(crate) fn access_hits(&self, site: &Server, bank: &mut i64) -> i64 {
         let mut hits = 0;
         for p in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
-            for hint in rules(p).into_iter().flat_map(|d| d.ai) {
-                if let Hint::RezzedAccessDamage { amount, credits } = *hint
-                    && *bank >= i64::from(credits)
-                {
-                    hits += i64::from(amount);
-                    *bank -= i64::from(credits);
-                }
+            if let Some(hit) = rules(p).and_then(Definition::rezzed_damage)
+                && *bank >= i64::from(hit.credits)
+            {
+                hits += i64::from(hit.amount);
+                *bank -= i64::from(hit.credits);
             }
         }
         hits

@@ -17,10 +17,37 @@ fn tool(p: &impl Visible) -> Option<ScoringTool> {
     })
 }
 fn placement(p: &impl Visible) -> Option<i64> {
-    match tool(p)? {
-        ScoringTool::AdvanceUpTo(n) => Some(n.into()),
+    free_placement(rules(p)?)
+}
+
+fn free_placement(d: &Definition) -> Option<i64> {
+    use trace7_rules::cards::orders::{Budget, Placement};
+    if !matches!(
+        d.play,
+        [Effect::Corp(CorpEffect::Orders(Orders::ChooseAmount))]
+    ) {
+        return None;
+    }
+    let amount = d.amount?;
+    let budget = Budget::default();
+    let quote = amount.quote_for(budget, (amount.limit)(budget))?;
+    match quote.then.as_slice() {
+        [
+            Effect::Corp(CorpEffect::Orders(Orders::PlaceOn {
+                target: Placement::Advanceable,
+                count,
+            })),
+        ] if quote.pay.is_none() && quote.remove_tags == 0 && *count > 0 => Some(i64::from(*count)),
         _ => None,
     }
+}
+
+fn arranges_top(p: &impl Visible) -> bool {
+    rules(p).is_some_and(|d| {
+        d.play
+            .iter()
+            .any(|e| matches!(e, Effect::Corp(CorpEffect::Batch(Batch::OrderTop(1..)))))
+    })
 }
 fn acceleration(p: &impl Visible) -> bool {
     rules(p).is_some_and(|d| d.play.iter().any(|e| matches!(e, Effect::GainClicks(2..))))
@@ -55,9 +82,7 @@ fn focusable_ice(p: &Seen) -> bool {
 
 impl Seat<'_> {
     pub(crate) fn arranged_for_operations(&self, a: &Offer) -> bool {
-        a.kind == "play"
-            && matches!(tool(a), Some(ScoringTool::ArrangeTop(_)))
-            && self.hand.iter().any(diagnostics::play_top)
+        a.kind == "play" && arranges_top(a) && self.hand.iter().any(diagnostics::play_top)
     }
 
     pub(super) fn scoring_setup(&self) -> Option<usize> {
@@ -94,9 +119,10 @@ impl Seat<'_> {
             && let Some((i, gain)) = offers.iter().enumerate().find_map(|(i, a)| {
                 if a.kind == "ability"
                     && legal(a)
-                    && let Some(ScoringTool::LockAdvance { clicks }) = tool(a)
+                    && tool(a) == Some(ScoringTool::LockAdvance)
+                    && let [Effect::GainClicks(clicks), ..] = a.direct_ability()?.effects()
                 {
-                    Some((i, i64::from(clicks) - a.click_cost))
+                    Some((i, i64::from(*clicks) - a.click_cost))
                 } else {
                     None
                 }

@@ -446,14 +446,7 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
             finish: prepare(s, print, credits),
         });
     }
-    if s.level == ARCHITECT
-        && d.abilities.iter().any(|ability| {
-            ability
-                .effects()
-                .iter()
-                .any(|e| matches!(e, Effect::Runner(RunnerEffect::SearchProgram)))
-        })
-    {
+    if s.level == ARCHITECT && a.direct_ability()?.program_search_fee().is_some() {
         // A registered list is unordered. Select a title, never a hypothetical stack handle.
         let (title, _, credits) = s
             .own?

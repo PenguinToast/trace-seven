@@ -56,6 +56,15 @@ impl<K: Copy + PartialEq> Chosen<K> {
 }
 
 impl Menu {
+    /// Power counters identify the next automatic reward. Once the cycle
+    /// is full the player chooses a mode, so no single result is forced.
+    pub fn next_power_reward(&self, current: usize) -> Option<Reward> {
+        if !matches!(self.count, Count::PowerCycle(_)) {
+            return None;
+        }
+        Some(self.choices.get(current)?.reward)
+    }
+
     /// Verify the correspondence once when constructing the registry.
     pub fn validate(&self) {
         assert!((1..=MAX_CHOICES).contains(&self.choices.len()));

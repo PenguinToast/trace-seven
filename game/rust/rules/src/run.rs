@@ -6,6 +6,7 @@ use crate::{Action, Game, Kind, Phase, Piece, Result, Side, Uid, definition};
 use serde::{Deserialize, Serialize};
 use trace7_cards::{Effect, Event};
 
+mod subtypes;
 mod visits;
 pub use visits::Visits;
 mod automation;
@@ -349,7 +350,7 @@ pub enum Choice {
     Break {
         uid: Uid,
         cost: i16,
-        count: u8,
+        count: trace7_cards::ice::BreakLimit,
     },
     Alternate {
         uid: Uid,

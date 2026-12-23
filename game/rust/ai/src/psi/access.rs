@@ -1,4 +1,5 @@
 use super::*;
+use trace7_rules::cards::combat::AccessSite;
 
 #[derive(Default)]
 pub(crate) struct Taxes {
@@ -116,27 +117,24 @@ impl Seat<'_> {
             let Some(rule) = definition(id) else { continue };
             let card = id.card();
             let adv = p.counters.advancement;
-            let mut damage = 0;
-            let mut bonus = 0;
-            let mut mandatory = false;
-            for &hint in rule.ai {
-                match hint {
-                    Hint::AccessDamage {
-                        cost,
-                        base,
-                        per_advance,
-                        installed_only,
-                    } if !p.suppressed
-                        && (installed || !archives && !installed_only)
-                        && c.credits >= i64::from(cost) =>
-                    {
-                        damage = i64::from(base) + adv * i64::from(per_advance);
-                        mandatory = cost == 0;
-                    }
-                    Hint::TrashPoints(n) => bonus = i64::from(n),
-                    _ => {}
-                }
-            }
+            let place = if installed {
+                AccessSite::Installed
+            } else {
+                AccessSite::pile(&site.id)
+            };
+            let hit = rule.ambush(place).filter(|_| !p.suppressed);
+            let damage = hit
+                .and_then(|h| h.affordable_damage(c.credits, adv))
+                .unwrap_or_default();
+            let mandatory = hit.is_some_and(|h| h.cost == 0);
+            let bonus = rule
+                .ai
+                .iter()
+                .find_map(|hint| match *hint {
+                    Hint::TrashPoints(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .unwrap_or_default();
             if damage > r.hand_size as i64 {
                 if total == 1 && mandatory && !self.can_avoid() {
                     return Flatline;

@@ -4,7 +4,7 @@
 use super::*;
 use defense::Guard;
 use tools::{Entry, Tools};
-use trace7_rules::cards::{AlternativeBreach, Cost, selection::ToGrip};
+use trace7_rules::cards::{AlternativeBreach, selection::ToGrip};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub(in crate::corp) struct Exposure {
@@ -206,10 +206,10 @@ impl Attack<'_, '_> {
             return None;
         }
         let d = definition(id)?;
-        let run = d.play.iter().find_map(|e| match e {
-            Effect::StartRun(r) if attacks(r.target, &self.target.id) => Some(r),
-            _ => None,
-        })?;
+        let run = d.play_runs().next()?.run;
+        if !attacks(run.target, &self.target.id) {
+            return None;
+        }
         let extra = match run.extra_access {
             Access::Extra(n) => n as usize,
             Access::UnusedMemory(n) => (self.seat.view.runner.max_memory
@@ -221,19 +221,10 @@ impl Attack<'_, '_> {
         if extra == 0 && run.credits == 0 && !once {
             return None;
         }
-        let discount = d
-            .modifiers
-            .iter()
-            .map(|m| match m {
-                Modifier::HqIceDiscount(n) if self.target.id == "hq" => {
-                    i64::from(*n)
-                        * (self.target.ice.len() as i64
-                            + i64::from(self.proposed(self.target).is_some()))
-                }
-                _ => 0,
-            })
-            .sum::<i64>();
-        let price = (i64::from(id.card().cost?) - discount).max(0);
+        let price = self
+            .seat
+            .view
+            .opening_run_price(id, self.placed.map(|p| p.site.id.as_str()))?;
         let wall = if once {
             self.seat.guard_for_run_after(
                 path.site,
@@ -277,17 +268,12 @@ impl Attack<'_, '_> {
         let discount = x.program_discount(true);
         let (clicks, price, install_breaker) = if direct {
             (1, (price - discount).max(0), false)
-        } else if let Some(fee) = d
-            .abilities
-            .iter()
-            .find_map(|a| match (a.cost, a.effects()) {
-                (Cost::TrashAndPay(n), [Effect::Runner(RunnerEffect::SearchProgram)]) => {
-                    Some(i64::from(n))
-                }
-                _ => None,
-            })
-        {
-            (usize::from(!midrun), (price - discount).max(0) + fee, true)
+        } else if let Some(fee) = d.program_search_fee() {
+            (
+                usize::from(!midrun),
+                (price - discount).max(0) + i64::from(fee),
+                true,
+            )
         } else if matches!(d.play, [Effect::ToGrip(ToGrip::Breaker)]) {
             (2, price, true)
         } else if matches!(

@@ -228,6 +228,26 @@ fn basic_advance_income_funds_the_rest_of_a_score_without_a_credit_click() {
     assert_eq!(t.game.corp.credits, 4);
 }
 
+#[test]
+fn advancement_forecast_matches_the_payout_as_the_printed_threshold_is_crossed() {
+    let mut t = setup();
+    let target = t.put("oaktown_renovation", "new");
+    t.game.piece_mut(target).unwrap().advancement = 3;
+    t.game.corp.credits = 1;
+    for (next, expected) in [(4, 2), (5, 3)] {
+        let before = t.game.corp.credits;
+        let handle = t.handle(target);
+        let action = t.choose(|a| a.kind == "advance" && a.card == handle);
+        let amount = rules(&action)
+            .and_then(Definition::advancement_income)
+            .unwrap();
+        assert_eq!(amount(next), expected);
+        t.settle();
+        assert_eq!(t.piece(target).advancement, next as i16);
+        assert_eq!(t.game.corp.credits, before - 1 + expected);
+    }
+}
+
 // rebootScoring:178
 #[test]
 fn foundry_leaves_the_last_mandatory_draw_in_rd() {

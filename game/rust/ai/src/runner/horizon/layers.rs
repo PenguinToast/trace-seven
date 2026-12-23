@@ -120,25 +120,26 @@ impl Passage {
     /// Return whether the Runner accepts the unbroken damage.
     fn cross(
         &mut self,
+        runner: &Player,
         guard: &Seen,
         quote: Option<i64>,
         bad_pub: i64,
         bank: i64,
         allow_hit: bool,
     ) -> bool {
-        if let Some((loss, reserve)) = routes::pass_loss(guard)
-            && quote.is_none_or(|cost| loss < cost)
-            && self.lost + (self.spent - bad_pub).max(0) + loss + reserve <= bank
+        if let Some(pass) = guard.pool_pass()
+            && quote.is_none_or(|cost| pass.loss < cost)
+            && pass.available(bank - self.lost - (self.spent - bad_pub).max(0))
         {
-            self.lose(bad_pub, loss, reserve);
+            self.lose(bad_pub, pass.loss, pass.reserve);
         } else if let Some(cost) = quote.filter(|&n| self.needed(bad_pub, n) <= bank) {
             self.spent += cost;
         } else if let Some((clicks, credits)) =
-            printed_break(guard).filter(|(_, n)| self.needed(bad_pub, *n) <= bank)
+            printed_break(guard, runner).filter(|(_, n)| self.needed(bad_pub, *n) <= bank)
         {
             self.clicks += clicks;
             self.spent += credits;
-        } else if allow_hit && (quote.is_none() || routes::tag_passage(guard).is_some()) {
+        } else if allow_hit && (quote.is_none() || routes::tag_passage(guard, runner).is_some()) {
             // The price of clearing a tag later is a planning cost. If
             // the Runner cannot cover it, the tag still permits passage.
             return true;
@@ -453,7 +454,7 @@ impl Seat<'_> {
                         if guard.suppressed || impact(guard) == 0. {
                             continue;
                         }
-                        let tag_fee = routes::tag_passage(guard);
+                        let tag_fee = routes::tag_passage(guard, &self.view.runner);
                         if tag_stops_run && tag_fee.is_some() {
                             projected.clicks = 4;
                             break;
@@ -476,6 +477,7 @@ impl Seat<'_> {
                                     && !row.effect.trash
                             });
                         let hit = projected.cross(
+                            &self.view.runner,
                             guard,
                             quote,
                             self.view.corp.bad_pub,
@@ -487,6 +489,7 @@ impl Seat<'_> {
                         }
                         if kit.is_empty() {
                             affordable_now.cross(
+                                &self.view.runner,
                                 guard,
                                 quote,
                                 self.view.corp.bad_pub,

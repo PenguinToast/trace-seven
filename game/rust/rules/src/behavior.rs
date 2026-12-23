@@ -13,7 +13,7 @@ impl Game {
     }
 
     pub fn stats(&self) -> Stats {
-        let (effective_tags, tagged) = self.tag_status();
+        let tags = self.tag_status();
         Stats {
             archives: self.corp.discard.len(),
             corp_turn: self.active == Side::Corp,
@@ -27,9 +27,9 @@ impl Game {
             core: self.runner.core,
             grip: self.runner.hand.len(),
             hq: self.corp.hand.len(),
-            tagged,
-            effective_tags,
-            removable_tags: self.runner.tags,
+            tagged: tags.tagged,
+            effective_tags: tags.effective,
+            removable_tags: tags.physical,
             bad_pub: self.bad_pub,
             runner_installed: self.rig.len(),
             corp_credits: self.corp.credits,
@@ -39,6 +39,7 @@ impl Game {
             successful_run: !self.successful.is_empty(),
             threat: self.threat(),
             scored_this_turn: self.scored_points,
+            stolen_last_turn: self.last_stolen_points,
         }
     }
 
@@ -89,6 +90,7 @@ impl Game {
                 .as_ref()
                 .map_or(0, |r| i16::try_from(r.rd_accessed).unwrap_or(i16::MAX)),
             stole_during_run: self.run.as_ref().is_some_and(|r| r.stolen),
+            physical_advancement: piece.advancement.max(0) as usize,
             advancement: if event == Event::Scored {
                 piece.scored_advancement
             } else {
@@ -315,7 +317,7 @@ impl Game {
             Side::Runner if branch.ability_payment() => pay::ability(self, uid),
             Side::Runner => pay::ordinary(self),
         };
-        price.credits >= 0 && credits >= price.credits && player.clicks >= price.clicks
+        price.affordable(player.clicks.into(), credits.into())
     }
 
     pub(crate) fn resolve_card(
@@ -383,6 +385,14 @@ impl Game {
                 Ok(())
             }
             (Decision::Apply(run), None) => run(&mut context),
+            (Decision::Ice(rule), None) => rule.apply(&mut context),
+            (Decision::Queue(build), None) => {
+                let balance = context.count(trace7_cards::behavior::Count::SourceCredits);
+                context.queue(&build(balance)?)
+            }
+            (Decision::Income(rule), None) => rule.apply(&mut context),
+            (Decision::Impact(impact), None) => impact.apply(&mut context),
+            (Decision::ScaledDamage(damage), None) => damage.apply(&mut context),
             (Decision::Identity { eligible, then, .. }, None) => {
                 if context.game.identity_options(eligible)?.is_empty() {
                     then(&mut context, None)
@@ -805,15 +815,10 @@ impl Actions for Resolution<'_> {
                     .count(),
                 RunnerAgendas => game.runner.scored.len(),
                 SuccessfulRuns => game.successful.len(),
-                LastStolenPoints => return game.last_stolen_points,
                 ScoredCopies(side) => copies(&game.player(side).scored),
-                DistinctScoredTitles(side) => game
-                    .player(side)
-                    .scored
-                    .iter()
-                    .map(|p| p.id.card().title.as_str())
-                    .collect::<std::collections::HashSet<_>>()
-                    .len(),
+                DistinctScoredTitles(side) => trace7_cards::economy::distinct_titles(
+                    game.player(side).scored.iter().map(|p| p.id),
+                ),
                 ProtectedRemotes => game
                     .servers
                     .iter()

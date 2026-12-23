@@ -301,7 +301,7 @@ impl Seat<'_> {
                     definition(*id).is_some_and(|d| {
                         d.run_notes.automatic.is_some()
                             && d.pay_extra.is_empty()
-                            && matches!(d.play, [Effect::StartRun(_)])
+                            && d.play_runs().standalone().is_some()
                     })
                 })
                 .map(|id| (i, id))
@@ -398,9 +398,9 @@ impl Seat<'_> {
             let Some(d) = definition(id) else { continue };
             if id.card().kind == Kind::Event
                 && d.run_notes.automatic.is_some()
-                && d.requires.is_empty()
+                && !d.has_play_restrictions()
                 && d.pay_extra.is_empty()
-                && matches!(d.play, [Effect::StartRun(_)])
+                && d.play_runs().standalone().is_some()
                 && !pieces.iter().any(|t| t.0 == id)
             {
                 pieces.push((id, self.hand.iter().any(|p| p.id == Some(id)), true));

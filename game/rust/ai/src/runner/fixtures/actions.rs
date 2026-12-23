@@ -333,6 +333,7 @@ fn on_the_last_click_let_click_loss_fire_and_keep_the_steal_fee() {
 mod access;
 mod access_trace;
 mod allocation;
+mod alternate;
 mod caissa;
 mod denial;
 mod development;

@@ -323,6 +323,23 @@ fn the_last_click_bypass_must_account_for_an_unused_stop() {
 }
 
 #[test]
+fn a_rezzed_bioroid_in_the_root_can_stop_a_bypass_even_when_the_ice_cannot() {
+    let mut p = probe(
+        json!({"clicks":1, "corp":{"identity":"leo_construction_labor_solutions"},
+            "rig":["malandragem"],
+            "servers":[{"id":"remote1","root":["offworld_office",{"id":"mercia_b4ll4rd","rezzed":true}],
+                "ice":[{"id":"ice_wall","rezzed":true}]}]}),
+        json!({"offworld_office":1,"mercia_b4ll4rd":1,"ice_wall":1,"hedge_fund":8}),
+    );
+    p.game.rig[0].power = 2;
+    p.game.runner.points = 4;
+    p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+    assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+    p.game.server_mut("remote1").unwrap().root[1].rezzed = false;
+    assert_eq!(p.pick().server.as_deref(), Some("remote1"));
+}
+
+#[test]
 fn generic_reveal_focused_on_a_companion_is_not_its_upkeep() {
     let p = probe(
         json!({"rig":["trickster_taka"]}),

@@ -103,6 +103,31 @@ fn the_payment_lock_allows_a_free_steal_but_prevents_a_tax_or_later_paid_break()
     assert_eq!(prize(&p, None), None);
 }
 
+#[test]
+fn only_an_unresolved_visible_payment_lock_can_block_later_purchases() {
+    use crate::runner::passage::encounters::payment_lock;
+    let mut ice = Seen::default();
+    assert!(!payment_lock(&ice));
+    ice.seen_id = id("reboot_rsvp").ok();
+    assert!(payment_lock(&ice));
+    ice.subs = ice.forecast_rows(None).into_owned();
+    ice.subs[0].broken = true;
+    assert!(!payment_lock(&ice));
+    ice.subs[0].broken = false;
+    ice.subs[0].fired = true;
+    assert!(!payment_lock(&ice));
+
+    // A live replacement takes precedence over the printed instruction.
+    let p = contest(&["ice_wall"], json!([]), json!({}));
+    decide(&p, |s| {
+        let mut wall = s.server("remote1").ice[0].clone();
+        ice.subs[0].fired = false;
+        std::mem::swap(&mut wall.subs, &mut ice.subs);
+        assert!(!payment_lock(&ice));
+        assert!(payment_lock(&wall));
+    });
+}
+
 // rebootEncounters:63
 #[test]
 fn unactivated_bioroid_bonus_and_first_only_rez_tax_use_the_corp_observation() {
@@ -308,17 +333,25 @@ fn reserve_two_clicks_to_break_both_access_denials() {
 // rebootEncounters:208
 #[test]
 fn encounter_damage_survives_the_breaker() {
+    use crate::runner::passage::encounters::encounter_hit;
     let mut p = contest(&["reboot_anglerfish"], json!(["reboot_sniper"]), json!({}));
     assert_eq!(prize(&p, None), Some(3));
+    decide(&p, |s| {
+        assert_eq!(encounter_hit(&s.server("remote1").ice[0]), 0)
+    });
     for counters in [1, 3] {
         p.game.server_mut("remote1").unwrap().ice[0].advancement = counters;
         assert_eq!(prize(&p, None), None);
-        assert_eq!(
-            decide(&p, |s| crate::runner::passage::encounters::encounter_hit(
-                &s.server("remote1").ice[0]
-            )),
-            1
-        );
+        decide(&p, |s| {
+            let mut ice = s.server("remote1").ice[0].clone();
+            assert_eq!(encounter_hit(&ice), 1);
+            ice.suppressed = true;
+            assert_eq!(encounter_hit(&ice), 0);
+            ice.suppressed = false;
+            ice.id = None;
+            ice.seen_id = None;
+            assert_eq!(encounter_hit(&ice), 0);
+        });
     }
 }
 

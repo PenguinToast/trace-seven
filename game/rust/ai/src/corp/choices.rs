@@ -66,9 +66,7 @@ impl Seat<'_> {
             "retribution" | "public_trail" if self.level == ARCHITECT => 6,
             "hedge_fund" | "seamless_launch" | "hansei_review" => 7,
             _ if definition(id).is_some_and(|d| {
-                d.requires
-                    .contains(&trace7_rules::cards::Condition::RunnerTagged)
-                    && d.play.iter().any(|e| matches!(e, Effect::Damage(_, _)))
+                d.requires_tagged() && d.play.iter().any(|e| matches!(e, Effect::Damage(_, _)))
             }) =>
             {
                 7
@@ -120,10 +118,7 @@ impl Seat<'_> {
     fn saved_hit(&self, id: PrintId) -> bool {
         self.own
             .is_some_and(|list| list.get(&id).is_some_and(|n| *n >= 2))
-            && definition(id).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::TaggedDamage { damage: 3.., .. }))
-            })
+            && definition(id).is_some_and(|d| d.tag_cost_damage().is_some_and(|amount| amount >= 3))
             && self.hand.iter().filter(|p| p.id == Some(id)).count() <= 2
     }
 
@@ -187,9 +182,7 @@ impl Seat<'_> {
         }
         if let Some(d) = self.view.focus.as_ref().and_then(rules) {
             if let Some(amount) = a.amount
-                && d.ai
-                    .iter()
-                    .any(|h| matches!(h, Hint::FirstAgendaDamage { .. }))
+                && d.first_agenda_damage(0).is_some()
             {
                 return Some(110 + amount);
             }
@@ -258,7 +251,7 @@ impl Seat<'_> {
             return Some(if yes == useful { 120 } else { 0 });
         }
         if let Some(yes) = a.answer
-            && let Some(draw) = self.optional_draw()
+            && let Some(draw) = self.optional_draw(a)
         {
             return Some(if yes == draw { 120 } else { 0 });
         }
@@ -298,9 +291,13 @@ impl Seat<'_> {
                 .flat_map(|s| &s.ice)
                 .find(|p| p.rezzed && Some(&p.uid) == a.card.as_ref())?;
             let best = target.subs.iter().map(|row| self.copied_arrow(row)).max()?;
-            // Restricting the next search to bioroids can also end a
-            // cycle when the only other targets are unrestricted copies.
-            let narrows = target.id.is_some_and(|id| id.name() == "ravana_1_0");
+            // A narrower target class can end a chain of unrestricted
+            // copies. The loop guard handles live grants and nested rows.
+            let narrows = rules(target).and_then(|d| d.ice).is_some_and(|ice| {
+                ice.subs
+                    .iter()
+                    .any(|row| matches!(row, Subroutine::Copy(scope) if scope.subtype().is_some()))
+            });
             return Some(if best == -10 && narrows { -9 } else { best });
         }
         if a.pick_purpose == Some("install")
@@ -377,6 +374,20 @@ impl Seat<'_> {
         if a.pick_purpose == Some("moveFrom") {
             return Some(if agenda(a) { -5 } else { 150 });
         }
+        if a.amount.is_some()
+            && source.and_then(definition).is_some_and(|d| {
+                d.tag_placement().is_some()
+                    || matches!(
+                        d.order_rule,
+                        Some(trace7_rules::cards::orders::Rule::Transfer {
+                            amount_limit: Some(_),
+                            ..
+                        })
+                    )
+            })
+        {
+            return a.amount;
+        }
         match source.map(PrintId::name) {
             Some("posted_bounty") if a.pick_purpose == Some("forfeit") => {
                 return Some(if a.answer == Some(self.lethal_after_tag()) {
@@ -408,9 +419,6 @@ impl Seat<'_> {
             }
             Some("mushin_no_shin") if a.id.is_some() => {
                 return Some(if support::mushin_target(a) { 150 } else { 0 });
-            }
-            Some("trick_of_light" | "psychographics") if a.amount.is_some() => {
-                return Some(a.amount.unwrap_or_default());
             }
             Some("melies_u_only_the_brightest") => {
                 let server = mode.filter(|name| matches!(*name, "hq" | "rd" | "archives"))?;
@@ -562,7 +570,7 @@ impl Seat<'_> {
             }
             return Some(if !card.side.is_corp() {
                 -10
-            } else if card.has_subtype("ambush") || card.id == "pharos" {
+            } else if card.has_subtype("ambush") || self.pending_strength_bonus(a) == Some(true) {
                 30
             } else {
                 10

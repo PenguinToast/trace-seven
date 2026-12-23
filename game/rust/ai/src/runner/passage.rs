@@ -161,16 +161,19 @@ impl<'a> Route<'a> {
                     .find(|a| a.kind == "play" && a.card.as_ref() == Some(&piece.uid));
                 cash =
                     offered.map_or_else(|| i64::from(source.card().cost.unwrap_or_default()), cost);
-                clicks = offered.map_or(1, |a| a.click_cost.max(1));
+                clicks = offered.map_or_else(
+                    || {
+                        1 - definition(source)
+                            .and_then(|d| d.play_runs().next())
+                            .map_or(0, |step| i64::from(step.click_refund()))
+                    },
+                    runs::entry_clicks,
+                );
                 self.left.hand -= 1;
                 clicks -= self.actor.memory.runs.event_refund(view, self.via);
             }
-            if let Some(d) = definition(source) {
-                for e in d.play {
-                    if let Effect::StartRun(r) = e {
-                        self.left.temporary += i64::from(r.credits);
-                    }
-                }
+            if let Some(run) = self.instruction() {
+                self.left.temporary += i64::from(run.credits);
             }
         }
         if let Some(d) = view

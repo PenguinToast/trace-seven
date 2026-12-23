@@ -1,5 +1,6 @@
 use super::*;
 use crate::{runner, view::action};
+use trace7_cards::ice::BreakLimit;
 
 mod choices;
 mod encounters;
@@ -436,7 +437,7 @@ fn partial_break_triggers_on_end_the_run_for_only_the_used_copy() {
     let first = Encounter(Choice::Break {
         uid: used,
         cost: 0,
-        count: 1,
+        count: BreakLimit::Fixed(1),
     });
     g.apply_break(first, &g.uid(ice), vec![0]).unwrap();
     g = restore(&g);
@@ -848,7 +849,7 @@ fn a_paid_break_retains_its_invocation_until_the_target_is_selected() {
     g.apply(Encounter(Choice::Break {
         uid,
         cost: 1,
-        count: 1,
+        count: BreakLimit::Fixed(1),
     }))
     .unwrap();
     let payment = g
@@ -877,7 +878,7 @@ fn sacrificing_a_breaker_commits_cost_before_the_row_prompt() {
     let pay = Encounter(Choice::Break {
         uid: spike,
         cost: 0,
-        count: 3,
+        count: BreakLimit::Fixed(3),
     });
     encounter(&mut g, "hq");
     assert!(!g.actions().contains(&pay));
@@ -941,7 +942,7 @@ fn breaking_two_printed_rows_costs_both_losses_but_granted_rows_are_exempt() {
     let use_once = Encounter(Choice::Break {
         uid: program,
         cost: 1,
-        count: 2,
+        count: BreakLimit::Fixed(2),
     });
     g.apply_break(use_once, &g.uid(ice), vec![1, 2]).unwrap();
     assert_eq!(g.runner.credits, before - 2);
@@ -998,7 +999,7 @@ fn printed_selection_limits_leave_granted_rows_available() {
     let activation = Encounter(Choice::Break {
         uid: program,
         cost: 1,
-        count: 2,
+        count: BreakLimit::Fixed(2),
     });
     let quote = action(&g, &activation);
     assert_eq!(quote["breakQuote"]["nativeLimit"], 1);
@@ -1027,12 +1028,12 @@ fn per_ice_and_per_encounter_limits_apply_to_the_physical_copy() {
     let one = Encounter(Choice::Break {
         uid: first,
         cost: 1,
-        count: 1,
+        count: BreakLimit::Fixed(1),
     });
     let two = Encounter(Choice::Break {
         uid: second,
         cost: 1,
-        count: 1,
+        count: BreakLimit::Fixed(1),
     });
     g.apply_break(one.clone(), &g.uid(host), vec![0]).unwrap();
     let mut g = restore(&g);
@@ -1129,7 +1130,7 @@ fn ordinary_and_discounted_breaks_remain_distinct_across_restore() {
     let ordinary = Encounter(Choice::Break {
         uid,
         cost: 2,
-        count: 2,
+        count: BreakLimit::Fixed(2),
     });
     let free = Encounter(Choice::Alternate { uid, cost: 0 });
     assert!(g.actions().contains(&ordinary));
@@ -1230,7 +1231,7 @@ fn exact_batch_enforces_a_pair_unless_only_one_target_remains() {
     let pair = Encounter(Choice::Break {
         uid,
         cost: 2,
-        count: 2,
+        count: BreakLimit::Fixed(2),
     });
     encounter(&mut g, "hq");
     assert_eq!(action(&g, &pair)["breakQuote"]["fixedBatch"], true);
@@ -1283,7 +1284,7 @@ fn virus_paid_breaks_pay_only_for_selected_rows_after_tag_trigger() {
     let first = Encounter(Choice::Break {
         uid,
         cost: 0,
-        count: 1,
+        count: BreakLimit::Fixed(1),
     });
     assert_eq!(
         action(&g, &first)["breakQuote"]["breakCounter"]["type"],
@@ -1432,7 +1433,7 @@ fn charge_only_after_the_first_activation_against_the_host() {
     let pay = Encounter(Choice::Break {
         uid: breaker,
         cost: 1,
-        count: 1,
+        count: BreakLimit::Fixed(1),
     });
     g.apply_break(pay.clone(), &g.uid(host), vec![0]).unwrap();
     let mut g = restore(&g);
@@ -1696,6 +1697,9 @@ fn a_stealth_payment_can_buy_all_rows_or_just_the_chosen_set() {
         }
         assert!(g.actions().contains(&use_card));
         let mut g = restore(&g);
+        let observed = g.observe(g.side, &g.actions()).unwrap();
+        let tool = observed.rig.iter().find(|p| p.uid == g.uid(uid)).unwrap();
+        assert_eq!(tool.stealth, if name == "switchblade" { 2 } else { 3 });
         if name == "switchblade" {
             assert_eq!(action(&g, &use_card)["breakQuote"]["price"], 1);
             g.apply_break(use_card, &g.uid(ice), vec![1]).unwrap();
@@ -2325,7 +2329,7 @@ fn shared_virus_counters_choose_each_payment_and_resume_the_same_break_plan() {
             Encounter(Choice::Break {
                 uid,
                 cost: 0,
-                count: 1,
+                count: BreakLimit::Fixed(1),
             }),
             &g.uid(ice),
             vec![1],

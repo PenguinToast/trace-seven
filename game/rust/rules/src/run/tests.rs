@@ -245,6 +245,16 @@ fn second_run_reuses_the_remainder_after_the_first_run_ends_and_restores() {
     assert_eq!(available(&g), g.runner.credits);
     g.apply(Action::Answer(true)).unwrap();
     if g.runner_pending.is_some() {
+        g = restore(&g);
+        let v = g.observe(crate::Side::Runner, &g.actions()).unwrap();
+        assert_eq!(
+            v.run.unwrap().instruction.unwrap().target,
+            trace7_cards::Target::Rd
+        );
+        let next = v.pending_run.unwrap();
+        assert_eq!(next.target, trace7_cards::Target::Remote);
+        assert_eq!(next.credits, 6);
+        assert!(next.follow_up.is_none());
         g.apply(Action::Runner(crate::runner::Choice::Run("remote1".into())))
             .unwrap();
     }
@@ -1125,7 +1135,7 @@ fn a_paid_break_resumes_without_buying_the_second_row() {
     g.apply(Encounter(Choice::Break {
         uid: cleaver,
         cost: 1,
-        count: 2,
+        count: trace7_cards::ice::BreakLimit::Fixed(2),
     }))
     .unwrap();
     g.apply(Encounter(Choice::Sub(1))).unwrap();

@@ -73,11 +73,11 @@ impl Tools {
                     }
                 }
             }
-            if d.abilities.iter().flat_map(|a|a.effects()).any(|e|
-                 matches!(e,Effect::StartRun(r) if r.target==Target::Rd && r.extra_access==Access::Virus))
-            {
-                t.source_virus=t.source_virus.max(p.counters.virus as usize);
-                access_program=true;
+            if d.run_abilities().any(|(_, step)| {
+                step.run.target == Target::Rd && step.run.extra_access == Access::Virus
+            }) {
+                t.source_virus = t.source_virus.max(p.counters.virus as usize);
+                access_program = true;
             }
         }
         t.source_growth = usize::from(access_program);

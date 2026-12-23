@@ -35,7 +35,7 @@ fn an_independent_granted_end_run_can_follow_the_second_repeat_of_a_variable_row
         let menu = g.actions();
         if let Some(a) = menu
             .iter()
-            .find(|a| matches!(a,Encounter(Choice::Break{uid,count:2,..}) if *uid==breaker))
+            .find(|a| matches!(a,Encounter(Choice::Break{uid,count:trace7_cards::ice::BreakLimit::Fixed(2),..}) if *uid==breaker))
         {
             g.apply(a.clone()).unwrap();
             break;

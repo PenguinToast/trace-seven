@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::position;
+use crate::tests::{position, rezzed_ice};
 use trace7_rules::{
     Side, id,
     observation::{Consequence, Run},
@@ -148,11 +148,7 @@ fn a_later_scoring_window_splits_setup_between_savings_and_cards() {
     v.servers.push(Server {
         id: "remote1".into(),
         ice: ["inner", "outer"]
-            .map(|uid| Seen {
-                rezzed: true,
-                subs: vec![Row::default(), Row::default()],
-                ..card("whitespace", uid)
-            })
+            .map(|uid| rezzed_ice("whitespace", uid))
             .into(),
         ..Default::default()
     });
@@ -879,10 +875,7 @@ fn trashing_a_duplicate_breaker_does_not_close_the_scoring_remote() {
     v.focus = Some(card("retribution", "operation"));
     v.servers.push(Server {
         id: "remote1".into(),
-        ice: vec![Seen {
-            rezzed: true,
-            ..card("whitespace", "gate")
-        }],
+        ice: vec![rezzed_ice("whitespace", "gate")],
         ..Default::default()
     });
     v.rig = vec![card("docklands_pass", "access"), card("unity", "one")];
@@ -1370,8 +1363,18 @@ fn bonus_accesses_stack_but_a_run_event_cannot_borrow_a_programs_counter_pool() 
     let m = Memory::default();
     assert_eq!(seat(&v, &m).installed_accesses("hq"), 5.);
     assert_eq!(seat(&v, &m).installed_accesses("rd"), 7.);
-    for (via, handle, expected) in [("conduit", "run", 7.), ("jailbreak", "event", 5.)] {
+    let program = trace7_rules::definition(id("conduit").unwrap()).unwrap();
+    let event = trace7_rules::definition(id("jailbreak").unwrap()).unwrap();
+    let (_, activated) = program.run_abilities().next().unwrap();
+    let played = event.play_runs().next().unwrap();
+    v.rig.push(card("conduit", "empty"));
+    for (via, handle, step, expected) in [
+        ("conduit", "run", activated, 7.),
+        ("conduit", "empty", activated, 4.),
+        ("jailbreak", "event", played, 5.),
+    ] {
         v.run = Some(Run {
+            instruction: Some(*step.run),
             source: Some(id(via).unwrap()),
             source_handle: Some(handle.into()),
             server: "rd".into(),
@@ -1702,10 +1705,7 @@ fn a_cash_out_can_open_one_conditional_stop_but_cannot_pay_two_losses() {
     let mut v = position(Side::Corp, "action");
     v.runner.credits = 2;
     v.rig.push(card("fermenter", "cash"));
-    let wall = |uid| Seen {
-        rezzed: true,
-        ..card("whitespace", uid)
-    };
+    let wall = |uid| rezzed_ice("whitespace", uid);
     v.servers.push(Server {
         id: "hq".into(),
         ice: vec![wall("inner")],

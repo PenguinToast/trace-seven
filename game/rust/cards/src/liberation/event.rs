@@ -182,7 +182,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "strike_fund",
         &Definition {
             modifiers:&[crate::Modifier::GripTrashReward{gain:2,draw:0}],
-            ai: &[Hint::credits(4)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(4)],
             triggers: &[on(
                 Event::GripOrDeckTrash,

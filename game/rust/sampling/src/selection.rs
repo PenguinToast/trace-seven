@@ -38,7 +38,7 @@ pub fn selections(seat: &Observation) -> Vec<Selection<'_>> {
             || q.eligible.len() != q.rows.len()
             || q.eligible.last().is_some_and(|i| *i >= ice.subs.len())
             || q.eligible.windows(2).any(|pair| pair[0] >= pair[1])
-            || q.rate.per == 0
+            || q.rate.capacity(q.max) == 0
         {
             continue;
         }

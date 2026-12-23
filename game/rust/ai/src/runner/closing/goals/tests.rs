@@ -357,13 +357,11 @@ fn both_compulsory_steals_charge_grip_before_the_measured_response() {
             let via = print("legwork");
             let extra = definition(via)
                 .unwrap()
-                .play
-                .iter()
-                .find_map(|e| match e {
-                    Effect::StartRun(r) => Some(r.extra_access),
-                    _ => None,
-                })
-                .unwrap();
+                .play_runs()
+                .next()
+                .unwrap()
+                .run
+                .extra_access;
             x.access_width(false, extra, Some(via)) as usize
         } else {
             1

@@ -14,12 +14,12 @@ impl Seat<'_> {
         let score = |n: i64| Some(100 - (amount - n.clamp(0, safe)).abs());
         let room = c.limit - c.hand_size as i64;
         let pool = self.remaining_corp_deck();
-        let bonus = v.focus.as_ref().and_then(rules).and_then(|d| {
-            d.ai.iter().find_map(|h| match *h {
-                Hint::DrawForAgenda(n) => Some(i64::from(n)),
-                _ => None,
-            })
-        });
+        let bonus = v
+            .focus
+            .as_ref()
+            .and_then(rules)
+            .and_then(Definition::draw_for_agenda)
+            .map(i64::from);
         if let Some(limit) = bonus {
             let eligible = |id: PrintId| {
                 id.card()

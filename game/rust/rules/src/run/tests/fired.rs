@@ -230,6 +230,61 @@ fn a_closed_group_of_copy_arrows_terminates() {
 }
 
 #[test]
+fn mixed_copy_scopes_close_only_when_every_path_cycles() {
+    let mut g = table();
+    let ravana = install(&mut g, "ravana_1_0");
+    let wormhole = install(&mut g, "wormhole");
+    let pelangi = install(&mut g, "pelangi");
+    g.piece_mut(pelangi).unwrap().virus = 2;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(active(&g).unwrap().ice, Some(wormhole));
+
+    // With no other bioroid, either copied arrow simply finishes.
+    let mut empty = restore(&g);
+    pass(&mut empty, Window::CopyIce(CopyScope::Other));
+    assert_eq!(empty.actions(), [Action::Select(ravana)]);
+    empty.apply(Action::Select(ravana)).unwrap();
+    empty.apply(Encounter(Choice::Sub(0))).unwrap();
+    pass(&mut empty, Window::Movement);
+
+    // Pelangi makes Wormhole the only eligible bioroid for Ravana.
+    // The two distinct searches now lead exclusively to one another.
+    g.apply(Action::Ability {
+        uid: pelangi,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(crate::runner::subtype_choice("bioroid")).unwrap();
+    let mut closed = restore(&g);
+    assert!(closed.ice_has_type(closed.piece(wormhole).unwrap(), "bioroid"));
+    pass(&mut closed, Window::Movement);
+    assert_eq!(active(&closed).unwrap().encounters, 1);
+
+    // A real exit two searches away must preserve both menus, even
+    // though the immediate target still has only copying instructions.
+    grants::grant(&mut g, wormhole, id("marker").unwrap()).unwrap();
+    pass(&mut g, Window::CopyIce(CopyScope::Other));
+    assert_eq!(g.actions(), [Action::Select(ravana)]);
+    g.apply(Action::Select(ravana)).unwrap();
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(
+        active(&g).unwrap().phase,
+        Window::CopyIce(CopyScope::Bioroid)
+    );
+    assert_eq!(g.actions(), [Action::Select(wormhole)]);
+    g.apply(Action::Select(wormhole)).unwrap();
+    assert_eq!(
+        g.actions(),
+        [Encounter(Choice::Sub(0)), Encounter(Choice::Sub(1))]
+    );
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    assert!(g.run.is_none());
+    assert!(g.queue.is_empty());
+}
+
+#[test]
 fn a_success_effect_survives_derez_but_never_fires_after_jacking_out() {
     let mut g = table();
     let source = install(&mut g, "bandwidth");

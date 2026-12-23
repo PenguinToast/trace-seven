@@ -64,9 +64,7 @@ impl Seat<'_> {
             let Some(d) = definition(*id) else {
                 return false;
             };
-            d.requires
-                .iter()
-                .any(|r| matches!(r, Condition::RanLastTurn(_)))
+            d.requires_previous_run()
                 && d.play
                     .iter()
                     .any(|e| matches!(e,Effect::Damage(_,n) if *n as usize>grip))
@@ -103,30 +101,21 @@ impl Seat<'_> {
         if agenda && (cost || server_tax) { 1 } else { 0 }
     }
 
-    fn central_trap(&self) -> i64 {
+    fn central_trap(&self, site: AccessSite) -> i64 {
         let Some(list) = self.opponent else { return 0 };
         list.keys()
             .filter(|p| self.memory.knowledge.copies(Some(list), **p) > 0)
             .filter_map(|p| definition(*p))
-            .flat_map(|d| d.ai)
-            .filter_map(|hint| match *hint {
-                Hint::AccessDamage {
-                    cost,
-                    base,
-                    installed_only: false,
-                    ..
-                } if self.view.corp.credits >= i64::from(cost) => Some(i64::from(base)),
-                _ => None,
-            })
+            .map(|d| d.access_damage(site, self.view.corp.credits, 0))
             .max()
             .unwrap_or_default()
     }
 
-    pub(crate) fn virus_access(&self, top: Option<PrintId>, amount: i64) -> i64 {
+    pub(crate) fn virus_access(&self, site: AccessSite, top: Option<PrintId>, amount: i64) -> i64 {
         if self.level != ARCHITECT || amount <= 0 {
             return amount;
         }
-        let hit = self.central_trap();
+        let hit = self.central_trap(site);
         if hit == 0 {
             return amount;
         }
@@ -153,14 +142,11 @@ impl Seat<'_> {
             if effects(source, event)
                 .any(|fx| matches!(fx, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
             {
-                return self.virus_access(
-                    if event == Event::RdAccessCount {
-                        self.memory.knowledge.top()
-                    } else {
-                        None
-                    },
-                    n,
-                );
+                return if event == Event::RdAccessCount {
+                    self.virus_access(AccessSite::Rd, self.memory.knowledge.top(), n)
+                } else {
+                    self.virus_access(AccessSite::Other, None, n)
+                };
             }
         }
         n
@@ -291,7 +277,11 @@ impl Seat<'_> {
             .any(|id| {
                 effects(id, Event::PassedIce).any(|e| matches!(e,Effect::Damage(_,n) if n>0))
             });
-        if c.hand_size > 0 && self.server("hq").ice.is_empty() && tax && self.central_trap() > 0 {
+        if c.hand_size > 0
+            && self.server("hq").ice.is_empty()
+            && tax
+            && self.central_trap(AccessSite::Other) > 0
+        {
             return offered("hq");
         }
         None

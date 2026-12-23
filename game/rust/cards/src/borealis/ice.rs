@@ -310,7 +310,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             advanceable: true,
             triggers: &[when(Event::Encountered, |ice| {
-                if !MESTNICHESTVO.offered(ice.advancement) {
+                if !MESTNICHESTVO.offered(ice.physical_advancement) {
                     return Decision::Done;
                 }
                 Decision::Choose(Choice {

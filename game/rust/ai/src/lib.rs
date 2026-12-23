@@ -15,9 +15,11 @@ mod runs;
 mod tests;
 mod variation;
 mod visits;
+pub use visits::LoopGuard;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use trace7_rules::cards::economy::{Economy, Payout};
 
 /// Only registered quantities, never draw order, hidden slots, or RNG state.
 pub type List = BTreeMap<PrintId, u16>;
@@ -33,7 +35,7 @@ pub struct Memory {
     runs: runs::Runs,
     knowledge: knowledge::Knowledge,
     intent: intent::Intent,
-    visits: visits::Visits,
+    visits: LoopGuard,
     psi: psi::History,
 }
 
@@ -63,11 +65,7 @@ mod tactics;
 mod tolls;
 mod trace;
 
-use trace7_rules::cards::{
-    Class, Definition, Effect, Modifier,
-    ai::{Hint, Payout},
-    definition,
-};
+use trace7_rules::cards::{Class, Definition, Effect, Modifier, ai::Hint, definition};
 use trace7_rules::observation::{Card as Seen, Observation, Offer, Player, Row, Server};
 use trace7_rules::{Card, Kind, PrintId};
 
@@ -76,16 +74,10 @@ const ARCHITECT: u8 = 2;
 
 trait Visible {
     fn print(&self) -> Option<PrintId>;
-    fn damage_play(&self) -> bool {
-        false
-    }
 }
 impl Visible for Offer {
     fn print(&self) -> Option<PrintId> {
         self.id
-    }
-    fn damage_play(&self) -> bool {
-        self.kind == "play" && !self.play_warning
     }
 }
 impl Visible for Seen {
@@ -97,9 +89,6 @@ impl<T: Visible> Visible for &T {
     fn print(&self) -> Option<PrintId> {
         T::print(*self)
     }
-    fn damage_play(&self) -> bool {
-        T::damage_play(*self)
-    }
 }
 
 fn printed(piece: &impl Visible) -> Option<&'static Card> {
@@ -108,6 +97,9 @@ fn printed(piece: &impl Visible) -> Option<&'static Card> {
 fn rules(piece: &impl Visible) -> Option<&'static Definition> {
     piece.print().and_then(definition)
 }
+fn play_clicks(id: PrintId) -> i64 {
+    i64::from(trace7_rules::printed_play_clicks(id))
+}
 fn agenda(piece: &impl Visible) -> bool {
     printed(piece).is_some_and(|p| p.kind == Kind::Agenda)
 }
@@ -115,16 +107,12 @@ fn cost(action: &Offer) -> i64 {
     action.credit_cost
 }
 fn income(d: &Definition) -> bool {
-    d.ai.iter().any(|h| {
-        matches!(
-            h,
-            Hint::DeferredIncome
-                | Hint::CashOutPerAdvance(_)
-                | Hint::EconomyAction { .. }
-                | Hint::FlexibleIncome
-                | Hint::Refill { credits: 1.., .. }
-        )
-    })
+    d.income_abilities().next().is_some()
+        || d.refill().is_some_and(|terms| terms.credits > 0)
+        || d.advancement_cash_out(1).is_some_and(|n| n > 0)
+        || d.ai
+            .iter()
+            .any(|h| matches!(h, Hint::DeferredIncome | Hint::FlexibleIncome))
 }
 fn near_win(player: &Player, points: i64) -> bool {
     player.points + points >= player.goal
@@ -190,7 +178,9 @@ impl Seat<'_> {
     }
 
     fn profitable_ability(&self, action: &Offer) -> bool {
-        let Some(d) = rules(action) else { return false };
+        let Some(payout) = action.direct_ability().and_then(|a| a.payout) else {
+            return false;
+        };
         let Some(uid) = action.card.as_deref() else {
             return false;
         };
@@ -200,23 +190,10 @@ impl Seat<'_> {
                 .find(|p| p.uid == uid)
                 .map_or(0, |p| p.counters.credit)
         };
-        d.ai.iter().any(|hint| {
-            let Hint::EconomyAction { mode, payout } = *hint else {
-                return false;
-            };
-            if mode != action.ability_mode {
-                return false;
-            }
-            match payout {
-                Payout::FromCounters(limit) => balance().min(i64::from(limit)) > 1,
-                Payout::TakeAllPlus(extra) => balance() + i64::from(extra) > 1,
-                Payout::Fixed(n) => {
-                    n > 1
-                        && (self.credits < 5
-                            || action.click_cost == 0 && self.view.phase == "response")
-                }
-            }
-        })
+        payout.amount(balance()) > 1
+            && (!matches!(payout, Payout::Fixed(_))
+                || self.credits < 5
+                || action.click_cost == 0 && self.view.phase == "response")
     }
 
     fn redraw(&self) -> bool {
@@ -234,13 +211,25 @@ impl Seat<'_> {
         }
         !self.hand.iter().filter_map(rules).any(|d| {
             income(d)
-                || d.ai.iter().any(|h| {
-                    matches!(
-                        h,
-                        Hint::RunIncome { .. } | Hint::ExtraDraw | Hint::Refill { draw: 3.., .. }
-                    )
-                })
+                || d.refill().is_some_and(|terms| terms.draw >= 3)
+                || d.pays_after_run()
+                || d.ai.iter().any(|h| matches!(h, Hint::ExtraDraw))
         })
+    }
+
+    fn quote_income(&self, mut terms: Economy, price: i64) -> Economy {
+        if let Some(rule) = terms.variable.take() {
+            terms.credits += rule.adjustment(
+                self.view.runner.hand_size as i64,
+                self.credits - price + terms.credits,
+                || {
+                    trace7_rules::cards::economy::distinct_titles(
+                        self.view.corp.scored.iter().filter_map(|p| p.id),
+                    ) as i64
+                },
+            );
+        }
+        terms
     }
 
     fn play(&self, action: &Offer) -> i64 {
@@ -286,49 +275,23 @@ impl Seat<'_> {
         } else {
             self.view.runner.deck
         };
-        let mut draw = 0;
-        let mut gain = 0;
-        let mut lose_click = false;
-        for effect in d.play {
-            match effect {
-                Effect::Gain(n) => gain += i64::from(*n),
-                Effect::Draw(n) => draw += i64::from(*n),
-                Effect::GainAndDraw { credits, cards } => {
-                    draw += i64::from(*cards);
-                    gain += i64::from(*credits);
-                }
-                Effect::DamageCost(_, n) | Effect::CyberneticDamage(_, n)
-                    if !corp && usize::from(*n) >= self.hand.len() =>
-                {
-                    return 0;
-                }
-                Effect::LoseClick => lose_click = true,
-                _ => (),
-            }
+        if !corp && d.play.iter().any(|e| matches!(e,
+            Effect::DamageCost(_, n) | Effect::CyberneticDamage(_, n) if usize::from(*n) >= self.hand.len()
+        )) {
+            return 0;
         }
-        for &hint in d.ai {
-            if let Hint::Refill {
-                credits,
-                draw: n,
-                lose_click: loses,
-            } = hint
-            {
-                gain = gain.max(i64::from(credits));
-                draw = draw.max(i64::from(n));
-                lose_click |= loses;
-            }
-        }
-        if draw > 0 && deck < draw + i64::from(corp) {
+        let terms = self.quote_income(d.play_economy(), price);
+        if deck < terms.draw || corp && terms.draw > 0 && deck <= terms.net_draw() {
             return 0;
         }
         if !corp && let Some(score) = self.event_priority(d) {
             return score;
         }
-        let profit = gain - price;
-        if profit > 1 && (!lose_click || self.clicks == 1 || self.credits < 3) {
+        let profit = terms.credits - price;
+        if profit > 1 && (!terms.lose_click || self.clicks == 1 || self.credits < 3) {
             return 114 + profit.min(10);
         }
-        if draw >= 2 && self.hand.len() <= 3 && (!corp || deck > 7) {
+        if terms.draw >= 2 && self.hand.len() <= 3 && (!corp || deck > 7) {
             return 99;
         }
         if corp {
@@ -637,12 +600,21 @@ fn observe_choice(
     };
     let plan = planning.then(|| seat.visit_plan(pilot)).flatten();
     let preferred = replay.unwrap_or_else(|| plan.as_ref().map_or(pilot, |p| p.index));
-    let guarded = if practice {
-        memory.visits.avoid(view, level, preferred)
-    } else {
+    // Scripted moves are authoritative. Unscripted copies, exchanges
+    // and paid windows can cycle at every tier. Only practice uses
+    // the generic heuristic for optional yes/no questions.
+    let index = if replay.is_some()
+        || !practice
+            && view
+                .offers
+                .get(preferred)
+                .is_some_and(|a| a.pick_purpose == Some("optional"))
+    {
+        memory.visits.record(view, preferred);
         preferred
+    } else {
+        memory.visits.choose(view, preferred)
     };
-    let index = replay.unwrap_or(guarded);
     let selected = view.offers.get(index).ok_or("Invalid selected offer")?;
     if view.side.is_corp() {
         if view.phase == "action" {
@@ -654,8 +626,6 @@ fn observe_choice(
         if practice && selected.kind == "purge" {
             memory.last_purge = Some(view.turn);
         }
-    } else {
-        memory.visits.record_replacement(view, selected);
     }
     if planning {
         memory.runs.goal = plan.filter(|p| p.index == index).map(|p| p.goal);

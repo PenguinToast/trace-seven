@@ -2,12 +2,12 @@
 //! that produces no access. Budget the whole turn before starting it.
 use super::*;
 use trace7_rules::cards::{
-    Condition, Event, effects,
+    Event, effects,
     selection::{RunInstruction, RunnerPile},
 };
 
 fn reset(d: &Definition) -> bool {
-    d.requires.contains(&Condition::AllCentrals)
+    d.requires_all_centrals()
         && d.play
             .contains(&Effect::RunInstruction(RunInstruction::TrashDefenses))
 }
@@ -27,7 +27,7 @@ impl Seat<'_> {
         if !has_sweep {
             return None;
         }
-        if d.requires.contains(&Condition::AllCentrals)
+        if d.requires_all_centrals()
             && !self
                 .hand
                 .iter()

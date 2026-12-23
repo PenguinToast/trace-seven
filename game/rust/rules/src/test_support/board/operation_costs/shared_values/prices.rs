@@ -113,6 +113,34 @@ fn hq_theft_reduces_install_and_rez_costs_and_ghosttongue_discounts_events() {
 }
 
 #[test]
+fn a_proposed_hq_install_changes_the_same_event_quote_for_the_defender_and_runner() {
+    let mut b = fixture();
+    hand(&mut b, "unity"); // Ghosttongue's installation damage.
+    put(&mut b, "ghosttongue");
+    let tailgate = hand(&mut b, "tailgate");
+    let id = piece(&b, tailgate).id;
+    install(&mut b, "whitespace", "hq");
+    b.game.side = Corp;
+    let before = b.game.observe(Corp, &[]).unwrap();
+    let standing = i64::from(b.game.runner_hand_cost(id));
+    assert!(standing > 0);
+    assert_eq!(before.opening_run_price(id, None), Some(standing));
+    assert_eq!(before.opening_run_price(id, Some("rd")), Some(standing));
+    b.game.side = Runner;
+    install(&mut b, "palisade", "hq");
+    let price = i64::from(b.game.runner_hand_cost(id));
+    assert_eq!(price, standing - 1);
+    assert_eq!(before.opening_run_price(id, Some("hq")), Some(price));
+    assert_eq!(
+        b.game
+            .observe(Runner, &[])
+            .unwrap()
+            .opening_run_price(id, None),
+        Some(price)
+    );
+}
+
+#[test]
 fn paid_rez_prices_belong_to_the_rez_and_include_all_three_modifiers() {
     let mut b = fixture();
     let vovo = live(&mut b, "vovo_ozetti", "hq");

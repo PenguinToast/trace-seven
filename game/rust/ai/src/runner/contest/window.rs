@@ -25,7 +25,7 @@ pub(super) struct Budget<'a> {
     draws: usize,
     deck: bool,
     tools: Vec<Tool>,
-    repeats: Vec<i64>,
+    repeats: Vec<(i64, i64)>,
 }
 
 impl<'a> Budget<'a> {
@@ -83,17 +83,13 @@ impl<'a> Budget<'a> {
         let v = seat.view;
         let c = &v.corp;
         let hidden = c.hand_size.saturating_sub(memory.known_hq().count());
-        let free = if install || seat.memory.runs.successful() {
+        let free = if install {
             0
         } else {
             c.active_identity
                 .and_then(definition)
-                .and_then(|d| {
-                    d.ai.iter().find_map(|h| match h {
-                        Hint::AdvanceIfNoSuccess(n) => Some(i64::from(*n)),
-                        _ => None,
-                    })
-                })
+                .and_then(|d| d.start_advancement(seat.memory.runs.successful()))
+                .map(i64::from)
                 .unwrap_or(0)
         };
         let mut result = Self {
@@ -121,11 +117,10 @@ impl<'a> Budget<'a> {
                 } else if s.id == site.id {
                     result.discount += discount;
                 }
-                if let Some(d) = rules(p) {
-                    result.repeats.extend(d.ai.iter().filter_map(|h| match h {
-                        Hint::RepeatClick(n) => Some(i64::from(*n)),
-                        _ => None,
-                    }));
+                if let Some(refund) = rules(p).and_then(|d| d.repeat_refund()) {
+                    result
+                        .repeats
+                        .push((refund.threshold.into(), refund.clicks.into()));
                 }
             }
         }
@@ -138,7 +133,7 @@ impl<'a> Budget<'a> {
                 continue;
             }
             let Some(d) = definition(id) else { continue };
-            if !d.requires.is_empty() {
+            if d.has_play_restrictions() {
                 continue;
             }
             let amount = match d.order_rule {
@@ -177,7 +172,7 @@ impl<'a> Budget<'a> {
                 income,
                 extra,
                 copies,
-                clicks: 1 + i64::from(face.has_subtype("double")),
+                clicks: play_clicks(id),
                 cost: i64::from(face.cost.unwrap_or(0)),
             });
         }
@@ -199,9 +194,9 @@ impl<'a> Budget<'a> {
             let base = 3 - i64::from(self.install) - tool.clicks;
             let turns = base + tool.extra;
             let mut earn = turns - left;
-            for &at in &self.repeats {
+            for &(at, refund) in &self.repeats {
                 if at <= left && at <= turns && at + tool.cost <= cash + turns - at + tool.income {
-                    earn += 1;
+                    earn += refund;
                 }
             }
             if earn < 0

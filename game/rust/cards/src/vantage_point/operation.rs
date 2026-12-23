@@ -157,8 +157,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[crate::ai::Hint::ProtectedRemoteAdvancement],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
-                    let count = u8::try_from(g.count(crate::behavior::Count::ProtectedRemotes))
-                        .map_err(|_| "Advancement limit")?;
+                    let count = g.count(crate::behavior::Count::ProtectedRemotes);
                     g.queue(&[order(Orders::PlaceOn {
                         count,
                         target: crate::orders::Placement::Advanceable,

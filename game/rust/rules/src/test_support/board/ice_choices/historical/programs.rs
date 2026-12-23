@@ -117,7 +117,10 @@ fn hosted_blade_grants_the_break_to_baba_yaga_and_keeps_the_boost_for_this_run()
     g.piece_mut(from).unwrap().host = Some(uid);
     g.runner.credits = 10;
     let granted = |grant| Action::Encounter(Choice::Granted { uid, from, grant });
-    let brk = granted(Grant::Break { cost: 1, count: 1 });
+    let brk = granted(Grant::Break {
+        cost: 1,
+        count: trace7_cards::ice::BreakLimit::Fixed(1),
+    });
     assert!(!g.actions().contains(&brk));
     for _ in 0..2 {
         g.apply(granted(Grant::Boost { cost: 1, amount: 1 }))

@@ -1,7 +1,8 @@
 //! Trace stakes and printed target restrictions. The engine owns bidding,
 //! link, and resuming the queue once both commitments are complete.
 use crate::ability::Text::Opaque;
-use crate::behavior::{Count, Damage, Decision, when};
+use crate::behavior::Damage;
+use crate::combat::{Amount, Hit, Instruction};
 use crate::orders::Rule;
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
@@ -37,9 +38,7 @@ pub(super) const THREAT_LEVEL_ALPHA: Definition = Definition {
         Key("Tags"),
         &[Effect::Resolve(Event::TraceSuccess)],
     )),
-    triggers: &[when(Event::TraceSuccess, |_| {
-        Decision::Apply(|g| g.tag(g.context().stats.effective_tags.max(1)))
-    })],
+    triggers: &[Instruction::TagsAtLeast(1).on(Event::TraceSuccess)],
     play: &[TRACE],
     ..Definition::EMPTY
 };
@@ -47,14 +46,11 @@ pub(super) const THREAT_LEVEL_ALPHA: Definition = Definition {
 pub(crate) const fn midseason_replacements<const BASE: i16>() -> Definition {
     const {
         Definition {
-            ai: &[crate::ai::Hint::TraceMarginTags],
             requires: &[Condition::StoleLastTurn(
                 "Play only if the Runner stole an agenda during their last turn.",
             )],
             trace: Some(&Trace {
-                on_success: Some(|margin| {
-                    Ok(Effect::Tag(u16::try_from(margin).map_err(|_| "Tag limit")?))
-                }),
+                on_success: Some(crate::trace::Consequence::TagPerPoint),
                 ..Trace::new(BASE, Opaque("Give {0} tag", "X"), &[])
             }),
             play: &[TRACE],
@@ -64,20 +60,12 @@ pub(crate) const fn midseason_replacements<const BASE: i16>() -> Definition {
 }
 
 pub(super) const PUNITIVE_COUNTERSTRIKE: Definition = Definition {
-    ai: &[crate::ai::Hint::TraceDamagePerStolenPoint],
     trace: Some(&Trace::new(
         5,
         Opaque("{0} damage", "X"),
         &[Effect::Resolve(Event::TraceSuccess)],
     )),
-    triggers: &[when(Event::TraceSuccess, |_| {
-        Decision::Apply(|g| {
-            g.damage(
-                g.count(Count::LastStolenPoints).max(0) as usize,
-                Damage::Meat,
-            )
-        })
-    })],
+    triggers: &[Instruction::Deal(Hit(Damage::Meat, Amount::StolenPoints)).on(Event::TraceSuccess)],
     play: &[TRACE],
     ..Definition::EMPTY
 };
@@ -167,7 +155,9 @@ pub(super) const ENFORCING_LOYALTY: Definition = Definition {
 
 const fn by_margin(base: i16, consequence: &'static str) -> Trace {
     Trace {
-        on_success: Some(|margin| Ok(selection(Selection::Installed { margin }))),
+        on_success: Some(crate::trace::Consequence::ByMargin(|margin| {
+            Ok(selection(Selection::Installed { margin }))
+        })),
         ..Trace::new(base, Key(consequence), &[])
     }
 }

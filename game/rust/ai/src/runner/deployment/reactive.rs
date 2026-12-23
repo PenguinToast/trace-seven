@@ -40,17 +40,6 @@ fn install_counters(seat: &Seat<'_>, tool: &mut Seen, id: PrintId) {
     }
 }
 
-pub(crate) fn search_fee(d: &Definition) -> Option<i64> {
-    d.abilities
-        .iter()
-        .find_map(|a| match (a.cost, a.effects()) {
-            (Cost::TrashAndPay(n), [Effect::Runner(RunnerEffect::SearchProgram)]) => {
-                Some(i64::from(n))
-            }
-            _ => None,
-        })
-}
-
 impl Seat<'_> {
     pub(crate) fn host_break_capacity(&self, id: PrintId) -> Option<usize> {
         let mut tool = Seen::default();
@@ -206,7 +195,9 @@ impl Seat<'_> {
             || self.corp()
             || !self.rig().any(|p| {
                 !p.suppressed
-                    && rules(p).is_some_and(|d| d.heap_install.is_some() || search_fee(d).is_some())
+                    && rules(p).is_some_and(|d| {
+                        d.heap_install.is_some() || d.program_search_fee().is_some()
+                    })
             })
         {
             return None;
@@ -263,11 +254,11 @@ impl<'a> Route<'a> {
                     continue;
                 }
                 (0, i64::from(heap.discount))
-            } else if let Some(fee) = search_fee(d) {
+            } else if let Some(fee) = d.program_search_fee() {
                 if self.stack.is_none() {
                     self.stack = s.remaining_stack();
                 }
-                (fee, 0)
+                (i64::from(fee), 0)
             } else {
                 continue;
             };

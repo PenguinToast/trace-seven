@@ -92,16 +92,16 @@ impl Game {
     /// What the initiating player can afford after the action. The
     /// payment prompt will quote again with the actual allocation.
     pub fn run_offer(&self, action: &Action) -> Option<crate::run::fees::Offer<'_>> {
-        let (effects, once, notes, extra_cost) = match *action {
+        let (mut runs, once, notes, extra_cost) = match *action {
             Action::Play { uid, .. } => {
                 let d = definition(self.piece(uid)?.id)?;
-                (d.play, false, d.run_notes, !d.pay_extra.is_empty())
+                (d.play_runs(), false, d.run_notes, !d.pay_extra.is_empty())
             }
             Action::Ability { uid, index } => {
                 let d = definition(self.ability_print(self.piece(uid)?))?;
                 let ability = d.ability(index)?;
                 (
-                    ability.effects(),
+                    ability.runs(),
                     ability.once,
                     d.run_notes,
                     ability.extra.is_some(),
@@ -112,25 +112,18 @@ impl Game {
         if notes.deferred_target || (extra_cost && notes.commitment.is_none()) {
             return None;
         }
-        let (at, target) =
-            effects
-                .iter()
-                .enumerate()
-                .rev()
-                .find_map(|(at, effect)| match effect {
-                    Effect::StartRun(spec) => Some((at, spec.target)),
-                    _ => None,
-                })?;
-        let mut refund = 0_u8;
-        for e in &effects[..at] {
-            if let Effect::GainClicks(n) = e {
-                refund = refund.saturating_add(*n);
-            }
-        }
+        let opening = runs.next()?;
         // Additional costs can interrupt the launch. A failed quote is
         // still useful to warn before payment. A successful quote cannot
         // authorize a shortcut across the intervening decision.
-        let quote = crate::run::fees::offer(self, action, target, refund, once, notes.commitment);
+        let quote = crate::run::fees::offer(
+            self,
+            action,
+            opening.run.target,
+            opening.click_refund(),
+            once,
+            notes.commitment,
+        );
         (notes.commitment.is_none() || quote.servers.is_empty()).then_some(quote)
     }
 

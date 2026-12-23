@@ -270,7 +270,7 @@ fn answer_contract(branch: Branch) -> impl Serialize {
         branch.price.credits,
         branch.price.clicks,
         branch.payment,
-        branch.into_instructions(),
+        branch.into_consequence(),
     )
 }
 
@@ -278,6 +278,39 @@ fn answer_contract(branch: Branch) -> impl Serialize {
 mod tests {
     use super::*;
     use crate::test_support::{install, table};
+
+    #[test]
+    fn combat_forecast_binds_the_selected_outcome_and_its_actual_cap() {
+        let mut g = table();
+        g.corp.hand[0].id = crate::id("mindscaping").unwrap();
+        let quote = |g: &mut Game, tags| {
+            g.runner.tags = tags;
+            let (_, Decision::Choose(choice)) = g
+                .card_instruction(
+                    g.corp.hand[0].uid,
+                    crate::Event::Played,
+                    crate::Side::Corp,
+                    None,
+                )
+                .unwrap()
+            else {
+                panic!("expected a mode selection");
+            };
+            (
+                serde_json::to_vec(&answer_contract(choice.yes)).unwrap(),
+                serde_json::to_vec(&answer_contract(choice.no)).unwrap(),
+            )
+        };
+        let one = quote(&mut g, 1);
+        let three = quote(&mut g, 3);
+        assert_eq!(one.0, three.0, "the draw branch does not depend on tags");
+        assert_ne!(one.1, three.1, "new damage needs new consent");
+        assert_eq!(
+            three,
+            quote(&mut g, 4),
+            "above the cap both outcomes are stable"
+        );
+    }
 
     #[test]
     fn a_signed_answer_survives_rewording_but_not_a_changed_payout() {

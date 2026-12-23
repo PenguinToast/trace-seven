@@ -219,7 +219,7 @@ impl Seat<'_> {
         let Some((search, fee)) = self
             .rig()
             .filter(|p| !p.suppressed)
-            .find_map(|p| Some((p, retry::search_fee(rules(p)?)?)))
+            .find_map(|p| Some((p, rules(p)?.program_search_fee()?)))
         else {
             return;
         };
@@ -235,7 +235,7 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let setup = fee + i64::from(card.cost.unwrap_or(0));
+            let setup = i64::from(fee) + i64::from(card.cost.unwrap_or(0));
             if setup > runner.credits + 3 {
                 continue;
             }

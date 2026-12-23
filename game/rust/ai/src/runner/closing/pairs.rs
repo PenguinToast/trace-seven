@@ -102,7 +102,10 @@ impl Seat<'_> {
         let added = alternate
             .map(|a| Access::Extra(a.bonus))
             .or_else(|| {
-                via.and_then(routes::source_run)
+                self.view
+                    .run
+                    .as_ref()?
+                    .instruction
                     .map(|plan| plan.extra_access)
             })
             .unwrap_or(Access::None);
@@ -185,13 +188,14 @@ impl Seat<'_> {
     fn information_run(&self) -> Option<usize> {
         let v = self.view;
         if self.clicks < 2
+            || v.runner.successful_run
             || !v.central_runs.is_empty()
             || self.memory.knowledge.top().is_some()
             || !self
                 .rig()
                 .filter(|p| !p.suppressed)
                 .filter_map(rules)
-                .any(|d| d.ai.iter().any(|h| matches!(h, Hint::FirstSuccessLook)))
+                .any(|d| d.first_success_look())
         {
             return None;
         }

@@ -45,7 +45,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "buzzsaw",
         &Definition {
             breaker: Some(Breaker {
-                break_count: 2,
+                break_count: BreakLimit::Fixed(2),
                 ..breaker(Class::CodeGate, 3, Pump::Fixed(1))
             }),
             ..Definition::EMPTY
@@ -63,7 +63,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "cleaver",
         &Definition {
             breaker: Some(Breaker {
-                break_count: 2,
+                break_count: BreakLimit::Fixed(2),
                 ..breaker(Class::Barrier, 2, Pump::Fixed(1))
             }),
             ..Definition::EMPTY

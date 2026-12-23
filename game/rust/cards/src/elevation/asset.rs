@@ -1,5 +1,5 @@
 use crate::ability::Text;
-use crate::behavior::{Damage, Decision, paid_trigger, when};
+use crate::behavior::{Damage, Decision, when};
 use crate::campaigns::{income, public_question};
 use crate::reactions::Quote;
 use crate::shared::prelude::*;
@@ -60,13 +60,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "phat_gioan_baotixita",
         &Definition {
-            ai: &[
-                crate::ai::Hint::GlobalThreat,
-                crate::ai::Hint::FirstAgendaDamage {
-                    base: PHAT_BASE,
-                    max_power: PHAT_MAX_POWER,
-                },
-            ],
+            ai: &[crate::ai::Hint::GlobalThreat],
             turn_limits: &[crate::limits::TurnLimit::new(
                 "Agenda damage",
                 crate::limits::Usage::FirstAgenda,
@@ -108,21 +102,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "byte",
         &Definition {
-            ai: &[
-                crate::ai::Hint::NetAmbush,
-                crate::ai::Hint::AccessDamage {
-                    cost: 4,
-                    base: 3,
-                    per_advance: 0,
-                    installed_only: false,
-                },
-            ],
             modifiers: &[Modifier::RevealFromRd],
-            triggers: &[when(Event::AccessedOutsideArchives, |_| {
-                paid_trigger(Side::Corp, 4, |g| {
-                    g.queue(&[Effect::TagThenNet { tags: 1, net: 3 }])
-                })
-            })],
+            triggers: &[crate::combat::Access::Paid {
+                credits: 4,
+                steps: &[Effect::TagThenNet { tags: 1, net: 3 }],
+            }
+            .on(Event::AccessedOutsideArchives)],
             ..Definition::EMPTY
         },
     ),

@@ -120,6 +120,32 @@ fn hosted_tag_counts_toward_thresholds_advancement_and_net_damage() {
 }
 
 #[test]
+fn psychographics_keeps_the_paid_amount_across_restore_at_the_byte_boundary() {
+    use crate::corp_extra::orders::Choice;
+    for n in [255_i16, 256] {
+        let mut b = informer();
+        b.game.corp.credits = n + 1;
+        b.game.runner.tags = (n - 1) as u16;
+        let first = install(&mut b, "ice_wall", "rd");
+        let second = install(&mut b, "ice_wall", "hq");
+        play(&mut b, "psychographics");
+        let price = |x| Action::CorpChoice(Choice::Amount(x));
+        let offers = b.game.actions();
+        assert!(offers.contains(&price(n)));
+        assert!(!offers.contains(&price(n + 1)));
+        explicit(&mut b, price(n));
+        assert_eq!(b.game.corp.credits, 1);
+        assert!(b.game.actions().contains(&Action::Select(second)));
+        let mut cold = b.reopen();
+        select(&mut cold, second);
+        assert_eq!(piece(&cold, first).advancement, 0);
+        assert_eq!(piece(&cold, second).advancement, n);
+        assert_eq!(cold.game.runner.tags, (n - 1) as u16);
+        assert_eq!(cold.game.corp.credits, 1);
+    }
+}
+
+#[test]
 fn meteor_mining_counts_the_informant_without_spending_a_tag() {
     use super::super::{identity, operation_modes};
     use crate::corp_extra::orders::Choice;

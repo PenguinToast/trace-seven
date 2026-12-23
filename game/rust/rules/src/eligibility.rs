@@ -364,7 +364,9 @@ impl Game {
         }
         match (source.id.card().side, ability.cost) {
             (_, Cost::RemoveSelf) => true,
-            (Side::Corp, Cost::ForfeitSelf) => self.score_owner(source.uid) == Some(Side::Corp),
+            (Side::Corp, Cost::ForfeitSelf) => {
+                source.forfeitable() && self.score_owner(source.uid) == Some(Side::Corp)
+            }
             (Side::Corp, Cost::Agenda(n)) => source.agenda >= i16::from(n),
             (Side::Corp, Cost::Advancement(n) | Cost::TrashAndAdvance(n)) => {
                 source.advancement >= i16::from(n)

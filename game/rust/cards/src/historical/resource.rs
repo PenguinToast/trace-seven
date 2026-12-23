@@ -1321,24 +1321,24 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "find_the_truth",
         &Definition {
-            ai: &[Hint::FirstSuccessLook],
             triggers: &[
                 crate::on_subject(Event::RunnerCardDrawn, Effect::RevealInGrip),
-                when(Event::FirstSuccessfulRun, |_| {
+                crate::Trigger::optional(Event::FirstSuccessfulRun, || {
                     use crate::behavior::{Branch, Choice, Label, Prompt};
-                    Decision::Choose(Choice {
+                    Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Look at the top card of R&D?")),
-                        yes: Branch::new(Label::Answer, |g| {
-                            g.queue(&[Effect::LookTop {
+                        yes: Branch::steps(
+                            Label::Answer,
+                            &[Effect::LookTop {
                                 public_count: false,
                                 revealed: false,
                                 pile: Side::Corp,
                                 count: 1,
-                            }])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
-                    })
+                            }],
+                        ),
+                        no: Branch::steps(Label::Answer, &[]),
+                    }
                 }),
             ],
             ..Definition::EMPTY
@@ -2366,7 +2366,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "armitage_codebusting",
         &Definition {
-            ai: &[Hint::collect(2)],
             triggers: &[
                 on(Event::Installed, Effect::Load(12)),
                 on(Event::Emptied, Effect::TrashSelf),
@@ -2547,7 +2546,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "liberated_account",
         &Definition {
-            ai: &[Hint::collect(4)],
             triggers: &[
                 on(Event::Installed, Effect::Load(16)),
                 on(Event::Emptied, Effect::TrashSelf),

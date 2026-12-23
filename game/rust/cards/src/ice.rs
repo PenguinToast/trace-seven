@@ -6,6 +6,9 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use trace7_catalog::{Kind, Side};
 
+mod trigger;
+pub use trigger::{EncounterRows, Instruction};
+
 #[derive(Clone, Copy, Debug)]
 pub struct PowerPurchase {
     pub prompt: &'static str,
@@ -92,19 +95,34 @@ pub enum BypassPrompt {
     AmountAndIce(&'static str),
 }
 
-/// A printed bonus determined entirely by the destination. Both live
+/// A printed bonus determined by the destination or advancement. Both live
 /// encounters and hypothetical installs can evaluate it without a board.
 #[derive(Clone, Copy, Debug)]
 pub enum Protection {
     Remote(i16),
     Server(&'static str, i16),
+    Advanced { threshold: i16, bonus: i16 },
 }
 
 impl Protection {
-    pub fn bonus(self, server: &str) -> i16 {
+    pub fn awaiting_advancement(self, advancement: i16) -> Option<bool> {
         match self {
-            Self::Remote(n) if !matches!(server, "hq" | "rd" | "archives") => n,
-            Self::Server(id, n) if id == server => n,
+            Self::Advanced { threshold, .. } => Some(advancement < threshold),
+            _ => None,
+        }
+    }
+
+    pub fn bonus(self, server: Option<&str>, advancement: impl FnOnce() -> i16) -> i16 {
+        match self {
+            Self::Remote(n) if server.is_some_and(|id| !matches!(id, "hq" | "rd" | "archives")) => {
+                n
+            }
+            Self::Server(id, n) if server == Some(id) => n,
+            Self::Advanced { bonus, .. }
+                if self.awaiting_advancement(advancement()) == Some(false) =>
+            {
+                bonus
+            }
             _ => 0,
         }
     }
@@ -132,8 +150,34 @@ impl EncounterDrain {
     }
 }
 
+impl crate::Modifier {
+    /// Printed restrictions count virtual advancement, unlike counter
+    /// costs. Resolve the server and modifiers only when this text needs them.
+    pub fn forbids_ai_break(&self, advancement: impl FnOnce() -> i16) -> bool {
+        matches!(*self, Self::NoAiBreak(n) if advancement() >= i16::from(n))
+    }
+
+    pub fn printed_break_limit(
+        &self,
+        advancement: impl FnOnce() -> i16,
+        hq: impl FnOnce() -> bool,
+    ) -> Option<usize> {
+        match *self {
+            Self::LimitHqBreaks(n) if hq() => Some(usize::from(n)),
+            Self::LimitPrintedBreaks {
+                limit,
+                advancement: threshold,
+            } if advancement() >= i16::from(threshold) => Some(usize::from(limit)),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Ice {
+    /// Mandatory effect of encountering this ice at its effective advancement.
+    /// This does not depend on any subroutine firing.
+    pub encounter_impact: Option<fn(usize) -> Option<crate::combat::Impact>>,
     pub encounter_drain: Option<EncounterDrain>,
     pub paid_lock: Option<PrintedAbilityLock>,
     pub alternatives: &'static [Alternative],
@@ -154,6 +198,52 @@ pub struct Ice {
     /// Zero disables the Runner's click-to-break ability.
     pub break_clicks: u8,
     pub break_count: u8,
+}
+
+/// A printed ability that pays for breaking the ice's own subroutines.
+/// This governs the printed terms. The encounter separately checks live
+/// targets, suppression, ability locks and available funds.
+#[derive(Clone, Copy, Debug)]
+pub enum PrintedBreak {
+    Clicks { cost: u8, count: u8 },
+    Credits { cost: i16, untagged: bool },
+}
+
+impl PrintedBreak {
+    pub fn permitted(self, tagged: impl FnOnce() -> bool) -> bool {
+        !matches!(self, Self::Credits { untagged: true, .. }) || !tagged()
+    }
+
+    /// Total clicks and credits for a specific set of unresolved rows.
+    pub fn price(self, rows: usize) -> (i64, i64) {
+        match self {
+            Self::Clicks { cost, count } => (
+                rows.div_ceil(usize::from(count.max(1))) as i64 * i64::from(cost),
+                0,
+            ),
+            Self::Credits { cost, .. } => (0, rows as i64 * i64::from(cost)),
+        }
+    }
+}
+
+impl crate::Definition {
+    pub fn printed_break(&self) -> Option<PrintedBreak> {
+        use crate::Modifier;
+        let ice = self.ice?;
+        if ice.break_clicks > 0 {
+            return Some(PrintedBreak::Clicks {
+                cost: ice.break_clicks,
+                count: ice.break_count.max(1),
+            });
+        }
+        self.modifiers.iter().find_map(|m| match *m {
+            Modifier::BreakWithCredits(cost) => Some(PrintedBreak::Credits {
+                cost,
+                untagged: self.modifiers.contains(&Modifier::BreakWhileUntagged),
+            }),
+            _ => None,
+        })
+    }
 }
 
 /// Public facts of an installed card affected by a continuous rig ability.
@@ -206,7 +296,6 @@ pub trait Strength {
     fn used_this_turn(&self) -> bool;
     fn core(&self) -> i16;
     fn icebreakers(&self) -> i16;
-    fn virtual_resources(&self) -> usize;
     fn unused_memory(&self) -> i16;
     fn heap_subtype(&self, subtype: &str) -> i16;
     fn only_ice(&self) -> bool;
@@ -345,6 +434,7 @@ impl Ice {
             extra: None,
             rez_adjustment: None,
             server_label: None,
+            encounter_impact: None,
             encounter_drain: None,
             paid_lock: None,
             break_clicks: 0,
@@ -444,6 +534,29 @@ impl CopyScope {
     }
 }
 
+/// A pure stop runs against the board at the instant its row fires.
+/// A credit floor also exposes the exact reserve a route must preserve.
+#[derive(Clone, Copy, Debug)]
+pub enum StopCondition {
+    When(fn(Stats) -> bool),
+    RunnerCreditsBelow(i16),
+}
+
+impl StopCondition {
+    pub fn met(self, stats: Stats) -> bool {
+        match self {
+            Self::When(test) => test(stats),
+            Self::RunnerCreditsBelow(n) => stats.runner_credits < n,
+        }
+    }
+}
+
+impl Subroutine {
+    pub const fn end_if(test: fn(Stats) -> bool) -> Self {
+        Self::EndIf(StopCondition::When(test))
+    }
+}
+
 /// Printed instructions are static. Only the fired/broken state and a
 /// pending decision belong in a checkpoint.
 #[derive(Clone, Copy, Debug)]
@@ -474,7 +587,7 @@ pub enum Subroutine {
     Tag(u8),
     Trash(Trash),
     TrashAll(TrashTarget),
-    EndIf(fn(Stats) -> bool),
+    EndIf(StopCondition),
     EndUnlessNetDamage(u8),
     NetUnlessJackOut(u8),
     OptionalAdvance,
@@ -494,7 +607,7 @@ pub enum Subroutine {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Penalty {
     TrashProgram,
     EndRun,
@@ -547,7 +660,7 @@ pub const fn pay_end(credits: i16) -> Subroutine {
 }
 
 /// Counting as tagged does not supply a tag toward a numeric threshold.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TagRequirement {
     Tagged,
     AtLeast(u8),
@@ -767,7 +880,57 @@ impl InstallFrom {
 pub struct Alternate {
     pub class: Class,
     pub credits: i16,
-    pub requires: fn(&dyn Strength) -> Option<&'static str>,
+    pub requires: fn(AlternateContext) -> Option<&'static str>,
+}
+
+/// Facts available for both an installed copy and a proposed installation.
+pub struct AlternateContext {
+    pub installed_this_turn: bool,
+    pub virtual_resources: usize,
+}
+
+pub struct AlternateQuote {
+    pub breaker: Breaker,
+    pub reason: Option<&'static str>,
+    primary_batch: Option<Class>,
+}
+
+impl Alternate {
+    pub fn quote(
+        self,
+        primary: Breaker,
+        installed_this_turn: bool,
+        active: impl Iterator<Item = trace7_catalog::PrintId>,
+    ) -> AlternateQuote {
+        let virtual_resources = active
+            .filter(|id| id.card().kind == Kind::Resource && id.card().has_subtype("virtual"))
+            .count();
+        AlternateQuote {
+            breaker: Breaker {
+                class: self.class,
+                break_cost: self.credits,
+                break_count: BreakLimit::Fixed(1),
+                fixed_batch: false,
+                ..primary
+            },
+            reason: (self.requires)(AlternateContext {
+                installed_this_turn,
+                virtual_resources,
+            }),
+            primary_batch: primary.fixed_batch.then_some(primary.class),
+        }
+    }
+}
+
+impl AlternateQuote {
+    /// If both interfaces match, keep a fixed pair ahead of the single
+    /// activation. The manual alternative remains available either way.
+    pub fn preferred(self, matches: impl Fn(Class) -> bool) -> Option<Breaker> {
+        (self.reason.is_none()
+            && matches(self.breaker.class)
+            && !self.primary_batch.is_some_and(matches))
+        .then_some(self.breaker)
+    }
 }
 
 /// A manual pump or break whose cost or result cannot be quoted as
@@ -804,7 +967,7 @@ pub struct Breaker {
     #[serde(default)]
     pub payment: BreakPayment,
     pub break_cost: i16,
-    pub break_count: u8,
+    pub break_count: BreakLimit,
     /// The activation must break exactly this many subroutines if possible.
     #[serde(default)]
     pub fixed_batch: bool,
@@ -815,10 +978,27 @@ pub struct Breaker {
     pub trash_after_run: bool,
 }
 
-/// Printed "any number" applies to the whole live encounter, even when
-/// there are more than 255 rows. Exact purchases already name a row count.
-pub const fn break_capacity(per: u8, rows: usize) -> usize {
-    if per == u8::MAX { rows } else { per as usize }
+/// Maximum rows covered by one activation, independent of payment and
+/// whether the player must use the entire batch. A zero limit disables it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BreakLimit {
+    Fixed(usize),
+    Any,
+}
+
+impl BreakLimit {
+    pub const fn capacity(self, eligible: usize) -> usize {
+        match self {
+            Self::Fixed(n) => n,
+            Self::Any => eligible,
+        }
+    }
+}
+
+impl Default for BreakLimit {
+    fn default() -> Self {
+        Self::Fixed(0)
+    }
 }
 
 /// Additional requirements on the encountered ice, checked before pumping.

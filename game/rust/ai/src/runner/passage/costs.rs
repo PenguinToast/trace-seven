@@ -64,9 +64,7 @@ impl<'a> Route<'a> {
                 return true;
             }
             let prior = EarlierBreaks {
-                run_event: self.via.is_some_and(|id| {
-                    id.card().kind == Kind::Event && id.card().has_subtype("run")
-                }),
+                run_event: self.via.is_some_and(|id| id.card().is_run_event()),
                 installation_host: None,
                 used_elsewhere: tool.prior.is_some_and(|prior| prior != self.ahead),
                 new_run: !self.transient,
@@ -113,10 +111,8 @@ impl<'a> Route<'a> {
             mut_tool.virus -= price.virus;
             return true;
         }
-        if !self
-            .lock
-            .is_some_and(|t| printed(ice).is_some_and(|f| f.has_subtype(t)))
-            && let Some((clicks, cash)) = printed_break(ice)
+        if !self.lock.is_some_and(|t| ice.ice_has_type(t))
+            && let Some((clicks, cash)) = printed_break(ice, &self.actor.view.runner)
             && clicks <= self.left.clicks
             && self.pay(cash)
         {

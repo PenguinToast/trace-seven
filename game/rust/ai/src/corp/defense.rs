@@ -12,13 +12,14 @@ mod shared;
 mod tag;
 use super::*;
 use trace7_rules::cards::{
-    BypassAt, Event, Subroutine,
+    BypassAt, Event,
     ability::{Cost, Encounter, Requirement},
     bonuses::Spend,
     effects,
     ice::{BreakPayment, BypassCost},
     rez::Cost as RezCost,
 };
+use trace7_rules::observation::row::{Passage, PoolPass, Sequence};
 
 /// A single-use break targeting marked ice is an installable answer, but
 /// one proposed copy cannot be assigned to two layers of the same route.
@@ -112,52 +113,44 @@ pub(super) fn fee(p: &Seen) -> i64 {
     }
 }
 
-fn pass_loss(ice: &Seen) -> Option<(i64, i64)> {
-    if ice.suppressed {
-        return None;
-    }
-    rules(ice)?.ai.iter().find_map(|hint| match *hint {
-        Hint::PassWithLoss { loss, reserve } => Some((loss.into(), reserve.into())),
-        _ => None,
-    })
-}
-
 pub(super) fn stop(p: &Seen) -> bool {
     !p.suppressed
-        && if p.subs.is_empty() {
-            rules(p)
-                .and_then(|d| d.ice)
-                .is_some_and(|i| i.subs.iter().any(|s| matches!(s, Subroutine::EndRun)))
-        } else {
-            p.subs
-                .iter()
-                .any(|r| r.effect.end == Some("run") || r.effect.no_steal)
-        }
+        && p.forecast_rows(None)
+            .iter()
+            .any(|r| r.unresolved() && (r.effect.end == Some("run") || r.effect.no_steal))
 }
 
 /// Resolve only the plain consequences the defender can account for
 /// without opponent choices. Earlier tags can enable a later damage row.
 fn pass_damage(ice: &Seen, runner: &Player) -> Option<i64> {
-    use trace7_rules::cards::ice::AfterDamage;
     let mut total = 0;
-    let mut tags = card_tags(runner.effective_tags());
-    for row in rules(ice)?.ice?.subs {
-        match row {
-            Subroutine::Tag(n) => tags = tags.saturating_add((*n).into()),
-            Subroutine::Damage(hit)
-                if matches!(hit.after, AfterDamage::Continue | AfterDamage::OfferJackOut) =>
-            {
-                if hit
-                    .requires
-                    .is_none_or(|r| r.met(tags > 0 || runner.tagged(), tags))
-                {
-                    total += i64::from(hit.amount);
-                }
-            }
+    let mut sequence = Sequence::new(runner);
+    for row in ice.forecast_rows(None).iter().filter(|r| r.unresolved()) {
+        let hit = sequence.fire(row);
+        match hit.passage {
+            Passage::Tags(_) | Passage::Damage { .. } | Passage::Dormant => total += hit.damage,
             _ => return None,
         }
     }
     (total > 0).then_some(total)
+}
+
+/// Reserve a one-shot tool for every live instruction except plain hits
+/// and optional effects. A broken tag row cannot enable later damage.
+fn partial_break(ice: &Seen, runner: &Player) -> (usize, i64) {
+    let mut needed = 0;
+    let mut hits = 0;
+    for row in ice.forecast_rows(None).iter().filter(|r| r.unresolved()) {
+        let hit = Sequence::new(runner).fire(row);
+        match hit.passage {
+            Passage::Damage {
+                jack_out: false, ..
+            } => hits += hit.damage,
+            Passage::Optional | Passage::Dormant => (),
+            _ => needed += 1,
+        }
+    }
+    (needed, hits)
 }
 
 #[test]
@@ -176,45 +169,145 @@ fn projected_tag_gains_enable_damage_without_counting_tagged_status_as_a_tag() {
     assert_eq!(pass_damage(&ice("doomscroll"), &runner), Some(3));
 }
 
-fn encounter_tag(p: &Seen) -> bool {
-    !p.suppressed
-        && p.id.is_some_and(|id| {
-            effects(id, Event::Encountered)
-                .any(|e| matches!(e, Effect::EndUnlessTagged(_) | Effect::TakeTagOrEnd(_)))
-        })
+#[test]
+fn projected_passage_counts_grants_and_replacements_in_the_active_sequence() {
+    let id = trace7_rules::id("doomscroll").unwrap();
+    let mut ice = Seen {
+        id: Some(id),
+        subs: trace7_rules::observation::row::printed_rows(id, None),
+        ..Default::default()
+    };
+    let runner = Player::default();
+    // The printed tag and granted tag together activate the last hit.
+    let mut grant = ice.subs[0].clone();
+    grant.granted = true;
+    ice.subs.insert(0, grant);
+    assert_eq!(pass_damage(&ice, &runner), Some(3));
+    // Breaking both tag rows leaves only the unconditional damage.
+    assert_eq!(partial_break(&ice, &runner), (2, 1));
+    ice.subs[0].broken = true;
+    assert_eq!(pass_damage(&ice, &runner), Some(1));
+    // Replacing the tag by a hit changes the outcome without changing length.
+    ice.subs[0].broken = false;
+    ice.subs[0].passage = ice.subs[2].passage;
+    assert_eq!(pass_damage(&ice, &runner), Some(2));
+    ice.subs[0].fired = true;
+    assert_eq!(partial_break(&ice, &runner), (1, 1));
 }
 
+#[test]
+fn projected_passage_credit_break_only_charges_live_rows() {
+    let mut view = crate::tests::position(trace7_rules::Side::Corp, "action");
+    let m = crate::Memory::default();
+    let id = trace7_rules::id("n_pot").unwrap();
+    let mut ice = Seen {
+        id: Some(id),
+        ..Default::default()
+    };
+    assert_eq!(
+        Seat::new(&view, &m, crate::Context::default()).with_credit_break(&ice, None),
+        Some(3)
+    );
+    view.runner.points = 3;
+    let s = Seat::new(&view, &m, crate::Context::default());
+    assert_eq!(s.with_credit_break(&ice, None), Some(6));
+    ice.subs = trace7_rules::observation::row::printed_rows(id, Some(s.agenda_stats(0)));
+    ice.subs[0].broken = true;
+    assert_eq!(s.with_credit_break(&ice, None), Some(3));
+    ice.subs[1].fired = true;
+    assert_eq!(s.with_credit_break(&ice, None), Some(0));
+}
+
+#[test]
+fn projected_passage_and_runner_routes_use_same_printed_break_permission() {
+    let mut view = crate::tests::position(trace7_rules::Side::Corp, "action");
+    let m = crate::Memory::default();
+    let ice = |name| Seen {
+        id: Some(trace7_rules::id(name).unwrap()),
+        ..Default::default()
+    };
+    let f2p = ice("f2p");
+    for (tagged, price) in [(false, Some(4)), (true, None)] {
+        view.runner.always_tagged = tagged;
+        let pilot = Seat::new(&view, &m, crate::Context::default());
+        assert_eq!(pilot.with_credit_break(&f2p, None), price);
+        assert_eq!(
+            crate::runner::printed_break(&f2p, &view.runner),
+            price.map(|p| (0, p))
+        );
+    }
+    let mut ansel = ice("ansel_2_0");
+    ansel.subs = trace7_rules::observation::row::printed_rows(ansel.id.unwrap(), None);
+    assert_eq!(
+        crate::runner::printed_break(&ansel, &view.runner),
+        Some((4, 0))
+    );
+    ansel.subs[0].broken = true;
+    ansel.subs[1].fired = true;
+    assert_eq!(
+        crate::runner::printed_break(&ansel, &view.runner),
+        Some((2, 0))
+    );
+    ansel.suppressed = true;
+    assert_eq!(crate::runner::printed_break(&ansel, &view.runner), None);
+}
+
+/// Tag pressure can originate before any breaks. Otherwise a layer counts
+/// as a soft tag only when the remaining rows offer no harder consequence.
 fn tag_layer(p: &Seen) -> bool {
-    if p.suppressed {
-        return false;
-    }
-    if encounter_tag(p) {
-        return true;
-    }
-    if p.subs.is_empty() {
-        let Some(ice) = rules(p).and_then(|d| d.ice) else {
+    p.encounter_tag().is_some() || tag_rows(&p.forecast_rows(None))
+}
+
+fn tag_rows(rows: &[Row]) -> bool {
+    let mut tags = false;
+    for row in rows
+        .iter()
+        .filter(|r| r.unresolved() && r.passage != Passage::Dormant)
+    {
+        let risk = &row.effect;
+        if matches!(row.passage, Passage::TagUnlessPay { .. })
+            || !(risk.tag || risk.credit)
+            || risk.end.is_some()
+            || risk.trash
+            || risk.no_steal
+            || risk.damage.is_some()
+            || risk.damage_per_tag
+        {
             return false;
-        };
-        return !ice.subs.is_empty()
-            && ice.subs.iter().all(|sub| match sub {
-                Subroutine::Tag(_) => true,
-                Subroutine::TagUnlessPay { .. } => false,
-                Subroutine::Trace(t) => {
-                    !t.success.is_empty() && t.success.iter().all(|e| matches!(e, Effect::Tag(_)))
-                }
-                _ => false,
-            });
+        }
+        tags |= risk.tag;
     }
-    p.subs.iter().any(|r| r.effect.tag)
-        && p.subs.iter().all(|r| {
-            let x = &r.effect;
-            (x.tag || x.credit)
-                && x.end.is_none()
-                && !x.trash
-                && !x.no_steal
-                && x.damage.is_none()
-                && !x.damage_per_tag
-        })
+    tags
+}
+
+#[test]
+fn projected_passage_scores_current_rows_and_keeps_encounter_tags() {
+    let view = crate::tests::position(trace7_rules::Side::Corp, "action");
+    let m = crate::Memory::default();
+    let pilot = Seat::new(&view, &m, crate::Context::default());
+    let ice = |name| {
+        let id = trace7_rules::id(name).unwrap();
+        Seen {
+            id: Some(id),
+            subs: trace7_rules::observation::row::printed_rows(id, None),
+            ..Default::default()
+        }
+    };
+    let mut guard = ice("tithe");
+    assert_eq!(pilot.layer_threat(&guard, None), 0.6);
+    guard.subs[1].broken = true;
+    assert_eq!(pilot.layer_threat(&guard, None), 3.1);
+    guard.subs[0].fired = true;
+    assert_eq!(pilot.layer_threat(&guard, None), 0.);
+    let mut tag = ice("matrix_analyzer");
+    assert!(tag_layer(&tag));
+    tag.subs[0] = ice("tithe").subs.remove(0);
+    assert!(!tag_layer(&tag));
+    let mut cost = ice("funhouse");
+    cost.subs[0].broken = true;
+    assert!(tag_layer(&cost));
+    cost.suppressed = true;
+    assert!(!tag_layer(&cost));
 }
 
 /// Physical slots in one observation. A synthetic route with a modified
@@ -362,33 +455,22 @@ impl Seat<'_> {
     /// Forecast the live stops from their conditions, both on install and
     /// on an existing server. The remaining rows can be left unbroken.
     fn with_credit_break(&self, p: &Seen, other: Option<i64>) -> Option<i64> {
-        let Some(d) = rules(p).filter(|_| !p.suppressed) else {
+        let runner = &self.view.runner;
+        let stats = self.agenda_stats(runner.hand_size);
+        let Some((0, price)) = p.printed_break_price(runner, Some(stats)) else {
             return other;
         };
-        let Some(cost) = d.modifiers.iter().find_map(|m| match m {
-            Modifier::BreakWithCredits(n) => Some(i64::from(*n)),
-            _ => None,
-        }) else {
-            return other;
-        };
-        let Some(ice) = d.ice else { return other };
-        let stats = self.agenda_stats(self.view.runner.hand_size);
-        let live = ice
-            .subs
-            .iter()
-            .filter(|row| match row {
-                Subroutine::EndIf(test) => test(stats),
-                _ => true,
-            })
-            .count();
-        let price = cost * live as i64;
         Some(other.map_or(price, |old| old.min(price)))
     }
 
     fn install_break(&self, tool: &Seen, ice: &Seen, site: &Server) -> Option<i64> {
-        let rows = ice.subs.len().max(rules(ice)?.ice?.subs.len());
-        let strength = crate::runner::projected_strength(ice.print()?, &site.id, ice.suppressed)
-            .unwrap_or_default();
+        let rows = ice
+            .forecast_rows(None)
+            .iter()
+            .filter(|r| r.unresolved())
+            .count();
+        let strength =
+            crate::runner::projected_strength(ice.print()?, &site.id, ice).unwrap_or_default();
         self.breaker_price_at(tool, ice, strength, rows)
     }
 
@@ -420,88 +502,93 @@ impl Seat<'_> {
     }
 
     fn layer_threat(&self, p: &Seen, price: Option<i64>) -> f64 {
-        use Subroutine::*;
-        use trace7_rules::cards::ice::AfterDamage;
-        let Some(ice) = rules(p).and_then(|d| d.ice) else {
-            return 0.;
-        };
-        // An encounter ability does not itself require a break. Count
-        // encounter fees separately, and account for granted rows and
-        // dynamic printed rows before concluding there is nothing to break.
-        if ice.subs.is_empty() && ice.extra.is_none() && p.subs.is_empty() {
-            return 0.;
-        }
         if !self.payable_layer(p, 0) {
             return 0.;
         }
-        let price = price.unwrap_or(9).min(9) as f64;
-        let rows = ice.subs;
-        if ice.break_clicks != 0 {
-            return price.min(if rows.len() >= 3 { 4.5 } else { 3.5 });
+        let runner = &self.view.runner;
+        let rows = p.forecast_rows(Some(self.agenda_stats(runner.hand_size)));
+        let active = || {
+            rows.iter()
+                .filter(|r| r.unresolved() && r.passage != Passage::Dormant)
+        };
+        let count = active().count();
+        let forced_tag = p.encounter_tag().is_some();
+        if count == 0 && !forced_tag {
+            return 0.;
         }
-        if stop(p) || rows.iter().any(|s| matches!(s, PreventStealTrash)) {
+        let price = price.unwrap_or(9).min(9) as f64;
+        if matches!(
+            p.printed_break(runner),
+            Some(trace7_rules::cards::ice::PrintedBreak::Clicks { .. })
+        ) {
+            return price.min(if count >= 3 { 4.5 } else { 3.5 });
+        }
+        if active().any(|r| r.effect.end == Some("run") || r.effect.no_steal) {
             return price;
         }
-        if let Some((loss, reserve)) = pass_loss(p) {
+        if let Some(pass) = PoolPass::from_rows(&rows) {
             let spare = if self.view.active.is_corp() && self.view.run.is_none() {
                 3
             } else {
                 0
             };
-            return if self.view.runner.credits + spare >= loss + reserve {
-                price.min(loss as f64)
+            return if pass.available(runner.credits + spare) {
+                price.min(pass.loss as f64)
             } else {
                 price
             };
         }
-        if tag_layer(p) {
-            let r = &self.view.runner;
-            let forced = encounter_tag(p);
-            let deterrent = if r.tags >= 2 || near_win(r, 3) {
+        if forced_tag || tag_rows(&rows) {
+            let deterrent = if runner.effective_tags() >= 2 || near_win(runner, 3) {
                 0.4
-            } else if r.tags > 0 || !self.tag_payoffs() {
+            } else if runner.tagged() || !self.tag_payoffs() {
                 1.
-            } else if forced {
+            } else if forced_tag {
                 3.
             } else {
                 2.
             };
             // An encounter tag must be taken even if every row is broken.
-            return if forced {
+            return if forced_tag {
                 deterrent
             } else {
                 price.min(deterrent)
             };
         }
-        if rows.iter().any(|s| matches!(s, TagUnlessPay { .. })) {
+        if active().any(|row| matches!(row.passage, Passage::TagUnlessPay { .. })) {
             return (price + 1.3).min(2.3);
         }
-        let cap = if let Some(hit) = rows.iter().find_map(|s| match s {
-            Damage(h) => Some(h),
-            _ => None,
-        }) {
-            match hit.after {
-                AfterDamage::OfferJackOut => {
-                    if self.view.runner.hand_size >= 4 {
+        let mut sequence = Sequence::new(runner);
+        let hit = active()
+            .map(|row| sequence.fire(row))
+            .find(|hit| hit.damage > 0);
+        let cap = if let Some(hit) = hit {
+            match hit.passage {
+                Passage::Damage { jack_out: true, .. } => {
+                    if runner.hand_size >= 4 {
                         3.
                     } else {
                         5.
                     }
                 }
-                AfterDamage::EndIf { .. } => 1.9,
-                // Even a free break must spend a finite counter or let
-                // the Corp gain. This is a flat deterrent, not a toll.
-                _ if hit.amount == 1 && rows.iter().any(|s| matches!(s, Gain(_))) => return 0.6,
+                Passage::ConditionalStopOnHit => 1.9,
+                // Even a free break must spend a finite counter or let the
+                // Corp gain. This is a flat deterrent, not a toll.
+                _ if hit.damage == 1 && active().any(|r| matches!(r.passage, Passage::Gain(_))) => {
+                    return 0.6;
+                }
                 _ => 3.1,
             }
-        } else if rows.iter().any(|s| {
+        } else if active().any(|r| {
             matches!(
-                s,
-                PayOr { .. } | CorpPayToContinue(_) | EndUnlessNetDamage(_)
+                r.passage,
+                Passage::PayOr { .. }
+                    | Passage::CorpPayToContinue(_)
+                    | Passage::EndUnlessNetDamage(_)
             )
         }) {
             3.3
-        } else if rows.iter().any(|s| matches!(s, Trash(_) | TrashAll(_))) {
+        } else if active().any(|r| r.effect.trash) {
             2.7
         } else {
             0.9
@@ -1074,34 +1161,15 @@ impl Seat<'_> {
             return true;
         }
         match rules(ice).and_then(|d| d.rez_cost) {
-            Some(RezCost::Forfeit { discount: None, .. }) => {
-                let agendas = self
-                    .view
-                    .corp
-                    .scored
-                    .iter()
-                    .filter(|p| p.id.is_some_and(trace7_rules::cards::rez::forfeitable))
-                    .count();
-                let substitutes = self
-                    .view
-                    .servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|p| {
-                        p.rezzed
-                            && !p.suppressed
-                            && rules(*p)
-                                .is_some_and(|d| d.modifiers.contains(&Modifier::ReplacesForfeit))
-                    })
-                    .count();
-                agendas + substitutes > forfeits
+            Some(cost) if cost.requires_forfeit() => {
+                self.view.corp.forfeit_cost_capacity() > forfeits
             }
             Some(RezCost::DerezIce { subtype, .. }) => self
                 .view
                 .servers
                 .iter()
                 .flat_map(|s| &s.ice)
-                .any(|p| p.rezzed && printed(p).is_some_and(|c| c.has_subtype(subtype))),
+                .any(|p| p.rezzed && p.ice_has_type(subtype)),
             _ => true,
         }
     }
@@ -1127,11 +1195,7 @@ impl Seat<'_> {
                                         self.view.servers.iter().find(|s| {
                                             s.ice.iter().any(|gate| gate.uid == ice.uid)
                                         })?;
-                                    crate::runner::projected_strength(
-                                        ice.id?,
-                                        &site.id,
-                                        ice.suppressed,
-                                    )
+                                    crate::runner::projected_strength(ice.id?, &site.id, ice)
                                 })
                                 .is_some_and(|s| s <= i64::from(max_strength))
                 }
@@ -1419,9 +1483,9 @@ impl Seat<'_> {
                         .any(|e| matches!(e, Effect::Corp(trace7_rules::cards::CorpEffect::Purge)))
                 });
             if !ice.rezzed
-                && rules(ice).is_some_and(|d| {
-                    matches!(d.rez_cost, Some(RezCost::Forfeit { discount: None, .. }))
-                })
+                && rules(ice)
+                    .and_then(|d| d.rez_cost)
+                    .is_some_and(RezCost::requires_forfeit)
             {
                 forfeits += 1;
             }
@@ -1459,11 +1523,11 @@ impl Seat<'_> {
             if let Some((_, price)) = self.encounter_install(ice) {
                 route = Some(route.map_or(price, |held| held.min(price)));
             }
-            let rows = if ice.subs.is_empty() {
-                rules(ice).and_then(|d| d.ice).map_or(0, |i| i.subs.len())
-            } else {
-                ice.subs.len()
-            };
+            let rows = ice
+                .forecast_rows(None)
+                .iter()
+                .filter(|r| r.unresolved())
+                .count();
             if let Some(price) = &mut route {
                 let held = breaker_funds.min(*price);
                 *price -= held;
@@ -1503,33 +1567,11 @@ impl Seat<'_> {
                 && route.is_none()
                 && ice.rezzed
                 && site.ice.first().is_some_and(|p| p.uid == ice.uid)
-                && let Some(rows) = rules(ice).and_then(|d| d.ice).map(|d| d.subs)
-                && rows.len() == ice.subs.len()
+                && rows > 0
             {
-                let mut needed = 0;
-                let mut hits = 0;
-                for row in rows {
-                    match row {
-                        Subroutine::Damage(hit)
-                            if hit.requires.is_none()
-                                && matches!(
-                                    hit.after,
-                                    trace7_rules::cards::ice::AfterDamage::Continue
-                                ) =>
-                        {
-                            hits += i64::from(hit.amount)
-                        }
-                        Subroutine::Resolve(
-                            [
-                                Effect::OptionalDraw(_)
-                                | Effect::IcePick(trace7_rules::cards::ice::Pick::ShuffleIntoDeck),
-                            ],
-                        ) => {}
-                        _ => needed += 1,
-                    }
-                }
+                let (needed, hits) = partial_break(ice, &self.view.runner);
                 if needed > 0
-                    && needed < rows.len()
+                    && needed < rows
                     && let Some(cost) = self
                         .rig()
                         .filter(|p| {
@@ -1564,9 +1606,11 @@ impl Seat<'_> {
                     route = Some(n);
                 }
             }
+            let pass = ice.pool_pass();
             let threat = if self.level == ARCHITECT
-                && let Some((loss, reserve)) = pass_loss(ice)
+                && let Some(pass) = pass
             {
+                let loss = pass.loss;
                 // Drain the pool only once per passed layer. Run credits
                 // cover activations, but never a loss or the reserve test.
                 let bank = if self.view.active.is_corp() && self.view.run.is_none() {
@@ -1575,7 +1619,7 @@ impl Seat<'_> {
                     self.view.runner.credits
                 };
                 let spent = (guard.toll - self.run_funding(site)).max(0);
-                if bank - spent - losses >= loss + reserve && route.is_none_or(|n| loss < n) {
+                if pass.available(bank - spent - losses) && route.is_none_or(|n| loss < n) {
                     losses += loss;
                     if let Some(pool) = &mut power {
                         pool.charge(rows, Some(loss), |g| g.tax += loss as f64);
@@ -1596,7 +1640,7 @@ impl Seat<'_> {
             };
             let flows = self.encounter_funds(ice, &site.id, route);
             let required = stop(ice)
-                || pass_loss(ice).is_some()
+                || pass.is_some()
                 || flows.between + flows.after > 0
                     && ice.subs.iter().any(|r| r.effect.end == Some("unless"));
             if self.level == ARCHITECT {
@@ -1613,17 +1657,19 @@ impl Seat<'_> {
             let charge = |guard: &mut Guard| {
                 if self.level == ARCHITECT
                     && threat > 0.
-                    && let Some(text) = rules(ice).and_then(|d| d.ice)
+                    && rules(ice).is_some_and(|d| d.ice.is_some())
                 {
-                    if text.break_clicks != 0 {
-                        let stops = text
-                            .subs
+                    if let Some(ability @ trace7_rules::cards::ice::PrintedBreak::Clicks { .. }) =
+                        ice.printed_break(&self.view.runner)
+                    {
+                        let stops = ice
+                            .forecast_rows(None)
                             .iter()
-                            .filter(|row| {
-                                matches!(row, Subroutine::EndRun | Subroutine::PreventStealTrash)
+                            .filter(|r| {
+                                r.unresolved() && (r.effect.end == Some("run") || r.effect.no_steal)
                             })
                             .count();
-                        guard.bioroid += i64::from(text.break_clicks) * stops as i64;
+                        guard.bioroid += ability.price(stops).0;
                         guard.bioroid_tax += threat;
                         guard.click_required |= stops != 0 && route.is_none();
                     } else if let Some(price) = route
@@ -1815,27 +1861,15 @@ impl Seat<'_> {
         if card.suppressed {
             return 0;
         }
-        rules(card)
-            .and_then(|d| {
-                d.ai.iter().find_map(|h| match *h {
-                    Hint::AccessDamage {
-                        base,
-                        per_advance,
-                        cost,
-                        ..
-                    } if i64::from(cost) <= bank => {
-                        Some(i64::from(base) + card.counters.advancement * i64::from(per_advance))
-                    }
-                    _ => None,
-                })
-            })
-            .unwrap_or_default()
+        rules(card).map_or(0, |d| {
+            d.access_damage(AccessSite::Installed, bank, card.counters.advancement)
+        })
     }
 
     pub(super) fn redundant_tag(&self, p: &Seen, site: &Server) -> bool {
         self.level > APPRENTICE
             && tag_layer(p)
-            && (self.view.runner.tags >= 2 || site.ice.iter().any(tag_layer))
+            && (self.view.runner.effective_tags() >= 2 || site.ice.iter().any(tag_layer))
     }
 
     /// Only income already guaranteed in the first window can be spent on
@@ -1847,31 +1881,14 @@ impl Seat<'_> {
             .flat_map(|s| &s.root)
             .flat_map(|p| std::iter::once(p).chain(&p.hosted))
             .filter(|p| p.rezzed && !p.suppressed)
-            .map(|p| {
-                let conditional = rules(p)
-                    .into_iter()
-                    .flat_map(|d| d.ai)
-                    .map(|hint| match *hint {
-                        Hint::StartTake(n) => p.counters.credit.min(i64::from(n)),
-                        Hint::StartIncome(n) => i64::from(n),
-                        Hint::StartIncomeIfLargerHq(n)
-                            if self.view.corp.hand_size > self.view.runner.hand_size =>
-                        {
-                            i64::from(n)
-                        }
-                        _ => 0,
-                    })
-                    .sum::<i64>();
-                conditional
-                    + p.id
-                        .into_iter()
-                        .flat_map(|id| effects(id, Event::TurnStarted))
-                        .map(|e| match e {
-                            Effect::Gain(n) => i64::from(n),
-                            Effect::Take(n) => p.counters.credit.min(i64::from(n)),
-                            _ => 0,
-                        })
-                        .sum::<i64>()
+            .filter_map(|p| {
+                Some(
+                    rules(p)?.start_income(trace7_rules::cards::economy::start::Counts {
+                        hq: self.view.corp.hand_size,
+                        grip: self.view.runner.hand_size,
+                        hosted: p.counters.credit,
+                    }),
+                )
             })
             .sum()
     }
@@ -1935,23 +1952,13 @@ impl Seat<'_> {
                 9
             } else if a.kind == "ability" || a.kind == "rez" {
                 let Some(d) = rules(a) else { continue };
-                let Some(mine) = d.ai.iter().find_map(|h| match *h {
-                    Hint::EconomyAction { mode, payout }
-                        if a.kind == "rez" || a.ability_mode == mode =>
-                    {
-                        Some(payout)
-                    }
-                    _ => None,
-                }) else {
+                let Some((ability, mine)) = d
+                    .income_abilities()
+                    .find(|(ability, _)| a.kind == "rez" || a.ability_id == Some(ability.id))
+                else {
                     continue;
                 };
-                let Some(clicks) = d
-                    .abilities
-                    .iter()
-                    .filter_map(|a| a.cost.clicks())
-                    .find(|&n| n > 0)
-                    .map(i64::from)
-                else {
+                let Some(clicks) = ability.cost.clicks().filter(|&n| n > 0).map(i64::from) else {
                     continue;
                 };
                 let uses = self.clicks / clicks;
@@ -1962,13 +1969,7 @@ impl Seat<'_> {
                     .flat_map(|s| &s.root)
                     .find(|p| Some(&p.uid) == a.card.as_ref() && p.rezzed)
                     .map(|p| p.counters.credit);
-                let gross = match mine {
-                    Payout::Fixed(n) => uses * i64::from(n),
-                    Payout::FromCounters(n) => {
-                        (uses * i64::from(n)).min(stored.unwrap_or(i64::MAX))
-                    }
-                    Payout::TakeAllPlus(n) => stored.unwrap_or(0) + i64::from(n),
-                };
+                let gross = mine.repeated(uses, stored);
                 if uses > 0 && gross - cost(a) > uses * clicks {
                     12
                 } else {

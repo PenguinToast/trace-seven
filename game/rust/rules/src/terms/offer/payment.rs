@@ -73,7 +73,8 @@ struct BreakPayment {
     printed: Vec<run::RowId>,
     limit: usize,
     max: usize,
-    pump: Option<(i16, i16, i16, u8)>,
+    rate: crate::terms::BreakRate,
+    pump: Option<(i16, i16, i16, trace7_cards::ice::BreakLimit)>,
 }
 
 impl BreakPayment {
@@ -91,6 +92,7 @@ impl BreakPayment {
             printed: rows(terms.printed),
             limit: terms.limit,
             max: terms.max,
+            rate: terms.rate,
             pump: terms.pump,
         }
     }

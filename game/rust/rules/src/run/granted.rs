@@ -20,7 +20,7 @@ pub enum Grant {
     },
     Break {
         cost: i16,
-        count: u8,
+        count: trace7_cards::ice::BreakLimit,
     },
     Interface,
     PerRow {

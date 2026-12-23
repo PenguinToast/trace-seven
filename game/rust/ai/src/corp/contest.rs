@@ -259,21 +259,16 @@ impl Seat<'_> {
             .keys()
             .filter(|id| self.memory.knowledge.possible(self.opponent, id.name()) > 0)
             .filter_map(|id| {
-                definition(*id)?.play.iter().find_map(|e| match e {
-                    Effect::StartRun(run)
-                        if matches!(
-                            run.target,
-                            trace7_rules::cards::Target::Any
-                                | trace7_rules::cards::Target::Remote
-                                | trace7_rules::cards::Target::Protected
-                        ) =>
-                    {
-                        Some(
-                            i64::from(run.credits).min(first)
-                                - i64::from(id.card().cost.unwrap_or_default()),
-                        )
-                    }
-                    _ => None,
+                let run = definition(*id)?.play_runs().next()?.run;
+                matches!(
+                    run.target,
+                    trace7_rules::cards::Target::Any
+                        | trace7_rules::cards::Target::Remote
+                        | trace7_rules::cards::Target::Protected
+                )
+                .then(|| {
+                    i64::from(run.credits).min(first)
+                        - i64::from(id.card().cost.unwrap_or_default())
                 })
             })
             .max()
@@ -297,12 +292,10 @@ impl Seat<'_> {
         let developing = list.keys().any(|id| {
             self.memory.knowledge.possible(self.opponent, id.name()) > 0
                 && definition(*id).is_some_and(|d| {
-                    d.ai.iter().any(|h| {
-                        matches!(
-                            h,
-                            Hint::EconomyAction { .. } | Hint::ExtraAccess | Hint::Setup(_)
-                        )
-                    })
+                    d.income_abilities().next().is_some()
+                        || d.ai
+                            .iter()
+                            .any(|h| matches!(h, Hint::ExtraAccess | Hint::Setup(_)))
                 })
         });
         (near_win(c, points) || advances == 0 && developing).then_some(36 + toll.min(9))

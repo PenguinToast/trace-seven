@@ -86,8 +86,11 @@ fn use_the_current_face_for_the_tag_price_even_before_a_removal_is_offered() {
         json!({"scorched_earth":2}),
     );
     assert_eq!(p.observe().runner.remove_tag_price, Some(3));
+    assert!(!inspect(&p, |s| s.can_clear_tag_after(4, 8)));
+    assert!(inspect(&p, |s| s.can_clear_tag_after(8, 8)));
     p.game.corp.identity.face = 1;
     assert_eq!(p.observe().runner.remove_tag_price, Some(2));
+    assert!(inspect(&p, |s| s.can_clear_tag_after(4, 8)));
     let mut steps = BTreeSet::new();
     for _ in 0..6 {
         let a = step(&mut p);

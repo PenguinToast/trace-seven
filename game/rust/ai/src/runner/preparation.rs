@@ -107,30 +107,21 @@ impl Seat<'_> {
         if self.installed(&best.id?.card().id) {
             return None;
         }
-        if !d.requires.is_empty()
+        if d.has_play_restrictions()
             || !d.pay_extra.is_empty()
             || d.ai.iter().any(|h| {
                 matches!(
                     h,
                     Hint::DrawBy(_)
-                        | Hint::Refill { draw: 1.., .. }
-                        | Hint::Refill {
-                            lose_click: true,
-                            ..
-                        }
                         | Hint::ExtraDraw
                         | Hint::Setup(Setup::BreakerSearch | Setup::CreditsOrCards)
                 )
             })
-            || d.play.iter().any(|fx| {
-                matches!(
-                    fx,
-                    Effect::Draw(_)
-                        | Effect::GainAndDraw { .. }
-                        | Effect::StartRun(_)
-                        | Effect::LoseClick
-                )
-            })
+            || d.play_runs().next().is_some()
+            || {
+                let terms = d.play_economy();
+                terms.draw > 0 || terms.lose_click
+            }
             || d.breaker.is_some_and(|b| {
                 self.layers()
                     .any(|p| p.rezzed && matches_class(p, b.class) && self.route_price(p).is_none())
@@ -255,34 +246,28 @@ impl Seat<'_> {
                         return None;
                     }
                     definition(id)?
-                        .ai
-                        .iter()
-                        .filter_map(|h| match *h {
-                            Hint::AccessDamage {
-                                cost,
-                                base,
-                                per_advance,
-                                ..
-                            } if i64::from(cost) <= v.corp.credits => {
-                                Some(i64::from(base) + placed * i64::from(per_advance))
-                            }
-                            _ => None,
-                        })
-                        .max()
+                        .ambush(AccessSite::Installed)?
+                        .affordable_damage(v.corp.credits, placed)
                 })
                 .max()
                 .unwrap_or(0);
         }
+        // Without an open registration the fallback is a strategic prior.
+        // The damage still comes from the actual printed access instruction.
+        let Ok(trap) = trace7_rules::id("urtica_cipher") else {
+            return 0;
+        };
         let supported = v
             .corp
             .identity
-            .is_none_or(|id| id.card().faction == "jinteki")
-            || knowledge.threat(None, "urtica_cipher", false)
-            || v.corp
-                .discard
-                .iter()
-                .any(|p| p.id.is_some_and(|id| id.name() == "urtica_cipher"));
-        if supported { 2 + placed } else { 0 }
+            .is_none_or(|id| id.card().faction == trap.card().faction)
+            || knowledge.threat(None, trap.name(), false)
+            || v.corp.discard.iter().any(|p| p.id == Some(trap));
+        if supported {
+            self.single_access_damage(trap, AccessSite::Installed, placed)
+        } else {
+            0
+        }
     }
 
     pub(crate) fn ambush_shortfall(&self, site: &Server, grip: i64) -> bool {
@@ -324,18 +309,11 @@ impl Seat<'_> {
             "draw" if self.view.runner.deck > 0 => step.draw = 1,
             "ability" => {
                 let p = self.rig().find(|p| a.card.as_deref() == Some(&p.uid))?;
-                let payout = rules(p)?.ai.iter().find_map(|hint| match *hint {
-                    Hint::EconomyAction { mode, payout } if mode == a.ability_mode => Some(payout),
-                    _ => None,
-                })?;
-                step.income = match payout {
-                    Payout::FromCounters(n) => {
-                        step.drains_source = p.counters.credit <= i64::from(n);
-                        p.counters.credit.min(i64::from(n))
-                    }
-                    Payout::TakeAllPlus(n) => p.counters.credit + i64::from(n),
-                    Payout::Fixed(n) => i64::from(n),
-                } - cost(a);
+                let payout = a.direct_ability()?.payout?;
+                let gain = payout.amount(p.counters.credit);
+                step.drains_source =
+                    matches!(payout, Payout::FromCounters(_)) && gain == p.counters.credit;
+                step.income = gain - cost(a);
             }
             "play" => {
                 let p = self
@@ -494,12 +472,12 @@ impl Seat<'_> {
         for (i, face) in self.hand.iter().enumerate() {
             let Some(id) = face.id else { continue };
             let Some(d) = definition(id) else { continue };
-            let [Effect::StartRun(plan)] = d.play else {
+            let Some(plan) = d.play_runs().standalone() else {
                 continue;
             };
             let price = i64::from(id.card().cost.unwrap_or_default());
             if price > self.credits + step.income
-                || !d.requires.is_empty()
+                || d.has_play_restrictions()
                 || !d.pay_extra.is_empty()
                 || d.extra_play_clicks > 0
                 || id.card().has_subtype("priority")

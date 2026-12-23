@@ -156,7 +156,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cybersand_harvester",
         &Definition {
-            ai: &[Hint::collect(u8::MAX)],
             timing: Timing {
                 smart_stop: Some(|w| {
                     w.name == "approach-server" && w.runner.approach_funding(w.uid)
@@ -168,9 +167,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             reactions: &[Reaction::fixed(Event::IceRezzed)],
             triggers: &[on(Event::IceRezzed, Effect::Load(2))],
-            abilities: &[crate::ability::cash_out(
+            abilities: &[crate::ability::cash_out_credits(
                 Cost::TrashAndAdvance(0),
-                |p| Effect::Gain(p.credits),
                 |p| Offer {
                     badge: Badge::Verb(Key("Cash out")),
                     cost: Some(Key("Trash this card")),
@@ -206,11 +204,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "behold",
         &Definition {
-            ai: &[crate::ai::Hint::AccessTags { cost: 4, tags: 2 }],
             modifiers: &[Modifier::RevealFromRd],
-            triggers: &[when(Event::AccessedOutsideArchives, |_| {
-                crate::behavior::paid_trigger(Side::Corp, 4, |g| g.tag(2))
-            })],
+            triggers: &[crate::combat::Access::Tags(crate::combat::TagOffer {
+                credits: 4,
+                tags: 2,
+            })
+            .on(Event::AccessedOutsideArchives)],
             ..Definition::EMPTY
         },
     ),
@@ -260,7 +259,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "federal_fundraising",
         &Definition {
-            ai: &[crate::ai::Hint::OptionalStartDraw(1)],
             order_rule: Some(&Rule::Reorder(|result| {
                 (!result.protected).then_some(Orders::DrawIfBare(result.looked))
             })),
@@ -289,8 +287,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "wage_workers",
         &Definition {
-            ai: &[Hint::TrashPriority, Hint::RepeatClick(3)],
-            reactions: &[Reaction::fixed(Event::CorpAction).only_if(|g| g.action_count() == 3)],
+            ai: &[Hint::TrashPriority],
+            reactions: &[Reaction::repeated_action(3)],
             triggers: &[on(Event::CorpAction, Effect::GainClicks(1))],
             ..Definition::EMPTY
         },
@@ -323,10 +321,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         "working_prototype",
         &Definition {
             reactions: &[Reaction::fixed(Event::CardRezzed)],
-            ai: &[Hint::EconomyAction {
-                mode: Some("gain"),
-                payout: Payout::Fixed(3),
-            }],
             triggers: &[on(
                 Event::CardRezzed,
                 Effect::Corp(CorpEffect::ChangePower(1)),
@@ -338,6 +332,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::gain(3)
                 })
                 .mode("gain", 0)
+                .income()
                 .identified(0),
                 action(
                     Cost::ClickPower(5),

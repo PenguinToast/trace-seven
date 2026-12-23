@@ -133,6 +133,9 @@ pub struct Observation {
     pub access_index: usize,
     pub access_total: Option<usize>,
     pub run_bottom_access: bool,
+    /// A destination or toll awaiting the Runner. The previous run may
+    /// still be visible when its result enables this follow-up.
+    pub pending_run: Option<trace7_cards::Run>,
     pub run_events: Vec<RunEvent>,
     pub run_event_count: u64,
     pub corp_shuffles: u64,
@@ -243,15 +246,13 @@ pub struct Player {
     /// Extra copies received at setup, for the owner's card counts.
     pub opening_extras: Vec<PrintId>,
     pub distinct_actions: Option<DistinctActions>,
-    /// Repeated basic actions this turn. Only populated for the active
-    /// Corp observing its own menu, including after a repeated action.
-    pub advances_taken: usize,
     /// Public use of the identity's first-net selection this turn.
     pub net_selection_used: bool,
     /// The announced incoming damage while a replacement is offered.
     pub pending_net: usize,
-    pub installs_taken: usize,
     pub scored: Vec<Card>,
+    /// Active public replacements usable only for mandatory additional costs.
+    pub forfeit_substitutes: usize,
     pub other: Vec<Card>,
     pub visible_hand: Vec<Card>,
     pub limit: i64,
@@ -262,6 +263,8 @@ pub struct Player {
     pub last_successful_run: bool,
     /// At least one successful run so far, including remotes.
     pub successful_run: bool,
+    /// Public continuous modifiers before a particular event's own discount.
+    pub event_adjustment: i16,
     /// Corp-only turn history for advancement costs that depend on
     /// any installation from HQ, including installations of other cards.
     pub installed_hq: bool,
@@ -289,22 +292,41 @@ pub struct Player {
     pub discard: Vec<Card>,
 }
 
+impl Observation {
+    /// Only public counters and point history enter printed damage and tag
+    /// instructions. A planned move changes physical tags, not modifiers.
+    pub fn combat_facts(&self, physical: i64) -> trace7_cards::combat::Facts {
+        let tags = self.runner.tags_with(physical);
+        trace7_cards::combat::Facts {
+            effective_tags: tags.effective,
+            tagged: tags.tagged,
+            scored: self.corp.scored_this_turn as i16,
+            stolen: self.runner.stolen_last_turn as i16,
+        }
+    }
+}
+
 impl Player {
-    pub fn effective_tags(&self) -> i64 {
-        self.effective_tags_with(self.tags)
+    pub fn stop_payment(&self) -> Option<trace7_cards::selection::SitePayment> {
+        crate::definition(self.active_identity?)?
+            .ai
+            .iter()
+            .find_map(|hint| match *hint {
+                trace7_cards::ai::Hint::TrashToStop(cost) => Some(cost),
+                _ => None,
+            })
     }
 
-    pub fn tagged(&self) -> bool {
-        self.tagged_with(self.tags)
+    pub fn forfeitable_agendas(&self) -> impl Iterator<Item = &Card> {
+        self.scored.iter().filter(|p| {
+            p.id.is_some_and(|id| trace7_cards::behavior::Scoring::for_print(id).forfeitable)
+        })
     }
 
-    /// Project a change in counters without spending the Runner's additional tags.
-    pub fn effective_tags_with(&self, physical: i64) -> i64 {
-        (physical.max(0) + self.additional_tags).min(i64::from(u16::MAX))
-    }
-
-    pub fn tagged_with(&self, physical: i64) -> bool {
-        self.effective_tags_with(physical) > 0 || self.always_tagged
+    /// A discount or an effect that requires an actual forfeiture must use
+    /// `forfeitable_agendas` instead.
+    pub fn forfeit_cost_capacity(&self) -> usize {
+        self.forfeitable_agendas().count() + self.forfeit_substitutes
     }
 }
 
@@ -350,8 +372,16 @@ pub enum Orientation {
     Facedown,
 }
 
+/// Active Corp only. Zero means this action already reached its threshold.
+#[derive(Clone, Copy, Debug, Hash, PartialEq)]
+pub struct RefundWindow {
+    pub advance: u8,
+    pub install: u8,
+}
+
 #[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Card {
+    pub refund: Option<RefundWindow>,
     pub used: Vec<bool>,
     pub rez_cost: Option<i64>,
     pub cannot_score: bool,
@@ -399,9 +429,47 @@ pub struct Card {
     /// Already included above, expires after this run or encounter.
     pub temporary_strength: i64,
     pub advancement: Option<i64>,
+    /// A visible agenda whose own text varies with the board, Corp only.
+    pub variable_requirement: Option<crate::corp::AdvancementRequirement>,
+    /// Public server effects on an ice slot. The slot can be facedown.
+    pub virtual_advancement: i16,
     pub counters: Counters,
+    /// Primary classes supplied by an encounter or a hypothetical breaker route.
     pub ice_types: Option<Vec<&'static str>>,
+    /// Complete current subtypes for visible ice whose printed list changed.
+    pub modified_ice_types: Option<Box<[String]>>,
     pub subs: Vec<Row>,
+}
+
+impl Card {
+    pub fn current_ice_types(&self) -> impl Iterator<Item = &str> {
+        let current = self.modified_ice_types.as_deref().unwrap_or_else(|| {
+            self.id
+                .or(self.seen_id)
+                .map_or(&[], |id| id.card().subtypes.as_slice())
+        });
+        let primary: Option<&[&str]> = self.ice_types.as_deref();
+        current
+            .iter()
+            .map(String::as_str)
+            .filter(move |name| {
+                primary.is_none() || !matches!(*name, "barrier" | "code gate" | "sentry")
+            })
+            .chain(primary.into_iter().flatten().copied())
+    }
+
+    pub fn ice_has_type(&self, subtype: &str) -> bool {
+        self.current_ice_types().any(|name| name == subtype)
+    }
+
+    /// Ice text counts both kinds. Only counters.advancement can be spent.
+    pub fn ice_advancement(&self) -> i16 {
+        self.counters
+            .advancement
+            .clamp(0, i64::from(i16::MAX))
+            .saturating_add(i64::from(self.virtual_advancement))
+            .clamp(0, i64::from(i16::MAX)) as i16
+    }
 }
 
 #[derive(Clone, Default, Debug, Hash, PartialEq)]
@@ -415,6 +483,8 @@ pub struct Counters {
 
 #[derive(Default, Debug, Hash, PartialEq)]
 pub struct Run {
+    /// The resolved instruction can identify its source. Both share visibility.
+    pub instruction: Option<trace7_cards::Run>,
     /// The currently approached ice was rezzed on this approach.
     pub rezzed_on_approach: bool,
     pub source: Option<PrintId>,
@@ -433,6 +503,8 @@ pub struct Run {
 
 #[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Row {
+    /// Visible instruction after grants and replacements.
+    pub passage: row::Passage,
     pub granted: bool,
     /// Public preview, including conditional stops. In contrast, the
     /// tactical estimate in `effect` can rule out a dormant stop.
@@ -458,6 +530,17 @@ pub struct Recovery {
 /// always index the visible encounter. No engine handles cross this boundary.
 #[derive(Debug, PartialEq)]
 pub enum Interaction {
+    /// Two immediate consequences offered to this seat. Keep the selected
+    /// branch explicit so a mode name or its position cannot change the choice.
+    Alternatives {
+        selected: trace7_cards::combat::Impact,
+        other: trace7_cards::combat::Impact,
+    },
+    /// The acting Corp knows the card being put in the server. A fresh
+    /// access can present the same exchange again only for some choices.
+    SwapOnAccess {
+        can_repeat: bool,
+    },
     /// Legal installation sites and quoted credit prices for this offered
     /// print. Recomputed after each install in a sequence.
     InstallSites(Vec<(String, i16)>),
@@ -468,6 +551,9 @@ pub enum Interaction {
         trade: bool,
         programs: Vec<Recovery>,
     },
+    /// The active player's actual payment, including a possible waiver of
+    /// the additional cost when playing through another card.
+    RecoverAgenda(trace7_cards::orders::TagPayment),
     /// Public targets of an installed program's rehosting instruction.
     /// The initiating card can differ from the program being moved.
     MoveHost {
@@ -610,6 +696,16 @@ impl Offer {
 
     pub fn direct_ability(&self) -> Option<&'static trace7_cards::Ability> {
         crate::definition(self.id?)?.ability(self.ability_id?)
+    }
+
+    /// Resolve an initiating action by its printed ability identity. A
+    /// destination prompt instead uses the already resolved instruction.
+    pub fn run_start(&self) -> Option<trace7_cards::RunStep> {
+        match self.kind {
+            "play" => crate::definition(self.id?)?.play_runs().next(),
+            "ability" => self.direct_ability()?.runs().next(),
+            _ => None,
+        }
     }
 
     pub fn direct_break(&self) -> Option<&ObservedBreak> {

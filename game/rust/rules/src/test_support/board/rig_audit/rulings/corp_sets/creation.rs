@@ -19,7 +19,7 @@ fn tyr_protects_the_end_the_run_row_and_research_only_derezzes_after_the_last_br
     let research = cast(&mut b, "bioroid_efficiency_research", &[Card(ice)]);
     assert_eq!(piece(&b, research).host, Some(ice));
     encounter(&mut b, "rd");
-    run::select(&mut b.game, ice, 2).unwrap();
+    run::select(&mut b.game, ice, trace7_cards::ice::BreakLimit::Fixed(2)).unwrap();
     let sub = Action::Encounter(AccessChoice::Sub(0));
     exact(&mut b, sub);
     let last = Action::Encounter(AccessChoice::Sub(1));
@@ -31,7 +31,7 @@ fn tyr_protects_the_end_the_run_row_and_research_only_derezzes_after_the_last_br
     let rows = &b.game.run.as_ref().unwrap().subs;
     assert!(rows[0].broken && !rows[1].broken);
     assert!(piece(&b, ice).rezzed);
-    run::select(&mut b.game, ice, 1).unwrap();
+    run::select(&mut b.game, ice, trace7_cards::ice::BreakLimit::Fixed(1)).unwrap();
     let last = Action::Encounter(AccessChoice::Sub(1));
     if b.game.actions().contains(&last) {
         exact(&mut b, last);

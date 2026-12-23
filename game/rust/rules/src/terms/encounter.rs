@@ -14,14 +14,14 @@ use serde::Serialize;
 use trace7_cards::{
     Modifier,
     ability::PumpOffer,
-    ice::{BreakPayment, InterfaceCost, break_capacity},
+    ice::{BreakLimit, BreakPayment, InterfaceCost},
 };
 
 /// The cost of a single activation and how many eligible rows it can cover.
 /// This is distinct from the affordable maximum across repeated uses.
 #[derive(Clone, Copy, Default, Debug, Serialize, PartialEq, Eq)]
 pub struct BreakRate {
-    pub per: usize,
+    pub per: BreakLimit,
     pub credits: i16,
     pub clicks: u8,
     pub payment: BreakPayment,
@@ -32,16 +32,8 @@ pub struct BreakRate {
 }
 
 impl BreakRate {
-    /// A variable-price purchase commits to exactly the chosen number,
-    /// including 255. Only printed rates use the "any number" sentinel.
     pub fn capacity(self, rows: usize) -> usize {
-        if !self.exact
-            && let Ok(per) = u8::try_from(self.per)
-        {
-            break_capacity(per, rows)
-        } else {
-            self.per
-        }
+        self.per.capacity(rows)
     }
 }
 
@@ -63,7 +55,7 @@ pub struct BreakQuote<Source, Ice, Row> {
     pub printed: Vec<usize>,
     pub limit: usize,
     pub max: usize,
-    pub pump: Option<(i16, i16, i16, u8)>,
+    pub pump: Option<(i16, i16, i16, BreakLimit)>,
 }
 
 /// Total debit for a particular set of rows, including the one-time pump.
@@ -84,12 +76,12 @@ pub struct FullBreakTerms {
     pub rows: Vec<run::RowId>,
     pub cost: BreakCost,
     pub(crate) activation: Action,
-    pub(crate) pump: Option<(i16, i16, i16, u8)>,
+    pub(crate) pump: Option<(i16, i16, i16, BreakLimit)>,
 }
 
 impl<Source, Ice, Row> BreakQuote<Source, Ice, Row> {
     pub fn cost(&self, rows: &[usize]) -> Option<BreakCost> {
-        if !self.accepts(rows) || self.rate.per == 0 {
+        if !self.accepts(rows) || self.rate.per == BreakLimit::Fixed(0) {
             return None;
         }
         let activations = rows.len().div_ceil(self.rate.capacity(self.max));
@@ -117,7 +109,7 @@ impl<Source, Ice, Row> BreakQuote<Source, Ice, Row> {
     pub fn accepts_count(&self, count: usize) -> bool {
         count > 0
             && count <= self.max
-            && (!self.rate.exact || count == self.rate.per)
+            && (!self.rate.exact || self.rate.per == BreakLimit::Fixed(count))
             && (!self.rate.fixed_batch
                 || count == self.max
                 || count.is_multiple_of(self.rate.capacity(self.max).max(1)))
@@ -345,7 +337,7 @@ impl Game {
         {
             let mut terms = self.break_terms(r, uid, plan.max);
             terms.rate = BreakRate {
-                per: usize::from(plan.per),
+                per: plan.per,
                 credits: plan.price,
                 payment: plan.payment,
                 ..Default::default()
@@ -376,10 +368,10 @@ impl Game {
         } else {
             r.subs.len()
         };
-        let max = activations.saturating_mul(break_capacity(per, r.subs.len()));
+        let max = activations.saturating_mul(usize::from(per));
         let mut q = self.break_terms(r, source, max);
         q.rate = BreakRate {
-            per: usize::from(per),
+            per: BreakLimit::Fixed(usize::from(per)),
             credits,
             clicks,
             ..Default::default()
@@ -397,10 +389,10 @@ impl Game {
         if let Some(r) = &self.run
             && let InterfaceCost::TrashGrip(grip) = terms.cost
         {
-            let mut q = self.break_terms(r, uid, break_capacity(terms.amount, r.subs.len()));
+            let mut q = self.break_terms(r, uid, usize::from(terms.amount));
             q.rate = BreakRate {
                 credits,
-                per: usize::from(terms.amount),
+                per: BreakLimit::Fixed(usize::from(terms.amount)),
                 grip,
                 ..Default::default()
             };
@@ -463,16 +455,20 @@ impl Game {
                     if self.preferred_break(p).is_some() {
                         return;
                     }
-                    let Some(plan) = run::break_plan(self, uid).filter(|p| p.times == 0) else {
+                    let Some(plan) = run::break_plan(self, uid).filter(|p| {
+                        p.times == 0
+                            && p.price == cost
+                            && matches!(c, Break { count, .. } if count == p.per)
+                    }) else {
                         return;
                     };
                     let mut quote = self.break_terms(r, uid, plan.max);
                     quote.full &= plan.full.is_some() || plan.payment == BreakPayment::Credits;
                     quote.rate = BreakRate {
                         credits: plan.price,
-                        per: usize::from(plan.per),
+                        per: plan.per,
                         payment: plan.payment,
-                        fixed_batch: plan.per > 1
+                        fixed_batch: matches!(plan.per, BreakLimit::Fixed(2..))
                             && run::breaker(self, p.id).is_some_and(|b| b.fixed_batch),
                         ..Default::default()
                     };
@@ -493,7 +489,7 @@ impl Game {
                     let mut q = self.break_terms(r, uid, count);
                     q.rate = BreakRate {
                         credits: cost,
-                        per: count,
+                        per: BreakLimit::Fixed(count),
                         exact: true,
                         ..Default::default()
                     };
@@ -509,7 +505,7 @@ impl Game {
                         t.activation = true;
                         let mut q = self.break_terms(r, ice, 1);
                         q.rate = BreakRate {
-                            per: 1,
+                            per: BreakLimit::Fixed(1),
                             grip: 1,
                             ..Default::default()
                         };

@@ -71,9 +71,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "wake_implant_v2a_jrj",
         &Definition {
-            ai: &[crate::ai::Hint::HqReward {
-                power_cap: Some(WAKE_ACCESS_LIMIT),
-            }],
             reactions: &[
                 Reaction::fixed(Event::SuccessfulHq),
                 Reaction::when(Event::RdBreach, |g| g.power() > 0),

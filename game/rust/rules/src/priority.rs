@@ -774,7 +774,7 @@ impl RunnerTiming for Game {
         r.subs.iter().any(|s| !s.broken && !s.fired) || can_remove(self, ice)
     }
 
-    fn unrezzed_setup(&self, uid: Uid, activation: i16, base: i16) -> bool {
+    fn unrezzed_program_search(&self, uid: Uid, base: i16) -> bool {
         if !self
             .run
             .as_ref()
@@ -785,6 +785,11 @@ impl RunnerTiming for Game {
             return false;
         }
         let Some(p) = self.piece(uid) else {
+            return false;
+        };
+        let Some(activation) =
+            definition(p.id).and_then(crate::cards::Definition::program_search_fee)
+        else {
             return false;
         };
         // Quote a possible install, not the contents of the hidden stack.

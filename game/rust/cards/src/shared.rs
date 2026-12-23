@@ -1,5 +1,5 @@
 //! Reusable constructors and vocabulary for declarative card definitions.
-use crate::{Breaker, Class, Effect, Ice, Pump, Subroutine};
+use crate::{Breaker, Class, Effect, Ice, Pump, Subroutine, ice::BreakLimit};
 
 /// Quote the last installment even when its consequences prevent Smart
 /// ordering. Only the card knows when it trashes itself and what follows.
@@ -86,6 +86,7 @@ pub(crate) const fn ice(subs: &'static [Subroutine]) -> Ice {
         extra: None,
         rez_adjustment: None,
         server_label: None,
+        encounter_impact: None,
         encounter_drain: None,
         paid_lock: None,
         break_clicks: 0,
@@ -98,7 +99,7 @@ pub(crate) const fn breaker(class: Class, pump_cost: i16, pump: Pump) -> Breaker
         class,
         payment: crate::ice::BreakPayment::Credits,
         break_cost: 1,
-        break_count: 1,
+        break_count: BreakLimit::Fixed(1),
         fixed_batch: false,
         target_strength: crate::ice::StrengthRule::Normal,
         pump_cost,
@@ -107,10 +108,18 @@ pub(crate) const fn breaker(class: Class, pump_cost: i16, pump: Pump) -> Breaker
     }
 }
 
-pub(crate) const fn fixed(class: Class, price: i16, count: u8, fee: i16, boost: i16) -> Breaker {
+pub(crate) const fn fixed(class: Class, price: i16, count: usize, fee: i16, boost: i16) -> Breaker {
     Breaker {
         break_cost: price,
-        break_count: count,
+        break_count: BreakLimit::Fixed(count),
+        ..breaker(class, fee, Pump::Fixed(boost))
+    }
+}
+
+pub(crate) const fn unlimited(class: Class, price: i16, fee: i16, boost: i16) -> Breaker {
+    Breaker {
+        break_cost: price,
+        break_count: BreakLimit::Any,
         ..breaker(class, fee, Pump::Fixed(boost))
     }
 }
@@ -139,21 +148,6 @@ pub(crate) const VIRUS_WEAKENER: crate::Definition = {
     }
 };
 
-/// The Runner can always take the tag. The choice machinery applies it
-/// directly when the Runner cannot afford the alternative.
-pub(crate) fn tag_unless_paid<const COST: i16>(
-    _: &crate::behavior::Context,
-) -> crate::behavior::Decision {
-    use crate::behavior::{Branch, Choice, Decision, Label, Price, Prompt};
-    use prelude::{Number, Side};
-    Decision::Choose(Choice {
-        side: Side::Runner,
-        prompt: Prompt::Message(Number("Avoid {0} tag?", 1)),
-        yes: Branch::new(Label::TakeTags(1), |g| g.tag(1)),
-        no: Branch::new(Label::Pay, |_| Ok(())).paying(Price::credits(COST)),
-    })
-}
-
 pub(crate) fn offer_corp_credit(_: &crate::behavior::Context) -> crate::behavior::Decision {
     use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
     use prelude::{Number, Side};
@@ -166,13 +160,14 @@ pub(crate) fn offer_corp_credit(_: &crate::behavior::Context) -> crate::behavior
 }
 
 pub(crate) mod prelude {
-    pub(crate) use super::{breaker, fixed, ice};
+    pub(crate) use super::{breaker, fixed, ice, unlimited};
     pub(crate) use crate::ability::{
         Badge, Encounter, Label, Offer, Quick, Requirement,
         Text::{Key, Number, Source},
         action, click, collect, encounter,
     };
-    pub(crate) use crate::ai::{Hint, Payout};
+    pub(crate) use crate::ai::Hint;
+    pub(crate) use crate::ice::BreakLimit;
     pub(crate) use crate::reactions::{Change, Hint as OrderHint, Reaction};
     pub(crate) use crate::{
         Access as AccessCount, Breaker, Class, Condition, CorpEffect, Cost, Definition, Dividend,

@@ -90,7 +90,13 @@ impl Board<'_> {
         card.id = Some(p.id);
         card.rezzed = p.rezzed;
         card.cannot_score = g.cannot_score(p.uid);
-        card.advancement = self.visible_requirement(p);
+        if p.id.card().kind == Kind::Agenda {
+            let requirement = g.advancement_requirement(p);
+            card.advancement = Some(requirement.total().into());
+            if self.seat == Corp && definition(p.id).is_some_and(|d| d.requirement.is_some()) {
+                card.variable_requirement = Some(requirement);
+            }
+        }
         if installed || matches!(zone, Zone::Scored | Zone::CorpScored | Zone::Identity) {
             card.used = self.uses(p);
         }
@@ -114,6 +120,13 @@ impl Board<'_> {
                 .iter()
                 .any(|&(_, uid)| uid == p.uid);
         let rule = definition(p.id);
+        if self.seat == Corp
+            && g.active == Corp
+            && !card.suppressed
+            && let Some(refund) = rule.and_then(|d| d.repeat_refund())
+        {
+            card.refund = g.refund_window(p.handle, refund);
+        }
         if p.id.card().side == Runner {
             if rule.is_some_and(|d| {
                 d.modifiers.iter().any(|m| {
@@ -122,7 +135,7 @@ impl Board<'_> {
                         trace7_cards::Modifier::StealthPump(_)
                             | trace7_cards::Modifier::MixedStealthPump { .. }
                     )
-                })
+                }) || d.abilities.iter().any(|a| a.stealth_break().is_some())
             }) {
                 card.stealth = crate::pay::stealth(g, p.uid).into();
             }
@@ -198,6 +211,7 @@ impl Board<'_> {
         let Some(ice) = rule.and_then(|d| d.ice) else {
             return card;
         };
+        card.modified_ice_types = g.modified_ice_types(p);
         let live = g
             .run
             .as_ref()
@@ -242,56 +256,41 @@ impl Board<'_> {
         let g = self.g;
         // A previous unresolved instruction may still change the condition.
         // Only resolve a stop now if every live predecessor is itself a
-        // pure stop. Reassess after breaks and payments, never on a forecast.
-        run::displayed_subroutines(g, p).scan(live.is_some(), move |stable, (slot, sub)| {
+        // pure stop. Keep speculative prices separate from a live safe-to-fire flag.
+        run::displayed_subroutines(g, p).scan(true, move |stable, (slot, sub)| {
             let prevented = live.is_some_and(|r| r.row_end_prevented(slot));
             let status = live.and_then(|r| r.subs.get(slot?));
             let replaces = slot.and_then(|i| replacement(g, p, i));
-            let mut effect = if let Some(rule) = replaces {
-                Consequence {
-                    damage: Some(rule.net.into()),
-                    ..Default::default()
-                }
-            } else {
-                row::consequence(p.id, sub).unwrap_or_default()
-            };
-            // Read the visible instruction once, after any replacement
-            // and before evaluating whether its condition will hold.
-            let displayed_end = !prevented && effect.end.is_some();
-            effect.advance = replaces.is_none()
-                && matches!(sub.instruction, trace7_cards::Subroutine::OptionalAdvance);
+            let mut row = Row::visible(p.id, sub, replaces.map(|r| u16::from(r.net)));
+            if let Some(status) = status {
+                row.granted = status.granted;
+                row.broken = status.broken;
+                row.fired = status.fired;
+            }
             use trace7_cards::Subroutine::{EndIf, EndRun};
             if *stable
                 && replaces.is_none()
                 && let EndIf(test) = sub.instruction
             {
-                if test(g.stats()) {
-                    effect.end = Some("run");
-                } else {
-                    effect.end = None;
-                    effect.safe_to_fire = true;
+                let active = test.met(g.stats());
+                if live.is_some() {
+                    row.resolve_stop(active);
+                } else if !active {
+                    // A speculative price can ignore this row, while the
+                    // permanent board still displays its conditional stop.
+                    row.passage = row::Passage::Dormant;
                 }
             }
-            if prevented
-                && matches!(sub.instruction, EndRun | EndIf(_))
-                && effect.end.take().is_some()
-            {
-                effect.safe_to_fire = true;
+            row.displayed_end &= !prevented;
+            if prevented && matches!(sub.instruction, EndRun | EndIf(_)) && replaces.is_none() {
+                row.resolve_stop(false);
             }
-            if !status.is_some_and(|s| s.broken || s.fired)
+            if row.unresolved()
                 && (replaces.is_some() || !matches!(sub.instruction, EndIf(_) | EndRun))
             {
                 *stable = false;
             }
-            Some(Row {
-                granted: status.map_or_else(|| sub.is_granted(), |s| s.granted),
-                displayed_end,
-                loses_clicks: replaces.is_none()
-                    && matches!(sub.instruction, trace7_cards::Subroutine::LoseClicks(_)),
-                broken: status.is_some_and(|s| s.broken),
-                fired: status.is_some_and(|s| s.fired),
-                effect,
-            })
+            Some(row)
         })
     }
 
@@ -336,6 +335,11 @@ impl Board<'_> {
             face: p.identity.face,
             limit: g.hand_limit(owner) as i64,
             scored: p.scored.iter().map(|q| self.observed(q, zone)).collect(),
+            forfeit_substitutes: if owner == Corp {
+                g.forfeit_substitutes().count()
+            } else {
+                0
+            },
             other: self
                 .off_board(owner)
                 .map(|(q, disposition)| self.observed(q, disposition.zone()))
@@ -368,14 +372,6 @@ impl Board<'_> {
                     && let Some(history) = &g.repeats
                 {
                     use crate::corp::history::Repeat;
-                    stats.advances_taken = history
-                        .iter()
-                        .filter(|key| **key == Repeat::Advance)
-                        .count();
-                    stats.installs_taken = history
-                        .iter()
-                        .filter(|key| **key == Repeat::Install)
-                        .count();
                     stats.distinct_actions =
                         g.distinct_actions(history.len()).then(|| DistinctActions {
                             count: history.len(),
@@ -395,6 +391,7 @@ impl Board<'_> {
             }
             Runner => {
                 stats.successful_run = g.active == Runner && !g.successful.is_empty();
+                stats.event_adjustment = crate::runner::event_adjustment(g);
                 stats.trashable_access = g.trashable_access_visible_to(self.seat);
                 if self.seat == Runner {
                     stats.remove_tag_price = Some(g.remove_tag_price().into());
@@ -443,6 +440,13 @@ impl Board<'_> {
         stats
     }
 
+    /// Only the slot and active, face-up server modifiers affect this
+    /// bonus. No name or printed restriction from a hidden ice is read.
+    fn ice_slot(&self, p: &Piece, mut card: Card) -> Card {
+        card.virtual_advancement = self.g.advancement(p).saturating_sub(p.advancement);
+        card
+    }
+
     fn run_state(&self) -> Option<Run> {
         let g = self.g;
         let live = g.run.as_ref()?;
@@ -461,6 +465,7 @@ impl Board<'_> {
                     .any(|q| q.uid == p.uid && self.other_zone(q) != Zone::Hand)
         });
         Some(Run {
+            instruction: source.map(|_| r.spec),
             rezzed_on_approach: r.ice.is_some_and(|uid| r.rezzed_on_approach.contains(&uid)),
             source_handle: source.map(|p| g.handle(p)),
             phase: live.displayed_phase().name(),
@@ -472,7 +477,7 @@ impl Board<'_> {
             ice: r
                 .ice
                 .and_then(|uid| g.piece(uid))
-                .map(|p| self.observed(p, Zone::Installed)),
+                .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
             no_access: r.breaks.no_access || r.access_limit == Some(0),
             no_steal: r.locked && !r.single_access,
             no_spend: r.no_spend,
@@ -526,6 +531,14 @@ impl Game {
         // decision. Share only the same seat's installed projection for that
         // physical copy. A suspended run may display a different encounter.
         let run = b.run_state();
+        let pending_run = match &self.runner_pending {
+            Some(
+                runner::Pending::Route { spec, .. }
+                | runner::Pending::RunToll { spec, .. }
+                | runner::Pending::ScoreToll { spec, .. },
+            ) if seat == Runner && self.phase == Phase::Runner => Some(*spec),
+            _ => None,
+        };
         let displayed = self
             .run
             .as_ref()
@@ -842,6 +855,7 @@ impl Game {
             access_server: access.map(|(server, _, _)| server.to_owned()),
             access_index: access.map_or(0, |(_, index, _)| index),
             access_total: access.and_then(|(_, _, total)| total),
+            pending_run,
             run_bottom_access: self
                 .run
                 .as_ref()
@@ -884,7 +898,7 @@ impl Game {
                         .collect(),
                     marked: self.runner_state.mark.as_ref() == Some(&s.id),
                     root: b.installations(s.root.iter()),
-                    ice: s.ice.iter().map(installed).collect(),
+                    ice: s.ice.iter().map(|p| b.ice_slot(p, installed(p))).collect(),
                 })
                 .collect(),
             offers: menu

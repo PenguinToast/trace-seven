@@ -241,6 +241,14 @@ impl Offer {
                 self.interaction = Some(Interaction::PlaceAdvancement(n));
                 g.placement_offer().purpose
             }
+            CorpEffect::SelectCards(Selection::SwapOnAccess) => {
+                let can_repeat = g.piece(uid).is_some_and(|p| {
+                    trace7_cards::effects(p.id, trace7_cards::Event::AccessedInstalled)
+                        .any(|e| e == Effect::Corp(action))
+                });
+                self.interaction = Some(Interaction::SwapOnAccess { can_repeat });
+                None
+            }
             CorpEffect::SelectCards(Selection::Transfer { from: None, .. }) => Some("moveFrom"),
             CorpEffect::Forfeit { .. } => Some("forfeit"),
             CorpEffect::RepeatScore { .. } => Some("repeatScore"),

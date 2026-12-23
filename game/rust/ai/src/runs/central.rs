@@ -17,13 +17,9 @@ pub(crate) struct Alternate {
 impl Seat<'_> {
     pub(crate) fn alternate(&self, via: PrintId) -> Option<Alternate> {
         let d = definition(via)?;
-        let (run, clicks) = d.abilities.iter().find_map(|ability| {
-            let clicks = ability.cost.clicks()?;
-            ability.effects().iter().find_map(|e| match e {
-                Effect::StartRun(r) => Some((r, i64::from(clicks))),
-                _ => None,
-            })
-        })?;
+        let (run, clicks) = d
+            .run_abilities()
+            .find_map(|(ability, step)| Some((step.run, i64::from(ability.cost.clicks()?))))?;
         let entry = match run.target {
             Target::Archives => Central::Archives,
             Target::Hq => Central::Hq,

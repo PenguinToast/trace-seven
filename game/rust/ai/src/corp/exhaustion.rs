@@ -1,6 +1,7 @@
 //! A card left in R&D can fund another scoring turn. Reserve forced
 //! draws until a score wins before its own triggers resolve.
 use super::*;
+use trace7_rules::cards::economy::FollowUp;
 
 impl Seat<'_> {
     pub(crate) fn spends_last_turns(&self, draws: i64) -> bool {
@@ -39,41 +40,39 @@ impl Seat<'_> {
 
     /// A quoted free play still performs the operation's full draw.
     pub(super) fn operation_draw(&self, a: &Offer) -> Option<i64> {
-        let name = a.id?.name();
         let c = &self.view.corp;
-        let (priority, draws) = match name {
-            "top_down_solutions" | "corporate_hospitality" | "sudden_commandment" => (93, 2),
-            "mindscaping" if self.view.runner.effective_tags() > 0 => return Some(90),
-            "sprint" | "mindscaping" => (90, 1),
-            _ => {
-                let (credits, draw) = rules(a)?.ai.iter().find_map(|h| match h {
-                    Hint::Refill {
-                        credits,
-                        draw: n @ 1..,
-                        lose_click: false,
-                    } => Some((i64::from(*credits), i64::from(*n))),
-                    _ => None,
-                })?;
-                if c.deck <= draw || self.spends_last_turns(draw) {
+        let d = rules(a)?;
+        let tags = card_tags(self.view.runner.effective_tags());
+        let terms = match d.optional_draw(tags) {
+            Some((_, true)) => return Some(90),
+            Some((terms, false)) => terms,
+            None => self.quote_income(d.play_economy(), cost(a)),
+        };
+        if terms.draw == 0 || terms.lose_click {
+            return None;
+        }
+        let priority = match terms.follow_up {
+            FollowUp::Install | FollowUp::Play | FollowUp::Recover => 93,
+            FollowUp::Return(_) => 90,
+            FollowUp::None => {
+                if c.deck <= terms.draw || self.spends_last_turns(terms.draw) {
                     return Some(0);
                 }
                 let room = self.hand.len() as i64 <= c.limit;
-                if credits == 0 {
+                if terms.credits == 0 {
                     return Some(if room { 60 } else { 0 });
                 }
-                // An operation that refills HQ is worth one more credit of
-                // tempo only when the drawn card can usefully replace it.
-                let net = credits - i64::from(printed(a)?.cost.unwrap_or(0)) + i64::from(room);
+                // A refill is worth one more credit of tempo only when the
+                // drawn card can usefully replace the operation.
+                let net = terms.credits - cost(a) + i64::from(room);
                 return Some(self.net_income_priority(net));
             }
-        };
-        let peak = match name {
-            "sprint" => 3,
-            "mindscaping" => 2,
-            _ => draws,
+            _ => return None,
         };
         Some(
-            if self.opponent.is_some() && (c.deck < peak || self.spends_last_turns(draws)) {
+            if self.opponent.is_some()
+                && (c.deck < terms.draw || self.spends_last_turns(terms.net_draw()))
+            {
                 0
             } else {
                 priority
@@ -84,29 +83,32 @@ impl Seat<'_> {
     pub(crate) fn draw_reserve(&self, a: &Offer) -> Option<i64> {
         match a.kind {
             "play" => self.operation_draw(a),
-            "ability"
-                if a.id?.name() == "next_big_thing"
-                    && self.opponent.is_some()
-                    && self.view.corp.deck >= 4 =>
-            {
-                if self.hand.iter().filter(agenda).count() >= 2
-                    || self.hq_risk(None, self.installed_accesses("hq") as usize).1 >= 0.25
-                {
-                    return Some(100);
+            "ability" => {
+                let terms = a.direct_ability()?.economy(0);
+                let deck = self.view.corp.deck;
+                match terms.follow_up {
+                    FollowUp::ReturnAny if self.opponent.is_some() && deck >= terms.draw => {
+                        if self.hand.iter().filter(agenda).count() >= 2
+                            || self.hq_risk(None, self.installed_accesses("hq") as usize).1 >= 0.25
+                        {
+                            return Some(100);
+                        }
+                        (self.hand.len() as i64 + 2 <= self.view.corp.limit).then_some(80)
+                    }
+                    FollowUp::Install if terms.draw > 0 => Some(
+                        if deck <= terms.draw || self.spends_last_turns(terms.draw) {
+                            0
+                        } else if self.level == ARCHITECT
+                            && deck > terms.draw + 2
+                            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+                        {
+                            180
+                        } else {
+                            82
+                        },
+                    ),
+                    _ => None,
                 }
-                (self.hand.len() as i64 + 2 <= self.view.corp.limit).then_some(80)
-            }
-            "ability" if a.id?.name() == "humanoid_resources" => {
-                Some(if self.view.corp.deck <= 3 || self.spends_last_turns(3) {
-                    0
-                } else if self.level == ARCHITECT
-                    && self.view.corp.deck > 5
-                    && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
-                {
-                    180
-                } else {
-                    82
-                })
             }
             "score" if self.opponent.is_some() => {
                 let card = self

@@ -584,6 +584,15 @@ mod tests {
         let route = Offer {
             kind: "ability",
             id: print,
+            ability_id: Some(
+                definition(print.unwrap())
+                    .unwrap()
+                    .run_abilities()
+                    .next()
+                    .unwrap()
+                    .0
+                    .id,
+            ),
             ..Default::default()
         };
         let plan = runs::run_plan(&route).unwrap();

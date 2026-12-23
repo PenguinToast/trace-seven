@@ -1,10 +1,15 @@
 use crate::ability::PassCoverage;
+use crate::ice::AlternateContext;
 use crate::limits::{TurnLimit, Usage};
 use crate::selection::{ExchangeTerms, IceExchange, IceScope, PartnerPrompt};
 use crate::shared::prelude::*;
 
-fn installed_now(p: &dyn crate::ice::Strength) -> Option<&'static str> {
-    (!p.installed_this_turn()).then_some("Only on the turn this card was installed.")
+fn installed_now(p: AlternateContext) -> Option<&'static str> {
+    (!p.installed_this_turn).then_some("Only on the turn this card was installed.")
+}
+
+fn three_virtual_resources(p: AlternateContext) -> Option<&'static str> {
+    (p.virtual_resources < 3).then_some("Requires 3 installed virtual resources.")
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -15,9 +20,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             alternate_break: Some(crate::ice::Alternate {
                 class: Class::CodeGate,
                 credits: 1,
-                requires: |p| {
-                    (p.virtual_resources() < 3).then_some("Requires 3 installed virtual resources.")
-                },
+                requires: three_virtual_resources,
             }),
             break_mode: Some(crate::ability::AbilityMode {
                 id: Some("virtual"),
@@ -116,7 +119,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "euler",
         &Definition {
-            ai: &[crate::ai::Hint::AlternateOnInstall],
             breaker: Some(fixed(Class::CodeGate, 2, 2, 1, 1)),
             alternate_break: Some(crate::ice::Alternate {
                 class: Class::CodeGate,
@@ -129,7 +131,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "penrose",
         &Definition {
-            ai: &[crate::ai::Hint::AlternateOnInstall],
             breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),
             modifiers: &[Modifier::StealthPump(3)],
             alternate_break: Some(crate::ice::Alternate {
@@ -143,13 +144,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "odore",
         &Definition {
-            breaker: Some(fixed(Class::Sentry, 2, u8::MAX, 3, 3)),
+            breaker: Some(unlimited(Class::Sentry, 2, 3, 3)),
             alternate_break: Some(crate::ice::Alternate {
                 class: Class::Sentry,
                 credits: 0,
-                requires: |p| {
-                    (p.virtual_resources() < 3).then_some("Requires 3 installed virtual resources.")
-                },
+                requires: three_virtual_resources,
             }),
             ..Definition::EMPTY
         },
@@ -215,12 +214,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     w.runner.hidden_install_window(w.name)
                         || (w.name == "approach-ice"
                             && !w.passed_setup
-                            && w.runner.unrezzed_setup(w.uid, 2, 1))
+                            && w.runner.unrezzed_program_search(w.uid, 1))
                 }),
                 on_pass: Some(|w| {
                     (w.name == "approach-ice"
                         && !w.passed_setup
-                        && w.runner.unrezzed_setup(w.uid, 2, 1))
+                        && w.runner.unrezzed_program_search(w.uid, 1))
                     .then_some(crate::eligibility::Pass::FirstSetup)
                 }),
                 ..crate::eligibility::Timing::DEFAULT

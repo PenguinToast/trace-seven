@@ -1,5 +1,6 @@
 use crate::ability::Text;
 use crate::behavior::{Branch, Choice, Count, Damage, Decision, Label as Answer, Prompt, when};
+use crate::combat::Impact;
 use crate::ice::{Hit, Risk};
 
 pub(super) const FREE_REVERSE: crate::orders::Rule =
@@ -19,6 +20,10 @@ fn turn_over(name: &str) -> Result<Effect, &'static str> {
 }
 use crate::ice::Subroutine::{EndRun, Resolve, RunnerGain};
 use crate::shared::prelude::*;
+
+fn anglerfish(advancement: usize) -> Option<Impact> {
+    (advancement > 0).then_some(Impact::Damage(Damage::Net, 1))
+}
 
 pub(super) const CARDS: crate::Definitions = &[
     (
@@ -52,7 +57,7 @@ pub(super) const CARDS: crate::Definitions = &[
             })],
             ice: Some(ice(&[
                 Subroutine::OnFire(Risk::None),
-                Subroutine::EndIf(|g| g.corp_credits >= 20),
+                Subroutine::end_if(|g| g.corp_credits >= 20),
             ])),
             ..Definition::EMPTY
         },
@@ -92,15 +97,10 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_bouncer",
         &Definition {
-            ai: &[crate::ai::Hint::StopOnRezUnless("fracter")],
-            triggers: &[when(Event::Rezzed, |_| {
-                Decision::Apply(|g| {
-                    if g.count(Count::InstalledRunnerSubtype("fracter")) == 0 {
-                        g.queue(&[Effect::FirePrinted(0), Effect::FirePrinted(1)])?;
-                    }
-                    Ok(())
-                })
-            })],
+            triggers: &[crate::ice::Instruction::fire_on_rez_unless(
+                "fracter",
+                &[Effect::FirePrinted(0), Effect::FirePrinted(1)],
+            )],
             ice: Some(ice(&[Subroutine::Gain(2), EndRun])),
             ..Definition::EMPTY
         },
@@ -254,10 +254,9 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_foxtrot",
         &Definition {
-            ai: &[crate::ai::Hint::RunEventFace("reboot_blockade")],
-            reactions: &[Reaction::when(Event::RunStarted, |g| g.run_event())],
-            triggers: &[when(Event::RunStarted, |_| {
-                Decision::Apply(|g| g.queue(&[turn_over("reboot_blockade")?]))
+            reactions: &[Reaction::on_run(Event::RunStarted, |run| run.run_event())],
+            triggers: &[crate::Trigger::queue(Event::RunStarted, |_| {
+                Ok(smallvec::smallvec![turn_over("reboot_blockade")?])
             })],
             ice: Some(ice(&[
                 Subroutine::Trace(&crate::trace::Trace::new(
@@ -325,20 +324,22 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_anglerfish",
         &Definition {
             advanceable: true,
-            ai: &[crate::ai::Hint::AdvancedEncounterDamage(1)],
             triggers: &[when(Event::Encountered, |_| {
                 Decision::Apply(|g| {
-                    if g.context().advancement > 0 {
+                    if let Some(hit) = anglerfish(g.context().advancement) {
                         g.clear_advancements()?;
-                        g.damage(1, Damage::Net)?;
+                        hit.apply(g)?;
                     }
                     Ok(())
                 })
             })],
-            ice: Some(ice(&[Resolve(&[
-                Effect::Damage(Damage::Net, 1),
-                Effect::AddAdvancement(1),
-            ])])),
+            ice: Some(Ice {
+                encounter_impact: Some(anglerfish),
+                ..ice(&[Resolve(&[
+                    Effect::Damage(Damage::Net, 1),
+                    Effect::AddAdvancement(1),
+                ])])
+            }),
             ..Definition::EMPTY
         },
     ),

@@ -166,7 +166,7 @@ impl Game {
 pub(crate) enum Then {
     Draw { cost: u8, requested: u8 },
     Done,
-    Break(u8),
+    Break(trace7_cards::ice::BreakLimit),
     Ability(run::PaidInteraction),
     TrashAccess(Uid),
     Swap(trace7_cards::selection::IceScope, Uid, Uid),

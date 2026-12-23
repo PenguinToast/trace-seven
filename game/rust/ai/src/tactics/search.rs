@@ -58,12 +58,7 @@ pub(super) fn useful(id: PrintId) -> bool {
                     e,
                     Effect::Tag(_) | Effect::GainClicks(_) | Effect::Damage(..)
                 )
-            }) || d.ai.iter().any(|h| {
-                matches!(
-                    h,
-                    Hint::MeatPerTag(_) | Hint::DamagePerTag { .. } | Hint::TaggedDamage { .. }
-                )
-            })
+            }) || d.tag_scaled_damage()
         }
         _ => false,
     }
@@ -139,7 +134,7 @@ impl Seat<'_> {
             || self
                 .hand
                 .iter()
-                .any(|p| rules(p).is_some_and(|d| self.shot(p, d, 99).matters()));
+                .any(|p| rules(p).is_some_and(Definition::has_attack));
         let mut budget = 96usize;
         let mut test = |first: &Source, a: PrintId, other: Option<(&Source, PrintId)>| {
             if a.card().kind == Kind::Agenda {
@@ -150,14 +145,8 @@ impl Seat<'_> {
                     }
                 } else if !accelerates
                     && !(can_attack
-                        && definition(a).is_some_and(|d| {
-                            d.ai.iter().any(|h| {
-                                matches!(
-                                    h,
-                                    Hint::TemporaryScoreTags(_) | Hint::ScoreDamageIfTagged(_)
-                                )
-                            })
-                        }))
+                        && definition(a)
+                            .is_some_and(|d| d.tagged_score() || d.score_turn_tags().is_some()))
                 {
                     return None;
                 }

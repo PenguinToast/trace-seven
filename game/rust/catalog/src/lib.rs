@@ -51,6 +51,10 @@ impl Kind {
 }
 
 impl Card {
+    pub fn is_run_event(&self) -> bool {
+        self.kind == Kind::Event && self.has_subtype("run")
+    }
+
     pub fn has_subtype(&self, subtype: &str) -> bool {
         self.subtypes.iter().any(|s| s == subtype)
     }

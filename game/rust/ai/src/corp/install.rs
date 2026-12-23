@@ -175,7 +175,7 @@ impl Seat<'_> {
         use trace7_rules::cards::eligibility::IceRemoval;
         let strength = gate
             .strength
-            .or_else(|| crate::runner::projected_strength(gate.id?, &room.id, gate.suppressed))?;
+            .or_else(|| crate::runner::projected_strength(gate.id?, &room.id, gate))?;
         let cash = self.contest_bank(3);
         let ready = || {
             self.rig()
@@ -544,14 +544,8 @@ impl Seat<'_> {
     }
 }
 fn decoy_fee(card: &Seen) -> Option<i64> {
-    rules(card)?.ai.iter().find_map(|h| match h {
-        Hint::AccessDamage {
-            per_advance: 1..,
-            cost,
-            ..
-        } => Some(i64::from(*cost)),
-        _ => None,
-    })
+    let hit = rules(card)?.ambush(AccessSite::Installed)?;
+    hit.grows().then_some(i64::from(hit.cost))
 }
 fn vacant(s: &Server) -> bool {
     s.root
@@ -560,10 +554,7 @@ fn vacant(s: &Server) -> bool {
 }
 
 fn outside_hq(card: &Seen) -> Option<(i64, i64)> {
-    rules(card)?.ai.iter().find_map(|hint| match *hint {
-        Hint::OutsideHqBonus { counters, credits } => Some((counters.into(), credits.into())),
-        _ => None,
-    })
+    rules(card)?.outside_hq_reward()
 }
 
 impl Seat<'_> {
@@ -590,7 +581,7 @@ impl Seat<'_> {
         let Some(face) = printed(source) else {
             return false;
         };
-        let clicks = 3 - if face.has_subtype("double") { 2 } else { 1 };
+        let clicks = 3 - source.print().map_or(1, play_clicks);
         let funds = self.credits - i64::from(face.cost.unwrap_or_default());
         self.view.corp.discard.iter().filter(agenda).any(|p| {
             let need = (left(p) - n).max(0);

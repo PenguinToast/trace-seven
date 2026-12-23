@@ -5,8 +5,8 @@ use super::*;
 pub(super) mod layers;
 #[cfg(test)]
 mod tests;
-use trace7_rules::cards::{ai::Setup, ice, selection::ToGrip};
-use trace7_rules::observation::row::consequence;
+use trace7_rules::cards::{ai::Setup, selection::ToGrip};
+use trace7_rules::observation::row::printed_rows;
 
 #[derive(Clone, Copy)]
 enum Preparation {
@@ -151,34 +151,17 @@ fn impact(p: &Seen) -> f64 {
 
 pub(crate) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
     let mut p = Seen {
-        strength: projected_strength(id, server, layer.suppressed),
+        strength: projected_strength(id, server, layer),
         uid: layer.uid.clone(),
         id: Some(id),
         suppressed: layer.suppressed,
         rez_cost: layer.rez_cost,
+        virtual_advancement: layer.virtual_advancement,
         ..Default::default()
     };
     p.counters.advancement = layer.counters.advancement;
     p.counters.virus = layer.counters.virus;
-    if let Some(ice) = definition(id).and_then(|d| d.ice) {
-        p.subs = ice
-            .subs
-            .iter()
-            .enumerate()
-            .map(|(i, &instruction)| Row {
-                loses_clicks: matches!(instruction, trace7_rules::cards::Subroutine::LoseClicks(_)),
-                effect: consequence(
-                    id,
-                    ice::Row {
-                        label: ice::RowLabel::Printed(i),
-                        instruction,
-                    },
-                )
-                .unwrap_or_default(),
-                ..Default::default()
-            })
-            .collect();
-    }
+    p.subs = printed_rows(id, None);
     p
 }
 
@@ -265,12 +248,9 @@ impl Seat<'_> {
         // Exclude that layer from the *marginal* benefit of digging. A
         // complete route still has to pay for each install and can consume
         // each search program only once.
-        let search = self.rig().find(|p| {
-            !p.suppressed
-                && rules(p)
-                    .and_then(deployment::reactive::search_fee)
-                    .is_some()
-        });
+        let search = self
+            .rig()
+            .find(|p| !p.suppressed && rules(p).and_then(Definition::program_search_fee).is_some());
         let searchable = search.and_then(|source| {
             let free = self.view.runner.max_memory - self.view.runner.memory
                 + printed(source).and_then(|p| p.memory).map_or(0, i64::from);
@@ -370,20 +350,13 @@ impl Seat<'_> {
                 clicks,
             });
         } else if a.kind == "play"
-            && let Some((credits, draw, loss)) = rules(a)?.ai.iter().find_map(|h| match *h {
-                Hint::Refill {
-                    credits,
-                    draw,
-                    lose_click,
-                } => Some((credits, draw, lose_click)),
-                _ => None,
-            })
+            && let Some(terms) = rules(a)?.refill()
         {
             // A lost click on the last click of a turn costs nothing.
-            clicks = (clicks + i64::from(loss)).min(self.clicks);
+            clicks = (clicks + i64::from(terms.lose_click)).min(self.clicks);
             (
-                i64::from(credits) - cost(a),
-                i64::from(draw).min(self.view.runner.deck),
+                terms.credits - cost(a),
+                terms.draw.min(self.view.runner.deck),
             )
         } else if let Some(e) = economy::Income::from_offer(a) {
             clicks = e.clicks;

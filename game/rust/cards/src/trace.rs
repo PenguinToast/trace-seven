@@ -3,7 +3,20 @@
 use crate::{Effect, ability::Text};
 use serde::{Deserialize, Serialize};
 
-pub type Consequence = fn(i32) -> Result<Effect, &'static str>;
+#[derive(Clone, Copy, Debug)]
+pub enum Consequence {
+    TagPerPoint,
+    ByMargin(fn(i32) -> Result<Effect, &'static str>),
+}
+
+impl Consequence {
+    pub fn effect(self, margin: i32) -> Result<Effect, &'static str> {
+        match self {
+            Self::TagPerPoint => Ok(Effect::Tag(u16::try_from(margin).map_err(|_| "Tag limit")?)),
+            Self::ByMargin(resolve) => resolve(margin),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Trace {
@@ -25,6 +38,10 @@ pub struct Trace {
 }
 
 impl Trace {
+    pub fn tags_per_point(&self) -> bool {
+        matches!(self.on_success, Some(Consequence::TagPerPoint))
+    }
+
     /// Only a plain, preventable tag has the same stakes as a basic
     /// clear-tag action. Margin, threshold and failure effects add stakes.
     pub fn single_tag(&self) -> bool {

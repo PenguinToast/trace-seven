@@ -2,11 +2,18 @@ use crate::behavior::{
     Branch, Choice, Context, Count, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms,
     ModeWarning, Prompt, when,
 };
+use crate::combat::{Amount, Facts, Hit, Instruction, Mode};
 use crate::orders::modes::ModeId;
 use crate::orders::{Benefit, Install, Rule};
 use crate::shared::prelude::*;
 
-const DAMAGE_CAP: u8 = 3;
+const MIND_DAMAGE: Hit = Hit(
+    Damage::Net,
+    Amount::PerTag {
+        each: 1,
+        cap: Some(3),
+    },
+);
 const DAMAGE_MODE: &str = "deal-net-damage-per-tag-up-to-3";
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -179,11 +186,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            ai: &[Hint::DamagePerTag {
-                cap: DAMAGE_CAP,
-                mode: DAMAGE_MODE,
-            }],
-            triggers: &[when(Event::Played, mindscaping)],
+            triggers: &[Instruction::DamageMode {
+                id: DAMAGE_MODE,
+                hit: MIND_DAMAGE,
+                alternate: MIND_REFILL,
+                offer: mindscaping,
+            }
+            .on(Event::Played)],
             ..Definition::EMPTY
         },
     ),
@@ -214,55 +223,46 @@ pub(crate) const CARDS: crate::Definitions = &[
 ];
 
 fn mindscaping_damage(tags: u16) -> u16 {
-    tags.min(u16::from(DAMAGE_CAP))
+    MIND_DAMAGE.amount(Facts {
+        effective_tags: tags,
+        ..Default::default()
+    }) as u16
 }
 
-fn mindscaping(ctx: &Context) -> Decision {
-    const GAIN: i16 = 4;
-    const DRAW: u8 = 2;
-    let damage = mindscaping_damage(ctx.stats.effective_tags);
+const MIND_GAIN: i16 = 4;
+const MIND_DRAW: u8 = 2;
+const MIND_REFILL: &[Effect] = &[
+    Effect::GainAndDraw {
+        credits: MIND_GAIN,
+        cards: MIND_DRAW as u16,
+    },
+    selection(Selection::TopOfDeck),
+];
+
+fn mindscaping(_ctx: &Context, mode: Mode, refill: &'static [Effect]) -> Decision {
+    let damage = mode.amount;
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::OneMode([
-            Some(ModeWarning::Draw(DRAW)),
+            Some(ModeWarning::Draw(MIND_DRAW)),
             (damage == 0).then_some(ModeWarning::Message(Key("No tags"))),
         ]),
-        yes: Branch::new(
+        yes: Branch::steps(
             ChoiceLabel::Mode {
                 id: "gain-4-credits-draw-2-return-1-to-r-d",
                 label: Key("Gain 4₡, draw 2, then put 1 on top of R&D"),
                 terms: Some(&ModeTerms {
-                    effect: Number("Gain {0}₡", GAIN as i32),
+                    effect: Number("Gain {0}₡", MIND_GAIN as i32),
                     detail: Detail::Text(Number(
                         "Draw {0} cards, then put 1 from HQ on top of R&D.",
-                        DRAW as i32,
+                        MIND_DRAW as i32,
                     )),
                     credit_gain: true,
                     damage: None,
                 }),
             },
-            |game| {
-                game.queue(&[
-                    Effect::GainAndDraw {
-                        credits: GAIN,
-                        cards: DRAW.into(),
-                    },
-                    selection(Selection::TopOfDeck),
-                ])
-            },
+            refill,
         ),
-        no: Branch::new(
-            ChoiceLabel::Mode {
-                id: DAMAGE_MODE,
-                label: Number("Deal {0} net damage", damage.into()),
-                terms: None,
-            },
-            |game| {
-                game.damage(
-                    mindscaping_damage(game.context().stats.effective_tags).into(),
-                    Damage::Net,
-                )
-            },
-        ),
+        no: mode.branch(Number("Deal {0} net damage", damage as i32)),
     })
 }

@@ -87,7 +87,9 @@ fn full(a: &Value) -> bool {
 
 #[test]
 fn an_unlimited_break_prices_and_signs_the_whole_encounter_after_restore() {
-    for rows in [256, 1001] {
+    use trace7_live::manual::{RunChoice, cards::ice::BreakLimit};
+
+    for rows in [255, 256, 1001] {
         let mut m = fixture();
         let mut game = ManualMatch::from_puzzle(&json!({
             "id":"quoted","side":"runner","clicks":3,
@@ -135,8 +137,40 @@ fn an_unlimited_break_prices_and_signs_the_whole_encounter_after_restore() {
             .collect::<Vec<_>>();
         let request = plan(&game, &action, &indices);
         let mut game = restore(&game);
+        // A fixed rate can cover the same rows for exactly the same cost,
+        // but it cannot authorize a changed instruction on restore.
+        let (uid, cost) = game
+            .menu(Runner)
+            .iter()
+            .find_map(|a| match a {
+                Action::Encounter(RunChoice::Break {
+                    uid,
+                    cost,
+                    count: BreakLimit::Any,
+                }) => Some((*uid, *cost)),
+                _ => None,
+            })
+            .unwrap();
+        let prior = SignedMenu::earlier_offer(
+            &m,
+            &game,
+            Runner,
+            Action::Encounter(RunChoice::Break {
+                uid,
+                cost,
+                count: BreakLimit::Fixed(rows),
+            }),
+        );
+        let mut stale = request.clone();
+        stale["key"] = format!("break/{prior}").into();
+        assert!(
+            Request::parse(Runner, &stale)
+                .unwrap()
+                .resolve(&m, &game, Runner)
+                .is_err()
+        );
         let mut duplicate = request.clone();
-        duplicate["breakPlan"]["subs"][255] = request["breakPlan"]["subs"][0].clone();
+        duplicate["breakPlan"]["subs"][indices.len() - 1] = request["breakPlan"]["subs"][0].clone();
         let invalid = Request::parse(Runner, &duplicate)
             .unwrap()
             .resolve(&m, &game, Runner)
@@ -342,14 +376,14 @@ fn a_hosted_virus_breaks_only_the_selected_ansel_row_after_reconnect() {
             (
                 q.rate.credits,
                 q.rate.clicks,
-                q.rate.per,
+                q.rate.capacity(q.max),
                 q.max,
                 q.rows.len()
             ),
             (0, 0, 1, 1, 4)
         );
         assert_eq!(action["breakQuote"]["max"], q.max);
-        assert_eq!(action["breakQuote"]["per"], q.rate.per);
+        assert_eq!(action["breakQuote"]["per"], q.rate.capacity(q.max));
         assert_eq!(action["breakQuote"]["eligible"], json!([0, 1, 2, 3]));
         assert_eq!(request["breakPlan"]["ice"], q.ice);
         assert_eq!(

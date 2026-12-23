@@ -1,8 +1,12 @@
-use crate::behavior::{Count, Decision, when};
+use crate::economy::{Bank, Income};
 use crate::selection::trade::{Area, Benefit, Trade};
 use crate::shared::prelude::*;
 
-const SIDE_HUSTLE_TARGET: i16 = 6;
+const SIDE_HUSTLE: Bank = Bank {
+    load: 1,
+    target: 6,
+    payout: &[Effect::TakeAll, Effect::TrashSelf, Effect::Draw(1)],
+};
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -44,14 +48,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "knickknack_obrian",
         &Definition {
-            ai: &[Hint::RigPayoff {
-                draw: true,
-                credits: true,
-            }],
+            ai: &[Hint::Setup(crate::ai::Setup::DelayedIncome)],
             trade: Some(&Trade {
-                benefit: Benefit::WithTarget(|uid| {
-                    vec![Effect::GainPrintedCost(uid), Effect::Draw(1)]
-                }),
+                benefit: Benefit::PrintedCost {
+                    then: &[Effect::Draw(1)],
+                },
                 ..Trade::trash(
                     Area::OtherInstalled,
                     "Trash a card for its printed cost and draw 1?",
@@ -98,10 +99,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[crate::shared::campaign_order::<1, 0>()],
             ai: &[
                 Hint::DeferredIncome,
-                Hint::RigPayoff {
-                    draw: false,
-                    credits: true,
-                },
+                Hint::Setup(crate::ai::Setup::DelayedIncome),
             ],
             triggers: &[
                 on(Event::Installed, Effect::Load(6)),
@@ -114,10 +112,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "rent_rioters",
         &Definition {
-            ai: &[Hint::RigPayoff {
-                draw: false,
-                credits: true,
-            }],
+            ai: &[Hint::Setup(crate::ai::Setup::DelayedIncome)],
             abilities: &[action(Cost::ClickAndTrash(3), &[Effect::Gain(9)], |_| {
                 Offer {
                     cue: Some("credits"),
@@ -134,31 +129,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             transcript: &crate::TranscriptStyle::POOL_FIRST,
             reactions: &[Reaction::new(Event::RunStarted, |g| {
-                (g.credits() < SIDE_HUSTLE_TARGET - 1).then_some(OrderHint::FIXED)
+                (!SIDE_HUSTLE.pays(g.credits())).then_some(OrderHint::FIXED)
             })],
             ai: &[
                 Hint::DeferredIncome,
-                Hint::RigPayoff {
-                    draw: true,
-                    credits: true,
-                },
+                Hint::Setup(crate::ai::Setup::DelayedIncome),
             ],
             triggers: &[
                 on(Event::Installed, Effect::Load(1)),
-                when(Event::RunStarted, |_| {
-                    Decision::Apply(|g| {
-                        if g.count(Count::SourceCredits) >= SIDE_HUSTLE_TARGET - 1 {
-                            g.queue(&[
-                                Effect::Load(1),
-                                Effect::TakeAll,
-                                Effect::TrashSelf,
-                                Effect::Draw(1),
-                            ])
-                        } else {
-                            g.queue(&[Effect::Load(1)])
-                        }
-                    })
-                }),
+                Income::Accumulate(SIDE_HUSTLE).on(Event::RunStarted),
             ],
             ..Definition::EMPTY
         },

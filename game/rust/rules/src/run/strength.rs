@@ -59,9 +59,7 @@ impl Strength for Context<'_> {
     fn run_event(&self) -> bool {
         self.attack()
             .and_then(|r| self.game.piece(r.source?))
-            .is_some_and(|p| {
-                p.id.card().kind == crate::Kind::Event && p.id.card().has_subtype("run")
-            })
+            .is_some_and(|p| p.id.card().is_run_event())
     }
     fn corp_credits(&self) -> i16 {
         self.game.corp.credits
@@ -77,17 +75,6 @@ impl Strength for Context<'_> {
     }
     fn icebreakers(&self) -> i16 {
         breakers::amount(self.game, Pump::Icebreakers)
-    }
-    fn virtual_resources(&self) -> usize {
-        self.game
-            .rig
-            .iter()
-            .filter(|p| {
-                p.faceup
-                    && p.id.card().kind == crate::Kind::Resource
-                    && p.id.card().has_subtype("virtual")
-            })
-            .count()
     }
     fn unused_memory(&self) -> i16 {
         (crate::runner::unused_memory(self.game)).max(0)
@@ -278,10 +265,8 @@ fn evaluate(
     // The board lists the card's own contribution before external
     // modifiers, including the HQ finale's grid shift.
     let blank = rule.ice.is_some() && g.silenced_by_host(card.uid);
-    if let Some(bonus) = rule.protection.filter(|_| !blank)
-        && let Some(site) = ctx.server()
-    {
-        let gain = bonus.bonus(&site.id);
+    if let Some(bonus) = rule.protection.filter(|_| !blank) {
+        let gain = bonus.bonus(ctx.server_name(), || ctx.advancement());
         total += i32::from(gain);
         if gain != 0 {
             observe(Source::Printed, gain);

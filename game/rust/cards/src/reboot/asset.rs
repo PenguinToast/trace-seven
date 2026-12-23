@@ -1,4 +1,5 @@
-use crate::behavior::{Count, Damage, Decision, when};
+use crate::behavior::{Damage, Decision, when};
+use crate::economy::start::Payout;
 use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
@@ -153,31 +154,29 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_cdo_portfolio",
         &Definition {
-            ai: &[crate::ai::Hint::StartTake(1)],
             transcript: &crate::TranscriptStyle::POOL_FIRST,
-            triggers: &[when(Event::TurnStarted, |_| {
-                Decision::Apply(|g| {
-                    if g.count(Count::SourceCredits) > 0 {
-                        g.queue(&[Effect::Take(1)])
-                    } else {
-                        g.queue(&[Effect::Load(1), Effect::OptionalDraw(1)])
-                    }
-                })
-            })],
+            triggers: &[Payout::Conditional(|counts| {
+                if counts.hosted > 0 {
+                    &[Effect::Take(1)]
+                } else {
+                    &[Effect::Load(1), Effect::OptionalDraw(1)]
+                }
+            })
+            .trigger()],
             ..Definition::EMPTY
         },
     ),
     (
         "reboot_nootropics_campaign",
         &Definition {
-            ai: &[crate::ai::Hint::StartIncomeIfLargerHq(1)],
-            triggers: &[when(Event::TurnStarted, |ctx| {
-                match ctx.stats.hq.saturating_sub(ctx.stats.grip) {
-                    0 => Decision::Done,
-                    1 | 2 => Decision::Apply(|g| g.gain(Side::Corp, 1)),
-                    _ => Decision::Apply(|g| g.queue(&[Effect::Gain(1), Effect::OptionalDraw(1)])),
+            triggers: &[Payout::Conditional(|counts| {
+                match counts.hq.saturating_sub(counts.grip) {
+                    0 => &[],
+                    1 | 2 => &[Effect::Gain(1)],
+                    _ => &[Effect::Gain(1), Effect::OptionalDraw(1)],
                 }
-            })],
+            })
+            .trigger()],
             ..Definition::EMPTY
         },
     ),

@@ -132,14 +132,7 @@ impl Seat<'_> {
                     || !self.conditions(d, self.view.runner.tags, false)
                     || i64::from(id.card().cost.unwrap_or_default())
                         > self.credits + self.clicks - 2
-                    || !d.ai.iter().any(|h| {
-                        matches!(
-                            h,
-                            Hint::TaggedDamage { .. }
-                                | Hint::DamagePerTag { .. }
-                                | Hint::MeatPerTag(_)
-                        )
-                    })
+                    || !d.tag_scaled_damage()
                 {
                     continue;
                 }

@@ -229,13 +229,13 @@ pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
         .and_then(|d| d.modes)
         .ok_or(INVALID)?;
     if matches!(menu.count, trace7_cards::modes::Count::PowerCycle(_)) {
+        let power = g.piece(source).ok_or(INVALID)?.power;
         g.add_power(source, 1)?;
-        let n = g.piece(source).ok_or(INVALID)?.power;
-        if let Some(option) = usize::try_from(n - 1)
+        if let Some(reward) = usize::try_from(power)
             .ok()
-            .and_then(|i| menu.choices.get(i))
+            .and_then(|n| menu.next_power_reward(n))
         {
-            return resolve_mode(g, source, option.reward);
+            return resolve_mode(g, source, reward);
         }
         // Draw, damage, and other interrupts finish before the reset.
         g.effects(Runner, source, &[Effect::ClearPower])?;

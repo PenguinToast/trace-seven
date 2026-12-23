@@ -3,7 +3,7 @@
 use super::{After, Choice, INVALID, Pending, ask, install};
 use crate::{Action, Game, Phase, Piece, Result, Side, Uid, definition, effects::Task, pay};
 use serde::{Deserialize, Serialize};
-use trace7_cards::{Condition, Definition, Modifier};
+use trace7_cards::Modifier;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Destination {
@@ -76,17 +76,6 @@ fn source(g: &Game) -> Option<(Uid, i16)> {
         })
 }
 
-fn required(rule: &Definition) -> usize {
-    rule.requires
-        .iter()
-        .chain(rule.pay_requires)
-        .find_map(|c| match *c {
-            Condition::OtherCardsInGrip(n, _) => Some(usize::from(n)),
-            _ => None,
-        })
-        .unwrap_or(0)
-}
-
 fn payout(p: &Piece) -> (i16, usize) {
     definition(p.id)
         .and_then(|d| {
@@ -100,7 +89,8 @@ fn payout(p: &Piece) -> (i16, usize) {
 
 fn candidates<'a>(g: &'a Game, p: &Piece) -> impl Iterator<Item = (&'a Piece, i16)> {
     let target = p.uid;
-    let required = definition(p.id).map_or(0, required);
+    let required =
+        definition(p.id).map_or(0, trace7_cards::Definition::required_other_cards_in_grip);
     let held = usize::from(g.runner.hand.iter().any(|q| q.uid == target));
     let remaining = g.runner.hand.len().saturating_sub(held + 1);
     g.runner.hand.iter().filter_map(move |q| {
@@ -240,7 +230,8 @@ fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()>
 
 fn enough_cards(g: &Game, incoming: &Incoming, piece: &Piece) -> bool {
     let held = usize::from(matches!(incoming, Incoming::Grip(_)));
-    definition(piece.id).is_some_and(|d| g.runner.hand.len() >= required(d) + held)
+    definition(piece.id)
+        .is_some_and(|d| g.runner.hand.len() >= d.required_other_cards_in_grip() + held)
 }
 
 impl Payment {

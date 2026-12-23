@@ -4,7 +4,7 @@
 use super::*;
 mod charging;
 use crate::intent::Payment;
-use trace7_rules::cards::ApproachOffer;
+use trace7_rules::cards::{ApproachOffer, reactions::RunFacts};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum End {
@@ -67,10 +67,12 @@ impl<'a> Arrival<'a> {
                 }
             }
             if let Some(rule) = r.via.and_then(definition) {
-                for h in rule.ai {
-                    if let Hint::InstallOnSuccess(name) = h
-                        && let Ok(reverse) = trace7_rules::id(name)
-                    {
+                let run = RunFacts {
+                    via: r.via,
+                    successful: true,
+                };
+                for step in rule.run_effects(Event::OwnRunEnded, run, 0) {
+                    if let Effect::InstallReverse(reverse) = step {
                         r.carry.breaker_bank += effects(reverse, Event::Installed)
                             .filter_map(|e| match e {
                                 Effect::Load(n) => Some(i64::from(n)),
@@ -124,24 +126,25 @@ impl<'a> Arrival<'a> {
             r.left.cash += routes::gain_on(s.view.runner.active_identity, Event::FirstHqSuccess);
         }
         if central(server) && !r.carry.successes().any(central) && s.view.central_runs.is_empty() {
+            let run = RunFacts {
+                via: r.via,
+                successful: true,
+            };
             for p in s.view.runner.other.iter().filter(|p| !p.suppressed) {
-                for h in rules(p).into_iter().flat_map(|d| d.ai) {
-                    if let Hint::FirstCentralPayout { amount, reverse } = h
-                        && p.counters.credit + 1 == i64::from(*amount)
-                        && let Ok(id) = trace7_rules::id(reverse)
-                    {
-                        r.carry.flipped = Some((p.uid.as_str(), id));
-                        r.left.cash += i64::from(*amount);
+                let (Some(rule), Ok(balance)) = (rules(p), p.counters.credit.try_into()) else {
+                    continue;
+                };
+                for step in rule.run_effects(Event::FirstCentralSuccess, run, balance) {
+                    match step {
+                        Effect::Take(amount) => r.left.cash += i64::from(amount),
+                        Effect::FlipTo(id) => r.carry.flipped = Some((p.uid.as_str(), id)),
+                        _ => {}
                     }
                 }
             }
         }
-        if let Some(d) = r.via.and_then(definition) {
-            for e in d.play {
-                if let Effect::StartRun(plan) = e {
-                    self.at_end += i64::from(plan.gain_after_success);
-                }
-            }
+        if let Some(run) = r.instruction() {
+            self.at_end += i64::from(run.gain_after_success);
         }
         if let Some(path) = alternate
             && !r.pay(s.alternate_trace(path, r.left.corp))

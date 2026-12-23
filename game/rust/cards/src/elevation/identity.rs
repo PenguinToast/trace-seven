@@ -4,8 +4,12 @@ use crate::orders::{Install, InstallPrice, Rule};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 
+const FILTER_COST: u8 = 2;
+const FILTER_LOOK: u8 = 3;
 const TRASH_BIOROID: &str =
     "Trash 1 rezzed bioroid card in the root of or protecting the attacked server";
+const PAYMENT: crate::selection::SitePayment =
+    crate::selection::SitePayment(|card, rezzed| rezzed && card.has_subtype("bioroid"));
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -88,9 +92,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Apply(|g| {
                     if let Some((top, id)) = g.runner_look(Side::Runner) {
                         let card = id.card();
-                        if card.has_subtype("icebreaker")
-                            || (card.kind == trace7_catalog::Kind::Event && card.has_subtype("run"))
-                        {
+                        if card.has_subtype("icebreaker") || card.is_run_event() {
                             g.queue(&[Effect::OfferTopToGrip(top)])?;
                         }
                     }
@@ -155,13 +157,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "au_co_the_gold_standard_in_clones",
         &Definition {
-            ai: &[crate::ai::Hint::OptionalStartFilter { look: 3, keep: 2 }],
             reactions: &[
                 Reaction::fixed(Event::CorpDamageDealt),
                 Reaction::fixed(Event::CorpTrashedFromHq),
                 // Other start-of-turn cards can earn the missing counters.
                 Reaction::new(Event::TurnStarted, |g| {
-                    (g.power() >= 2).then_some(OrderHint::CHOICE)
+                    (g.power() >= i16::from(FILTER_COST)).then_some(OrderHint::CHOICE)
                 }),
             ],
             triggers: &[
@@ -175,10 +176,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ),
                 crate::Trigger::preview_if(
                     Event::TurnStarted,
-                    crate::TurnQuestion::SpendPowerToFilterRd(2, 3),
-                    |g| g.power >= 2,
+                    crate::TurnQuestion::SpendPowerToFilterRd(FILTER_COST, FILTER_LOOK),
+                    |g| g.power >= i16::from(FILTER_COST),
                     |g| {
-                        if g.power < 2 {
+                        if g.power < i16::from(FILTER_COST) {
                             return Decision::Done;
                         }
                         Decision::Choose(Choice {
@@ -188,8 +189,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                             )),
                             yes: Branch::new(Answer::Purpose("draw"), |g| {
                                 g.queue(&[
-                                    Effect::Corp(CorpEffect::ChangePower(-2)),
-                                    selection(Selection::FilterRd(3)),
+                                    Effect::Corp(CorpEffect::ChangePower(-i16::from(FILTER_COST))),
+                                    selection(Selection::FilterRd(FILTER_LOOK)),
                                 ])
                             }),
                             no: Branch::new(Answer::Purpose("draw"), |_| Ok(())),
@@ -203,14 +204,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "leo_construction_labor_solutions",
         &Definition {
-            ai: &[crate::ai::Hint::TrashToStop("bioroid")],
+            ai: &[crate::ai::Hint::TrashToStop(PAYMENT)],
             identity_caption: Some("Trash bioroid · end run"),
             turn_limits: &[TurnLimit::new("Once per turn", Usage::Source)],
             timing: crate::eligibility::Timing::END_RUN,
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Choose a bioroid to trash",
                 owner: Some(Side::Corp),
-                ..Pick::trash(|c| c.attacked && c.rezzed && c.card.has_subtype("bioroid"))
+                ..Pick::trash(|c| PAYMENT.eligible(c))
             })),
             abilities: &[action(
                 Cost::TrashTarget,

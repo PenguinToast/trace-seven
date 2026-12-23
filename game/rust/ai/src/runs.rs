@@ -126,6 +126,9 @@ impl Setup {
             &p.used,
         )
             .hash(self);
+        if let Some(types) = &p.modified_ice_types {
+            types.hash(self);
+        }
         self.cards(&p.hosted);
     }
     fn cards(&mut self, cards: &[Seen]) {
@@ -137,26 +140,16 @@ impl Setup {
 }
 
 pub(super) fn run_plan(offer: &Offer) -> Option<&'static Run> {
-    let d = rules(offer)?;
-    let effects = match offer.kind {
-        "play" => d.play,
-        "ability" => {
-            let mut abilities = d.abilities.iter().filter(|a| {
-                a.mode.and_then(|m| m.id) == offer.ability_mode
-                    && a.mode.and_then(|m| m.order) == offer.ability_order
-            });
-            let first = abilities.next()?;
-            if abilities.next().is_some() {
-                return None;
-            }
-            first.effects()
-        }
-        _ => return None,
-    };
-    effects.iter().find_map(|e| match e {
-        Effect::StartRun(run) => Some(run),
-        _ => None,
-    })
+    Some(offer.run_start()?.run)
+}
+
+/// Only the opening step can refund a click before the server toll.
+/// The first-event trigger is tracked separately by turn memory.
+pub(super) fn entry_clicks(offer: &Offer) -> i64 {
+    offer.click_cost
+        - offer
+            .run_start()
+            .map_or(0, |step| i64::from(step.click_refund()))
 }
 
 pub(super) fn fixed(target: Target) -> Option<&'static str> {
@@ -309,7 +302,7 @@ impl Runs {
             || v.phase != "action"
             || !via.is_some_and(|id| {
                 let card = id.card();
-                card.kind == Kind::Event && card.has_subtype("run") && !card.has_subtype("terminal")
+                card.is_run_event() && !card.has_subtype("terminal")
             })
         {
             return 0;
@@ -499,7 +492,7 @@ impl Runs {
     }
 
     pub(super) fn pending_source(&self, v: &Observation) -> Option<PrintId> {
-        if v.phase == "action" || v.run.is_some() {
+        if v.phase == "action" || (v.run.is_some() && v.pending_run.is_none()) {
             return None;
         }
         v.focus.as_ref().and_then(|p| p.id).or(self.source)
@@ -593,7 +586,7 @@ impl Runs {
             let visits = self.visits.entry(s.id.clone()).or_default();
             *visits = visits.saturating_add(1);
             self.attempt = Some(Attempt {
-                budget: self.budget(v, s, via, selected.click_cost),
+                budget: self.budget(v, s, via, entry_clicks(selected)),
                 cursor: v.run_event_count,
                 started: false,
             });
@@ -610,6 +603,28 @@ mod tests {
     use super::*;
     use crate::{Context, Memory, Seat, tests::position};
     use trace7_rules::{Side::Runner, id};
+
+    #[test]
+    fn run_pricing_uses_the_selected_ability_and_refunds_only_its_opening_click() {
+        let mut offer = Offer {
+            kind: "ability",
+            id: Some(id("hannah_wheels_pilintra").unwrap()),
+            ability_id: Some(0),
+            click_cost: 1,
+            ..Default::default()
+        };
+        assert_eq!(run_plan(&offer).unwrap().target, Target::Remote);
+        assert_eq!(entry_clicks(&offer), 0);
+        // The other ability on this copy trades it for clicks. Presentation
+        // metadata cannot turn that action into a run or a run refund.
+        offer.ability_mode = Some("run");
+        offer.ability_order = Some(0);
+        for ability_id in [Some(1), Some(999), None] {
+            offer.ability_id = ability_id;
+            assert!(run_plan(&offer).is_none());
+            assert_eq!(entry_clicks(&offer), 1);
+        }
+    }
 
     fn turn() -> Observation {
         let mut v = position(Runner, "action");

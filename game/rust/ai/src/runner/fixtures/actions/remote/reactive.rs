@@ -85,9 +85,13 @@ fn a_heap_activation_buys_one_breaker_then_pays_for_each_wall() {
 // reactiveInstall:35
 #[test]
 fn one_tutor_can_cover_two_walls_but_an_extra_code_gate_needs_a_second_tutor() {
-    for (guards, copies, cash, forecast) in
-        [(2, 1, 6, Some(2)), (3, 1, 20, None), (3, 2, 20, Some(2))]
-    {
+    // Search (2), install Corroder (2), break one row per wall (2).
+    for (guards, copies, cash, forecast) in [
+        (2, 1, 5, None),
+        (2, 1, 6, Some(2)),
+        (3, 1, 20, None),
+        (3, 2, 20, Some(2)),
+    ] {
         let mut p = rig(
             &["ice_wall", "ice_wall", "enigma"][..guards],
             &vec!["self_modifying_code"; copies],
@@ -96,8 +100,11 @@ fn one_tutor_can_cover_two_walls_but_an_extra_code_gate_needs_a_second_tutor() {
         );
         p.game.runner.credits = cash;
         assert_eq!(prize(&p), forecast);
-        if copies == 2 {
+        if forecast.is_some() {
             steal(&mut p);
+            if cash == 6 {
+                assert_eq!(p.game.runner.credits, 0);
+            }
             assert_eq!(
                 p.game
                     .runner
@@ -105,7 +112,7 @@ fn one_tutor_can_cover_two_walls_but_an_extra_code_gate_needs_a_second_tutor() {
                     .iter()
                     .filter(|p| Some(p.id) == id("self_modifying_code").ok())
                     .count(),
-                2
+                copies
             );
         }
     }

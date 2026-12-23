@@ -3,25 +3,6 @@
 use super::*;
 use prizes::SiteTax;
 
-/// Damage due on access is independent of accepting a steal. An installed
-/// card at zero advancements is distinct from a card seen in a central pile.
-pub(super) fn access_damage(rule: &Definition, bank: i64, installed: Option<i64>) -> i64 {
-    rule.ai
-        .iter()
-        .filter_map(|hint| match *hint {
-            Hint::AccessDamage {
-                cost,
-                base,
-                per_advance,
-                installed_only,
-            } if i64::from(cost) <= bank && (!installed_only || installed.is_some()) => {
-                Some(i64::from(base) + i64::from(per_advance) * installed.unwrap_or_default())
-            }
-            _ => None,
-        })
-        .sum()
-}
-
 #[derive(Default, Clone, Copy)]
 pub(super) struct Funding {
     pub cash: i64,
@@ -250,22 +231,21 @@ impl Breach {
     ) -> Option<Outcome> {
         use trace7_rules::cards::{Event, effects};
         let id = card.print()?;
-        let archives = !installed && site.id == "archives";
+        let place = if installed {
+            AccessSite::Installed
+        } else {
+            AccessSite::pile(&site.id)
+        };
+        let archives = place == AccessSite::Archives;
         let mut after = *self;
         let mut outcome = Outcome::Leave;
         if id.card().kind == Kind::Agenda {
             outcome = after.steal(seat, site, id, card.counters.advancement)?;
             if outcome == Outcome::Leave {
                 // A paid steal already includes this hit in future_steal.
-                if !archives
-                    && !card.suppressed
-                    && let Some(rule) = rules(card)
-                {
-                    after.funds.cards -= access_damage(
-                        rule,
-                        seat.view.corp.credits,
-                        installed.then_some(card.counters.advancement),
-                    );
+                if !card.suppressed {
+                    after.funds.cards -=
+                        seat.single_access_damage(id, place, card.counters.advancement);
                 }
                 if installed {
                     after.observed_agenda = Some((id, card.counters.advancement));
@@ -273,16 +253,8 @@ impl Breach {
             }
         } else {
             if !card.suppressed {
-                for event in [Event::Accessed, Event::AccessedOutsideArchives] {
-                    if archives && event == Event::AccessedOutsideArchives {
-                        continue;
-                    }
-                    for fx in effects(id, event) {
-                        if let Effect::Damage(_, n) = fx {
-                            after.funds.cards -= i64::from(n);
-                        }
-                    }
-                }
+                after.funds.cards -=
+                    seat.single_access_damage(id, place, card.counters.advancement);
             }
             if id.card().trash.is_some() {
                 let forced = self.must_trash(seat, card, installed);
@@ -576,10 +548,17 @@ impl Seat<'_> {
                         priority += 800;
                     }
                 }
-                if d.ai.iter().any(|h|matches!(h, Hint::ScoreOnAgendaAccess(n) if near_win(&self.view.corp,i64::from(*n)))) {
-                    if site.id==target.id {priority+=800;}
-                    else if target.id=="rd" || target.id=="hq" && self.view.corp.hand_size>0 ||
-                        target.root.iter().any(agenda){return -1;}
+                if d.points_on_agenda_access()
+                    .is_some_and(|n| near_win(&self.view.corp, i64::from(n)))
+                {
+                    if site.id == target.id {
+                        priority += 800;
+                    } else if target.id == "rd"
+                        || target.id == "hq" && self.view.corp.hand_size > 0
+                        || target.root.iter().any(agenda)
+                    {
+                        return -1;
+                    }
                 }
             }
         }

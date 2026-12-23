@@ -68,22 +68,28 @@ impl<'a> Route<'a> {
         let price = self.estimate(layer, id);
         let cost = definition(id).and_then(|d| d.rez_cost);
         let paid = price.filter(|fee| *fee <= self.left.corp);
-        let forfeit = || {
-            self.actor
-                .view
-                .corp
-                .scored
-                .iter()
-                .any(|c| c.id.is_some_and(rez::forfeitable))
-        };
+        let corp = &self.actor.view.corp;
         let uncertain = match cost {
             Some(rez::Cost::Forfeit {
                 discount: Some(d), ..
             }) => {
                 price.is_some_and(|fee| i64::from(d.price(fee as i16)) <= self.left.corp)
-                    && forfeit()
+                    && corp.forfeitable_agendas().next().is_some()
             }
-            Some(rez::Cost::Forfeit { discount: None, .. }) => paid.is_some() && forfeit(),
+            Some(cost) if cost.requires_forfeit() => {
+                paid.is_some() && corp.forfeit_cost_capacity() > 0
+            }
+            Some(rez::Cost::DerezIce { subtype, .. }) => {
+                paid.is_some()
+                    && (self
+                        .actor
+                        .layers()
+                        .any(|p| p.rezzed && p.ice_has_type(subtype))
+                        || self
+                            .exposed
+                            .iter()
+                            .any(|(_, id)| id.card().has_subtype(subtype)))
+            }
             Some(_) => paid.is_some(),
             None => false,
         };

@@ -134,10 +134,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bravado",
         &Definition {
-            ai: &[Hint::RunIncome {
-                after: 6,
-                per_ice: 1,
-            }],
             play: &[Effect::StartRun(Run {
                 target: Target::Protected,
                 gain_after: 6,

@@ -127,15 +127,22 @@ impl Game {
                 && definition(p.id)
                     .is_some_and(|d| d.modifiers.contains(&cards::Modifier::ReplacesForfeit))
                 && !self.suppressed(p.uid)
+                && !p.fixed_installation()
                 && !p.immune_to_trash()
         })
+    }
+
+    pub(crate) fn forfeit_cost_targets(&self) -> impl Iterator<Item = &Piece> {
+        self.corp
+            .forfeitable_agendas()
+            .chain(self.forfeit_substitutes())
     }
 
     fn derez_candidates(&self, subtype: &'static str) -> impl Iterator<Item = &Piece> {
         self.servers
             .iter()
             .flat_map(|s| &s.ice)
-            .filter(move |p| p.rezzed && p.id.card().has_subtype(subtype))
+            .filter(move |p| p.rezzed && self.ice_has_type(p, subtype))
     }
 
     /// Menus quote the full credit price, including for an affordable
@@ -152,12 +159,15 @@ impl Game {
                 || self.corp.hand.len() >= usize::from(n))
             .then_some(cost)
             .ok_or("Requires 3 cards in HQ or an agenda to forfeit."),
-            Some(Cost::Forfeit { discount, .. }) if !self.corp.can_forfeit() => {
-                (discount.is_some() || self.forfeit_substitutes().next().is_some())
-                    .then_some(cost)
-                    .ok_or("Forfeit an agenda")
-            }
-            Some(Cost::Forfeit { discount, .. }) => Ok(discount.map_or(cost, |d| d.price(cost))),
+            Some(extra) if extra.requires_forfeit() => self
+                .forfeit_cost_targets()
+                .next()
+                .map(|_| cost)
+                .ok_or("Forfeit an agenda"),
+            Some(Cost::Forfeit {
+                discount: Some(discount),
+                ..
+            }) if self.corp.can_forfeit() => Ok(discount.price(cost)),
             Some(Cost::DerezIce {
                 subtype,
                 requirement,
@@ -242,16 +252,16 @@ impl Game {
 
     pub(crate) fn rez_payments(&self, source: Uid, cost: i16, out: &mut Vec<Action>) {
         match self.rez_cost(source) {
-            Some(Cost::Forfeit { discount, .. }) => {
+            Some(extra) if extra.requires_forfeit() => {
+                out.extend(self.forfeit_cost_targets().map(|p| Action::Select(p.uid)));
+            }
+            Some(Cost::Forfeit { .. }) => {
                 out.extend(
                     self.corp
                         .forfeitable_agendas()
                         .map(|p| Action::Select(p.uid)),
                 );
-                if discount.is_none() {
-                    out.extend(self.forfeit_substitutes().map(|p| Action::Select(p.uid)));
-                }
-                if discount.is_some() && self.rez_funds(source) >= cost {
+                if self.rez_funds(source) >= cost {
                     out.push(Action::Answer(false));
                 }
             }
@@ -327,8 +337,8 @@ impl Game {
             quote: Box::new(quote),
         });
         match (extra, payment) {
-            (Cost::Forfeit { discount: None, .. }, Action::Select(uid))
-                if self.forfeit_substitutes().any(|p| p.uid == uid) =>
+            (extra, Action::Select(uid))
+                if extra.requires_forfeit() && self.forfeit_substitutes().any(|p| p.uid == uid) =>
             {
                 self.rez_card_payment(source, uid, AdditionalRez::Trash);
                 self.trash_corp_cost(uid)

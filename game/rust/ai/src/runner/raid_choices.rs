@@ -222,7 +222,7 @@ impl Seat<'_> {
             && runner.tags > 0
             && self.hand.len() < 4
             && runner.deck > 0
-            && runner.tags + (runner.tags * 2 - self.credits).max(0) > self.clicks
+            && self.clicks_to_clear_tags(runner.tags, self.credits) > self.clicks
         {
             return find("draw");
         }

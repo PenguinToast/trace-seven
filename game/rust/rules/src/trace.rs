@@ -336,7 +336,7 @@ impl Success {
             g.effects(owner, source, &[instruction])?;
         }
         if let Some(extra) = trace.on_success {
-            g.effects(owner, source, &[extra(self.margin)?])?;
+            g.effects(owner, source, &[extra.effect(self.margin)?])?;
         }
         g.effects(owner, source, trace.success)
     }

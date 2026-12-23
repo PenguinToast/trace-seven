@@ -3,7 +3,7 @@
 //! valuation of the same public card effects.
 use super::*;
 use trace7_rules::cards::{
-    Condition, CorpEffect, Event, Selection, effects, orders::Rule, selection::Destination,
+    CorpEffect, Event, Selection, effects, orders::Rule, selection::Destination,
 };
 
 fn funds_rez(id: PrintId, d: &Definition) -> bool {
@@ -50,18 +50,13 @@ pub(super) fn public_transfer(d: &Definition) -> Option<i64> {
 
 fn hit(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
-        d.requires
-            .iter()
-            .any(|r| matches!(r, Condition::RunnerTagged))
-            && d.play.iter().any(|e| matches!(e, Effect::Damage(_, 4..)))
+        d.requires_tagged() && d.play.iter().any(|e| matches!(e, Effect::Damage(_, 4..)))
     })
 }
 
 fn tag_trace(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
-        d.requires
-            .iter()
-            .any(|r| matches!(r, Condition::SuccessfulLastTurn))
+        d.requires_previous_success()
             && d.trace
                 .is_some_and(|t| t.success.iter().any(|e| matches!(e, Effect::Tag(1..))))
     })
@@ -81,7 +76,7 @@ impl Seat<'_> {
                     || t.on == Event::Rezzed
                         && !d.ai.iter().any(|h| matches!(h, Hint::DeferredIncome))
             })
-            && !d.ai.iter().any(|h| matches!(h, Hint::AccessDamage { .. }))
+            && d.ambush(AccessSite::Installed).is_none()
             && research::recycler(d).is_none()
             && self.ice_profile().swarm
             && !(printed(action).is_some_and(|c| c.unique)
@@ -192,20 +187,13 @@ impl Seat<'_> {
             return None;
         }
         if self.ice_free() && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
-            let access = d.ai.iter().find_map(|h| match h {
-                Hint::AccessDamage {
-                    per_advance,
-                    installed_only,
-                    ..
-                } => Some((*per_advance, *installed_only)),
-                _ => None,
-            });
+            let access = d.ambush(AccessSite::Installed);
             let new = a.kind == "play" && a.server.as_deref() == Some("new");
             if id.card().kind == Kind::Asset {
-                if a.kind == "play" && matches!(access, Some((_, false))) {
+                if a.kind == "play" && d.ambush(AccessSite::Other).is_some() {
                     return Some(0);
                 }
-                if matches!(access, Some((1.., true)))
+                if access.is_some_and(|hit| hit.grows())
                     && self.own?.keys().any(|&id| {
                         definition(id).is_some_and(|d| {
                             matches!(

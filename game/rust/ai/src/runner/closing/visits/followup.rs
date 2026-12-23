@@ -72,7 +72,7 @@ impl Seat<'_> {
                 continue;
             }
             let Some(d) = rules(event) else { continue };
-            let [Effect::StartRun(run)] = d.play else {
+            let Some(run) = d.play_runs().standalone() else {
                 continue;
             };
             if run.credits <= 0

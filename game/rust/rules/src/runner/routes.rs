@@ -51,11 +51,6 @@ impl Game {
     }
 }
 
-pub(super) fn permitted(g: &Game, server: &str) -> bool {
-    g.server(server)
-        .is_some_and(|s| run::fees::prohibition(g, s).is_none())
-}
-
 /// Limit an explanation to the servers the printed effect could select.
 /// An unrelated card elsewhere on the board is never a reason.
 impl Game {
@@ -63,19 +58,24 @@ impl Game {
         &self,
         target: Target,
     ) -> impl Iterator<Item = (&str, run::fees::RunWarning)> {
-        self.servers
-            .iter()
-            .filter(move |s| matches_target(self, target, &s.id))
+        candidates(self, target)
             .filter_map(move |s| Some((s.id.as_str(), run::fees::prohibition(self, s)?)))
     }
 }
 
-fn matches_target(g: &Game, target: Target, server: &str) -> bool {
+/// Activation checks the card's own server restriction. A prohibition
+/// against starting a run can still leave a paid ability with no effect.
+pub(super) fn candidates(g: &Game, target: Target) -> impl Iterator<Item = &crate::Server> {
+    g.servers
+        .iter()
+        .filter(move |s| matches_target(g, target, s))
+}
+
+fn matches_target(g: &Game, target: Target, site: &crate::Server) -> bool {
+    let server = site.id.as_str();
     match target {
         Target::Any => true,
-        Target::WithUnrezzedIce => g
-            .server(server)
-            .is_some_and(|s| s.ice.iter().any(|p| !p.rezzed)),
+        Target::WithUnrezzedIce => site.ice.iter().any(|p| !p.rezzed),
         Target::Central => run::central(server),
         Target::Remote => {
             !run::central(server)
@@ -83,10 +83,9 @@ fn matches_target(g: &Game, target: Target, server: &str) -> bool {
                     .run
                     .as_ref()
                     .is_some_and(|r| r.phase == run::Window::RunEnd)
-                    || g.server(server)
-                        .is_some_and(|s| run::fees::quote(g, s).can_pay(g, false)))
+                    || run::fees::quote(g, site).can_pay(g, false))
         }
-        Target::Protected => g.server(server).is_some_and(|s| !s.ice.is_empty()),
+        Target::Protected => !site.ice.is_empty(),
         Target::HqOrRd => matches!(server, "hq" | "rd"),
         Target::UnrunCentral => {
             matches!(server, "hq" | "rd" | "archives")
@@ -98,18 +97,16 @@ fn matches_target(g: &Game, target: Target, server: &str) -> bool {
     }
 }
 
+pub(super) fn permitted(g: &Game, target: Target) -> impl Iterator<Item = &crate::Server> {
+    candidates(g, target).filter(|s| run::fees::prohibition(g, s).is_none())
+}
+
 pub fn targets(g: &Game, target: Target) -> impl Iterator<Item = &str> {
-    g.servers
-        .iter()
-        .map(|s| s.id.as_str())
-        .filter(move |server| matches_target(g, target, server) && permitted(g, server))
+    permitted(g, target).map(|s| s.id.as_str())
 }
 
 pub(crate) fn can_offer(g: &Game, target: Target) -> bool {
-    targets(g, target).any(|id| {
-        g.server(id)
-            .is_some_and(|s| run::fees::quote(g, s).can_pay(g, false))
-    })
+    permitted(g, target).any(|s| run::fees::quote(g, s).can_pay(g, false))
 }
 
 pub fn choose_run(g: &mut Game, source: Uid, spec: Run) -> Result<()> {
@@ -218,12 +215,28 @@ fn add(g: &mut Game, found: Piece, reveal: Option<crate::EventRef>) -> Result<()
     g.after_action()
 }
 
-pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
-    if let Pending::RunToll { server, .. } = &pending
-        && matches!(choice, Choice::Confirm(false) | Choice::Pass)
+/// A blocked destination and a refused payment both leave the enclosing
+/// run in charge of its remaining reactions, cleanup and suspended effects.
+/// Only an actual refused toll can fire a payment-refusal instruction.
+fn without_run(g: &mut Game, refused: Option<Uid>) -> Result<()> {
+    if g.run
+        .as_ref()
+        .is_some_and(|r| r.phase == run::Window::RunEnd)
     {
-        run::fees::refused(g, server);
+        g.phase = crate::Phase::Run;
+        g.side = Runner;
+        return Ok(());
     }
+    if let Some(source) = refused
+        && g.piece(source)
+            .is_some_and(|p| g.matches_trigger(p, crate::Event::RunRefused))
+    {
+        g.trigger(source, crate::Event::RunRefused)?;
+    }
+    super::finish(g)
+}
+
+pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
         (
             Pending::ScoreToll {
@@ -265,28 +278,15 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             run::fees::quote(g, site).pay(g, &server, false)?;
             run::enter(g, &server, position, Some(source), spec)
         }
-        (Pending::RunToll { .. }, Choice::Confirm(false) | Choice::Pass)
-            if g.run
-                .as_ref()
-                .is_some_and(|r| r.phase == run::Window::RunEnd) =>
-        {
-            g.phase = crate::Phase::Run;
-            g.side = Runner;
-            Ok(())
-        }
-        (Pending::RunToll { source, .. }, Choice::Confirm(false) | Choice::Pass) => {
-            if g.piece(source)
-                .is_some_and(|p| g.matches_trigger(p, crate::Event::RunRefused))
-            {
-                g.trigger(source, crate::Event::RunRefused)?;
-            }
-            super::finish(g)
+        (Pending::RunToll { source, server, .. }, Choice::Confirm(false) | Choice::Pass) => {
+            run::fees::refused(g, &server);
+            without_run(g, Some(source))
         }
         (Pending::Route { spec, .. }, Choice::Pass)
             if !g.has_run_target(spec.target)
                 && g.prohibited_runs(spec.target).next().is_some() =>
         {
-            super::finish(g)
+            without_run(g, None)
         }
         (Pending::Route { source, spec }, Choice::Run(server))
             if targets(g, spec.target).any(|s| s == server) =>

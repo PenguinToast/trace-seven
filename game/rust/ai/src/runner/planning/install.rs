@@ -75,11 +75,6 @@ impl Strength for Installation<'_> {
     fn icebreakers(&self) -> i16 {
         self.installed_subtype("icebreaker")
     }
-    fn virtual_resources(&self) -> usize {
-        self.installed()
-            .filter(|id| id.card().kind == Kind::Resource && id.card().has_subtype("virtual"))
-            .count()
-    }
     fn unused_memory(&self) -> i16 {
         let r = &self.board.runner;
         (r.max_memory - r.memory
@@ -160,7 +155,7 @@ impl Strength for Installation<'_> {
         0
     }
     fn advancement(&self) -> i16 {
-        self.guard.map_or(0, |p| p.counters.advancement as i16)
+        self.guard.map_or(0, Seen::ice_advancement)
     }
     fn run_event(&self) -> bool {
         false

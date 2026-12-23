@@ -63,6 +63,13 @@ impl Search<'_, '_> {
         if m.clicks > race.clicks || m.price > race.funds {
             return None;
         }
+        if let Play::Operation(id) = m.play
+            && !self
+                .seat
+                .conditions(definition(id)?, race.physical_tags, m.action.is_some())
+        {
+            return None;
+        }
         race.clicks -= m.clicks;
         race.funds -= m.price;
         match m.effect {
@@ -85,25 +92,15 @@ impl Search<'_, '_> {
                     return Some(state);
                 }
                 let mut hit = Strike::default();
+                let facts = self.seat.view.combat_facts(race.physical_tags);
                 for e in effects(id, Event::Scored) {
-                    hit.effect(e);
+                    hit.effect(d, e, facts);
                 }
-                for h in d.ai {
-                    match *h {
-                        Hint::TemporaryScoreTags(n) => hit.tags += i64::from(n),
-                        Hint::ScoreDamageIfTagged(n)
-                            if self.seat.view.runner.tagged_with(race.physical_tags) =>
-                        {
-                            hit.damage += i64::from(n);
-                            hit.meat += i64::from(n);
-                        }
-                        Hint::ScoreDamageIfTagged(_) => hit.tags += 1,
-                        _ => (),
-                    }
-                }
-                if let Some(identity) = self.seat.view.corp.active_identity {
+                if let Some(identity) = self.seat.view.corp.active_identity
+                    && let Some(def) = definition(identity)
+                {
                     for e in effects(identity, Event::Scored) {
-                        hit.effect(e);
+                        hit.effect(def, e, facts);
                     }
                 }
                 race.apply(hit);
@@ -113,12 +110,6 @@ impl Search<'_, '_> {
                     return None;
                 };
                 let d = definition(id)?;
-                if !self
-                    .seat
-                    .conditions(d, race.physical_tags, m.action.is_some())
-                {
-                    return None;
-                }
                 let p = Seen {
                     id: Some(id),
                     ..Default::default()
@@ -185,13 +176,9 @@ impl Search<'_, '_> {
         {
             return None;
         }
-        let matters = d.ai.iter().any(|h| {
-            matches!(
-                h,
-                Hint::TemporaryScoreTags(_) | Hint::ScoreDamageIfTagged(_)
-            )
-        }) || effects(id, Event::Scored)
-            .any(|e| matches!(e, Effect::Tag(_) | Effect::Damage(..)));
+        let matters = d.tagged_score()
+            || d.score_turn_tags().is_some()
+            || effects(id, Event::Scored).any(|e| matches!(e, Effect::Tag(_) | Effect::Damage(..)));
         if !matters
             && !(projecting
                 && near_win(
@@ -322,30 +309,18 @@ impl Seat<'_> {
                     && !a.secondary
                     && !a.play_warning
             });
-            if action.is_none() && !self.conditions(d, 99, false) {
-                continue;
-            }
             let offer = action.map(|i| &self.view.offers[i]);
-            let clicks = offer.map_or_else(
-                || if card.has_subtype("double") { 2 } else { 1 },
-                |a| a.click_cost.max(1),
-            );
+            let clicks = offer.map_or_else(|| play_clicks(id), |a| a.click_cost.max(1));
             let price = offer.map_or(i64::from(card.cost.unwrap_or_default()), cost);
-            let hit = self.shot(p, d, 99);
-            let effect = if hit.matters() {
-                possible |= hit.damage > 0;
+            // Discovery asks what a card can do. Only the search step
+            // has the projected tag count and can evaluate the effect.
+            let effect = if d.has_attack() {
+                possible |= d.can_damage();
                 Step::Attack
             } else if let [Effect::GainClicks(n)] = d.play {
                 Step::ExtraClicks(i64::from(*n))
-            } else if let Some(n) = d.ai.iter().find_map(|h| match *h {
-                Hint::Refill {
-                    credits,
-                    lose_click: false,
-                    ..
-                } => Some(i64::from(credits)),
-                _ => None,
-            }) {
-                Step::Income(n)
+            } else if let Some(terms) = d.refill().filter(|t| !t.lose_click) {
+                Step::Income(self.quote_income(terms, price).credits)
             } else if let [Effect::Gain(n)] = d.play {
                 Step::Income(i64::from(*n))
             } else {

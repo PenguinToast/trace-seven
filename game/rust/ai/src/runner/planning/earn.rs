@@ -8,7 +8,7 @@ enum Supply {
     Draw,
     Event(Income),
     Reset(i64),
-    Package { copies: i64, amount: i64 },
+    Package { copies: i64, event: Income },
     Ability(Income),
     Withdrawal(i64),
     ClickGain(i64),
@@ -42,11 +42,9 @@ impl Bank {
         slot: usize,
     ) -> Option<()> {
         let left = &mut self.remaining[slot];
-        let generated = matches!(source.effect,Supply::Package{copies,..} if *left<=copies);
-        let (clicks, cost) = if generated {
-            (1, 0)
-        } else {
-            (source.clicks, source.cost)
+        let (clicks, cost) = match source.effect {
+            Supply::Package { copies, event } if *left <= copies => (event.clicks, event.cost),
+            _ => (source.clicks, source.cost),
         };
         if *left == 0 || self.clicks < clicks || self.credits < cost {
             return None;
@@ -73,13 +71,14 @@ impl Bank {
                 self.credits = amount;
                 self.grip -= 1;
             }
-            Supply::Package { copies, amount } => {
+            Supply::Package { copies, event } => {
                 // The first action creates a known set of plays. Each is
-                // optional and consumes one click and one of the new cards.
+                // optional and uses the generated card's printed terms.
                 if *left > copies {
                     self.grip += copies - 1;
                 } else {
-                    self.credits += amount;
+                    self.credits += event.credits;
+                    draw = event.draw;
                     self.grip -= 1;
                 }
             }
@@ -111,18 +110,19 @@ impl Seat<'_> {
             "credit" => return Some((Supply::Credit, i64::MAX)),
             "draw" => return Some((Supply::Draw, i64::MAX)),
             "play" => {
+                use trace7_rules::cards::economy::Income as Instruction;
                 let d = rules(a)?;
-                for h in d.ai {
-                    match *h {
-                        Hint::ResetBank(n) => return Some((Supply::Reset(i64::from(n)), 1)),
-                        Hint::FillGripWithIncome { copies, credits } => {
-                            return Some((
-                                Supply::Package {
-                                    copies: i64::from(copies),
-                                    amount: i64::from(credits),
-                                },
-                                1 + i64::from(copies),
-                            ));
+                let mut steps = d.play_income();
+                if let (Some(step), None) = (steps.next(), steps.next()) {
+                    match step {
+                        Instruction::ResetPool {
+                            side: trace7_rules::Side::Runner,
+                            credits,
+                        } => return Some((Supply::Reset(i64::from(credits)), 1)),
+                        Instruction::CreateEvents { print, copies } => {
+                            let event = Income::from_print(trace7_rules::id(print).ok()?, None)?;
+                            let copies = i64::from(copies);
+                            return Some((Supply::Package { copies, event }, 1 + copies));
                         }
                         _ => {}
                     }

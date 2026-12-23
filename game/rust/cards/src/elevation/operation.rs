@@ -187,7 +187,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ip_enforcement",
         &Definition {
-            order_rule: Some(&Rule::Install(crate::orders::Install {
+            order_rule: Some(&Rule::RecoverAgenda(crate::orders::Install {
                 prompt: "Install a stolen agenda",
                 price: crate::orders::InstallPrice::Standard,
                 after: Some(|state| state.tagged.then_some(Benefit::Advance(1))),

@@ -1,6 +1,7 @@
 //! Score windows, central pressure and damage races from the Corp's seat.
 use super::*;
 use std::cell::{OnceCell, RefCell};
+use trace7_rules::cards::combat::AccessSite;
 mod agenda_filter;
 mod agenda_rewards;
 mod ambush;
@@ -79,16 +80,12 @@ fn campaign(action: &Offer) -> bool {
 }
 
 fn tag_offer(d: &Definition) -> Option<i64> {
-    d.ai.iter().find_map(|h| match h {
-        Hint::TagUnlessPay(n) => Some(i64::from(*n)),
-        _ => None,
-    })
+    d.play_tag_offer().map(|t| i64::from(t.credits))
 }
 
 fn tag_score(card: &Seen) -> bool {
     rules(card).is_some_and(|d| {
-        d.ai.iter()
-            .any(|h| matches!(h, Hint::ScoreDamageIfTagged(_) | Hint::BonusIfTagged))
+        d.tagged_score() || d.triggers_if_tagged(trace7_rules::cards::Event::Scored)
     })
 }
 
@@ -115,7 +112,7 @@ fn left(p: &Seen) -> i64 {
 
 impl Seat<'_> {
     pub(super) fn corp_plan(&self, menu: &crate::Menu) -> Option<usize> {
-        if self.level == ARCHITECT
+        if (self.level == ARCHITECT || crate::runner::repeatable_swap(self.view).is_some())
             && let Some(i) = self.exchange_ice()
         {
             return Some(i);
@@ -260,20 +257,10 @@ impl Seat<'_> {
                 .flat_map(|s| &s.root)
                 .find(|p| Some(&p.uid) == a.card.as_ref())
                 .map_or(0, |p| p.counters.credit);
-            return d
-                .ai
-                .iter()
-                .find_map(|h| match *h {
-                    Hint::EconomyAction { mode, payout } if mode == a.ability_mode => {
-                        Some(match payout {
-                            Payout::Fixed(n) => i64::from(n),
-                            Payout::TakeAllPlus(n) => counter + i64::from(n),
-                            Payout::FromCounters(n) => counter.min(i64::from(n)),
-                        })
-                    }
-                    _ => None,
-                })
-                .unwrap_or_default()
+            return a
+                .direct_ability()
+                .and_then(|a| a.payout)
+                .map_or(0, |payout| payout.amount(counter))
                 - cost(a);
         }
         if a.kind != "play"
@@ -282,43 +269,12 @@ impl Seat<'_> {
         {
             return 0;
         }
-        let mut gain = 0;
-        for e in d.play {
-            match *e {
-                Effect::Gain(n) => gain += i64::from(n),
-                Effect::Draw(_) | Effect::GainAndDraw { .. } | Effect::LoseClick => return 0,
-                _ => (),
-            }
+        let price = cost(a);
+        let terms = self.quote_income(d.play_economy(), price);
+        if terms.draw > 0 || terms.lose_click {
+            return 0;
         }
-        for h in d.ai {
-            match *h {
-                Hint::IncomePerRunnerCard => gain = self.view.runner.hand_size as i64,
-                Hint::Refill {
-                    credits,
-                    draw: 0,
-                    lose_click: false,
-                } => gain = gain.max(i64::from(credits)),
-                Hint::Refill { .. } => return 0,
-                _ => (),
-            }
-        }
-        for h in d.ai {
-            match *h {
-                Hint::IncomePerScoredTitle => {
-                    gain += self
-                        .view
-                        .corp
-                        .scored
-                        .iter()
-                        .filter_map(|p| p.id)
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .len() as i64;
-                }
-                Hint::DeductGrip => gain -= self.view.runner.hand_size as i64,
-                _ => {}
-            }
-        }
-        (gain - cost(a)).max(0)
+        (terms.credits - price).max(0)
     }
 }
 
@@ -449,18 +405,9 @@ impl Seat<'_> {
             }
             let Some(c) = printed(p) else { continue };
             if c.kind != Kind::Operation
-                || !rules(p).is_some_and(|d| {
-                    d.ai.iter().any(|h| {
-                        matches!(
-                            h,
-                            Hint::Refill {
-                                credits: 1..,
-                                draw: 0,
-                                lose_click: false
-                            }
-                        )
-                    })
-                })
+                || !rules(p)
+                    .and_then(Definition::refill)
+                    .is_some_and(Economy::cash_only)
             {
                 continue;
             }
@@ -586,28 +533,23 @@ impl Seat<'_> {
         if self.clicks == 0 {
             return 0;
         }
-        let Some((mode, payout)) = d.ai.iter().find_map(|h| match *h {
-            Hint::EconomyAction { mode, payout } => Some((mode, payout)),
-            _ => None,
-        }) else {
+        let Some((source, payout)) = d.income_abilities().next() else {
             return 0;
         };
         // A cash estimate is for one repeatable mode. When the actual menu
         // offers a larger payout for more power, price that activation too.
         if a.kind == "ability"
-            && let Some(ability) = d.abilities.iter().find(|ability| {
-                ability.mode.and_then(|m| m.id) == a.ability_mode
-                    && matches!(ability.cost, Cost::ClickPower(_))
-            })
+            && let Some(ability) = a.direct_ability()
+            && matches!(ability.cost, Cost::ClickPower(_))
             && let Payout::Fixed(ordinary) = payout
             && let [Effect::Gain(n), ..] = ability.effects()
         {
             if self.credits >= 12 {
                 return 10;
             }
-            return if *n > i16::from(ordinary) { 140 } else { 130 };
+            return if *n > ordinary { 140 } else { 130 };
         }
-        if a.kind == "ability" && a.ability_mode != mode {
+        if a.kind == "ability" && a.ability_id != Some(source.id) {
             return 0;
         }
         if self.credits < if self.level == ARCHITECT { 14 } else { 9 } {
@@ -700,9 +642,11 @@ impl Seat<'_> {
     // A tag that can be bought off only pays for itself with a follow-up.
     // The lethal search already evaluated forced tags and damage together.
     fn tag_offer_priority(&self, a: &Offer, avoid: i64) -> i64 {
-        if let Some(hit) = self.hand.iter().find(|p| {
-            rules(p).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::TaggedDamage { .. })))
-        }) && self.tag_payoffs()
+        if let Some(hit) = self
+            .hand
+            .iter()
+            .find(|p| rules(p).is_some_and(|d| d.tag_cost_damage().is_some()))
+            && self.tag_payoffs()
         {
             let combo = cost(a) + printed(hit).and_then(|c| c.cost).map_or(0, i64::from);
             return if self.credits >= combo { 180 } else { 30 };
@@ -821,17 +765,8 @@ impl Seat<'_> {
                 "play"
                     if printed(a).is_some_and(|f| f.kind == Kind::Operation)
                         && rules(a).is_some_and(|d| {
-                            d.ai.iter().any(|h| {
-                                matches!(
-                                    h,
-                                    Hint::FlexibleIncome
-                                        | Hint::Refill {
-                                            credits: 1..,
-                                            draw: 0,
-                                            lose_click: false
-                                        }
-                                )
-                            })
+                            d.ai.iter().any(|h| matches!(h, Hint::FlexibleIncome))
+                                || d.refill().is_some_and(Economy::cash_only)
                         }) =>
                 {
                     if self.credits < 12 {
@@ -913,7 +848,6 @@ impl Seat<'_> {
     /// to a destination. Price only plays known now. Duplicate destinations
     /// and copies of the same ice do not represent independent commitments.
     fn draw_before_plan(&self, best: usize, scores: &[f64]) -> Option<usize> {
-        use trace7_rules::cards::Condition;
         let offers = &self.view.offers;
         let plan = &offers[best];
         if self.opponent.is_none()
@@ -941,21 +875,12 @@ impl Seat<'_> {
         }
         let installed = printed(plan);
         let income = |a: &Offer| {
-            rules(a).and_then(|d| {
-                d.ai.iter().find_map(|h| match *h {
-                    Hint::Refill {
-                        credits: n @ 1..,
-                        draw: 0..=1,
-                        ..
-                    } => Some(i64::from(n)),
-                    _ => None,
-                })
-            })
+            let terms = self.quote_income(rules(a)?.refill()?, cost(a));
+            (terms.draw <= 1 && terms.credits > 0).then_some(terms.credits)
         };
         // First-action operations disappear from the menu after a draw.
         // Only schedule a transaction whose credit gain we can account for.
-        let first_only =
-            |a: &Offer| rules(a).is_some_and(|d| d.requires.contains(&Condition::FirstAction));
+        let first_only = |a: &Offer| rules(a).is_some_and(|d| d.requires_first_action());
         if first_only(plan)
             || (installed.is_some_and(|p| p.kind == Kind::Operation) && income(plan).is_none())
         {
@@ -1551,14 +1476,10 @@ impl Seat<'_> {
                 .root
                 .iter()
                 .any(|card| card.uid == uid)
-            && rules(action).is_some_and(|d| {
-                d.ai.iter().any(|hint| {
-                    matches!(hint, Hint::RezzedAccessDamage { amount, credits }
-                    if self.credits - cost(action) >= i64::from(*credits)
-                        && (usize::from(*amount) > self.view.runner.hand_size
-                            || self.credits - cost(action) - i64::from(*credits) >= 5))
-                })
-            })
+            && let Some(hit) = rules(action).and_then(Definition::rezzed_damage)
+            && self.credits - cost(action) >= i64::from(hit.credits)
+            && (usize::from(hit.amount) > self.view.runner.hand_size
+                || self.credits - cost(action) - i64::from(hit.credits) >= 5)
         {
             return 120;
         }
@@ -1652,7 +1573,7 @@ impl Seat<'_> {
             Kind::Asset if rules(action).is_some_and(discounts_ice) => 60,
             Kind::Asset if rules(action).is_some_and(income) => {
                 if let Some(d) = rules(action)
-                    && d.ai.iter().any(|h| matches!(h, Hint::EconomyAction { .. }))
+                    && d.income_abilities().next().is_some()
                 {
                     // A separate paid window and a combined action menu both
                     // allow the Corp to fund the next click from this asset.

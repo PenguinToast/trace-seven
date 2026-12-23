@@ -161,8 +161,7 @@ use trace7_rules::cards::{CorpEffect, Event, Orders, effects, orders::AgendaSour
 /// Operations that can supply multiple tags at once or consume a tag
 /// as the cost of dealing damage. Preserve either half of that sequence.
 pub(super) fn setup_for_damage(d: &Definition) -> bool {
-    d.ai.iter().any(|h| matches!(h, Hint::TaggedDamage { .. }))
-        || d.play.iter().any(|e| matches!(e, Effect::Tag(2..)))
+    d.tag_cost_damage().is_some() || d.play.iter().any(|e| matches!(e, Effect::Tag(2..)))
 }
 
 impl Seat<'_> {
@@ -276,9 +275,8 @@ impl Seat<'_> {
                 return 70;
             }
             if income(d)
-                || d.ai
-                    .iter()
-                    .any(|h| matches!(h, Hint::StartIncome(_) | Hint::DamagePerTag { .. }))
+                || d.fixed_start_income().is_some()
+                || d.damage_mode().is_some()
                 || effects(id, Event::TurnStarted)
                     .any(|e| matches!(e, Effect::Gain(1..) | Effect::Take(1..)))
             {

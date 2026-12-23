@@ -18,7 +18,7 @@ pub trait RunnerTiming {
     fn turn_start_threat(&self) -> bool;
     fn charge_at_start(&self) -> bool;
     fn can_affect_ice(&self) -> bool;
-    fn unrezzed_setup(&self, source: u32, activation: i16, install: i16) -> bool;
+    fn unrezzed_program_search(&self, source: u32, install: i16) -> bool;
     fn approach_funding(&self, source: u32) -> bool;
     fn encounter_effect(&self) -> bool;
     fn revealed_run_threat(&self) -> bool;

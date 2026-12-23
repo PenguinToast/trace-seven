@@ -3,9 +3,6 @@ use crate::shared::prelude::*;
 
 use crate::orders::{Benefit, Install, Rule};
 
-const OUTSIDE_HQ_COUNTERS: u8 = 1;
-const OUTSIDE_HQ_CREDITS: i16 = 2;
-
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "lightning_laboratory",
@@ -202,7 +199,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "kingmaking",
         &Definition {
-            ai: &[crate::ai::Hint::DrawForAgenda(1)],
             amount: Some(&crate::orders::Amount {
                 play_cost: false,
                 confirm_zero: false,
@@ -256,10 +252,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fujii_asset_retrieval",
         &Definition {
-            ai: &[crate::ai::Hint::OnStealDamage {
-                base: 2,
-                per_corp_copy: false,
-            }],
             triggers: &[
                 on(
                     Event::Scored,
@@ -296,26 +288,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: |n| Number("Place {0} advancement counters", n.into()),
                 purpose: Some("advance"),
             })),
-            ai: &[crate::ai::Hint::OutsideHqBonus {
-                counters: OUTSIDE_HQ_COUNTERS,
-                credits: OUTSIDE_HQ_CREDITS,
-            }],
             triggers: &[
                 on(Event::Scored, order(Orders::PlaceAnywhere(1))),
                 on(Event::Scored, Effect::Gain(3)),
-                when(Event::InstalledOutsideHq, |_| {
-                    Decision::Choose(Choice {
-                        side: Side::Corp,
-                        prompt: Prompt::Message(Source("Reveal {0}?")),
-                        yes: Branch::new(Label::Answer, |game| {
-                            game.reveal_source()?;
-                            game.queue(&[
-                                order(Orders::PlaceAnywhere(OUTSIDE_HQ_COUNTERS)),
-                                Effect::Gain(OUTSIDE_HQ_CREDITS),
-                            ])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
-                    })
+                crate::Trigger::optional(Event::InstalledOutsideHq, || Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Source("Reveal {0}?")),
+                    yes: Branch::reveal_then(
+                        const { &[order(Orders::PlaceAnywhere(1)), Effect::Gain(2)] },
+                    ),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
                 }),
             ],
             ..Definition::EMPTY

@@ -4,10 +4,17 @@
 use super::*;
 
 pub(super) fn capacity(d: &Definition) -> Option<u8> {
-    d.ai.iter().find_map(|hint| match *hint {
-        Hint::AdvanceFromArchives(limit) => Some(limit),
-        _ => None,
-    })
+    use trace7_rules::cards::{CorpEffect::Batch, orders::Batch::RevealFacedownAndShuffle};
+    d.abilities
+        .iter()
+        .flat_map(|a| a.effects())
+        .find_map(|step| {
+            if let Effect::Corp(Batch(RevealFacedownAndShuffle(limit))) = step {
+                Some(*limit)
+            } else {
+                None
+            }
+        })
 }
 
 pub(super) struct Recycle<'a> {
@@ -180,18 +187,16 @@ impl Seat<'_> {
             let hide = hand.iter().any(|p| prize(p, false) >= need)
                 && self.exposure("hq", size)
                     > self.exposure("rd", self.view.corp.deck as usize + count);
-            let keep = rules(target).and_then(|d| {
-                d.ai.iter().find_map(|hint| match hint {
-                    Hint::DrawForAgenda(bonus) => hand
-                        .iter()
+            let keep = rules(target)
+                .and_then(Definition::draw_for_agenda)
+                .and_then(|bonus| {
+                    hand.iter()
                         .find(|p| {
                             p.id.and_then(|id| id.card().points)
-                                .is_some_and(|n| i64::from(n) <= i64::from(*bonus))
+                                .is_some_and(|n| n <= bonus)
                         })
-                        .map(|p| p.uid.as_str()),
-                    _ => None,
-                })
-            });
+                        .map(|p| p.uid.as_str())
+                });
             hand.sort_by_key(|p| {
                 let value = prize(p, false);
                 (
@@ -217,13 +222,10 @@ impl Seat<'_> {
         let c = &self.view.corp;
         if let Some(yes) = a.answer
             && a.pick_purpose == Some("draw")
-            && let Some((look, keep)) = source.ai.iter().find_map(|h| match h {
-                Hint::OptionalStartFilter { look, keep } => {
-                    Some((i64::from(*look), i64::from(*keep)))
-                }
-                _ => None,
-            })
+            && let Some(look) = source.start_filter()
         {
+            let keep = trace7_rules::cards::Selection::kept_after_filter(look.into()) as i64;
+            let look = i64::from(look);
             let room = c.limit - c.hand_size as i64;
             let accept = c.deck > look + 1 && room > 0 && (c.deck > 3 * look || room > keep);
             return Some(if accept == yes { 120 } else { 0 });
@@ -253,10 +255,8 @@ impl Seat<'_> {
         }
         if c.deck <= 2
             || agenda(a)
-            || rules(a).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::TaggedDamage { .. } | Hint::DamagePerTag { .. }))
-            }) && self.lethal_on_current_tags()
+            || rules(a).is_some_and(|d| d.tag_cost_damage().is_some() || d.damage_mode().is_some())
+                && self.lethal_on_current_tags()
         {
             return Some(-10);
         }

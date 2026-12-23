@@ -1,7 +1,7 @@
 //! A breaker and a run event can be good together even when neither
 //! is an answer alone. Both are sampled from one hidden hand.
 use super::*;
-use trace7_rules::cards::{RunnerEffect, Target, ability::Cost};
+use trace7_rules::cards::Target;
 
 struct Funding {
     run_event: bool,
@@ -57,21 +57,17 @@ impl Answers {
             let Some(d) = definition(id) else {
                 continue;
             };
-            let Some((gain, setup)) = d.play.iter().find_map(|e| match e {
-                Effect::StartRun(r)
-                    if r.credits > 0
-                        && (matches!(r.target, Target::Any | Target::Remote)
-                            || r.target == Target::Protected && !room.ice.is_empty()) =>
-                {
-                    Some((i64::from(r.credits), 0))
-                }
-                Effect::Gain(n)
-                    if matches!(d.play, [Effect::Gain(_)]) && d.pay_extra.is_empty() =>
-                {
-                    Some((i64::from(*n), 1))
-                }
-                _ => None,
-            }) else {
+            let (gain, setup) = if let Some(step) = d.play_runs().next()
+                && step.run.credits > 0
+                && (matches!(step.run.target, Target::Any | Target::Remote)
+                    || step.run.target == Target::Protected && !room.ice.is_empty())
+            {
+                (i64::from(step.run.credits), 0)
+            } else if let [Effect::Gain(n)] = d.play
+                && d.pay_extra.is_empty()
+            {
+                (i64::from(*n), 1)
+            } else {
                 continue;
             };
             let held = seat.memory.knowledge.held(id.name());
@@ -128,16 +124,7 @@ impl Answers {
         };
         for &id in pool.keys().filter(|id| id.card().kind == Kind::Program) {
             let price = i64::from(id.card().cost.unwrap_or_default());
-            let Some(fee) = definition(id).and_then(|d| {
-                d.abilities
-                    .iter()
-                    .find_map(|a| match (a.cost, a.effects()) {
-                        (Cost::TrashAndPay(n), [Effect::Runner(RunnerEffect::SearchProgram)]) => {
-                            Some(i64::from(n))
-                        }
-                        _ => None,
-                    })
-            }) else {
+            let Some(fee) = definition(id).and_then(Definition::program_search_fee) else {
                 continue;
             };
             if i64::from(id.card().memory.unwrap_or_default()) > runner.max_memory - runner.memory {
@@ -148,7 +135,7 @@ impl Answers {
             if !held && copies == 0 {
                 continue;
             }
-            let cost = fee + (price - discount).max(0);
+            let cost = i64::from(fee) + (price - discount).max(0);
             let choices: Vec<_> = targets.iter().map(|&(wall, n)| (wall, n + cost)).collect();
             if self.choices(
                 attack,

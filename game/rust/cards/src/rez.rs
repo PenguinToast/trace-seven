@@ -35,6 +35,12 @@ pub enum Cost {
 }
 
 impl Cost {
+    /// Ordinary credits alone cannot pay this cost. A replacement may
+    /// satisfy the additional cost without actually forfeiting a score.
+    pub fn requires_forfeit(self) -> bool {
+        matches!(self, Self::Forfeit { discount: None, .. })
+    }
+
     pub fn additional(self) -> bool {
         !matches!(
             self,
@@ -88,15 +94,6 @@ impl<T: crate::ice::Strength> Context for T {
     fn other_unrezzed_ice(&self) -> i16 {
         crate::ice::Strength::other_unrezzed_ice(self)
     }
-}
-
-/// The score-area restriction also applies to alternative rez payments.
-pub fn forfeitable(id: trace7_catalog::PrintId) -> bool {
-    !crate::definition(id).is_some_and(|d| {
-        d.modifiers
-            .iter()
-            .any(|m| matches!(m, crate::Modifier::PenaltyOnSameTurnScore(_)))
-    })
 }
 
 /// A public adjustment that can be quoted for any possible ice print.

@@ -18,8 +18,6 @@ enum Installation {
     Both,
 }
 
-pub(super) use crate::runner::search_fee;
-
 impl Seat<'_> {
     /// A single-use heap swap can open the encounter once. On the
     /// return visit the installed program only has its remaining pumps.
@@ -64,11 +62,14 @@ impl Seat<'_> {
         };
         if runner.deck > 0
             && let Some(list) = self.opponent
-            && let Some(fee) = installed().filter_map(rules).filter_map(search_fee).min()
+            && let Some(fee) = installed()
+                .filter_map(rules)
+                .filter_map(Definition::program_search_fee)
+                .min()
             && list.keys().any(|&id| {
                 id.card().kind == Kind::Program
                     && self.memory.knowledge.possible(self.opponent, id.name()) > 0
-                    && answer(id, -fee) != Installation::None
+                    && answer(id, -i64::from(fee)) != Installation::None
             })
         {
             return Installation::Both;
@@ -109,32 +110,26 @@ impl Seat<'_> {
     }
 
     fn bioroid_clicks(&self, site: &Server, ice: &Seen, bank: i64) -> Clicks {
-        let Some(text) = rules(ice).and_then(|d| d.ice) else {
+        let Some(ability @ trace7_rules::cards::ice::PrintedBreak::Clicks { .. }) =
+            ice.printed_break(&self.view.runner)
+        else {
             return Clicks::default();
         };
-        if text.break_clicks == 0
-            || self.can_bypass(ice)
-            || hosted_bypass(ice, text.subs.len()).is_some_and(|n| n <= bank)
-        {
+        let layout = ice.forecast_rows(None);
+        let live = || layout.iter().filter(|row| row.unresolved());
+        if self.can_bypass(ice) || hosted_bypass(ice, live().count()).is_some_and(|n| n <= bank) {
             return Clicks::default();
         }
-        let stop = text
-            .subs
-            .iter()
-            .filter(|row| matches!(row, Subroutine::EndRun))
+        let stop = live().filter(|row| row.effect.end == Some("run")).count();
+        let rows = live()
+            .filter(|row| row.effect.end == Some("run") || row.effect.no_steal)
             .count();
-        let lock = text
-            .subs
-            .iter()
-            .filter(|row| matches!(row, Subroutine::PreventStealTrash))
-            .count();
-        let rows = stop + lock;
         if rows == 0 {
             return Clicks::default();
         }
         let strength = ice
             .strength
-            .or_else(|| crate::runner::projected_strength(ice.id?, &site.id, ice.suppressed))
+            .or_else(|| crate::runner::projected_strength(ice.id?, &site.id, ice))
             .unwrap_or_default();
         if self
             .rig()
@@ -143,9 +138,7 @@ impl Seat<'_> {
         {
             return Clicks::default();
         }
-        let cost = |n: usize| {
-            n.div_ceil(usize::from(text.break_count.max(1))) as i64 * i64::from(text.break_clicks)
-        };
+        let cost = |n| ability.price(n).0;
         match self.install_for_retry(ice, strength, rows, bank) {
             Installation::Both => Clicks::default(),
             Installation::Once => Clicks {
@@ -172,7 +165,7 @@ impl Seat<'_> {
         if self.opponent.is_none() {
             return false;
         }
-        let subtype = self.trash_to_stop();
+        let payment = self.view.corp.stop_payment();
         let steal = definition(agenda).map_or(0, |d| i64::from(d.steal_clicks));
         let available = 4 + self
             .rig()
@@ -189,12 +182,10 @@ impl Seat<'_> {
             .sum::<i64>();
         let mut once = 1 + steal;
         let mut twice = 2 + steal;
-        let mut remove = subtype
-            .filter(|kind| {
+        let mut remove = payment
+            .filter(|cost| {
                 site.root.iter().any(|p| {
-                    p.rezzed
-                        && printed(p)
-                            .is_some_and(|c| c.kind == Kind::Upgrade && c.has_subtype(kind))
+                    printed(p).is_some_and(|c| c.kind == Kind::Upgrade && cost.accepts(c, p.rezzed))
                 })
             })
             .map(|_| 0);
@@ -207,26 +198,14 @@ impl Seat<'_> {
             let clicks = self.bioroid_clicks(site, ice, bank);
             once += clicks.single;
             twice += clicks.first + clicks.repeat;
-            if subtype.is_some_and(|s| printed(ice).is_some_and(|c| c.has_subtype(s)))
+            // This forecast already charged for rezzing this layer.
+            if payment.is_some_and(|cost| printed(ice).is_some_and(|c| cost.accepts(c, true)))
                 && (clicks.repeat > 0 || ice.rezzed || self.install_threat(ice, site) >= 2.)
             {
                 remove = Some(clicks.repeat.min(remove.unwrap_or(i64::MAX)));
             }
         }
         once > available || remove.is_some_and(|n| twice - n > available)
-    }
-
-    fn trash_to_stop(&self) -> Option<&'static str> {
-        self.view
-            .corp
-            .active_identity
-            .and_then(definition)
-            .and_then(|d| {
-                d.ai.iter().find_map(|h| match *h {
-                    Hint::TrashToStop(kind) => Some(kind),
-                    _ => None,
-                })
-            })
     }
 
     pub(in crate::corp) fn sacrifice_cost(&self, site: &Server, p: &Seen) -> f64 {
@@ -248,7 +227,11 @@ impl Seat<'_> {
         replacement + self.install_threat(p, site) + 10. * clicks as f64
     }
 
-    fn save_breach(&self, site: &Server, subtype: &str) -> bool {
+    fn save_breach(
+        &self,
+        site: &Server,
+        cost: trace7_rules::cards::selection::SitePayment,
+    ) -> bool {
         let runner = &self.view.runner;
         let name = site.id.as_str();
         if site.root.iter().any(agenda)
@@ -290,8 +273,7 @@ impl Seat<'_> {
         runner.clicks == 0
             || multiple
                 && site.ice.iter().chain(&site.root).any(|p| {
-                    p.rezzed
-                        && printed(p).is_some_and(|c| c.has_subtype(subtype))
+                    printed(p).is_some_and(|c| cost.accepts(c, p.rezzed))
                         && self.sacrifice_cost(site, p) <= 3.
                 })
     }
@@ -332,10 +314,10 @@ impl Seat<'_> {
         }
         let identity = self.view.corp.active_identity?;
         if action.kind == "ability" && action.id == Some(identity) {
-            let subtype = self.trash_to_stop()?;
+            let cost = self.view.corp.stop_payment()?;
             return Some(
                 if run.phase == "approach-server"
-                    && self.save_breach(self.server(&run.server), subtype)
+                    && self.save_breach(self.server(&run.server), cost)
                 {
                     150
                 } else {
@@ -344,7 +326,7 @@ impl Seat<'_> {
             );
         }
         if action.kind == "select" && self.view.focus.as_ref()?.id == Some(identity) {
-            self.trash_to_stop()?;
+            self.view.corp.stop_payment()?;
             let s = self.server(&run.server);
             let card = s
                 .ice

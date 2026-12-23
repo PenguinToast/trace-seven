@@ -25,11 +25,7 @@ fn payout(p: &Seen) -> i64 {
 pub(super) fn purge_upgrade(d: &Definition) -> bool {
     // A damage trap can turn the rez into a lethal hit. Keep that
     // decision in the access and purge-window forecasts.
-    offers_purge(d)
-        && !d
-            .ai
-            .iter()
-            .any(|h| matches!(h, Hint::RezzedAccessDamage { .. }))
+    offers_purge(d) && d.rezzed_damage().is_none()
 }
 
 fn offers_purge(d: &Definition) -> bool {

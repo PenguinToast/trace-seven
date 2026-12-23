@@ -57,7 +57,7 @@ impl Seat<'_> {
         {
             return false;
         }
-        let Some((need, 0)) = printed_break(ice) else {
+        let Some((need, 0)) = printed_break(ice, &self.view.runner) else {
             return false;
         };
         let cash = self.view.runner.credits + run.credits;

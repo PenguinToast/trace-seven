@@ -18,6 +18,37 @@ fn at_rd_steal(mut g: crate::Game) -> crate::Game {
 }
 
 #[test]
+fn a_run_instruction_can_identify_its_source_and_shares_its_visibility() {
+    let mut g = table();
+    g.runner.hand[0].id = id("overclock").unwrap();
+    let source = g.runner.hand[0].uid;
+    let spec = *crate::definition(g.runner.hand[0].id)
+        .unwrap()
+        .play_runs()
+        .next()
+        .unwrap()
+        .run;
+    g.apply(Action::Run("hq".into())).unwrap();
+    // A reference to a physical copy does not confer visibility if that
+    // copy is in the Runner's grip at this decision.
+    let run = g.run.as_mut().unwrap();
+    run.source = Some(source);
+    run.spec = spec;
+    for side in [Corp, Runner] {
+        g.side = side;
+        let observed = g.observe(side, &g.actions()).unwrap();
+        assert_eq!(
+            observed.run.as_ref().unwrap().source.is_some(),
+            side == Runner
+        );
+        assert_eq!(
+            observed.run.unwrap().instruction,
+            (side == Runner).then_some(spec)
+        );
+    }
+}
+
+#[test]
 fn a_paid_steal_exposes_its_grip_cost_only_at_the_runners_access() {
     let mut g = table();
     let print = id("obokata_protocol").unwrap();

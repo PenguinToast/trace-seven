@@ -134,7 +134,7 @@ fn printed_caps_grants_double_click_and_exact_counter_breaks_keep_their_costs() 
         .into_iter()
         .filter(|p| {
             let rate = view.offers[p.offer].break_quote.as_deref().unwrap().rate;
-            rate.exact && rate.per == 2
+            rate.exact && rate.per == trace7_rules::cards::ice::BreakLimit::Fixed(2)
         })
         .collect::<Vec<_>>();
     assert_eq!(exact.len(), 3);

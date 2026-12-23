@@ -71,10 +71,7 @@ impl Seat<'_> {
         // Filtering at turn start also trashes cards. Preserve a facedown
         // agenda for a score that requires an untouched Archives this turn.
         if let Some(yes) = a.answer
-            && definition(id)?
-                .ai
-                .iter()
-                .any(|h| matches!(h, Hint::OptionalStartFilter { .. }))
+            && definition(id)?.start_filter().is_some()
             && self.view.corp.discard.iter().any(|p| {
                 p.facedown_in_archives && p.id.is_some_and(|id| id.card().kind == Kind::Agenda)
             })

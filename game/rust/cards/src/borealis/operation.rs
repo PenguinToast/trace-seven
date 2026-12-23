@@ -1,5 +1,6 @@
 use crate::batches::Plan;
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
+use crate::combat::{Amount, Facts, Hit, Instruction};
 use crate::orders::{Batch, Rule};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
@@ -7,8 +8,7 @@ use crate::shared::prelude::*;
 const SHIPMENT: u8 = 4;
 const BACKROOM_POINTS: i16 = 1;
 
-const TAG_COST: u8 = 1;
-const HIT: u8 = 4;
+const END_OF_LINE: Hit = Hit(Damage::Meat, Amount::Fixed(4));
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -159,18 +159,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "end_of_the_line",
         &Definition {
             timing: crate::eligibility::Timing {
-                damage_threat: Some(|p| p.removable_tags > 0 && p.grip < usize::from(HIT)),
+                damage_threat: Some(|p| {
+                    p.removable_tags > 0 && p.grip < END_OF_LINE.amount(Facts::default())
+                }),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            ai: &[Hint::TaggedDamage {
-                damage: HIT,
-                spend: TAG_COST,
-            }],
             pay_requires: &[Condition::RemovableTag],
-            pay_extra: &[Effect::RemoveTags(TAG_COST)],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|game| game.damage(HIT.into(), Damage::Meat))
-            })],
+            pay_extra: &[Effect::RemoveTags(1)],
+            triggers: &[Instruction::Deal(END_OF_LINE).on(Event::Played)],
             ..Definition::EMPTY
         },
     ),
@@ -215,19 +211,19 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nonequivalent_exchange",
         &Definition {
-            ai: &[crate::ai::Hint::SharedIncome(2)],
             triggers: &[
                 on(Event::Played, Effect::Gain(5)),
-                when(Event::Played, |_| {
-                    Decision::Choose(Choice {
+                crate::Trigger::optional(Event::Played, || {
+                    const EACH: i16 = 2;
+                    Choice {
                         side: Side::Corp,
-                        prompt: Prompt::Message(Number("Give both players {0} credits?", 2)),
-                        yes: Branch::new(Label::Optional, |g| {
-                            g.gain(Side::Runner, 2)?;
-                            g.gain(Side::Corp, 2)
-                        }),
+                        prompt: Prompt::Message(Number(
+                            "Give both players {0} credits?",
+                            EACH.into(),
+                        )),
+                        yes: Branch::share_credits(Label::Optional, EACH),
                         no: Branch::new(Label::Optional, |_| Ok(())),
-                    })
+                    }
                 }),
             ],
             ..Definition::EMPTY

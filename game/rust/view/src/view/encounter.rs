@@ -3,7 +3,7 @@ use super::*;
 use run::{Choice, Window};
 use trace7_cards::{
     ApproachOffer,
-    ice::{BreakPayment, TrashChoice, TrashTarget},
+    ice::{BreakLimit, BreakPayment, TrashChoice, TrashTarget},
 };
 
 /// The two printed interfaces must remain distinguishable even when their
@@ -1165,12 +1165,12 @@ fn noncredit(g: &Game, p: &Piece, q: &BreakTerms) -> Value {
 }
 
 fn break_label(rate: crate::terms::BreakRate) -> Message {
-    if rate.fixed_batch || rate.exact || rate.per == 1 {
-        number("Break {0}", rate.per as i64)
-    } else if rate.per == usize::from(u8::MAX) {
-        msg("Break any number")
-    } else {
-        number("Break up to {0}", rate.per as i64)
+    match rate.per {
+        BreakLimit::Any => msg("Break any number"),
+        BreakLimit::Fixed(n) if rate.fixed_batch || rate.exact || n == 1 => {
+            number("Break {0}", n as i64)
+        }
+        BreakLimit::Fixed(n) => number("Break up to {0}", n as i64),
     }
 }
 
@@ -1451,7 +1451,9 @@ fn per_row(
 ) -> Option<Value> {
     let q = selection?;
     let cost = q.rate.credits;
-    let count = q.rate.per;
+    let BreakLimit::Fixed(count) = q.rate.per else {
+        return None;
+    };
     let p = g.piece(uid)?;
     let ability = run::granted::ability(g, uid, from, index)?;
     let trace7_cards::ability::Encounter::PerRow(extra) = ability.encounter()? else {
@@ -1535,7 +1537,7 @@ fn granted(
         }
         Grant::Break { .. } => {
             let q = selection?;
-            let fixed = q.rate.fixed_batch && q.rate.per > 1;
+            let fixed = q.rate.fixed_batch && matches!(q.rate.per, BreakLimit::Fixed(2..));
             let per = q.wire_capacity();
             let cost = q.rate.credits;
             let effect = break_label(q.rate);
@@ -1698,7 +1700,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 uid,
                 crate::terms::BreakRate {
                     credits: cost,
-                    per: 1,
+                    per: BreakLimit::Fixed(1),
                     ..Default::default()
                 },
                 &terms,
@@ -1729,7 +1731,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 uid,
                 crate::terms::BreakRate {
                     credits: cost,
-                    per: usize::from(count),
+                    per: count,
                     ..Default::default()
                 },
                 &terms,
@@ -1756,7 +1758,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     return Value::Null;
                 };
                 let quote = q.attach(
-                    json!({"ice":g.uid(ice.uid),"boost":0,"price":0,"per":q.rate.per,
+                    json!({"ice":g.uid(ice.uid),"boost":0,"price":0,"per":q.wire_capacity(),
                 "otherCostMessage":cost.fields}),
                 );
                 let mut row = effect.join(" · ", cost).action("ability");
@@ -1772,7 +1774,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 uid,
                 crate::terms::BreakRate {
                     credits: cost,
-                    per: 1,
+                    per: BreakLimit::Fixed(1),
                     ..Default::default()
                 },
                 &terms,

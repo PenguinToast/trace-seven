@@ -10,7 +10,9 @@ pub mod batches;
 pub mod behavior;
 pub mod bonuses;
 mod campaigns;
+pub mod combat;
 pub mod condition;
+pub mod economy;
 mod effect;
 pub mod eligibility;
 pub mod heist;
@@ -25,6 +27,7 @@ pub mod reactions;
 mod reboot;
 pub use reboot::{deck_print, rule_print};
 mod registry;
+mod requirements;
 pub mod rez;
 mod run;
 pub mod trace;
@@ -32,7 +35,7 @@ pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
 pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
 pub use run::{
     Access, AccessAmounts, AlternativeBreach, ApproachOffer, BreakTarget, BypassAt, BypassLimit,
-    Central, FollowUp, Redirect, RedirectOption, Run, RunNotes, Target,
+    Central, FollowUp, Redirect, RedirectOption, Run, RunNotes, RunStep, RunSteps, Target,
 };
 mod shared;
 pub use registry::{
@@ -181,10 +184,10 @@ pub struct Definition {
     pub extra_play_clicks: u8,
     pub play: &'static [Effect],
     pub archive_play: Option<orders::ArchivePlay>,
-    pub requires: &'static [Condition],
+    pub(crate) requires: &'static [Condition],
     /// Eligibility for additional costs only. A granted play may waive those
     /// costs without waiving the card's printed play conditions.
-    pub pay_requires: &'static [Condition],
+    pub(crate) pay_requires: &'static [Condition],
     pub warning: Option<Warning>,
     pub triggers: &'static [Trigger],
     /// This event observes only while the copy is in Archives.
@@ -769,7 +772,30 @@ enum Body {
     Subject(fn(u32) -> Effect),
     PrintedSubject(fn(u32, PrintId) -> Option<Effect>),
     Printed(fn(PrintId) -> Option<Effect>),
-    Callback(behavior::Callback),
+    Callback(TriggerCallback),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum TriggerCallback {
+    Dynamic(behavior::Callback),
+    Ice(ice::Instruction),
+    IfTagged(behavior::Handler),
+    Optional(fn() -> behavior::Choice),
+    Conditional(fn(reactions::ChoiceFacts) -> Option<behavior::Choice>),
+    Queue(behavior::BuildSteps),
+    Combat(combat::Instruction),
+    Access(combat::Access),
+    Income(economy::Income),
+}
+
+impl Body {
+    fn callback(self) -> Option<TriggerCallback> {
+        match self {
+            Self::Callback(callback) => Some(callback),
+            Self::PublicCallback(_, callback, _) => Some(TriggerCallback::Dynamic(callback)),
+            _ => None,
+        }
+    }
 }
 
 /// Stable semantic identity for a card-owned question that is safe to
@@ -865,7 +891,7 @@ impl Trigger {
         match self.body {
             Body::Instruction(effect) => Some(effect),
             Body::PublicQuestion(effect) => Some(effect),
-            Body::Callback(_) | Body::PublicCallback(_, _, _) => Some(Effect::Resolve(self.on)),
+            Body::Callback(_) | Body::PublicCallback(..) => Some(Effect::Resolve(self.on)),
             Body::Subject(bind) => subject.map(bind),
             Body::Site(_) | Body::Printed(_) | Body::PrintedSubject(_) | Body::SecretBid(_) => None,
         }
@@ -892,10 +918,26 @@ impl Definition {
         })
     }
 
-    pub fn callback(&self, event: Event) -> Option<behavior::Callback> {
-        self.triggers.iter().find_map(|t| match t.body {
-            Body::Callback(f) | Body::PublicCallback(_, f, _) if t.on == event => Some(f),
-            _ => None,
+    pub fn callback(
+        &self,
+        event: Event,
+    ) -> Option<impl Fn(&behavior::Context) -> behavior::Decision + use<>> {
+        let callback = self.binding(event)?;
+        Some(move |ctx: &behavior::Context| match callback {
+            TriggerCallback::Dynamic(f) => f(ctx),
+            TriggerCallback::IfTagged(f) if ctx.stats.tagged => behavior::Decision::Apply(f),
+            TriggerCallback::IfTagged(_) => behavior::Decision::Done,
+            TriggerCallback::Optional(choose) => behavior::Decision::Choose(choose()),
+            TriggerCallback::Conditional(choose) => choose(reactions::ChoiceFacts {
+                available: ctx.available,
+                removable_tags: ctx.stats.removable_tags,
+            })
+            .map_or(behavior::Decision::Done, behavior::Decision::Choose),
+            TriggerCallback::Queue(steps) => behavior::Decision::Queue(steps),
+            TriggerCallback::Combat(instruction) => instruction.decision(ctx),
+            TriggerCallback::Ice(rule) => behavior::Decision::Ice(rule),
+            TriggerCallback::Access(instruction) => instruction.decision(ctx),
+            TriggerCallback::Income(rule) => behavior::Decision::Income(rule),
         })
     }
 }

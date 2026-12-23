@@ -31,6 +31,37 @@ fn reclaim_and_score_the_one_point_agenda_while_retaining_the_second_tag() {
     assert_eq!(t.game.turn, 1);
 }
 
+#[test]
+fn enforcement_checks_tagged_status_after_spending_the_only_removable_tag() {
+    for source in ["mca", "paparazzi", "neither"] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 3;
+        if source == "mca" {
+            t.informant();
+        } else if source == "paparazzi" {
+            t.rig("paparazzi");
+        }
+        let mut first = t.copy("oracle_thinktank");
+        let target = first.uid;
+        first.faceup = true;
+        t.game.runner.scored.push(first);
+        t.game.runner.points = 1;
+        t.add("ip_enforcement");
+        let view = t.observe();
+        assert!(super::seat(&view, &t.memory).recover_agenda().is_none());
+        t.game.runner.tags = 1;
+        let view = t.observe();
+        let plan = super::seat(&view, &t.memory).recover_agenda();
+        assert_eq!(plan.is_some(), source != "neither", "{source}");
+        if plan.is_some() {
+            t.ai_both_until(24, |t| t.scored(target));
+            assert_eq!(t.game.runner.tags, 0);
+            assert_eq!(t.game.runner.points, 0);
+            assert_eq!(t.game.turn, 1);
+        }
+    }
+}
+
 fn flood(t: &mut Office, remotes: u8) -> Uid {
     for i in 1..=remotes {
         let gate = t.put("drafter", "new");

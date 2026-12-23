@@ -129,3 +129,86 @@ fn ravana_narrows_the_next_search_and_escapes_the_wormhole_pair() {
     assert!(t.step().row.effect.copy_sub);
     assert!(!until_copy(&mut t));
 }
+
+#[test]
+fn a_repeated_copy_chain_offers_the_live_exit_without_changing_recorded_picks() {
+    // One layout has a direct exit. The other offers only copies, so
+    // reaching the narrower search requires trying an unvisited edge.
+    for destination in ["tree_line", "ravana_1_0"] {
+        let mut t = Office::new();
+        t.practice = false;
+        let first = t.live("wormhole", "rd");
+        let other = t.live("wormhole", "hq");
+        let exit = t.live(destination, "archives");
+        run(&mut t);
+        assert!(until_copy(&mut t));
+        let mut guard = crate::LoopGuard::default();
+        for ice in [other, first] {
+            for action in [
+                Action::Select(ice),
+                Action::Encounter(trace7_rules::run::Choice::Sub(0)),
+            ] {
+                let v = t.observe();
+                let pick = t.game.actions().iter().position(|a| *a == action).unwrap();
+                assert!(guard.allowed(&v)[pick]);
+                guard.record(&v, pick);
+                t.memory = crate::memory_after(&v, &t.memory, t.context(), pick).unwrap();
+                t.apply(action);
+            }
+        }
+        let guard: crate::LoopGuard =
+            serde_json::from_slice(&serde_json::to_vec(&guard).unwrap()).unwrap();
+        t.memory = serde_json::from_slice(&serde_json::to_vec(&t.memory).unwrap()).unwrap();
+        assert_eq!(guard, t.memory.visits);
+        let mut v = t.observe();
+        let mut menu = t.game.actions();
+        menu.reverse();
+        v.offers.reverse();
+        let allowed = guard.allowed(&v);
+        let repeat = menu
+            .iter()
+            .position(|a| *a == Action::Select(other))
+            .unwrap();
+        let stop = menu
+            .iter()
+            .position(|a| *a == Action::Select(exit))
+            .unwrap();
+        assert!(!allowed[repeat]);
+        assert!(allowed[stop]);
+        assert_eq!(guard.redirect(&v, repeat), Some(stop));
+        // A new counter changes the observed position. This is a policy
+        // preference, never a restriction on the actual saved decision.
+        v.servers
+            .iter_mut()
+            .flat_map(|s| &mut s.ice)
+            .find(|p| p.uid == t.handle(other).unwrap())
+            .unwrap()
+            .counters
+            .power += 1;
+        assert!(guard.allowed(&v)[repeat]);
+        t.apply(Action::Select(other));
+        assert_eq!(t.game.run.as_ref().unwrap().phase, Window::CopyRow);
+    }
+}
+
+#[test]
+fn copies_restricted_by_ice_class_are_not_terminal_rows() {
+    let mut t = Office::new();
+    t.live("wormhole", "rd");
+    let target = t.live("mycoweb", "hq");
+    run(&mut t);
+    assert!(until_copy(&mut t));
+    if matches!(t.game.run.as_ref().unwrap().phase, Window::CopyIce(_)) {
+        t.apply(Action::Select(target));
+    }
+    let v = t.observe();
+    assert_eq!(
+        v.offers
+            .iter()
+            .map(|o| o.row.effect.copy_sub)
+            .collect::<Vec<_>>(),
+        [false, false, true, true]
+    );
+    assert!(v.offers.iter().all(|a| a.pick_purpose == Some("fireSub")));
+    assert!(!t.step().row.effect.copy_sub);
+}

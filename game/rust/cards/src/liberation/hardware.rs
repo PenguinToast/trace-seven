@@ -127,7 +127,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "airbladex_jsrf_ed",
         &Definition {
-            ai: &[crate::ai::Hint::PreventRunNet],
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
                 on(Event::BeforeEncounterAbility, Effect::PreventEncounter(1)),

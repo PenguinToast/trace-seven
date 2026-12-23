@@ -209,7 +209,11 @@ impl Payment {
         if self.terms.end_run_only {
             breakers::select_ending(g, self.source)?;
         } else {
-            breakers::select(g, self.source, self.terms.amount)?;
+            breakers::select(
+                g,
+                self.source,
+                trace7_cards::ice::BreakLimit::Fixed(usize::from(self.terms.amount)),
+            )?;
         }
         if let Some(batch) = self.batch {
             batch.finish(g)?;

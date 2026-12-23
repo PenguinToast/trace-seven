@@ -1,7 +1,7 @@
 //! A card can gate its response and opt an event into Smart ordering. A missing rule or
 //! a rule returning None keeps the player's choice. Only public facts are
 //! available, including whether another active card may react.
-use crate::{Definition, Event};
+use crate::{Definition, Effect, Event, Trigger, TriggerCallback, behavior};
 use smallvec::SmallVec;
 use trace7_catalog::Side;
 
@@ -68,7 +68,7 @@ pub trait Facts {
     fn stolen(&self) -> bool;
     fn tagged(&self) -> bool;
     fn removable_tags(&self) -> u16;
-    fn run_event(&self) -> bool;
+    fn run_source(&self) -> Option<trace7_catalog::PrintId>;
     fn bad_publicity(&self) -> u8;
     fn incoming_tags(&self) -> u16;
     fn first_tag_in_run(&self) -> bool;
@@ -206,11 +206,115 @@ impl Quote {
     }
 }
 
-/// Common breach conditions need only the attacked server and the public
-/// scores. The same condition can be evaluated for a proposed run.
+/// Public facts shared by the resolving reaction and a proposed run.
+#[derive(Clone, Copy)]
+pub struct RunFacts {
+    pub via: Option<trace7_catalog::PrintId>,
+    pub successful: bool,
+}
+
+impl RunFacts {
+    pub fn run_event(self) -> bool {
+        self.via.is_some_and(|id| id.card().is_run_event())
+    }
+}
+
+/// Public inputs for pricing the same optional branches that will resolve
+/// on a card. No hidden target or mutable game is needed to build them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ChoiceFacts {
+    pub available: bool,
+    pub removable_tags: u16,
+}
+
+impl Trigger {
+    pub(super) const fn bound(on: Event, callback: TriggerCallback) -> Self {
+        Self {
+            on,
+            body: crate::Body::Callback(callback),
+        }
+    }
+
+    pub(crate) const fn if_tagged(event: Event, apply: behavior::Handler) -> Self {
+        Self::bound(event, TriggerCallback::IfTagged(apply))
+    }
+
+    pub(crate) const fn optional(event: Event, choose: fn() -> behavior::Choice) -> Self {
+        Self::bound(event, TriggerCallback::Optional(choose))
+    }
+
+    pub(crate) const fn optional_if(
+        event: Event,
+        choose: fn(ChoiceFacts) -> Option<behavior::Choice>,
+    ) -> Self {
+        Self::bound(event, TriggerCallback::Conditional(choose))
+    }
+
+    pub(crate) const fn queue(event: Event, build: behavior::BuildSteps) -> Self {
+        Self::bound(event, TriggerCallback::Queue(build))
+    }
+}
+
+impl Definition {
+    pub(super) fn binding(&self, event: Event) -> Option<TriggerCallback> {
+        self.triggers
+            .iter()
+            .filter(|t| t.on == event)
+            .find_map(|t| t.body.callback())
+    }
+
+    pub fn triggers_if_tagged(&self, event: Event) -> bool {
+        matches!(self.binding(event), Some(TriggerCallback::IfTagged(_)))
+    }
+
+    pub fn optional_choice(&self, event: Event, facts: ChoiceFacts) -> Option<behavior::Choice> {
+        match self.binding(event)? {
+            TriggerCallback::Optional(choose) => Some(choose()),
+            TriggerCallback::Conditional(choose) => choose(facts),
+            _ => None,
+        }
+    }
+
+    pub fn first_success_look(&self) -> bool {
+        let Some(TriggerCallback::Optional(choose)) = self.binding(Event::FirstSuccessfulRun)
+        else {
+            return false;
+        };
+        let choice = choose();
+        choice.side == Side::Runner
+            && choice.yes.price.credits == 0
+            && choice.yes.price.clicks == 0
+            && matches!(
+                choice.yes.instructions(),
+                Some([Effect::LookTop {
+                    pile: Side::Corp,
+                    count: 1..,
+                    ..
+                }])
+            )
+    }
+
+    /// Only pure bindings can be evaluated for a proposed run. Unknown
+    /// constraints or an unrelated callback grant no predicted effects.
+    pub fn run_effects(&self, event: Event, run: RunFacts, credits: i16) -> SmallVec<[Effect; 3]> {
+        let Some(TriggerCallback::Queue(build)) = self.binding(event) else {
+            return SmallVec::new();
+        };
+        if let Some(reaction) = self.reaction(event)
+            && !matches!(reaction.condition, Condition::Run(test) if test(run))
+        {
+            return SmallVec::new();
+        }
+        build(credits).unwrap_or_default()
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Condition {
     State(fn(&dyn Facts) -> bool),
+    PriorTurn(fn(bool) -> bool),
+    RepeatedAction(u8),
+    Run(fn(RunFacts) -> bool),
     Breach { from: crate::Central, threat: i16 },
     TaggedCentralAccess(u8),
     UnbrokenCentralAccess(u8),
@@ -234,6 +338,13 @@ pub struct Reaction {
 }
 
 impl Reaction {
+    pub(crate) const fn on_run(event: Event, condition: fn(RunFacts) -> bool) -> Self {
+        Self {
+            condition: Condition::Run(condition),
+            ..Self::new(event, |_| None)
+        }
+    }
+
     pub(crate) const fn identify_mark() -> Self {
         Self::new(Event::TurnStarted, |g| {
             Some(Hint {
@@ -292,6 +403,12 @@ impl Reaction {
     pub fn eligible(&self, facts: &dyn Facts) -> bool {
         match self.condition {
             Condition::State(predicate) => predicate(facts),
+            Condition::PriorTurn(test) => test(facts.successful_last_turn()),
+            Condition::RepeatedAction(n) => facts.action_count() == usize::from(n),
+            Condition::Run(predicate) => predicate(RunFacts {
+                via: facts.run_source(),
+                successful: facts.successful_run(),
+            }),
             Condition::TaggedCentralAccess(_) => facts.tagged(),
             Condition::UnbrokenCentralAccess(_) => {
                 facts.attacked_server().is_some() && !facts.broke_subroutine() && !facts.used()
@@ -337,6 +454,20 @@ impl Reaction {
                 ..Hint::FIXED
             })
         })
+    }
+
+    pub(crate) const fn after_runner_turn(eligible: fn(bool) -> bool) -> Self {
+        Self {
+            condition: Condition::PriorTurn(eligible),
+            ..Self::new(Event::TurnStarted, |_| None)
+        }
+    }
+
+    pub(crate) const fn repeated_action(times: u8) -> Self {
+        Self {
+            condition: Condition::RepeatedAction(times),
+            ..Self::fixed(Event::CorpAction)
+        }
     }
 
     pub(crate) const fn fixed(event: Event) -> Self {

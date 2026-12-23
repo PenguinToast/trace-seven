@@ -105,7 +105,12 @@ fn a_multi_break_can_stop_after_one_armored_servers_payment() {
     roots::through(&mut b, |b| {
         b.game.side == Runner && b.game.window() == Some("encounter-ice")
     });
-    run::select(&mut b.game, breaker, 2).unwrap();
+    run::select(
+        &mut b.game,
+        breaker,
+        trace7_cards::ice::BreakLimit::Fixed(2),
+    )
+    .unwrap();
     exact(&mut b, Action::Encounter(run::Choice::Sub(0)));
     let paid = b.game.runner.hand[0].uid;
     exact(&mut b, Action::Encounter(run::Choice::Done));

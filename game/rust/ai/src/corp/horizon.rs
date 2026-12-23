@@ -301,13 +301,18 @@ impl Seat<'_> {
                             .filter_map(|class| class.subtype())
                             .collect()
                     });
-                    types.extend(d.modifiers.iter().filter_map(|m| match m {
-                        Modifier::HostGrantsSubtype(class) => class.subtype(),
-                        _ => None,
-                    }));
+                    for modifier in d.modifiers {
+                        if let Modifier::HostGrantsSubtype(class) = modifier
+                            && let Some(name) = class.subtype()
+                            && !types.contains(&name)
+                        {
+                            types.push(name);
+                        }
+                    }
                     let alternative = Seen {
                         uid: slot.uid.clone(),
                         id: slot.id,
+                        modified_ice_types: slot.modified_ice_types.clone(),
                         rezzed: true,
                         strength: slot.strength,
                         suppressed: slot.suppressed,

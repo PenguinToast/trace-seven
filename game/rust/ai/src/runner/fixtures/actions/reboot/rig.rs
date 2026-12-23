@@ -71,9 +71,17 @@ fn a_third_central_success_requires_one_cover_card() {
     let mut p = setup(json!({"runner":{"identity":"reboot_the_horde_defiant_disenfrancistos"}}));
     p.game.runner.identity.power = 2;
     assert!(decide(&p, |x| x.run("rd", 0)) < 0);
+    assert!(!decide(&p, |x| x.damage_at_success("archives", 0)));
+    for power in [3, 4, 5] {
+        p.game.runner.identity.power = power;
+        assert!(!decide(&p, |x| x.damage_at_success("hq", 0)));
+    }
+    p.game.runner.identity.power = 2;
     let cover = p.game.runner.deck.remove(0);
     p.game.runner.hand.push(cover);
     assert!(decide(&p, |x| x.run("rd", 0)) > 0);
+    p.game.successful.push("hq".to_string());
+    assert!(!decide(&p, |x| x.damage_at_success("rd", 0)));
 }
 
 // rebootRig:78

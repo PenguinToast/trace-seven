@@ -58,11 +58,14 @@ impl Seat<'_> {
     }
 
     fn archives_into_hq(&self) -> bool {
-        self.rig().filter(|p|!p.suppressed).any(|p| rules(p).is_some_and(|d|
-            d.abilities.iter().flat_map(|a|a.effects()).any(|e| matches!(e,
-                Effect::StartRun(run) if matches!(run.target,Target::Archives) && matches!(run.success_server,Some(Central::Hq))
-            ))
-        ))
+        self.rig().filter(|p| !p.suppressed).any(|p| {
+            rules(p).is_some_and(|d| {
+                d.run_abilities().any(|(_, step)| {
+                    step.run.target == Target::Archives
+                        && step.run.success_server == Some(Central::Hq)
+                })
+            })
+        })
     }
 
     /// A support asset can wait. A psi defense has to rez before the

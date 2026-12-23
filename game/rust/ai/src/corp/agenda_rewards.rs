@@ -10,13 +10,16 @@ impl Seat<'_> {
     /// Once committed the cards left over will be trashed even on decline.
     pub(super) fn free_ice_from_top(&self, a: &Offer) -> Option<i64> {
         let v = self.view;
-        let count = rules(v.focus.as_ref()?)?
-            .ai
-            .iter()
-            .find_map(|hint| match hint {
-                Hint::FreeIceFromTop(n) => Some(i64::from(*n)),
-                _ => None,
-            })?;
+        use trace7_rules::cards::orders::{Build, Filter, InstallPrice};
+        let id = v.focus.as_ref()?.id?;
+        let install = definition(id)?.install_order(false)?;
+        if install.filter != Filter::Ice || install.price != InstallPrice::Free {
+            return None;
+        }
+        let count = effects(id, Event::Scored).find_map(|effect| match effect {
+            Effect::Corp(CorpEffect::Build(Build::OfferTop(n))) => Some(i64::from(n)),
+            _ => None,
+        })?;
         let ice = |o: &Offer| o.pick_purpose == Some("install") && o.deck_position.is_some();
         if ice(a) {
             return Some(60 + 10 * i64::from(printed(a)?.cost.unwrap_or(0)));
@@ -41,8 +44,9 @@ impl Seat<'_> {
         if self.clicks <= 0 {
             return None;
         }
-        if let Some(goal) = d.ai.iter().find_map(|hint| match hint {
-            Hint::ScoreBankThreshold(n) => Some(i64::from(*n)),
+        use trace7_rules::cards::economy::Income;
+        if let Some(goal) = d.income_on(Event::Scored).find_map(|income| match income {
+            Income::BonusOrLosePool { minimum, .. } => Some(i64::from(minimum)),
             _ => None,
         }) && self.credits < goal
         {
@@ -97,33 +101,46 @@ impl Seat<'_> {
             return 0;
         };
         let mut gain = 0;
-        for hint in d.ai {
-            match *hint {
-                Hint::FreeRootsOnScore(limit) => {
-                    let mut costs: Vec<_> = self
-                        .hand
-                        .iter()
-                        .chain(&self.view.corp.discard)
-                        .filter_map(printed)
-                        .filter(|p| matches!(p.kind, Kind::Asset | Kind::Upgrade))
-                        .filter_map(|p| p.cost)
-                        .collect();
-                    costs.sort_unstable_by_key(|&n| std::cmp::Reverse(n));
-                    gain += costs
-                        .into_iter()
-                        .take(limit.into())
-                        .map(i64::from)
-                        .sum::<i64>();
-                }
-                Hint::DrainGripOnScore => {
-                    gain += self
-                        .view
-                        .runner
-                        .credits
-                        .min(self.view.runner.hand_size as i64)
-                }
-                _ => {}
-            }
+        use trace7_rules::cards::{
+            Orders, Origin,
+            orders::{Filter, InstallPrice},
+        };
+        if let Some(id) = agenda.id
+            && let Some(install) = d.install_order(false)
+            && install.price == InstallPrice::Free
+            && install.filter == Filter::AssetOrUpgrade
+            && let Some(limit) = effects(id, Event::Scored).find_map(|effect| match effect {
+                Effect::Corp(CorpEffect::Orders(Orders::InstallSeveral {
+                    origin: Origin::HandOrArchives,
+                    left,
+                })) => Some(left),
+                _ => None,
+            })
+        {
+            let mut costs: Vec<_> = self
+                .hand
+                .iter()
+                .chain(&self.view.corp.discard)
+                .filter_map(printed)
+                .filter(|p| matches!(p.kind, Kind::Asset | Kind::Upgrade))
+                .filter_map(|p| p.cost)
+                .collect();
+            costs.sort_unstable_by_key(|&n| std::cmp::Reverse(n));
+            gain += costs
+                .into_iter()
+                .take(limit.into())
+                .map(i64::from)
+                .sum::<i64>();
+        }
+        if d.ai
+            .iter()
+            .any(|hint| matches!(hint, Hint::DrainGripOnScore))
+        {
+            gain += self
+                .view
+                .runner
+                .credits
+                .min(self.view.runner.hand_size as i64);
         }
         for modifier in d.modifiers {
             gain += match *modifier {

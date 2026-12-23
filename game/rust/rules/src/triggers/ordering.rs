@@ -229,14 +229,12 @@ impl Facts for Context<'_> {
         self.game.effective_bad_pub()
     }
 
-    fn run_event(&self) -> bool {
+    fn run_source(&self) -> Option<crate::PrintId> {
         self.game
             .run
             .as_ref()
             .and_then(|r| self.game.piece(r.source?))
-            .is_some_and(|p| {
-                p.id.card().kind == crate::Kind::Event && p.id.card().has_subtype("run")
-            })
+            .map(|p| p.id)
     }
 
     fn tagged(&self) -> bool {

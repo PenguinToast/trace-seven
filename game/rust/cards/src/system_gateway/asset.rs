@@ -1,13 +1,15 @@
 use crate::ability::PassCoverage;
-use crate::behavior::{Branch, Choice, Context, Damage, Decision, Label, Prompt};
+use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt};
 use crate::eligibility::{Timing, Window};
 use crate::shared::prelude::*;
+
+const TRASH_FOR_DAMAGE: crate::TurnQuestion = crate::TurnQuestion::TrashForMeatPerAdvancement;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "clearinghouse",
         &Definition {
-            ai: &[Hint::TrashPriority, Hint::StartDamagePerAdvancement(1)],
+            ai: &[Hint::TrashPriority],
             timing: Timing {
                 uses_advancement_at_start: true,
                 threatens_start: Some(|w| w.advancement > 0),
@@ -16,7 +18,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             advanceable: true,
             triggers: &[crate::Trigger::preview(
                 Event::TurnStarted,
-                crate::TurnQuestion::TrashForMeatPerAdvancement,
+                TRASH_FOR_DAMAGE,
                 |source| {
                     Decision::Choose(Choice {
                         side: Side::Corp,
@@ -34,10 +36,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 // Freeze the counters while the asset is installed.
                                 let amount = u16::try_from(game.context().advancement)
                                     .map_err(|_| "Invalid advancement count")?;
-                                game.queue(&[
-                                    Effect::TrashSelf,
-                                    Effect::Damage(Damage::Meat, amount),
-                                ])
+                                let hit = TRASH_FOR_DAMAGE
+                                    .trash_damage(amount)
+                                    .ok_or("Invalid damage question")?;
+                                game.queue(&[Effect::TrashSelf, hit])
                             },
                         ),
                         no: Branch::new(
@@ -54,7 +56,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "regolith_mining_license",
         &Definition {
-            ai: &[Hint::DeferredIncome, Hint::collect(3), Hint::TrashPriority],
+            ai: &[Hint::DeferredIncome, Hint::TrashPriority],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(15)),
                 on(Event::Emptied, Effect::TrashSelf),
@@ -97,39 +99,17 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "urtica_cipher",
         &Definition {
-            ai: &[
-                Hint::AccessOnly,
-                Hint::TrashPriority,
-                Hint::AccessDamage {
-                    cost: 0,
-                    base: 2,
-                    per_advance: 1,
-                    installed_only: true,
-                },
-            ],
+            ai: &[Hint::AccessOnly, Hint::TrashPriority],
             advanceable: true,
-            triggers: &[crate::behavior::when(
-                Event::AccessedInstalled,
-                urtica_cipher,
-            )],
+            triggers: &[crate::combat::Access::Damage {
+                credits: 0,
+                hit: crate::combat::ScaledDamage::bonus(Damage::Net, 2),
+            }
+            .on(Event::AccessedInstalled)],
             ..Definition::EMPTY
         },
     ),
 ];
-
-fn urtica_cipher(_: &Context) -> Decision {
-    Decision::Apply(|game| {
-        use crate::behavior::{Damage, DamageBonus, DamageFormula};
-        game.damage_with_bonus(
-            DamageFormula {
-                base: 2,
-                bonus: game.context().advancement,
-                reason: DamageBonus::Advancement,
-            },
-            Damage::Net,
-        )
-    })
-}
 
 fn central_pile(w: &Window<'_>) -> bool {
     match w.server {

@@ -15,6 +15,26 @@ pub mod temporary;
 mod upgrades;
 pub use install::{InstallDiscount, Replacement};
 
+/// Keep the installed modifiers separate from the agenda's own text until
+/// the total is known. A discount can already exceed the printed cost.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct AdvancementRequirement {
+    base: i16,
+    own: i16,
+}
+
+impl AdvancementRequirement {
+    pub(crate) fn total(self) -> i16 {
+        self.base.saturating_add(self.own).max(0)
+    }
+
+    /// Only project a change when the visible facts account for the
+    /// current value of this agenda's text.
+    pub fn after_change(self, before: i16, after: i16) -> Option<i16> {
+        (self.own == before).then(|| Self { own: after, ..self }.total())
+    }
+}
+
 impl Game {
     fn click_abilities(&self, p: &Piece, out: &mut Vec<Action>) {
         let Some(def) = definition(p.id) else { return };
@@ -130,6 +150,7 @@ impl Game {
         }
     }
     fn tag_costs(&self) -> (i16, i16) {
+        use crate::tags::BASE_REMOVE_COST;
         let identity = &self.corp.identity;
         definition(identity.id)
             .and_then(|d| {
@@ -138,14 +159,14 @@ impl Game {
                         remove_surcharge,
                         reverse_trash_discount,
                     } if !self.suppressed(identity.uid) => Some(if identity.face == 0 {
-                        (2 + remove_surcharge, 0)
+                        (BASE_REMOVE_COST + remove_surcharge, 0)
                     } else {
-                        (2, reverse_trash_discount)
+                        (BASE_REMOVE_COST, reverse_trash_discount)
                     }),
                     _ => None,
                 })
             })
-            .unwrap_or((2, 0))
+            .unwrap_or((BASE_REMOVE_COST, 0))
     }
 
     pub fn remove_tag_price(&self) -> i16 {
@@ -201,16 +222,20 @@ impl Game {
     }
     /// Total and the contribution of the agenda's own printed text.
     pub fn requirement_parts(&self, p: &Piece) -> (i16, i16) {
+        let cost = self.advancement_requirement(p);
+        (cost.total(), cost.own)
+    }
+    pub(crate) fn advancement_requirement(&self, p: &Piece) -> AdvancementRequirement {
         let base = p.id.card().advancement.unwrap_or_default();
         let Some(rule) = definition(p.id) else {
-            return (base, 0);
+            return AdvancementRequirement { base, own: 0 };
         };
         let own = rule.requirement.map_or(0, |f| {
             let mut stats = self.stats();
             stats.bad_pub = self.effective_bad_pub();
             f(stats)
         });
-        let mut adjustment = own;
+        let mut adjustment = 0;
         if p.id.card().kind == Kind::Agenda {
             for m in runner::bonuses(self) {
                 if let cards::Modifier::AgendaRequirement(n) = m {
@@ -271,7 +296,10 @@ impl Game {
                 adjustment += *n * copies as i16;
             }
         }
-        ((base + adjustment).max(0), own)
+        AdvancementRequirement {
+            base: base.saturating_add(adjustment),
+            own,
+        }
     }
 
     pub(crate) fn corp_paid(&self, out: &mut Vec<Action>) {

@@ -3,7 +3,7 @@
 //! permanent credits and cards remaining in that row finance a later run.
 use super::access::Row;
 use super::*;
-use crate::runner::access::{Breach, Funding, access_damage};
+use crate::runner::access::{Breach, Funding};
 use trace7_rules::cards::psi::Stakes;
 
 pub(super) struct Goal<'a> {
@@ -43,7 +43,7 @@ pub(super) fn settle(
     let r = &seat.view.runner;
     let mut uncertain = false;
     let (root, pile) = row.cards.split_at_checked(site.root.len())?;
-    let archives = site.id == "archives";
+    let pile_site = AccessSite::pile(&site.id);
 
     // Reserve the compulsory hits in later roots before considering an
     // optional grip cost. A winning steal need not pay a subsequent hit.
@@ -68,13 +68,14 @@ pub(super) fn settle(
             uncertain = true;
             return Some(false);
         }
-        let damage = if !active || archives && slot.is_none() {
-            0
+        let place = if slot.is_some() {
+            AccessSite::Installed
         } else {
-            definition.map_or(0, |rule| {
-                access_damage(rule, bank, slot.map(|_| face.advances))
-            })
+            pile_site
         };
+        let damage = definition
+            .filter(|_| active)
+            .map_or(0, |rule| rule.access_damage(place, bank, face.advances));
         if damage > b.funds.cards {
             return None;
         }

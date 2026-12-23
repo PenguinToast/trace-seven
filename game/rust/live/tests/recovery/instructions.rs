@@ -197,7 +197,7 @@ impl Body {
             })],
             Self::Converted(n) => vec![Effect::Corp(cards::CorpEffect::Orders(
                 cards::Orders::PlaceOn {
-                    count: *n,
+                    count: i16::from(*n),
                     target: cards::orders::Placement::Installed,
                 },
             ))],
@@ -319,7 +319,7 @@ impl Body {
                 }
                 let mut effects = trace.success.to_vec();
                 if let Some(extra) = trace.on_success {
-                    effects.push(extra(margin).unwrap());
+                    effects.push(extra.effect(margin).unwrap());
                 }
                 effects
             }

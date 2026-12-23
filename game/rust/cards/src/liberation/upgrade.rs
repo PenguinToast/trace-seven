@@ -14,8 +14,6 @@ fn search_and_rez(_: &crate::behavior::Context) -> Decision {
 }
 
 const PRICE: i16 = 4;
-const ACCESS_PRICE: i16 = 2;
-const ACCESS_DAMAGE: u8 = 2;
 fn counters(installed_in_hq: bool) -> i16 {
     if installed_in_hq { 2 } else { 3 }
 }
@@ -91,10 +89,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "angelique_garza_correa",
         &Definition {
-            ai: &[crate::ai::Hint::RezzedAccessDamage {
-                amount: ACCESS_DAMAGE,
-                credits: ACCESS_PRICE,
-            }],
             abilities: &[action(
                 Cost::Expend {
                     clicks: 1,
@@ -108,24 +102,27 @@ pub(crate) const CARDS: crate::Definitions = &[
                 },
             )
             .requires(Requirement::Threat(3))],
-            triggers: &[when(Event::AccessedInstalled, |ctx| {
-                if !ctx.rezzed || ctx.stats.corp_credits < ACCESS_PRICE {
-                    return Decision::Done;
-                }
-                Decision::Choose(Choice {
+            triggers: &[crate::combat::Access::Rezzed {
+                hit: crate::combat::RezzedDamage {
+                    amount: 2,
+                    credits: 2,
+                    kind: Damage::Meat,
+                },
+                offer: Some(|hit| Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Pay 2₡ to do 2 meat damage?")),
-                    yes: Branch::new(
-                        Answer::PurposeChoice("optional", Number("Pay {0}₡", 2)),
-                        |g| g.damage(usize::from(ACCESS_DAMAGE), Damage::Meat),
+                    yes: Branch::impact(
+                        Answer::PurposeChoice("optional", Number("Pay {0}₡", hit.credits.into())),
+                        crate::combat::Impact::Damage(hit.kind, hit.amount.into()),
                     )
-                    .paying(Price::credits(ACCESS_PRICE)),
+                    .paying(Price::credits(hit.credits)),
                     no: Branch::new(
                         Answer::PurposeChoice("optional", Key("Skip damage")),
                         |_| Ok(()),
                     ),
-                })
-            })],
+                }),
+            }
+            .on(Event::AccessedInstalled)],
             ..Definition::EMPTY
         },
     ),

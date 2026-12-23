@@ -189,3 +189,97 @@ fn a_single_paid_trace_and_two_meat_hits_can_only_overcome_partial_armor() {
     }
     assert_eq!(t.game.winner, Some(Corp));
 }
+
+#[test]
+fn combat_forecasts_match_settlement_across_paid_choices_modes_and_traces() {
+    use trace7_rules::{Action, cards::definition};
+
+    // The two point counters deliberately differ, as do the two tag counts.
+    for (name, credits, damage, tag_delta) in [
+        ("high_profile_target", 0, 8, 0),
+        ("mindscaping", 0, 3, 0),
+        ("end_of_the_line", 0, 4, -1),
+        ("neurospike", 0, 2, 0),
+        ("punitive_counterstrike", 0, 3, 0),
+        ("threat_level_alpha", 0, 0, 4),
+        ("public_trail", 7, 0, 1),
+        ("public_trail", 8, 0, 0),
+    ] {
+        let mut t = setup(9, &[name]);
+        t.game.runner.tags = 3;
+        t.informant();
+        t.game.runner.credits = credits;
+        t.game.scored_points = 2;
+        t.game.last_stolen_points = 3;
+        t.game.successful_last_turn = true;
+        let print = id(name).unwrap();
+        let d = definition(print).unwrap();
+        let v = t.observe();
+        let play = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == Some(print))
+            .unwrap();
+        let hit = Seat::new(&v, &t.memory, t.context()).strike(play, d, v.runner.tags);
+        assert_eq!((hit.damage, hit.tags), (damage, tag_delta), "{name}");
+        t.choose(|a| a.kind == "play" && a.id == Some(print));
+        if d.damage_mode().is_some() || d.trace.is_some() || credits == 8 {
+            let formats = t.game.formats.clone();
+            let menu = t.game.actions();
+            t.game = serde_json::from_slice(&serde_json::to_vec(&t.game).unwrap()).unwrap();
+            t.game
+                .bind("puzzle/pilot", formats.each_ref().map(String::as_str))
+                .unwrap();
+            assert_eq!(t.game.actions(), menu, "{name}");
+        }
+        if let Some(mode) = d.damage_mode() {
+            t.choose(|a| a.mode.as_deref() == Some(mode));
+        } else if d.trace.is_some() {
+            while t.game.actions().contains(&Action::Bid(0)) {
+                t.apply(Action::Bid(0));
+            }
+        } else if credits == 8 {
+            t.choose(|a| a.answer == Some(false));
+        }
+        t.settle();
+        assert_eq!(
+            v.runner.hand_size as i64 - t.game.runner.hand.len() as i64,
+            hit.damage,
+            "{name}"
+        );
+        assert_eq!(
+            i64::from(t.game.runner.tags) - v.runner.tags,
+            hit.tags,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn combat_forecast_uses_the_scored_cards_tag_branch_and_meat_prevention() {
+    let print = id("orbital_superiority").unwrap();
+    for (tags, armor, damage, added) in [(0, 0, 0, 1), (1, 0, 4, 0), (1, 2, 2, 0)] {
+        let mut t = setup(5, &[]);
+        t.game.runner.tags = tags;
+        let agenda = t.put("orbital_superiority", "new");
+        t.game.piece_mut(agenda).unwrap().advancement = print.card().advancement.unwrap();
+        if armor > 0 {
+            let vest = t.rig("plascrete_carapace");
+            t.game.piece_mut(vest).unwrap().power = armor;
+        }
+        let v = t.observe();
+        let hit =
+            Seat::new(&v, &t.memory, t.context()).printed_hit(print, v.combat_facts(v.runner.tags));
+        assert_eq!(hit, damage);
+        t.choose(|a| a.kind == "score");
+        if armor > 0 {
+            t.apply(trace7_rules::Action::Prevent(armor as usize));
+        }
+        t.settle();
+        assert_eq!(t.game.runner.tags - tags, added);
+        assert_eq!(
+            v.runner.hand_size as i64 - t.game.runner.hand.len() as i64,
+            hit
+        );
+    }
+}

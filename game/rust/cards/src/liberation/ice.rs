@@ -9,6 +9,7 @@ const fn trash_installed(kind: trace7_catalog::Kind) -> Subroutine {
 }
 
 const HQ_TRASH: Subroutine = Subroutine::Resolve(&[selection(Selection::TrashFromHq)]);
+const KNIGHT_ROWS: crate::ice::EncounterRows = crate::ice::EncounterRows::PerTag { threat: 4 };
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -237,7 +238,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(ice(&[
                 Subroutine::Resolve(&[Effect::OptionalDraw(1)]),
                 Subroutine::Damage(crate::ice::Hit::net(1)),
-                Subroutine::EndIf(|s| s.hq > s.grip),
+                Subroutine::end_if(|s| s.hq > s.grip),
             ])),
             ..Definition::EMPTY
         },
@@ -249,7 +250,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(ice(&[
                 Subroutine::Gain(2),
                 Subroutine::LoseCredits(2),
-                Subroutine::EndIf(|s| s.corp_credits > s.runner_credits),
+                Subroutine::end_if(|s| s.corp_credits > s.runner_credits),
             ])),
             ..Definition::EMPTY
         },
@@ -379,13 +380,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "starlit_knight",
         &Definition {
-            ai: &[crate::ai::Hint::StopPerTagAtThreat(4)],
-            reactions: &[Reaction::when(Event::Encountered, |g| g.threat() >= 4)],
-            triggers: &[crate::behavior::when(Event::Encountered, |_| {
-                crate::behavior::Decision::Apply(|g| {
-                    g.grant_self_rows(usize::from(g.context().stats.effective_tags))
-                })
+            reactions: &[Reaction::when(Event::Encountered, |g| {
+                KNIGHT_ROWS.active(g.threat())
             })],
+            triggers: &[KNIGHT_ROWS.trigger()],
             granted: Some(crate::ice::Row {
                 label: crate::ice::RowLabel::Granted(Key("End the run.")),
                 instruction: Subroutine::EndRun,

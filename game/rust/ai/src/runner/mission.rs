@@ -137,13 +137,27 @@ impl Seat<'_> {
                 {
                     return Some(120);
                 }
-                "ability" if id == Some("telework_contract") && r.tags > 0 && r.credits < 2 => {
+                "ability"
+                    if id == Some("telework_contract")
+                        && r.tags > 0
+                        && r.credits < r.basic_remove_tag_cost() =>
+                {
                     return Some(320);
                 }
-                "credit" if r.tags > 0 && r.credits < 2 && r.clicks > 2 - r.credits => {
+                "credit"
+                    if r.tags > 0
+                        && r.credits < r.basic_remove_tag_cost()
+                        && r.clicks > r.basic_remove_tag_cost() - r.credits =>
+                {
                     return Some(300);
                 }
-                "draw" if r.tags > 0 && r.credits < 2 && self.hand.len() < 4 => return Some(290),
+                "draw"
+                    if r.tags > 0
+                        && r.credits < r.basic_remove_tag_cost()
+                        && self.hand.len() < 4 =>
+                {
+                    return Some(290);
+                }
                 _ => (),
             }
         }

@@ -1,8 +1,20 @@
 //! Compare a trace and a scoring follow-up against the same click and
 //! credit budget. Recurring trace credits cannot place advancements.
 use super::*;
+use trace7_rules::cards::{orders::Budget, tag_amount};
 
 impl Seat<'_> {
+    /// Only the tagged advancement and agenda recovery quotes use this
+    /// projected budget. Both originate in HQ without waived costs.
+    pub(super) fn tag_budget(&self, credits: i64, physical: i64) -> Budget {
+        Budget {
+            credits: credits.clamp(0, i64::from(i16::MAX)) as i16,
+            removable_tags: tag_amount(card_tags(physical)),
+            effective_tags: tag_amount(card_tags(self.view.runner.effective_tags_with(physical))),
+            ..Default::default()
+        }
+    }
+
     pub(crate) fn trace_scoring_bid(
         &self,
         cash: i64,
@@ -11,9 +23,11 @@ impl Seat<'_> {
         recurring: i64,
         max: i64,
     ) -> Option<i64> {
-        if self.level != ARCHITECT || !self.hand.iter().any(|p| rules(p).is_some_and(amount)) {
+        if self.level != ARCHITECT {
             return None;
         }
+        let placement = self.hand.iter().find_map(|p| rules(p)?.tag_placement())?;
+        let runner = &self.view.runner;
         let installed = self.view.servers.iter().flat_map(|s| &s.root).find(agenda);
         if clicks < if installed.is_some() { 1 } else { 2 } {
             return None;
@@ -40,18 +54,45 @@ impl Seat<'_> {
                 .unwrap_or_default();
             let bonus = if each == 0 { 0 } else { (goal - points).max(0) };
             for extra in 0..=bonus {
-                let tokens = if extra == 0 {
-                    left(p)
+                let bonus_floor = if extra == 0 {
+                    0
                 } else {
-                    left(p).max(
-                        i64::from(face.advancement.unwrap_or_default()) + each * extra
-                            - p.counters.advancement,
-                    )
+                    i64::from(face.advancement.unwrap_or_default()) + each * extra
+                        - p.counters.advancement
                 };
-                let bid = ((tokens - self.view.runner.tags).max(1) - margin).max(0);
-                if bid > max || cash - (bid - recurring).max(0) < tokens {
+                let tokens = left(p).max(bonus_floor);
+                let full = ((tokens - runner.effective_tags()).max(1) - margin).max(0);
+                // With a tag-dependent requirement the same trace can
+                // both reduce the score price and fund a larger placement.
+                let first = if p.variable_requirement.is_some() {
+                    (1 - margin).max(0)
+                } else {
+                    full
+                };
+                let Some(bid) = (first..=full.min(max)).find(|&bid| {
+                    let funds = cash - (bid - recurring).max(0);
+                    let physical = runner.tags + margin + bid;
+                    let budget = self.tag_budget(funds, physical);
+                    let Some(total) =
+                        self.projected_requirement(p, self.stats_after_tags(physical))
+                    else {
+                        return false;
+                    };
+                    let need = (total - p.counters.advancement).max(bonus_floor).max(0);
+                    if need == 0 {
+                        return true;
+                    }
+                    i16::try_from(need)
+                        .ok()
+                        .and_then(|x| placement.quote_for(budget, x))
+                        .is_some_and(|quote| {
+                            i64::from(quote.tag_payment().credits) <= funds
+                                && placement_count(&quote.then, installed.is_some())
+                                    .is_some_and(|n| n >= need)
+                        })
+                }) else {
                     break;
-                }
+                };
                 let score = ((points + extra).min(goal), -bid);
                 best = Some(best.map_or(score, |b| score.max(b)));
             }
@@ -65,7 +106,7 @@ impl Seat<'_> {
                 return None;
             }
             let d = rules(a)?;
-            if !d.ai.iter().any(|h| matches!(h, Hint::TraceMarginTags)) {
+            if !d.trace?.tags_per_point() {
                 return None;
             }
             let bank = self.credits - cost(a);
@@ -81,10 +122,7 @@ impl Seat<'_> {
     pub(super) fn tagged_follow_up(&self, target: &Seen, credits: i64, clicks: i64) -> i64 {
         if clicks < 1
             || self.view.runner.credits == 0
-            || !rules(target).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::TemporaryScoreTags(1..)))
-            })
+            || !rules(target).is_some_and(|d| d.score_turn_tags().is_some_and(|n| n > 0))
         {
             return 0;
         }
@@ -104,7 +142,7 @@ impl Seat<'_> {
     }
 
     pub(in crate::corp) fn use_tags_before_expiry(&self) -> Option<usize> {
-        if self.view.runner.tags == 0 || self.view.runner.credits <= 0 {
+        if !self.view.runner.tagged() || self.view.runner.credits <= 0 {
             return None;
         }
         self.view.offers.iter().position(|a| {

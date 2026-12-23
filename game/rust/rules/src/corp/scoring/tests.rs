@@ -606,6 +606,35 @@ fn agenda_counter_granted_by_another_card_can_win_immediately() {
 }
 
 #[test]
+fn equal_penalties_keep_their_own_forfeit_rules_across_exchange_and_restore() {
+    let mut g = table();
+    let protected = install(&mut g, "word_on_the_street");
+    g.apply_score_penalties().unwrap();
+    let mut penalty = g.create_copy(id("shi_kyu").unwrap()).unwrap();
+    penalty.score_value = Some(-1);
+    let ordinary = penalty.uid;
+    g.add_to_score_area(penalty, Runner, false).unwrap();
+    for seat in [Corp, Runner] {
+        let board = view(&g, seat, &[]);
+        assert_eq!(board["corp"]["scored"][0]["scoreEffect"], true);
+        assert!(board["runner"]["scored"][0]["scoreEffect"].is_null());
+    }
+    let before = g.observe(g.side, &[]).unwrap();
+    assert_eq!(before.corp.forfeit_cost_capacity(), 0);
+    assert_eq!(before.runner.forfeitable_agendas().count(), 1);
+    g.swap_scores(protected, ordinary).unwrap();
+    let mut g = restore(&g);
+    assert_eq!((g.corp.points, g.runner.points), (-1, -1));
+    let after = g.observe(g.side, &[]).unwrap();
+    assert_eq!(after.corp.forfeit_cost_capacity(), 1);
+    assert_eq!(after.runner.forfeitable_agendas().count(), 0);
+    assert!(g.forfeit(protected).is_err());
+    g.forfeit(ordinary).unwrap();
+    assert_eq!((g.corp.points, g.runner.points), (0, -1));
+    assert_eq!(g.runner.scored[0].uid, protected);
+}
+
+#[test]
 fn forfeits_remove_the_entire_group_before_paying_out() {
     let mut g = board();
     let bounty = score(&mut g, "posted_bounty", 3);

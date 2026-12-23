@@ -139,22 +139,9 @@ impl Seat<'_> {
     }
 
     fn hosted_event_value(&self, id: PrintId) -> i64 {
-        let d = definition(id);
-        let gain = d
-            .into_iter()
-            .flat_map(|d| d.ai)
-            .filter_map(|h| match h {
-                Hint::Refill { credits, .. } => Some(*credits),
-                _ => None,
-            })
-            .chain(d.into_iter().flat_map(|d| d.play).filter_map(|e| match e {
-                Effect::Gain(n) => Some(*n),
-                _ => None,
-            }))
-            .max()
-            .unwrap_or(0);
+        let gain = definition(id).map_or(0, |d| d.play_economy().credits);
         if gain > 0 {
-            100 + i64::from(gain)
+            100 + gain
         } else {
             (if id.card().has_subtype("run") { 50 } else { 10 })
                 - 2 * i64::from(id.card().cost.unwrap_or(0))

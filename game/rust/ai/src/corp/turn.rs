@@ -32,11 +32,7 @@ fn committed_draws(card: &Seen) -> i64 {
 
 impl Seat<'_> {
     pub(super) fn use_damage_asset(&self, p: &Seen) -> Option<bool> {
-        let per = rules(p)?.ai.iter().find_map(|h| match h {
-            Hint::StartDamagePerAdvancement(n) => Some(i64::from(*n)),
-            _ => None,
-        })?;
-        let amount = p.counters.advancement * per;
+        let amount = rules(p)?.start_damage(p.counters.advancement)?;
         Some(amount > self.view.runner.hand_size as i64 || amount >= 4)
     }
 
@@ -61,10 +57,7 @@ impl Seat<'_> {
                 && roots().any(|p| agenda(p) || rules(p).is_some_and(|d| d.advanceable));
             return Some(if before && (cycle || advance) { 70 } else { 0 });
         }
-        if let Some(credits) = d.ai.iter().find_map(|h| match h {
-            Hint::StartIncome(n) => Some(i64::from(*n)),
-            _ => None,
-        }) {
+        if let Some(credits) = d.fixed_start_income().map(i64::from) {
             return Some(if before { 70 + 10 * credits } else { 0 });
         }
         if d.modifiers

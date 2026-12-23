@@ -4,12 +4,8 @@ use crate::prizes::prize;
 use trace7_rules::cards::{CorpEffect, ai::Setup};
 
 pub(super) fn transaction(card: &Seen) -> Option<i64> {
-    rules(card)?.ai.iter().find_map(|h| match *h {
-        Hint::Refill {
-            credits: n @ 1.., ..
-        } => Some(i64::from(n)),
-        _ => None,
-    })
+    let terms = rules(card)?.refill()?;
+    (terms.credits > 0).then_some(terms.credits)
 }
 
 fn answer(id: PrintId) -> bool {
@@ -29,26 +25,26 @@ fn answer(id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
-    // Rank the investment below a basic credit while the scoring and
-    // rez reserve is short. Once funded, the strength boost beats idle cash.
-    pub(super) fn invest_in_ice(&self, a: &Offer) -> Option<i64> {
-        let threshold = rules(a)?.ai.iter().find_map(|h| match h {
-            Hint::StrengthThreshold(n) => Some(i64::from(*n)),
-            _ => None,
-        })?;
+    pub(super) fn pending_strength_bonus(&self, a: &Offer) -> Option<bool> {
+        let bonus = rules(a)?.protection?;
         let ice = self
             .view
             .servers
             .iter()
             .flat_map(|s| &s.ice)
             .find(|ice| a.card.as_ref() == Some(&ice.uid))?;
-        Some(
-            if self.credits > 6 && ice.counters.advancement < threshold {
-                21
-            } else {
-                0
-            },
-        )
+        let pending = bonus.awaiting_advancement(ice.ice_advancement())?;
+        Some(pending && !ice.suppressed)
+    }
+
+    // Rank the investment below a basic credit while the scoring and
+    // rez reserve is short. Once funded, the strength boost beats idle cash.
+    pub(super) fn invest_in_ice(&self, a: &Offer) -> Option<i64> {
+        Some(if self.pending_strength_bonus(a)? && self.credits > 6 {
+            21
+        } else {
+            0
+        })
     }
 
     pub(super) fn dig_through_flood(&self, agendas: i64, deployed: bool) -> bool {
@@ -189,10 +185,7 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                if rules(a).is_some_and(|d| {
-                    d.requires
-                        .contains(&trace7_rules::cards::Condition::FirstAction)
-                }) {
+                if rules(a).is_some_and(|d| d.requires_first_action()) {
                     continue;
                 }
                 let value = if let Some(face) = printed(a).filter(|c| c.kind == Kind::Ice) {

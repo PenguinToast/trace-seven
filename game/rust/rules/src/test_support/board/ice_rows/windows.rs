@@ -121,6 +121,75 @@ fn forfeiting_a_scored_penalty_cannot_pay_a_mandatory_rez_cost() {
 }
 
 #[test]
+fn only_mandatory_forfeit_costs_accept_a_live_substitute() {
+    let mut g = table();
+    let archer = put(&mut g, "archer", "hq");
+    let alternative = put(&mut g, "tithonium", "archives");
+    let bow = put(&mut g, "reboot_bowstring", "rd");
+    let protected = put(&mut g, "word_on_the_street", "");
+    g.apply_score_penalties().unwrap();
+    let offer = |g: &Game, uid| {
+        let print = piece(g, uid).id;
+        g.rez_minimum(print, print.card().cost.unwrap())
+    };
+    assert!(offer(&g, archer).is_err());
+    assert_eq!(
+        g.observe(g.side, &[]).unwrap().corp.forfeit_cost_capacity(),
+        0
+    );
+    pay_rez(&mut g, bow, 0);
+    let fee = offer(&g, archer).unwrap();
+    let ordinary = piece(&g, alternative).id.card().cost.unwrap();
+    assert_eq!(offer(&g, alternative), Ok(ordinary));
+    let status = g.observe(g.side, &[]).unwrap();
+    assert_eq!(status.corp.forfeit_cost_capacity(), 1);
+    assert_eq!(status.corp.forfeitable_agendas().count(), 0);
+    g.begin_rez(archer, fee).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(bow)]);
+    assert!(g.apply(Action::Select(protected)).is_err());
+    g.apply(Action::Select(bow)).unwrap();
+    assert!(piece(&g, archer).rezzed);
+    assert!(in_pile(&g.corp.scored, protected));
+    assert!(in_pile(&g.corp.discard, bow));
+    assert_eq!(
+        g.observe(g.side, &[]).unwrap().corp.forfeit_cost_capacity(),
+        0
+    );
+}
+
+#[test]
+fn bloop_can_derez_an_inherited_harmonic_after_restore() {
+    let mut g = table();
+    let mirror = rez(&mut g, "mother_goddess", "rd");
+    let donor = put(&mut g, "echo", "archives");
+    let bloop = put(&mut g, "bloop", "hq");
+    let observed_harmonic = |g: &Game| {
+        let view = g.observe(g.side, &g.actions()).unwrap();
+        let server = view.servers.iter().find(|s| s.id == "rd").unwrap();
+        server.ice[0].ice_has_type("harmonic")
+    };
+    // A facedown defender contributes nothing, even though its owner knows its print.
+    assert!(!observed_harmonic(&g));
+    assert!(g.discounted_rez_cost(piece(&g, bloop), 0).is_none());
+    pay_rez(&mut g, donor, 0);
+    assert!(observed_harmonic(&g));
+    let price = g.discounted_rez_cost(piece(&g, bloop), 0).unwrap();
+    g.begin_rez(bloop, price).unwrap();
+    let mut g = restore(&g);
+    assert!(observed_harmonic(&g));
+    let menu = g.actions();
+    assert_eq!(menu.len(), 2);
+    assert!(menu.contains(&Action::Select(donor)));
+    assert!(menu.contains(&Action::Select(mirror)));
+    g.apply(Action::Select(mirror)).unwrap();
+    assert!(piece(&g, bloop).rezzed);
+    assert!(piece(&g, donor).rezzed);
+    assert!(!piece(&g, mirror).rezzed);
+    assert!(!observed_harmonic(&g));
+}
+
+#[test]
 fn stored_power_pays_for_one_activation_inside_the_correct_window() {
     for print in ["data_raven", "free_lunch", "mamba", "viktor_2_0"] {
         let mut g = table();

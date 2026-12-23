@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use trace7_rules::{
     Side,
-    cards::{Access, Condition, Effect, Modifier, Target, behavior::Damage},
+    cards::{Access, Effect, Target},
     id,
     observation::HqChange,
 };
@@ -390,32 +390,13 @@ impl Knowledge {
         }
         // Generic income with a conditional tag bonus is weak evidence.
         list.unwrap_or(&self.shown).keys().any(|p| {
-            use trace7_rules::cards::ai::Hint;
-            let damage = definition(*p).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::DamagePerTag { .. } | Hint::TaggedDamage { .. }))
-            });
-            (damage
-                || matches!(
-                    p.name(),
-                    "oppo_research"
-                        | "scorched_earth"
-                        | "reboot_scorched_earth"
-                        | "closed_accounts"
-                        | "boom"
-                        | "high_profile_target"
-                        | "psychographics"
-                        | "traffic_accident"
-                        | "backroom_machinations"
-                        | "bigger_picture"
-                        | "hypoxia"
-                        | "ip_enforcement"
-                        | "retribution"
-                        | "shipment_from_vladisibirsk"
-                        | "trust_operation"
-                        | "unleash"
-                ))
-                && (list.is_none() || self.copies(list, *p) > 0)
+            definition(*p).is_some_and(|d| {
+                d.requires_tags()
+                    || d.tag_scaled_damage()
+                    || d.tag_placement().is_some()
+                    || d.agenda_recovery().is_some()
+                    || d.play.iter().any(|e| matches!(e, Effect::Tag(2..)))
+            }) && (list.is_none() || self.copies(list, *p) > 0)
         })
     }
 
@@ -447,9 +428,9 @@ impl Knowledge {
             let Some(d) = definition(print) else {
                 continue;
             };
-            let Some(n) = d.play.iter().find_map(|effect| {
-                if let Effect::StartRun(run) = effect
-                    && let Access::Extra(n) = run.extra_access
+            let Some(n) = d.play_runs().next().and_then(|step| {
+                let run = step.run;
+                if let Access::Extra(n) = run.extra_access
                     && match run.target {
                         Target::Hq => server == "hq",
                         Target::Rd => server == "rd",
@@ -464,35 +445,9 @@ impl Knowledge {
             }) else {
                 continue;
             };
-            if v.runner.tags > 0
-                && d.requires
-                    .iter()
-                    .any(|c| matches!(c, Condition::RunnerUntagged))
-            {
+            let Some(cost) = v.opening_run_price(print, None) else {
                 continue;
-            }
-            let core = d
-                .pay_extra
-                .iter()
-                .find_map(|e| {
-                    if let Effect::DamageCost(Damage::Core, n) = e {
-                        Some(*n as usize)
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or(0);
-            if v.runner.hand_size <= core {
-                continue;
-            }
-            let mut cost = i64::from(print.card().cost.unwrap_or(0));
-            for modifier in d.modifiers {
-                if let Modifier::HqIceDiscount(n) = modifier
-                    && let Some(hq) = v.servers.iter().find(|s| s.id == "hq")
-                {
-                    cost -= i64::from(*n) * hq.ice.len() as i64;
-                }
-            }
+            };
             if cost > v.runner.credits {
                 continue;
             }

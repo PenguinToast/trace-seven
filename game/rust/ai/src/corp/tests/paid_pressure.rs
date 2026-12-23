@@ -122,7 +122,13 @@ fn additional_tag_pressure_depends_on_available_payoffs_and_clears() {
 
 #[test]
 fn only_lethal_damage_outranks_the_scoring_reserve() {
-    for (grip, shield, answer) in [(2, 0, true), (3, 0, false), (2, 3, false)] {
+    for (trap, grip, shield, answer) in [
+        ("byte", 2, 0, true),
+        ("byte", 3, 0, false),
+        ("byte", 2, 3, false),
+        ("snare", 2, 0, true),
+        ("snare", 2, 1, false),
+    ] {
         let mut t = Office::listed(&[("sure_gamble", 8)]);
         if shield > 0 {
             let uid = t.rig("airbladex_jsrf_ed");
@@ -134,7 +140,7 @@ fn only_lethal_damage_outranks_the_scoring_reserve() {
             t.add("sure_gamble");
         }
         t.game.corp.credits = 4;
-        assert_eq!(access(&mut t, "byte", 0), answer, "{grip} {shield}");
+        assert_eq!(access(&mut t, trap, 0), answer, "{trap} {grip} {shield}");
     }
 }
 

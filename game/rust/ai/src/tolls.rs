@@ -13,16 +13,7 @@ pub(super) fn approach_toll(id: PrintId) -> Option<(i64, i64)> {
 
 pub(super) fn retaliation(id: Option<PrintId>, copies: usize) -> usize {
     id.and_then(definition)
-        .into_iter()
-        .flat_map(|d| d.ai)
-        .filter_map(|hint| match *hint {
-            Hint::OnStealDamage {
-                base,
-                per_corp_copy,
-            } => Some(usize::from(base) + if per_corp_copy { copies } else { 0 }),
-            _ => None,
-        })
-        .sum()
+        .map_or(0, |rule| rule.stolen_damage(copies))
 }
 
 impl Seat<'_> {
@@ -31,16 +22,19 @@ impl Seat<'_> {
     pub(crate) fn after_steal(&self, clicks: &mut i64, cash: &mut i64) -> i64 {
         let id = self.view.corp.active_identity;
         let mut hit = retaliation(id, 0) as i64;
-        if let Some(d) = id.and_then(definition) {
-            for hint in d.ai {
-                if let Hint::PayOnSteal { price, core } = hint {
-                    if *clicks >= i64::from(price.clicks) && *cash >= i64::from(price.credits) {
-                        *clicks -= i64::from(price.clicks);
-                        *cash -= i64::from(price.credits);
-                    } else {
-                        hit += i64::from(*core);
-                    }
-                }
+        if let Some(choice) = id
+            .and_then(definition)
+            .and_then(|d| d.optional_choice(Event::Stolen, Default::default()))
+            && choice.side == trace7_rules::Side::Runner
+            && let trace7_rules::cards::behavior::Payment::AvoidDamage { amount, .. } =
+                choice.yes.payment
+        {
+            let price = choice.yes.price;
+            if price.affordable(*clicks, *cash) {
+                *clicks -= i64::from(price.clicks);
+                *cash -= i64::from(price.credits);
+            } else {
+                hit += i64::from(amount);
             }
         }
         hit
@@ -50,12 +44,8 @@ impl Seat<'_> {
         if p.suppressed || p.used.first() == Some(&true) {
             return None;
         }
-        rules(p)?.ai.iter().find_map(|h| match *h {
-            Hint::FirstAgendaDamage { base, max_power } => {
-                Some(i64::from(base) + p.counters.power.min(i64::from(max_power)))
-            }
-            _ => None,
-        })
+        let power = i16::try_from(p.counters.power).unwrap_or(i16::MAX);
+        rules(p)?.first_agenda_damage(power).map(i64::from)
     }
 
     pub(super) fn first_agenda_damage(&self) -> i64 {
@@ -219,17 +209,10 @@ impl Seat<'_> {
             // With no clicks, protect a live source of click income.
             let accept = self.clicks > 0
                 || self.credits < 10
-                    && !self.rig().filter_map(rules).any(|d| {
-                        d.ai.iter().any(|h| {
-                            matches!(
-                                h,
-                                Hint::EconomyAction {
-                                    payout: Payout::FromCounters(_),
-                                    ..
-                                }
-                            )
-                        })
-                    });
+                    && !self
+                        .rig()
+                        .filter_map(rules)
+                        .any(Definition::collects_counters);
             return if matches!(toll, Toll::Tags(_)) == accept {
                 80
             } else {
@@ -295,7 +278,7 @@ impl Seat<'_> {
             }
             Toll::Tags(n) => {
                 let total = self.view.runner.tags + i64::from(n);
-                let clear = total + (2 * total - self.credits).max(0);
+                let clear = self.clicks_to_clear_tags(total, self.credits);
                 let pending_loss =
                     self.view
                         .run

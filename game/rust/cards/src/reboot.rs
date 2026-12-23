@@ -30,13 +30,7 @@ pub(super) const TYPES: &[(Kind, Definitions)] = &[
 
 const fn refill<const CREDITS: i16, const DRAW: u8>() -> Definition {
     Definition {
-        ai: const {
-            &[Hint::Refill {
-                credits: CREDITS,
-                draw: DRAW,
-                lose_click: false,
-            }]
-        },
+        ai: &[Hint::Refill],
         play: const { &[Effect::Gain(CREDITS), Effect::Draw(DRAW)] },
         ..Definition::EMPTY
     }
@@ -88,7 +82,7 @@ pub(super) fn inherit(by_print: &mut [Option<&'static Definition>]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::definition;
+    use crate::{definition, ice::BreakLimit::Fixed};
     use std::ptr;
     use trace7_catalog::count;
 
@@ -144,8 +138,8 @@ mod tests {
     #[test]
     fn print_specific_rules_replace_the_original_instructions() {
         let rule = |name| definition(id(name).unwrap()).unwrap();
-        assert_eq!(rule("aurora").breaker.unwrap().break_count, 1);
-        assert_eq!(rule("reboot_aurora").breaker.unwrap().break_count, 2);
+        assert_eq!(rule("aurora").breaker.unwrap().break_count, Fixed(1));
+        assert_eq!(rule("reboot_aurora").breaker.unwrap().break_count, Fixed(2));
         assert_eq!(rule("reboot_big_brother").play, &[Effect::Tag(4)]);
         assert_eq!(rule("reboot_napd_contract").steal_fee, 3);
         assert_eq!(rule("reboot_day_job").extra_play_clicks, 3);
@@ -189,7 +183,10 @@ mod tests {
         assert_eq!(serde_json::to_value(print).unwrap(), "reboot_rototurret");
         let program = id("reboot_battering_ram").unwrap();
         assert_eq!(program.card().cost, Some(3));
-        assert_eq!(definition(program).unwrap().breaker.unwrap().break_count, 2);
+        assert_eq!(
+            definition(program).unwrap().breaker.unwrap().break_count,
+            Fixed(2)
+        );
     }
 
     #[test]

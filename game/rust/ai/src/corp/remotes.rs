@@ -69,7 +69,10 @@ impl Seat<'_> {
 impl Seat<'_> {
     /// Return the first legal rez and its price, or zero when the
     /// installed source is already active. Opposing roots are never used.
-    fn repeat_refund(&self, taken: usize) -> Option<(Option<usize>, i64)> {
+    fn repeat_refund(
+        &self,
+        remaining: fn(trace7_rules::observation::RefundWindow) -> u8,
+    ) -> Option<(Option<usize>, i64)> {
         self.view
             .servers
             .iter()
@@ -78,11 +81,8 @@ impl Seat<'_> {
                 if p.suppressed {
                     return None;
                 }
-                let trigger = rules(p)?.ai.iter().find_map(|h| match h {
-                    Hint::RepeatClick(n) => Some(usize::from(*n)),
-                    _ => None,
-                })?;
-                if trigger <= taken || trigger > taken + self.clicks as usize {
+                let needed = remaining(p.refund?);
+                if needed == 0 || i64::from(needed) > self.clicks {
                     return None;
                 }
                 if p.rezzed {
@@ -98,7 +98,7 @@ impl Seat<'_> {
         if !self.practice || self.credits <= self.clicks {
             return None;
         }
-        let (rez, fee) = self.repeat_refund(self.view.corp.advances_taken)?;
+        let (rez, fee) = self.repeat_refund(|r| r.advance)?;
         self.view
             .servers
             .iter()
@@ -115,8 +115,7 @@ impl Seat<'_> {
             0
         } else if self.clicks == 1
             && self.opponent.is_some()
-            && self.view.corp.installs_taken > 0
-            && let Some((_, fee)) = self.repeat_refund(self.view.corp.installs_taken)
+            && let Some((_, fee)) = self.repeat_refund(|r| r.install)
         {
             fee
         } else {

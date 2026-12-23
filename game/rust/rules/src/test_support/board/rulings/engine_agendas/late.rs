@@ -36,7 +36,12 @@ fn stacked_armored_servers_charges_twice_per_row_and_twice_to_jack_out() {
     roots::through(&mut b, |b| {
         b.game.side == Runner && b.game.window() == Some("encounter-ice")
     });
-    run::select(&mut b.game, breaker, 2).unwrap();
+    run::select(
+        &mut b.game,
+        breaker,
+        trace7_cards::ice::BreakLimit::Fixed(2),
+    )
+    .unwrap();
     for sub in 0..2 {
         exact(&mut b, Action::Encounter(run::Choice::Sub(sub)));
     }

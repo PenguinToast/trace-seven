@@ -15,10 +15,34 @@ the proposed memory with the move. A retry, abandoned plan or abandoned
 branch cannot update another decision's memory. Rewinding restores the
 last observation and intentions on the selected branch.
 
-A card declares [public hints](cards/src/ai.rs) alongside its rules.
-A payout depends on the chosen ability mode and counters on the exact
-copy. A restricted trash credit cannot fund an ordinary action. Strategy
-weights and difficulty settings belong to the policy.
+The engine quotes the current options. A payout depends on the chosen
+ability mode and counters on the exact copy. A restricted trash credit
+cannot fund an ordinary action. For a hypothetical move, change only the
+known inputs and ask the [play evaluator](rules/src/play.rs) again. It
+distinguishes a failed prerequisite from one that depends on private
+information. Only a legal offer on the current board authorizes a move.
+
+Use the card's [resource instructions](cards/src/economy.rs),
+[access terms](cards/src/combat/access.rs) and [ice rules](cards/src/ice.rs)
+to price the result. For example, to forecast credits from cards added to
+the grip, price each generated event using its own definition. A click
+refund depends on what that particular copy observed while active.
+[Hints](cards/src/ai.rs) mark strategic uses to explore. Any printed
+quantity or predicate they reference must come from the card's executable
+rule. Strategy weights and difficulty settings belong to the policy.
+
+Forecasts are estimates. The Corp may lack the installation turn of an
+opposing card. The Runner prices potential ambushes individually, so a
+sequence of paid traps can look more dangerous than the Corp can afford.
+Recheck the next legal decision after each actual payment or interruption.
+
+For ice, use the [ordered row terms](rules/src/observation/row.rs).
+Whitespace illustrates the distinction between an instruction and its
+preview. The public warning flags a credit loss. The first instruction
+removes up to three credits, then the next one checks for seven in the
+pool. Breaking the first row changes the budget needed to pass. Temporary
+run credits cannot satisfy that check. Use the actual rows in policy
+tests, including replacements and any broken or fired rows.
 
 For a possible install or an unknown piece of ice, both planners use the
 card's [protection bonus](cards/src/ice.rs) and the public destination.
@@ -134,8 +158,10 @@ The seed is `t7-native-{corp}-{runner}-{i}` with the list IDs printed in the
 output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
 
-The migration run covered 27 pairings and 99 games. All 99 finished, with
-46 Corp wins and 53 Runner wins. The bots made 60,059 decisions and started
-1,235 runs, including 741 basic runs. These results exercise native play
-through the final decision. For action agreement against the TypeScript
-policy, use the paired comparison above.
+With shared card forecasts, all 99 games across 27 pairings finished.
+The Corp won 46 and the Runner won 53. The bots made 59,521 decisions and
+started 1,232 runs, including 726 basic runs. The earlier migration run
+had the same win totals, 60,059 decisions and 1,235 runs, including 741
+basic runs. These counts describe complete native games. For agreement
+with the TypeScript policy on individual decisions, use the paired
+comparison above.

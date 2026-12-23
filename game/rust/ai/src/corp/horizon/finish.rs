@@ -6,10 +6,9 @@ use trace7_rules::cards::rez::Cost;
 
 fn forfeit(p: &Seen) -> bool {
     !p.rezzed
-        && matches!(
-            rules(p).and_then(|d| d.rez_cost),
-            Some(Cost::Forfeit { .. })
-        )
+        && rules(p)
+            .and_then(|d| d.rez_cost)
+            .is_some_and(Cost::requires_forfeit)
 }
 
 impl Seat<'_> {

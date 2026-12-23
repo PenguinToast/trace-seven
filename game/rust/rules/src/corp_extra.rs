@@ -897,12 +897,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             return;
         }
         ForfeitCost => {
-            out.extend(
-                g.corp
-                    .forfeitable_agendas()
-                    .chain(g.forfeit_substitutes())
-                    .map(|p| Action::Select(p.uid)),
-            );
+            out.extend(g.forfeit_cost_targets().map(|p| Action::Select(p.uid)));
             return;
         }
         AdvanceTimes { target: None, .. } => {

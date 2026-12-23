@@ -3,6 +3,46 @@
 use super::*;
 use trace7_rules::cards::ai::Setup;
 
+/// Both roles can offer repeatable exchanges. Only the first picker
+/// finishes the sequence. On the second picker the same answer cancels
+/// the half-completed swap and returns to the first picker.
+pub(crate) fn repeatable_swap(v: &Observation) -> Option<(usize, bool)> {
+    if v.phase != "choice" || v.ordering {
+        return None;
+    }
+    let source = v.focus.as_ref()?;
+    let d = rules(source)?;
+    if !matches!(
+        d.run_notes.instead,
+        Some(trace7_rules::cards::selection::Instead::SwapPairs(_))
+    ) && !trace7_rules::cards::effects(source.id?, trace7_rules::Event::Scored)
+        .any(|e| matches!(e, Effect::Corp(trace7_rules::cards::CorpEffect::SwapIce(_))))
+    {
+        return None;
+    }
+    let finish = v.offers.iter().position(|o| {
+        o.kind == "choice"
+            && !o.early_answer
+            && (o.answer == Some(false) || matches!(o.mode.as_deref(), Some("done" | "decline")))
+    })?;
+    let n = v.servers.iter().map(|s| s.ice.len()).sum::<usize>();
+    let targets = v
+        .offers
+        .iter()
+        .filter(|o| {
+            o.kind == "select"
+                && !o.early_answer
+                && o.card.as_ref().is_some_and(|uid| {
+                    v.servers
+                        .iter()
+                        .any(|s| s.ice.iter().any(|p| p.uid == *uid))
+                })
+        })
+        .count();
+    (targets > 0 && targets + 1 == v.offers.len() && (targets == n || targets + 1 == n))
+        .then_some((finish, targets == n))
+}
+
 struct Defender<'a> {
     lane: &'a str,
     index: Option<usize>,
@@ -52,11 +92,7 @@ impl Seat<'_> {
         let source = self.view.focus.as_ref()?;
         let d = rules(source)?;
         let exchange = d.ice_exchange;
-        let pairs = matches!(
-            d.run_notes.instead,
-            Some(trace7_rules::cards::selection::Instead::SwapPairs(_))
-        ) || trace7_rules::cards::effects(source.id?, trace7_rules::Event::Scored)
-            .any(|e| matches!(e, Effect::Corp(trace7_rules::cards::CorpEffect::SwapIce(_))));
+        let pairs = repeatable_swap(self.view).is_some();
         if exchange.is_none() && !pairs {
             return None;
         }
@@ -71,10 +107,23 @@ impl Seat<'_> {
                 let index = offers
                     .iter()
                     .position(|o| o.card.as_ref() == Some(&ice.uid));
-                let price = if ice.id.is_none() {
-                    4
+                let price = if let Some(id) = ice.id {
+                    if pairs {
+                        // A swap changes live strength, breakers' route prices
+                        // and even conditional stops. Use the printed difficulty
+                        // for repeatable pairs so the reverse cannot also gain.
+                        let covered = self
+                            .rig()
+                            .filter(|p| !p.suppressed)
+                            .filter_map(rules)
+                            .filter_map(|d| d.breaker)
+                            .any(|b| b.class.subtype().is_none_or(|s| id.card().has_subtype(s)));
+                        i64::from(id.card().strength.unwrap_or(0)) + if covered { 0 } else { 6 }
+                    } else {
+                        self.route_price(ice).unwrap_or(9).min(9)
+                    }
                 } else {
-                    self.route_price(ice).unwrap_or(9).min(9)
+                    4
                 };
                 defenders.push(Defender {
                     lane: &site.id,

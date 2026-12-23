@@ -3,14 +3,11 @@
 use super::*;
 
 fn conversion(d: &Definition) -> Option<(&'static str, i64)> {
-    d.ai.iter().find_map(|hint| match *hint {
-        Hint::AdvanceFromIce { subtype, max } => Some((subtype, i64::from(max))),
-        _ => None,
-    })
-}
-fn replay_cost(d: &Definition) -> Option<usize> {
-    d.ai.iter().find_map(|hint| match hint {
-        Hint::ReplayScore(n) => Some(usize::from(*n)),
+    use trace7_rules::cards::orders::Batch;
+    d.play.iter().find_map(|&effect| match effect {
+        Effect::Corp(CorpEffect::Batch(batch @ Batch::TrashRezzed { max: Some(n) })) => {
+            Some((d.batch_plan(batch).ice_subtype?, i64::from(n)))
+        }
         _ => None,
     })
 }
@@ -25,13 +22,8 @@ fn score_tags(p: &Seen) -> i64 {
     });
     regular
         + rules(p)
-            .into_iter()
-            .flat_map(|d| d.ai)
-            .filter_map(|hint| match hint {
-                Hint::TemporaryScoreTags(n) => Some(i64::from(*n)),
-                _ => None,
-            })
-            .sum::<i64>()
+            .and_then(Definition::score_turn_tags)
+            .map_or(0, i64::from)
 }
 impl Seat<'_> {
     fn layers_available(&self, kind: &str) -> i64 {
@@ -39,13 +31,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .flat_map(|s| &s.ice)
-            .filter(|p| {
-                p.rezzed
-                    && p.ice_types.as_ref().map_or_else(
-                        || printed(*p).is_some_and(|c| c.has_subtype(kind)),
-                        |types| types.contains(&kind),
-                    )
-            })
+            .filter(|p| p.rezzed && p.ice_has_type(kind))
             .count() as i64
     }
     pub(in crate::corp) fn convertible_layers(&self, d: &Definition) -> Option<i64> {
@@ -106,17 +92,13 @@ impl Seat<'_> {
             if !legal(a) || a.kind != "play" {
                 return None;
             }
-            let cost_in_agendas = replay_cost(rules(a)?)?;
+            let cost_in_agendas = rules(a)?.forfeits_to_repeat_score()?;
             let effect = corp.scored.iter().max_by_key(|p| score_tags(p))?;
             let tags = score_tags(effect);
             if tags == 0
                 || corp
-                    .scored
-                    .iter()
-                    .filter(|p| {
-                        p.uid != effect.uid
-                            && p.id.is_some_and(trace7_rules::cards::rez::forfeitable)
-                    })
+                    .forfeitable_agendas()
+                    .filter(|p| p.uid != effect.uid)
                     .count()
                     < cost_in_agendas
             {
@@ -196,7 +178,7 @@ impl Seat<'_> {
                 .position(|a| a.kind == "select" && agenda(a) && !a.unselect)
                 .or_else(|| self.select_layer(d));
         }
-        if replay_cost(d).is_some() {
+        if d.forfeits_to_repeat_score().is_some() {
             let effect = self.view.corp.scored.iter().max_by_key(|p| score_tags(p))?;
             return menu
                 .iter()

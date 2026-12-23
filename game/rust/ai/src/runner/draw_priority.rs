@@ -48,8 +48,12 @@ impl Seat<'_> {
         {
             return Some(if grip < 2 { 101 } else { 66 });
         }
-        let clear = runner.tags + (runner.tags * 2 - self.credits).max(0);
-        if grip <= 3 && runner.tags > 0 && self.credits < 2 && clear > self.clicks {
+        let clear = self.clicks_to_clear_tags(runner.tags, self.credits);
+        if grip <= 3
+            && runner.tags > 0
+            && self.credits < runner.basic_remove_tag_cost()
+            && clear > self.clicks
+        {
             let outs = self
                 .remaining_stack()?
                 .into_iter()

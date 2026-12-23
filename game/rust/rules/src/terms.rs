@@ -216,11 +216,7 @@ impl Game {
             t.secondary = terms.secondary;
             t.grip_pump = terms.grip;
         }
-        if let Some(
-            Encounter::BreakType { count, .. }
-            | Encounter::Break { count, .. }
-            | Encounter::Interface(count),
-        ) = a.encounter()
+        if let Some(per) = a.encounter().and_then(Encounter::break_limit)
             && let Some(run) = &self.run
             && run.ice.is_some()
         {
@@ -228,13 +224,11 @@ impl Game {
             let mut quote = self.break_terms(
                 run,
                 p.uid,
-                plan.as_ref().map_or_else(
-                    || trace7_cards::ice::break_capacity(count, run.subs.len()),
-                    |plan| plan.max,
-                ),
+                plan.as_ref()
+                    .map_or_else(|| per.capacity(run.subs.len()), |plan| plan.max),
             );
             quote.rate = BreakRate {
-                per: usize::from(count),
+                per,
                 credits: t.credits.unwrap_or_default(),
                 payment: plan.map(|p| p.payment).unwrap_or_default(),
                 ability: Some(cost),

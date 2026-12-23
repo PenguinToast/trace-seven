@@ -1211,7 +1211,7 @@ fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
         && g.meets_requirements(p, ability)
         && ability
             .run_target()
-            .is_none_or(|target| g.has_run_target(target))
+            .is_none_or(|target| routes::candidates(g, target).next().is_some())
 }
 
 pub(crate) fn type_choices(kinds: &[Kind]) -> impl Iterator<Item = Action> + '_ {
@@ -1501,9 +1501,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
     }
     out.extend(
-        g.servers
-            .iter()
-            .filter(|s| routes::permitted(g, &s.id) && run::fees::basic(g, s).can_pay(g, true))
+        routes::permitted(g, trace7_cards::Target::Any)
+            .filter(|s| run::fees::basic(g, s).can_pay(g, true))
             .map(|s| Action::Run(s.id.clone())),
     );
     if g.runner.tags > 0 && crate::pay::remove_tag(g) >= g.remove_tag_price() {
@@ -2154,8 +2153,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::DrawPerPower { credit_change } => {
             // Fix the repeat count now. Each draw resolves its own reactions
             // before the next credit loss, even when the pool is empty.
+            let step = trace7_cards::economy::power_step(credit_change);
             for _ in 0..p.power {
-                g.effects(Runner, uid, &[Effect::Gain(credit_change), Effect::Draw(1)])?;
+                g.effects(Runner, uid, &step)?;
             }
             Ok(())
         }
@@ -2171,7 +2171,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             // Depletion is an effect, not a cost. A counter may already
             // be gone when a preceding draw or its reactions finish.
-            let removed = i16::from(count).min(p.power);
+            let removed = trace7_cards::economy::depletion(p.power, count);
             if removed > 0 {
                 g.spend_power(uid, removed as u8)?;
             }

@@ -8,10 +8,12 @@ use crate::orders::{Batch, Benefit, Filter, Install, Rule, Search};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 
+const SWEEPS: crate::economy::CreditRule = crate::economy::CreditRule::PerGripCard;
+
 pub(crate) const fn fixed_income<const AMOUNT: i16>() -> Definition {
     const {
         Definition {
-            ai: &[Hint::credits(AMOUNT), Hint::NetIncome],
+            ai: &[Hint::Refill, Hint::NetIncome],
             play: &[Effect::Gain(AMOUNT)],
             ..Definition::EMPTY
         }
@@ -266,9 +268,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hasty_relocation",
         &Definition {
-            ai: &[crate::ai::Hint::Scoring(
-                crate::ai::ScoringTool::ArrangeTop(3),
-            )],
             pay_requires: &[Condition::CardInRd],
             pay_extra: &[Effect::TrashTopRd],
             play: &[
@@ -601,7 +600,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     remove_tags: 0,
                     then: smallvec::smallvec![order(Orders::PlaceOn {
                         target: crate::orders::Placement::Advanceable,
-                        count: n as u8,
+                        count: n,
                     })],
                 },
             }),
@@ -846,13 +845,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         "invasion_of_privacy",
         &Definition {
             trace: Some(&crate::trace::Trace {
-                on_success: Some(|n| {
+                on_success: Some(crate::trace::Consequence::ByMargin(|n| {
                     Ok(Effect::Inspect(
                         crate::selection::Inspection::RevealGripToTrash(
                             u16::try_from(n).map_err(|_| "Invalid trace margin")?,
                         ),
                     ))
-                }),
+                })),
                 failure: &[Effect::BadPublicity(1)],
                 ..crate::trace::Trace::new(2, Key("Trash a card from the grip"), &[])
             }),
@@ -1105,9 +1104,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "shipment_from_sansan",
         &Definition {
-            ai: &[crate::ai::Hint::Scoring(
-                crate::ai::ScoringTool::AdvanceUpTo(2),
-            )],
             amount: Some(&crate::orders::Amount {
                 play_cost: false,
                 confirm_zero: false,
@@ -1124,7 +1120,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         smallvec::smallvec![]
                     } else {
                         smallvec::smallvec![order(Orders::PlaceOn {
-                            count: n as u8,
+                            count: n,
                             target: crate::orders::Placement::Advanceable,
                         })]
                     },
@@ -1257,7 +1253,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "24_7_news_cycle",
         &Definition {
-            ai: &[crate::ai::Hint::ReplayScore(1)],
             pay_requires: &[Condition::CanForfeit],
             pay_extra: &[Effect::Corp(CorpEffect::Forfeit {
                 count: 1,
@@ -1278,11 +1273,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "anonymous_tip",
         &Definition {
-            ai: &[Hint::Refill {
-                credits: 0,
-                draw: 3,
-                lose_click: false,
-            }],
+            ai: &[Hint::Refill],
             play: &[Effect::Draw(3)],
             ..Definition::EMPTY
         },
@@ -1461,11 +1452,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "green_level_clearance",
         &Definition {
-            ai: &[Hint::Refill {
-                credits: 3,
-                draw: 1,
-                lose_click: false,
-            }],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(3), Effect::Draw(1)],
             ..Definition::EMPTY
         },
@@ -1483,16 +1470,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "high_profile_target",
         &Definition {
-            ai: &[Hint::MeatPerTag(2)],
             requires: &[Condition::RunnerTagged],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    g.damage(
-                        usize::from(g.context().stats.effective_tags) * 2,
-                        Damage::Meat,
-                    )
-                })
-            })],
+            triggers: &[crate::combat::Instruction::Deal(crate::combat::Hit(
+                Damage::Meat,
+                crate::combat::Amount::PerTag { each: 2, cap: None },
+            ))
+            .on(Event::Played)],
             ..Definition::EMPTY
         },
     ),
@@ -1674,10 +1657,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sweeps_week",
         &Definition {
-            ai: &[crate::ai::Hint::IncomePerRunnerCard],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Corp, g.context().stats.grip as i16))
-            })],
+            triggers: &[SWEEPS.on_play()],
             ..Definition::EMPTY
         },
     ),

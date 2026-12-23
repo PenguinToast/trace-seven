@@ -154,7 +154,7 @@ impl Seat<'_> {
             if v.focus
                 .as_ref()
                 .and_then(rules)
-                .is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::TraceMarginTags)))
+                .is_some_and(|d| d.trace.is_some_and(|trace| trace.tags_per_point()))
                 && let Some(bid) = self.trace_scoring_bid(
                     self.credits,
                     self.clicks,
@@ -217,7 +217,7 @@ impl Seat<'_> {
             {
                 max
             } else {
-                v.runner.remove_tag_price.unwrap_or(2) + 1
+                v.runner.basic_remove_tag_cost() + 1
             }
         } else {
             stake

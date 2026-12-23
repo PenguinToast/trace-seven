@@ -184,6 +184,34 @@ fn build_a_stronger_barrier_after_funding_the_other_central_and_the_score() {
 }
 
 #[test]
+fn a_virtual_advancement_finishes_the_strength_investment() {
+    let mut t = corp();
+    let uid = t.live("pharos", "hq");
+    let grid = t.put("satellite_grid", "hq");
+    t.game.piece_mut(uid).unwrap().advancement = 2;
+    for active in [false, true] {
+        t.game.piece_mut(grid).unwrap().rezzed = active;
+        let view = t.observe();
+        let seat = Seat::new(&view, &t.memory, t.context());
+        let ice = &seat.server("hq").ice[0];
+        let advance = view
+            .offers
+            .iter()
+            .find(|a| a.kind == "advance" && a.card.as_ref() == Some(&ice.uid))
+            .unwrap();
+        assert_eq!(seat.invest_in_ice(advance).unwrap() > 0, !active);
+        let print = id("pharos").unwrap();
+        let expected = i64::from(print.card().strength.unwrap()) + if active { 5 } else { 0 };
+        assert_eq!(ice.counters.advancement, 2);
+        assert_eq!(ice.strength, Some(expected));
+        assert_eq!(
+            crate::runner::projected_strength(print, "hq", ice),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
 fn commit_the_third_agenda_only_when_the_contest_cannot_win() {
     let mut t = corp();
     let ice = t.put("bran_1_0", "new");

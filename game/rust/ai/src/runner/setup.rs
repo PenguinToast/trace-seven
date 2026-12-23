@@ -138,9 +138,7 @@ impl Seat<'_> {
         let has_hint = |check: fn(&Hint) -> bool| d.ai.iter().any(check);
         let keep = if self.opponent.is_some() && self.central_payoff(d) {
             100
-        } else if card.kind == Kind::Event
-            && (income(d) || has_hint(|h| matches!(h, Hint::RunIncome { .. })))
-        {
+        } else if card.kind == Kind::Event && (income(d) || d.pays_after_run()) {
             70
         } else if self.worth_discount(card, d) {
             86
@@ -166,28 +164,18 @@ impl Seat<'_> {
             }
         } else if has_hint(|h| matches!(h, Hint::Setup(Setup::GrowingAccess))) {
             75
-        } else if has_hint(|h| {
-            matches!(
-                h,
-                Hint::EconomyAction { .. } | Hint::Setup(Setup::SellCounters) | Hint::RunFunding
-            )
-        }) {
+        } else if d.income_abilities().next().is_some()
+            || has_hint(|h| matches!(h, Hint::Setup(Setup::SellCounters) | Hint::RunFunding))
+        {
             71
         } else {
-            let multi = has_hint(|h|matches!(h,Hint::ExtraAccess)) ||
-                d.play.iter().any(|e|matches!(e,Effect::StartRun(plan) if matches!(plan.extra_access,Access::Extra(_))));
-            let draws = has_hint(|h| {
-                matches!(
-                    h,
-                    Hint::ExtraDraw
-                        | Hint::Refill { draw: 1.., .. }
-                        | Hint::ClearOrDraw { cards: 1.., .. }
-                        | Hint::Setup(Setup::CreditsOrCards)
-                )
-            }) || d
-                .play
-                .iter()
-                .any(|e| matches!(e,Effect::StartRun(plan) if plan.draw_on_success>0));
+            let multi = has_hint(|h| matches!(h, Hint::ExtraAccess))
+                || d.play_runs()
+                    .any(|step| matches!(step.run.extra_access, Access::Extra(_)));
+            let draws = d.refill().is_some_and(|terms| terms.draw > 0)
+                || has_hint(|h| matches!(h, Hint::ExtraDraw | Hint::Setup(Setup::CreditsOrCards)))
+                || d.clear_or_draw().is_some_and(|(_, cards)| cards > 0)
+                || d.play_runs().any(|step| step.run.draw_on_success > 0);
             let base = if card.has_subtype("console") {
                 600
             } else {
@@ -254,33 +242,30 @@ impl Seat<'_> {
         let last = self.clicks == 1;
         d.ai.iter().find_map(|h| match *h {
             Hint::FlexibleIncome => Some(55),
-            Hint::Refill {
-                credits: 9,
-                lose_click: false,
-                draw: 0,
-            } => Some(100),
-            Hint::Refill {
-                credits: 1..,
-                lose_click: true,
-                ..
-            } => Some(if last {
-                100
-            } else if self.credits < 3 {
-                68
-            } else {
-                18
-            }),
-            Hint::Refill {
-                draw: 1..,
-                lose_click: true,
-                ..
-            } => Some(if last && hand <= 4 {
-                90
-            } else if hand < 2 {
-                62
-            } else {
-                18
-            }),
+            Hint::Refill => {
+                let terms = d.play_economy();
+                if terms.cash_only() && terms.credits == 9 {
+                    Some(100)
+                } else if terms.lose_click && terms.credits > 0 {
+                    Some(if last {
+                        100
+                    } else if self.credits < 3 {
+                        68
+                    } else {
+                        18
+                    })
+                } else if terms.lose_click && terms.draw > 0 {
+                    Some(if last && hand <= 4 {
+                        90
+                    } else if hand < 2 {
+                        62
+                    } else {
+                        18
+                    })
+                } else {
+                    None
+                }
+            }
             Hint::Setup(Setup::CreditsOrCards) => Some(if hand <= 4 || self.credits >= 5 {
                 65
             } else {
@@ -328,13 +313,7 @@ impl Seat<'_> {
         }
         // A tutor reserves its search fee for a later decision. A finite
         // breaker is loaded when installed, with no per-break credit fee.
-        if d.abilities.iter().any(|ability| {
-            matches!(ability.cost, Cost::TrashAndPay(_))
-                && matches!(
-                    ability.effects(),
-                    [Effect::Runner(RunnerEffect::SearchProgram)]
-                )
-        }) {
+        if d.program_search_fee().is_some() {
             return Some(self.priced(60, cost(a)));
         }
         if d.abilities.iter().any(|ability| {
@@ -350,10 +329,12 @@ impl Seat<'_> {
             Hint::Setup(Setup::LoadIncome) => Some(if easy { 44 } else { 31 }),
             Hint::Setup(Setup::SellCounters) => Some(71),
             Hint::RunFunding => Some(if hard { 75 } else { 53 }),
-            Hint::EconomyAction { .. } => Some(76),
             _ => None,
         }) {
             return Some(payout);
+        }
+        if d.income_abilities().next().is_some() {
+            return Some(76);
         }
         if let Some(score) = self.synergy_priority(a) {
             return Some(score);
@@ -365,7 +346,10 @@ impl Seat<'_> {
         // or a second card. Use printed cost for the long-term valuation,
         // and the quoted price for the immediate cash constraint.
         if let Some((draw, credits)) = d.ai.iter().find_map(|h| match h {
-            Hint::RigPayoff { draw, credits } => Some((*draw, *credits)),
+            Hint::Setup(Setup::DelayedIncome) => {
+                let income = d.rig_income();
+                Some((income.draw, income.credits))
+            }
             Hint::ExtraDraw if printed(a).is_some_and(|face| face.has_subtype("console")) => {
                 Some((true, false))
             }
@@ -424,10 +408,12 @@ impl Seat<'_> {
         let uid = a.card.as_deref()?;
         let p = self.rig().find(|p| p.uid == uid)?;
         let saving = self.credits < self.money_goal();
-        d.ai.iter().find_map(|hint| match *hint {
-            Hint::EconomyAction { mode, payout } if mode == a.ability_mode => Some(match payout {
-                Payout::FromCounters(n) => {
-                    let available = p.counters.credit.min(i64::from(n));
+        if let Some(ability) = a.direct_ability()
+            && let Some(payout) = ability.payout
+        {
+            return Some(match payout {
+                Payout::FromCounters(_) => {
+                    let available = payout.amount(p.counters.credit);
                     if available >= 3 {
                         if self.credits < 13 { 77 } else { 30 }
                     } else if available > 1 && saving {
@@ -443,14 +429,28 @@ impl Seat<'_> {
                         0
                     }
                 }
-                Payout::Fixed(_) if mode == Some("remove-tag") => {
+                Payout::Fixed(_)
+                    if ability.effects().iter().any(|e| {
+                        matches!(
+                            e,
+                            Effect::Runner(RunnerEffect::Response(
+                                trace7_rules::cards::Response::RemoveTags(_)
+                            ))
+                        )
+                    }) =>
+                {
                     if self.view.runner.tags > 0 {
                         105
                     } else {
                         68
                     }
                 }
-                Payout::Fixed(_) if mode == Some("take-tag") => {
+                Payout::Fixed(_)
+                    if ability
+                        .effects()
+                        .iter()
+                        .any(|e| matches!(e, Effect::Tag(_))) =>
+                {
                     let benefits = self
                         .rig()
                         .filter_map(rules)
@@ -464,7 +464,9 @@ impl Seat<'_> {
                         0
                     }
                 }
-            }),
+            });
+        }
+        d.ai.iter().find_map(|hint| match *hint {
             Hint::Setup(Setup::LoadIncome) => Some(if p.counters.credit == 0 { 39 } else { 0 }),
             Hint::Setup(Setup::SellCounters) => Some(if saving && p.counters.virus >= 3 {
                 73
@@ -814,10 +816,12 @@ mod tests {
     fn run_credits_cannot_keep_the_pool_above_a_conditional_stop() {
         let mut v = position(Runner, "choice");
         v.corp.deck = 10;
+        let event = play("overclock");
         v.focus = Some(Seen {
-            id: play("overclock").id,
+            id: event.id,
             ..Default::default()
         });
+        v.pending_run = Some(*event.run_start().unwrap().run);
         for name in ["archives", "rd"] {
             v.servers.push(Server {
                 id: name.into(),
@@ -830,17 +834,9 @@ mod tests {
                 ..Default::default()
             });
         }
-        let guard = || {
-            let mut stop = Row::default();
-            stop.effect.end = Some("conditional");
-            Seen {
-                id: play("whitespace").id,
-                rezzed: true,
-                subs: vec![stop],
-                ..Default::default()
-            }
-        };
-        v.servers[1].ice.push(guard());
+        v.servers[1]
+            .ice
+            .push(crate::tests::rezzed_ice("whitespace", "inner"));
         let ctx = Context {
             level: 1,
             practice: true,
@@ -851,7 +847,9 @@ mod tests {
         assert_eq!(pick(&v), 0);
         v.runner.credits = 10;
         assert_eq!(pick(&v), 1);
-        v.servers[1].ice.push(guard());
+        v.servers[1]
+            .ice
+            .push(crate::tests::rezzed_ice("whitespace", "outer"));
         assert_eq!(pick(&v), 0);
     }
 
@@ -893,10 +891,13 @@ mod tests {
         };
         let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
         assert_eq!(pick(&v), 0);
+        let event = play("overclock");
         v.focus = Some(Seen {
-            id: play("overclock").id,
+            id: event.id,
             ..Default::default()
         });
+        assert_eq!(pick(&v), 0, "a source alone cannot grant run credits");
+        v.pending_run = Some(*event.run_start().unwrap().run);
         assert_eq!(pick(&v), 1);
         v.servers[1].ice[0].strength = Some(10);
         assert_eq!(pick(&v), 0);
@@ -935,6 +936,7 @@ mod tests {
         v.runner.clicks -= 1;
         v.runner.credits -= cost(&v.offers[0]);
         v.focus = Some(v.hand.remove(0));
+        v.pending_run = Some(*v.offers[0].run_start().unwrap().run);
         v.phase = "choice";
         v.offers = ["hq", "rd"]
             .map(|site| Offer {

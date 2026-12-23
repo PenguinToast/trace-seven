@@ -27,21 +27,7 @@ impl Seat<'_> {
                 .flat_map(|s| &s.root)
                 .find(|p| &p.uid == target)
                 .map_or(0, |p| p.counters.advancement);
-            let hit = rules(a)?
-                .ai
-                .iter()
-                .find_map(|h| match *h {
-                    Hint::AccessDamage {
-                        base,
-                        cost,
-                        per_advance,
-                        ..
-                    } if self.credits >= i64::from(cost) => {
-                        Some(i64::from(base) + placed * i64::from(per_advance))
-                    }
-                    _ => None,
-                })
-                .unwrap_or(0);
+            let hit = rules(a)?.access_damage(AccessSite::Installed, self.credits, placed);
             if id == "hangeki" {
                 return Some(10 * hit.min(30));
             }

@@ -1,6 +1,4 @@
-use crate::behavior::{
-    Actions, Branch, Choice, Count, Damage, Decision, Label, Prompt, Scoring, when,
-};
+use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, Scoring, when};
 use crate::eligibility::{Timing, Window};
 use crate::limits::{TurnLimit, Usage};
 use crate::orders::Rule;
@@ -141,13 +139,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sting",
         &Definition {
-            ai: &[crate::ai::Hint::OnStealDamage {
-                base: 1,
-                per_corp_copy: true,
-            }],
             triggers: &[
-                when(Event::Scored, |_| Decision::Apply(|g| sting(g, Side::Runner))),
-                when(Event::Stolen, |_| Decision::Apply(|g| sting(g, Side::Corp))),
+                sting(Side::Runner).on(Event::Scored),
+                sting(Side::Corp).on(Event::Stolen),
             ],
             ..Definition::EMPTY
         },
@@ -254,7 +248,9 @@ fn approach(w: &Window<'_>) -> bool {
     matches!(w.name, "approach-ice" | "approach-server")
 }
 
-fn sting(g: &mut dyn Actions, opponent: Side) -> crate::behavior::Result {
-    let copies = g.count(Count::ScoredCopies(opponent));
-    g.damage(1 + copies as usize, Damage::Net)
+const fn sting(opponent: Side) -> crate::combat::Access {
+    crate::combat::Access::Damage {
+        credits: 0,
+        hit: crate::combat::ScaledDamage::copies(Damage::Net, 1, opponent),
+    }
 }

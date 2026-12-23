@@ -66,19 +66,16 @@ impl Seat<'_> {
                         .is_some_and(|m| matches!(m, "done" | "decline"))
             })
         };
+        if let Some(hit) = d.tag_or_damage_on_steal() {
+            return answer(
+                v.runner.hand_size < usize::from(hit)
+                    || self.clicks > 0 && self.credits >= v.runner.basic_remove_tag_cost()
+                    || !self.memory.knowledge.tag_plan(self.opponent),
+            );
+        }
         for h in d.ai {
             match *h {
                 Hint::ReturnToClearTags => return answer(v.runner.tags > 0),
-                Hint::OnStealTagOrDamage(n) => {
-                    let cover = v.runner.hand_size as i64;
-                    let after = cover - i64::from(n);
-                    return answer(
-                        after < 0
-                            || self.clicks > 0
-                                && self.credits >= v.runner.remove_tag_price.unwrap_or(2)
-                            || !self.memory.knowledge.tag_plan(self.opponent),
-                    );
-                }
                 Hint::PayForRevealedPrograms => {
                     let best = menu
                         .iter()

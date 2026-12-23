@@ -126,6 +126,34 @@ fn build_before_installing_and_fund_the_entire_rez_before_attempting_the_win() {
 }
 
 #[test]
+fn optional_forfeit_discounts_elsewhere_do_not_block_a_secure_finish() {
+    for optional in ["biawak", "tithonium"] {
+        let mut t = Office::listed(&[("sure_gamble", 8)]);
+        t.game.corp.points = 5;
+        t.live("palisade", "hq");
+        t.live("palisade", "rd");
+        let guard = t.live("palisade", "new");
+        t.put(optional, "archives");
+        let target = t.add(TARGET);
+        t.own = pool(&[
+            ("palisade", 3),
+            (optional, 1),
+            (TARGET, 1),
+            ("hedge_fund", 8),
+        ]);
+        let view = t.observe();
+        let index = crate::Seat::new(&view, &t.memory, t.context())
+            .secure_finish()
+            .expect(optional);
+        assert_eq!(view.offers[index].card, t.handle(target));
+        assert_eq!(
+            view.offers[index].server.as_deref(),
+            Some(t.site(guard).as_str())
+        );
+    }
+}
+
+#[test]
 fn do_not_wait_behind_an_open_hq_or_a_rez_that_forfeits_winning_points() {
     for wall in ["logjam", "archer"] {
         let mut t = Office::listed(&[("sure_gamble", 8)]);

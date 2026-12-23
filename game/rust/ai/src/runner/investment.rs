@@ -10,11 +10,8 @@ use trace7_rules::{
     },
 };
 
-fn power_income(id: PrintId, d: &Definition) -> Option<i64> {
-    let initial = effects(id, Event::Installed).find_map(|e| match e {
-        Effect::Runner(RunnerEffect::Power(n)) => Some(i64::from(n)),
-        _ => None,
-    })?;
+fn power_income(d: &Definition) -> Option<i64> {
+    let initial = i64::from(d.install_power()?);
     d.abilities
         .iter()
         .find_map(|a| match (a.cost, a.effects()) {
@@ -85,7 +82,7 @@ impl Seat<'_> {
                 .rig()
                 .filter_map(|p| {
                     let key = p.id?;
-                    (p.counters.power == 0 && power_income(key, rules(p)?).is_some())
+                    (p.counters.power == 0 && power_income(rules(p)?).is_some())
                         .then(|| i64::from(key.card().memory.unwrap_or(0)))
                 })
                 .sum::<i64>();
@@ -107,8 +104,7 @@ impl Seat<'_> {
     }
 
     fn refresh_income(&self, id: PrintId, d: &Definition) -> bool {
-        power_income(id, d).is_some()
-            && !self.rig().any(|p| p.id == Some(id) && p.counters.power > 0)
+        power_income(d).is_some() && !self.rig().any(|p| p.id == Some(id) && p.counters.power > 0)
     }
 
     pub(super) fn install_investment(&self, a: &Offer, card: &Card, d: &Definition) -> Option<i64> {
@@ -143,7 +139,7 @@ impl Seat<'_> {
                 },
             );
         }
-        if let Some(amount) = power_income(id, d)
+        if let Some(amount) = power_income(d)
             && amount > i64::from(card.cost.unwrap_or(0))
         {
             return Some(
@@ -256,7 +252,7 @@ impl Seat<'_> {
                     .iter()
                     .any(|fx| matches!(fx, Effect::TrashAsCost(Kind::Program)))
             }))
-            && power_income(id, d).is_some()
+            && power_income(d).is_some()
             && self
                 .rig()
                 .any(|p| p.counters.power == 0 && Some(&p.uid) == a.card.as_ref())

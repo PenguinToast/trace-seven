@@ -126,23 +126,57 @@ impl Game {
         Ok(())
     }
 
+    fn already_refunded(&self, observer: u64, threshold: u8) -> bool {
+        self.repeat_spend
+            .iter()
+            .any(|s| s.observer == observer && s.clicks >= threshold)
+    }
+
+    /// How many further single-click actions this particular copy needs.
+    /// Never credit clicks spent before it was rezzed. A spent once-per-turn
+    /// refund cannot be earned again by switching the type of action.
+    pub(crate) fn refund_window(
+        &self,
+        observer: u64,
+        refund: trace7_cards::economy::Refund,
+    ) -> Option<crate::observation::RefundWindow> {
+        use trace7_cards::economy::RepeatBasis::*;
+        let history = self.repeats.as_ref()?;
+        if refund.basis == ClicksWhileActive && self.already_refunded(observer, refund.threshold) {
+            return None;
+        }
+        let remaining = |action| {
+            let progress = match refund.basis {
+                ActionsThisTurn => history.iter().filter(|k| **k == action).count(),
+                ClicksWhileActive => self
+                    .repeat_spend
+                    .iter()
+                    .find(|spend| spend.observer == observer && spend.action == action)
+                    .map_or(0, |spend| usize::from(spend.clicks)),
+            };
+            usize::from(refund.threshold).saturating_sub(progress) as u8
+        };
+        Some(crate::observation::RefundWindow {
+            advance: remaining(Repeat::Advance),
+            install: remaining(Repeat::Install),
+        })
+    }
+
     /// Check the committed action price before playing its instructions.
     /// A granted play can spend the refund immediately. This does not count
     /// additional clicks as distinct actions for post-action observers.
     fn refund_repeated_clicks(&mut self, key: Repeat, action: &Action) -> crate::Result<()> {
-        use trace7_cards::Modifier::RepeatActionRefund;
+        use trace7_cards::economy::RepeatBasis;
         let observers: Vec<_> = self
             .corp_sources()
             .filter_map(|p| {
-                definition(self.ability_print(p))?
-                    .modifiers
-                    .iter()
-                    .find_map(|m| match *m {
-                        RepeatActionRefund { threshold, clicks } => {
-                            Some((p.uid, p.handle, threshold, clicks))
-                        }
-                        _ => None,
-                    })
+                let refund = definition(self.ability_print(p))?.repeat_refund()?;
+                (refund.basis == RepeatBasis::ClicksWhileActive).then_some((
+                    p.uid,
+                    p.handle,
+                    refund.threshold,
+                    refund.clicks,
+                ))
             })
             .collect();
         if observers.is_empty() {
@@ -150,11 +184,7 @@ impl Game {
         }
         let price = self.action_terms(action).clicks.unwrap_or(1);
         for (uid, observer, threshold, refund) in observers {
-            if self
-                .repeat_spend
-                .iter()
-                .any(|s| s.observer == observer && s.clicks >= threshold)
-            {
+            if self.already_refunded(observer, threshold) {
                 continue;
             }
             let spent = if let Some(entry) = self

@@ -38,7 +38,7 @@ impl Seat<'_> {
             && pick.click_cost > 1
             && printed(pick).is_some_and(|p| p.has_subtype("double"));
         let times = pick.prior_actions + 1;
-        if !ice && !double && times == 1 {
+        if !ice && !double && times == 1 && pick.click_cost <= 1 {
             return None;
         }
         v.offers.iter().position(|a| {
@@ -64,8 +64,13 @@ impl Seat<'_> {
                     .flat_map(|s| &s.root)
                     .any(|p| p.id == Some(id) && p.rezzed && !p.suppressed);
             }
-            d.ai.iter()
-                .any(|h| matches!(h,Hint::RepeatClick(n) if times==usize::from(*n)))
+            d.repeat_refund().is_some_and(|refund| {
+                use trace7_rules::cards::economy::RepeatBasis::*;
+                match refund.basis {
+                    ActionsThisTurn => times == usize::from(refund.threshold),
+                    ClicksWhileActive => pick.click_cost >= i64::from(refund.threshold),
+                }
+            })
         })
     }
 
@@ -156,7 +161,7 @@ impl Seat<'_> {
         }
         if d.modifiers.contains(&Modifier::FirstDoubleDiscount)
             || effects(id, Event::IceRezzed).any(|e| matches!(e, Effect::Load(_)))
-            || d.ai.iter().any(|h| matches!(h, Hint::RepeatClick(_)))
+            || d.repeat_refund().is_some()
         {
             return Some(0);
         }

@@ -386,6 +386,9 @@ pub enum Rule {
         decline: &'static str,
     },
     Install(Install),
+    /// The choice of X identifies the printed points of an agenda in
+    /// the Runner's score area. The installation happens after payment.
+    RecoverAgenda(Install),
     InstallOrExpend {
         install: Install,
         expend: Install,
@@ -557,7 +560,9 @@ impl crate::Definition {
 
     pub fn install_order(&self, expended: bool) -> Option<&'static Install> {
         match self.order_rule? {
-            Rule::Install(install) | Rule::TargetThenInstall { install, .. } => Some(install),
+            Rule::Install(install)
+            | Rule::RecoverAgenda(install)
+            | Rule::TargetThenInstall { install, .. } => Some(install),
             Rule::Modes(menu) => menu.install.as_ref(),
             Rule::InstallOrExpend { install, expend } => {
                 Some(if expended { expend } else { install })
@@ -608,7 +613,7 @@ pub struct Reordered {
 
 /// Corp-only facts available when quoting an amount. The menu and the
 /// payment use the same quote, rebuilt when a choice is committed.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Budget {
     /// A play effect can waive additional costs while still charging X.
     pub waive_additional: bool,
@@ -653,6 +658,14 @@ pub struct Amount {
 }
 
 impl Amount {
+    /// A forecast and a resumed decision must both respect the printed
+    /// range before asking the card to turn X into payments and effects.
+    pub fn quote_for(&self, budget: Budget, x: i16) -> Option<Quote> {
+        (0..=(self.limit)(budget))
+            .contains(&x)
+            .then(|| (self.quote)(budget, x))
+    }
+
     pub(crate) const fn confirm_zero(mut self) -> Self {
         self.confirm_zero = true;
         self
@@ -678,6 +691,36 @@ impl Amount {
 }
 
 impl crate::Definition {
+    /// Even choosing zero draws can offer an agenda from HQ. Read the
+    /// printed point ceiling without drawing or inspecting either pile.
+    pub fn draw_for_agenda(&self) -> Option<i16> {
+        let amount = self.amount?;
+        if amount.purpose != "draw" {
+            return None;
+        }
+        let quote = amount.quote_for(Budget::default(), 0)?;
+        quote.then.into_iter().find_map(|e| match e {
+            Effect::Corp(CorpEffect::Orders(Orders::AddAgenda(AgendaSource::Hand {
+                max_points,
+            }))) => Some(max_points),
+            _ => None,
+        })
+    }
+
+    pub fn tag_placement(&self) -> Option<&'static Amount> {
+        match self.order_rule? {
+            Rule::AmountHint(AmountHint::Advance) => self.amount,
+            _ => None,
+        }
+    }
+
+    pub fn agenda_recovery(&self) -> Option<(&'static Amount, &'static Install)> {
+        match self.order_rule? {
+            Rule::RecoverAgenda(install) => Some((self.amount?, install)),
+            _ => None,
+        }
+    }
+
     pub fn variable_play_cost(&self) -> bool {
         self.amount.is_some_and(|a| a.play_cost)
     }
@@ -689,6 +732,22 @@ pub struct Quote {
     pub pay: Option<i16>,
     pub remove_tags: u16,
     pub then: smallvec::SmallVec<[Effect; 2]>,
+}
+
+/// A credit charge and an independently waivable physical tag cost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TagPayment {
+    pub credits: i16,
+    pub remove: u16,
+}
+
+impl Quote {
+    pub fn tag_payment(&self) -> TagPayment {
+        TagPayment {
+            credits: self.pay.unwrap_or_default(),
+            remove: self.remove_tags,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -735,6 +794,10 @@ impl Transfer {
     }
 }
 
+impl Orders {
+    pub const BARE_DRAW: u8 = 1;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Orders {
     OfferAtThreat {
@@ -777,7 +840,7 @@ pub enum Orders {
     DerezWithSource,
     Place(u8),
     PlaceOn {
-        count: u8,
+        count: i16,
         target: Placement,
     },
     Distribute(u8),

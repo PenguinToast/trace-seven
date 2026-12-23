@@ -2,7 +2,10 @@
 use super::*;
 use trace7_live::manual::{
     breaker,
-    cards::{Breaker, Pump, ice::BreakPayment},
+    cards::{
+        Breaker, Pump,
+        ice::{BreakLimit, BreakPayment, PrintedBreak},
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -128,23 +131,17 @@ impl Seat<'_> {
             && let Some((slot, print)) = printed(ice)
             && let Some(d) = definition(print)
         {
-            if let Some(rule) = d.ice
-                && rule.break_clicks > 0
-            {
-                self.break_offer(
-                    slot,
-                    ice,
-                    Interface::Clicks(rule.break_clicks, rule.break_count),
-                );
-            }
-            for m in d.modifiers {
-                match m {
-                    Modifier::BreakWithCredits(n) => {
-                        self.break_offer(slot, ice, Interface::Credits(*n))
-                    }
-                    Modifier::BreakWithGrip => self.break_offer(slot, ice, Interface::Grip),
-                    _ => (),
+            match d.printed_break() {
+                Some(PrintedBreak::Clicks { cost, count }) => {
+                    self.break_offer(slot, ice, Interface::Clicks(cost, count))
                 }
+                Some(PrintedBreak::Credits { cost, .. }) => {
+                    self.break_offer(slot, ice, Interface::Credits(cost))
+                }
+                None => (),
+            }
+            if d.modifiers.contains(&Modifier::BreakWithGrip) {
+                self.break_offer(slot, ice, Interface::Grip);
             }
         }
     }
@@ -328,16 +325,18 @@ impl Seat<'_> {
             return;
         };
         let count = match ability {
-            Interface::Program(b) => u64::from(b.break_count),
-            Interface::Clicks(_, n) => u64::from(n),
-            _ => 1,
+            Interface::Program(b) => b.break_count,
+            Interface::Clicks(_, n) => BreakLimit::Fixed(usize::from(n)),
+            _ => BreakLimit::Fixed(1),
         };
-        let effect = if count == u64::from(u8::MAX) {
-            msg("Break any number")
-        } else if count > 1 && !matches!(ability, Interface::Program(b) if b.fixed_batch) {
-            amount("Break up to {0}", count)
-        } else {
-            amount("Break {0}", count)
+        let effect = match count {
+            BreakLimit::Any => msg("Break any number"),
+            BreakLimit::Fixed(n)
+                if n > 1 && !matches!(ability, Interface::Program(b) if b.fixed_batch) =>
+            {
+                amount("Break up to {0}", n as u64)
+            }
+            BreakLimit::Fixed(n) => amount("Break {0}", n as u64),
         };
         let cost = match ability {
             Interface::Clicks(n, _) => clicks(n.into()),
@@ -503,7 +502,7 @@ impl Seat<'_> {
         {
             self.interface_offer(slot, piece, Interface::Program(alternate), requirement);
         }
-        if b.break_count > 0 {
+        if b.break_count != BreakLimit::Fixed(0) {
             self.break_offer(slot, piece, Interface::Program(b));
         }
         if boost == 0 {

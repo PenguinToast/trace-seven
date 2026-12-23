@@ -24,7 +24,10 @@ pub enum Payment {
 #[derive(Clone, Copy, Debug)]
 pub enum Benefit {
     Steps(&'static [Effect]),
-    WithTarget(fn(u32) -> Vec<Effect>),
+    /// The printed cost belongs to the actual copy used in the trade.
+    PrintedCost {
+        then: &'static [Effect],
+    },
 }
 
 impl Benefit {
@@ -33,7 +36,12 @@ impl Benefit {
     pub fn effects(self, target: Option<u32>) -> Option<Cow<'static, [Effect]>> {
         Some(match self {
             Self::Steps(effects) => Cow::Borrowed(effects),
-            Self::WithTarget(bind) => Cow::Owned(bind(target?)),
+            Self::PrintedCost { then } => {
+                let mut steps = Vec::with_capacity(1 + then.len());
+                steps.push(Effect::GainPrintedCost(target?));
+                steps.extend_from_slice(then);
+                Cow::Owned(steps)
+            }
         })
     }
 }

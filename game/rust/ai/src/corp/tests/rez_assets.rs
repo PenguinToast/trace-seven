@@ -210,6 +210,56 @@ fn withhold_the_credit_loss_until_the_score_is_affordable() {
 }
 
 #[test]
+fn late_rez_counts_completed_actions_but_never_backdates_click_spend() {
+    for (source, late_refund) in [("wage_workers", true), ("jeeves_model_bioroids", false)] {
+        let mut t = Office::prepared(crate::tests::pilot::Pilot::open(serde_json::json!({
+            "side":"corp","clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":20,"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":vec!["sure_gamble";8]},
+            "servers":[{"id":"remote1","root":[source]},{"id":"remote2","root":["project_vitruvius"]}]
+        })));
+        let prize = t.game.server("remote2").unwrap().root[0].uid;
+        for _ in 0..2 {
+            t.apply(Action::Advance(prize));
+            t.settle();
+        }
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        let next = v.offers.iter().position(|a| a.kind == "advance").unwrap();
+        let setup = seat.asset_setup(next).map(|i| v.offers[i].kind);
+        assert_eq!(setup, late_refund.then_some("rez"), "{source}");
+
+        t.choose(|a| a.kind == "rez");
+        t.settle();
+        let pending = t
+            .observe()
+            .servers
+            .into_iter()
+            .find(|s| s.id == "remote1")
+            .unwrap();
+        assert_eq!(
+            pending.root[0].refund.unwrap().advance,
+            if late_refund { 1 } else { 3 }
+        );
+        let before = t.game.corp.clicks;
+        t.apply(Action::Advance(prize));
+        assert_eq!(t.game.corp.clicks, before - 1 + u8::from(late_refund));
+
+        // Even public, rezzed sources expose no private planning data to the Runner.
+        t.game.side = Runner;
+        t.game.phase = Phase::Response;
+        let runner = t.game.observe(Runner, &[]).unwrap();
+        let asset = &runner
+            .servers
+            .iter()
+            .find(|s| s.id == "remote1")
+            .unwrap()
+            .root[0];
+        assert!(asset.rezzed && asset.refund.is_none());
+    }
+}
+
+#[test]
 fn refund_only_the_third_consecutive_credit_action() {
     for clicks in [2, 3] {
         let mut t = Office::prepared(crate::tests::pilot::Pilot::open(serde_json::json!({

@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Context, Damage, Decision, Label, Price, Prompt, when};
+use crate::behavior::{Branch, Choice, Damage, Label, Price, Prompt};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -116,25 +116,22 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "thule_subsea_safety_below",
         &Definition {
-            triggers: &[when(Event::Stolen, thule)],
-            ai: &[crate::ai::Hint::PayOnSteal {
-                price: THULE_PRICE,
-                core: THULE_CORE,
-            }],
+            triggers: &[crate::Trigger::optional(Event::Stolen, thule)],
             ..Definition::EMPTY
         },
     ),
 ];
 
-fn thule(_: &Context) -> Decision {
-    Decision::Choose(Choice {
+fn thule() -> Choice {
+    Choice {
         side: Side::Runner,
         prompt: Prompt::Message(Key("Spend 1 click and 2 credits to avoid 1 core damage?")),
         yes: Branch::new(Label::Answer, |_| Ok(()))
             .paying(THULE_PRICE)
             .avoiding_damage(Damage::Core, THULE_CORE),
-        no: Branch::new(Label::Answer, |game| {
-            game.damage(usize::from(THULE_CORE), Damage::Core)
-        }),
-    })
+        no: Branch::impact(
+            Label::Answer,
+            crate::combat::Impact::Damage(Damage::Core, usize::from(THULE_CORE)),
+        ),
+    }
 }

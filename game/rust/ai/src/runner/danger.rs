@@ -1,7 +1,7 @@
 //! Differentiate damage taken during access from retaliation after a steal.
 //! Victory prevents retaliation. It cannot undo a hit taken before the steal.
 use super::*;
-use trace7_rules::cards::{Condition, preventable_damage};
+use trace7_rules::cards::preventable_damage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Danger {
@@ -24,12 +24,8 @@ impl Seat<'_> {
                 continue;
             }
             let Some(d) = definition(id) else { continue };
-            if d.ai.iter().any(|h| {
-                matches!(
-                    h, Hint::AccessDamage {cost, base, installed_only:false,..}
-                        if i64::from(*cost)<=c.credits && i64::from(*base)>grip
-                )
-            }) && self.reachable_on_breach(server, id) != Some(false)
+            if d.access_damage(AccessSite::pile(server), c.credits, 0) > grip
+                && self.reachable_on_breach(server, id) != Some(false)
             {
                 return Some(Danger::Access);
             }
@@ -57,6 +53,33 @@ mod tests {
     use super::*;
     use crate::tests::position;
     use trace7_rules::{Side::Runner, id};
+
+    #[test]
+    fn the_same_trap_threatens_a_root_and_rd_but_not_its_other_piles() {
+        let mut v = position(Runner, "action");
+        v.runner.deck = 8;
+        v.corp.deck = 8;
+        v.corp.hand_size = 1;
+        let trap = id("reboot_kaede_ueno").unwrap();
+        let list = List::from([(trap, 1)]);
+        let mut m = Memory::default();
+        m.knowledge.observe(&v, ARCHITECT, true);
+        let seat = Seat::new(
+            &v,
+            &m,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&list),
+                ..Default::default()
+            },
+        );
+        assert_eq!(seat.central_danger("hq", 0), None);
+        assert_eq!(seat.central_danger("rd", 0), Some(Danger::Access));
+        assert_eq!(seat.central_danger("rd", 1), None);
+        assert_eq!(seat.single_access_damage(trap, AccessSite::Installed, 0), 1);
+        assert_eq!(seat.single_access_damage(trap, AccessSite::Archives, 0), 0);
+    }
 
     #[test]
     fn access_damage_precedes_a_win_and_steal_damage_only_follows_a_nonwinning_steal() {

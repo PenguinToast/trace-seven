@@ -5,6 +5,21 @@ use std::borrow::Cow;
 
 pub mod batch;
 
+/// A cost paid at the attacked server. Only the printed face and the
+/// current or proposed rez state are needed to check a local candidate.
+#[derive(Clone, Copy, Debug)]
+pub struct SitePayment(pub(crate) fn(&trace7_catalog::Card, bool) -> bool);
+
+impl SitePayment {
+    pub fn accepts(self, card: &trace7_catalog::Card, rezzed: bool) -> bool {
+        self.0(card, rezzed)
+    }
+
+    pub(crate) fn eligible(self, target: Candidate<'_>) -> bool {
+        target.attacked && self.accepts(target.card, target.rezzed)
+    }
+}
+
 /// Each designation stores the chosen server. The card also specifies
 /// whether its menu exposes a named mode or a direct server target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1066,6 +1081,14 @@ impl FollowUp {
             ice,
             position,
         }))
+    }
+}
+
+impl Selection {
+    /// Filtering R&D trashes one of the inspected cards and puts all
+    /// remaining cards into HQ. A short deck can reduce the inspected count.
+    pub const fn kept_after_filter(inspected: usize) -> usize {
+        inspected.saturating_sub(1)
     }
 }
 

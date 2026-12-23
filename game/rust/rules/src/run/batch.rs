@@ -2,7 +2,7 @@
 //! as manual play. Preserve remaining targets across a payment prompt.
 use super::*;
 use crate::terms::{BreakRate, BreakTerms};
-use trace7_cards::ice::break_capacity;
+use trace7_cards::ice::BreakLimit;
 
 pub(crate) fn click_break_count(g: &Game) -> Option<u8> {
     Some(encounter::ice(g).ok()?.1.break_count)
@@ -14,7 +14,7 @@ pub(crate) fn granted_break_terms(
     uid: Uid,
     from: Uid,
     cost: i16,
-    count: u8,
+    count: BreakLimit,
 ) -> Option<BreakTerms> {
     let p = g.piece(uid)?;
     let b = breaker(g, g.piece(from)?.id)?;
@@ -22,13 +22,9 @@ pub(crate) fn granted_break_terms(
     if (plan.price, plan.per) != (cost, count) {
         return None;
     }
-    let mut q = g.break_terms(
-        run,
-        uid,
-        plan.max.min(break_capacity(count, run.subs.len())),
-    );
+    let mut q = g.break_terms(run, uid, plan.max.min(count.capacity(run.subs.len())));
     q.rate = BreakRate {
-        per: usize::from(count),
+        per: count,
         credits: cost,
         payment: plan.payment,
         fixed_batch: b.fixed_batch,
@@ -58,7 +54,7 @@ fn distinct_rows<'de, D: serde::Deserializer<'de>>(
 struct Pumps {
     remaining: i16,
     price: i16,
-    per: u8,
+    per: BreakLimit,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -196,7 +192,7 @@ impl Game {
     }
 }
 
-fn activation(g: &Game, uid: Uid, cost: i16, count: u8) -> Result<Choice> {
+fn activation(g: &Game, uid: Uid, cost: i16, count: BreakLimit) -> Result<Choice> {
     let p = g.piece(uid).ok_or(INVALID)?;
     Ok(if g.preferred_break(p).is_some() {
         Choice::Alternate { uid, cost }
@@ -222,7 +218,7 @@ impl Game {
         let mut q = self.break_terms(r, source, 1);
         q.rate = BreakRate {
             credits: price,
-            per: 1,
+            per: BreakLimit::Fixed(1),
             ..Default::default()
         };
         (q.max > 0).then_some(q)
@@ -631,7 +627,7 @@ mod tests {
         let pay = Action::Encounter(Choice::Break {
             uid,
             cost: 2,
-            count: u8::MAX,
+            count: BreakLimit::Any,
         });
         assert_eq!(
             g.action_terms(&pay)
@@ -649,6 +645,36 @@ mod tests {
         }
         assert_eq!(g.runner.credits, 0);
         assert!(active(&g).unwrap().subs.iter().all(|s| s.broken));
+    }
+
+    #[test]
+    fn a_fixed_255_row_activation_cannot_authorize_an_unlimited_break_after_restore() {
+        let (mut g, ice, uid) = tagged_encounter("orca");
+        g.runner.credits = 6;
+        g.apply(pump_action(&g)).unwrap();
+        let mut g = restore(&g);
+        let target = breakers::Target::new(&g, active(&g).unwrap()).unwrap();
+        let source = g.piece(uid).unwrap();
+        let mut printed = breaker(&g, source.id).unwrap();
+        let unlimited = target.plan(&g, source, printed, 0, 4).unwrap();
+        assert_eq!((unlimited.max, unlimited.full), (256, Some(2)));
+
+        // With a fixed batch the last row requires a second activation.
+        printed.break_count = BreakLimit::Fixed(255);
+        let one = target.plan(&g, source, printed, 0, 2).unwrap();
+        let both = target.plan(&g, source, printed, 0, 4).unwrap();
+        assert_eq!((one.max, one.full), (255, None));
+        assert_eq!((both.max, both.full), (256, Some(4)));
+
+        let stale = Action::Encounter(Choice::Break {
+            uid,
+            cost: 2,
+            count: printed.break_count,
+        });
+        assert!(g.action_terms(&stale).breaks.is_none());
+        assert!(g.apply_break(stale, &ice, vec![0]).is_err());
+        assert_eq!(g.runner.credits, 4);
+        assert!(active(&g).unwrap().subs.iter().all(|s| !s.broken));
     }
 
     #[test]
@@ -680,6 +706,7 @@ mod tests {
             let mut branch = restore(&g);
             let rows: Vec<_> = (0..count).collect();
             let q = branch.action_terms(&buy(count)).breaks.unwrap();
+            assert_eq!(q.rate.per, BreakLimit::Fixed(count));
             assert_eq!(q.rate.capacity(256), count);
             assert_eq!(q.per_activation(), count);
             assert_eq!(q.cost(&rows).unwrap().credits as usize, count);
@@ -784,7 +811,7 @@ mod tests {
         let pair = Action::Encounter(Choice::Break {
             uid,
             cost: 2,
-            count: 2,
+            count: BreakLimit::Fixed(2),
         });
         g.apply_break(pair, &target, vec![0, 1]).unwrap();
         assert_eq!(g.runner.credits, credits - 2);

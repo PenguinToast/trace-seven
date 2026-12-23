@@ -24,14 +24,15 @@ pub(super) struct Window {
 }
 
 pub(super) fn mandatory_draw(agenda: &Seen) -> i64 {
-    rules(agenda)
-        .and_then(|d| {
-            d.ai.iter().find_map(|h| match *h {
-                Hint::ScoreDraw(n) => Some(i64::from(n)),
-                _ => None,
-            })
+    agenda
+        .id
+        .into_iter()
+        .flat_map(|id| effects(id, Event::Scored))
+        .filter_map(|e| match e {
+            Effect::Draw(n) => Some(i64::from(n)),
+            _ => None,
         })
-        .unwrap_or(0)
+        .sum()
 }
 
 pub(super) fn regular(card: &Seen) -> bool {

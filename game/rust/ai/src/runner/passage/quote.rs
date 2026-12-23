@@ -10,7 +10,7 @@ struct Forecast<'a, 'r> {
 
 impl rez::Context for Forecast<'_, '_> {
     fn advancement(&self) -> i16 {
-        self.layer.counters.advancement as i16
+        self.layer.ice_advancement()
     }
     fn hand(&self) -> usize {
         self.run.left.hq
@@ -33,7 +33,7 @@ impl rez::Context for Forecast<'_, '_> {
             .servers
             .iter()
             .flat_map(|s| s.ice.iter().chain(&s.root))
-            .filter(|p| p.rezzed && printed(*p).is_some_and(|c| c.has_subtype(subtype)))
+            .filter(|p| p.rezzed && p.ice_has_type(subtype))
             .count();
         let revealed = self
             .run
@@ -59,14 +59,15 @@ impl rez::Context for Forecast<'_, '_> {
 
 impl<'a> Route<'a> {
     pub(super) fn instruction(&self) -> Option<Run> {
-        self.via
-            .and_then(definition)?
-            .play
-            .iter()
-            .find_map(|e| match *e {
-                Effect::StartRun(r) => Some(r),
-                _ => None,
-            })
+        let view = self.actor.view;
+        if self.transient {
+            return view.run.as_ref()?.instruction;
+        }
+        let source = self.via?;
+        if view.phase == "choice" && view.focus.as_ref().and_then(|p| p.id) == Some(source) {
+            return view.pending_run;
+        }
+        Some(*definition(source)?.play_runs().next()?.run)
     }
     pub(in crate::runner) fn estimate(&self, layer: &'a Seen, id: PrintId) -> Option<i64> {
         self.quoted_rez(layer, id, self.exposed.is_empty())

@@ -244,7 +244,7 @@ pub enum Encounter {
         repeatable: bool,
     },
     /// A secondary cost on the printed breaker, with its usual class and strength requirements.
-    Interface(u8),
+    Interface(crate::ice::BreakLimit),
     /// Break all eligible rows in one activation, without a selection prompt.
     Sweep,
     /// Name the one subroutine to leave alone, including an already broken row.
@@ -283,6 +283,20 @@ pub enum Encounter {
         tags: u8,
     },
     WeakenIfStrong(i16),
+}
+
+impl Encounter {
+    /// Number of rows selected per activation when the ability permits
+    /// choosing subroutines directly. Sweeps have no selection.
+    pub fn break_limit(self) -> Option<crate::ice::BreakLimit> {
+        match self {
+            Self::Break { count, .. } | Self::BreakType { count, .. } => {
+                Some(crate::ice::BreakLimit::Fixed(usize::from(count)))
+            }
+            Self::Interface(limit) => Some(limit),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -338,13 +352,48 @@ pub struct Ability {
     /// A legal but currently unproductive activation. Shared by the menu
     /// and the policies that prepare or select it.
     pub warning: Option<ActivationWarning>,
+    /// Strategic income opt-in bound to this stable ability identity.
+    pub payout: Option<crate::economy::Payout>,
     activation: Activation,
     pub quote: fn(Counters) -> Offer,
 }
 
 pub type ActivationWarning = fn(&dyn crate::reactions::Facts) -> Option<&'static str>;
 
+impl crate::Definition {
+    /// Printed cost to activate a stack search before a target is chosen.
+    pub fn program_search_fee(&self) -> Option<i16> {
+        self.abilities.iter().find_map(Ability::program_search_fee)
+    }
+}
+
 impl Ability {
+    /// Validate and read the actual collection or gain at definition time.
+    pub(crate) const fn income(mut self) -> Self {
+        use crate::economy::Payout;
+        let Activation::Resolve(effects) = self.activation else {
+            panic!("Income requires a printed payout");
+        };
+        self.payout = Some(match effects {
+            [Effect::Gain(n), ..] => Payout::Fixed(*n),
+            [Effect::Take(n)] => Payout::FromCounters(*n),
+            [Effect::Load(n), Effect::TakeAll] => Payout::TakeAllPlus(*n),
+            _ => panic!("No income instruction"),
+        });
+        self
+    }
+
+    /// A stack search trashes its source and pays this fee before the
+    /// optional install. Discounts on the install cannot pay the fee.
+    pub fn program_search_fee(&self) -> Option<i16> {
+        match (self.cost, self.effects()) {
+            (Cost::TrashAndPay(fee), [Effect::Runner(crate::RunnerEffect::SearchProgram)]) => {
+                Some(fee)
+            }
+            _ => None,
+        }
+    }
+
     /// Expend resolves a printed instruction from HQ. Revealing the print
     /// never authorizes a link to the physical copy in the player's hand.
     pub const fn is_expend(&self) -> bool {
@@ -483,6 +532,18 @@ impl Ability {
         }
     }
 
+    /// The activation, including its full tax, must be funded from stealth.
+    pub fn stealth_break(&self) -> Option<(crate::ice::BreakLimit, i16)> {
+        let Cost::Stealth(price) = self.cost else {
+            return None;
+        };
+        match self.encounter()? {
+            Encounter::Interface(limit) => Some((limit, price)),
+            Encounter::Sweep => Some((crate::ice::BreakLimit::Any, price)),
+            _ => None,
+        }
+    }
+
     /// Pick a replacement, then pay on the installed copy before returning it.
     pub(crate) const fn swap_program(
         filter: crate::selection::Program,
@@ -590,11 +651,12 @@ impl Ability {
         }
     }
 
+    pub fn runs(&self) -> crate::RunSteps {
+        crate::RunSteps::new(self.effects())
+    }
+
     pub fn run_target(&self) -> Option<Target> {
-        self.effects().iter().find_map(|effect| match effect {
-            Effect::StartRun(run) => Some(run.target),
-            _ => None,
-        })
+        Some(self.runs().next()?.run.target)
     }
 }
 
@@ -607,6 +669,7 @@ pub(crate) const fn action(
         id: 0,
         cost,
         quote,
+        payout: None,
         activation: Activation::Resolve(effects),
         single_click: false,
         mode: None,
@@ -635,6 +698,14 @@ pub(crate) const fn click(effects: &'static [Effect], quote: fn(Counters) -> Off
     Ability {
         single_click: true,
         ..action(Cost::Click(1), effects, quote)
+    }
+}
+
+/// The full credit balance is bound before trashing the source.
+pub(crate) const fn cash_out_credits(cost: Cost, quote: fn(Counters) -> Offer) -> Ability {
+    Ability {
+        payout: Some(crate::economy::Payout::TakeAllPlus(0)),
+        ..cash_out(cost, |p| Effect::Gain(p.credits), quote)
     }
 }
 
@@ -798,6 +869,7 @@ pub(crate) const fn collect<const N: i16>() -> Ability {
         credit_gain: true,
         ..Offer::new(Text::Number("Take {0}₡", p.credits.min(N) as i32))
     })
+    .income()
 }
 
 /// Printed terms of a heap install. A trade requires a program to be

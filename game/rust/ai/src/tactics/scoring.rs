@@ -3,29 +3,37 @@
 //! are separate requirements.
 use super::*;
 
-fn printed_hit(id: PrintId) -> i64 {
-    effects(id, Event::Scored)
-        .filter_map(|e| match e {
-            Effect::Damage(_, n) => Some(i64::from(n)),
-            Effect::Psi(_) => {
-                let stake = definition(id)?.psi?;
+impl Seat<'_> {
+    pub(crate) fn printed_hit(&self, id: PrintId, facts: Facts) -> i64 {
+        let Some(d) = definition(id) else { return 0 };
+        let mut hit = Strike::default();
+        for effect in effects(id, Event::Scored) {
+            if let Effect::Psi(_) = effect
+                && let Some(stake) = d.psi
+            {
                 let amount = |effects: &[Effect]| {
                     effects
                         .iter()
-                        .map(|e| match e {
-                            Effect::Damage(_, n) => i64::from(*n),
-                            _ => 0,
+                        .filter_map(|&e| match d.impact(e, facts)? {
+                            Impact::Damage(_, n) => Some(n as i64),
+                            Impact::Tags(_) | Impact::ScoreTurnTags(_) | Impact::AddToScore(..) => {
+                                None
+                            }
                         })
                         .sum::<i64>()
                 };
-                Some(amount(stake.on_same).min(amount(stake.on_different)))
+                hit.damage += amount(stake.on_same).min(amount(stake.on_different));
+            } else {
+                hit.effect(d, effect, facts);
             }
-            _ => None,
-        })
-        .sum()
-}
+        }
+        if hit.meat > 0 {
+            let bonus = self.meat_bonus();
+            hit.damage += bonus - self.meat_shield().min(hit.meat + bonus);
+        }
+        hit.damage
+    }
 
-impl Seat<'_> {
     pub(super) fn score_damage(&self, id: PrintId, installed: bool, mut budget: i64) -> i64 {
         let Some(d) = definition(id) else {
             return 0;
@@ -41,24 +49,14 @@ impl Seat<'_> {
         if sacrifice && spare == 0 {
             return 0;
         }
-        let mut hit = self.view.corp.active_identity.map_or(0, printed_hit);
+        let facts = self.view.combat_facts(self.view.runner.tags);
+        let mut hit = self
+            .view
+            .corp
+            .active_identity
+            .map_or(0, |identity| self.printed_hit(identity, facts));
         if !sacrifice || self.opponent.is_some() {
-            hit += printed_hit(id);
-            for effect in effects(id, Event::Scored) {
-                if let Effect::Damage(Damage::Meat, n) = effect {
-                    let bonus = self.meat_bonus();
-                    hit += bonus - self.meat_shield().min(i64::from(n) + bonus);
-                }
-            }
-        }
-        if self.view.runner.tagged() {
-            hit +=
-                d.ai.iter()
-                    .find_map(|h| match h {
-                        Hint::ScoreDamageIfTagged(n) => Some(i64::from(*n)),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
+            hit += self.printed_hit(id, facts);
         }
         let mut least = None;
         for p in self.view.servers.iter().flat_map(|s| &s.root) {
@@ -122,6 +120,37 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
+    /// Keep the public board adjustments to the base cost. The card's
+    /// changing text is a signed contribution, not the whole requirement.
+    pub(crate) fn projected_requirement(
+        &self,
+        p: &Seen,
+        after: trace7_rules::cards::behavior::Stats,
+    ) -> Option<i64> {
+        let Some(rule) = rules(p).and_then(|d| d.requirement) else {
+            return p
+                .advancement
+                .or_else(|| printed(p)?.advancement.map(i64::from));
+        };
+        // A printed X has no numeric base. The engine already included
+        // any external adjustments when it quoted the variable requirement.
+        let before = self.agenda_stats(self.view.runner.hand_size);
+        let amount = p
+            .variable_requirement?
+            .after_change(rule(before), rule(after))?;
+        Some(i64::from(amount))
+    }
+
+    pub(crate) fn stats_after_tags(&self, physical: i64) -> trace7_rules::cards::behavior::Stats {
+        let r = &self.view.runner;
+        trace7_rules::cards::behavior::Stats {
+            effective_tags: card_tags(r.effective_tags_with(physical)),
+            removable_tags: card_tags(physical),
+            tagged: r.tagged_with(physical),
+            ..self.agenda_stats(r.hand_size)
+        }
+    }
+
     /// A nonlethal hit can be the opening of a scoring line. Recalculate
     /// the requirement with the public grip and tag totals after payment.
     pub(crate) fn score_after_hit(&self, played: &Offer, hit: i64, tag_delta: i64) -> bool {
@@ -150,19 +179,20 @@ impl Seat<'_> {
             if p.cannot_score || installed.is_none() && self.blocks_same_turn_score(p) {
                 continue;
             }
-            let Some(requirement) = d.requirement else {
+            if d.requirement.is_none() {
                 continue;
-            };
+            }
             let stats = trace7_rules::cards::behavior::Stats {
-                effective_tags: card_tags(r.effective_tags_with(r.tags + tag_delta)),
-                removable_tags: card_tags(r.tags + tag_delta),
-                tagged: r.tagged_with(r.tags + tag_delta),
+                grip: grip as usize,
                 archives: c.discard.len() + 1,
                 corp_credits: credits as i16,
                 hq: self.hand.len().saturating_sub(1),
-                ..self.agenda_stats(grip as usize)
+                ..self.stats_after_tags(r.tags + tag_delta)
             };
-            let need = (i64::from(requirement(stats)) - p.counters.advancement).max(0);
+            let Some(total) = self.projected_requirement(p, stats) else {
+                continue;
+            };
+            let need = (total - p.counters.advancement).max(0);
             if need > credits || need + i64::from(installed.is_none()) > clicks {
                 continue;
             }
@@ -200,6 +230,7 @@ impl Seat<'_> {
             successful_run: false,
             threat: c.points.max(r.points) as i16,
             scored_this_turn: c.scored_this_turn as i16,
+            stolen_last_turn: r.stolen_last_turn as i16,
             hq: c.hand_size,
             core: r.core,
         }

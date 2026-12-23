@@ -380,8 +380,9 @@ impl Commitment {
                 return vec![Task::ResolveInterface(Box::new(paid))];
             }
             Self::PaidBreak => {
+                let count = trace7_rules::cards::ice::BreakLimit::Fixed(1);
                 let paid = serde_json::from_value(serde_json::json!({
-                    "source":source, "effect":{"Break":{"count":1,"alternate":true}},"plan":null
+                    "source":source, "effect":{"Break":{"count":count,"alternate":true}},"plan":null
                 }))
                 .unwrap();
                 return vec![Task::PaidActivation(Box::new(paid))];

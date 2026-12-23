@@ -341,6 +341,18 @@ fn the_shrunken_grip_must_leave_an_affordable_score_after_the_hit() {
         let asset = t.put("phat_gioan_baotixita", "new");
         t.own.insert(id("phat_gioan_baotixita").unwrap(), 1);
         t.game.piece_mut(asset).unwrap().power = 1;
+        let view = t.observe();
+        let seat = Seat::new(&view, &t.memory, t.context());
+        let agenda = seat
+            .hand
+            .iter()
+            .find(|p| p.id == id("blood_in_the_water").ok())
+            .unwrap();
+        assert_eq!(agenda.advancement, Some(5));
+        assert_eq!(
+            seat.projected_requirement(agenda, seat.agenda_stats(1)),
+            Some(1)
+        );
         (turn(&mut t), t.game.winner)
     };
     let (moves, winner) = line(5, 3);

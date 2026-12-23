@@ -228,28 +228,24 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lago_paranoa_shelter",
         &Definition {
-            ai: &[crate::ai::Hint::Optional(crate::ai::Optional::MillToDraw(
-                1,
-            ))],
             turn_limits: &[TurnLimit::new("Draw on root install", Usage::RootInstalled)],
-            triggers: &[crate::behavior::when(Event::FirstRootInstall, |g| {
-                use crate::behavior::{Decision, optional_trigger};
-                if !g.available {
-                    return Decision::Done;
-                }
-                optional_trigger(
-                    Side::Runner,
-                    Key("Trash the top of your stack to draw a card?"),
-                    |g| {
-                        g.queue(&[
+            triggers: &[crate::Trigger::optional_if(Event::FirstRootInstall, |g| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                g.available.then(|| Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Trash the top of your stack to draw a card?")),
+                    yes: Branch::steps(
+                        Label::Optional,
+                        &[
                             Effect::TrashStack {
                                 by: Side::Runner,
                                 count: 1,
                             },
                             Effect::Draw(1),
-                        ])
-                    },
-                )
+                        ],
+                    ),
+                    no: Branch::steps(Label::Optional, &[]),
+                })
             })],
             reactions: &[Reaction::optional(Event::FirstRootInstall, |g| {
                 g.has_stack()
@@ -371,16 +367,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "friend_of_a_friend",
         &Definition {
-            ai: &[
-                crate::ai::Hint::EconomyAction {
-                    mode: Some("take-tag"),
-                    payout: crate::ai::Payout::Fixed(9),
-                },
-                crate::ai::Hint::EconomyAction {
-                    mode: Some("remove-tag"),
-                    payout: crate::ai::Payout::Fixed(5),
-                },
-            ],
             abilities: &[
                 action(
                     Cost::ClickAndTrash(1),
@@ -396,7 +382,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     },
                 )
                 .mode("remove-tag", 0)
-                .identified(0),
+                .identified(0)
+                .income(),
                 action(
                     Cost::ClickAndTrash(1),
                     &[Effect::Gain(9), Effect::Tag(1)],
@@ -409,7 +396,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 )
                 .requires(Requirement::Untagged)
                 .mode("take-tag", 1)
-                .identified(1),
+                .identified(1)
+                .income(),
             ],
             ..Definition::EMPTY
         },

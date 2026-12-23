@@ -2,6 +2,12 @@ use crate::bonuses::{Bonuses, Changes};
 use crate::selection::trade::{Area, Trade};
 use crate::shared::prelude::*;
 
+const CARTOGRAPHER: &[Effect] = &[
+    Effect::Gain(6),
+    Effect::Runner(RunnerEffect::DrawPerPower { credit_change: -1 }),
+    Effect::Runner(RunnerEffect::DepletePower(1)),
+];
+
 pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_neutralizing_agent",
@@ -74,21 +80,16 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_cartographer",
         &Definition {
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(4)))],
-            abilities: &[action(
-                Cost::Click(3),
-                &[
-                    Effect::Gain(6),
-                    Effect::Runner(RunnerEffect::DrawPerPower { credit_change: -1 }),
-                    Effect::Runner(RunnerEffect::DepletePower(1)),
-                ],
-                |p| Offer {
+            abilities: &[action(Cost::Click(3), CARTOGRAPHER, |p| {
+                let quote = crate::economy::Economy::instructions(CARTOGRAPHER, p.power);
+                Offer {
                     badge: Badge::Hidden,
                     ..Offer::new(crate::ability::Text::GainAndDraw {
-                        credits: 6 - p.power,
-                        cards: p.power,
+                        credits: quote.credits as i16,
+                        cards: quote.draw as i16,
                     })
-                },
-            )],
+                }
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -122,7 +123,6 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_zdnet_access",
         &Definition {
-            ai: &[Hint::collect(3)],
             triggers: &[
                 on(Event::Installed, Effect::Load(15)),
                 on(Event::Emptied, Effect::TrashSelf),
@@ -150,7 +150,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_lab_rat",
         &Definition {
-            ai: &[crate::ai::Hint::IncomeWithHandPenalty(5)],
+            ai: &[crate::ai::Hint::IncomeWithHandPenalty],
             bonuses: Bonuses::continuous(|facts| Changes {
                 hand: -facts.power,
                 ..Changes::default()
@@ -194,7 +194,6 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_armitage_codebusting",
         &Definition {
-            ai: &[Hint::collect(2)],
             triggers: &[
                 on(Event::Installed, Effect::Load(16)),
                 on(Event::Emptied, Effect::TrashSelf),

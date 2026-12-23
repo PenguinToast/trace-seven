@@ -17,7 +17,7 @@ fn tyrs_hand_may_stay_unrezzed_or_decline_to_prevent_a_two_row_break() {
         through(&mut b, |b| {
             b.game.actions().contains(&Encounter(Run::ClickBreak(1)))
         });
-        run::select(&mut b.game, ice, 2).unwrap();
+        run::select(&mut b.game, ice, trace7_cards::ice::BreakLimit::Fixed(2)).unwrap();
         take(&mut b, Encounter(Run::Sub(0)));
         if b.game.actions().contains(&Encounter(Run::Sub(1))) {
             take(&mut b, Encounter(Run::Sub(1)));

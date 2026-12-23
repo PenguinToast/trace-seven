@@ -86,6 +86,10 @@ fn optional_draws_share_space_and_reserve_the_mandatory_draw_at_every_level() {
             (3, &["federal_fundraising", "csr_campaign"][..]),
             (4, &["federal_fundraising"][..]),
             (4, &["csr_campaign"][..]),
+            (4, &["reboot_cdo_portfolio"][..]),
+            (4, &["reboot_nootropics_campaign"][..]),
+            (3, &["reboot_cdo_portfolio"][..]),
+            (3, &["reboot_nootropics_campaign"][..]),
             (2, &["federal_fundraising", "csr_campaign"][..]),
         ] {
             assert_eq!(open_turn(level, n, assets), 5, "{level} {n} {assets:?}");

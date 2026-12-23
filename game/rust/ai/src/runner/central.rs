@@ -2,7 +2,7 @@
 //! Each picker is priced against the specific seat's current menu.
 use super::*;
 use trace7_rules::cards::{
-    AlternativeBreach, Condition, Event, RunnerEffect, effects,
+    AlternativeBreach, Event, RunnerEffect, effects,
     selection::{RunnerPile, ToGrip},
 };
 
@@ -17,10 +17,7 @@ pub(crate) fn bypass_blocked(ice: &Seen, site: &Server) -> bool {
 
 fn denies_ice(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
-        d.requires.contains(&Condition::BadPublicity)
-            && d.play
-                .iter()
-                .any(|e| matches!(e,Effect::StartRun(run) if run.ice_rez_limit==Some(0)))
+        d.requires_bad_publicity() && d.play_runs().any(|step| step.run.ice_rez_limit == Some(0))
     })
 }
 fn returns_event(d: &Definition) -> bool {
@@ -187,7 +184,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, a)| {
-                    let hit = self.single_access_damage(a.id?, 0);
+                    let hit = self.single_access_damage(a.id?, AccessSite::Archives, 0);
                     (hit > self.hand.len() as i64).then_some((hit, i))
                 })
                 .max()

@@ -10,22 +10,11 @@ struct Ambush {
 }
 
 fn ambush(p: &impl Visible) -> Option<Ambush> {
-    let id = p.print()?;
-    definition(id)?.ai.iter().find_map(|h| match *h {
-        Hint::AccessDamage {
-            base,
-            cost,
-            per_advance: 1..,
-            ..
-        } => Some(Ambush {
-            base: base.into(),
-            fee: cost.into(),
-            core: matches!(
-                id.name(),
-                "cerebral_overwriter" | "reboot_cerebral_overwriter"
-            ),
-        }),
-        _ => None,
+    let hit = rules(p)?.ambush(AccessSite::Installed)?;
+    hit.grows().then(|| Ambush {
+        base: hit.amount(0),
+        fee: i64::from(hit.cost),
+        core: hit.kind() == trace7_rules::cards::behavior::Damage::Core,
     })
 }
 
@@ -133,9 +122,9 @@ impl Seat<'_> {
                     if shown >= need
                         || (probe.clicks > need && probe.credits >= need)
                         || (shown > (need - 3).max(0)
-                            && !definition(id).is_some_and(|d| {
-                                d.ai.iter().any(|h| matches!(h, Hint::AdvanceIncome(_)))
-                            }))
+                            && definition(id)
+                                .and_then(Definition::advancement_income)
+                                .is_none())
                     {
                         return false;
                     }

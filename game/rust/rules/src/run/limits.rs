@@ -55,9 +55,9 @@ impl Game {
     pub(super) fn denies_ai_breaks(&self, ice: &Piece) -> bool {
         !self.silenced_by_host(ice.uid)
             && definition(ice.id).is_some_and(|d| {
-                d.modifiers.iter().any(
-                    |m| matches!(m, Modifier::NoAiBreak(n) if self.advancement(ice) >= (*n).into()),
-                )
+                d.modifiers
+                    .iter()
+                    .any(|m| m.forbids_ai_break(|| self.advancement(ice)))
             })
     }
 
@@ -130,11 +130,16 @@ impl Game {
         } else {
             text.modifiers
         };
+        if ice.uid == uid
+            && !restrictions.is_empty()
+            && text
+                .printed_break()
+                .is_some_and(|b| !b.permitted(|| self.is_tagged()))
+        {
+            return BreakLimits::blocked("The Runner must be untagged.", None);
+        }
         for modifier in restrictions {
             let limit = match *modifier {
-                Modifier::BreakWhileUntagged if ice.uid == uid && self.is_tagged() => {
-                    return BreakLimits::blocked("The Runner must be untagged.", None);
-                }
                 Modifier::BreakRequiresInstalled(subtype)
                     if !self
                         .rig
@@ -144,16 +149,10 @@ impl Game {
                     return BreakLimits::blocked("Breaking is prevented.", Some(ice.into()));
                 }
                 Modifier::OnlyFracter if !is(self.piece(uid), "fracter") => 0,
-                Modifier::NoAiBreak(n)
-                    if self.advancement(ice) >= n.into() && is(self.piece(uid), "ai") =>
+                _ if modifier.forbids_ai_break(|| self.advancement(ice))
+                    && is(self.piece(uid), "ai") =>
                 {
                     return BreakLimits::blocked("AI programs cannot break this ice.", None);
-                }
-                Modifier::LimitHqBreaks(n) if run.server == "hq" => usize::from(n),
-                Modifier::LimitPrintedBreaks { limit, advancement }
-                    if self.advancement(ice) >= advancement.into() =>
-                {
-                    usize::from(limit)
                 }
                 Modifier::LimitExceptSubtype { limit, subtype }
                     if !is(self.piece(uid), subtype) =>
@@ -169,7 +168,12 @@ impl Game {
                             })
                             .count()
                 }
-                _ => continue,
+                _ => match modifier
+                    .printed_break_limit(|| self.advancement(ice), || run.server == "hq")
+                {
+                    Some(limit) => limit,
+                    None => continue,
+                },
             };
             cap = cap.min(limit);
         }

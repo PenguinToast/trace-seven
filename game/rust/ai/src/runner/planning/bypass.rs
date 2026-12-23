@@ -14,9 +14,14 @@ impl Seat<'_> {
         }
         let corp = &self.view.corp;
         let threat = corp.points.max(self.view.runner.points);
-        if corp.identity_used.first()!=Some(&true)
-            && corp.active_identity.and_then(definition).is_some_and(|d|d.ai.iter().any(|h|matches!(h,
-            Hint::TrashToStop(subtype) if site.ice.iter().any(|p|p.rezzed && p.id.is_some_and(|id|id.card().has_subtype(subtype)))))) {
+        if corp.identity_used.first() != Some(&true)
+            && let Some(cost) = corp.stop_payment()
+            && site
+                .ice
+                .iter()
+                .chain(&site.root)
+                .any(|p| p.id.is_some_and(|id| cost.accepts(id.card(), p.rezzed)))
+        {
             return false;
         }
         let mut limits = Vec::new();

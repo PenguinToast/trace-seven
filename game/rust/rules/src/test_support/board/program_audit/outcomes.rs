@@ -169,7 +169,7 @@ fn install_turn_break_prices_and_interfaces_expire_together() {
             assert!(g.actions().contains(&Encounter(Choice::Break {
                 uid: p,
                 cost: 2,
-                count: 2
+                count: trace7_cards::ice::BreakLimit::Fixed(2)
             })));
         } else {
             assert!(!has_offer(g, p));

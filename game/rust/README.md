@@ -348,10 +348,21 @@ choice with the install and its costs already committed.
 
 [Scoring](rules/src/corp/scoring.rs) distinguishes points, forfeiture and
 agenda abilities. A card added as points may be forfeited unless its
-definition forbids it. That restriction follows the copy across exchanges.
+definition forbids it. Word on the Street is the exception in this pool.
+Its `Scoring::forfeitable` flag follows the copy across exchanges independently
+of its point value. A live replacement such as Reboot Bowstring can pay a
+mandatory additional cost without granting a forfeiture trigger or discount.
 Only printed agendas supply agenda abilities in the score area. Paying a
 Corp trash cost preserves the card's visibility in Archives, including
 when the Corp pays with a random hidden card from HQ.
+
+For [run abilities](rules/src/runner/routes.rs), distinguish whether a
+server satisfies the printed condition from whether a run can start.
+An unvisited central can qualify even when further runs are prohibited.
+The paid action then carries a warning and an empty list of destinations.
+When a follow-up fails, let the enclosing run finish its remaining
+reactions and resume its suspended effects. Only an actual toll can
+produce a payment refusal.
 
 Use the [card facts](cards/src/behavior.rs) that match the instruction.
 `tagged` includes effects such as Paparazzi even at zero tags.
@@ -361,10 +372,17 @@ number of counters. A removal effect takes up to the available number and
 continues at zero. Record one signed 32-bit change for the actual loss and
 skip reactions when nothing moved. Physical totals use checked 16-bit
 unsigned counts. AI forecasts adjust counters separately from the public
-modifiers so an additional tag survives a projected payment.
+modifiers so an additional tag survives a projected payment. See
+[tag status](rules/src/tags.rs) and the [play evaluator](rules/src/play.rs).
+The same ordered restrictions drive live offers and forecasts. Only the
+live evaluator has a complete position. A missing premise leaves a
+forecast uncertain, and a known failure blocks the play even when a
+different premise is unknown. Only a grant can waive additional costs.
 
-For [breaks](rules/src/terms/encounter.rs), use `BreakRate::capacity`
-to price a selection. An exact purchase keeps its count, including 255.
+For [breaks](rules/src/terms/encounter.rs), keep the printed
+[`BreakLimit`](cards/src/ice.rs) through funding and use
+`BreakRate::capacity` to price a selection. An exact purchase keeps its
+count, including 255. A disabled interface has zero capacity.
 An ability that breaks any number covers the eligible rows in a single
 activation. The browser's conventional quote of 999 for that ability
 expands for larger encounters. The signed targets are still individual

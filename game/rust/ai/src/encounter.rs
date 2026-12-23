@@ -1,6 +1,7 @@
 //! Evaluate projected consequences, never the localized text or row order.
 use super::*;
 use trace7_rules::cards::{CorpEffect, Event, Selection, effects};
+use trace7_rules::observation::row::Sequence;
 
 /// Charged on encounter, before any subroutine can be broken. A forecast
 /// can price unrezzed ice only when this seat knows its print.
@@ -21,27 +22,19 @@ impl Seat<'_> {
         self.view.run.as_ref()?.ice.as_ref()
     }
     fn row_damage(&self, row: &Row) -> i64 {
-        if row.broken || row.fired {
+        if !row.unresolved() {
             return 0;
         }
-        self.fresh_damage(row)
-    }
-
-    fn fresh_damage(&self, row: &Row) -> i64 {
-        let risk = &row.effect;
-        if risk.safe_to_fire {
-            return 0;
-        }
-        risk.damage.unwrap_or_default()
-            + if risk.damage_per_tag {
-                self.view.runner.tags
-            } else {
-                0
-            }
+        Sequence::new(&self.view.runner).fire(row).damage
     }
 
     pub(super) fn unbroken_damage(&self, ice: &Seen) -> i64 {
-        ice.subs.iter().map(|row| self.row_damage(row)).sum()
+        let mut sequence = Sequence::new(&self.view.runner);
+        ice.subs
+            .iter()
+            .filter(|row| row.unresolved())
+            .map(|row| sequence.fire(row).damage)
+            .sum()
     }
 
     /// The current damage has already been applied. Emptying the grip is
@@ -141,7 +134,7 @@ impl Seat<'_> {
             return 32;
         }
         if risk.credit {
-            return 7 + risk.credit_loss.unwrap_or_default() * 4;
+            return 7 + row.credit_loss().unwrap_or_default() * 4;
         }
         12
     }
@@ -401,11 +394,12 @@ impl Seat<'_> {
         if !ice.rezzed || ice.suppressed {
             return Some(0);
         }
+        let mut sequence = Sequence::new(&self.view.runner);
         let mut damage: Vec<_> = ice
             .subs
             .iter()
             .filter(|row| row.effect.end != Some("unless"))
-            .map(|row| self.fresh_damage(row))
+            .map(|row| sequence.fire(row).damage)
             .filter(|&n| n > 0)
             .collect();
         let mut remaining: i64 = damage.iter().sum();
@@ -725,7 +719,7 @@ mod tests {
                 break_quote: Some(Box::new(trace7_rules::observation::ObservedBreak {
                     rate: trace7_rules::terms::BreakRate {
                         clicks: 1,
-                        per: 1,
+                        per: trace7_rules::cards::ice::BreakLimit::Fixed(1),
                         ..Default::default()
                     },
                     max: 1,
@@ -774,4 +768,30 @@ mod tests {
         });
         assert_eq!(pick(&v, 1), 1);
     }
+}
+
+#[test]
+fn projected_passage_uses_effective_tags_and_only_unbroken_predecessors() {
+    let mut view = crate::tests::position(trace7_rules::Side::Runner, "encounter");
+    let memory = crate::Memory::default();
+    let ice = |name| {
+        let id = trace7_rules::id(name).unwrap();
+        Seen {
+            id: Some(id),
+            subs: trace7_rules::observation::row::printed_rows(id, None),
+            ..Default::default()
+        }
+    };
+    let mut guard = ice("doomscroll");
+    let pilot = Seat::new(&view, &memory, Context::default());
+    assert_eq!(pilot.unbroken_damage(&guard), 1);
+    view.runner.additional_tags = 1;
+    let pilot = Seat::new(&view, &memory, Context::default());
+    assert_eq!(pilot.unbroken_damage(&guard), 3);
+    assert_eq!(pilot.unbroken_damage(&ice("vicsek")), 1);
+    guard.subs[0].broken = true;
+    assert_eq!(pilot.unbroken_damage(&guard), 1);
+    guard.subs[0].broken = false;
+    guard.subs[0].fired = true;
+    assert_eq!(pilot.unbroken_damage(&guard), 1);
 }

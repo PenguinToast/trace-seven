@@ -1,11 +1,11 @@
-use crate::behavior::{
-    Branch, Choice, Context, Damage, Decision, Label, Prompt, paid_trigger, when,
-};
+use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
 use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
 use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit, Count, Menu, Progress};
 use crate::shared::prelude::*;
+
+const CSR_DRAW: u8 = 1;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -235,28 +235,25 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cerebral_overwriter",
         &Definition {
-            ai: &[crate::ai::Hint::AccessDamage {
-                cost: 3,
-                base: 0,
-                per_advance: 1,
-                installed_only: true,
-            }],
             advanceable: true,
             timing: Timing::ADVANCED_AMBUSH,
-            triggers: &[when(Event::AccessedInstalled, overwriter)],
+            triggers: &[crate::combat::Access::Damage {
+                credits: 3,
+                hit: crate::combat::ScaledDamage::advanced(Damage::Core, 0, 1),
+            }
+            .on(Event::AccessedInstalled)],
             ..Definition::EMPTY
         },
     ),
     (
         "csr_campaign",
         &Definition {
-            ai: &[crate::ai::Hint::OptionalStartDraw(1)],
             triggers: &[crate::Trigger::preview(
                 Event::TurnStarted,
-                crate::TurnQuestion::Draw(1),
+                crate::TurnQuestion::Draw(CSR_DRAW),
                 |_| {
                     crate::campaigns::public_question(Key("Draw a card?"), |g| {
-                        g.queue(&[Effect::Draw(1)])
+                        g.queue(&[Effect::Draw(CSR_DRAW)])
                     })
                 },
             )],
@@ -281,9 +278,3 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
 ];
-
-fn overwriter(_: &Context) -> Decision {
-    paid_trigger(Side::Corp, 3, |game| {
-        game.damage(game.context().advancement, Damage::Core)
-    })
-}

@@ -98,6 +98,54 @@ fn a_sparse_ice_list_covers_rd_before_taking_income_from_hq() {
 }
 
 #[test]
+fn a_return_to_rd_can_cover_the_next_turn_but_not_the_initial_draw() {
+    for (name, peak, net) in [("sprint", 3, 1), ("mindscaping", 2, 1)] {
+        for left in [peak - 1, peak] {
+            let mut t = late(left);
+            t.add(name);
+            let view = t.observe();
+            let seat = crate::Seat::new(&view, &t.memory, t.context());
+            let offer = view.offers.iter().find(|a| a.kind == "play").unwrap();
+            let safe = seat.operation_draw(offer).unwrap() > 0;
+            assert_eq!(safe, left == peak, "{name}, R&D has {left}");
+            if safe {
+                t.choose(|a| a.kind == "play");
+                t.settle();
+                assert_eq!(t.game.corp.deck.len(), left - net, "{name}");
+                assert!(!t.game.is_finished());
+            }
+        }
+    }
+}
+
+#[test]
+fn variable_income_matches_the_played_operation_after_costs_and_losses() {
+    for (name, net) in [
+        ("sweeps_week", 5),
+        ("reboot_microtransactions", 1),
+        ("reboot_retrospective", 5),
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 4;
+        for agenda in ["hostile_takeover", "hostile_takeover", "project_atlas"] {
+            super::forfeit::scored(&mut t, agenda);
+        }
+        for _ in 0..6 {
+            t.add("sure_gamble");
+        }
+        t.add(name);
+        let view = t.observe();
+        let seat = crate::Seat::new(&view, &t.memory, t.context());
+        let offer = view.offers.iter().find(|a| a.kind == "play").unwrap();
+        let forecast = seat.cash_gain(offer);
+        assert_eq!(forecast, net, "{name}");
+        t.choose(|a| a.kind == "play");
+        t.settle();
+        assert_eq!(i64::from(t.game.corp.credits), 4 + forecast, "{name}");
+    }
+}
+
+#[test]
 fn a_three_card_refill_needs_room_and_a_future_mandatory_draw() {
     let mut table = late(6);
     table.game.corp.clicks = 1;
@@ -245,4 +293,22 @@ fn start_two_three_point_scores_only_when_time_and_funding_require_it() {
     assert_eq!(imminent.server, site);
     t.game.corp.points = t.game.goal - 3;
     assert_ne!(choose(&t, 4, 15).server, site);
+}
+
+#[test]
+fn cashing_out_uses_the_entire_balance_bound_before_self_trash() {
+    let mut t = Office::standard();
+    let source = t.live("cybersand_harvester", "new");
+    t.game.piece_mut(source).unwrap().credits = 300;
+    let before = t.game.corp.credits;
+    let handle = t.handle(source);
+    let pick = |a: &crate::Offer| a.kind == "ability" && a.card == handle;
+    let view = t.observe();
+    let seat = crate::Seat::new(&view, &t.memory, t.context());
+    let quote = seat.cash_gain(view.offers.iter().find(|a| pick(a)).unwrap());
+    assert_eq!(quote, 300);
+    t.choose(pick);
+    t.settle();
+    assert_eq!(i64::from(t.game.corp.credits - before), quote);
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == source));
 }

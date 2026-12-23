@@ -84,10 +84,7 @@ impl Seat<'_> {
                     && printed(ice)
                         .is_some_and(|card| breaks(card, self.encounter_strength(ice) as i16))
             }),
-            (Cost::TrashAndPay(_), _) => {
-                matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)])
-            }
-            _ => false,
+            _ => a.program_search_fee().is_some(),
         })
     }
 
@@ -209,10 +206,8 @@ impl Seat<'_> {
             && !self.rig().any(|p| p.id.is_some_and(repeatable))
             && let Some((index, offer)) = menu.iter().enumerate().find(|(_, o)| {
                 o.kind == "ability"
-                    && o.direct_ability().is_some_and(|a| {
-                        matches!(a.cost, Cost::TrashAndPay(_))
-                            && matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)])
-                    })
+                    && o.direct_ability()
+                        .is_some_and(|a| a.program_search_fee().is_some())
             })
             && let Some(id) = self.remaining_stack().and_then(|cards| {
                 cards
@@ -264,13 +259,7 @@ impl Seat<'_> {
             && release().any(|(_, o)| o.id.is_some_and(repeatable))
         {
             return release()
-                .find(|(_, o)| {
-                    rules(*o).is_some_and(|d| {
-                        d.abilities.iter().any(|a| {
-                            matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)])
-                        })
-                    })
-                })
+                .find(|(_, o)| rules(*o).and_then(Definition::program_search_fee).is_some())
                 .map(|(i, _)| i);
         }
         if focus.is_some_and(|d| {
@@ -317,13 +306,7 @@ impl Seat<'_> {
                 return Some(i);
             }
         }
-        if focus.is_some_and(|d| {
-            temporary(d)
-                || reinstall(d)
-                || d.abilities
-                    .iter()
-                    .any(|a| matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)]))
-        }) {
+        if focus.is_some_and(|d| temporary(d) || reinstall(d) || d.program_search_fee().is_some()) {
             return menu
                 .iter()
                 .position(|o| o.kind == "select" && o.id.is_some_and(repeatable));
@@ -496,19 +479,14 @@ impl Seat<'_> {
         if !finishing_hit {
             return false;
         }
-        let threat = |id| {
-            definition(id).is_some_and(|d| {
-                d.ai.iter().any(|h| matches!(h, Hint::RowsPerGrip))
-                    && d.granted.is_some_and(|row| {
-                        matches!(
-                            row.instruction,
-                            trace7_rules::cards::ice::Subroutine::Damage(_)
-                        )
-                    })
-            })
+        let damage_rows = |id| {
+            let (grant, row) = definition(id)?.encounter_grant()?;
+            let amount = grant.count(Some(grip.max(0) as usize), None)?;
+            let hit = trace7_rules::observation::Row::projected(id, row);
+            hit.effect.damage.is_some().then_some(amount)
         };
         for layer in site.ice.iter().filter(|p| !p.suppressed) {
-            let stranded = |id: PrintId| {
+            let stranded = |id: PrintId, rows| {
                 let possible = horizon::possible_layer(layer, id, &site.id);
                 let Some(strength) = possible.strength else {
                     return false;
@@ -518,7 +496,7 @@ impl Seat<'_> {
                         piece,
                         &possible,
                         strength,
-                        grip.max(0) as usize,
+                        rows,
                         EarlierBreaks::default(),
                         grip,
                     )
@@ -531,15 +509,14 @@ impl Seat<'_> {
                 })
             };
             if let Some(id) = layer.print() {
-                if threat(id) && stranded(id) {
+                if damage_rows(id).is_some_and(|rows| stranded(id, rows)) {
                     return true;
                 }
             } else if self.opponent.is_some_and(|list| {
                 list.keys().copied().any(|id| {
-                    threat(id)
-                        && self.memory.knowledge.copies(Some(list), id) > 0
+                    self.memory.knowledge.copies(Some(list), id) > 0
                         && i64::from(id.card().cost.unwrap_or_default()) <= self.view.corp.credits
-                        && stranded(id)
+                        && damage_rows(id).is_some_and(|rows| stranded(id, rows))
                 })
             }) {
                 return true;

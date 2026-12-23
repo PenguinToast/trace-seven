@@ -40,7 +40,7 @@ impl Seat<'_> {
             return None;
         };
         let runner = &self.view.runner;
-        let cost = i64::from(tags) * 2;
+        let cost = i64::from(tags) * runner.basic_remove_tag_cost();
         if runner.deck == 0
             || self.clicks < i64::from(tags)
             || self
@@ -113,16 +113,50 @@ impl Seat<'_> {
     }
 
     pub(super) fn hand_penalty_value(&self, d: &Definition) -> Option<i64> {
-        let limit = self.view.runner.limit;
-        d.ai.iter().find_map(|h| match *h {
-            Hint::IncomeWithHandPenalty(n) => Some(if limit - i64::from(n) >= 2 { 133 } else { 0 }),
-            _ => None,
+        if !d
+            .ai
+            .iter()
+            .any(|h| matches!(h, Hint::IncomeWithHandPenalty))
+        {
+            return None;
+        }
+        let runner = &self.view.runner;
+        let changes = d.bonuses.changes?(trace7_rules::cards::bonuses::Facts {
+            grip: runner.hand_size.saturating_sub(1).try_into().ok()?,
+            credits: runner.credits.try_into().ok()?,
+            power: d.install_power()?,
+        });
+        Some(if runner.limit + i64::from(changes.hand) >= 2 {
+            133
+        } else {
+            0
         })
     }
 
     pub(super) fn damage_at_success(&self, server: &str, grip: i64) -> bool {
-        matches!(server,"hq"|"rd") && grip<=0 && self.view.runner.active_identity.and_then(definition).is_some_and(|d|
-            d.ai.iter().any(|h|matches!(h,Hint::SelfDamageAtCentralPower(n) if self.view.runner.identity_counters.power>=i64::from(*n))))
+        use trace7_rules::cards::modes::Reward;
+        let runner = &self.view.runner;
+        let Some(id) = runner.active_identity else {
+            return false;
+        };
+        if !effects(id, Event::FirstHqOrRdSuccess)
+            .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
+            || !Central::first_hq_or_rd_success(server, |site| {
+                self.view.central_runs.iter().any(|s| s == site)
+                    || self.memory.runs.reached_server(site)
+            })
+        {
+            return false;
+        }
+        let reward = definition(id).and_then(|d| d.modes).and_then(|menu| {
+            menu.next_power_reward(usize::try_from(runner.identity_counters.power).ok()?)
+        });
+        let Some(Reward::Instructions(_, steps)) = reward else {
+            return false;
+        };
+        steps
+            .iter()
+            .any(|step| matches!(step, Effect::Damage(_, n) if i64::from(*n) > grip))
     }
 
     /// An end-of-run cost can be ignored on a winning steal. Temporary

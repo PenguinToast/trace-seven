@@ -58,7 +58,12 @@ impl Offer {
                 self.answer = Some(true);
                 self.interaction = Some(Interaction::AddCounters(n));
             }
-            Some(Effect::OptionalDraw(_)) => {
+            Some(Effect::OptionalDraw(n)) => {
+                if g.prompt.is_some_and(|p| {
+                    p.owner.is_corp() && p.event == Some(crate::Event::TurnStarted)
+                }) {
+                    self.question = Some(trace7_cards::TurnQuestion::Draw(n));
+                }
                 self.pick_purpose = Some("draw");
                 self.answer = Some(yes);
             }
@@ -224,6 +229,12 @@ impl Offer {
             self.amount = Some(if yes { i64::from(n) } else { 0 });
         }
         let branch = choice.branch(yes);
+        if let (Some(selected), Some(other)) = (
+            branch.immediate_impact(),
+            choice.branch(!yes).immediate_impact(),
+        ) {
+            self.interaction = Some(Interaction::Alternatives { selected, other });
+        }
         if let Some(mode) = branch.mode() {
             self.mode(mode);
         }
@@ -335,6 +346,13 @@ impl Offer {
                     && let Some((spec, budget)) = orders::amount(g, prompt.source)
                 {
                     let quote = (spec.quote)(budget, *amount);
+                    if g.piece(prompt.source)
+                        .and_then(|p| trace7_cards::definition(g.ability_print(p)))
+                        .and_then(|d| d.agenda_recovery())
+                        .is_some()
+                    {
+                        self.interaction = Some(Interaction::RecoverAgenda(quote.tag_payment()));
+                    }
                     if !spec.numeric && !spec.purpose.is_empty() {
                         self.mode = Some(amount.to_string());
                     }

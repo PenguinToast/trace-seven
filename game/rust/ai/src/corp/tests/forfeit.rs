@@ -23,6 +23,28 @@ fn return_credit() -> Office {
 }
 
 #[test]
+fn a_replacement_cannot_supply_the_agenda_reward_for_a_sacrifice_line() {
+    let mut t = sacrifice();
+    scored(&mut t, "word_on_the_street");
+    t.game.corp.scored[0].score_value = Some(-1);
+    t.game.corp.points = -1;
+    t.live("reboot_bowstring", "rd");
+    let tool = t.add("oberth_protocol");
+    t.add("oaktown_renovation");
+    t.game.corp.credits = 3;
+    t.game.corp.clicks = 3;
+    let plan = |t: &Office| {
+        let view = t.observe();
+        crate::Seat::new(&view, &t.memory, t.context())
+            .identity_plan()
+            .and_then(|i| view.offers[i].card.clone())
+    };
+    assert_eq!(plan(&t), None);
+    scored(&mut t, "hostile_takeover");
+    assert_eq!(plan(&t), t.handle(tool));
+}
+
+#[test]
 fn install_the_upgrade_before_the_agenda_then_sacrifice_the_lower_value_score() {
     let mut t = sacrifice();
     let large = scored(&mut t, "priority_requisition");

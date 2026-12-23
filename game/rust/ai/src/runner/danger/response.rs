@@ -163,15 +163,10 @@ impl Seat<'_> {
         let (income, draws, lose) =
             d.ai.iter()
                 .find_map(|h| match h {
-                    Hint::Refill {
-                        credits,
-                        draw,
-                        lose_click,
-                    } => Some((
-                        i64::from(*credits),
-                        i64::from(*draw),
-                        i64::from(*lose_click),
-                    )),
+                    Hint::Refill => {
+                        let terms = d.play_economy();
+                        Some((terms.credits, terms.draw, i64::from(terms.lose_click)))
+                    }
                     Hint::DrawBy(trace7_rules::cards::behavior::Count::RunnerClicks) => {
                         Some((0, left, 0))
                     }
@@ -196,25 +191,13 @@ impl Seat<'_> {
         }
         let answer = a.answer?;
         let d = rules(self.view.focus.as_ref()?)?;
-        let fee = d.ai.iter().find_map(|h| match h {
-            Hint::TagUnlessPay(n) => Some(i64::from(*n)),
-            _ => None,
-        })?;
+        let terms = d.play_tag_offer()?;
+        let fee = i64::from(terms.credits);
         let r = &self.view.runner;
         let c = &self.view.corp;
         let income_at_risk = self.rig().any(|p| {
             p.id.is_some_and(|id| id.card().kind == Kind::Resource)
-                && rules(p).is_some_and(|d| {
-                    d.ai.iter().any(|h| {
-                        matches!(
-                            h,
-                            Hint::EconomyAction {
-                                payout: Payout::FromCounters(_),
-                                ..
-                            }
-                        )
-                    })
-                })
+                && rules(p).is_some_and(Definition::collects_counters)
         });
         let exposed = self.view.active.is_corp()
             && r.tags == 0
@@ -223,7 +206,7 @@ impl Seat<'_> {
             && self.lethal_tag_follow_up(
                 self.hand.len() as i64,
                 c.credits + c.clicks - 1,
-                r.tags + 1,
+                r.tags + i64::from(terms.tags),
             );
         let pay = exposed || r.clicks == 0 && (r.credits >= fee + 2 || income_at_risk);
         Some(if answer != pay { 155 } else { 0 })
@@ -266,16 +249,21 @@ impl Seat<'_> {
                 let Some(d) = definition(tag) else {
                     continue;
                 };
-                if !d.requires.contains(&Condition::SuccessfulLastTurn)
-                    || !d.ai.iter().any(
-                        |h| matches!(h,Hint::TagUnlessPay(amount) if credits<i64::from(*amount)),
-                    )
+                let Some(terms) = d.play_tag_offer() else {
+                    continue;
+                };
+                if !trace7_rules::play::PlayForecast::success_response(d, threat)
+                    || credits >= i64::from(terms.credits)
                     || seen.copies(self.opponent, tag) == 0
                 {
                     continue;
                 }
                 let cash = c.credits + 1 - i64::from(tag.card().cost.unwrap_or_default());
-                if self.lethal_tag_follow_up(grip, cash, self.view.runner.tags + 1) {
+                if self.lethal_tag_follow_up(
+                    grip,
+                    cash,
+                    self.view.runner.tags + i64::from(terms.tags),
+                ) {
                     return true;
                 }
             }
@@ -324,10 +312,7 @@ impl Seat<'_> {
             };
             if hit == 0
                 || payment == 0
-                || !d.requires.contains(&Condition::SuccessfulLastTurn)
-                || d.requires
-                    .iter()
-                    .any(|r| matches!(r,Condition::Threat(n) if threat<i64::from(*n)))
+                || !trace7_rules::play::PlayForecast::success_response(d, threat)
             {
                 return false;
             }

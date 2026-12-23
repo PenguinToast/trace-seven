@@ -78,6 +78,90 @@ fn one_existing_tag_saves_one_stored_counter_on_the_two_click_score() {
 }
 
 #[test]
+fn psychographics_uses_a_hosted_tag_but_paparazzi_requires_all_three_stored_counters() {
+    for hosted in [true, false] {
+        let mut t = nbn();
+        if hosted {
+            t.informant();
+        } else {
+            t.rig("paparazzi");
+        }
+        let raven = t.live("data_raven", "hq");
+        t.game.piece_mut(raven).unwrap().power = 3;
+        t.game.corp.credits = 3;
+        let agenda = t.add("astroscript_pilot_program");
+        t.add("psychographics");
+        t.turn(2);
+        assert!(t.scored(agenda), "hosted={hosted}");
+        assert_eq!(t.piece(raven).power, i16::from(hosted));
+        assert_eq!(t.game.runner.tags, 3 - u16::from(hosted));
+        assert_eq!(t.game.corp.credits, 0);
+    }
+}
+
+#[test]
+fn a_hosted_tag_saves_one_trace_credit_for_the_last_beale_counter() {
+    let mut t = Office::new();
+    t.identity("new_angeles_sol_your_news");
+    t.game.stolen_last_turn = true;
+    t.game.corp.credits = 18;
+    t.game.runner.credits = 6;
+    t.informant();
+    let agenda = t.add("project_beale");
+    t.add("psychographics");
+    t.add("midseason_replacements");
+    t.game.corp.clicks = 3;
+    t.ai_both_until(48, |t| t.scored(agenda) && t.game.phase != Phase::Choice);
+    assert_eq!(t.piece(agenda).agenda, 2);
+    assert_eq!(t.game.corp.credits, 0);
+}
+
+#[test]
+fn a_post_damage_score_needs_the_printed_requirement_minus_the_live_discount() {
+    let mut t = Office::standard();
+    t.identity("new_angeles_sol_your_news");
+    t.game.corp.points = t.game.goal - 1;
+    t.game.corp.clicks = 3;
+    t.game.corp.credits = 20;
+    grip(&mut t, 5);
+    let agenda = t.put("freedom_of_information", "new");
+    t.game.runner.tags = 1;
+    t.informant();
+    t.add("end_of_the_line");
+    for can_finish in [false, true] {
+        // End of the Line spends the last counter, leaving only the
+        // hosted discount. A two-click score then needs one advancement.
+        t.game.piece_mut(agenda).unwrap().advancement = i16::from(can_finish);
+        let view = t.observe();
+        let seat = super::seat(&view, &t.memory);
+        let play = view.offers.iter().find(|o| o.kind == "play").unwrap();
+        assert_eq!(seat.score_after_hit(play, 4, -1), can_finish);
+    }
+}
+
+#[test]
+fn trace_and_stored_tag_lines_recalculate_a_discounted_scoring_requirement() {
+    let mut t = nbn();
+    t.add("freedom_of_information");
+    t.add("psychographics");
+    let view = t.observe();
+    let seat = super::seat(&view, &t.memory);
+    // Two tags and two placements reduce a printed four to zero remaining.
+    assert_eq!(seat.trace_scoring_bid(4, 2, 0, 0, 4), Some(2));
+    assert_eq!(seat.trace_scoring_bid(3, 2, 0, 0, 3), None);
+
+    let mut t = nbn();
+    let raven = t.live("data_raven", "hq");
+    t.game.piece_mut(raven).unwrap().power = 2;
+    t.game.corp.credits = 2;
+    let agenda = t.add("freedom_of_information");
+    t.turn(3);
+    assert!(t.scored(agenda));
+    assert_eq!(t.piece(raven).power, 0);
+    assert_eq!(t.game.runner.tags, 2);
+}
+
+#[test]
 fn save_power_through_the_runners_window_and_spend_only_two_for_boom() {
     let mut t = Office::standard();
     let raven = t.live("data_raven", "rd");

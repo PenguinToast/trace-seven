@@ -1,22 +1,48 @@
 //! Optional Corp decisions about keeping a server defended.
 use super::*;
-use trace7_rules::cards::{CorpEffect, Event, TurnQuestion, effects};
+use trace7_rules::cards::{CorpEffect, Event, RunnerEffect, Target, TurnQuestion, effects};
+
+fn rewards_hq(card: &Seen) -> bool {
+    let Some(id) = card.id else { return false };
+    if let Some(rule) = rules(card)
+        && rule.run_abilities().any(|(_, step)| {
+            step.run.take_on_success > 0
+                && matches!(
+                    step.run.target,
+                    Target::Hq
+                        | Target::UnrunCentral
+                        | Target::Central
+                        | Target::HqOrRd
+                        | Target::Any
+                )
+        })
+    {
+        return true;
+    }
+
+    // More power is only valuable up to this copy's printed access cap.
+    let gains_power = effects(id, Event::SuccessfulHq)
+        .any(|e| matches!(e, Effect::Runner(RunnerEffect::Power(1..))));
+    gains_power
+        && effects(id, Event::RdBreach).any(|step| match step {
+            Effect::Runner(RunnerEffect::ExtraAccessForPower(limit)) => {
+                card.counters.power < i64::from(limit)
+            }
+            _ => false,
+        })
+}
 
 impl Seat<'_> {
     pub(super) fn hq_income(&self) -> bool {
-        self.rig().any(|p| {
-            !p.suppressed
-                && rules(p).is_some_and(|d| d.ai.iter().any(|h| matches!(h,
-                    Hint::HqReward { power_cap } if power_cap.is_none_or(|n|p.counters.power<i64::from(n))
-                )))
-        }) || self.view.heist.as_ref().is_some_and(|raid| {
-            raid.boons.iter().any(|b| {
-                matches!(
-                    b,
-                    trace7_rules::cards::heist::Boon::FirstBreach { server: "hq", .. }
-                )
+        self.rig().filter(|p| !p.suppressed).any(rewards_hq)
+            || self.view.heist.as_ref().is_some_and(|raid| {
+                raid.boons.iter().any(|b| {
+                    matches!(
+                        b,
+                        trace7_rules::cards::heist::Boon::FirstBreach { server: "hq", .. }
+                    )
+                })
             })
-        })
     }
 
     fn temporary_rez(&self, limit: usize) -> bool {

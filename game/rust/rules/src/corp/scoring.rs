@@ -34,23 +34,17 @@ impl Piece {
     }
 
     pub(crate) fn forfeitable(&self) -> bool {
-        trace7_cards::rez::forfeitable(self.id)
-    }
-    fn scoring(&self) -> Option<&'static Scoring> {
-        definition(self.id)?.scoring
+        Scoring::for_print(self.id).forfeitable
     }
 
     pub fn score_active(&self, side: Side) -> bool {
-        self.scoring()
-            .map_or(side == Side::Corp && self.agenda > 0, |rule| {
-                (rule.active)(side, self.agenda)
-            })
+        (Scoring::for_print(self.id).active)(side, self.agenda)
     }
 
     pub fn score_points(&self, side: Side) -> Option<i16> {
         let base = self.score_value.or(self.id.card().points)?;
-        self.scoring()
-            .map_or(base, |rule| rule.value(side, self.agenda, base))
+        Scoring::for_print(self.id)
+            .value(side, self.agenda, base)
             .checked_add(self.hosted_points)
     }
 }
@@ -229,17 +223,7 @@ impl Game {
     }
 
     pub(crate) fn extra_damage(&self, kind: Damage) -> usize {
-        if kind != Damage::Meat {
-            return 0;
-        }
-        self.scored_agendas(Side::Corp)
-            .filter_map(|p| definition(p.id))
-            .flat_map(|d| d.modifiers)
-            .filter_map(|m| match m {
-                Modifier::MeatDamageBonus(n) => Some(usize::from(*n)),
-                _ => None,
-            })
-            .sum()
+        trace7_cards::combat::damage_bonus(kind, self.corp.scored.iter().map(|p| p.id))
     }
 
     pub(crate) fn after_damage(&mut self, kind: Damage, actor: Side) -> Result<()> {
@@ -621,10 +605,8 @@ impl Game {
         if matches!(from, Acquisition::Agenda(_)) {
             piece.clear_advancement();
         }
-        if let Some(entry) = entry
-            && let Some(rule) = piece.scoring()
-        {
-            let n = (rule.added_counters)(entry);
+        if let Some(entry) = entry {
+            let n = (Scoring::for_print(piece.id).added_counters)(entry);
             piece.agenda = piece.agenda.checked_add(n).ok_or("Agenda counter limit")?;
         }
         self.add_points(piece, side, previous, from)

@@ -85,8 +85,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(6)))],
             reactions: &[Reaction::fixed(Event::Installed)],
-            abilities: &[
-                encounter(Cost::TrashAndPay(0), Encounter::Interface(1), |_| {
+            abilities: &[encounter(
+                Cost::TrashAndPay(0),
+                Encounter::Interface(BreakLimit::Fixed(1)),
+                |_| {
                     use crate::ability::Text;
                     const PRICE: Text = Text::Source("trash {0}");
                     Offer {
@@ -95,9 +97,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                         label: Label::Custom(Text::Join(&Number("Break {0}", 1), &PRICE)),
                         ..Offer::new(Number("Break {0}", 1))
                     }
-                })
-                .mode("trash", 1),
-            ],
+                },
+            )
+            .mode("trash", 1)],
             ..Definition::EMPTY
         },
     ),
@@ -161,7 +163,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "begemot",
         &Definition {
-            breaker: Some(fixed(Class::Barrier, 1, u8::MAX, 0, 0)),
+            breaker: Some(unlimited(Class::Barrier, 1, 0, 0)),
             triggers: &[on(
                 Event::Installed,
                 Effect::Damage(crate::behavior::Damage::Core, 1),
@@ -245,7 +247,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "orca",
         &Definition {
-            breaker: Some(fixed(Class::Sentry, 2, u8::MAX, 2, 3)),
+            breaker: Some(unlimited(Class::Sentry, 2, 2, 3)),
             turn_limits: &[TurnLimit::new("Charge", Usage::Source)],
             triggers: &[on(
                 Event::FirstFullBreak,

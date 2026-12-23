@@ -2161,7 +2161,7 @@ pub(crate) fn apply(
             g.record_occurrence(crate::Occurrence::RdTrashDepth(index + 1));
             let count = g.corp.deck.len().min(n.into());
             g.trash_installed(Some(Corp), uid)?;
-            for _ in 1..count {
+            for _ in 0..Selection::kept_after_filter(count) {
                 let card = g.corp.deck.remove(0);
                 g.give_to_hand(card, crate::Location::Deck);
             }

@@ -7,6 +7,23 @@ pub struct Facts {
     pub credits: i16,
 }
 
+impl crate::Definition {
+    /// Printed power placed on install, before outside reactions. Effects
+    /// that require a later choice cannot be counted as a starting balance.
+    pub fn install_power(&self) -> Option<i16> {
+        self.triggers
+            .iter()
+            .filter(|t| t.on == crate::Event::Installed)
+            .filter_map(|t| match t.body {
+                crate::Body::Instruction(crate::Effect::Runner(crate::RunnerEffect::Power(n))) => {
+                    Some(n)
+                }
+                _ => None,
+            })
+            .reduce(i16::saturating_add)
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct Changes {
     pub memory: i16,

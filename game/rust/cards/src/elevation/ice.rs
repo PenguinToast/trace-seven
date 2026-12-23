@@ -39,7 +39,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     credits: 3,
                     penalty: crate::ice::Penalty::Tag,
                 },
-                Subroutine::EndIf(|stats| stats.tagged),
+                Subroutine::end_if(|stats| stats.tagged),
             ])),
             ..Definition::EMPTY
         },
@@ -133,8 +133,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::BreakWithCredits(3)],
             ice: Some(ice(&[
                 Subroutine::EndRun,
-                Subroutine::EndIf(|g| g.threat >= 2),
-                Subroutine::EndIf(|g| g.threat >= 4),
+                Subroutine::end_if(|g| g.threat >= 2),
+                Subroutine::end_if(|g| g.threat >= 4),
             ])),
             ..Definition::EMPTY
         },

@@ -137,7 +137,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_walrus",
         &Definition {
-            breaker: Some(fixed(Class::Barrier, 3, u8::MAX, 1, 1)),
+            breaker: Some(unlimited(Class::Barrier, 3, 1, 1)),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
             abilities: &[encounter(
                 Cost::Power(1),

@@ -4,28 +4,38 @@
 use super::*;
 use trace7_rules::cards::BreakTarget;
 
-/// Quote the shared grip needed for a full encounter, including the
-/// payment to break each batch after reaching strength. Only the visible
-/// grip size is needed, even when evaluating an opponent's rig.
-pub(super) fn grip_required(d: &Definition, gap: i64, rows: usize) -> Option<i64> {
-    use trace7_rules::cards::ice::{Interface, InterfaceCost};
-    let price = |t: Interface, amount: i64| match t.cost {
-        InterfaceCost::TrashGrip(cards) if t.amount != 0 => {
-            let batch = i64::from(t.amount);
-            Some((amount + batch - 1) / batch * i64::from(cards))
-        }
-        _ => None,
-    };
+/// Price both parts of a manual interface from its printed amounts.
+/// Do not assume an optional stealth bonus before funding is chosen.
+pub(super) fn manual_cost(
+    d: &Definition,
+    gap: i64,
+    rows: usize,
+    surcharge: impl FnOnce() -> i64,
+) -> Option<BreakCost> {
+    use trace7_rules::cards::ice::InterfaceCost;
     let mut breaks = None;
     let mut pumps = None;
     for modifier in d.modifiers {
         match *modifier {
-            Modifier::ManualBreak(t) => breaks = price(t, rows as i64),
-            Modifier::ManualPump(t) => pumps = price(t, gap),
+            Modifier::ManualBreak(t) if !t.end_run_only => breaks = Some(t),
+            Modifier::ManualPump(t) => pumps = Some(t),
             _ => {}
         }
     }
-    Some(breaks? + pumps?)
+    let (breaking, pumping) = (breaks?, pumps?);
+    let batch = NonZeroUsize::new(usize::from(breaking.amount))?;
+    let pump = NonZeroUsize::new(usize::from(pumping.amount))?;
+    let activations = i64::try_from(rows.max(1).div_ceil(batch.get())).ok()?;
+    let boosts = i64::try_from(usize::try_from(gap).ok()?.div_ceil(pump.get())).ok()?;
+    let mut price = BreakCost::activation(activations * surcharge(), batch.get());
+    for (terms, uses) in [(pumping, boosts), (breaking, activations)] {
+        match terms.cost {
+            InterfaceCost::TrashGrip(n) => price.grip += uses * i64::from(n),
+            InterfaceCost::Credits(n) => price.credits += uses * i64::from(n),
+            InterfaceCost::TrashInstalled => return None,
+        }
+    }
+    Some(price)
 }
 
 struct Layer<'a> {
@@ -84,18 +94,7 @@ impl BreakTarget for Layer<'_> {
         self.ice.subs.len()
     }
     fn subtype_count(&self) -> usize {
-        let Some(print) = printed(self.ice) else {
-            return 0;
-        };
-        let Some(current) = &self.ice.ice_types else {
-            return print.subtypes.len();
-        };
-        let unchanged = print
-            .subtypes
-            .iter()
-            .filter(|s| !matches!(s.as_str(), "barrier" | "code gate" | "sentry"))
-            .count();
-        unchanged + current.len()
+        self.ice.current_ice_types().count()
     }
     fn broke_other_ice(&self) -> bool {
         self.used_elsewhere
@@ -205,14 +204,13 @@ impl Seat<'_> {
             .flat_map(|d| d.modifiers)
             .any(|modifier| match *modifier {
                 Modifier::OnlyFracter => !subtype("fracter"),
-                Modifier::NoAiBreak(n) => ice.counters.advancement >= i64::from(n) && subtype("ai"),
                 Modifier::BreakRequiresInstalled(kind) => {
                     !subtype(kind)
                         && !self
                             .rig()
                             .any(|p| printed(p).is_some_and(|c| c.has_subtype(kind)))
                 }
-                _ => false,
+                _ => modifier.forbids_ai_break(|| ice.ice_advancement()) && subtype("ai"),
             })
     }
 
@@ -241,6 +239,7 @@ impl Seat<'_> {
             possible.uid.clone_from(&layer.uid);
             possible.counters.virus = layer.counters.virus;
             possible.counters.advancement = layer.counters.advancement;
+            possible.virtual_advancement = layer.virtual_advancement;
             possible.hosted.extend(layer.hosted.iter().map(|p| Seen {
                 uid: p.uid.clone(),
                 id: p.print(),
@@ -376,7 +375,7 @@ pub(super) fn declared_breaker(
             class,
             payment: BreakPayment::Credits,
             break_cost: credits,
-            break_count: count,
+            break_count: BreakLimit::Fixed(usize::from(count)),
             fixed_batch: false,
             target_strength: Default::default(),
             pump_cost: 0,
@@ -500,30 +499,119 @@ mod tests {
 
     #[test]
     fn information_overload_costs_one_orca_activation_even_above_255_tags() {
-        for side in [Corp, Runner] {
-            let mut v = position(side, "action");
-            v.runner.tags = 256;
-            let mut trash = Row::default();
-            trash.effect.trash = true;
-            let ice = Seen {
-                id: Some(id("information_overload").unwrap()),
-                rezzed: true,
-                subs: vec![trash; v.runner.tags as usize],
-                ..Default::default()
-            };
-            let memory = Memory::default();
-            let seat = Seat::new(&v, &memory, Context::default());
-            let price = |name| {
-                let tool = Seen {
-                    id: Some(id(name).unwrap()),
+        for count in [255, 256, 1_001] {
+            for side in [Corp, Runner] {
+                let mut v = position(side, "action");
+                v.runner.tags = count;
+                let mut trash = Row::default();
+                trash.effect.trash = true;
+                let ice = Seen {
+                    id: Some(id("information_overload").unwrap()),
+                    rezzed: true,
+                    subs: vec![trash; v.runner.tags as usize],
                     ..Default::default()
                 };
-                seat.breaker_price(&tool, &ice)
-            };
-            // Both spend 2 credits to reach strength. Only Garrote pays per row.
-            assert_eq!(price("orca"), Some(4));
-            assert_eq!(price("garrote"), Some(258));
+                let memory = Memory::default();
+                let seat = Seat::new(&v, &memory, Context::default());
+                let price = |name| {
+                    let tool = Seen {
+                        id: Some(id(name).unwrap()),
+                        ..Default::default()
+                    };
+                    seat.breaker_price(&tool, &ice)
+                };
+                // Both spend 2 credits to reach strength. Only Garrote pays per row.
+                assert_eq!(price("orca"), Some(4));
+                assert_eq!(price("garrote"), Some(2 + count));
+            }
         }
+    }
+
+    #[test]
+    fn stealth_funds_both_the_boost_and_one_unlimited_activation() {
+        let ice = Seen {
+            id: Some(id("information_overload").unwrap()),
+            rezzed: true,
+            ..Default::default()
+        };
+        for side in [Corp, Runner] {
+            let v = position(side, "action");
+            let memory = Memory::default();
+            let seat = Seat::new(&v, &memory, Context::default());
+            for (name, gap, needed, total) in [
+                ("switchblade", 0, 1, 1),
+                ("switchblade", 1, 2, 2),
+                ("switchblade", 8, 3, 3),
+                ("dai_v", 0, 2, 2),
+                ("dai_v", 1, 2, 3),
+            ] {
+                let mut tool = Seen {
+                    id: Some(id(name).unwrap()),
+                    strength: Some(1),
+                    ..Default::default()
+                };
+                for rows in [255, 256, 1_001] {
+                    tool.stealth = needed - 1;
+                    assert_eq!(
+                        seat.breaker_price_at(&tool, &ice, 1 + gap, rows),
+                        None,
+                        "{name}"
+                    );
+                    tool.stealth = needed;
+                    assert_eq!(
+                        seat.breaker_price_at(&tool, &ice, 1 + gap, rows),
+                        Some(total),
+                        "{name}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_derez_does_not_break_rows_and_a_disabled_interface_never_breaks_for_free() {
+        let mut v = position(Runner, "action");
+        let mut ice = Seen {
+            id: Some(id("gold_farmer").unwrap()),
+            rezzed: true,
+            strength: Some(3),
+            subs: vec![Row::default(); 2],
+            ..Default::default()
+        };
+        let memory = Memory::default();
+        let tool = |name| Seen {
+            id: Some(id(name).unwrap()),
+            strength: Some(2),
+            stealth: 2,
+            ..Default::default()
+        };
+        // Each manual activation is separately paid. A base pump costs
+        // two, then the first of two breaks causes a loss before the next.
+        v.rig = vec![tool("blackat")];
+        v.rig[0].stealth = 0;
+        let seat = Seat::new(&v, &memory, Context::default());
+        let price = seat.breaker_price(&v.rig[0], &ice);
+        assert_eq!(price, Some(4));
+        let loss = seat.encounter_funds(&ice, "hq", price);
+        assert_eq!((loss.between, loss.after), (1, 1));
+
+        v.rig = vec![tool("dai_v")];
+        let seat = Seat::new(&v, &memory, Context::default());
+        let price = seat.breaker_price(&v.rig[0], &ice);
+        assert_eq!(price, Some(3));
+        let loss = seat.encounter_funds(&ice, "hq", price);
+        assert_eq!((loss.between, loss.after), (0, 2));
+
+        // A subtype granted during the encounter lets a sentry-only
+        // derez avoid both the subroutines and the on-break losses.
+        ice.ice_types = Some(vec!["barrier", "sentry"]);
+        v.rig = vec![tool("flashbang")];
+        let seat = Seat::new(&v, &memory, Context::default());
+        let price = seat.breaker_price(&v.rig[0], &ice);
+        assert_eq!(price, Some(7));
+        let loss = seat.encounter_funds(&ice, "hq", price);
+        assert_eq!((loss.between, loss.after), (0, 0));
+        assert_eq!(seat.breaker_price_at(&tool("matryoshka"), &ice, 2, 2), None);
     }
 
     // rebootRunnerPatches:24
@@ -539,7 +627,10 @@ mod tests {
                 strength: Some(2),
                 ..Default::default()
             };
-            assert_eq!(grip_required(rules(&breaker).unwrap(), 2, 1), Some(needed));
+            assert_eq!(
+                manual_cost(rules(&breaker).unwrap(), 2, 1, || 0).map(|price| price.grip),
+                Some(needed)
+            );
             let mut v = position(Runner, "action");
             for size in [needed - 1, needed] {
                 v.runner.hand_size = size as _;

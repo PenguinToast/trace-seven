@@ -195,7 +195,7 @@ fn encounter_tags_can_end_the_run_even_if_every_row_can_be_broken() {
             },
         );
         let event = id("finality").unwrap();
-        let [Effect::StartRun(plan)] = definition(event).unwrap().play else {
+        let Some(plan) = definition(event).unwrap().play_runs().standalone() else {
             panic!("expected a run event")
         };
         let fee = i64::from(event.card().cost.unwrap_or_default());

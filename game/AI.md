@@ -1,6 +1,6 @@
 # Playing unfamiliar decks
 
-Skirmish, campaign opponents and hints use the [same decision code](ai.ts). The [two-sided neural player](bench/neural/README.md) runs offline. For older evaluations and their reproduction steps, see the [AI studies](AI-archive.md). For decks to play now, see [Faction sparring](SPARRING.md).
+Skirmish, campaign opponents and hints use the [same decision code](rust/ai/src/lib.rs). The [two-sided neural player](bench/neural/README.md) runs offline. For older evaluations and their reproduction steps, see the [AI studies](AI-archive.md). For decks to play now, see [Faction sparring](SPARRING.md).
 
 | Setting | Opponent | What it knows |
 | --- | --- | --- |
@@ -8,6 +8,39 @@ Skirmish, campaign opponents and hints use the [same decision code](ai.ts). The 
 | Medium | Operator | Its own seat’s information |
 | Hard | Architect | Its own seat’s information and, **only in Skirmish**, the opposing starting card counts |
 | Hint | A fresh recommendation | The requesting seat’s view and own list, with no saved bot memory or opposing list |
+
+### Forecasting a move
+
+Choose the next action from the engine's [seat observation](rust/rules/src/observation.rs).
+Use its quoted price, targets and effects for an offered action. For a future
+play, pass the hypothetical changes to [the rules](rust/rules/src/play.rs).
+For example, a tag paid now can turn off the next attack. A missing private
+fact leaves that line uncertain. Recheck the actual menu after each decision.
+
+Card definitions own the [combat outcomes](rust/cards/src/combat.rs),
+[income](rust/cards/src/economy.rs) and [run instructions](rust/cards/src/run.rs).
+The policy chooses which lines to explore, how likely the opponent is to
+respond and what a gain is worth. Keep estimates separate from costs and
+printed amounts, including when adding a card to a strategy.
+
+When comparing routes, feed only the rows that will fire, in order, to
+[`Sequence`](rust/rules/src/observation/row.rs). An earlier tag can enable
+the next damage instruction. A broken or replaced tag cannot. A hypothetical
+installation can use printed rows while the real encounter uses its visible
+grants and replacements. For costs after the run, use the Runner's quoted
+tag removal price and exclude unused run credits.
+
+For a possible attack from a hidden grip, [`opening_run_price`](rust/rules/src/runner/install.rs)
+holds the visible board fixed apart from the proposed ice placement. It
+checks the known prerequisites and whether the Runner can survive the
+additional damage cost. The policy estimates the chance that the card is
+in hand. Only a live offer authorizes a play.
+
+The [loop guard](rust/ai/src/visits.rs) remembers each seat's visible progress.
+It can favor a legal exit when swaps repeat a layout, or try a different
+copy target. Replaying a committed choice records it unchanged. Human
+play retains the full menu. The [copy rules](rust/rules/src/run/copying.rs)
+separately check whether a mandatory copy chain has any way to finish.
 
 [Older Adaptive games](ADAPTIVE.md) resume on Medium. The [server](server/solo.ts) supplies registered counts separately from the seat view. These include custom decks. The bot still has to infer hidden cards from observations. It never receives the deal seed, a hidden pile order or the contents of an unrevealed opposing hand. Even when a player can inspect the opposing deck, a hint does not receive that list.
 

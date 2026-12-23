@@ -264,10 +264,7 @@ fn staged_event(g: &Game, source: Uid) -> bool {
 
 fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
     let (printed, budget) = amount(g, source).ok_or("Missing amount instruction")?;
-    if !(0..=(printed.limit)(budget)).contains(&n) {
-        return Err("Invalid amount");
-    }
-    let quote = (printed.quote)(budget, n);
+    let quote = printed.quote_for(budget, n).ok_or("Invalid amount")?;
     if printed.play_cost
         && let Some(card) = g.piece(source).filter(|p| p.id.card().kind == Kind::Event)
     {
@@ -1363,20 +1360,17 @@ pub(super) fn apply(
         (AdvanceFreshIce, Some(Select(uid))) => {
             g.place_advancement(uid, g.faceup_points())?;
         }
-        (
-            Place(n) | PlaceAnywhere(n) | OptionalPlaceAnywhere(n) | PlaceOn { count: n, .. },
-            Some(Select(uid)),
-        ) => {
-            if matches!(
-                order,
-                PlaceOn {
-                    target: trace7_cards::orders::Placement::InstalledThenScore,
-                    ..
-                }
-            ) {
+        (Place(n) | PlaceAnywhere(n) | OptionalPlaceAnywhere(n), Some(Select(uid))) => {
+            g.place_advancement(uid, i16::from(n))?
+        }
+        (PlaceOn { count, target }, Some(Select(uid))) => {
+            if count < 0 {
+                return Err("Invalid advancement count");
+            }
+            if target == trace7_cards::orders::Placement::InstalledThenScore {
                 g.effects(Corp, source, &[rule(OfferScore(uid))])?;
             }
-            g.place_advancement(uid, i16::from(n))?
+            g.place_advancement(uid, count)?
         }
         (Distribute(n) | PlaceIndividually(n), Some(Select(uid))) => {
             g.place_advancement(uid, 1)?;
@@ -1471,7 +1465,7 @@ pub(super) fn apply(
             g.selected.push(uid);
             return arrange(g, source, n);
         }
-        (DrawIfBare(_), Some(Answer(true))) => g.draw(Corp, 1)?,
+        (DrawIfBare(_), Some(Answer(true))) => g.draw(Corp, Orders::BARE_DRAW.into())?,
         (DistinctReward { credits, .. }, Some(CorpChoice(Choice::Gain(_)))) => {
             g.card_gain(source, Corp, credits)?;
         }

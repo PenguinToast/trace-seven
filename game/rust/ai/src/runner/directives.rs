@@ -33,7 +33,7 @@ impl Seat<'_> {
             guard.rezzed
                 && self.breaks_needed(guard) > 0
                 && self.route_price(guard).is_none()
-                && printed_break(guard).is_none()
+                && printed_break(guard, &self.view.runner).is_none()
         }) {
             return false;
         }
@@ -103,7 +103,7 @@ impl Seat<'_> {
         })?;
         if !self.click_break_value(run, ice, offer.click_cost)
             && self.route_price(ice).is_none()
-            && printed_break(ice).is_none()
+            && printed_break(ice, &self.view.runner).is_none()
         {
             return v.offers.iter().position(|a| a.kind == "continue");
         }
@@ -153,9 +153,7 @@ impl Seat<'_> {
             && v.corp.deck > 0
             && self.memory.knowledge.top().is_none()
             && self.opponent.is_some()
-            && ready()
-                .filter_map(rules)
-                .any(|d| d.ai.iter().any(|h| matches!(h, Hint::FirstSuccessLook)))
+            && ready().filter_map(rules).any(|d| d.first_success_look())
             && self.installed_multiaccess(false, true) > 0
             && ["rd", "hq"]
                 .iter()

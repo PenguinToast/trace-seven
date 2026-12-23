@@ -135,17 +135,11 @@ fn exposure_resolves_the_advanced_agenda_or_damage_ambiguity() {
             .iter()
             .map(|r| {
                 let card = r.cards[0];
-                let damage = definition(card.print)
-                    .unwrap()
-                    .ai
-                    .iter()
-                    .find_map(|h| match *h {
-                        Hint::AccessDamage {
-                            base, per_advance, ..
-                        } => Some(i64::from(base) + i64::from(per_advance) * card.advances),
-                        _ => None,
-                    })
-                    .unwrap_or(0);
+                let damage = definition(card.print).unwrap().access_damage(
+                    AccessSite::Installed,
+                    4,
+                    card.advances,
+                );
                 (r.probability, damage)
             })
             .collect::<Vec<_>>(),

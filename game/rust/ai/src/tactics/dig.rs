@@ -28,14 +28,8 @@ fn provider(action: usize, a: &Offer) -> Option<Provider> {
     let (count, gain, lost) = match a.kind {
         "draw" => (1, 0, false),
         "play" if !printed(a)?.has_subtype("terminal") => {
-            rules(a)?.ai.iter().find_map(|h| match *h {
-                Hint::Refill {
-                    credits,
-                    draw,
-                    lose_click,
-                } if draw > 0 => Some((usize::from(draw), i64::from(credits), lose_click)),
-                _ => None,
-            })?
+            let terms = rules(a)?.refill().filter(|terms| terms.draw > 0)?;
+            (terms.draw as usize, terms.credits, terms.lose_click)
         }
         _ => return None,
     };

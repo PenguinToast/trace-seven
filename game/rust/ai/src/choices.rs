@@ -1,6 +1,7 @@
 //! Settlement, access and paid choices. Never rely on the printed position
 //! of an answer, or infer a hidden bid from the stored game.
 use super::*;
+use trace7_rules::observation::Interaction;
 
 impl Seat<'_> {
     pub(super) fn trash_payoff(&self) -> bool {
@@ -247,21 +248,33 @@ impl Seat<'_> {
             return None;
         }
         if !self.corp()
-            && let Some(yes) = a.answer
-            && let Some(n) = self.view.focus.as_ref().and_then(rules).and_then(|d| {
-                d.ai.iter().find_map(|h| match *h {
-                    Hint::TagsOrPoint(n) => Some(i64::from(n)),
-                    _ => None,
-                })
-            })
+            && let Some(Interaction::Alternatives { selected, other }) = a.interaction
         {
-            let can_clear = self.clicks >= n && self.credits >= 2 * n;
-            let lethal = self.tag_damage(self.view.runner.tags + n) > self.hand.len() as i64;
-            return Some(if yes == (can_clear || !lethal) {
-                160
-            } else {
-                0
-            });
+            use trace7_rules::cards::{behavior::Damage, combat::Impact};
+            let (penalty, alternative) = match (selected, other) {
+                (Impact::AddToScore(trace7_rules::Side::Runner, n), alt) if n < 0 => (true, alt),
+                (alt, Impact::AddToScore(trace7_rules::Side::Runner, n)) if n < 0 => (false, alt),
+                _ => return None,
+            };
+            match alternative {
+                Impact::Tags(n) => {
+                    let n = i64::from(n);
+                    let can_clear = self.clicks >= n
+                        && self.credits >= self.view.runner.basic_remove_tag_cost() * n;
+                    let lethal =
+                        self.tag_damage(self.view.runner.tags + n) > self.hand.len() as i64;
+                    return Some(if penalty == (lethal && !can_clear) {
+                        160
+                    } else {
+                        0
+                    });
+                }
+                Impact::Damage(Damage::Core, n) if self.finale() => {
+                    let take_hit = self.hand.len() >= n && self.view.runner.limit - n as i64 >= 2;
+                    return Some(if penalty != take_hit { 70 } else { 0 });
+                }
+                _ => {}
+            }
         }
         if let Some(rank) = self.protect_next_attack(a) {
             return Some(rank);
@@ -338,36 +351,11 @@ impl Seat<'_> {
         {
             return Some(128);
         }
-        if !self.corp()
-            && !mode.is_empty()
-            && self.finale()
-            && let Some(preferred) = self
-                .view
-                .focus
-                .iter()
-                .chain(&self.view.accessing)
-                .filter_map(rules)
-                .flat_map(|d| d.ai)
-                .find_map(|hint| match *hint {
-                    Hint::CoreOrPoint { core, point } => {
-                        Some(if !self.hand.is_empty() && self.view.runner.limit > 2 {
-                            core
-                        } else {
-                            point
-                        })
-                    }
-                    _ => None,
-                })
-        {
-            return Some(if mode == preferred { 70 } else { 0 });
-        }
         if self.corp()
             && !mode.is_empty()
             && let Some(focus) = &self.view.focus
             && let Some(d) = rules(focus)
-            && d.ai
-                .iter()
-                .any(|h| matches!(h,Hint::DamagePerTag {mode:id,..} if mode==*id))
+            && d.damage_mode() == Some(mode)
         {
             let hit = self.strike(focus, d, self.view.runner.tags);
             return Some(

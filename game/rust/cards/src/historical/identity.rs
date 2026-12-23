@@ -540,10 +540,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tennin_institute_the_secrets_within",
         &Definition {
-            ai: &[Hint::AdvanceIfNoSuccess(1)],
-            reactions: &[Reaction::when(Event::TurnStarted, |g| {
-                !g.successful_last_turn()
-            })],
+            reactions: &[Reaction::after_runner_turn(|successful| !successful)],
             triggers: &[on(
                 Event::TurnStarted,
                 order(Orders::OptionalPlaceAnywhere(1)),
@@ -743,10 +740,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jinteki_personal_evolution",
         &Definition {
-            ai: &[crate::ai::Hint::OnStealDamage {
-                base: 1,
-                per_corp_copy: false,
-            }],
             triggers: &[
                 on(
                     Event::Scored,
@@ -815,19 +808,19 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "argus_security_protection_guaranteed",
         &Definition {
-            ai: &[crate::ai::Hint::OnStealTagOrDamage(2)],
-            triggers: &[when(Event::Stolen, |_| {
-                Decision::Choose(Choice {
+            triggers: &[crate::combat::Access::TagOrDamage {
+                damage: 2,
+                choose: |damage| Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose one effect")),
-                    yes: Branch::new(Label::Choice(Key("Take 1 tag")), |g| {
-                        g.queue(&[Effect::Tag(1)])
-                    }),
-                    no: Branch::new(Label::Choice(Number("{0} meat damage", 2)), |g| {
-                        g.damage(2, crate::behavior::Damage::Meat)
-                    }),
-                })
-            })],
+                    yes: Branch::steps(Label::Choice(Key("Take 1 tag")), &[Effect::Tag(1)]),
+                    no: Branch::impact(
+                        Label::Choice(Number("{0} meat damage", damage.into())),
+                        crate::combat::Impact::Damage(crate::behavior::Damage::Meat, damage.into()),
+                    ),
+                },
+            }
+            .on(Event::Stolen)],
             ..Definition::EMPTY
         },
     ),
@@ -1038,7 +1031,7 @@ pub(crate) const CARDS: crate::Definitions = &[
 
 pub(crate) const fn biotech(reboot: bool) -> Definition {
     use crate::orders::Placement;
-    const fn abilities(n: u8) -> [(crate::ability::Text, Effect); 3] {
+    const fn abilities(n: i16) -> [(crate::ability::Text, Effect); 3] {
         [
             (
                 Key("2 net damage"),

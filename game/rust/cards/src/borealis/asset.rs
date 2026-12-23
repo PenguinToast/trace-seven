@@ -8,7 +8,8 @@ use crate::limits::{TurnLimit, Usage};
 use crate::reactions::Quote;
 use crate::shared::prelude::*;
 
-const BLADDERWORT_INCOME: u8 = 1;
+const BLADDERWORT_INCOME: i16 = 1;
+const DAMAGE_THRESHOLD: i16 = 4;
 
 const fn grip_choice(event: Event) -> crate::reactions::Reaction {
     Reaction::optional(event, |facts| facts.grip_size() > 0)
@@ -18,7 +19,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "moon_pool",
         &Definition {
-            ai: &[crate::ai::Hint::AdvanceFromArchives(2)],
             batch: Some(|step| {
                 use crate::{batches::Plan, orders::Batch};
                 match step {
@@ -26,11 +26,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                         hint: Some(Text::Key(
                             "Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.",
                         )),
-                        after: |_, _| {
-                            Ok(smallvec::smallvec![Effect::Corp(CorpEffect::Batch(
-                                Batch::RevealFacedownAndShuffle(2),
-                            ))])
-                        },
                         ..Plan::DEFAULT
                     },
                     Batch::RevealFacedownAndShuffle(_) => Plan {
@@ -81,12 +76,15 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             abilities: &[action(
                 Cost::RemoveSelf,
-                &[Effect::Corp(CorpEffect::Batch(
-                    crate::orders::Batch::TrashHq {
+                &[
+                    Effect::Corp(CorpEffect::Batch(crate::orders::Batch::TrashHq {
                         max: Some(2),
                         purpose: true,
-                    },
-                ))],
+                    })),
+                    Effect::Corp(CorpEffect::Batch(
+                        crate::orders::Batch::RevealFacedownAndShuffle(2),
+                    )),
+                ],
                 |_| Offer {
                     cue: Some("remove"),
                     badge: Badge::Verb(Key("Remove")),
@@ -260,26 +258,25 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bladderwort",
         &Definition {
-            ai: &[crate::ai::Hint::StartIncome(BLADDERWORT_INCOME)],
             timing: Timing {
-                threatens_start: Some(|w| w.corp_credits < 4),
+                threatens_start: Some(|w| w.corp_credits < DAMAGE_THRESHOLD),
                 ..Timing::DEFAULT
             },
-            triggers: &[when(Event::TurnStarted, |_| {
-                Decision::Apply(|g| {
-                    let damages = g.context().stats.corp_credits < 4;
-                    g.gain(Side::Corp, BLADDERWORT_INCOME.into())?;
-                    if damages {
+            triggers: &[crate::economy::start::Payout::Fixed {
+                credits: BLADDERWORT_INCOME,
+                after: |g, before| {
+                    if before < DAMAGE_THRESHOLD {
                         g.damage(1, Damage::Net)?;
                     }
                     Ok(())
-                })
-            })],
+                },
+            }
+            .trigger()],
             reactions: &[Reaction::new(Event::TurnStarted, |g| {
-                (g.corp_credits() >= 4).then_some(OrderHint::FIXED)
+                (g.corp_credits() >= DAMAGE_THRESHOLD).then_some(OrderHint::FIXED)
             })
             .quoted(|g| {
-                let short = 4 - g.corp_credits();
+                let short = DAMAGE_THRESHOLD - g.corp_credits();
                 let note = if short > 0 {
                     Text::Nested(
                         "Gain 1₡. {0}",
@@ -291,7 +288,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 };
                 Quote {
                     parts: smallvec::smallvec![note],
-                    income: (short <= 0).then_some(BLADDERWORT_INCOME.into()),
+                    income: (short <= 0).then_some(BLADDERWORT_INCOME),
                     review: None,
                 }
             })],
@@ -397,10 +394,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nightmare_archive",
         &Definition {
-            ai: &[Hint::CoreOrPoint {
-                core: "damage",
-                point: "score",
-            }],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::Accessed, nightmare_archive)],
             ..Definition::EMPTY
@@ -409,10 +402,11 @@ pub(crate) const CARDS: crate::Definitions = &[
 ];
 
 fn nightmare_archive(_: &Context) -> Decision {
+    use crate::combat::Impact;
     Decision::Choose(Choice {
         side: Side::Runner,
         prompt: Prompt::Source,
-        yes: Branch::new(
+        yes: Branch::impact(
             Label::Mode {
                 id: "score",
                 label: Key("Add to score area · −1 point"),
@@ -423,9 +417,9 @@ fn nightmare_archive(_: &Context) -> Decision {
                     damage: None,
                 }),
             },
-            |game| game.add_to_score(Side::Runner, -1),
+            Impact::AddToScore(Side::Runner, -1),
         ),
-        no: Branch::new(
+        no: Branch::remove_then(
             Label::Mode {
                 id: "damage",
                 label: Key("Suffer 1 core damage"),
@@ -436,10 +430,8 @@ fn nightmare_archive(_: &Context) -> Decision {
                     damage: Some((Damage::Core, 1)),
                 }),
             },
-            |game| {
-                game.remove_from_game(crate::Removal::Cleanup)?;
-                game.damage(1, Damage::Core)
-            },
+            crate::Removal::Cleanup,
+            Impact::Damage(Damage::Core, 1),
         ),
     })
 }

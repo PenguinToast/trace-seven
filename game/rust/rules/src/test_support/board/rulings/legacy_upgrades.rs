@@ -238,7 +238,7 @@ fn phillips_collects_twice_for_a_single_activation_breaking_two_subroutines() {
     let device = install(&mut b, "berserker", "");
     b.game.runner.tags = 1;
     encounter(&mut b, eli);
-    run::select(&mut b.game, device, 2).unwrap();
+    run::select(&mut b.game, device, trace7_cards::ice::BreakLimit::Fixed(2)).unwrap();
     for i in 0..2 {
         explicit(&mut b, Action::Encounter(run::Choice::Sub(i)));
     }

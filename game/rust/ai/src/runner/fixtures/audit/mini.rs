@@ -399,7 +399,7 @@ fn a_facedown_program_never_qualifies_as_a_program_sacrifice() {
             assert!(pilot.defense_at("hq", 12).1);
         }
         assert_eq!(
-            crate::runner::printed_break(&pilot.server("rd").ice[0]),
+            crate::runner::printed_break(&pilot.server("rd").ice[0], &v.runner),
             Some((2, 0))
         );
     }

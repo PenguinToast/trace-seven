@@ -9,6 +9,9 @@ use trace7_catalog::{Kind, PrintId, Side};
 
 pub type Result<T = ()> = std::result::Result<T, &'static str>;
 pub type Handler = fn(&mut dyn Actions) -> Result;
+/// A pure sequence bound to the source's credit balance at resolution.
+/// The same builder can price a visible balance without access to a game.
+pub type BuildSteps = fn(i16) -> Result<smallvec::SmallVec<[Effect; 3]>>;
 
 /// Who performs a public reveal. Both forms keep the resolving ability
 /// or play as the cause of the event.
@@ -42,6 +45,8 @@ pub struct Scoring {
     pub ability_area: Option<Side>,
     /// Display an ongoing public effect even without agenda counters.
     pub score_effect: Option<Side>,
+    /// Whether this copy can be forfeited from either score area, regardless of value.
+    pub forfeitable: bool,
     pub pending_this_turn: bool,
     /// A required installed-card selection must resolve before scoring.
     pub cost_restriction: Option<&'static str>,
@@ -60,6 +65,7 @@ impl Scoring {
         overadvance: None,
         ability_area: Some(Side::Corp),
         score_effect: None,
+        forfeitable: true,
         pending_this_turn: false,
         cost_restriction: None,
     };
@@ -73,6 +79,12 @@ impl Scoring {
         points: |printed, _| printed + 1,
         ..Self::DEFAULT
     };
+
+    pub fn for_print(id: PrintId) -> &'static Self {
+        crate::definition(id)
+            .and_then(|d| d.scoring)
+            .unwrap_or(&Self::DEFAULT)
+    }
 
     pub fn value(&self, side: Side, counters: i16, printed: i16) -> i16 {
         if (self.active)(side, counters) {
@@ -93,7 +105,7 @@ impl crate::Definition {
 pub const fn when(on: Event, begin: Callback) -> crate::Trigger {
     crate::Trigger {
         on,
-        body: crate::Body::Callback(begin),
+        body: crate::Body::Callback(crate::TriggerCallback::Dynamic(begin)),
     }
 }
 
@@ -121,6 +133,7 @@ pub struct Stats {
     /// Higher of the two public agenda scores.
     pub threat: i16,
     pub scored_this_turn: i16,
+    pub stolen_last_turn: i16,
     pub grip: usize,
     pub hq: usize,
     pub core: u8,
@@ -138,6 +151,8 @@ pub struct Context {
     pub face: u8,
     pub available: bool,
     pub stats: Stats,
+    /// Available to remove as a cost. Printed thresholds use advancement.
+    pub physical_advancement: usize,
     pub advancement: usize,
     pub viruses: i16,
     pub power: i16,
@@ -168,7 +183,6 @@ pub enum Count {
     FaceupAgendas,
     RunnerAgendas,
     SuccessfulRuns,
-    LastStolenPoints,
     ScoredCopies(Side),
     DistinctScoredTitles(Side),
     RootedRemotes,
@@ -411,7 +425,12 @@ pub enum Decision {
         then: fn(&mut dyn Actions, u32) -> Result,
     },
     Apply(Handler),
+    Ice(crate::ice::Instruction),
+    Queue(BuildSteps),
+    Income(crate::economy::Income),
+    Impact(crate::combat::Impact),
     Choose(Choice),
+    ScaledDamage(crate::combat::ScaledDamage),
     /// Choose a type from an ordered list. Use the source's title for
     /// prompts without their own text.
     CardType {
@@ -443,6 +462,10 @@ pub struct Price {
 }
 
 impl Price {
+    pub fn affordable(self, clicks: i64, credits: i64) -> bool {
+        self.credits >= 0 && credits >= i64::from(self.credits) && clicks >= i64::from(self.clicks)
+    }
+
     pub const fn credits(credits: i16) -> Self {
         Self { credits, clicks: 0 }
     }
@@ -484,9 +507,59 @@ pub struct Branch {
 enum Body {
     Instructions(std::borrow::Cow<'static, [Effect]>),
     Dynamic(Handler),
+    RevealThen(&'static [Effect]),
+    SharedIncome(i16),
+    Impact(Option<crate::Removal>, crate::combat::Impact),
+}
+
+impl crate::Definition {
+    pub fn shared_income(&self) -> Option<i16> {
+        let choice = self.optional_choice(Event::Played, Default::default())?;
+        match choice.yes.body {
+            Body::SharedIncome(n) if choice.side == Side::Corp => Some(n),
+            _ => None,
+        }
+    }
+
+    /// Only the controller choosing to reveal this installation gets its reward.
+    pub fn outside_hq_reward(&self) -> Option<(i64, i64)> {
+        use crate::{CorpEffect::Orders, Orders::PlaceAnywhere};
+        let choice = self.optional_choice(Event::InstalledOutsideHq, Default::default())?;
+        match choice.yes.body {
+            Body::RevealThen(
+                [
+                    Effect::Corp(Orders(PlaceAnywhere(n))),
+                    Effect::Gain(credits),
+                ],
+            ) if choice.side == Side::Corp => Some((i64::from(*n), i64::from(*credits))),
+            _ => None,
+        }
+    }
 }
 
 impl Branch {
+    pub(crate) fn reveal_then(effects: &'static [Effect]) -> Self {
+        Self::with_body(Label::Answer, Body::RevealThen(effects))
+    }
+
+    /// Equal payments are made in printed order, even if a player cannot
+    /// gain credits. Neither side's receipt determines the other's amount.
+    pub(crate) fn share_credits(label: Label, each: i16) -> Self {
+        Self::with_body(label, Body::SharedIncome(each))
+    }
+
+    pub(crate) fn impact(label: Label, impact: crate::combat::Impact) -> Self {
+        Self::with_body(label, Body::Impact(None, impact))
+    }
+
+    pub(crate) fn remove_then(
+        label: Label,
+        reason: crate::Removal,
+        impact: crate::combat::Impact,
+    ) -> Self {
+        Self::with_body(label, Body::Impact(Some(reason), impact))
+    }
+
     pub fn new(label: Label, resolve: Handler) -> Self {
         Self::with_body(label, Body::Dynamic(resolve))
     }
@@ -532,19 +605,48 @@ impl Branch {
         }
     }
 
-    /// Consume an evaluated branch when quoting it. Static instructions
-    /// remain borrowed, and dynamically resolved targets are moved intact.
-    pub fn into_instructions(self) -> Option<std::borrow::Cow<'static, [Effect]>> {
+    /// Preserve the existing array or null representation of steps and
+    /// callbacks. A direct impact binds its resolved type and quantity.
+    pub fn into_consequence(self) -> impl serde::Serialize {
+        #[derive(serde::Serialize)]
+        #[serde(untagged)]
+        enum Consequence {
+            Steps(std::borrow::Cow<'static, [Effect]>),
+            RevealThen {
+                reveal_then: &'static [Effect],
+            },
+            Impact(crate::combat::Impact),
+            RemoveThen {
+                remove: crate::Removal,
+                then: crate::combat::Impact,
+            },
+            SharedIncome {
+                each: i16,
+            },
+        }
         match self.body {
-            Body::Instructions(effects) => Some(effects),
+            Body::Instructions(effects) => Some(Consequence::Steps(effects)),
+            Body::RevealThen(reveal_then) => Some(Consequence::RevealThen { reveal_then }),
+            Body::Impact(None, impact) => Some(Consequence::Impact(impact)),
+            Body::Impact(Some(remove), then) => Some(Consequence::RemoveThen { remove, then }),
+            Body::SharedIncome(each) => Some(Consequence::SharedIncome { each }),
             Body::Dynamic(_) => None,
+        }
+    }
+
+    pub fn immediate_impact(&self) -> Option<crate::combat::Impact> {
+        match self.body {
+            Body::Impact(_, impact) => Some(impact),
+            _ => None,
         }
     }
 
     pub fn instructions(&self) -> Option<&[Effect]> {
         match &self.body {
             Body::Instructions(effects) => Some(effects),
-            Body::Dynamic(_) => None,
+            Body::RevealThen(_) | Body::Dynamic(_) | Body::Impact(..) | Body::SharedIncome(_) => {
+                None
+            }
         }
     }
 
@@ -552,7 +654,21 @@ impl Branch {
     pub fn resolve(&self, actions: &mut dyn Actions) -> Result {
         match &self.body {
             Body::Instructions(effects) => actions.queue(effects),
+            Body::RevealThen(effects) => {
+                actions.reveal_source()?;
+                actions.queue(effects)
+            }
             Body::Dynamic(handler) => handler(actions),
+            Body::Impact(remove, impact) => {
+                if let Some(reason) = remove {
+                    actions.remove_from_game(*reason)?;
+                }
+                impact.apply(actions)
+            }
+            Body::SharedIncome(each) => {
+                actions.gain(Side::Runner, *each)?;
+                actions.gain(Side::Corp, *each)
+            }
         }
     }
 

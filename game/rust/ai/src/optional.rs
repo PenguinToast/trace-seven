@@ -63,9 +63,13 @@ impl Seat<'_> {
 
     pub(super) fn can_clear_tag_after(&self, clicks: i64, credits: i64) -> bool {
         let total = self.view.runner.tags + 1;
-        // Run credits expire before the Runner can click to clear a tag.
-        // One extra click covers each missing credit.
-        clicks >= total + (2 * total - credits).max(0)
+        clicks >= self.clicks_to_clear_tags(total, credits)
+    }
+
+    /// Assume basic actions only, with no run credits after the run ends.
+    /// The Runner can take one credit for each missing credit.
+    pub(crate) fn clicks_to_clear_tags(&self, tags: i64, credits: i64) -> i64 {
+        tags + (self.view.runner.basic_remove_tag_cost() * tags - credits).max(0)
     }
 
     pub(super) fn runner_prompt(&self, a: &Offer) -> Option<i64> {
@@ -75,11 +79,14 @@ impl Seat<'_> {
         let take = |accept| if accept { 121 } else { 0 };
         if let Some(interaction) = &a.interaction {
             return Some(match interaction {
-                Interaction::Search { .. }
+                Interaction::Alternatives { .. }
+                | Interaction::Search { .. }
+                | Interaction::SwapOnAccess { .. }
                 | Interaction::InstallSites(_)
                 | Interaction::ReleaseProgram(_)
                 | Interaction::MoveHost { .. }
                 | Interaction::PlaceAdvancement(_)
+                | Interaction::RecoverAgenda(_)
                 | Interaction::Recover { .. } => return None,
                 Interaction::EffectsGroup(mask) => self.partition_value(*mask)?,
                 Interaction::VirusPayment { on_source } => take(*on_source),
@@ -195,10 +202,14 @@ impl Seat<'_> {
         {
             return Some(take(false));
         }
-        rules(source)?.ai.iter().find_map(|h| {
-            if matches!(h, Hint::FirstSuccessLook) {
-                return Some(take(true));
-            }
+        let rule = rules(source)?;
+        if let Some(required) = rule.root_install_draw_cost() {
+            return Some(take(self.view.runner.deck >= required));
+        }
+        if rule.first_success_look() {
+            return Some(take(true));
+        }
+        rule.ai.iter().find_map(|h| {
             // Accept an offered installation immediately after the search,
             // or take the free counter increasing the next breach.
             if matches!(
@@ -215,7 +226,6 @@ impl Seat<'_> {
             };
             Some(take(match choice {
                 Optional::PayToBypass => self.bypass(a),
-                Optional::MillToDraw(n) => self.view.runner.deck > i64::from(*n),
                 Optional::PayToAvoidTag => {
                     let safe = self.prefers_tags()
                         && !self.memory.knowledge.tag_plan(self.opponent)
@@ -223,7 +233,9 @@ impl Seat<'_> {
                         && !self
                             .rig()
                             .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Resource));
-                    !(safe || a.credit_cost > 2 && self.can_clear_extra_tag())
+                    !(safe
+                        || a.credit_cost > self.view.runner.basic_remove_tag_cost()
+                            && self.can_clear_extra_tag())
                 }
                 Optional::TagToKeepBadPublicity => {
                     self.view.corp.bad_pub > 0 && self.accept_extra_tag()
@@ -242,6 +254,43 @@ impl Seat<'_> {
 mod tests {
     use super::*;
     use trace7_rules::{Action, Side, puzzle::Position, run::Choice};
+
+    #[test]
+    fn an_optional_draw_needs_a_card_left_after_the_stack_trash() {
+        for count in [1, 2] {
+            let position: Position = serde_json::from_value(serde_json::json!({
+                "id":"stack-cost", "side":"corp", "clicks":3,
+                "target":{"kind":"points"},
+                "corp":{"identity":"the_syndicate_profit_over_principle", "credits":5,
+                    "hand":["nico_campaign"], "deck":["hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker", "credits":5,
+                    "deck":vec!["sure_gamble";count]},
+                "rig":["lago_paranoa_shelter"]
+            }))
+            .unwrap();
+            let mut g = position.open().unwrap();
+            for _ in 0..8 {
+                let menu = g.actions();
+                if menu.contains(&Action::Answer(true)) {
+                    break;
+                }
+                let action = menu
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Install { .. }))
+                    .unwrap_or(Action::Continue);
+                g.apply(action).unwrap();
+            }
+            let menu = g.actions();
+            assert!(menu.contains(&Action::Answer(true)));
+            assert!(menu.contains(&Action::Answer(false)));
+            let view = g.observe(Side::Runner, &menu).unwrap();
+            let answer = menu[choose(&view, ARCHITECT).unwrap()].clone();
+            assert_eq!(answer, Action::Answer(count == 2));
+            g.apply(answer).unwrap();
+            assert_eq!(g.runner.hand.len(), count - 1);
+            assert_eq!(g.runner.discard.len(), count - 1);
+        }
+    }
 
     #[test]
     fn an_offered_counter_is_valuable_only_on_the_accepting_branch() {

@@ -136,11 +136,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "planned_assault",
         &Definition {
-            stack_target: Some(|id| {
-                id.card().kind == trace7_catalog::Kind::Event
-                    && id.card().has_subtype("run")
-                    && !id.card().has_subtype("priority")
-            }),
+            stack_target: Some(|id| id.card().is_run_event() && !id.card().has_subtype("priority")),
             play: &[Effect::Runner(RunnerEffect::SearchStack(
                 crate::selection::StackChoice::PlayMatching,
             ))],
@@ -1670,7 +1666,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "day_job",
         &Definition {
             extra_play_clicks: 3,
-            ai: &[Hint::credits(10)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(10)],
             ..Definition::EMPTY
         },
@@ -1712,7 +1708,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "easy_mark",
         &Definition {
-            ai: &[Hint::credits(3)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(3)],
             ..Definition::EMPTY
         },
@@ -1805,7 +1801,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lucky_find",
         &Definition {
-            ai: &[Hint::credits(9)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(9)],
             ..Definition::EMPTY
         },

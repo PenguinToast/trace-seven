@@ -54,26 +54,30 @@ impl Seat<'_> {
         };
         if let Some(paid) = price {
             let count = printed.min(self.breaks_needed(ice));
-            if per_row > 0 && count > 0 {
-                let batch = self
+            let drain = self.break_drain(ice);
+            if drain > 0 || (per_row > 0 && count > 0) {
+                let strength = self.encounter_strength(ice);
+                let rows = self.breaks_needed(ice);
+                // Use the very same payment as the route. A derez breaks
+                // nothing, and only earlier batches can drain the pool
+                // before the final activation.
+                let quote = self
                     .rig()
-                    .filter_map(|tool| {
-                        let b = rules(tool)?.breaker?;
-                        (self.breaker_price(tool, ice) == Some(paid))
-                            .then_some(break_capacity(b.break_count, count).max(1))
-                    })
-                    .max()
-                    .unwrap_or(1);
-                if paid > 0 {
-                    charge.between = per_row * ((count - 1) / batch * batch) as i64;
+                    .filter_map(|tool| self.breaker_quote_at(tool, ice, strength, rows))
+                    .filter(|q| q.credits == paid)
+                    .max_by_key(|q| (q.batch.is_none(), q.batch));
+                if let Some(batch) = quote.map_or(Some(NonZeroUsize::MIN), |q| q.batch) {
+                    let batch = batch.get();
+                    if paid > 0 && count > 0 {
+                        charge.between = per_row * ((count - 1) / batch * batch) as i64;
+                    }
+                    charge.after = drain + per_row * count as i64 - charge.between;
                 }
-                charge.after = per_row * count as i64 - charge.between;
             }
-            charge.after += self.break_drain(ice);
         }
         for r in ice.subs.iter().filter(|r| !r.fired && !r.broken) {
             charge.gain += r.effect.runner_gain.unwrap_or(0);
-            charge.unbroken += r.effect.credit_loss.unwrap_or(0);
+            charge.unbroken += r.credit_loss().unwrap_or(0);
         }
         charge
     }
@@ -110,12 +114,10 @@ impl Seat<'_> {
     }
 
     pub(super) fn native_break(&self, ice: &Seen, count: usize) -> Option<(i64, i64)> {
-        if self.view.runner.tags > 0
-            && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWhileUntagged))
-        {
+        if count == 0 {
             return None;
         }
-        routes::printed_price(ice, count)
+        Some(ice.printed_break(&self.view.runner)?.price(count))
     }
 }
 

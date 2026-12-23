@@ -1,4 +1,4 @@
-use crate::shared::prelude::*;
+use crate::{behavior::Scoring, shared::prelude::*};
 
 const HANH_DRAW: u8 = 2;
 
@@ -6,6 +6,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "word_on_the_street",
         &Definition {
+            scoring: Some(&Scoring {
+                forfeitable: false,
+                ..Scoring::CORP_EFFECT
+            }),
             modifiers: &[Modifier::PenaltyOnSameTurnScore(-1)],
             reactions: &[Reaction::when(Event::Scored, |g| {
                 !g.subject_installed_this_turn()

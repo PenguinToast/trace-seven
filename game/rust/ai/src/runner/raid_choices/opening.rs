@@ -12,40 +12,23 @@ pub(super) fn search(p: &impl Visible) -> bool {
 }
 
 fn refill(p: &impl Visible) -> Option<(i64, i64)> {
-    rules(p)?.ai.iter().find_map(|h| match h {
-        Hint::ClearOrDraw { tags, cards } => Some((i64::from(*tags), i64::from(*cards))),
-        _ => None,
-    })
+    rules(p)?.clear_or_draw()
 }
 
 fn opening_payout(offer: &Offer) -> bool {
     if offer.kind != "play" || offer.early_answer || cost(offer) < 5 {
         return false;
     }
-    rules(offer).is_some_and(|d| {
-        d.ai.iter().any(|hint| match hint {
-            Hint::Refill {
-                credits,
-                draw: 0,
-                lose_click: false,
-            } => i64::from(*credits) >= cost(offer) + 4,
-            _ => false,
-        })
-    })
+    rules(offer)
+        .and_then(Definition::refill)
+        .is_some_and(|terms| terms.cash_only() && terms.credits >= cost(offer) + 4)
 }
 
 fn power_account(p: &impl Visible) -> bool {
     rules(p).is_some_and(|d| {
-        d.abilities.iter().any(|a| matches!(a.cost, Cost::Power(1)))
-            && d.ai.iter().any(|h| {
-                matches!(
-                    h,
-                    Hint::EconomyAction {
-                        mode: None,
-                        payout: Payout::Fixed(2..)
-                    }
-                )
-            })
+        d.income_abilities().any(|(a, payout)| {
+            matches!(a.cost, Cost::Power(1)) && matches!(payout, Payout::Fixed(2..))
+        })
     })
 }
 
@@ -154,12 +137,9 @@ impl Seat<'_> {
         self.rig()
             .filter(|p| !p.suppressed && p.counters.power > 0 && power_account(*p))
             .filter_map(rules)
-            .flat_map(|d| d.ai)
-            .filter_map(|hint| match hint {
-                Hint::EconomyAction {
-                    mode: None,
-                    payout: Payout::Fixed(n),
-                } => Some(i64::from(*n)),
+            .flat_map(Definition::income_abilities)
+            .filter_map(|(a, payout)| match (a.cost, payout) {
+                (Cost::Power(1), Payout::Fixed(n)) => Some(i64::from(n)),
                 _ => None,
             })
             .max()
@@ -181,7 +161,10 @@ impl Seat<'_> {
         if self.view.phase == "choice" {
             if let Some((count, _)) = self.view.focus.as_ref().and_then(refill) {
                 let clear = r.tags >= count
-                    || (r.tags > 0 && (r.deck == 0 || self.clicks == 0 || self.credits < 2));
+                    || (r.tags > 0
+                        && (r.deck == 0
+                            || self.clicks == 0
+                            || self.credits < r.basic_remove_tag_cost()));
                 let mode = if clear { "remove-tags" } else { "draw" };
                 if let Some(answer) = menu.iter().position(|a| a.mode.as_deref() == Some(mode)) {
                     return Some(answer);

@@ -232,10 +232,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "coalescence",
         &Definition {
-            ai: &[crate::ai::Hint::EconomyAction {
-                mode: None,
-                payout: crate::ai::Payout::Fixed(2),
-            }],
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
             reactions: &[Reaction::fixed(Event::Installed)],
             timing: crate::eligibility::Timing {
@@ -250,7 +246,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 blocked_at_ice: Some(crate::ability::QuickTarget::Encounter),
                 ..Offer::gain(2)
             })
-            .requires(Requirement::OwnTurn)],
+            .requires(Requirement::OwnTurn)
+            .income()],
             ..Definition::EMPTY
         },
     ),

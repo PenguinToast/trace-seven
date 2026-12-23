@@ -38,10 +38,7 @@ impl Seat<'_> {
             let (hit, payment) = d.timing.preventable_damage?;
             if hit == 0
                 || payment == 0
-                || !d.requires.contains(&Condition::SuccessfulLastTurn)
-                || d.requires
-                    .iter()
-                    .any(|c| matches!(c,Condition::Threat(n) if threat<i64::from(*n)))
+                || !trace7_rules::play::PlayForecast::success_response(d, threat)
             {
                 return None;
             }

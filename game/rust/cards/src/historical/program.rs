@@ -138,7 +138,7 @@ const fn disposable(class: Class) -> Definition {
     }
 }
 
-const fn power_break(class: Class, amount: u8) -> Breaker {
+const fn power_break(class: Class, amount: usize) -> Breaker {
     Breaker {
         payment: BreakPayment::Power(1),
         ..fixed(class, 0, amount, 1, 1)
@@ -1007,7 +1007,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "laamb",
         &Definition {
             decline_encounter: true,
-            breaker: Some(fixed(Class::Barrier, 2, u8::MAX, 3, 6)),
+            breaker: Some(unlimited(Class::Barrier, 2, 3, 6)),
             reactions: PAINTERS,
             triggers: &[when(Event::EncounteredIce, |_| {
                 paint(&Key("barrier"), |g| paint_ice(g, Class::Barrier))
@@ -1597,7 +1597,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::StealthPump(7)],
             abilities: &[encounter(
                 Cost::Stealth(1),
-                Encounter::Interface(u8::MAX),
+                Encounter::Interface(BreakLimit::Any),
                 |_| Offer {
                     badge: Badge::Hidden,
                     ..Offer::new(Key("Break any number"))
@@ -1948,7 +1948,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             breaker: Some(Breaker {
                 payment: BreakPayment::TrashSelf,
-                ..fixed(Class::Ap, 0, u8::MAX, 0, 0)
+                ..unlimited(Class::Ap, 0, 0, 0)
             }),
             prevention: Some(DEUS_X),
             ..Definition::EMPTY
@@ -1959,7 +1959,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             breaker: Some(Breaker {
                 payment: BreakPayment::TrashSelf,
-                ..fixed(Class::Destroyer, 0, u8::MAX, 1, 2)
+                ..unlimited(Class::Destroyer, 0, 1, 2)
             }),
             ..Definition::EMPTY
         },
@@ -2067,7 +2067,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cradle",
         &Definition {
-            breaker: Some(fixed(Class::CodeGate, 2, u8::MAX, 0, 0)),
+            breaker: Some(unlimited(Class::CodeGate, 2, 0, 0)),
             strength: Some(|p| -p.grip()),
             ..Definition::EMPTY
         },
@@ -2139,7 +2139,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gs_sherman_m3",
         &Definition {
-            breaker: Some(fixed(Class::Barrier, 2, u8::MAX, 2, 3)),
+            breaker: Some(unlimited(Class::Barrier, 2, 2, 3)),
             modifiers: &[Modifier::MemoryWaivedAtLink(2)],
             ..Definition::EMPTY
         },
@@ -2147,7 +2147,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gs_shrike_m2",
         &Definition {
-            breaker: Some(fixed(Class::Sentry, 2, u8::MAX, 2, 3)),
+            breaker: Some(unlimited(Class::Sentry, 2, 2, 3)),
             modifiers: &[Modifier::MemoryWaivedAtLink(2)],
             ..Definition::EMPTY
         },
@@ -2155,7 +2155,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gs_striker_m1",
         &Definition {
-            breaker: Some(fixed(Class::CodeGate, 2, u8::MAX, 2, 3)),
+            breaker: Some(unlimited(Class::CodeGate, 2, 2, 3)),
             modifiers: &[Modifier::MemoryWaivedAtLink(2)],
             ..Definition::EMPTY
         },
@@ -2178,11 +2178,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "magnum_opus",
         &Definition {
-            ai: &[Hint::EconomyAction {
-                mode: None,
-                payout: Payout::Fixed(2),
-            }],
-            abilities: &[click(&[Effect::Gain(2)], |_| Offer::gain(2))],
+            abilities: &[click(&[Effect::Gain(2)], |_| Offer::gain(2)).income()],
             ..Definition::EMPTY
         },
     ),
@@ -2227,7 +2223,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "morning_star",
         &Definition {
-            breaker: Some(fixed(Class::Barrier, 1, u8::MAX, 0, 0)),
+            breaker: Some(unlimited(Class::Barrier, 1, 0, 0)),
             ..Definition::EMPTY
         },
     ),

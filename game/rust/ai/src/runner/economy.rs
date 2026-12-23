@@ -15,40 +15,18 @@ impl Income {
     pub(super) fn from_print(print: PrintId, offer: Option<&Offer>) -> Option<Self> {
         let def = definition(print)?;
         if print.card().kind != Kind::Event
-            || !def.requires.is_empty()
+            || def.has_play_restrictions()
             || !def.pay_extra.is_empty()
             || print.card().has_subtype("run")
             || print.card().has_subtype("terminal")
         {
             return None;
         }
-        let mut credits = 0;
-        let mut draw = 0;
-        if def.play.is_empty() {
-            for h in def.ai {
-                if let Hint::Refill {
-                    credits: value,
-                    draw: cards,
-                    lose_click: false,
-                } = h
-                {
-                    credits = i64::from(*value);
-                    draw = i64::from(*cards);
-                }
-            }
+        let terms = def.play_economy();
+        if !terms.direct() {
+            return None;
         }
-        for effect in def.play {
-            match effect {
-                Effect::RunnerPile(trace7_rules::cards::selection::RunnerPile::VirusOnCorp) => {}
-                Effect::Gain(n) => credits += i64::from(*n),
-                Effect::Draw(n) => draw += i64::from(*n),
-                Effect::GainAndDraw { credits: n, cards } => {
-                    credits += i64::from(*n);
-                    draw += i64::from(*cards);
-                }
-                _ => return None,
-            }
-        }
+        let (credits, draw) = (terms.credits, terms.draw);
         let cost = offer.map_or_else(|| i64::from(print.card().cost.unwrap_or(0)), cost);
         let clicks = offer.map_or_else(
             || i64::from(trace7_rules::printed_play_clicks(print)),
@@ -201,12 +179,7 @@ impl Seat<'_> {
             .filter(|p| !p.suppressed)
             .filter_map(|p| {
                 let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
-                definition(id)?.ai.iter().find_map(|h| match h {
-                    Hint::StartDamagePerAdvancement(n) => {
-                        Some(p.counters.advancement * i64::from(*n))
-                    }
-                    _ => None,
-                })
+                definition(id)?.start_damage(p.counters.advancement)
             })
             .sum()
     }
@@ -262,7 +235,7 @@ impl Seat<'_> {
                 if grip < safe && runner.basic_draw_rewards[0] > 0 {
                     return 74;
                 }
-                if runner.tags > 0 && self.credits < 2 {
+                if runner.tags > 0 && self.credits < runner.basic_remove_tag_cost() {
                     return 0;
                 }
             }
@@ -437,7 +410,7 @@ impl Seat<'_> {
 
     pub(super) fn income_draw(
         ability: &trace7_rules::cards::ability::Ability,
-        mut power: i64,
+        power: i64,
     ) -> Option<Income> {
         let Cost::Click(clicks) = ability.cost else {
             return None;
@@ -445,26 +418,9 @@ impl Seat<'_> {
         if ability.requirement.is_some() {
             return None;
         }
-        let (mut credits, mut draw) = (0, 0);
-        for effect in ability.effects() {
-            match effect {
-                Effect::Gain(n) => credits += i64::from(*n),
-                Effect::Draw(n) => draw += i64::from(*n),
-                Effect::Runner(RunnerEffect::DrawPerPower { credit_change }) => {
-                    draw += power;
-                    credits += power * i64::from(*credit_change)
-                }
-                Effect::Runner(RunnerEffect::DepletePower(n)) => {
-                    power = (power - i64::from(*n)).max(0)
-                }
-                Effect::GainAndDraw { credits: n, cards } => {
-                    credits += i64::from(*n);
-                    draw += i64::from(*cards)
-                }
-                _ => return None,
-            }
-        }
-        (draw > 0 && credits > 0).then_some(Income {
+        let terms = ability.economy(power.try_into().ok()?);
+        let (credits, draw) = (terms.credits, terms.draw);
+        (terms.direct() && draw > 0 && credits > 0).then_some(Income {
             cost: 0,
             credits,
             draw,

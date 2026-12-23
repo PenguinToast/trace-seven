@@ -283,19 +283,16 @@ impl Seat<'_> {
             return Some(if useful { 124 } else { 0 });
         }
         if d.triggers.iter().any(|t| t.on == Event::AccessedInstalled)
-            && let Some((amount, price)) = d.ai.iter().find_map(|h| {
-                if let Hint::RezzedAccessDamage { amount, credits } = *h {
-                    Some((amount, credits))
-                } else {
-                    None
-                }
-            })
-            && price > 0
+            && let Some(hit) = d.rezzed_damage()
+            && hit.credits > 0
         {
             return Some(
-                if local.is_some() && approach.is_some() && bank >= i64::from(price) && !stopped(s)
+                if local.is_some()
+                    && approach.is_some()
+                    && bank >= i64::from(hit.credits)
+                    && !stopped(s)
                 {
-                    if usize::from(amount) > v.runner.hand_size {
+                    if usize::from(hit.amount) > v.runner.hand_size {
                         145
                     } else {
                         92
@@ -330,13 +327,7 @@ impl Seat<'_> {
             });
         }
         if let Some(yes) = a.answer {
-            let access_price = d.ai.iter().find_map(|h| match h {
-                Hint::AccessOrClicks { credits } | Hint::RezzedAccessDamage { credits, .. } => {
-                    Some(i64::from(*credits))
-                }
-                _ => None,
-            });
-            if let Some(price) = access_price
+            if let Some(price) = d.access_damage_price().map(i64::from)
                 && price > 0
                 && self.view.accessing.is_some()
             {

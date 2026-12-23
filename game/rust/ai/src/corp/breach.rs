@@ -109,28 +109,25 @@ impl Seat<'_> {
         {
             draws += i64::from(bonus);
         }
-        let source_bonus = |e: &Effect, counters: i64| match e {
-            Effect::StartRun(spec) if attacks(spec.target, name) => match spec.extra_access {
+        let source_bonus = |spec: &trace7_rules::cards::Run, counters: i64| {
+            if !attacks(spec.target, name) {
+                return 0;
+            }
+            match spec.extra_access {
                 Access::Virus => counters,
                 Access::Extra(n) => i64::from(n),
                 Access::UnusedMemory(n) => {
                     (runner.max_memory - runner.memory).clamp(0, i64::from(n))
                 }
                 _ => 0,
-            },
-            _ => 0,
+            }
         };
-        if let Some(source) = live
+        if let Some(run) = live
             .and_then(|r| r.source)
             .filter(|s| s.card().kind == Kind::Event)
-            .and_then(definition)
+            .and_then(|_| live?.instruction.as_ref())
         {
-            best = source
-                .play
-                .iter()
-                .map(|e| source_bonus(e, 0))
-                .max()
-                .unwrap_or(0);
+            best = source_bonus(run, 0);
         }
         for card in self.rig().filter(|p| !p.suppressed) {
             let viruses = if purged { 0 } else { card.counters.virus };
@@ -151,9 +148,15 @@ impl Seat<'_> {
                     _ => 0,
                 };
             }
-            if live.is_none_or(|r| r.source_handle.as_ref() == Some(&card.uid)) {
-                for e in def.abilities.iter().flat_map(|a| a.effects()) {
-                    best = best.max(source_bonus(e, viruses));
+            if let Some(current) = live {
+                if current.source_handle.as_ref() == Some(&card.uid)
+                    && let Some(run) = current.instruction.as_ref()
+                {
+                    best = best.max(source_bonus(run, viruses));
+                }
+            } else {
+                for (_, step) in def.run_abilities() {
+                    best = best.max(source_bonus(step.run, viruses));
                 }
             }
             for e in effects(id, breach) {
@@ -601,10 +604,12 @@ impl Seat<'_> {
                     .filter_map(|p| p.id)
                     .filter_map(|id| {
                         let d = definition(id)?;
-                        d.abilities.iter().flat_map(|a| a.effects()).any(|e| {
-                            matches!(e, Effect::StartRun(spec) if matches!(spec.target, Target::Rd)
-                                && matches!(spec.extra_access, Access::Virus))
-                        }).then_some(id)
+                        d.run_abilities()
+                            .any(|(_, step)| {
+                                step.run.target == Target::Rd
+                                    && step.run.extra_access == Access::Virus
+                            })
+                            .then_some(id)
                     })
                     .flat_map(|id| effects(id, Event::SuccessfulRdEnded))
                     .filter_map(|e| match e {

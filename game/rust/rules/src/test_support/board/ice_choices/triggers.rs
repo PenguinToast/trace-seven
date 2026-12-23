@@ -391,6 +391,35 @@ fn optional_advancement_on_encounter_respects_target_cost_and_threshold() {
 }
 
 #[test]
+fn satellite_grid_cannot_pay_the_mestnichestvo_advance_cost() {
+    for n in [0, 1] {
+        let mut g = table();
+        let ice = rez(&mut g, "mestnichestvo", "hq");
+        rez(&mut g, "satellite_grid", "hq");
+        g.piece_mut(ice).unwrap().advancement = n;
+        let mut offered = false;
+        through(
+            &mut g,
+            |_, actions| {
+                let yes = Action::Answer(true);
+                if actions.contains(&yes) {
+                    offered = true;
+                    Some(yes)
+                } else {
+                    None
+                }
+            },
+            clear,
+        );
+        assert_eq!(offered, n > 0);
+        assert_eq!(g.runner.credits, 30 - 3 * n);
+        let card = g.piece(ice).unwrap();
+        assert_eq!(card.advancement, 0);
+        assert_eq!(g.advancement(card), 1);
+    }
+}
+
+#[test]
 fn encounter_costs_resolve_before_the_first_printed_instruction() {
     use Choice::{AcceptTag, EndRun, Pay, Resolve, Spend};
     use trace7_cards::ice::Penalty;

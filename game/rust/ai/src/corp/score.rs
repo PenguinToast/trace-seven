@@ -10,7 +10,10 @@ use distinct::{ActionType, Bonus, Pattern};
 use trace7_rules::cards::{
     CorpEffect,
     ability::Cost,
-    orders::{AmountHint, LocalAdvancement, LocalCards, Orders, Placement, Rule},
+    orders::{
+        Amount, Benefit, Install, Installed, LocalAdvancement, LocalCards, Orders, Placement, Rule,
+        TagPayment,
+    },
 };
 
 pub(super) struct Line<'a> {
@@ -30,13 +33,9 @@ pub(super) struct Line<'a> {
     quality: (i64, i64, i64, i64, i64),
 }
 
-fn amount(d: &Definition) -> bool {
-    matches!(d.order_rule, Some(Rule::AmountHint(AmountHint::Advance)))
-}
-
 pub(super) fn placement(action: &Offer) -> bool {
     rules(action).is_some_and(|d| {
-        amount(d)
+        d.tag_placement().is_some()
             || assets::public_transfer(d).is_some()
             || recycle::capacity(d).is_some()
             || d.ai
@@ -98,7 +97,7 @@ pub(crate) fn discount(card: &Seen) -> i64 {
 
 #[derive(Clone, Copy)]
 enum Move {
-    Advance(i64),
+    Advance(Option<fn(usize) -> i16>),
     Place(i64),
     Recycle(i64),
     /// Hidden support must be rezzed before the *first* double.
@@ -106,7 +105,7 @@ enum Move {
         amount: i64,
         setup: Option<usize>,
     },
-    Tags,
+    Tags(&'static Amount),
     Boost(i64),
     Install,
     Discount(i64),
@@ -131,7 +130,7 @@ struct Progress {
     need: i64,
     credits: i64,
     clicks: i64,
-    tags: i64,
+    physical_tags: i64,
     counters: i64,
     spent: i64,
     first: Option<usize>,
@@ -240,7 +239,12 @@ impl Search<'_, '_> {
             }
             let add = match step.movement {
                 Move::Advance(income) if state.installed => {
-                    next.credits += income + if state.counters == 0 { self.refund } else { 0 };
+                    if let Some(amount) = income {
+                        next.credits += i64::from(amount((state.counters + 1) as usize));
+                    }
+                    if state.counters == 0 {
+                        next.credits += self.refund;
+                    }
                     1
                 }
                 Move::Install if !state.installed => {
@@ -268,12 +272,39 @@ impl Search<'_, '_> {
                     next.played_double = true;
                     amount
                 }
-                Move::Tag(n) if state.tags < state.need => {
-                    next.tags += n;
+                Move::Tag(n) => {
+                    next.physical_tags += n;
+                    let mut discount = 0;
+                    if self.target.variable_requirement.is_some() {
+                        let requirement = |physical| {
+                            self.seat.projected_requirement(
+                                self.target,
+                                self.seat.stats_after_tags(physical),
+                            )
+                        };
+                        let Some((before, after)) =
+                            requirement(state.physical_tags).zip(requirement(next.physical_tags))
+                        else {
+                            continue;
+                        };
+                        discount = before - after;
+                    }
+                    if discount <= 0
+                        && self
+                            .seat
+                            .view
+                            .runner
+                            .effective_tags_with(state.physical_tags)
+                            >= state.need
+                    {
+                        continue;
+                    }
+                    next.need -= discount;
                     0
                 }
-                Move::Tags if state.installed => {
-                    let limit = next.credits.min(state.tags);
+                Move::Tags(rule) if state.installed => {
+                    let budget = self.seat.tag_budget(next.credits, state.physical_tags);
+                    let limit = i64::from((rule.limit)(budget));
                     if limit <= 0 {
                         continue;
                     }
@@ -291,8 +322,19 @@ impl Search<'_, '_> {
                             n = n.max(i64::from(base) + k * bonus - state.counters);
                         }
                     }
-                    next.credits -= n;
-                    n
+                    let Some(quote) = i16::try_from(n)
+                        .ok()
+                        .and_then(|x| rule.quote_for(budget, x))
+                    else {
+                        continue;
+                    };
+                    let payment = quote.tag_payment();
+                    next.credits -= i64::from(payment.credits);
+                    next.physical_tags -= i64::from(payment.remove);
+                    let Some(added) = placement_count(&quote.then, !self.installing) else {
+                        continue;
+                    };
+                    added
                 }
                 _ => continue,
             };
@@ -407,8 +449,8 @@ impl Seat<'_> {
             let Some(d) = rules(p) else { return false };
             if let [Effect::GainClicks(n)] = d.play
                 && let Some(face) = printed(p)
-                && d.requires.is_empty()
-                && need <= 1 + i64::from(*n) - i64::from(face.has_subtype("double"))
+                && !d.has_play_restrictions()
+                && need <= 2 + i64::from(*n) - p.print().map_or(1, play_clicks)
                 && i64::from(face.cost.unwrap_or_default()) + advance(need) <= credits
             {
                 return true;
@@ -486,22 +528,37 @@ impl Seat<'_> {
             .map(|x| x.1)
     }
 
-    /// The operation costs one click and the agenda's printed points
-    /// in both credits and tags. An unspent tag supplies the initial
-    /// advancement counter.
-    fn recoverable(&self, target: &Seen, cost: i64, clicks: i64) -> bool {
-        if self.credits < cost
-            || self.view.runner.tags < cost
-            || self.blocks_same_turn_score(target)
-        {
+    /// Forecast the post-payment installation using the same benefit as
+    /// resolution. A spent final counter may leave the Runner tagged.
+    fn recoverable(
+        &self,
+        target: &Seen,
+        payment: TagPayment,
+        install: &Install,
+        clicks: i64,
+    ) -> bool {
+        let runner = &self.view.runner;
+        let remaining = runner.tags - i64::from(payment.remove);
+        let credits = self.credits - i64::from(payment.credits);
+        if !agenda(target) || remaining < 0 || credits < 0 || self.blocks_same_turn_score(target) {
             return false;
         }
-        let extra = i64::from(self.view.runner.tags > cost);
-        let Some(requirement) = printed(target).and_then(|f| f.advancement) else {
+        let extra = match install.after.and_then(|after| {
+            after(Installed {
+                source_advancement: 0,
+                removable_tags: card_tags(remaining),
+                tagged: runner.tagged_with(remaining),
+            })
+        }) {
+            Some(Benefit::Advance(n)) => i64::from(n),
+            _ => 0,
+        };
+        let Some(required) = self.projected_requirement(target, self.stats_after_tags(remaining))
+        else {
             return false;
         };
-        let needed = (i64::from(requirement) - extra).max(0);
-        needed <= clicks.min(self.credits - cost)
+        let needed = (required - extra).max(0);
+        needed <= clicks.min(credits)
     }
 
     pub(super) fn recover_agenda(&self) -> Option<usize> {
@@ -511,33 +568,40 @@ impl Seat<'_> {
         {
             return None;
         }
-        let index = self.view.offers.iter().position(|a| {
-            legal(a)
-                && a.kind == "play"
-                && rules(a)
-                    .and_then(|d| d.amount)
-                    .is_some_and(|x| x.purpose == "recoverAgenda")
-        })?;
-        self.view
-            .runner
-            .scored
-            .iter()
-            .any(|p| {
+        let budget = self.tag_budget(self.credits, self.view.runner.tags);
+        self.view.offers.iter().position(|a| {
+            if !legal(a) || a.kind != "play" {
+                return false;
+            }
+            let Some((amount, install)) = rules(a).and_then(Definition::agenda_recovery) else {
+                return false;
+            };
+            self.view.runner.scored.iter().any(|p| {
                 printed(p)
                     .and_then(|c| c.points)
-                    .is_some_and(|points| self.recoverable(p, i64::from(points), self.clicks - 1))
+                    .and_then(|points| amount.quote_for(budget, points))
+                    .is_some_and(|quote| {
+                        self.recoverable(
+                            p,
+                            quote.tag_payment(),
+                            install,
+                            self.clicks - a.click_cost.max(1),
+                        )
+                    })
             })
-            .then_some(index)
+        })
     }
 
     pub(super) fn recovery_price(&self, a: &Offer) -> Option<i64> {
-        if a.pick_purpose != Some("recoverAgenda") {
+        let Some(trace7_rules::observation::Interaction::RecoverAgenda(payment)) = &a.interaction
+        else {
             return None;
-        }
+        };
+        let (_, install) = rules(self.view.focus.as_ref()?)?.agenda_recovery()?;
         let price = a.amount?;
         let reachable = self.view.runner.scored.iter().any(|p| {
             printed(p).and_then(|c| c.points).map(i64::from) == Some(price)
-                && (self.level != ARCHITECT || self.recoverable(p, price, self.clicks))
+                && (self.level != ARCHITECT || self.recoverable(p, *payment, install, self.clicks))
         });
         Some(if reachable { price + 3 } else { -1 })
     }
@@ -611,14 +675,7 @@ impl Seat<'_> {
                 || self.credits == 0
                 || restricted.is_some_and(|h| h.advance))
         {
-            let extra = rules(target)
-                .and_then(|d| {
-                    d.ai.iter().find_map(|h| match *h {
-                        Hint::AdvanceIncome(n) => Some(i64::from(n)),
-                        _ => None,
-                    })
-                })
-                .unwrap_or(0);
+            let extra = rules(target).and_then(Definition::advancement_income);
             steps.push(Step {
                 index: advance,
                 movement: Move::Advance(extra),
@@ -801,8 +858,8 @@ impl Seat<'_> {
                     continue;
                 }
                 Move::Place(n)
-            } else if amount(d) {
-                Move::Tags
+            } else if let Some(amount) = d.tag_placement() {
+                Move::Tags(amount)
             } else if let [Effect::GainClicks(n)] = d.play {
                 Move::Boost(i64::from(*n))
             } else {
@@ -810,17 +867,18 @@ impl Seat<'_> {
             };
             let index = self.offer("play", p);
             let price = index.map_or(i64::from(face.cost.unwrap_or_default()), |i| cost(&acts[i]));
-            let clicks = index.map_or(if face.has_subtype("double") { 2 } else { 1 }, |i| {
-                acts[i].click_cost.max(1)
-            });
+            let clicks = index.map_or_else(
+                || p.print().map_or(1, play_clicks),
+                |i| acts[i].click_cost.max(1),
+            );
             // The current menu can omit a double on the last click or
             // a tool that becomes affordable later in the forecast.
             // Check why it was absent using the observed budget.
             if index.is_none()
-                && (!d.requires.is_empty()
+                && (d.has_play_restrictions()
                     || price <= self.view.corp.credits
                         && clicks <= self.view.corp.clicks
-                        && !matches!(movement, Move::Tags)
+                        && !matches!(movement, Move::Tags(_))
                         && !restricted.is_some_and(|h| h.operation))
             {
                 continue;
@@ -864,8 +922,20 @@ impl Seat<'_> {
                 });
             }
         }
-        if steps.iter().any(|s| matches!(s.movement, Move::Tags)) {
+        let tagged_placement = steps.iter().any(|s| matches!(s.movement, Move::Tags(_)));
+        if tagged_placement || target.variable_requirement.is_some() {
             for (index, copies, n) in self.stored_tags() {
+                if !tagged_placement
+                    && !self
+                        .projected_requirement(
+                            target,
+                            self.stats_after_tags(self.view.runner.tags + n),
+                        )
+                        .zip(target.advancement)
+                        .is_some_and(|(after, before)| after < before)
+                {
+                    continue;
+                }
                 steps.push(Step {
                     index: Some(index),
                     movement: Move::Tag(n),
@@ -986,7 +1056,8 @@ impl Seat<'_> {
         let extra = steps
             .iter()
             .map(|s| match s.movement {
-                Move::Tags => self.credits,
+                Move::Tags(_) => self.credits,
+                Move::Tag(n) => s.copies * n,
                 Move::Recycle(n)
                 | Move::Place(n)
                 | Move::DoublePlacement { amount: n, .. }
@@ -1009,13 +1080,22 @@ impl Seat<'_> {
                 let Move::Advance(income) = s.movement else {
                     return false;
                 };
-                let refund = if p.counters.advancement == 0 {
-                    self.bank().refund
-                } else {
-                    0
-                };
+                let mut bank = self.credits;
                 s.index.is_some()
-                    && self.credits >= s.price.max(need * s.price - (need - 1) * income - refund)
+                    && (0..need).all(|step| {
+                        if bank < s.price {
+                            return false;
+                        }
+                        bank -= s.price;
+                        let counters = p.counters.advancement + step;
+                        if counters == 0 {
+                            bank += self.bank().refund;
+                        }
+                        if let Some(amount) = income {
+                            bank += i64::from(amount((counters + 1) as usize));
+                        }
+                        true
+                    })
             });
         if !funded {
             for (i, a) in self.view.offers.iter().enumerate() {
@@ -1068,7 +1148,7 @@ impl Seat<'_> {
             need,
             credits: self.credits,
             clicks: self.clicks,
-            tags: self.view.runner.tags,
+            physical_tags: self.view.runner.tags,
             counters: p.counters.advancement,
             spent: 0,
             first: None,
@@ -1141,8 +1221,8 @@ impl Seat<'_> {
         for (print, copies) in self.remaining_corp_deck()? {
             let Some(d) = definition(print) else { continue };
             if print.card().kind != Kind::Operation
-                || print.card().has_subtype("double")
-                || !d.requires.is_empty()
+                || play_clicks(print) > 1
+                || d.has_play_restrictions()
                 || !matches!(d.play, [Effect::GainClicks(_)])
             {
                 continue;

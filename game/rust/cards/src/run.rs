@@ -1,5 +1,5 @@
 //! Run targets, rewards, approach payments and access counts.
-use crate::{Definition, Event};
+use crate::{Definition, Effect, Event};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 
@@ -93,7 +93,82 @@ impl RunNotes {
     };
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// One unconditional run in the printed resolution order. A conditional
+/// follow-up belongs to `run.follow_up` and is never an independent opening.
+#[derive(Clone, Copy)]
+pub struct RunStep {
+    pub run: &'static Run,
+    /// A previous run from this action must finish before this one starts.
+    pub after_run: bool,
+    /// Instructions between the preceding run (or the action) and this run.
+    before: &'static [Effect],
+}
+
+impl RunStep {
+    pub fn click_refund(self) -> u8 {
+        self.before.iter().fold(0, |total, effect| match effect {
+            Effect::GainClicks(n) => total.saturating_add(*n),
+            _ => total,
+        })
+    }
+
+    pub fn takes_tag(self) -> bool {
+        self.before
+            .iter()
+            .any(|e| matches!(e, Effect::UnpreventableTag(1..)))
+    }
+}
+
+/// A borrowed view over the same effects the rules execute. The first
+/// server quote must not include a later run's costs, refunds or targets.
+#[derive(Clone, Copy)]
+pub struct RunSteps {
+    remaining: &'static [Effect],
+    after_run: bool,
+}
+
+impl RunSteps {
+    pub(crate) fn new(remaining: &'static [Effect]) -> Self {
+        Self {
+            remaining,
+            after_run: false,
+        }
+    }
+
+    /// Conservative forecasts that model only a single run without
+    /// additional instructions must not silently skip a setup decision.
+    pub fn standalone(self) -> Option<&'static Run> {
+        match self.remaining {
+            [Effect::StartRun(run)] if !self.after_run => Some(run),
+            _ => None,
+        }
+    }
+}
+
+impl Iterator for RunSteps {
+    type Item = RunStep;
+
+    fn next(&mut self) -> Option<RunStep> {
+        let (at, run) = self
+            .remaining
+            .iter()
+            .enumerate()
+            .find_map(|(i, effect)| match effect {
+                Effect::StartRun(run) => Some((i, run)),
+                _ => None,
+            })?;
+        let step = RunStep {
+            run,
+            before: &self.remaining[..at],
+            after_run: self.after_run,
+        };
+        self.remaining = &self.remaining[at + 1..];
+        self.after_run = true;
+        Some(step)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Run {
     pub target: Target,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -149,7 +224,7 @@ impl Run {
     };
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FollowUp {
     RetryWithBypass,
     SuccessfulRemote,
@@ -167,7 +242,7 @@ impl FollowUp {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Target {
     Archives,
     Any,
@@ -183,7 +258,7 @@ pub enum Target {
 
 /// A redirect must identify one server. Saved answers retain the existing
 /// Target representation even though targeting filters cannot be destinations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Central {
     Archives,
     Hq,
@@ -203,6 +278,14 @@ pub enum AlternativeBreach {
 }
 
 impl Central {
+    /// HQ and R&D share a single first-success window. An Archives run
+    /// cannot consume it, even when it was the first successful central.
+    pub fn first_hq_or_rd_success(server: &str, succeeded: impl Fn(&str) -> bool) -> bool {
+        let hq = Self::Hq.id();
+        let rd = Self::Rd.id();
+        (server == hq || server == rd) && !succeeded(hq) && !succeeded(rd)
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Self::Archives => "archives",
@@ -264,7 +347,7 @@ impl Redirect {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Access {
     None,
     Bottom,
@@ -307,6 +390,23 @@ impl ApproachOffer {
 }
 
 impl Definition {
+    pub fn pays_after_run(&self) -> bool {
+        self.play_runs()
+            .any(|step| step.run.gain_after > 0 || step.run.gain_after_per_passed > 0)
+    }
+
+    pub fn play_runs(&self) -> RunSteps {
+        RunSteps::new(self.play)
+    }
+
+    /// Independent initiating abilities. A later run in the same ability
+    /// is not a second way to launch an attack from the action menu.
+    pub fn run_abilities(&self) -> impl Iterator<Item = (&'static crate::Ability, RunStep)> {
+        self.abilities
+            .iter()
+            .filter_map(|ability| Some((ability, ability.runs().next()?)))
+    }
+
     /// Only local access modifiers and explicitly retained reactions keep
     /// their source when a rezzed upgrade is trashed during access. Other
     /// text on the same card stops applying when it leaves play.
@@ -334,5 +434,38 @@ impl Definition {
             .find(|trigger| trigger.on == Event::ApproachServer)?
             .effect(None)?
             .approach_offer()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_run_cannot_change_the_opening_target_or_fund_its_click_toll() {
+        let mut runs = RunSteps::new(&[
+            Effect::StartRun(Run {
+                target: Target::Hq,
+                ..Run::ANY
+            }),
+            Effect::GainClicks(1),
+            Effect::UnpreventableTag(1),
+            Effect::StartRun(Run {
+                target: Target::Rd,
+                follow_up: Some(FollowUp::RepeatRd { gain: 2 }),
+                ..Run::ANY
+            }),
+        ]);
+        assert!(runs.standalone().is_none());
+        let first = runs.next().unwrap();
+        assert_eq!(first.run.target, Target::Hq);
+        assert!(!first.after_run && !first.takes_tag());
+        assert_eq!(first.click_refund(), 0);
+        let second = runs.next().unwrap();
+        assert_eq!(second.run.target, Target::Rd);
+        assert!(second.after_run && second.takes_tag());
+        assert_eq!(second.click_refund(), 1);
+        // The conditional repeat is decided by the outcome of the R&D run.
+        assert!(runs.next().is_none());
     }
 }

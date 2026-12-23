@@ -234,19 +234,12 @@ impl Seat<'_> {
                                 "movement" | "encounter" | "approach-server" | "approach-ice"
                             )
                     })
-                    .map_or(0, |r| {
-                        let event = r
-                            .source
-                            .and_then(definition)
-                            .and_then(|d| {
-                                d.play.iter().find_map(|e| match e {
-                                    Effect::StartRun(plan) => {
-                                        Some(i64::from(plan.gain_after_success))
-                                    }
-                                    _ => None,
-                                })
-                            })
-                            .unwrap_or_default();
+                    .map_or(0, |_| {
+                        let event = v
+                            .run
+                            .as_ref()
+                            .and_then(|r| r.instruction)
+                            .map_or(0, |p| i64::from(p.gain_after_success));
                         self.successful_run_income() + event
                     });
                 let prize = self.contest_value(site, remaining + income, &bid.uid);
@@ -376,7 +369,7 @@ impl Seat<'_> {
         if bids.len() == 1 {
             return Some(bids[0].index);
         }
-        let clear = |cash: i64| r.tags + (2 * r.tags - cash).max(0) <= r.clicks;
+        let clear = |cash: i64| self.clicks_to_clear_tags(r.tags, cash) <= r.clicks;
         let need_clear = !corp
             && v.run.is_some()
             && r.tags > 0

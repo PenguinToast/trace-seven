@@ -4,7 +4,7 @@ use super::economy::Income;
 use super::*;
 use trace7_rules::{
     Event,
-    cards::{Condition, effects, preventable_damage},
+    cards::{effects, preventable_damage},
 };
 
 #[derive(Default)]
@@ -49,11 +49,7 @@ impl Seat<'_> {
             .filter_map(|&id| {
                 let d = definition(id)?;
                 let (hit, payment) = d.timing.preventable_damage?;
-                (d.requires.contains(&Condition::SuccessfulLastTurn)
-                    && !d
-                        .requires
-                        .iter()
-                        .any(|r| matches!(r,Condition::Threat(n) if threat<i64::from(*n)))
+                (trace7_rules::play::PlayForecast::success_response(d, threat)
                     && self
                         .opponent
                         .is_none_or(|list| self.memory.knowledge.copies(Some(list), id) > 0)
@@ -133,7 +129,7 @@ impl Seat<'_> {
                 continue;
             }
             let spare = self.clicks - 1 - penalty.tags;
-            let clear = fee + 2 * penalty.tags;
+            let clear = fee + self.view.runner.basic_remove_tag_cost() * penalty.tags;
             if spare < 0 {
                 return basic("draw").or_else(|| basic("credit"));
             }

@@ -666,19 +666,17 @@ fn corp_access_reactions(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Resu
             pending.push(CorpInstruction::new(p.uid, event));
         }
     };
-    add(card, Accessed);
-    // A root of Archives is an installed card, not a discard access.
-    if !matches!(choice, Some(Choice::Archives(_))) {
-        add(card, AccessedOutsideArchives);
-    }
-    if installed {
-        add(card, AccessedInstalled);
+    use trace7_cards::combat::AccessSite;
+    let site = if installed {
+        AccessSite::Installed
+    } else if matches!(choice, Some(Choice::Archives(_))) {
+        AccessSite::Archives
     } else {
-        // Set-aside cards are uninstalled even without a breach location.
-        if g.access_position(uid).0 == "rd" {
-            add(card, AccessedFromRd);
-        }
-        add(card, AccessedUninstalled);
+        // A set-aside R&D access may have no breach location.
+        AccessSite::pile(g.access_position(uid).0)
+    };
+    for &event in site.events() {
+        add(card, event);
     }
     if card.id.card().kind == Kind::Agenda {
         if installed && card.faceup {

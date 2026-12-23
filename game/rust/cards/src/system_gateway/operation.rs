@@ -1,13 +1,14 @@
-use crate::behavior::{Damage, Decision, when};
+use crate::behavior::Damage;
+use crate::combat::{Amount, Facts, Hit, Instruction};
 use crate::shared::prelude::*;
 
-const AVOID_TAG: i16 = 8;
+const NEUROSPIKE: Hit = Hit(Damage::Net, Amount::ScoredPoints);
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "government_subsidy",
         &Definition {
-            ai: &[Hint::credits(15)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(15)],
             ..Definition::EMPTY
         },
@@ -22,7 +23,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hedge_fund",
         &Definition {
-            ai: &[Hint::credits(9)],
+            ai: &[Hint::Refill],
             play: &[Effect::Gain(9)],
             ..Definition::EMPTY
         },
@@ -31,17 +32,18 @@ pub(crate) const CARDS: crate::Definitions = &[
         "neurospike",
         &Definition {
             timing: crate::eligibility::Timing {
-                damage_threat: Some(|p| p.can_draw && p.grip < p.scored.max(0) as usize),
+                damage_threat: Some(|p| {
+                    p.can_draw
+                        && p.grip
+                            < NEUROSPIKE.amount(Facts {
+                                scored: p.scored,
+                                ..Default::default()
+                            })
+                }),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            ai: &[Hint::DamagePerPointScored],
             warning: Some(Warning::NoScoredPoints),
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|game| {
-                    let points = game.context().stats.scored_this_turn.max(0);
-                    game.damage(points as usize, Damage::Net)
-                })
-            })],
+            triggers: &[Instruction::Deal(NEUROSPIKE).on(Event::Played)],
             ..Definition::EMPTY
         },
     ),
@@ -61,12 +63,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "public_trail",
         &Definition {
-            ai: &[Hint::TagUnlessPay(AVOID_TAG)],
             requires: &[Condition::SuccessfulLastTurn],
-            triggers: &[when(
-                Event::Played,
-                crate::shared::tag_unless_paid::<AVOID_TAG>,
-            )],
+            triggers: &[Instruction::TagUnlessPaid(crate::combat::TagOffer {
+                credits: 8,
+                tags: 1,
+            })
+            .on(Event::Played)],
             ..Definition::EMPTY
         },
     ),

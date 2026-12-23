@@ -9,7 +9,7 @@ use trace7_rules::cards::ability::Encounter;
 pub(super) use viruses::shared_price;
 
 fn uses_grip(d: &Definition) -> bool {
-    rig::grip_required(d, 0, 1).is_some()
+    rig::manual_cost(d, 0, 1, || 0).is_some_and(|price| price.grip > 0)
         || d.abilities.iter().any(|a| {
             matches!(
                 (a.cost, a.effects()),

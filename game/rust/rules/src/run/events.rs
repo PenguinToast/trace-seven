@@ -329,8 +329,9 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         run.server == "archives" && !g.successful.servers().iter().any(|s| s == "archives");
     let first_hq =
         run.server == "hq" && !g.successful.servers().iter().any(|server| server == "hq");
-    let main = |s: &str| matches!(s, "hq" | "rd");
-    let first_main = main(&run.server) && !g.successful.servers().iter().any(|s| main(s));
+    let first_main = trace7_cards::Central::first_hq_or_rd_success(&run.server, |site| {
+        g.successful.servers().iter().any(|s| s == site)
+    });
     let first_central = central(&run.server) && !g.successful.servers().iter().any(|s| central(s));
     // Follow active-card order. An installed run source keeps its rig slot,
     // while a resolving event follows the rig.

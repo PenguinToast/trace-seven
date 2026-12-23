@@ -18,10 +18,8 @@ impl Seat<'_> {
         if !matches!(a.kind, "advance" | "rez" | "ability") {
             return None;
         }
-        let rate = rules(a)?.ai.iter().find_map(|h| match h {
-            Hint::CashOutPerAdvance(amount) => Some(i64::from(*amount)),
-            _ => None,
-        })?;
+        let d = rules(a)?;
+        let first = d.advancement_cash_out(1)?;
         let (site, card) = self.view.servers.iter().find_map(|site| {
             Some((
                 site,
@@ -29,6 +27,11 @@ impl Seat<'_> {
             ))
         })?;
         let n = card.counters.advancement;
+        let rate = if n == 1 {
+            i64::from(d.advancement_cash_out(2)?) - i64::from(first)
+        } else {
+            i64::from(first)
+        };
         let threatened = self.view.run.as_ref().is_some_and(|r| r.server == site.id);
         Some(match a.kind {
             "ability" if n > 0 => 110,

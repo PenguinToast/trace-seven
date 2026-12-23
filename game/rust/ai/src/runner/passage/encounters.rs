@@ -1,7 +1,7 @@
 //! Consequences which survive a successful break and tools that change
 //! the path through the ice. The same visible rows drive both forecasts.
 use super::*;
-use trace7_rules::cards::{Subroutine, ability::Encounter};
+use trace7_rules::cards::{Subroutine, ability::Encounter, combat::Impact};
 
 fn subs(ice: &Seen) -> &'static [Subroutine] {
     if ice.suppressed {
@@ -11,23 +11,20 @@ fn subs(ice: &Seen) -> &'static [Subroutine] {
 }
 
 pub(in crate::runner) fn payment_lock(ice: &Seen) -> bool {
-    subs(ice).iter().any(
-        |s| matches!(s,Subroutine::Resolve(rows) if rows.contains(&Effect::PreventRunSpending)),
-    )
+    ice.forecast_rows(None)
+        .iter()
+        .any(|row| row.unresolved() && row.effect.no_spend)
 }
 
 pub(in crate::runner) fn encounter_hit(ice: &Seen) -> i64 {
-    if ice.suppressed || ice.counters.advancement == 0 {
+    if ice.suppressed {
         return 0;
     }
-    rules(ice)
-        .into_iter()
-        .flat_map(|d| d.ai)
-        .find_map(|hint| match hint {
-            Hint::AdvancedEncounterDamage(n) => Some(i64::from(*n)),
-            _ => None,
-        })
-        .unwrap_or(0)
+    let impact = rules(ice).and_then(|d| d.ice?.encounter_impact);
+    match impact.and_then(|resolve| resolve(ice.ice_advancement() as usize)) {
+        Some(Impact::Damage(_, amount)) => amount as i64,
+        _ => 0,
+    }
 }
 
 impl Seat<'_> {
@@ -40,9 +37,7 @@ impl Seat<'_> {
                 other.rezzed
                     && !other.suppressed
                     && (scope.allows_source() || other.uid != ice.uid)
-                    && scope
-                        .subtype()
-                        .is_none_or(|kind| printed(other).is_some_and(|p| p.has_subtype(kind)))
+                    && scope.subtype().is_none_or(|kind| other.ice_has_type(kind))
                     && other
                         .subs
                         .iter()

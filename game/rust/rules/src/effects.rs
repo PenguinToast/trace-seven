@@ -3032,7 +3032,7 @@ impl Game {
                 self.extra_break(source, price)
                     .ok_or("Break offer expired")?;
                 crate::pay::ability_pay(self, source, price)?;
-                run::select(self, source, 1)?;
+                run::select(self, source, trace7_cards::ice::BreakLimit::Fixed(1))?;
             }
             (Effect::OfferJackOut { .. }, Action::Answer(true)) => run::jack_out(self)?,
             (

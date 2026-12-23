@@ -4,7 +4,9 @@ use super::*;
 use trace7_rules::cards::{CorpEffect, Event, Orders, condition::Host, effects, rez::Cost};
 
 fn worth(card: &Seen) -> i64 {
-    printed(card).and_then(|c| c.points).map_or(1, i64::from)
+    card.score_value
+        .or_else(|| printed(card).and_then(|c| c.points))
+        .map_or(1, i64::from)
 }
 fn free_rez(d: &Definition) -> bool {
     d.play.iter().any(|e| {
@@ -64,9 +66,9 @@ impl Seat<'_> {
             let Some(face) = printed(tool) else { continue };
             if !matches!(face.kind, Kind::Asset | Kind::Upgrade)
                 || tool.suppressed
-                || !rules(tool).is_some_and(|d| {
-                    matches!(d.rez_cost, Some(Cost::Forfeit { discount: None, .. }))
-                })
+                || !rules(tool)
+                    .and_then(|d| d.rez_cost)
+                    .is_some_and(Cost::requires_forfeit)
             {
                 continue;
             }
@@ -76,7 +78,7 @@ impl Seat<'_> {
             } else {
                 i64::from(face.cost.unwrap_or_default())
             };
-            if !tool.rezzed && !c.scored.iter().any(|p| worth(p) == 1) {
+            if !tool.rezzed && !c.forfeitable_agendas().any(|p| worth(p) == 1) {
                 continue;
             }
             for (target, room) in

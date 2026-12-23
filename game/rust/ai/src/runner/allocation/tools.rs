@@ -18,7 +18,7 @@ enum Restriction {
 #[derive(Clone, Copy)]
 enum Benefit {
     Break {
-        per: u8,
+        per: BreakLimit,
         repeat: bool,
         restriction: Restriction,
     },
@@ -64,7 +64,7 @@ impl<'a> Aid<'a> {
                 uses: 1,
                 clicks: 0,
                 benefit: Benefit::Break {
-                    per: 1,
+                    per: BreakLimit::Fixed(1),
                     repeat: false,
                     restriction: Restriction::Eligible(check),
                 },
@@ -95,7 +95,7 @@ impl<'a> Aid<'a> {
                     uses,
                     clicks: 0,
                     benefit: Benefit::Break {
-                        per: interface.amount,
+                        per: BreakLimit::Fixed(usize::from(interface.amount)),
                         repeat: true,
                         restriction: Restriction::EndRun,
                     },
@@ -118,7 +118,7 @@ impl<'a> Aid<'a> {
                 uses: 1,
                 clicks: 0,
                 benefit: Benefit::Break {
-                    per: u8::MAX,
+                    per: BreakLimit::Any,
                     repeat: false,
                     restriction: Restriction::TraceBypass(floor.max(0)),
                 },
@@ -146,7 +146,7 @@ impl<'a> Aid<'a> {
                     host_only,
                     repeatable,
                 } => (
-                    count,
+                    BreakLimit::Fixed(usize::from(count)),
                     repeatable,
                     match a.requirement {
                         None if host_only => Restriction::Attached,
@@ -156,12 +156,14 @@ impl<'a> Aid<'a> {
                         _ => return None,
                     },
                 ),
-                Encounter::BreakExcept => (u8::MAX, false, Restriction::AfterBreak),
-                Encounter::BreakType { class, count } if a.requirement.is_none() => {
-                    (count, true, Restriction::Type(class))
-                }
+                Encounter::BreakExcept => (BreakLimit::Any, false, Restriction::AfterBreak),
+                Encounter::BreakType { class, count } if a.requirement.is_none() => (
+                    BreakLimit::Fixed(usize::from(count)),
+                    true,
+                    Restriction::Type(class),
+                ),
                 Encounter::ManualBreak(check) if a.requirement.is_none() => {
-                    (1, true, Restriction::Eligible(check))
+                    (BreakLimit::Fixed(1), true, Restriction::Eligible(check))
                 }
                 _ => return None,
             };
@@ -172,7 +174,7 @@ impl<'a> Aid<'a> {
                 Cost::Virus(n) => source.counters.virus.checked_div(i64::from(n))?,
                 _ => return None,
             };
-            (uses > 0 && count > 0).then_some(Self {
+            (uses > 0 && count != BreakLimit::Fixed(0)).then_some(Self {
                 uid: &source.uid,
                 mark: source.marked_ice.as_deref(),
                 pump: if matches!(restriction, Restriction::Type(_)) {
@@ -331,7 +333,7 @@ impl Assist {
                         } else {
                             room
                         };
-                        let width = break_capacity(per, eligible);
+                        let width = per.capacity(eligible);
                         if width == 0 {
                             continue;
                         }

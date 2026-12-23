@@ -6,30 +6,49 @@ use super::{
 };
 use trace7_cards::ice::{CopyScope, Subroutine};
 
-fn eligible(g: &Game, scope: CopyScope) -> impl Iterator<Item = &Piece> {
+fn candidates(g: &Game, source: Uid, scope: CopyScope) -> impl Iterator<Item = &Piece> {
     g.servers
         .iter()
         .flat_map(|site| &site.ice)
-        .filter(move |ice| ice.rezzed && scope.subtype().is_none_or(|sub| g.ice_has_type(ice, sub)))
+        .filter(move |ice| {
+            ice.rezzed
+                && (ice.uid != source || scope.allows_source())
+                && scope.subtype().is_none_or(|sub| g.ice_has_type(ice, sub))
+        })
 }
 
-fn picks(g: &Game, source: Uid, scope: CopyScope) -> impl Iterator<Item = Uid> {
-    eligible(g, scope)
-        .filter(move |p| {
-            (p.uid != source || scope.allows_source()) && live_subroutines(g, p).next().is_some()
-        })
-        .map(|p| p.uid)
+/// Only suppress a mandatory chain if none of its choices can finish.
+/// Each copy fires from the selected ice using the scope of that live
+/// instruction. Two different searches can lead back to one another.
+fn can_finish(g: &Game, source: Uid, scope: CopyScope) -> bool {
+    let mut searches = vec![(source, scope)];
+    let mut index = 0;
+    while let Some(&(source, scope)) = searches.get(index) {
+        let mut has_row = false;
+        for ice in candidates(g, source, scope) {
+            for row in live_subroutines(g, ice) {
+                has_row = true;
+                let Subroutine::Copy(next) = row.instruction else {
+                    return true;
+                };
+                let search = (ice.uid, next);
+                if !searches.contains(&search) {
+                    searches.push(search);
+                }
+            }
+        }
+        if !has_row {
+            // An empty first search has no menu. An empty nested search
+            // ends the chain, so the choice that led to it must be offered.
+            return index != 0;
+        }
+        index += 1;
+    }
+    false
 }
 
 pub(super) fn offer(g: &mut Game, uid: Uid, scope: CopyScope) -> Result<()> {
-    // If every arrow can only repeat this same search there is no possible
-    // outcome. Look at live rows, because a granted arrow may open an exit.
-    if picks(g, uid, scope).next().is_none()
-        || eligible(g, scope).all(|p| {
-            live_subroutines(g, p)
-                .all(|row| matches!(row.instruction, Subroutine::Copy(other) if other == scope))
-        })
-    {
+    if !can_finish(g, uid, scope) {
         return Ok(());
     }
     let run = current(g)?;
@@ -42,7 +61,11 @@ pub(super) fn offer(g: &mut Game, uid: Uid, scope: CopyScope) -> Result<()> {
 pub(super) fn options(g: &Game, run: &Run, out: &mut Vec<Action>) {
     let Some(uid) = run.focus else { return };
     match run.phase {
-        Window::CopyIce(scope) => out.extend(picks(g, uid, scope).map(Action::Select)),
+        Window::CopyIce(scope) => out.extend(
+            candidates(g, uid, scope)
+                .filter(|ice| live_subroutines(g, ice).next().is_some())
+                .map(|ice| Action::Select(ice.uid)),
+        ),
         Window::CopyRow => {
             if let Some(ice) = g.piece(uid) {
                 out.extend(

@@ -467,13 +467,11 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_corporate_war",
         &Definition {
-            ai: &[crate::ai::Hint::ScoreBankThreshold(5)],
-            triggers: &[when(Event::Scored, |_| {
-                Decision::Apply(|g| {
-                    let pool = g.context().stats.corp_credits;
-                    g.gain(Side::Corp, if pool >= 5 { 7 } else { -pool })
-                })
-            })],
+            triggers: &[crate::economy::Income::BonusOrLosePool {
+                minimum: 5,
+                bonus: 7,
+            }
+            .on(Event::Scored)],
             ..Definition::EMPTY
         },
     ),
@@ -521,10 +519,6 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_geothermal_fracking",
         &Definition {
-            ai: &[Hint::EconomyAction {
-                mode: None,
-                payout: Payout::Fixed(9),
-            }],
             reactions: &[Reaction::fixed(Event::Scored)],
             triggers: &[when(Event::Scored, |_| {
                 Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
@@ -536,7 +530,8 @@ pub(super) const CARDS: crate::Definitions = &[
                     detail: Some(Key("Take 1 bad publicity")),
                     ..Offer::new(Number("Gain {0}₡", 9))
                 },
-            )],
+            )
+            .income()],
             ..Definition::EMPTY
         },
     ),
@@ -545,17 +540,12 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_market_research",
         &Definition {
-            ai: &[crate::ai::Hint::BonusIfTagged],
             scoring: Some(&Scoring {
                 points: |printed, _| printed + 2,
                 ..Scoring::COUNTER_BONUS
             }),
-            triggers: &[when(Event::Scored, |c| {
-                if c.stats.tagged {
-                    Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
-                } else {
-                    Decision::Done
-                }
+            triggers: &[crate::Trigger::if_tagged(Event::Scored, |g| {
+                g.load_agenda_counters(Side::Corp, 1)
             })],
             ..Definition::EMPTY
         },

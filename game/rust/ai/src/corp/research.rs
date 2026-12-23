@@ -47,14 +47,26 @@ impl Seat<'_> {
         !guard.stop && guard.tax <= self.contest_bank(3) as f64
     }
 
-    pub(super) fn optional_draw(&self) -> Option<bool> {
-        let source = self.view.focus.as_ref()?.id?;
-        let start = definition(source)?.ai.iter().find_map(|hint| match hint {
-            Hint::OptionalStartDraw(n) => Some(i64::from(*n)),
-            _ => None,
-        });
+    fn draw_after_look(&self) -> Option<u8> {
+        let focus = self.view.focus.as_ref()?;
+        let d = rules(focus)?;
+        d.order_rule?;
+        let site = self
+            .view
+            .servers
+            .iter()
+            .find(|site| site.root.iter().any(|p| p.uid == focus.uid))?;
+        d.draw_after_look(!site.ice.is_empty())
+    }
+
+    pub(super) fn optional_draw(&self, offer: &Offer) -> Option<bool> {
+        let start = match offer.question {
+            Some(trace7_rules::cards::TurnQuestion::Draw(n)) => Some(n),
+            _ => self.draw_after_look(),
+        };
         let mandatory = i64::from(start.is_some());
-        let count = start.or_else(|| {
+        let count = start.map(i64::from).or_else(|| {
+            let source = self.view.focus.as_ref()?.id?;
             effects(source, Event::Scored).find_map(|effect| match effect {
                 Effect::OptionalDraw(n) => Some(i64::from(n)),
                 _ => None,
@@ -148,12 +160,7 @@ impl Seat<'_> {
         }
         let price = i64::from(face.cost.unwrap_or_default());
         if let Some(d) = rules(p) {
-            if !held
-                && !installed
-                && d.ai
-                    .iter()
-                    .any(|h| matches!(h, Hint::FirstAgendaDamage { .. }))
-            {
+            if !held && !installed && d.first_agenda_damage(0).is_some() {
                 return 12;
             }
             if recycle::capacity(d).is_some() {
@@ -345,9 +352,7 @@ impl Seat<'_> {
             return None;
         }
         let focus = self.view.focus.as_ref().and_then(rules);
-        let start = focus.is_some_and(|d| {
-            d.ai.iter().any(|h| matches!(h, Hint::OptionalStartDraw(_))) && d.order_rule.is_some()
-        });
+        let start = self.draw_after_look().is_some();
         if start
             && let Some(yes) = a.answer
             && self.view.active.is_corp()
@@ -369,12 +374,7 @@ impl Seat<'_> {
             .filter_map(|p| Some(copy(p.id?, p.uid.clone())))
             .collect::<Vec<_>>();
         match a.pick_purpose {
-            Some("trash")
-                if focus.is_some_and(|d| {
-                    d.ai.iter()
-                        .any(|h| matches!(h, Hint::OptionalStartFilter { .. }))
-                }) =>
-            {
+            Some("trash") if focus.is_some_and(|d| d.start_filter().is_some()) => {
                 hand.extend(self.view.offers.iter().filter_map(|t| {
                     let pos = t.deck_position?;
                     if pos == position {
@@ -394,14 +394,10 @@ impl Seat<'_> {
                 // the optional and mandatory draws for an install from R&D.
                 if start && self.view.active.is_corp() && self.placement_from_top() {
                     let face = a.id?.card();
-                    let hints = rules(a).map_or(&[][..], |d| d.ai);
                     return Some(
-                        if hints.iter().any(|h| matches!(h, Hint::DrawForAgenda(_))) {
+                        if rules(a).and_then(Definition::draw_for_agenda).is_some() {
                             1
-                        } else if hints
-                            .iter()
-                            .any(|h| matches!(h, Hint::OutsideHqBonus { .. }))
-                        {
+                        } else if rules(a).and_then(Definition::outside_hq_reward).is_some() {
                             2
                         } else {
                             7 - i64::from(face.points.unwrap_or_default())

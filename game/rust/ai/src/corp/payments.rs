@@ -218,43 +218,26 @@ impl Seat<'_> {
             return None;
         }
         let yes = d
-            .ai
-            .iter()
-            .find_map(|h| match *h {
-                Hint::AccessTags { cost, tags } => {
-                    Some(self.buys_pressure(cost.into(), tags.into(), false))
-                }
-                Hint::AccessDamage {
-                    cost,
-                    base,
-                    per_advance,
-                    ..
-                } => {
-                    let mut hit =
-                        i64::from(base) + i64::from(per_advance) * source.counters.advancement;
-                    if self.view.run.is_some() && d.ai.iter().any(|h| matches!(h, Hint::NetAmbush))
-                    {
-                        for p in self.rig().filter(|p| {
-                            !p.suppressed
-                                && rules(*p).is_some_and(|d| {
-                                    d.ai.iter().any(|h| matches!(h, Hint::PreventRunNet))
-                                })
-                        }) {
-                            hit -= p.counters.power;
-                        }
-                    }
-                    Some(
-                        hit > self.view.runner.hand_size as i64
-                            || hit > 0
-                                && (self.opponent.is_none()
-                                    || !self.loses_window(
-                                        self.credits,
-                                        self.credits - i64::from(cost),
-                                    )),
-                    )
-                }
-                Hint::SharedIncome(amount) => Some(self.share_income(amount.into())),
-                _ => None,
+            .access_tags()
+            .map(|t| self.buys_pressure(t.credits.into(), t.tags.into(), false))
+            .or_else(|| {
+                // The live paid trigger already established which zone was accessed.
+                let ambush = d.ambush(AccessSite::Installed).filter(|hit| hit.cost > 0)?;
+                let mut hit = ambush.amount(source.counters.advancement);
+                hit -= self.access_shield(ambush.kind(), hit);
+                Some(
+                    hit > self.view.runner.hand_size as i64
+                        || hit > 0
+                            && (self.opponent.is_none()
+                                || !self.loses_window(
+                                    self.credits,
+                                    self.credits - i64::from(ambush.cost),
+                                )),
+                )
+            })
+            .or_else(|| {
+                d.shared_income()
+                    .map(|amount| self.share_income(amount.into()))
             })
             .or_else(|| {
                 d.play.iter().find_map(|e| match *e {

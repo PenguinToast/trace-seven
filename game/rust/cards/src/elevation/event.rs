@@ -109,28 +109,27 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lie_low",
         &Definition {
-            ai: &[crate::ai::Hint::ClearOrDraw { tags: 2, cards: 4 }],
-            triggers: &[when(Event::Played, |ctx| {
-                Decision::Choose(Choice {
+            triggers: &[crate::Trigger::optional_if(Event::Played, |ctx| {
+                Some(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose one effect")),
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         Answer::Mode {
                             id: "draw",
                             label: Key("Draw 4 cards"),
                             terms: None,
                         },
-                        |g| g.queue(&[Effect::Draw(4)]),
+                        &[Effect::Draw(4)],
                     ),
-                    no: Branch::new(
+                    no: Branch::steps(
                         Answer::Mode {
                             id: "remove-tags",
-                            label: Key(if ctx.stats.removable_tags == 0 {
+                            label: Key(if ctx.removable_tags == 0 {
                                 "Remove tags · no tags"
                             } else {
                                 "Remove up to 2 tags"
                             }),
-                            terms: if ctx.stats.removable_tags > 0 {
+                            terms: if ctx.removable_tags > 0 {
                                 None
                             } else {
                                 Some(&ModeTerms {
@@ -141,7 +140,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 })
                             },
                         },
-                        |g| g.queue(&[Effect::ChooseTags(crate::selection::TagOffer::Amount(2))]),
+                        &[Effect::ChooseTags(crate::selection::TagOffer::Amount(2))],
                     ),
                 })
             })],
@@ -201,21 +200,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "transfer_of_wealth",
         &Definition {
-            ai: &[crate::ai::Hint::SuccessTransfer {
-                maximum: 3,
-                multiplier: 2,
-                tags: 1,
-            }],
             play: &[Effect::StartRun(Run {
                 target: Target::Hq,
                 ..Run::ANY
             })],
-            triggers: &[when(Event::OwnTargetSuccessful, |_| {
-                Decision::Apply(|g| {
-                    let loss = g.lose_credits(Side::Corp, 3);
-                    g.queue(&[Effect::Tag(1), Effect::Gain(2 * loss)])
-                })
-            })],
+            triggers: &[crate::economy::Income::Transfer(crate::economy::Transfer {
+                maximum: 3,
+                multiplier: 2,
+                tags: 1,
+            })
+            .on(Event::OwnTargetSuccessful)],
             ..Definition::EMPTY
         },
     ),

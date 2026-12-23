@@ -73,11 +73,16 @@ fn knight_forecasts_count_attached_tags_and_prior_gains_but_not_paparazzi() {
             let seat = Seat::new(&v, &t.memory, t.context());
             let ice = &seat.server("rd").ice[0];
             let granted = |counters| {
-                seat.project_tag_rows(ice, "rd", counters)
-                    .map_or(0, |p| p.subs.iter().filter(|r| r.granted).count())
+                seat.project_tag_rows(ice, "rd", counters).map_or(0, |p| {
+                    p.subs
+                        .iter()
+                        .filter(|r| r.granted && r.displayed_end)
+                        .count()
+                })
             };
             assert_eq!(granted(0), extra);
             assert_eq!(granted(1), extra + 1);
+            assert_eq!(granted(256), extra + 256);
         }
     }
 }

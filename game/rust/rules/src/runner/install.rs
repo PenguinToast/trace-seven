@@ -334,27 +334,86 @@ fn adjusted_for(g: &Game, id: PrintId, install_discount: i16) -> (i16, i16) {
 }
 
 fn printed_discount(g: &Game, id: PrintId) -> (i16, i16) {
+    printed_reductions(
+        id,
+        !g.successful.is_empty(),
+        || g.successful.servers().iter().any(|s| s == "hq"),
+        || super::link(g),
+        || g.server("hq").map_or(0, |s| s.ice.len()),
+    )
+}
+
+// Resolve only the facts this print uses. Link and server scans are unnecessary
+// for almost all live quotes.
+fn printed_reductions(
+    id: PrintId,
+    successful: bool,
+    successful_hq: impl Fn() -> bool,
+    link: impl Fn() -> i16,
+    hq_ice: impl Fn() -> usize,
+) -> (i16, i16) {
     let mut amount = 0;
     let mut per_breaker = 0;
     if let Some(d) = definition(id) {
         for &m in d.modifiers {
             match m {
-                Modifier::SuccessfulRunDiscount(n) if !g.successful.is_empty() => amount += n,
-                Modifier::DiscountAfterHq(n)
-                    if g.successful.servers().iter().any(|s| s == "hq") =>
-                {
-                    amount += n
-                }
-                Modifier::LinkDiscount(n) => amount += super::link(g) * n,
-                Modifier::HqIceDiscount(n) => {
-                    amount += g.server("hq").map_or(0, |s| s.ice.len() as i16 * n)
-                }
+                Modifier::SuccessfulRunDiscount(n) if successful => amount += n,
+                Modifier::DiscountAfterHq(n) if successful_hq() => amount += n,
+                Modifier::LinkDiscount(n) => amount += link() * n,
+                Modifier::HqIceDiscount(n) => amount += hq_ice() as i16 * n,
                 Modifier::IcebreakerDiscount(n) => per_breaker += n,
                 _ => {}
             }
         }
     }
     (amount, per_breaker)
+}
+
+impl crate::observation::Observation {
+    /// Forecast a run event from grip at the start of a turn with the public
+    /// board held fixed. The Corp can propose one installation before then.
+    /// Unknown prerequisites remain possible. A lethal additional cost is
+    /// legal, but cannot lead to an access.
+    pub fn opening_run_price(&self, id: PrintId, proposed_ice: Option<&str>) -> Option<i64> {
+        use crate::play::{PlayForecast, Requirements};
+        let d = definition(id)?;
+        let runner = &self.runner;
+        if id.card().kind != Kind::Event
+            || matches!(
+                PlayForecast::after_tags(runner, runner.tags).requirements(d),
+                Requirements::Blocked(_)
+            )
+        {
+            return None;
+        }
+        let damage = d
+            .pay_extra
+            .iter()
+            .filter_map(|e| match e {
+                crate::Effect::DamageCost(_, n) => Some(usize::from(*n)),
+                _ => None,
+            })
+            .sum::<usize>();
+        if runner.hand_size <= damage {
+            return None;
+        }
+        let (discount, _) = printed_reductions(
+            id,
+            false,
+            || false,
+            || runner.link as i16,
+            || {
+                self.servers
+                    .iter()
+                    .find(|s| s.id == "hq")
+                    .map_or(0, |s| s.ice.len())
+                    + usize::from(proposed_ice == Some("hq"))
+            },
+        );
+        Some(i64::from(
+            (id.card().cost? + runner.event_adjustment - discount).max(0),
+        ))
+    }
 }
 
 /// Only programs that stay installed can fund or discount an install.

@@ -132,7 +132,7 @@ impl Seat<'_> {
                             continue;
                         };
                         if !id.card().has_subtype("run")
-                            || !d.requires.is_empty()
+                            || d.has_play_restrictions()
                             || !d.pay_extra.is_empty()
                             || id.card().has_subtype("priority")
                             || i64::from(id.card().cost.unwrap_or_default()) > cash
@@ -140,7 +140,7 @@ impl Seat<'_> {
                         {
                             continue;
                         }
-                        let [Effect::StartRun(plan)] = d.play else {
+                        let Some(plan) = d.play_runs().standalone() else {
                             continue;
                         };
                         let allowed = match plan.target {
