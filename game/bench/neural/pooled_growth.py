@@ -2,7 +2,8 @@
 
 Read the verified E851 panels with --through 120 or --through 240.
 Use --relay for E859, --stride for E900, --sweep for E1100, --sustain for E1148,
---grow for E1201, --reach for E1239, --ascent for E1268 or --summit for E1293.
+--grow for E1201, --reach for E1239, --ascent for E1268, --summit for E1293,
+--traverse for E1343, --advance for E1442 or --voyage for E1505.
 With --through 120 add --midpoint SHA256 for a verified comparison to
 both the matched starting policies and the shared same-seat control.
 With --through 240 add
@@ -42,7 +43,10 @@ def pool(arms, rivals):
 def read(field, age, pin=None, *, weights=None, midpoint=False):
     if midpoint:
         require(age == MID and pin is not None, 'Expected a pinned midpoint')
-    weights = field.root/'weights' if weights is None else weights
+    # Live handoffs share age zero with the previous course. Recovered
+    # archives supply all checkpoint ages together in one directory.
+    current = field.root/'weights' if weights is None else weights
+    initial = field.initial_weights if weights is None and field.initial_weights is not None else current
     raw = (field.root/f'through-{age}.json').read_bytes()
     if pin is not None:
         require(age == (MID if midpoint else ROUNDS) and sha256(raw).hexdigest() == pin,
@@ -59,7 +63,8 @@ def read(field, age, pin=None, *, weights=None, midpoint=False):
             for when in ages:
                 sha = prior['panels'][job][f'{lane}-{when}']['sha']
                 require(len(sha) == 64 and all(c in '0123456789abcdef' for c in sha), 'Invalid checkpoint')
-                points[job, lane, when] = weights/(sha+'.pt'), sha
+                folder = initial if when == 0 else current
+                points[job, lane, when] = folder/(sha+'.pt'), sha
         controls, rows[job] = panels.grid(job, points, prior['reference'], False, field)
         require(controls == prior['controls'][job], 'Changed controls')
     require(len({v for controls in prior['controls'].values() for v in controls.values()}) == 8,
@@ -193,6 +198,7 @@ def main(argv=None):
     group.add_argument('--sweep', action='store_true', help='Read the E1100 development grids')
     group.add_argument('--reach', action='store_true', help='Read the E1239 development grids')
     group.add_argument('--summit', action='store_true', help='Read the E1293 development grids')
+    group.add_argument('--voyage', action='store_true', help='Read the E1505 development grids')
     group.add_argument('--advance', action='store_true', help='Read the E1442 development grids')
     group.add_argument('--traverse', action='store_true', help='Read the E1343 development grids')
     group.add_argument('--ascent', action='store_true', help='Read the E1268 development grids')
@@ -204,7 +210,7 @@ def main(argv=None):
     args = cli.parse_args(argv)
     field = panels.study(args.relay, stride=args.stride, sweep=args.sweep, sustain=args.sustain,
                          grow=args.grow, reach=args.reach, ascent=args.ascent, summit=args.summit,
-                         traverse=args.traverse, advance=args.advance)
+                         traverse=args.traverse, advance=args.advance, voyage=args.voyage)
     if args.midpoint is not None:
         return midpoint(field, args.through, args.midpoint)
     return trend(field, args.through, args.trend) if args.trend is not None else report(field, args.through)

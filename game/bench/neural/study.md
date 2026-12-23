@@ -63511,3 +63511,25 @@ of main scoring. Its ordinary and base arms reproduced all 12
 E1517 control traces across six starts. The dry run also exercised
 second-turn alternatives at all four positions and changes to
 the opening turn. Run `two_round_score.py` on the complete panel.
+
+### E1519. Verify pooled scores when two courses share checkpoints
+
+The Advance evaluator already opens its starting policies in the
+Traverse archive. `pooled_growth.py` now verifies the very same
+files there and checks subsequent policies in the Advance archive.
+The equivalent Voyage reader uses Advance for the start. A caller
+supplying an extracted checkpoint directory continues to use it
+for every age. No copies or simulations are required.
+
+Run `test_advance_panels.py`. The five tests include mixed storage,
+explicit archive recovery, CLI exclusivity and age selection.
+The live Advance start passed all four policy checks, 576 learner
+openings and eight control hashes. Recheck Traverse using
+`pooled_growth.py --traverse --through 240 --trend 1b876a25cc64ab6e8879dd0d235148fdacdf46dd08cde61ad33b93f6b8c19852`.
+It reproduced E1395 exactly. Corp versus Hard moved from 332 to
+329 wins and Runner from 237 to 241. Pooling Medium, Guarded and
+Past yielded 1,420 to 1,406 and 1,222 to 1,236.
+
+For the new course use `--advance --through 120 --midpoint SHA256`
+or `--advance --through 240 --trend SHA256` with the respective
+completed score receipt. The same commands accept `--voyage`.

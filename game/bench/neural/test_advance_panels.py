@@ -2,8 +2,10 @@
 from contextlib import redirect_stderr
 from dataclasses import replace
 from io import StringIO
+import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -67,6 +69,28 @@ class AdvancePanels(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'share references'):
             panels.run(None, 0, False, field)
 
+    def test_live_scores_share_only_the_start_and_recovered_scores_stay_local(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        for course in ('traverse', 'advance', 'voyage'):
+            field = replace(panels.study(**{course: True}), root=root)
+            controls = {job: {r: job+r for r in pooled.FINAL} for job in field.rule.SEEDS}
+            for age in (120, 240):
+                scores = {job: {f'{lane}-{t}': {'sha': f'{i:064x}'}
+                                for i, (lane, t) in enumerate((l, a) for l in pooled.LANES for a in (0, age))}
+                          for job in field.rule.SEEDS}
+                report = dict(reference='test', panels=scores, controls=controls)
+                (root/f'through-{age}.json').write_text(json.dumps(report))
+                for recovered in (None, root/'recovered'):
+                    def grid(job, points, ref, evaluate, selected):
+                        self.assertFalse(evaluate)
+                        for (_, lane, t), (path, sha) in points.items():
+                            base = recovered or (field.initial_weights if t == 0 else None) or root/'weights'
+                            self.assertEqual(path, base/(scores[job][f'{lane}-{t}']['sha']+'.pt'))
+                        return controls[job], {}
+
+                    with self.subTest(course=course, age=age, recovered=recovered), patch.object(panels, 'grid', grid):
+                        pooled.read(field, age, weights=recovered)
+
     def test_need_two_own_publications_and_scope_each_score(self):
         field = panels.study(advance=True)
         journal = [f'{job} backed up 11 480 ' + 'a'*64 + ' 1234' for job in ('traverse-a', 'traverse-b', 'advance-a')]
@@ -74,12 +98,18 @@ class AdvancePanels(unittest.TestCase):
         journal.append('advance-b backed up 11 240 ' + 'b'*64 + ' 1235')
         self.assertTrue(panels.ready(journal, 120, field.rule.SEEDS))
         self.assertFalse(panels.ready(journal, 240, field.rule.SEEDS))
+        for flag in ('--advance', '--voyage'):
+            self.check_reader(flag, 'midpoint', 120)
+            self.check_reader(flag, 'trend', 240)
+
+    def check_reader(self, flag, mode, age):
+        field = panels.study(**{flag[2:]: True})
         pin = 'a'*64
-        for mode, age in (('midpoint', 120), ('trend', 240)):
-            args = ['--advance', '--through', str(age), '--'+mode, pin]
+        with self.subTest(flag=flag, mode=mode):
+            args = [flag, '--through', str(age), '--'+mode, pin]
             with patch.object(pooled, mode) as reader, redirect_stderr(StringIO()):
                 pooled.main(args)
-                for other in ('--traverse', '--confirm'):
+                for other in {'--advance', '--voyage', '--traverse', '--confirm'} - {flag}:
                     with self.assertRaises(SystemExit):
                         pooled.main([*args, other])
             reader.assert_called_once()

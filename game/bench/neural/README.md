@@ -1288,6 +1288,7 @@ support a matched comparison.
 - E1516 isolates opening selection from follow-through. Picking the better continuation after fixing the opening captured 31 of 33 extra wins on archived deals. See `plan_margins.py`.
 - E1517 tests 16 contingent Runner programs over four main choices using four sampled worlds. `click_sequence.py` seals the one- and two-round forecasts before real continuations. `click_sequence_score.py` compares to the same opening without follow-through.
 - E1518 plans through the intervening Corp turn. `two_round_choice.py` retains one plan per opening and searches eight next-turn continuations. `two_round_score.py` holds the complete first turn fixed when measuring follow-through.
+- E1519 lets `pooled_growth.py` verify the shared starting checkpoints for Advance and Voyage. An explicit recovery directory still covers every age.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
