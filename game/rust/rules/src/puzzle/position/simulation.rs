@@ -97,10 +97,53 @@ fn fill(
         .collect()
 }
 
+impl obs::PublicPool {
+    /// Build equivalent public scope without reconstructing either player's
+    /// registration history. Mixed Reboot needs one edition plus the open
+    /// pool. Which seat supplied that edition is private and immaterial.
+    fn inventory(
+        &self,
+        seed: &str,
+        [corp, runner]: [PrintId; 2],
+        [corp_cards, runner_cards]: [Vec<PrintId>; 2],
+    ) -> Option<Game> {
+        let (formats, announced) = match self.format.as_deref() {
+            None => (["open"; 2], false),
+            Some(f) => match f.strip_prefix("mixed:") {
+                Some(edition) => ([edition, "open"], false),
+                None => ([f; 2], true),
+            },
+        };
+        let decks = [
+            Deck {
+                identity: corp,
+                format: formats[0].into(),
+                copies: corp_cards,
+            },
+            Deck {
+                identity: runner,
+                format: formats[1].into(),
+                copies: runner_cards,
+            },
+        ];
+        let mut game = Game::inventory(seed, decks, 0).ok()?;
+        game.pool_version = self.version;
+        game.announced = announced;
+        game.goal = self.base_goal;
+        let scope = game.pool_scope().ok()?;
+        (scope.format() == self.format.as_deref()).then_some(game)
+    }
+}
+
 impl Deal {
     /// Never borrow the real game or its private entropy. Even a visible
     /// installation acquires a new address in the resulting game.
-    pub fn open(&self, v: &Observation, seed: &str, lists: [Deck; 2]) -> Option<(Game, Addresses)> {
+    pub fn open(
+        &self,
+        v: &Observation,
+        seed: &str,
+        lists: [Vec<PrintId>; 2],
+    ) -> Option<(Game, Addresses)> {
         if v.side != v.active
             || v.phase != "action"
             || v.run.is_some()
@@ -111,7 +154,9 @@ impl Deal {
         {
             return None;
         }
-        let mut g = Game::inventory(seed, lists, 0).ok()?;
+        let mut g = v
+            .pool
+            .inventory(seed, [v.corp.identity?, v.runner.identity?], lists)?;
         g.turn = v.turn;
         g.serial = v
             .turn

@@ -16,6 +16,7 @@ use trace7_live::manual::{
 
 fn position(side: Role, phase: &'static str) -> Observation {
     Observation {
+        pool: trace7_live::manual::observation::PublicPool::current_solo(),
         restrictions: vec![],
         stack: Default::default(),
         side,

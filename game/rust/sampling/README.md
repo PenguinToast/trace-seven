@@ -124,8 +124,9 @@ fn first_move() -> Result<(ManualMatch, [Memory; 2]), String> {
   before beginning the next revision. Keep `Description::truth` for offline
   labeling at the corresponding pre-move position. Withhold labels from play.
 - For counterfactuals, [Deal::open](../rules/src/puzzle/position/simulation.rs)
-  accepts active action windows outside runs and missions. Branches infer
-  Starter for two six-point goals and Open otherwise. Treat these as speculative
-  positions. Discard a failed reconstruction and keep the original game intact.
+  accepts active action windows outside runs and missions. The sampler only
+  supports Heist at HQ. Branches carry the public pool version, shared format
+  and unmodified score target from the observation. Private registration labels
+  stay with the real match. Discard a failed reconstruction and keep the original game intact.
   A refinement callback receives the hypothetical registrations and the
   acting seat's inputs. Keep proposed deals and both seats' labels in the executor.

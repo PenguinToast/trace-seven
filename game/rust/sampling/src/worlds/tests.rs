@@ -1,8 +1,9 @@
 use super::*;
+mod pool;
 use crate::decks::{Pool, matchups};
 use serde_json::{Value, json};
 use trace7_rules::{
-    Action, Phase,
+    Action, Deck, Phase,
     Side::{Corp, Runner},
     id,
     puzzle::Position,

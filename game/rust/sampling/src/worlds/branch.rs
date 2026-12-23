@@ -115,26 +115,10 @@ impl World {
         {
             return None;
         }
-        let format = if v.corp.goal == 6 && v.runner.goal == 6 {
-            "starter"
-        } else {
-            "open"
-        };
-        let deck = |side: Side, id: Option<PrintId>| {
-            Some(Deck {
-                identity: id?,
-                format: format.into(),
-                copies: copies(self.registration(side), side)?,
-            })
-        };
-        let (game, addresses) = self.deal.open(
-            v,
-            &self.seed,
-            [
-                deck(Side::Corp, v.corp.identity)?,
-                deck(Side::Runner, v.runner.identity)?,
-            ],
-        )?;
+        let deck = |side| copies(self.registration(side), side);
+        let (game, addresses) =
+            self.deal
+                .open(v, &self.seed, [deck(Side::Corp)?, deck(Side::Runner)?])?;
         let view = game.observe(v.side, &game.actions()).ok()?;
         let mut evidence = self.evidence.as_ref().clone();
         evidence.roots = evidence

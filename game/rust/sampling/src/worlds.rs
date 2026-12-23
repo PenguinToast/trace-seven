@@ -3,11 +3,11 @@
 use std::{collections::BTreeMap, sync::Arc};
 use trace7_ai::{List, Memory};
 use trace7_rules::{
-    Deck, Game, Kind, PrintId, Side,
+    Game, Kind, PrintId, Side,
     cards::Modifier,
     definition,
     observation::{
-        Card, Observation, Offer,
+        Card, Observation, Offer, PublicPool,
         simulation::{self, Addresses, Deal},
     },
 };
@@ -20,6 +20,7 @@ pub(crate) mod tests;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evidence {
     side: Side,
+    pool: PublicPool,
     hand_size: usize,
     deck_size: i64,
     pub held: Vec<PrintId>,
@@ -37,6 +38,7 @@ impl Evidence {
         let observed = memory.observed(v);
         Self {
             side: v.side,
+            pool: v.pool.clone(),
             hand_size: rival(v).hand_size,
             deck_size: v.corp.deck,
             held: observed.known_hand().to_vec(),
@@ -55,6 +57,7 @@ impl Evidence {
 
     pub fn valid(&self, v: &Observation) -> bool {
         self.side == v.side
+            && self.pool == v.pool
             && self.hand_size == rival(v).hand_size
             && self.deck_size == v.corp.deck
             && self.stack_stamp == (v.side, v.stack.cursor, v.runner.deck)

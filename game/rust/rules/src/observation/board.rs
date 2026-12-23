@@ -699,6 +699,7 @@ impl Game {
             })
             .collect();
         Ok(Observation {
+            pool: PublicPool::observe(self),
             restrictions: simulation::restrictions(self),
             reveals,
             run_events,

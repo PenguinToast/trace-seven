@@ -3,6 +3,7 @@ use trace7_rules::Side as Role;
 
 pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
     Observation {
+        pool: trace7_rules::observation::PublicPool::current_solo(),
         restrictions: vec![],
         side,
         phase,

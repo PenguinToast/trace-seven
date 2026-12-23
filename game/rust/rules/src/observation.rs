@@ -87,8 +87,44 @@ impl Raid {
     }
 }
 
+/// Only the shared scope is public. A solo match may combine two private
+/// registration formats into one larger naming and defense pool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicPool {
+    pub version: u8,
+    pub format: Option<String>,
+    /// Before identity modifiers and per-seat Heist victory conditions.
+    pub base_goal: i16,
+}
+
+impl PublicPool {
+    pub const fn current_solo() -> Self {
+        Self {
+            version: trace7_catalog::CURRENT_CARD_POOL,
+            format: None,
+            base_goal: 7,
+        }
+    }
+
+    fn observe(g: &Game) -> Self {
+        // The deal already validated the scope. Collect only its pin here,
+        // without acquiring the catalog cache lock on every decision.
+        let [corp, runner] = &g.formats;
+        Self {
+            version: g.pool_version,
+            format: if g.announced {
+                Some(corp.clone())
+            } else {
+                trace7_catalog::solo_card_format(corp, runner)
+            },
+            base_goal: g.goal,
+        }
+    }
+}
+
 #[derive(PartialEq)]
 pub struct Observation {
+    pub pool: PublicPool,
     pub restrictions: Vec<simulation::Restriction>,
     pub heist: Option<Raid>,
     pub mission: Option<crate::mission::MissionView>,
