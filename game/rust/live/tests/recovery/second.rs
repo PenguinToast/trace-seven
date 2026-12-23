@@ -305,7 +305,9 @@ pub(super) fn resume(
             Corp,
             Corp,
             source,
-            Effect::Corp(CorpEffect::TrashFromRd(count as u8)),
+            Effect::Corp(CorpEffect::Batch(
+                trace7_rules::cards::orders::Batch::PartitionRd(count as u8),
+            )),
         )
         .unwrap();
         if !trash.is_empty() {

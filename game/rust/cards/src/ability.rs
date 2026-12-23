@@ -288,6 +288,8 @@ pub enum Encounter {
 #[derive(Clone, Copy, Debug, Serialize)]
 enum Activation {
     Resolve(&'static [Effect]),
+    /// The instruction marks its source when the player commits the choice.
+    ResolveWithLimit(&'static [Effect]),
     SwapProgram(crate::selection::Program),
     SwapIce,
     RehostIce(i16),
@@ -417,6 +419,20 @@ impl Ability {
         self
     }
 
+    /// Keep the once-per-turn legality check but let the card place MarkUsed
+    /// in the effect sequence, after a mandatory target or payment.
+    pub(crate) const fn once_by_effect(mut self) -> Self {
+        let Activation::Resolve(effects) = self.activation else {
+            panic!("Expected a sequence of effects")
+        };
+        self.activation = Activation::ResolveWithLimit(effects);
+        self.once()
+    }
+
+    pub const fn mark_on_activation(&self) -> bool {
+        self.once && !matches!(self.activation, Activation::ResolveWithLimit(_))
+    }
+
     pub(crate) const fn mode(mut self, id: &'static str, order: u8) -> Self {
         self.single_click = false;
         self.mode = Some(AbilityMode {
@@ -456,6 +472,7 @@ impl Ability {
         match self.activation {
             Activation::Encounter(interaction) => Some(interaction),
             Activation::Resolve(_)
+            | Activation::ResolveWithLimit(_)
             | Activation::CashOut(_)
             | Activation::SwapIce
             | Activation::SwapProgram(_)
@@ -554,7 +571,7 @@ impl Ability {
 
     pub fn effects(&self) -> &'static [Effect] {
         match self.activation {
-            Activation::Resolve(effects) => effects,
+            Activation::Resolve(effects) | Activation::ResolveWithLimit(effects) => effects,
             Activation::Encounter(_)
             | Activation::CashOut(_)
             | Activation::SwapIce

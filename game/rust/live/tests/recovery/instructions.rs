@@ -224,20 +224,41 @@ impl Body {
                 vec![Effect::Runner(cards::RunnerEffect::SearchStack(search))]
             }
             Self::RecycleFlipped | Self::StackFlipped => {
-                use cards::CorpEffect::{FlipArchives, RecycleFlipped, StackFlipped};
+                use cards::{CorpEffect::Batch, orders::Batch as Group};
                 let effects = Body::Trigger(Event::Scored).effects(g, uid, None);
-                let [Effect::Corp(FlipArchives { count, recycle })] = effects.as_slice() else {
+                let [Effect::Corp(Batch(step @ Group::StageFacedown(count)))] = effects.as_slice()
+                else {
                     panic!("expected a printed archive selection")
                 };
-                let n = g.flipped_archives.len();
-                assert!(n > 0 && n <= usize::from(*count));
-                let step = if matches!(self, Self::RecycleFlipped) {
-                    RecycleFlipped(*recycle)
-                } else {
-                    assert!(n <= usize::from(count - recycle));
-                    StackFlipped
+                let n = g.staged_archives.len();
+                let max = usize::from(*count);
+                assert!(n > 0 && n <= max);
+                // A later frozen top decision includes the copies remaining
+                // after recycling. Rebuild the card's scheduled suffix only.
+                let resume_top = matches!(self, Self::StackFlipped);
+                let moved = if resume_top { max } else { n };
+                let effects = (def.batch_plan(*step).after)(
+                    cards::batches::Outcome {
+                        selected: moved,
+                        moved,
+                        targets: &[],
+                    },
+                    max,
+                )
+                .unwrap();
+                let Some(Effect::Corp(Batch(Group::ShuffleStaged(limit)))) = effects.first() else {
+                    panic!("expected a printed shuffle");
                 };
-                vec![Effect::Corp(step)]
+                if resume_top {
+                    assert!(n <= max - usize::from(*limit));
+                    assert!(matches!(
+                        effects.get(1),
+                        Some(Effect::Corp(Batch(Group::TopStaged)))
+                    ));
+                    effects[1..].to_vec()
+                } else {
+                    effects.into_vec()
+                }
             }
             Self::Purchase(n) => {
                 use cards::selection::{GripMatch, Inspection::*};
@@ -437,7 +458,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     let source = lookup(&stage.source);
     if matches!(stage.instruction, Body::RecycleFlipped | Body::StackFlipped) {
         let selection = &archive.runtime.resolution.selection;
-        assert!(g.flipped_archives.is_empty());
+        assert!(g.staged_archives.is_empty());
         if let Body::RecycleFlipped = stage.instruction {
             assert!(
                 selection
@@ -451,8 +472,8 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         for card in selection.get("rest").unwrap().as_array().unwrap() {
             let uid = super::continuations::physical_copy(&archive, card);
             assert!(g.corp.discard.iter().any(|p| p.uid == uid && !p.faceup));
-            assert!(!g.flipped_archives.contains(&uid));
-            g.flipped_archives.push(uid);
+            assert!(!g.staged_archives.contains(&uid));
+            g.staged_archives.push(uid);
         }
     }
     let subject = stage.subject.as_deref().map(lookup);

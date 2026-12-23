@@ -292,6 +292,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "stoke_the_embers",
         &Definition {
+            order_rule: Some(&Rule::Placement(crate::orders::PlacementOffer {
+                prompt: |n| Number("Place {0} advancement counters", n.into()),
+                purpose: Some("advance"),
+            })),
             ai: &[crate::ai::Hint::OutsideHqBonus {
                 counters: OUTSIDE_HQ_COUNTERS,
                 credits: OUTSIDE_HQ_CREDITS,

@@ -164,7 +164,10 @@ test('pinned attempt ownership, retry accounting and restart deadline', { skip: 
   const counts = async () => (await getPuzzleStats(db, [puzzle]))[puzzle]
   assert.equal((await counts()).players, 0)
   assert.equal((await s.watch(a)).opponentPaceOpening, true)
-  assert.equal((await a.send('matchHistory', { status: 0, page: 0, query: 'puzzle fresh coat' })).games[0].id, match)
+  // Active puzzle attempts are resumable from the puzzle, and excluded
+  // from match history (server/matchArchive.ts).
+  assert.equal(await create(a), match)
+  assert.deepEqual((await a.send('matchHistory', { status: 0, page: 0, query: 'puzzle fresh coat' })).games, [])
   assert.equal(await restart(a), match)
   await s.move(a, 'credit')
   assert.equal((await s.history(a))[0].turn, 1)

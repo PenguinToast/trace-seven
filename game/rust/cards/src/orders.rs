@@ -104,7 +104,21 @@ pub enum Batch {
         kind: Kind,
         per: i16,
     },
-    DerezIceForCost(u8),
+    SelectRezzed {
+        kind: Kind,
+        count: u8,
+    },
+    SelectRig(u8),
+    BottomHq,
+    ShuffleHand {
+        max: Option<u16>,
+        announce_count: bool,
+    },
+    StageFacedown(u8),
+    ShuffleStaged(u8),
+    TopStaged,
+    TakeFromRd(u8),
+    PartitionRd(u8),
     RevealTrashHq(u8),
     RevealFacedownAndShuffle(u8),
     ExchangeHand(u16),
@@ -125,25 +139,68 @@ pub enum Batch {
     },
     RecycleArchives(u8),
     RecycleAgendas(u8),
-    RevealAgendas {
-        max: u8,
-        per: i16,
-    },
     RecoverFacedown(u16),
-    NominatePair,
     RecoverFromArchives(u16),
-    ShuffleHand(u16),
+}
+
+/// How many physical cards a printed batch can select. The rules
+/// layer supplies legal targets and the size of any exchange pile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchLimit {
+    Single,
+    All,
+    UpTo(u16),
+    Require(u8),
+    Exchange(u16),
 }
 
 impl Batch {
-    pub fn verb(self) -> &'static str {
+    pub fn limit(self) -> BatchLimit {
+        use BatchLimit::*;
+        match self {
+            Self::TopStaged => Single,
+            Self::OrderIce { .. }
+            | Self::Derez
+            | Self::RunnerTrashKind { .. }
+            | Self::BottomHq
+            | Self::ShuffleHand { max: None, .. }
+            | Self::TrashHq { max: None, .. }
+            | Self::TrashRezzed { max: None } => All,
+            Self::ExchangeHand(max) => Exchange(max),
+            Self::SelectRig(n) => Require(n),
+            Self::GrantFromHq { max, .. }
+            | Self::RevealHq { max, .. }
+            | Self::TrashHq { max: Some(max), .. }
+            | Self::Advance { max, .. }
+            | Self::DiscardHq(max)
+            | Self::TrashExceptProgram(max)
+            | Self::OrderTop(max)
+            | Self::SelectRezzed { count: max, .. }
+            | Self::StageFacedown(max)
+            | Self::ShuffleStaged(max)
+            | Self::TakeFromRd(max)
+            | Self::PartitionRd(max)
+            | Self::TrashRezzed { max: Some(max) }
+            | Self::RecycleAgendas(max)
+            | Self::RecycleArchives(max)
+            | Self::RevealTrashHq(max)
+            | Self::RevealFacedownAndShuffle(max) => UpTo(u16::from(max)),
+            Self::ShuffleRig(max)
+            | Self::ExchangeArchives(max)
+            | Self::RecoverFromArchives(max)
+            | Self::ShuffleHand { max: Some(max), .. }
+            | Self::RecoverFacedown(max)
+            | Self::TrashInstalledKind { max, .. } => UpTo(max),
+        }
+    }
+
+    pub(crate) fn default_verb(self) -> &'static str {
         match self {
             Self::RunnerTrashKind { .. } => "Trash",
             Self::OrderTop(_) => "Top",
             Self::OrderIce { .. } => "Apply order",
             Self::Derez => "Derez",
             Self::RevealFacedownAndShuffle(_)
-            | Self::RevealAgendas { .. }
             | Self::RevealHq { .. }
             | Self::GrantFromHq { .. } => "Reveal",
             Self::ExchangeHand(_) | Self::ExchangeArchives(_) => "Swap",
@@ -152,17 +209,21 @@ impl Batch {
             Self::DiscardHq(_) => "Discard",
             Self::RevealTrashHq(_) => "Trash",
             Self::TrashExceptProgram(_) | Self::TrashInstalledKind { .. } => "Trash",
-            Self::DerezIceForCost(_) => "Derez",
+            Self::SelectRezzed { .. } | Self::SelectRig(_) => "Choose",
+            Self::BottomHq => "Bottom",
+            Self::ShuffleHand { .. } | Self::ShuffleStaged(_) => "Shuffle",
+            Self::StageFacedown(_) => "Flip",
+            Self::TopStaged => "Top",
+            Self::TakeFromRd(_) => "Add",
+            Self::PartitionRd(_) => "Trash",
             Self::Advance { .. } => "Advance",
             Self::RecycleArchives(_) | Self::RecycleAgendas(_) => "Shuffle",
             Self::RecoverFacedown(_) => "Add",
             Self::RecoverFromArchives(_) => "Add to HQ",
-            Self::ShuffleHand(_) => "Shuffle",
-            Self::NominatePair => "Choose",
         }
     }
 
-    pub fn purpose(self) -> &'static str {
+    pub(crate) fn default_purpose(self) -> &'static str {
         match self {
             Self::OrderIce { .. } => "order",
             Self::RunnerTrashKind { .. } | Self::Derez | Self::OrderTop(_) => "",
@@ -176,15 +237,21 @@ impl Batch {
             | Self::ExchangeArchives(_)
             | Self::ShuffleRig(_)
             | Self::RecoverFromArchives(_)
-            | Self::ShuffleHand(_)
-            | Self::NominatePair => "",
+            | Self::ShuffleHand { .. }
+            | Self::SelectRezzed { .. }
+            | Self::SelectRig(_)
+            | Self::BottomHq
+            | Self::StageFacedown(_)
+            | Self::TopStaged
+            | Self::TakeFromRd(_)
+            | Self::PartitionRd(_) => "",
             Self::DiscardHq(_) | Self::TrashExceptProgram(_) => "",
             Self::RevealTrashHq(_) => "trash",
             Self::RevealFacedownAndShuffle(_) => "recycle",
-            Self::DerezIceForCost(_) => "derez",
+            Self::ShuffleStaged(_) => "recycle",
             Self::Advance { .. } => "advance",
             Self::RecycleArchives(_) => "recycle",
-            Self::RevealAgendas { .. } | Self::RecoverFacedown(_) | Self::RecycleAgendas(_) => "",
+            Self::RecoverFacedown(_) | Self::RecycleAgendas(_) => "",
         }
     }
 }
@@ -197,6 +264,29 @@ pub enum Placement {
     Advanceable,
     PreviouslyInstalled,
     AdvanceableIce,
+}
+
+/// The same printed choice is used for an explicit target and for the
+/// private reminder when only one legal target remains.
+#[derive(Clone, Copy, Debug)]
+pub struct PlacementOffer {
+    pub prompt: fn(u8) -> Text,
+    pub purpose: Option<&'static str>,
+}
+
+impl PlacementOffer {
+    pub fn for_source(source: Option<trace7_catalog::PrintId>) -> Self {
+        match source
+            .and_then(crate::definition)
+            .and_then(|d| d.order_rule)
+        {
+            Some(Rule::Placement(offer)) => *offer,
+            _ => Self {
+                prompt: |_| Text::Key("Place advancement counters"),
+                purpose: None,
+            },
+        }
+    }
 }
 
 /// A transfer reserves its counters while choosing a target and moves
@@ -274,6 +364,7 @@ pub enum Rule {
         prompt: Text,
         effects: &'static [Effect],
     },
+    Placement(PlacementOffer),
     AdvanceLocal {
         targets: LocalCards,
         cost: i16,

@@ -1578,7 +1578,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let captured = ability.cash_out_effect(g.ability_counters(p));
     g.spend(Runner, ability.cost.clicks().ok_or(INVALID)?)?;
     // A repeatable action may share a source with a once-per-turn ability.
-    if ability.once {
+    if ability.mark_on_activation() {
         let serial = g.serial;
         g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
     }

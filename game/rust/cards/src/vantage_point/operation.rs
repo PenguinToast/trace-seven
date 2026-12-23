@@ -124,8 +124,30 @@ pub(crate) const CARDS: crate::Definitions = &[
         "realloc",
         &Definition {
             play: &[Effect::Corp(CorpEffect::Batch(
-                crate::orders::Batch::DerezIceForCost(2),
+                crate::orders::Batch::SelectRezzed {
+                    kind: trace7_catalog::Kind::Ice,
+                    count: 2,
+                },
             ))],
+            batch: Some(|_| crate::batches::Plan {
+                prompt: Some(crate::ability::Text::Key("Choose 2 pieces of ice to derez")),
+                hint: Some(crate::ability::Text::Key(
+                    "Gain the printed rez cost of each in credits.",
+                )),
+                focus: false,
+                verb: Some("Derez"),
+                purpose: Some("derez"),
+                gain: Some(|id| id.card().cost.unwrap_or_default()),
+                after: |result, _| {
+                    let mut steps = crate::batches::Steps::new();
+                    for ice in result.targets {
+                        steps.push(Effect::Gain(ice.id.card().cost.unwrap_or_default()));
+                        steps.push(Effect::DerezTarget(ice.uid));
+                    }
+                    Ok(steps)
+                },
+                ..crate::batches::Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),

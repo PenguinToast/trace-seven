@@ -270,14 +270,20 @@ pub fn mask_central_access(view: &mut Value, runner_card: impl FnOnce(&str, &str
     if let Some(focus) = view.get_mut("focus") {
         mask(focus, "uid")
     }
-    for key in ["actions", "nextActions"] {
-        if let Some(actions) = view.get_mut(key).and_then(Value::as_array_mut) {
+    // The same copy can appear in a current, queued or conditional offer.
+    // Keep its slot aligned with the focus, without modifying signed keys.
+    let mask_menu = |menu: Option<&mut Value>| {
+        if let Some(actions) = menu.and_then(Value::as_array_mut) {
             for a in actions {
                 mask(a, "card");
                 mask(a, "target");
             }
         }
+    };
+    for key in ["actions", "nextActions", "responses"] {
+        mask_menu(view.get_mut(key));
     }
+    mask_menu(view.get_mut("prepare").and_then(|p| p.get_mut("actions")));
     for key in ["unavailable", "nextUnavailable"] {
         if let Some(reasons) = view.get_mut(key).and_then(Value::as_object_mut) {
             for (old, new) in &aliases {
@@ -471,6 +477,33 @@ mod tests {
             redact(input, Viewer::Runner, None).unwrap()["focus"]["uid"],
             "access"
         );
+    }
+
+    #[test]
+    fn access_aliases_are_consistent_across_action_menus_and_disabled_reasons() {
+        let mut view = board();
+        view["corp"]["hand"] = json!([{"uid":"hidden-0"},{"uid":"private-copy","id":"ice"}]);
+        view["focus"] = json!({"uid":"private-copy","id":"ice"});
+        let offer = json!({"key":"signed","card":"private-copy","target":"public"});
+        view["actions"] = json!([offer]);
+        view["nextActions"] = json!([offer]);
+        let reply = json!({"key":"response","card":"public","target":"private-copy"});
+        view["responses"] = json!([reply]);
+        view["prepare"] = json!({"actions":[reply]});
+        view["unavailable"] = json!({"private-copy":{}});
+        view["nextUnavailable"] = json!({"private-copy":{}});
+        mask_central_access(&mut view, |_, _| false);
+        assert!(!view.to_string().contains("private-copy"));
+        assert_eq!(view["focus"]["uid"], "seen-0");
+        assert_eq!(view["corp"]["hand"][0]["uid"], "seen-0");
+        assert_eq!(view["unavailable"], json!({"seen-0":{}}));
+        assert_eq!(view["nextUnavailable"], json!({"seen-0":{}}));
+        let turn = json!([{"key":"signed","card":"seen-0","target":"public"}]);
+        assert_eq!(view["actions"], turn);
+        assert_eq!(view["nextActions"], turn);
+        let responses = json!([{"key":"response","card":"public","target":"seen-0"}]);
+        assert_eq!(view["responses"], responses);
+        assert_eq!(view["prepare"]["actions"], responses);
     }
 
     #[test]

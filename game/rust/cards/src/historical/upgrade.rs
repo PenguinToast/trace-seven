@@ -469,7 +469,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[on(
                 Event::Accessed,
-                Effect::Corp(CorpEffect::BottomFromHand),
+                Effect::Corp(CorpEffect::Batch(crate::orders::Batch::BottomHq)),
             )],
             ..Definition::EMPTY
         },

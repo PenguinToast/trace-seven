@@ -170,8 +170,15 @@ pub(in super::super) fn migrate(g: &mut Game, m: &Value, aliases: &Aliases) {
             .collect::<Vec<_>>();
         g.phase = Phase::Action;
         g.side = g.active;
-        g.ask(Corp, Corp, source, Effect::Corp(CorpEffect::TrashFromRd(6)))
-            .unwrap();
+        g.ask(
+            Corp,
+            Corp,
+            source,
+            Effect::Corp(CorpEffect::Batch(
+                trace7_rules::cards::orders::Batch::PartitionRd(6),
+            )),
+        )
+        .unwrap();
         for uid in uids {
             g.apply(Action::Select(uid)).unwrap();
         }

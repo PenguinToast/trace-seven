@@ -427,7 +427,7 @@ impl Prompt {
                         | CorpEffect::Batch(
                             cards::orders::Batch::RecycleArchives(_)
                                 | cards::orders::Batch::RecoverFacedown(_)
-                                | cards::orders::Batch::DerezIceForCost(_)
+                                | cards::orders::Batch::SelectRezzed { .. }
                         )
                         | CorpEffect::RepeatScore { optional: false }
                 )

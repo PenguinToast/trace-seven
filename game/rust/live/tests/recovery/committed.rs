@@ -606,19 +606,21 @@ impl Commitment {
                 assert!(amount >= 0);
                 vec![match *printed {
                     Effect::Corp(Corp::Batch(batch)) => {
-                        let after = trace7_rules::definition(id)
-                            .unwrap()
-                            .batch_plan(batch)
-                            .after
-                            .expect("committed batch continuation");
+                        let plan = trace7_rules::definition(id).unwrap().batch_plan(batch);
                         let moved = usize::try_from(amount).unwrap();
-                        after(trace7_rules::cards::batches::Outcome {
-                            selected: moved,
+                        let effects = (plan.after)(
+                            trace7_rules::cards::batches::Outcome {
+                                selected: moved,
+                                moved,
+                                targets: &[],
+                            },
                             moved,
-                            targets: &[],
-                        })
-                        .unwrap()
-                        .expect("credit or tag effect")
+                        )
+                        .unwrap();
+                        let [effect] = effects.as_slice() else {
+                            panic!("expected one committed effect");
+                        };
+                        *effect
                     }
                     Effect::RunnerPile(RunnerPile::MoveCards { movement, limit }) => {
                         let n = usize::try_from(amount).unwrap();

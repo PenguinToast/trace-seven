@@ -340,7 +340,7 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ice_types: Vec<(Uid, u8)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub flipped_archives: Vec<Uid>,
+    pub staged_archives: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub named_cards: Vec<(Uid, PrintId)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

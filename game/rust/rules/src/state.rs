@@ -651,7 +651,7 @@ impl Game {
             prefix_order: Vec::new(),
             rez_marks: Vec::new(),
             ice_types: Vec::new(),
-            flipped_archives: Vec::new(),
+            staged_archives: Vec::new(),
             named_cards: Vec::new(),
             chosen_type: None,
             deferred_derezzes: Vec::new(),
@@ -996,7 +996,7 @@ impl Game {
         true
     }
 
-    fn place_in_deck(&mut self, mut p: Piece, bottom: bool) {
+    pub(crate) fn place_in_deck(&mut self, mut p: Piece, bottom: bool) {
         self.rotate(&mut p);
         p.faceup = false;
         let deck = self.edit_deck(p.id.card().side);

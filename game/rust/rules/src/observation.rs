@@ -463,6 +463,9 @@ pub enum Interaction {
     Draw(u8),
     /// Net counters placed on accepting a free optional reward.
     AddCounters(i16),
+    /// Advancement is the effect even when the card's target menu
+    /// supplies no optional pick purpose.
+    PlaceAdvancement(u8),
     TrashForAccess {
         extra: i64,
     },
@@ -557,6 +560,11 @@ pub struct Offer {
 pub type ObservedBreak = crate::terms::BreakQuote<(), String, String>;
 
 impl Offer {
+    pub fn advances_target(&self) -> bool {
+        matches!(self.interaction, Some(Interaction::PlaceAdvancement(_)))
+            || self.pick_purpose == Some("advance")
+    }
+
     pub fn direct_ability(&self) -> Option<&'static trace7_cards::Ability> {
         crate::definition(self.id?)?.ability(self.ability_id?)
     }

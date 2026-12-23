@@ -436,7 +436,7 @@ pub enum CorpEffect {
     EncounterPassed(u32),
     OptionalTrashTopRd,
     InstallIceAnywhere,
-    SortRd(u8),
+    InspectRd(u8),
     RevealInHand,
     ExchangeStorage,
     Partition(Option<u8>),
@@ -446,21 +446,15 @@ pub enum CorpEffect {
         credits: i16,
         draw: u8,
     },
-    KeepFromRd(u8),
-    TrashFromRd(u8),
-    ReturnToRd {
-        kept: u8,
-        trashed: u8,
+    ReturnToRd(u8),
+    TrashRdRange {
+        offset: u8,
+        count: u8,
     },
     IcePosition,
     ShuffleInstalledForSteal(u8),
     UninstallToStack(u32),
-    FlipArchives {
-        count: u8,
-        recycle: u8,
-    },
-    RecycleFlipped(u8),
-    StackFlipped,
+    BottomStaged,
     DiscountedSubtypeRez,
     GrantHqSelection,
     ChooseHqAccess,
@@ -493,9 +487,6 @@ pub enum CorpEffect {
 
     MoveAdvancement(Option<u32>),
     DerezOtherIceForCredits(i16),
-    /// Put any number of HQ cards on the bottom of R&D and draw replacements.
-    CycleToBottom,
-    BottomFromHand,
     /// Swap arbitrary pairs in succession until the Corp declines.
     SwapIce(Option<u32>),
     AlternateTrash {
@@ -534,7 +525,6 @@ pub enum CorpEffect {
     ShuffleFromHand(u8),
     ShuffleOneFromHq,
     ShuffleUpToFromHand(Option<u8>),
-    RedrawFromHand,
     ReturnToGrip(u8),
     OptionalAgendaCounter,
     /// A payment before play, or a grouped instruction during resolution.

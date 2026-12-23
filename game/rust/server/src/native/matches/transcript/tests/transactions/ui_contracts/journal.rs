@@ -1,5 +1,5 @@
 use super::*;
-use trace7_live::manual::{Pool, Transaction};
+use trace7_live::manual::{CorpChoice, Pool, Transaction};
 
 const AUDIENCES: [&str; 4] = ["runner", "corp", "public", "omni"];
 fn run(ice: &str, rig: Value) -> Table {
@@ -303,6 +303,70 @@ fn the_first_operation_refunds_its_click_and_unpaid_variable_costs_keep_the_titl
         piles::witnessed(&t, "public", "play")[0]["id"],
         "ip_enforcement"
     );
+}
+
+#[test]
+fn automatic_and_explicit_advancements_share_the_prompt_and_keep_distinct_causes() {
+    const SOURCE: &str = "stoke_the_embers";
+    let prompt = json!({"key":"Place {0} advancement counters","args":{"0":1}});
+    for forced in [true, false] {
+        let mut p = setup(Corp);
+        p["corp"]["hand"] = json!(["ip_enforcement"]);
+        p["runner"]["tags"] = 3.into();
+        p["runner"]["scored"] = json!([SOURCE]);
+        if !forced {
+            p["rig"] = json!(["cleaver"]);
+        }
+        let mut t = Table::position(p);
+        t.smart();
+        t.choose(|a| matches!(a, Action::Play { .. }));
+        t.step(Action::CorpChoice(CorpChoice::Amount(2)));
+        let agenda = t.game.trusted_game().server("remote1").unwrap().root[0].uid;
+        t.step(Action::Answer(true));
+        if !forced {
+            let v = &t.last()[Corp as usize];
+            assert_eq!(v["promptMessage"], prompt);
+            let choices = menu(&t);
+            assert_eq!(choices.len(), 2);
+            assert!(choices.iter().all(|a| a["pickPurpose"] == "advance"));
+            choose(&mut t, |a| a["id"] == SOURCE && a["kind"] == "select");
+        }
+        assert_eq!(t.game.trusted_game().piece(agenda).unwrap().advancement, 2);
+        for seat in AUDIENCES {
+            let v = t.frames.last().unwrap().view(seat);
+            let lines = cards(&v["logMessages"]);
+            let reminders = lines
+                .iter()
+                .filter(|line| line["message"]["args"]["0"] == prompt);
+            let sees_source = matches!(seat, "corp" | "omni");
+            let private = forced && sees_source;
+            assert_eq!(reminders.count(), usize::from(private), "{seat}: {lines:?}");
+            let events = cards(&v["events"]);
+            let receipts = cards(&v["boardReceipts"]);
+            assert_eq!(receipts.len(), 2);
+            for (receipt, source) in receipts.iter().zip([SOURCE, "ip_enforcement"]) {
+                assert_eq!(receipt["counter"], "advancement");
+                assert_eq!(receipt["amount"], 1);
+                let event = events
+                    .iter()
+                    .find(|e| e["eventId"] == receipt["event"])
+                    .unwrap();
+                // Revealing the title does not expose an installed copy as a cause.
+                if source == SOURCE && !sees_source {
+                    assert_eq!(event["cause"], json!({"kind":"hidden"}), "{seat}");
+                } else {
+                    assert_eq!(event["cause"]["id"], source, "{seat}");
+                }
+                assert_eq!(receipt["at"], event["at"]);
+            }
+            if forced {
+                let offset =
+                    receipts[0]["at"].as_u64().unwrap() - events[0]["at"].as_u64().unwrap();
+                assert_eq!(events[0]["kind"], "reveal");
+                assert_eq!(offset, 1 + u64::from(private));
+            }
+        }
+    }
 }
 
 #[test]

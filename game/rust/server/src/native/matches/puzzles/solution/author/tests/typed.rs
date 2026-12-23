@@ -28,3 +28,30 @@ pub(super) fn capture(def: &Value, view: &Value, index: usize, plan: &Value) -> 
     board::omit_nulls(&mut result);
     Some(result)
 }
+
+#[test]
+fn a_generic_placement_keeps_its_effect_without_inventing_a_script_purpose() {
+    let mut def = opponent_opening();
+    def.as_object_mut().unwrap().remove("active");
+    def["clicks"] = 3.into();
+    def["corp"]["hand"] = json!(["shipment_from_tennin"]);
+    let mut editor = Editor::open(&def, &def, Side::Corp).unwrap();
+    let play = editor
+        .game
+        .menu(Side::Corp)
+        .iter()
+        .position(|a| matches!(a, trace7_live::manual::Action::Play { .. }))
+        .unwrap();
+    editor.apply(Side::Corp, play.into()).unwrap();
+    let menu = Menu::new(&editor.game, Side::Corp).unwrap();
+    let v = seat(&editor.game, Side::Corp, &editor.timing).unwrap();
+    assert!(menu.seat.offers.len() > 1);
+    for (i, option) in menu.seat.offers.iter().enumerate() {
+        assert!(option.advances_target());
+        assert_eq!(option.pick_purpose, None);
+        assert!(v["actions"][i].get("pickPurpose").is_none());
+        let recorded = menu.record(i).unwrap();
+        assert!(json!(recorded)["purpose"].is_null());
+        assert_eq!(recorded.offered(&menu).unwrap().index, i);
+    }
+}

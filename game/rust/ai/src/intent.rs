@@ -139,7 +139,7 @@ impl Want {
         }
         let target = |uid: &String| a.card.as_ref() == Some(uid);
         match self {
-            Self::Advance(card) if a.pick_purpose == Some("advance") => Some(target(card)),
+            Self::Advance(card) if a.advances_target() => Some(target(card)),
             Self::Tutor(print) if a.card_pick && a.kind == "select" => Some(a.id == Some(*print)),
             Self::Run(site) if a.pick_purpose == Some("run") => server(v, a).map(|s| s == site),
             Self::Install(w) if !v.side.is_corp() => {

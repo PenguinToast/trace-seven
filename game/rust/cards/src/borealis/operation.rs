@@ -23,9 +23,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 hint: Some(crate::ability::Text::Key(
                     "Give the Runner 1 tag for each card trashed.",
                 )),
-                after: Some(
-                    |result| Ok((result.moved > 0).then_some(Effect::Tag(result.count()?))),
-                ),
+                after: |result, _| {
+                    Ok((result.moved > 0)
+                        .then_some(Effect::Tag(result.count()?))
+                        .into_iter()
+                        .collect())
+                },
                 ..Plan::DEFAULT
             }),
             ..Definition::EMPTY
@@ -55,11 +58,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Then shuffle that many cards from Archives into R&D and draw that many.",
                     )),
                     // An empty selection still shuffles R&D.
-                    after: Some(|result| {
-                        Ok(Some(Effect::Corp(CorpEffect::Batch(
-                            Batch::RecycleArchives(result.count()?),
-                        ))))
-                    }),
+                    after: |result, _| {
+                        let n = result.count()?;
+                        let mut steps = smallvec::smallvec![Effect::Corp(CorpEffect::Batch(
+                            Batch::RecycleArchives(n)
+                        ))];
+                        if n > 0 {
+                            steps.push(Effect::Draw(n));
+                        }
+                        Ok(steps)
+                    },
                     ..Plan::DEFAULT
                 },
                 Batch::RecycleArchives(n) => Plan {
@@ -67,9 +75,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Then draw {0} and remove {1} from the game.",
                         n.into(),
                     )),
-                    after: Some(|result| {
-                        Ok((result.moved > 0).then_some(Effect::Draw(result.count()?)))
-                    }),
                     ..Plan::DEFAULT
                 },
                 _ => Plan::DEFAULT,

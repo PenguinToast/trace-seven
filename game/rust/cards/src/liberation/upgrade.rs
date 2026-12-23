@@ -188,7 +188,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             abilities: &[action(
                 Cost::ClickThenPay(PRICE),
-                &[order(Orders::AdvanceLocal)],
+                &[order(Orders::AdvanceLocal), Effect::MarkUsed],
                 |p| Offer {
                     badge: Badge::Hidden,
                     detail: Some(Key("Choose a card in this server’s root or protecting it.")),
@@ -198,7 +198,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ))
                 },
             )
-            .once()],
+            .once_by_effect()],
             ..Definition::EMPTY
         },
     ),

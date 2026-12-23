@@ -57,7 +57,7 @@ function secretFace(row, source) {
 function replies(row) {
   for (const menu of [row.actions, ...(row.answers ?? []).map(a => a.next?.[2])]) {
     if (!menu) continue
-    if ([872, 926, 1244, 1472].includes(row.index)) {
+    if ([872, 926, 1472].includes(row.index)) {
       for (const action of menu) {
         if (action.mode !== 'decline') continue
         delete action.mode

@@ -18,6 +18,18 @@ use cards::{
 pub(super) use install::install_at;
 use serde::{Deserialize, Serialize};
 
+impl Game {
+    /// Optional address supplied by the printed selection. A script must
+    /// see exactly the same destination choices as the live seat.
+    pub fn placement_offer(&self) -> cards::orders::PlacementOffer {
+        let source = self
+            .prompt
+            .and_then(|q| self.piece(q.source))
+            .map(|p| self.ability_print(p));
+        cards::orders::PlacementOffer::for_source(source)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
     OrderPart(Uid, crate::InstructionId),
@@ -1359,11 +1371,9 @@ pub(super) fn apply(
                     g.trash_by(Corp, source)?;
                 }
                 LocalAdvancement::Transfer(n) => {
-                    g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
                     g.move_advancement(source, uid, i16::from(*n))?;
                 }
                 LocalAdvancement::Place(amount) => {
-                    g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
                     g.place_advancement(uid, amount(g.installed_hq))?;
                 }
             }
@@ -1631,6 +1641,7 @@ pub(super) fn apply(
             }
         }
         (ForbidRunnerInstall, None) => g.runner_state.install_prohibited = Some(g.serial),
+        (StackNominated(_), None) => return g.ask(crate::Side::Runner, Corp, source, rule(order)),
         (StackNominated(_), Some(Select(uid))) => {
             g.return_to_stack(uid, false)?;
         }

@@ -183,7 +183,7 @@ pub(crate) fn resolve_bound(
     if let Some(cost) = price(a) {
         pay::ability_pay(g, uid, cost)?;
     }
-    if a.once {
+    if a.mark_on_activation() {
         let serial = g.serial;
         g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
     }

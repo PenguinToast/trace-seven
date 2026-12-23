@@ -1,6 +1,6 @@
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, Scoring, when};
 use crate::historical::agenda::{excess, hades_fragment, income};
-use crate::orders::{Amount, Clause, Partition, Search};
+use crate::orders::{Amount, Batch, Clause, Partition, Search};
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
 
@@ -74,11 +74,28 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[on(
                 Event::Scored,
-                Effect::Corp(CorpEffect::FlipArchives {
-                    count: 4,
-                    recycle: 2,
-                }),
+                Effect::Corp(CorpEffect::Batch(Batch::StageFacedown(4))),
             )],
+            batch: Some(|step| {
+                use crate::batches::Plan;
+                match step {
+                    Batch::StageFacedown(_) => Plan {
+                        after: |result, _| {
+                            let shuffle = 2.min(result.count()?);
+                            let mut steps = smallvec::smallvec![Effect::Corp(CorpEffect::Batch(
+                                Batch::ShuffleStaged(shuffle),
+                            ))];
+                            if result.moved > usize::from(shuffle) {
+                                steps.push(Effect::Corp(CorpEffect::Batch(Batch::TopStaged)));
+                                steps.push(Effect::Corp(CorpEffect::BottomStaged));
+                            }
+                            Ok(steps)
+                        },
+                        ..Plan::DEFAULT
+                    },
+                    _ => Plan::DEFAULT,
+                }
+            }),
             ..Definition::EMPTY
         },
     ),

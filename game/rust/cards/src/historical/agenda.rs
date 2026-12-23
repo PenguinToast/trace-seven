@@ -4,7 +4,7 @@ use crate::behavior::{
 use crate::eligibility::Timing;
 use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit::Labeled, Count as Modes, Menu, Progress};
-use crate::orders::{Amount, Benefit, Counter, Filter, Install, Quote, Rule, Search};
+use crate::orders::{Amount, Batch, Benefit, Counter, Filter, Install, Quote, Rule, Search};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
@@ -44,6 +44,23 @@ macro_rules! strengthen {
 }
 strengthen!(portals, "code gate");
 strengthen!(cyberwalls, "barrier");
+
+// Return the inspected cards before resolving any resulting trash triggers.
+// Counts in the scheduled effects are fixed at the corresponding decision.
+fn inspect_program(_: &crate::behavior::Context) -> Decision {
+    Decision::Choose(Choice {
+        side: Corp,
+        prompt: Prompt::Source,
+        yes: Branch::new(Label::Answer, |g| {
+            const LOOK: u8 = 7;
+            g.queue(&[
+                Effect::Corp(CorpEffect::InspectRd(LOOK)),
+                Effect::Corp(CorpEffect::Batch(Batch::TakeFromRd(LOOK))),
+            ])
+        }),
+        no: Branch::new(Label::Answer, |_| Ok(())),
+    })
+}
 
 pub(crate) const fn sentinel<const N: u8>() -> Definition {
     Definition {
@@ -411,9 +428,50 @@ pub(crate) const CARDS: crate::Definitions = &[
         "bacterial_programming",
         &Definition {
             triggers: &[
-                on(Event::Scored, Effect::Corp(CorpEffect::SortRd(7))),
-                on(Event::Stolen, Effect::Corp(CorpEffect::SortRd(7))),
+                when(Event::Scored, inspect_program),
+                when(Event::Stolen, inspect_program),
             ],
+            batch: Some(|step| {
+                use crate::batches::{Plan, Steps};
+                match step {
+                    Batch::TakeFromRd(_) => Plan {
+                        after: |result, inspected| {
+                            let count = result.remaining(inspected)?;
+                            Ok((count > 0)
+                                .then_some(Effect::Corp(CorpEffect::Batch(Batch::PartitionRd(
+                                    count,
+                                ))))
+                                .into_iter()
+                                .collect())
+                        },
+                        ..Plan::DEFAULT
+                    },
+                    Batch::PartitionRd(_) => Plan {
+                        after: |result, inspected| {
+                            let kept = result.remaining(inspected)?;
+                            let mut steps = Steps::new();
+                            if kept > 1 {
+                                steps.push(Effect::OrderRd {
+                                    side: Corp,
+                                    count: kept,
+                                });
+                            }
+                            if kept > 0 {
+                                steps.push(Effect::Corp(CorpEffect::ReturnToRd(kept)));
+                            }
+                            if result.moved > 0 {
+                                steps.push(Effect::Corp(CorpEffect::TrashRdRange {
+                                    offset: kept,
+                                    count: result.count()?,
+                                }));
+                            }
+                            Ok(steps)
+                        },
+                        ..Plan::DEFAULT
+                    },
+                    _ => Plan::DEFAULT,
+                }
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -550,7 +608,24 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "reeducation",
         &Definition {
-            triggers: &[on(Event::Scored, Effect::Corp(CorpEffect::CycleToBottom))],
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::Batch(Batch::BottomHq)),
+            )],
+            batch: Some(|_| crate::batches::Plan {
+                verb: Some("Move"),
+                after: |result, _| {
+                    let count = result.count()?;
+                    if count == 0 {
+                        return Ok(crate::batches::Steps::new());
+                    }
+                    Ok(smallvec::smallvec![
+                        Effect::Draw(count),
+                        Effect::RandomGripToBottomIfAble(count)
+                    ])
+                },
+                ..crate::batches::Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),

@@ -67,12 +67,15 @@ pub(super) const CARDS: crate::Definitions = &[
             batch: Some(|_| crate::batches::Plan {
                 prompt: Some(crate::ability::Text::Key("Trash ice")),
                 ice_subtype: Some(CLEARANCE_TYPE),
-                after: Some(|result| {
-                    Ok((result.moved > 0).then_some(order(Orders::PlaceOn {
-                        target: crate::orders::Placement::Installed,
-                        count: result.count()?,
-                    })))
-                }),
+                after: |result, _| {
+                    Ok((result.moved > 0)
+                        .then_some(order(Orders::PlaceOn {
+                            target: crate::orders::Placement::Installed,
+                            count: result.count()?,
+                        }))
+                        .into_iter()
+                        .collect())
+                },
                 ..crate::batches::Plan::DEFAULT
             }),
             ..Definition::EMPTY

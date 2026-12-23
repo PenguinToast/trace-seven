@@ -747,27 +747,6 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             CorpEffect::ExchangeStorage => "",
             CorpEffect::RunnerTrash(_) => "",
-            CorpEffect::KeepFromRd(_) | CorpEffect::TrashFromRd(_) => {
-                let verb = if matches!(e, CorpEffect::KeepFromRd(_)) {
-                    "Add"
-                } else {
-                    "Trash"
-                };
-                let mut row = target(g, p, "select", "");
-                row["pickVerbMessage"] = msg(verb).fields;
-                return row;
-            }
-            CorpEffect::FlipArchives { .. } | CorpEffect::RecycleFlipped(_) => {
-                let (purpose, verb) = if matches!(e, CorpEffect::FlipArchives { .. }) {
-                    ("", "Flip")
-                } else {
-                    ("recycle", "Shuffle")
-                };
-                let mut row = target(g, p, "select", purpose);
-                row["pickVerbMessage"] = msg(verb).fields;
-                return row;
-            }
-            CorpEffect::StackFlipped => "",
             CorpEffect::InstallIceAnywhere | CorpEffect::BuildRemote { .. } => {
                 let mut row = target(g, p, "select", "");
                 row["installCost"] = 0.into();
@@ -849,43 +828,20 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 return row;
             }
             CorpEffect::AlternateTrash { .. } => "trash",
-            CorpEffect::CycleToBottom | CorpEffect::BottomFromHand => {
-                let verb = if e == CorpEffect::BottomFromHand {
-                    "Bottom"
-                } else {
-                    "Move"
-                };
+            CorpEffect::ReturnToGrip(_) => {
                 let mut row = target(g, p, "select", "");
-                row["pickVerbMessage"] = msg(verb).fields;
-                return row;
-            }
-            CorpEffect::RedrawFromHand | CorpEffect::ReturnToGrip(_) => {
-                let verb = if e == CorpEffect::RedrawFromHand {
-                    "Shuffle"
-                } else {
-                    "Return"
-                };
-                let mut row = target(g, p, "select", "");
-                row["pickVerbMessage"] = msg(verb).fields;
+                row["pickVerbMessage"] = msg("Return").fields;
                 return row;
             }
             CorpEffect::Batch(batch) => {
-                let mut row = target(g, p, "select", batch.purpose());
-                if !matches!(batch, trace7_cards::orders::Batch::OrderIce { .. }) {
-                    row["pickVerbMessage"] = msg(batch.verb()).fields;
+                use trace7_cards::orders::Batch;
+                let terms = g.batch_terms(batch);
+                let mut row = target(g, p, "select", terms.purpose.unwrap_or_default());
+                if !matches!(batch, Batch::OrderIce { .. } | Batch::TopStaged) {
+                    row["pickVerbMessage"] = msg(terms.verb).fields;
                 }
-                if let trace7_cards::orders::Batch::RunnerTrashKind { per, .. } = batch {
-                    row["pickGain"] = per.into();
-                }
-                if matches!(batch, trace7_cards::orders::Batch::DerezIceForCost(_)) {
-                    row["pickGain"] = p.id.card().cost.unwrap_or_default().into();
-                }
-                if let Some(per) = g
-                    .prompt
-                    .and_then(|q| g.piece(q.source))
-                    .and_then(|p| definition(p.id)?.batch_plan(batch).gain)
-                {
-                    row["pickGain"] = per.into();
+                if let Some(gain) = terms.gain_for(p.id) {
+                    row["pickGain"] = gain.into();
                 }
                 return row;
             }
@@ -974,6 +930,9 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                     row["deckPosition"] = (i + 1).into();
                 }
                 return row;
+            }
+            CorpEffect::Orders(PlaceAnywhere(_) | OptionalPlaceAnywhere(_)) => {
+                g.placement_offer().purpose.unwrap_or_default()
             }
             CorpEffect::Orders(PlaceOn {
                 target: trace7_cards::orders::Placement::AdvanceableIce,
@@ -1510,10 +1469,9 @@ impl Board<'_> {
                         ) => None,
                         Effect::Corp(CorpEffect::OfferExposure { target, .. }) => g.piece(target),
                         Effect::Corp(CorpEffect::SwapIce(Some(first))) => g.piece(first),
-                        Effect::Corp(CorpEffect::Batch(
-                            trace7_cards::orders::Batch::DerezIceForCost(_)
-                            | trace7_cards::orders::Batch::Advance { focus: false, .. },
-                        )) => None,
+                        Effect::Corp(CorpEffect::Batch(batch)) if !g.batch_terms(batch).focus => {
+                            None
+                        }
                         Effect::Inspect(step) if !inspect::focus(step) => None,
                         Effect::OfferJackOut { named: true }
                             if g.piece(prompt.source).is_some_and(|p| {
@@ -1552,11 +1510,6 @@ impl Board<'_> {
                         _ => g.piece(prompt.source),
                     };
                     if let Some(p) = source
-                        && !matches!(
-                            prompt.effect,
-                            Effect::Corp(CorpEffect::Batch(batch))
-                                if definition(p.id).is_some_and(|d| !d.batch_plan(batch).focus)
-                        )
                         && !matches!(
                             prompt.effect,
                             Effect::Corp(CorpEffect::Orders(
@@ -2282,7 +2235,11 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
                 row["labelMessage"] = end.fields;
             }
         }
-        SwapIce(None) | KeepFromRd(_) | TrashFromRd(_) => {
+        SwapIce(None)
+        | Batch(
+            trace7_cards::orders::Batch::TakeFromRd(_)
+            | trace7_cards::orders::Batch::PartitionRd(_),
+        ) => {
             row["labelMessage"] = msg("Done").fields;
         }
         InstallAtSubject(_) => row["pickPurpose"] = "install".into(),
@@ -2290,7 +2247,11 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
         OptionalRecover | ToHq(trace7_cards::orders::Search::OptionalArchives) => {
             row["pickPurpose"] = "recover".into()
         }
-        Batch(batch) if !batch.purpose().is_empty() => row["pickPurpose"] = batch.purpose().into(),
+        Batch(batch) => {
+            if let Some(purpose) = g.batch_terms(batch).purpose {
+                row["pickPurpose"] = purpose.into();
+            }
+        }
         OptionalAdvance { .. } | OptionalPaidAdvance(_) | MatchAdvancementOnOtherIce => {
             row["pickPurpose"] = "advance".into()
         }
@@ -3051,10 +3012,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             | MoveAdvancement(None)
             | trace7_cards::CorpEffect::SwapIce(_)
             | AlternateTrash { .. }
-            | CycleToBottom
-            | BottomFromHand
             | RecycleIfChosen(_)
-            | RedrawFromHand
             | OptionalAgendaCounter
             | TrashResources { .. }
             | Recycle(_)

@@ -80,6 +80,7 @@ impl Seat<'_> {
             return Some(match interaction {
                 Interaction::Search { .. }
                 | Interaction::MoveHost { .. }
+                | Interaction::PlaceAdvancement(_)
                 | Interaction::Recover { .. } => return None,
                 Interaction::EffectsGroup(mask) => self.partition_value(*mask)?,
                 Interaction::CombinedPump { fee } => {

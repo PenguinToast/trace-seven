@@ -864,7 +864,7 @@ impl Game {
                 let cash_out = a.cash_out_effect(self.ability_counters(p));
                 // A repeatable click on the same copy does not spend a
                 // separate once-per-turn ability.
-                if a.once {
+                if a.mark_on_activation() {
                     self.piece_mut(uid).ok_or("Missing ability source")?.used = Some(self.serial);
                 }
                 match a.cost {

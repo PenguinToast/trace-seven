@@ -24,11 +24,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                         hint: Some(Text::Key(
                             "Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.",
                         )),
-                        after: Some(|_| {
-                            Ok(Some(Effect::Corp(CorpEffect::Batch(
+                        after: |_, _| {
+                            Ok(smallvec::smallvec![Effect::Corp(CorpEffect::Batch(
                                 Batch::RevealFacedownAndShuffle(2),
-                            ))))
-                        }),
+                            ))])
+                        },
                         ..Plan::DEFAULT
                     },
                     Batch::RevealFacedownAndShuffle(_) => Plan {
@@ -36,7 +36,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         hint: Some(Text::Key(
                             "Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.",
                         )),
-                        after: Some(|result| {
+                        after: |result, _| {
                             let total = u8::try_from(
                                 result
                                     .targets
@@ -45,13 +45,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                                     .count(),
                             )
                             .map_err(|_| "Too many agendas")?;
-                            Ok((total > 0).then_some(Effect::Corp(CorpEffect::SelectCards(
-                                crate::Selection::AwardAdvancement {
-                                    total,
-                                    remaining: total,
-                                },
-                            ))))
-                        }),
+                            Ok((total > 0)
+                                .then_some(Effect::Corp(CorpEffect::SelectCards(
+                                    crate::Selection::AwardAdvancement {
+                                        total,
+                                        remaining: total,
+                                    },
+                                )))
+                                .into_iter()
+                                .collect())
+                        },
                         ..Plan::DEFAULT
                     },
                     _ => Plan::DEFAULT,

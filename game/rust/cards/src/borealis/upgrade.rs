@@ -136,7 +136,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             abilities: &[action(
                 Cost::Advancement(GRID_COUNTERS),
-                &[order(Orders::AdvanceLocal)],
+                &[order(Orders::AdvanceLocal), Effect::MarkUsed],
                 |_| Offer {
                     label: Label::Custom(Key("Move 2 advancement counters")),
                     badge: Badge::Verb(Key("Move")),
@@ -150,7 +150,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Number("Place {0} counters", 2))
                 },
             )
-            .once()
+            .once_by_effect()
             .requires(Requirement::OtherRoot { advanceable: true })],
             ..Definition::EMPTY
         },

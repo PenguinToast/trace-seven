@@ -608,7 +608,13 @@ impl Stack {
     /// Place a continuation below newly queued reactions without changing
     /// the causal scope of any instruction in the stack.
     pub(crate) fn defer_last(&mut self, depth: usize) {
-        self.pending[depth..].rotate_right(1);
+        self.defer_effects(depth, 1);
+    }
+
+    /// New effects occupy the tail of the stack in reverse resolution
+    /// order. Keep their relative order below the reactions already queued.
+    pub(crate) fn defer_effects(&mut self, depth: usize, count: usize) {
+        self.pending[depth..].rotate_right(count);
     }
 
     /// Pay the entire cost before resolving payment observers. An event

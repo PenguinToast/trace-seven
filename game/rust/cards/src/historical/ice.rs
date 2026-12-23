@@ -367,8 +367,19 @@ pub(crate) const CARDS: crate::Definitions = &[
         "jua",
         &Definition {
             triggers: &[on(Event::Encountered, order(Orders::ForbidRunnerInstall))],
+            batch: Some(|_| crate::batches::Plan {
+                after: |result, _| {
+                    let [a, b] = result.targets else {
+                        return Ok(crate::batches::Steps::new());
+                    };
+                    Ok(smallvec::smallvec![order(Orders::StackNominated([
+                        a.uid, b.uid
+                    ]))])
+                },
+                ..crate::batches::Plan::DEFAULT
+            }),
             ..printed(&[Resolve(&[Effect::Corp(CorpEffect::Batch(
-                crate::orders::Batch::NominatePair,
+                crate::orders::Batch::SelectRig(2),
             ))])])
         },
     ),
@@ -385,7 +396,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             Dynamic(Risk::None, |p| {
                 Some(Effect::Corp(CorpEffect::Batch(
-                    crate::orders::Batch::ShuffleHand(p.rezzed_subtype("next") as u16),
+                    crate::orders::Batch::ShuffleHand {
+                        max: Some(p.rezzed_subtype("next") as u16),
+                        announce_count: false,
+                    },
                 )))
             }),
         ]),

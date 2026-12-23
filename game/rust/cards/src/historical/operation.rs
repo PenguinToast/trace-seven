@@ -229,11 +229,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             play: &[Effect::Corp(CorpEffect::Batch(Batch::Derez))],
             batch: Some(|_| Plan {
-                after: Some(|result| {
-                    Ok(Some(order(Orders::RezForDiscount(
-                        result.credits_per_card(3)?,
-                    ))))
-                }),
+                after: |result, _| {
+                    Ok(smallvec::smallvec![order(Orders::RezForDiscount(
+                        result.credits_per_card(3)?
+                    ))])
+                },
                 ..Plan::DEFAULT
             }),
             ..Definition::EMPTY
@@ -391,8 +391,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             play: &[
                 Effect::Draw(2),
-                Effect::Corp(CorpEffect::Batch(Batch::RevealAgendas { max: 2, per: 2 })),
+                Effect::Corp(CorpEffect::Batch(Batch::RecycleAgendas(2))),
             ],
+            batch: Some(|_| Plan {
+                prompt: Some(crate::ability::Text::Key("Reveal")),
+                verb: Some("Reveal"),
+                reveal_credits: Some(|result| result.credits_per_card(2)),
+                ..Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -993,7 +999,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             play: &[Effect::Corp(CorpEffect::Batch(Batch::RevealHq { max: 5 }))],
             batch: Some(|_| Plan {
-                after: Some(|result| Ok(Some(Effect::Gain(result.credits_per_card(2)?)))),
+                after: |result, _| {
+                    Ok(smallvec::smallvec![Effect::Gain(
+                        result.credits_per_card(2)?
+                    )])
+                },
                 ..Plan::DEFAULT
             }),
             ..Definition::EMPTY
@@ -1007,7 +1017,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 purpose: false,
             }))],
             batch: Some(|_| Plan {
-                after: Some(|result| Ok(Some(Effect::Gain(result.credits_per_card(2)?)))),
+                after: |result, _| {
+                    Ok(smallvec::smallvec![Effect::Gain(
+                        result.credits_per_card(2)?
+                    )])
+                },
                 ..Plan::DEFAULT
             }),
             ..Definition::EMPTY
@@ -1020,8 +1034,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 max: None,
             }))],
             batch: Some(|_| Plan {
-                gain: Some(3),
-                after: Some(|result| Ok(Some(Effect::Gain(result.credits_per_card(3)?)))),
+                gain: Some(|_| 3),
+                after: |result, _| {
+                    Ok(smallvec::smallvec![Effect::Gain(
+                        result.credits_per_card(3)?
+                    )])
+                },
                 ..Plan::DEFAULT
             }),
             ..Definition::EMPTY
@@ -1611,7 +1629,19 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "special_report",
         &Definition {
-            play: &[Effect::Corp(CorpEffect::RedrawFromHand)],
+            play: &[Effect::Corp(CorpEffect::Batch(Batch::ShuffleHand {
+                max: None,
+                announce_count: true,
+            }))],
+            batch: Some(|_| Plan {
+                after: |result, _| {
+                    Ok((result.moved > 0)
+                        .then_some(Effect::Draw(result.count()?))
+                        .into_iter()
+                        .collect())
+                },
+                ..Plan::DEFAULT
+            }),
             ..Definition::EMPTY
         },
     ),

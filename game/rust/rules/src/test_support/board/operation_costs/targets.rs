@@ -268,6 +268,14 @@ fn realloc_only_refunds_the_two_selected_ice() {
             (cheap, costly)
         };
         play(&mut b, "realloc");
+        let resumed = b.reopen();
+        let observed = resumed.game.observe(Corp, &resumed.game.actions()).unwrap();
+        assert_eq!(observed.offers.len(), 3);
+        for (offer, row) in observed.offers.iter().zip(resumed.offers()) {
+            assert_eq!(offer.pick_purpose, Some("derez"));
+            assert_eq!(row["pickPurpose"], "derez");
+            assert_eq!(row["pickGain"], cost(offer.id.unwrap().name()));
+        }
         select(&mut b, first);
         select(&mut b, second);
         assert!(!piece(&b, first).rezzed && !piece(&b, second).rezzed);

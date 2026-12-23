@@ -468,15 +468,15 @@ pub(super) fn prompt(
         }
         Batch(batch) => {
             use trace7_cards::orders::Batch::*;
-            pending::pick_group(g, v, batch.verb());
-            if let Some(p) = source
-                && let Some(card) = definition(p.id)
-            {
-                let plan = card.batch_plan(batch);
-                v.selection.hint = plan.hint.map(|t| Message::from_text(t, Some(p.id)));
-                if let Some(title) = plan.prompt {
-                    return Message::from_text(title, Some(p.id));
-                }
+            let plan = g.batch_terms(batch);
+            if batch != TopStaged {
+                pending::pick_group(g, v, plan.verb);
+            }
+            v.selection.hint = plan
+                .hint
+                .map(|t| Message::from_text(t, source.map(|p| p.id)));
+            if let Some(title) = plan.prompt {
+                return Message::from_text(title, source.map(|p| p.id));
             }
             match batch {
                 OrderIce { .. } => {
@@ -490,11 +490,20 @@ pub(super) fn prompt(
                 OrderTop(_) => msg("Top of R&D"),
                 Derez => msg("Derez"),
                 RunnerTrashKind { .. } => msg("Trash"),
-                DerezIceForCost(_) => {
-                    let hint = msg("Gain the printed rez cost of each in credits.");
-                    v.selection.hint = Some(hint);
-                    super::derez_for_cost_prompt()
-                }
+                SelectRezzed { .. } | SelectRig(_) => msg("Choose a card"),
+                trace7_cards::orders::Batch::BottomHq => msg("Bottom of R&D"),
+                ShuffleHand { max: None, .. } => number(
+                    "Shuffle up to {0} from HQ into R&D",
+                    g.corp.hand.len() as i64,
+                ),
+                StageFacedown(_) => msg("Archives"),
+                ShuffleStaged(n) => number(
+                    "Shuffle {0} from Archives into R&D",
+                    g.staged_archives.len().min(usize::from(n)) as i64,
+                ),
+                TopStaged => msg("Top of R&D"),
+                TakeFromRd(_) => msg("Add to HQ"),
+                PartitionRd(_) => msg("Trash"),
                 Advance {
                     single_prompt: true,
                     ..
@@ -516,16 +525,14 @@ pub(super) fn prompt(
                 ExchangeArchives(_) => msg("Archives"),
                 ShuffleRig(_) => msg("Shuffle into stack"),
                 RecoverFacedown(_) => msg("To HQ"),
-                NominatePair => msg("Choose a card"),
                 RecoverFromArchives(_) => msg("Add to HQ"),
-                ShuffleHand(_) => msg("Shuffle into R&D"),
-                RevealAgendas { .. } => msg("Reveal"),
+                ShuffleHand { max: Some(_), .. } => msg("Shuffle into R&D"),
                 RecycleAgendas(_) => msg("Shuffle into R&D"),
                 RecycleArchives(n) => number(
                     "Shuffle {0} from Archives into R&D",
                     g.corp.discard.len().min(n.into()) as i64,
                 ),
-                _ => msg(batch.verb()),
+                _ => msg(plan.verb),
             }
         }
         TrashFromHand => msg("Trash from HQ"),
@@ -560,7 +567,7 @@ pub(super) fn prompt(
             pending::pick_group(g, v, "Return");
             msg("Return an installed card to the grip")
         }
-        ShuffleUpToFromHand(_) | RedrawFromHand => {
+        ShuffleUpToFromHand(_) => {
             if effect == ShuffleUpToFromHand(None) {
                 hint("You can choose cards you just drew, too.");
             }
@@ -610,18 +617,6 @@ pub(super) fn prompt(
             pending::pick_group(g, v, "Shuffle");
             msg("Shuffle into stack")
         }
-        FlipArchives { .. } => {
-            pending::pick_group(g, v, "Flip");
-            msg("Archives")
-        }
-        RecycleFlipped(count) => {
-            pending::pick_group(g, v, "Shuffle");
-            number(
-                "Shuffle {0} from Archives into R&D",
-                g.flipped_archives.len().min(usize::from(count)) as i64,
-            )
-        }
-        StackFlipped => msg("Top of R&D"),
         Recycle(n) | RecycleIfChosen(n) => {
             pending::pick_group(g, v, "Shuffle");
             number(
@@ -629,25 +624,8 @@ pub(super) fn prompt(
                 usize::from(n).min(g.corp.discard.len()) as i64,
             )
         }
-        CycleToBottom | BottomFromHand => {
-            pending::pick_group(
-                g,
-                v,
-                if effect == BottomFromHand {
-                    "Bottom"
-                } else {
-                    "Move"
-                },
-            );
-            msg("Bottom of R&D")
-        }
         GrantHqSelection | ChooseHqAccess => msg("Corp chooses the HQ cards"),
         BuildRemote { .. } => msg("Install a card"),
-        KeepFromRd(_) | TrashFromRd(_) => {
-            let keep = matches!(effect, KeepFromRd(_));
-            pending::pick_group(g, v, if keep { "Add" } else { "Trash" });
-            msg(if keep { "Add to HQ" } else { "Trash" })
-        }
         Partition(group) => split::prompt(g, v, group),
         RunnerTrash(_) => msg("Trash 1 installed program"),
         ExchangeStorage => msg("Host a card from HQ"),
@@ -1489,11 +1467,10 @@ fn instruction(
             }
         }
         RefundRez => msg("Return a card to HQ"),
-        PlaceAnywhere(_)
-        | OptionalPlaceAnywhere(_)
-        | AdvanceFreshIce
-        | PlaceIndividually(_)
-        | MoveAllAdvancements => msg("Place advancement counters"),
+        PlaceAnywhere(count) => super::placement_prompt(source.map(|p| g.ability_print(p)), count),
+        OptionalPlaceAnywhere(_) | AdvanceFreshIce | PlaceIndividually(_) | MoveAllAdvancements => {
+            msg("Place advancement counters")
+        }
         Place(_) => msg("Place 1 advancement counter"),
         PlaceOn {
             target: trace7_cards::orders::Placement::AdvanceableIce,

@@ -525,7 +525,7 @@ impl Seat<'_> {
             return Some(7);
         }
         let card = printed(a)?;
-        if a.pick_purpose == Some("advance") {
+        if a.advances_target() {
             if card.kind == Kind::Agenda {
                 let target = self
                     .view

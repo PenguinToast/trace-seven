@@ -308,8 +308,14 @@ pub enum CounterKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ForcedPrompt {
-    Install { source: PrintId, expended: bool },
-    Target { source: PrintId, advancement: i16 },
+    Install {
+        source: PrintId,
+        expended: bool,
+    },
+    Target {
+        source: PrintId,
+        advancement: i16,
+    },
     ExchangeHand,
     DisableProgram,
     Advance(u8),
@@ -333,7 +339,14 @@ pub enum ForcedPrompt {
     Attach(trace7_cards::condition::Host),
     HostOnResource,
     AdvanceLocal(PrintId),
-    DerezIceForCost,
+    PlaceAnywhere {
+        source: PrintId,
+        count: u8,
+    },
+    Batch {
+        source: PrintId,
+        batch: trace7_cards::orders::Batch,
+    },
     RunBoost(trace7_cards::selection::RunBoost),
 }
 
@@ -1328,13 +1341,22 @@ impl Game {
                 ForcedPrompt::OrderHand
             }
             Effect::Corp(CorpEffect::Orders(Orders::Place(count))) => ForcedPrompt::Advance(count),
+            Effect::Corp(CorpEffect::Orders(Orders::PlaceAnywhere(count))) => {
+                ForcedPrompt::PlaceAnywhere {
+                    source: self.ability_print(source),
+                    count,
+                }
+            }
             Effect::Corp(CorpEffect::Orders(Orders::AdvanceLocal)) => {
                 ForcedPrompt::AdvanceLocal(self.ability_print(source))
             }
             Effect::Corp(CorpEffect::Attach(host)) => ForcedPrompt::Attach(host),
-            Effect::Corp(CorpEffect::Batch(trace7_cards::orders::Batch::DerezIceForCost(_))) => {
-                ForcedPrompt::DerezIceForCost
-            }
+            Effect::Corp(CorpEffect::Batch(
+                batch @ trace7_cards::orders::Batch::SelectRezzed { .. },
+            )) => ForcedPrompt::Batch {
+                source: self.ability_print(source),
+                batch,
+            },
             Effect::SiftRd {
                 step: trace7_cards::selection::Sift::Recover(_),
                 ..

@@ -183,10 +183,7 @@ impl Offer {
                 self.position(&g.corp.deck, uid);
                 Some("order")
             }
-            CorpEffect::Batch(batch) => {
-                let key = batch.purpose();
-                (!key.is_empty()).then_some(key)
-            }
+            CorpEffect::Batch(batch) => g.batch_terms(batch).purpose,
             CorpEffect::SelectCards(Selection::TrashOrReveal)
             | CorpEffect::TrashPrograms(_)
             | CorpEffect::Orders(
@@ -202,12 +199,12 @@ impl Offer {
                 },
             )
             | CorpEffect::Orders(
-                Orders::AdvanceLocal
-                | Orders::OptionalPlaceAnywhere(_)
-                | Orders::Place(_)
-                | Orders::PlaceAnywhere(_)
-                | Orders::PlaceOn { .. },
+                Orders::AdvanceLocal | Orders::Place(_) | Orders::PlaceOn { .. },
             ) => Some("advance"),
+            CorpEffect::Orders(Orders::OptionalPlaceAnywhere(n) | Orders::PlaceAnywhere(n)) => {
+                self.interaction = Some(Interaction::PlaceAdvancement(n));
+                g.placement_offer().purpose
+            }
             CorpEffect::SelectCards(Selection::Transfer { from: None, .. }) => Some("moveFrom"),
             CorpEffect::Forfeit { .. } => Some("forfeit"),
             CorpEffect::RepeatScore { .. } => Some("repeatScore"),

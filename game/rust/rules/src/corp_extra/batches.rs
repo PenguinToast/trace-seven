@@ -6,8 +6,20 @@ use trace7_cards::batches::{Outcome, Plan, Target};
 
 pub(super) fn plan(g: &Game, source: Uid, op: Group) -> Plan {
     g.piece(source)
-        .and_then(|p| definition(p.id))
+        .and_then(|p| definition(g.ability_print(p)))
         .map_or(Plan::DEFAULT, |d| d.batch_plan(op))
+}
+
+impl Game {
+    /// The requested instruction can belong to a copied agenda. The
+    /// physical source remains the focus, even when the ability is copied.
+    pub fn batch_terms(&self, op: Group) -> trace7_cards::batches::Terms {
+        let source = self
+            .prompt
+            .and_then(|q| self.piece(q.source))
+            .map(|p| self.ability_print(p));
+        op.terms(source)
+    }
 }
 
 fn finish(
@@ -17,24 +29,63 @@ fn finish(
     selected: usize,
     affected: &[Target],
     depth: usize,
+    limit: usize,
 ) -> Result<()> {
-    let Some(after) = plan(g, source, op).after else {
-        return Ok(());
-    };
-    if let Some(next) = after(Outcome {
-        selected,
-        moved: affected.len(),
-        targets: affected,
-    })? {
-        g.effects(Corp, source, &[next])?;
-        // The queue is a stack. The reaction to each mutation resolves
-        // before its follow-up, even across a save in a nested question.
-        g.queue.defer_last(depth);
+    let steps = (plan(g, source, op).after)(
+        Outcome {
+            selected,
+            moved: affected.len(),
+            targets: affected,
+        },
+        limit,
+    )?;
+    if !steps.is_empty() {
+        let start = g.queue.len();
+        g.effects(Corp, source, &steps)?;
+        // The queue is a stack. Reactions finish first, then every
+        // continuation runs in the exact order specified by the card.
+        g.queue.defer_effects(depth, g.queue.len() - start);
     }
     Ok(())
 }
 
-pub(super) fn commit(g: &mut Game, source: Uid, op: Group) -> Result<()> {
+/// Stage the selected cards as a suffix of the inspected R&D prefix.
+/// The exposed prefix remains available for reordering. No copy leaves
+/// its zone until the card has instructed us to finish the movement.
+fn partition(g: &mut Game, limit: usize, selected: &[Uid]) -> Result<()> {
+    let keep = limit
+        .checked_sub(selected.len())
+        .ok_or("Invalid R&D selection")?;
+    let prefix = g.corp.deck.get_mut(..limit).ok_or("Missing R&D cards")?;
+    for (offset, uid) in selected.iter().enumerate() {
+        let unsorted = &mut prefix[..limit - offset];
+        let i = unsorted
+            .iter()
+            .position(|p| p.uid == *uid)
+            .ok_or("Missing R&D copy")?;
+        unsorted[i..].rotate_left(1);
+    }
+    prefix[keep..].reverse();
+    Ok(())
+}
+
+/// HQ movements always prepend in selection order. The printed
+/// instruction determines whether the shuffle discloses the count.
+pub(super) fn shuffle_hand(g: &mut Game, selected: Vec<Uid>, announce_count: bool) -> Result<()> {
+    let count = selected.len();
+    for uid in selected {
+        let p = g.take(uid)?;
+        g.return_for_shuffle(p);
+    }
+    if announce_count {
+        g.shuffle_batch(Corp, crate::ShuffleBatch::Hand(count))
+    } else {
+        g.shuffle(Corp)
+    }
+    Ok(())
+}
+
+pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Result<()> {
     let group = std::mem::take(&mut g.selected);
     let selected = group.len();
     let mut affected = group
@@ -81,13 +132,90 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group) -> Result<()> {
             }
             g.shuffle_batch(Corp, crate::ShuffleBatch::Discard(selected));
         }
+        Group::SelectRezzed { .. } | Group::SelectRig(_) => {}
+        Group::BottomHq => {
+            for uid in group {
+                let p = g.take(uid)?;
+                g.place_in_deck(p, true);
+            }
+        }
+        Group::ShuffleHand { announce_count, .. } => shuffle_hand(g, group, announce_count)?,
+        Group::RecycleAgendas(_) => {
+            if !group.is_empty() {
+                let from = if group
+                    .iter()
+                    .all(|uid| g.corp.hand.iter().any(|p| p.uid == *uid))
+                {
+                    Some(crate::Location::Hand)
+                } else if group
+                    .iter()
+                    .all(|uid| g.corp.discard.iter().any(|p| p.uid == *uid))
+                {
+                    Some(crate::Location::Discard)
+                } else {
+                    None
+                };
+                let revealed = affected.iter().map(|p| p.id).collect();
+                g.reveal_group(Corp, revealed, from, true);
+                g.first_corp_reveal();
+            }
+            if let Some(credits) = plan(g, source, op).reveal_credits {
+                let gain = credits(Outcome {
+                    selected,
+                    moved: affected.len(),
+                    targets: &affected,
+                })?;
+                g.card_gain(source, Corp, gain)?;
+            }
+            for uid in group {
+                let p = g.take(uid)?;
+                g.return_for_shuffle(p);
+            }
+            g.shuffle(Corp);
+        }
+        Group::TakeFromRd(_) => {
+            for uid in group {
+                let mut p = g.take(uid)?;
+                g.rotate(&mut p);
+                g.corp.hand.push(p);
+            }
+        }
+        Group::PartitionRd(_) => partition(g, limit, &group)?,
+        Group::StageFacedown(_) => {
+            if !g.staged_archives.is_empty() {
+                return Err("Archives selection already in progress");
+            }
+            for p in &mut g.corp.discard {
+                if group.contains(&p.uid) {
+                    p.faceup = false;
+                    p.runner_seen = false;
+                    p.rezzed = false;
+                }
+            }
+            g.staged_archives = group;
+        }
+        Group::ShuffleStaged(_) | Group::TopStaged => {
+            for uid in group {
+                let index = g
+                    .staged_archives
+                    .iter()
+                    .position(|&x| x == uid)
+                    .ok_or("Not a selected Archives card")?;
+                g.staged_archives.remove(index);
+                let p = g.take(uid)?;
+                g.return_for_shuffle(p);
+            }
+            if matches!(op, Group::ShuffleStaged(_)) {
+                g.shuffle(Corp);
+            }
+        }
         Group::Derez => {
             affected.reverse();
             return derez_next(g, source, selected, affected, vec![]);
         }
         _ => return Err("Unsupported batch mutation"),
     }
-    finish(g, source, op, selected, &affected, depth)
+    finish(g, source, op, selected, &affected, depth, limit)
 }
 
 /// Each derez has its own reaction window. Count a target only if it
@@ -115,5 +243,13 @@ pub(crate) fn derez_next(
         });
         return g.derez(target.uid);
     }
-    finish(g, source, Group::Derez, selected, &applied, g.queue.len())
+    finish(
+        g,
+        source,
+        Group::Derez,
+        selected,
+        &applied,
+        g.queue.len(),
+        selected,
+    )
 }

@@ -430,7 +430,7 @@ impl Seat<'_> {
         {
             return Some(score);
         }
-        if matches!(purpose, "advance" | "access") && agenda(a) {
+        if (a.advances_target() || purpose == "access") && agenda(a) {
             let points = if purpose == "access" && !self.corp() {
                 let from_archives = a
                     .card

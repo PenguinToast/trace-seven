@@ -25,6 +25,33 @@ Paths below are relative to this directory. Server paths beginning with
   retains the full position. `matches/lessons/cues.rs` matches observed
   offers and associates visible instructions with their original signed keys.
 
+## Who specifies the consequence
+
+Check ownership by following a selection through payment, any interrupt
+and the last effect. Searching the rules for a card name misses instruction
+variants that encode an entire card under a generic name.
+
+* A [batch plan](cards/src/batches.rs) supplies the prompt, pricing and
+  follow-up instructions for a card. The [executor](rules/src/corp_extra/batches.rs)
+  validates the group, moves physical copies and reports what happened.
+  A follow-up can use the selected order, pre-move facts and the number
+  actually moved. Losing a hosted card does not inflate that number.
+  During an interrupt the engine stores the remaining instructions and
+  their cause. The card callback never receives a mutable game.
+* An [ability](cards/src/ability.rs) that spends a turn limit after a
+  selection declares when to mark it. The legal menu still consults the
+  same limit before offering the ability. Generic counter placement has
+  no reason to spend a turn limit.
+* [Order instructions](cards/src/orders.rs) supply placement terms to the
+  interactive question and the private reminder for an automatic choice.
+  Public counter events retain their own cause. No reminder grants
+  visibility to another seat.
+
+For an ordinary new combination of these mechanics, change the definition
+and its scenarios. Add an engine primitive when a missing operation needs
+access to private state or a new interruption boundary. Verify both paths
+through a restored position.
+
 ## Authorizing live moves
 
 [Decision scope and offer terms](rules/src/terms/offer.rs) separate the

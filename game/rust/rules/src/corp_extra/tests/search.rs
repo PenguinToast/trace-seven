@@ -88,7 +88,7 @@ fn mandatory_flip_recycles_only_chosen_copies_then_places_the_endpoints() {
         for &uid in &flipped {
             required_pick(&mut g, uid);
         }
-        assert_eq!(g.flipped_archives, flipped);
+        assert_eq!(g.staged_archives, flipped);
         for &uid in flipped.iter().take(2) {
             assert_eq!(
                 g.actions(),
@@ -109,7 +109,7 @@ fn mandatory_flip_recycles_only_chosen_copies_then_places_the_endpoints() {
             assert_eq!(g.corp.deck.last().unwrap().uid, bottom);
         }
         assert!(g.prompt.is_none());
-        assert!(g.flipped_archives.is_empty());
+        assert!(g.staged_archives.is_empty());
         assert_eq!(g.corp.discard.len(), count.saturating_sub(4));
         if count == 5 {
             assert_eq!(g.corp.discard[0].uid, copies[0]);
@@ -473,4 +473,32 @@ fn nested_operation_uses_the_selected_hedge_fund_and_charges_its_cost_once() {
             )));
         }
     }
+}
+
+#[test]
+fn short_rd_selection_returns_the_untrashed_copy_even_without_an_ordering_question() {
+    let mut g = corp();
+    let uid = agenda(&mut g, "bacterial_programming");
+    while g.corp.deck.len() > 3 {
+        let card = g.corp.deck.pop().unwrap();
+        g.corp.discard.push(card);
+    }
+    let returned = g.corp.deck[0].uid;
+    let original = g.corp.deck[0].handle;
+    let taken = g.corp.deck[1].uid;
+    let trashed = g.corp.deck[2].uid;
+    g.phase = Phase::Response;
+    step(&mut g, Action::Score(uid));
+    step(&mut g, Action::Answer(true));
+    step(&mut g, Action::Select(taken));
+    step(&mut g, Action::Answer(false));
+    assert!(g.corp.hand.iter().any(|p| p.uid == taken));
+    step(&mut g, Action::Select(trashed));
+    assert!(g.corp.deck.iter().any(|p| p.uid == trashed));
+    step(&mut g, Action::Answer(false));
+    assert!(g.prompt.is_none());
+    assert_eq!(g.corp.deck.len(), 1);
+    assert_eq!(g.corp.deck[0].uid, returned);
+    assert_ne!(g.corp.deck[0].handle, original);
+    assert!(g.corp.discard.iter().any(|p| p.uid == trashed));
 }

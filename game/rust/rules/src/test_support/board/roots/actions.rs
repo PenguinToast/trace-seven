@@ -233,6 +233,45 @@ fn ice_operations_track_the_selected_tithe_among_two_copies() {
 }
 
 #[test]
+fn local_advancement_commits_the_limit_and_price_only_after_a_target() {
+    for (print, price, counters) in [("the_holo_man", 4, 0), ("vladisibirsk_city_grid", 0, 2)] {
+        let mut b = table();
+        let root = live(&mut b, print, "new");
+        let server = site(&b, root);
+        let agenda = install(&mut b, "project_atlas", &server);
+        install(&mut b, "defense_construct", &server);
+        // Enough resources to pay twice. Only the turn limit blocks a second action.
+        edit(&mut b, root).advancement = 4;
+        begin_with_optional_start(&mut b, root);
+        b.game.corp.credits = 10;
+        let check = |b: &Board, used| {
+            for seat in [Corp, Runner] {
+                let limits =
+                    crate::observation::turn_limits(&b.game, piece(b, root), seat).unwrap();
+                assert_eq!(limits[0].1, used, "{print} for {seat:?}");
+            }
+        };
+        activate(&mut b, root);
+        question(&mut b, root);
+        check(&b, false);
+        assert_eq!(piece(&b, root).advancement, 4);
+        assert_eq!(b.game.corp.credits, 10);
+        // Board::choose_index answers each prompt on a reopened game as well.
+        select(&mut b, root, agenda);
+        finish(&mut b);
+        check(&b, true);
+        assert_eq!(piece(&b, root).advancement, 4 - counters);
+        assert_eq!(b.game.corp.credits, 10 - price);
+        assert!(
+            !b.game
+                .actions()
+                .iter()
+                .any(|a| { matches!(a, Action::Ability { uid, .. } if *uid == root) })
+        );
+    }
+}
+
+#[test]
 fn advancing_an_agenda_leaves_the_neighboring_upgrade_untouched() {
     for (print, count) in [
         ("pad_factory", 1),

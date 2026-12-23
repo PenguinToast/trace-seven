@@ -173,8 +173,6 @@ const groups = {
 function pileQuestion(row, game, selection, fixtures, material) {
   const { index } = row
   if (index === 1241) for (const a of row.answers) {
-    if (a.next?.[2].at(-1).mode === 'decline') a.next[2][a.next[2].length - 1] = { kind: 'choice', answer: false }
-
     if (row.actions[a.pick].answer) a.information.seats[0].looks = game.corp.deck.slice(0, 7).map(p => ['corp', p.id])
   }
   if ([1254, 1255].includes(index)) {
@@ -204,7 +202,6 @@ function pileQuestion(row, game, selection, fixtures, material) {
     }
 
     delete row.stage
-    for (const opts of [row.actions, ...row.answers.map(a => a.next?.[2])]) for (const o of opts ?? []) if (o.mode === 'decline') { delete o.mode; o.answer = false }
   }
 }
 

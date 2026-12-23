@@ -50,15 +50,16 @@ fn rd_position(position: usize) -> Message {
     }
 }
 
+fn placement_prompt(source: Option<PrintId>, count: u8) -> Message {
+    let offer = trace7_cards::orders::PlacementOffer::for_source(source);
+    Message::from_text((offer.prompt)(count), source)
+}
+
 fn advance_local_prompt(rule: Option<&trace7_cards::orders::Rule>) -> Message {
     match rule {
         Some(trace7_cards::orders::Rule::AdvanceLocal { prompt, .. }) => msg(prompt),
         _ => msg("Choose a card"),
     }
-}
-
-fn derez_for_cost_prompt() -> Message {
-    msg("Choose 2 pieces of ice to derez")
 }
 
 fn run_boost_prompt(boost: trace7_cards::selection::RunBoost) -> Message {
@@ -85,6 +86,7 @@ pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
         ForcedPrompt::ExchangeHand => msg("HQ"),
         ForcedPrompt::DisableProgram => msg("Cannot use this program during this run."),
         ForcedPrompt::Advance(count) => number("Place {0} advancement counters", count),
+        ForcedPrompt::PlaceAnywhere { source, count } => placement_prompt(Some(source), count),
         ForcedPrompt::RecoverToHq => msg("Add a card to HQ"),
         ForcedPrompt::ReturnToHq => msg("Return a card to HQ"),
         ForcedPrompt::ReturnToGrip => msg("Return an installed card to the grip"),
@@ -112,7 +114,10 @@ pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
         ForcedPrompt::AdvanceLocal(source) => {
             advance_local_prompt(definition(source).and_then(|d| d.order_rule))
         }
-        ForcedPrompt::DerezIceForCost => derez_for_cost_prompt(),
+        ForcedPrompt::Batch { source, batch } => batch.terms(Some(source)).prompt.map_or_else(
+            || msg("Choose a card"),
+            |t| Message::from_text(t, Some(source)),
+        ),
     };
     message.join(" · ", printed(id)).fields
 }
