@@ -63654,3 +63654,33 @@ the explicit one- and two-turn planning studies.
   `57b22f5d2ee6c2fab15291924eb6aaafa13353075fdaa4228d1737e4bb313505`
 * Sorted learning-curve SHA-256 without newline
   `9526b2929457a6604019c34ad59e039f0e51d63452d2b3935476315b05d7998b`
+
+### E1522. Release two expired worker packages under Advance
+
+Use `advance_expired.py --receipt LEASE` for local inspection.
+The Advance owner, its ordered predecessor chain and four live
+staging bases must match. Only the shared Summit and Unroll
+input archives qualify. Check both terminal reports, all four
+local terminal archives and both original input packages.
+Three focused tests include rejection of a changed staging base
+and preservation of both pairs before any retirement.
+
+Add `--ssm-tools SSM` to verify the pinned host, devices, watchdog,
+current project transfer allowance, both R2 publication journals
+and the exact worker inventory. After reviewing the two previews,
+repeat with `--commit`. The tool repeats the checks under the
+closed-study locks and verifies absence after each transaction.
+No device-private files qualified. Read back both preview and
+completion pairs. All four current bases and all recovery
+archives remain available.
+
+| Closed study | Shared copies | Bytes | Completion receipt SHA-256 |
+| --- | ---: | ---: | --- |
+| Summit | 1 | 204,939,038 | `3ec963fd88b418570c7dd96891f1b3f7b5ebff54fb4fc462306bde278ec9b929` |
+| Unroll | 1 | 146,384,828 | `8dd8594597647dc9ade157ac7161f85c2dd773d46745fa63c123de3bdbbe7bde` |
+
+Total removed **351,323,866 bytes**. The worker reported
+9,742,163,968 bytes available after cleanup during ongoing training.
+Use the verified inventory sizes for savings. The live file system
+also changes during training and snapshot retirement. Require the
+normal fresh free-space check again before Voyage.
