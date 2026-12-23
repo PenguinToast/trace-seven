@@ -95,6 +95,9 @@ def study_for(root):
     if root.name == 'cloud-voyage-e1505':
         import voyage_results
         return voyage_results.protocol()
+    if root.name == 'cloud-line-e1534':
+        import line_results
+        return line_results.protocol()
     if root.name == 'cloud-advance-e1442':
         import advance_results
         return advance_results.protocol()

@@ -58,6 +58,12 @@ def _training_reader(root):
         import fork_plan
         wave = fork_plan.ROOTS.index(root)
         return fork_plan.readers(wave), fork_plan.GROUPS[wave]+'.verified.json'
+    if root == 'cloud-line-e1534':
+        import line_results as reader
+        return reader, 'line.verified.json'
+    if root == 'cloud-voyage-e1505':
+        import voyage_results as reader
+        return reader, 'voyage.verified.json'
     if root == 'cloud-traverse-e1343':
         import traverse_results as reader
         return reader, 'traverse.verified.json'

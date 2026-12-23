@@ -61,7 +61,7 @@ def _layout(root, key):
     if root.name in (*PLANNING, 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010',
                      'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115',
                      'cloud-sustain-e1148', 'cloud-lag-e1165', 'cloud-route-e1174', 'cloud-grow-e1201', 'cloud-reach-e1239', 'cloud-stitch-e1259',
-                     'cloud-ascent-e1268', 'cloud-summit-e1293', 'cloud-traverse-e1343', 'cloud-advance-e1442', 'cloud-voyage-e1505', 'cloud-sequence-e1276', 'cloud-unroll-e1278', 'cloud-outlook-e1351', 'cloud-cadence-e1304'):
+                     'cloud-ascent-e1268', 'cloud-summit-e1293', 'cloud-traverse-e1343', 'cloud-advance-e1442', 'cloud-voyage-e1505', 'cloud-line-e1534', 'cloud-sequence-e1276', 'cloud-unroll-e1278', 'cloud-outlook-e1351', 'cloud-cadence-e1304'):
         if root.name in PLANNING:
             import fork_plan
             reader = fork_plan.readers(fork_plan.ROOTS.index(root.name))
@@ -81,6 +81,8 @@ def _layout(root, key):
             import advance_results as reader
         elif root.name == 'cloud-voyage-e1505':
             import voyage_results as reader
+        elif root.name == 'cloud-line-e1534':
+            import line_results as reader
         elif root.name == 'cloud-summit-e1293':
             import summit_results as reader
         elif root.name == 'cloud-ascent-e1268':
@@ -338,7 +340,7 @@ def retirement_plan(after, then, launch):
     check(after.parent.name != 'cloud-lag-e1165',
           'E1165 intermediates require the guarded E1174 space check')
     check(after.parent.name != 'cloud-grow-e1201', 'Grow retires checkpoints online')
-    check(after.parent.name not in ('cloud-traverse-e1343', 'cloud-advance-e1442', 'cloud-voyage-e1505', 'cloud-forkfirst-e1367', 'cloud-forksecond-e1367'),
+    check(after.parent.name not in ('cloud-traverse-e1343', 'cloud-advance-e1442', 'cloud-voyage-e1505', 'cloud-line-e1534', 'cloud-forkfirst-e1367', 'cloud-forksecond-e1367'),
           'These sustained courses retire checkpoints online')
     check(after.parent.name != 'cloud-summit-e1293', 'Summit retires checkpoints online')
     check(after.parent.name != 'cloud-ascent-e1268', 'Ascent retires checkpoints online')
@@ -493,12 +495,14 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         check(stitch and quoted and not then and retire_window is None and after is not None
               and not retry_preflight and not retry_after_retirement, 'Expected one standalone Stitch comparison')
         stitch_follow.gate(folder, receipt, key, instance, after)
-    ordinary_roots = ('cloud-advance-e1442', 'cloud-voyage-e1505')
+    ordinary_roots = ('cloud-advance-e1442', 'cloud-voyage-e1505', 'cloud-line-e1534')
     ordinary = folder.parent.name in ordinary_roots
     if ordinary or any(p.parent.name in ordinary_roots for p, _ in then):
         check(ordinary and quoted and not then and retire_window is None and after is not None
               and not retry_preflight and not retry_after_retirement, 'Expected one standalone ordinary continuation')
-        if folder.parent.name == 'cloud-voyage-e1505':
+        if folder.parent.name == 'cloud-line-e1534':
+            import line_follow as continuation
+        elif folder.parent.name == 'cloud-voyage-e1505':
             import voyage_follow as continuation
         else:
             import advance_follow as continuation
@@ -885,6 +889,9 @@ def terminal_reporter(target):
     elif root == 'cloud-voyage-e1505':
         from voyage_results import report
         group = 'voyage'
+    elif root == 'cloud-line-e1534':
+        from line_results import report
+        group = 'line'
     elif root == 'cloud-advance-e1442':
         from advance_results import report
         group = 'advance'

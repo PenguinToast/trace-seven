@@ -64346,3 +64346,49 @@ alternating saves. Of 32 short games, 30 reached their sampled
 opportunity. Line changed 236 labels, including 117 decisions
 in the following turn. The rehearsal uses the pinned Windows
 smoke binary. Full-size GPU checks are still pending.
+
+### E1535. Keep the Voyage control intact through the handoff
+
+The same four Advance learners on Voyage's fresh development
+openings start at 346/576 Corp and 268/576 Runner against Hard.
+The corresponding Hard controls score 346 and 230, counting
+both siblings on the same opening. There are 288 distinct
+openings on 144 registration pairs. Against Medium, Guarded and
+Past pooled the learners start at 1,448/1,728 and 1,208/1,728.
+The new deals alone moved Runner's Hard score to 46.5%. No
+Voyage training effect is implied.
+
+Run `line_follow.py FOLDER --after VOYAGE --receipt LEASE
+--instance ID --ssm-tools SSM` on the trusted operator. With
+no action flag it checks the lease, selected Voyage attempt,
+all four optimizer origins, exact first training trajectories,
+the starting panel receipt and the reproduced package. Add
+`--run` once to reserve the standalone successor. A dormant
+unclaimed attempt also needs `--resume-wait` on reattachment.
+Both runs use the same job names, so preserve the separate
+launch, workspace, upload namespace and reader. Keep the sealed
+Voyage inputs for recovery. Use the same sustained training
+admission limits including 10 GB of transfer headroom and
+the two-device budget check. All usual claim and watchdog
+checks remain. Require the verified Voyage terminal report
+before the new worker can take over the same pair.
+
+Run `line_panels.py` from operator game/ in the CPU evaluator
+environment. With no flags it verified the frozen CPU scorer,
+four original policy digests, physical registrations and all
+eight development control files. With `--follow` it waits for
+the verified generations at 120 and 240 updates. Run every
+candidate game. Copy verified controls privately and require
+their hashes before and after scoring. Only the checkpoint
+may differ from the matched evaluation. Keep the eight
+control files and both sets of scores in their own fields.
+
+The actual dry run succeeded. The controller is queued after
+Voyage and the CPU scorer is waiting for Line. At generation
+six, Voyage had backed up 100,224 accepted games at 81,047 and
+81,231 games/h per GPU on the training clock. The 201 local
+checks passed. An earlier pilot readback caught a change to
+the shared resource helper. Restored the exact source and
+reused the original full-course resource class. All 66
+completed E1531 batches at that check and the pilot verified
+again with the original pins.

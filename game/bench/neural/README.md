@@ -1342,6 +1342,8 @@ support a matched comparison.
   ordinary self-play. The learner needs no search at play time.
 - E1534 matches all four ordinary Voyage training streams
   with two-turn Runner credit and verifies uneven restarts.
+- E1535 queues the two-turn comparison behind Voyage and
+  verifies the starting policies, openings and shared controls.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
