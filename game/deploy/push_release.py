@@ -30,6 +30,35 @@ class ApiError(RuntimeError):
         self.status = status
 
 
+class WorkloadError(ValueError):
+    """Safe instructions only. Container arguments can contain credentials."""
+
+
+def native_containers(deployment):
+    """Check external overrides before changing intent and again on the selected generation."""
+    pod = deployment["spec"]["template"]["spec"]
+    result = []
+    for group, name, executable in (
+        ("initContainers", "init-schema", "/usr/local/bin/trace7-init"),
+        ("containers", "game", "/usr/local/bin/trace7-server"),
+    ):
+        matches = [c for c in pod[group] if c["name"] == name]
+        if len(matches) != 1:
+            raise WorkloadError(f"Expected exactly one {name} in the Trace Seven deployment.")
+        container = matches[0]
+        # The image's CMD starts the server. Only the game container can
+        # inherit it. Either override can select a stale Bun entry point.
+        command = container.get("command", [])
+        default_game = name == "game" and command == []
+        if (command != [executable] and not default_game) or container.get("args", []) != []:
+            raise WorkloadError(
+                f"Configure {name} to run {executable} with no arguments before promoting the Rust image. "
+                "Follow the first-cutover procedure in game/deploy/README.md."
+            )
+        result.append(container)
+    return result
+
+
 def api_client(endpoint, ca):
     url = urlsplit(endpoint)
     if (url.scheme != "https" or not url.hostname or url.username is not None
@@ -75,6 +104,10 @@ def record(request, token, run, digest, prepare_receipt):
             return False
         if previous == run and current["data"]["digest"] != digest:
             raise ValueError("This run already selected a different digest.")
+        workload = request("GET", DEPLOYMENT, token)
+        if run_number(workload["metadata"].get("annotations", {}).get("trace7.net/release-run", "0")) > run:
+            return False
+        native_containers(workload)
         if prepare_receipt is not None:
             if not prepare_receipt():
                 return False
@@ -102,13 +135,12 @@ def receipt(deployment, run, image):
     if selected != run:
         return None
     spec = deployment["spec"]
-    pod = spec["template"]["spec"]
-    for group, name in (("initContainers", "init-schema"), ("containers", "game")):
-        if [c["image"] for c in pod[group] if c["name"] == name] != [image]:
-            raise ValueError("The selected release has an unexpected init or game image.")
+    if any(c["image"] != image for c in native_containers(deployment)):
+        raise ValueError("The selected release has an unexpected init or game image.")
     status = deployment.get("status", {})
-    if (status.get("observedGeneration", 0) >= meta["generation"] and spec["replicas"] == 1
-            and all(status.get(key) == 1 for key in
+    replicas = spec["replicas"]
+    if (status.get("observedGeneration", 0) >= meta["generation"] and replicas > 0
+            and all(status.get(key) == replicas for key in
                     ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas"))):
         return "ready"
     return None
@@ -172,7 +204,7 @@ if __name__ == "__main__":
         if output := os.environ.get("GITHUB_OUTPUT"):
             with open(output, "a", encoding="utf-8") as file:
                 print(f"outcome={outcome}", file=file)
-    except (ApiError, TimeoutError, BundleError) as error:
+    except (ApiError, TimeoutError, BundleError, WorkloadError) as error:
         raise SystemExit(str(error)) from None
     except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException):
         raise SystemExit("Unable to verify the release. Check the cluster, credentials and intent.") from None

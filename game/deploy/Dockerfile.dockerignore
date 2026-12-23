@@ -17,6 +17,8 @@
 !game/rust/database/native.sql
 !game/rust/database/sql/*.sql
 !game/rust/database/sql/ledger.tsv
+# The local training workspace must stay out of every build stage.
+game/rust/recurrent
 !game/tsconfig.json
 !game/*.ts
 game/league.ts

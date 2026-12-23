@@ -8,7 +8,9 @@ const read = file => readFileSync(file, 'utf8')
 function* sources(dir = '.') {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name)
-    if (entry.name.startsWith('.') || entry.name === 'node_modules' || file === 'public' || (file.startsWith('rust/') && entry.name === 'target') || file === 'bench/rust/target') continue
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || file === 'public' ||
+        file === 'rust/recurrent' || (file.startsWith('rust/') && entry.name === 'target') ||
+        file === 'bench/rust/target') continue
     if (entry.isDirectory()) yield* sources(file)
     else if (entry.isFile()) yield file
   }
@@ -71,6 +73,12 @@ function dependencies(file) {
 const files = [...sources()]
 const recipe = 'deploy/Dockerfile'
 const ignore = recipe + '.dockerignore'
+const includes = contextFilter(read(ignore))
+// CI has no training checkout. Still catch accidental widening of the
+// release context by exercising every wildcard used for a Rust crate.
+for (const file of ['Cargo.toml', 'build.rs', 'src/main.rs', 'src/catalog.json', 'src/query.sql']) {
+  if (includes('game/rust/recurrent/' + file)) throw Error('Local training workspace admitted to build context')
+}
 const { stages, context } = stageFiles(files, read(recipe), read(ignore))
 const { scripts } = JSON.parse(read('package.json'))
 const programPaths = command => command.split(/\s+/).filter(arg => /\.(mjs|tsx?)$/.test(arg))
@@ -122,7 +130,7 @@ check('Browser build', at('browser', 'npm run build'), [
 ])
 const reference = stages.get('reference')
 check('Reference server', reference, [...programPaths(reference.cmd.join(' ')), 'server/initDatabase.ts'])
-check('Native release probe', stages.get('integration-ci'), ['deploy/check-native.mjs'])
+check('Native release probe', stages.get('integration-ci'), ['deploy/check-native.mjs', 'data/decks.json'])
 const compiler = at('native-compiler', 'cargo build')
 // The checked stage contains only the reviewed browser inputs under rust/.
 // From a checkout also follow every Cargo source, SQL and embedded catalog.
@@ -146,7 +154,6 @@ if (!process.exitCode) {
   // The checked stage has the catalog but only mounts voice clips. Validate
   // the paths the exporter will need without copying the media into it.
   const { mediaPaths } = await import('./media-paths.mjs')
-  const includes = contextFilter(read(ignore))
   for (const route of mediaPaths()) {
     if (route.startsWith('/historical/')) continue // generated from the face archive
     const file = (route.startsWith('/art/') ? 'library' : 'game/public') + route
