@@ -42,7 +42,7 @@ fn warehouse_game(seed: &str) -> Game {
     let loadout = Loadout {
         runner: Runner::Criminal,
         signature,
-        kit_count: 1,
+        kit_count: Some(1),
         loot: vec![],
         suppliers: vec![],
         guests: vec![],

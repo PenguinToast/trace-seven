@@ -7,14 +7,59 @@ use trace7_archive::{Node, Position};
 use trace7_live::Checkpoint;
 use trace7_rules::Server;
 
-pub(super) fn read(sample: &Value, pos: &Position) -> (Game, Aliases) {
+pub(super) fn shell(sample: &Value) -> Game {
+    // The isolated snapshot supplies the entire physical inventory. A
+    // generated deal with the recorded identities can enqueue unrelated
+    // setup effects (for example, starting directives). Use an inert
+    // opening shell and replace every zone and both identities below.
+    let deck = |identity, print| trace7_rules::Deck {
+        identity: super::id(identity).unwrap(),
+        copies: vec![super::id(print).unwrap(); 12],
+        format: "starter".to_owned(),
+    };
+    Game::new(
+        sample["match"]["seed"].as_str().unwrap(),
+        [
+            deck("the_syndicate_profit_over_principle", "hedge_fund"),
+            deck("the_catalyst_convention_breaker", "sure_gamble"),
+        ],
+    )
+    .unwrap()
+}
+
+// See tests/server/frozenPositions.test.ts. Only the three pre-release
+// fixture batches need an explicit metadata default. A pin on the frame
+// takes precedence. The pool controls card membership, never rules logic.
+pub(super) fn pool(index: usize, frame: Option<i64>, sample: &Value) -> u8 {
+    frame
+        .or_else(|| sample["match"]["cardPoolVersion"].as_i64())
+        .unwrap_or(match index {
+            580..769 => 2,
+            769..1117 => 3,
+            1117..1718 => 4,
+            _ => 1,
+        })
+        .try_into()
+        .unwrap()
+}
+
+pub(super) fn read(index: usize, sample: &Value, pos: &Position) -> (Game, Aliases, Vec<String>) {
     let seed = sample["match"]["seed"].as_str().unwrap();
     let saved = Checkpoint::load(pos).unwrap();
     let root = saved.root;
     let number = |field| root.get(field).unwrap().as_i64().unwrap();
-    // The registration sets the pool, seed and physical handle namespace.
-    // The actual opening hand and piles come from the saved position.
-    let mut g = super::super::opening(sample, pos).trusted_game().clone();
+    let mut g = if sample["match"]["job"].is_string() {
+        super::super::opening(sample, pos).trusted_game().clone()
+    } else {
+        super::super::smart_opening(shell(sample))
+            .trusted_game()
+            .clone()
+    };
+    g.pool_version = pool(
+        index,
+        root.get("cardPoolVersion").and_then(Node::as_i64),
+        sample,
+    );
     let (copies, aliases) = physical_copies(&mut g, &saved);
     let pieces = &saved.runtime.pieces;
     let pile = |ids: &Node| {
@@ -63,12 +108,17 @@ pub(super) fn read(sample: &Value, pos: &Position) -> (Game, Aliases) {
         })
         .collect();
     g.rig = pile(root.get("rig").unwrap());
-    g.next_remote = g
-        .servers
-        .iter()
-        .filter_map(|s| s.id.strip_prefix("remote")?.parse::<u16>().ok())
-        .max()
-        .unwrap_or(0)
+    // The Corp may have emptied every remote. Installation numbering
+    // resumes from the counter in the frame, not the largest surviving id.
+    g.next_remote = u16::try_from(
+        root.get("installs")
+            .unwrap()
+            .get("lastRemote")
+            .unwrap()
+            .as_i64()
+            .unwrap(),
+    )
+    .unwrap()
         + 1;
     g.bad_pub = saved.corp.bad_publicity.try_into().unwrap();
     g.serial = number("serial").try_into().unwrap();
@@ -77,7 +127,8 @@ pub(super) fn read(sample: &Value, pos: &Position) -> (Game, Aliases) {
     g.random_index = number("randomIndex").try_into().unwrap();
     context(&mut g, root);
     g.bind(seed, ["starter"; 2]).unwrap();
-    (g, aliases)
+    let names = pieces.iter().map(|p| p.uid.to_owned()).collect();
+    (g, aliases, names)
 }
 
 fn context(g: &mut Game, root: &Node) {
@@ -150,7 +201,7 @@ fn physical_copies<'a>(g: &mut Game, saved: &Checkpoint<'a>) -> (HashMap<&'a str
                 .unwrap_or(0)
         };
         let face = |key| raw.get(key).and_then(Node::as_bool).unwrap();
-        let piece: Piece = serde_json::from_value(json!({
+        let mut piece: Piece = serde_json::from_value(json!({
             "uid":slot,"handle":handle,"id":p.id,
             "host":pieces.host(p).map(|h|uid[h.key].0),
             "rezzed":face("rezzed"),"faceup":face("faceup"),"installed":p.installed.max(0),
@@ -158,7 +209,26 @@ fn physical_copies<'a>(g: &mut Game, saved: &Checkpoint<'a>) -> (HashMap<&'a str
             "virus":counter("virus"),"power":counter("power"),"agenda":counter("agenda"),
         }))
         .unwrap();
+        // Non-agendas scored as agendas carry the awarded amount on
+        // their installation in the recorded state.
+        if piece.id.card().points.is_none() {
+            piece.score_value = pieces
+                .marks(p)
+                .and_then(|m| m.get("bonusPoints"))
+                .and_then(Node::as_i64)
+                .map(|n| n.try_into().unwrap());
+        }
         copies.insert(p.key, piece);
     }
     (copies, aliases)
+}
+
+// Per-seat handles can rotate on a draw, shuffle or install. The saved
+// physical inventory order supplies native UIDs in physical_copies.
+pub(super) fn current_aliases(g: &Game, names: &[String]) -> Aliases {
+    names
+        .iter()
+        .enumerate()
+        .filter_map(|(uid, name)| g.piece(uid as u32).map(|p| (g.handle(p), name.clone())))
+        .collect()
 }

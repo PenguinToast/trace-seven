@@ -1,0 +1,248 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 109–120",
+    "params": [
+      {
+        "index": 467
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 121–132",
+    "params": [
+      {
+        "index": 592
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 409–420",
+    "params": [
+      {
+        "index": 935
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 421–432",
+    "params": [
+      {
+        "index": 950
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 445–456",
+    "params": [
+      {
+        "index": 975
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 517–528",
+    "params": [
+      {
+        "index": 1174
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 529–540",
+    "params": [
+      {
+        "index": 1184
+      },
+      {
+        "index": 1191
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 601–612",
+    "params": [
+      {
+        "index": 1257
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 625–636",
+    "params": [
+      {
+        "index": 1281
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 649–660",
+    "params": [
+      {
+        "index": 1301
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 661–672",
+    "params": [
+      {
+        "index": 1319
+      },
+      {
+        "index": 1321
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 673–684",
+    "params": [
+      {
+        "index": 1331
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 889–900",
+    "params": [
+      {
+        "index": 1549
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 901–912",
+    "params": [
+      {
+        "index": 1554
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 973–974",
+    "params": [
+      {
+        "index": 1803
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::score_area_swaps_forfeits_and_triggered_choices"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

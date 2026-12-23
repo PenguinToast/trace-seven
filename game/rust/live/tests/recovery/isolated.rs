@@ -13,8 +13,12 @@ use trace7_rules::{Action, Phase, Piece};
 
 type Aliases = HashMap<String, String>;
 
+#[path = "committed.rs"]
+mod committed;
 #[path = "continuations.rs"]
 mod continuations;
+#[path = "instructions.rs"]
+mod instructions;
 #[path = "interruptions.rs"]
 mod interruptions;
 #[path = "knowledge.rs"]
@@ -175,7 +179,7 @@ fn check(record: &Value) {
     let fixture = &FIXTURES[index];
     let seed = fixture["match"]["seed"].as_str().unwrap();
     let history = history(fixture["frames"].as_array().unwrap());
-    let (mut g, aliases) = snapshot::read(fixture, history.head().unwrap());
+    let (mut g, aliases, names) = snapshot::read(index, fixture, history.head().unwrap());
     let mut before = material(&g);
     if let Some(encounter) = record
         .get("encounter")
@@ -191,20 +195,27 @@ fn check(record: &Value) {
         digest(&serde_json::to_vec(&rows).unwrap()),
         "initial snapshot"
     );
-    if let Some(points) = record.get("points") {
+    for (key, side, seat, player) in [
+        ("points", Side::Corp, "corp", &mut g.corp),
+        ("runnerPoints", Side::Runner, "runner", &mut g.runner),
+    ] {
+        let Some(points) = record.get(key) else {
+            continue;
+        };
         // Convert the unrefreshed cached score only after authenticating
         // the initial material, and check it against the TS scoring rules.
-        g.corp.points = g
-            .corp
+        player.points = player
             .scored
             .iter()
-            .map(|p| p.score_points(Side::Corp).unwrap())
+            .map(|p| p.score_points(side).unwrap())
             .sum();
-        assert_eq!(points, g.corp.points);
-        before["corp"][3] = points.clone();
+        assert_eq!(points, player.points);
+        before[seat][3] = points.clone();
     }
     let encounter_trigger = case["ids"][1] == "@trigger" && record.get("route").is_some();
-    let mut game = if let Some(encounter) = record.get("encounter") {
+    let mut game = if record.get("stage").is_some() {
+        instructions::resume(g, seed, history.head().unwrap(), record)
+    } else if let Some(encounter) = record.get("encounter") {
         interruptions::encounter(g, encounter, &aliases)
     } else if record.get("standalone").is_some() {
         standalone::fire(g, history.head().unwrap())
@@ -248,12 +259,43 @@ fn check(record: &Value) {
             assert!(seen.insert(rank.clone()));
             assert_eq!(fork["receipt"], answer_sets[rank]);
             let child = branch(cold.clone(), &menu, fork);
+            if let Some(stop) = fork.get("stop") {
+                let mut outcomes = child
+                    .trusted_game()
+                    .activity()
+                    .events
+                    .iter()
+                    .filter_map(|e| {
+                        if let trace7_rules::Occurrence::RunEnded {
+                            successful,
+                            stopped,
+                            ice_ahead,
+                            ..
+                        } = &e.fact
+                        {
+                            assert!(!successful);
+                            let (server, cause) = stopped.as_ref().expect("reported stop");
+                            Some(json!([server, cause.name(), ice_ahead]))
+                        } else {
+                            None
+                        }
+                    });
+                assert_eq!(stop, &outcomes.next().unwrap_or(Value::Null));
+                assert!(outcomes.next().is_none(), "duplicate termination");
+            }
             let (restored, _) = reload(&child, seed, &key, 1, Some(&parent));
+            if let Some(fact) = fork.get("fact") {
+                let uid = names
+                    .iter()
+                    .position(|name| name == &record["stage"]["source"])
+                    .unwrap() as u32;
+                checkpoint_fact(restored.trusted_game(), &names, uid, fact);
+            }
             verify_answer(
                 &restored,
                 &before,
                 fork,
-                &aliases,
+                &names,
                 record.get("standalone").is_some() || encounter_trigger,
             );
         }
@@ -274,7 +316,7 @@ fn check(record: &Value) {
                 assert_eq!(fork["receipt"], answer_sets[n][j]);
                 let child = branch(game, &options, fork);
                 let (restored, frame) = reload(&child, seed, &key, j as u32 + 1, Some(&parent));
-                options = verify_answer(&restored, &expected, fork, &aliases, false);
+                options = verify_answer(&restored, &expected, fork, &names, false);
                 expected = material(restored.trusted_game());
                 parent = frame;
                 game = restored;
@@ -354,6 +396,7 @@ fn replay_play(mut g: Game, side: Side, pos: usize) -> ManualMatch {
 }
 
 fn branch(mut child: ManualMatch, menu: &[usize], fork: &Value) -> ManualMatch {
+    child.begin_recording();
     let actor = child.trusted_game().side;
     let chosen = menu[fork["pick"].as_u64().unwrap() as usize];
     child.apply(actor, child.revision(), chosen).unwrap();
@@ -363,11 +406,67 @@ fn branch(mut child: ManualMatch, menu: &[usize], fork: &Value) -> ManualMatch {
     child
 }
 
+/// Additional consequences not visible in the pile and balance digest.
+fn checkpoint_fact(g: &Game, names: &[String], source: u32, fact: &Value) {
+    use trace7_rules::{cards::ice::RowLabel, run::live_subroutines};
+    let source = g.piece(source).unwrap();
+    let run = || g.run.as_ref().expect("run in progress");
+    for (key, expected) in fact.as_object().unwrap() {
+        let actual = match key.as_str() {
+            "used" => json!(source.used == Some(g.serial)),
+            "prohibited" => {
+                let saved=json!(g);
+                json!(saved["blocked_breaks"].as_array().expect("restricted class").iter().map(|class| match class.as_str().unwrap(){
+                    "Barrier"=>"barrier","Sentry"=>"sentry","CodeGate"=>"code gate",_=>panic!("invalid blocked subtype")
+                }).collect::<Vec<_>>())
+            }
+            "designated"=>json!(g.runner_state.chosen_breach.iter().filter(|(uid,_,serial)|*uid==source.uid && *serial==g.serial).map(|(_,server,_)|server).collect::<Vec<_>>()),
+            "rd_position" => {
+                let target = names.iter().position(|uid| uid == expected[0].as_str().unwrap()).unwrap();
+                let index = g.corp.deck.iter().position(|p| p.uid == target as u32).unwrap();
+                json!([names[target], index])
+            }
+            "run_targets" => {
+                let state = json!(g.runner_state);
+                let assigned = state["run_targets"].as_array().into_iter().flatten()
+                    .filter(|pair| pair[0] == source.uid).map(|pair| &pair[1]).collect::<Vec<_>>();
+                json!(assigned)
+            }
+            "defenders"=>json!(g.servers.iter().map(|site|(&site.id, site.ice.iter().map(|p|&names[p.uid as usize]).collect::<Vec<_>>())).collect::<Vec<_>>()),
+            "prevented" => json!(run())["encounter_prevented"].clone(),
+            "recurring" => json!(g.runner.identity.credits),
+            "handPenalty" => json!(g.runner_state)["next_turn_hand_penalty"].clone(),
+            "prediction" => {
+                let saved = json!(run());
+                if let Some(list) = saved["predictions"].as_array() {
+                    assert_eq!(list.len(),1);
+                    assert_eq!(list[0][0],source.uid);
+                    list[0][1].clone()
+                } else { json!(-1) }
+            }
+            "ice" => json!(g.server(&run().server).unwrap().ice.iter().map(|p|&names[p.uid as usize]).collect::<Vec<_>>()),
+            "borrowed" => json!(live_subroutines(g,source).filter(|r| matches!(r.label,RowLabel::Borrowed(_))).count()),
+            "types" => {
+                let types=expected.as_array().unwrap();
+                assert!(!types.is_empty());
+                for t in types { assert!(g.ice_has_type(source,t.as_str().unwrap())); }
+                continue;
+            }
+            "grants" => json!(g.servers.iter().flat_map(|s|&s.ice).flat_map(|ice| {
+                live_subroutines(g,ice).filter(|row| matches!(row.label,RowLabel::GrantedBy(id,_) if id==source.id))
+                    .map(|_| &names[ice.uid as usize])
+            }).collect::<Vec<_>>()),
+            _ => panic!("unknown checkpoint fact {key}"),
+        };
+        assert_eq!(expected, &actual, "{key} for {}", source.id.name());
+    }
+}
+
 fn verify_answer(
     child: &ManualMatch,
     before: &Value,
     fork: &Value,
-    aliases: &Aliases,
+    names: &[String],
     standalone: bool,
 ) -> Vec<usize> {
     let mut expected = before.clone();
@@ -376,6 +475,7 @@ fn verify_answer(
         .unwrap()
         .extend(fork["delta"].as_object().unwrap().clone());
     let end = child.trusted_game();
+    let aliases = &snapshot::current_aliases(end, names);
     same(&expected, &material(end), "after");
     if let Some(forfeited) = fork.get("forfeited") {
         let removed = end
@@ -391,21 +491,37 @@ fn verify_answer(
             .servers
             .iter()
             .flat_map(|s| s.root.iter().chain(&s.ice))
+            .chain(&end.rig)
             .find(|p| aliases.get(&end.handle(p)).map(String::as_str) == fork["target"].as_str())
             .expect("marked copy");
         let saved = serde_json::to_value(&end.runner_state).unwrap();
-        if mark == "rez_observers" {
-            let source = end
-                .runner
-                .discard
-                .iter()
-                .find(|p| {
-                    aliases.get(&end.handle(p)).map(String::as_str) == fork["source"].as_str()
-                })
-                .expect("delayed source");
-            assert_eq!(saved[mark], json!([[source.uid, target.uid]]));
-        } else {
-            assert_eq!(saved[mark], json!([target.uid]));
+        match mark {
+            "turn_strength" => assert_eq!(saved[mark], json!([[target.uid, 2]])),
+            "extra_rez" => assert_eq!(saved[mark], json!([[target.uid, end.serial, 2]])),
+            "designated" => assert_eq!(
+                end.runner_state.designated,
+                [(target.uid, fork["server"].as_str().unwrap().into())]
+            ),
+            "disabled" => {
+                for program in &end.rig {
+                    assert_eq!(
+                        end.program_restriction(program).is_some(),
+                        program.uid == target.uid
+                    );
+                }
+            }
+            "rez_observers" => {
+                let source = end
+                    .runner
+                    .discard
+                    .iter()
+                    .find(|p| {
+                        aliases.get(&end.handle(p)).map(String::as_str) == fork["source"].as_str()
+                    })
+                    .expect("delayed source");
+                assert_eq!(saved[mark], json!([[source.uid, target.uid]]));
+            }
+            _ => assert_eq!(saved[mark], json!([target.uid])),
         }
     }
     if let Some(info) = fork.get("information") {
@@ -418,6 +534,16 @@ fn verify_answer(
         } else {
             orders(child, aliases, &next[2])
         }
+    } else if let Some(target) = fork["redirect"].as_str() {
+        // A redirect continues with the outer ice. No encounter status
+        // from the old visit may carry over.
+        let r = end.run.as_ref().unwrap();
+        assert_eq!(end.phase, Phase::Run);
+        assert_eq!(r.phase, trace7_rules::run::Window::ApproachIce);
+        assert!(r.subs.is_empty());
+        let ice = end.piece(r.ice.unwrap()).unwrap();
+        assert_eq!(aliases[&end.handle(ice)], target);
+        Vec::new()
     } else {
         assert!(
             matches!(
@@ -429,8 +555,9 @@ fn verify_answer(
                     .run
                     .as_ref()
                     .is_some_and(|r| r.phase == trace7_rules::run::Window::EncounterIce)),
-            "unsettled {:?}",
-            end.phase
+            "unsettled {:?} {:?}",
+            end.phase,
+            end.run.as_ref().map(|r| r.phase)
         );
         Vec::new()
     }
@@ -505,4 +632,84 @@ fn nested_exposure_and_encounter() {
 #[test]
 fn interrupted_rez_payments() {
     verify_group(include_str!("rez-payments.json"), 10);
+}
+
+#[test]
+fn pending_printed_instructions() {
+    verify_group(include_str!("staged.json"), 122);
+}
+
+#[test]
+fn physical_copy_references() {
+    verify_group(include_str!("physical.json"), 17);
+}
+
+#[test]
+fn chosen_servers_and_temporary_modifiers() {
+    verify_group(include_str!("designations.json"), 5);
+}
+
+#[test]
+fn breach_reactions_and_nested_choices() {
+    verify_group(include_str!("responses.json"), 41);
+}
+
+#[test]
+fn nested_route_selections() {
+    verify_group(include_str!("nested.json"), 20);
+}
+
+#[test]
+fn paid_or_stopped_by_ice() {
+    verify_group(include_str!("stops.json"), 13);
+}
+
+#[test]
+fn previously_paid_traces_and_psi() {
+    verify_group(include_str!("contests.json"), 22);
+}
+
+#[test]
+fn resolving_play_owner() {
+    verify_group(include_str!("closing.json"), 8);
+}
+
+#[test]
+fn source_and_subject() {
+    verify_group(include_str!("subjects.json"), 19);
+}
+
+#[test]
+fn encounter_flags_and_borrowed_rows() {
+    verify_group(include_str!("run-facts.json"), 6);
+}
+
+#[test]
+fn successive_choices() {
+    verify_group(include_str!("successive.json"), 21);
+}
+
+#[test]
+fn restore_parent_run_after_interrupt() {
+    verify_group(include_str!("in-run.json"), 33);
+}
+
+#[test]
+fn resume_committed_play_and_turn_tasks() {
+    verify_group(include_str!("suspended.json"), 18);
+}
+
+#[test]
+fn pinned_naming_and_physical_target_recovery() {
+    verify_group(include_str!("pinned.json"), 12);
+}
+
+#[test]
+fn score_area_swaps_forfeits_and_triggered_choices() {
+    verify_group(include_str!("scored.json"), 17);
+}
+
+#[test]
+fn finish_the_active_play_after_a_nested_ability_or_destination() {
+    verify_group(include_str!("unwinding.json"), 23);
 }

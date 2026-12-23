@@ -1,0 +1,69 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 157–168",
+    "params": [
+      {
+        "index": 619
+      },
+      {
+        "index": 626
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::chosen_servers_and_temporary_modifiers"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 445–456",
+    "params": [
+      {
+        "index": 969
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::chosen_servers_and_temporary_modifiers"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 517–528",
+    "params": [
+      {
+        "index": 1168
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::chosen_servers_and_temporary_modifiers"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 649–660",
+    "params": [
+      {
+        "index": 1306
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::chosen_servers_and_temporary_modifiers"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

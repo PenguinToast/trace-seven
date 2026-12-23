@@ -1,0 +1,8 @@
+[
+  {"index":509,"owner":"bigger_picture","resume":{"committed":"TagPayment"},"receipt":"9INJdKLCnpjph6HipKQNr5","initial":"PHwXSV6XxyG4l7dazHbfES3N6-9WeD1cCFZbtuTSKTU","delta":{"runner":["the_catalyst_convention_breaker",0,4,0],"corp":["the_syndicate_profit_over_principle",38,4,0]}},
+  {"index":723,"owner":"vamp","resume":{"committed":"Replacement"},"receipt":"ingoFiWuCV56gAlUaXvLP9","initial":"D7QgVbZCZFRVuRzO9Ou_q_9r7Ry9Q4mqcziOseE3cTM","delta":{"tags":1,"corp":["the_syndicate_profit_over_principle",0,0,0]}},
+  {"index":1651,"owner":"embezzle","resume":{"committed":"Replacement"},"receipt":"TrVQLTdAn-alcZ9YmNRenp","initial":"tqjlKOvnatP8fqz2_EmPtyem_QKYKZ4ctQIApyVto5w","delta":{"runner":["the_catalyst_convention_breaker",9,0,0]}},
+  {"index":1715,"owner":"biased_reporting","resume":{"committed":"Distribution"},"receipt":"fx2i7ExDtUhdjr4Nd4SPxo","initial":"hVCuEyKatYV5FZNIxczgAcQdSnEmf_doAZnb9WOht7I","delta":{"runner":["the_catalyst_convention_breaker",6,0,0],"corp":["the_syndicate_profit_over_principle",5,0,0]}},
+  {"index":1819,"owner":"reboot_the_horde_defiant_disenfrancistos","resume":{"committed":"AfterDamage"},"receipt":"UdtA-_CPUyQPRN_9K_zKcf","initial":"k3DBwNSjywoBRUl23RkAOlE5dccDqSdmrM7aiy3Q41w","delta":{"runner":["reboot_the_horde_defiant_disenfrancistos",5,1,0]}},
+  {"index":1822,"owner":"reboot_double_down","resume":{"committed":"ScoredAdvancement"},"receipt":"TGxXnylys-BOAO5Ts8c3RH","initial":"S8ig4WxOdO7cv3yxJ17fvyoy2OJmI-xpJuRp62TXQtY","delta":{"runner":["the_catalyst_convention_breaker",0,0,0],"corp":["the_syndicate_profit_over_principle",9,0,1]}}
+]

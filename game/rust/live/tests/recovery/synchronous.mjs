@@ -47,7 +47,71 @@ export const cashouts = [
   [1684, 'power'], [1696, 'credits'],
 ].map(([i, counter]) => [i, { counter, completed: 0 }])
 
-export function synchronous(item, index, expected, material, hash, resume) {
+// A trigger, payment or prior selection may have left a single primitive
+// or a continuation with references into the recorded inventory. Use the
+// original TS activity's next instruction, without replaying the cost.
+const pending = (...Pending) => ({ committed: { Pending } })
+const corp = Corp => ({ Corp })
+const order = Orders => corp({ Orders })
+export const interruptedSettlements = [
+  [485, pending(order('ShuffleOneFromHq'))],
+  [490, pending({ Tag: 1 })],
+  [498, pending({ Runner: 'JackOut' })],
+  [500, pending(corp({ ToHq: 'Recover' }))],
+  [529, pending(corp('EndRun'))],
+  [535, { ...pending({ Gain: 2 }, { Draw: 1 }), sources: 2 }],
+  [536, pending(order({ RevealToStack: { count: 1, shuffle: true } }))],
+  [537, { committed: 'AdvanceLocal' }],
+  [540, pending({ Tag: 2 })],
+  [541, { committed: { Encounter: 't' }, run: true }],
+  [542, { instruction: { Ability: 0 }, completed: 0, run: true }],
+  [549, pending(order('PreventBreaking'))],
+  [554, pending(corp('EndRun'))],
+  [576, pending(corp('EndRun'))],
+  [741, { committed: 'AttachAfterRez' }],
+  [747, { committed: 'AttachAfterRez' }],
+  [749, pending({ UnpreventableDamage: ['Meat', 2] }, corp('EndRun'))],
+  [751, pending(corp('EndRun'))],
+  [757, pending({ Tag: 1 })],
+  [762, pending(corp('EndRun'))],
+  [766, { committed: 'Credit' }],
+  [1025, pending({ Resolve: 'Activated' }, 'LoseAllCredits', 'RemoveAllTags')],
+  [1035, { counter: 'virus', completed: 0 }],
+  [1048, { committed: 'QuotedAmount' }],
+  [1064, { committed: 'InstallBenefit' }],
+  [1067, { counter: 'advancement', completed: 0 }],
+  [1075, { committed: { Encounter: 't' }, run: true }],
+  [1076, pending('DiscardExcessGrip')],
+  [1082, pending({ Tag: 1 })],
+  [1112, pending(order('ChooseAmount'))],
+  [1115, pending(corp('EndRun'))],
+  [1116, pending({ OptionalDraw: 1 })],
+  [1571, { committed: 'Trace' }],
+  [1591, { committed: 'TrashInspected' }],
+  [1593, pending(corp('EndRun'))],
+  [1618, { committed: 'TrashTarget' }],
+  [1620, { committed: 'BreakerSearch' }],
+  [1625, pending('MarkUsed', 'DelayUntilTurnEnd', { GainClicks: 1 })],
+  [1639, pending({ ShuffleDeck: 'corp' })],
+  [1641, pending({ ShuffleDeck: 'corp' })],
+  [1642, { counter: 'advancement', completed: 0 }],
+  [1656, { committed: 'CashOut' }],
+  [1658, pending(corp({ TrashHost: 'runner' }))],
+  [1659, pending(corp({ BottomFromArchives: { count: 1, optional: false } }))],
+  [1668, { committed: 'InstallSeveral' }],
+  [1673, pending(corp('EndRun'))],
+  [1687, pending({ Runner: 'InstallProgramFromHeap' })],
+  [1695, pending(corp({ Batch: { RecycleAgendas: 3 } }))],
+  [1705, pending(corp('EndRun'))],
+  [1708, pending(corp({ SelectCards: 'BottomHq' }))],
+  [1713, { committed: 'InstallBenefit' }],
+  [1812, { committed: 'AttachInstalled' }],
+  [1815, { committed: { AfterSubject: { event: 'IceRezzed', target: 'ice', completed: 1 } } }],
+  [1823, pending({ Gain: 2 })],
+  [1836, pending(corp('EndRun'))],
+]
+
+export function synchronous(item, index, expected, material, hash, resume, menu) {
   const { owner, progress, image, facts } = item.settlement
   const links = new PositionLinks()
   links.index(progress)
@@ -55,14 +119,51 @@ export function synchronous(item, index, expected, material, hash, resume) {
   const state = links.read(progress)
   validateProgress(owner, state)
   const before = material(game)
-  const turn = settleActivity({ owner, state }).next()
-  assert.ok(turn.done && turn.value === undefined)
-  const receipt = position(game, null)
+  const activeRun = game.run && !game.run.ended
+  let turn
+  try {
+    turn = settleActivity({ owner, state }).next()
+  } catch (error) {
+    if (!game.winner || typeof error !== 'symbol') throw error
+    turn = { done: true }
+  }
+  if (turn.done) assert.equal(turn.value, undefined)
+  const next = turn.done ? null : turn.value
+  if (next) game.current = next
+  const receipt = position(game, next)
   assert.deepEqual(expected, { settled: receipt })
   const delta = Object.fromEntries(Object.entries(material(game)).filter(
     ([key, value]) => JSON.stringify(before[key]) !== JSON.stringify(value)
   ))
-  assert.ok(Object.keys(delta).length)
+  let stop
+  if (activeRun && game.run?.ended && resume.committed) {
+    const outcomes = game.transcript.project('runner').events.filter(e => e.kind === 'run' && e.outcome)
+    assert.equal(outcomes.length, 1, String(index))
+    stop = outcomes[0].outcome
+    assert.equal(stop.server, game.run.server)
+  }
+  assert.ok(Object.keys(delta).length || next || stop)
   const initial = hash(Object.entries(before).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
-  return { index, owner: owner.card, resume, receipt, initial, delta }
+  const actions = next && menu(next)
+  if (index === 1048) {
+    assert.deepEqual(actions.map(a => a.value), ['damage', 'agenda'])
+    for (const a of actions) a.value = a.value === 'damage'
+  }
+  if (index === 1687) {
+    // CR 1.15.2e and 1.16.4b. Installing an eligible card from the heap
+    // is mandatory under current rules even on a resumed pre-pool-6 game.
+    assert.equal(actions.at(-1).mode, 'decline')
+    actions.pop()
+    assert.ok(actions.length && actions.every(a => a.kind === 'select'))
+  }
+  if ([1639, 1641, 1823].includes(index)) {
+    // TS isolated settlement stops before the checkpoint for deleting
+    // empty remotes. Native settlement performs that checkpoint as well.
+    assert.ok(!next && !delta.servers)
+    assert.deepEqual(before.servers.slice(3), [['remote1', [], []]])
+    delta.servers = before.servers.slice(0, 3)
+  }
+  return { index, owner: owner.card ?? '@' + owner.mechanic, resume, receipt, initial, delta, stop,
+    next: next ? [next.side, next.phase, actions] : undefined,
+  }
 }

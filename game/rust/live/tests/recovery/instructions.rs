@@ -1,0 +1,586 @@
+//! Test-only reconstruction of an interrupted printed instruction.
+//! Resolve the recorded copy against the frozen inventory first. A
+//! reviewed instruction address describes what was still pending, never
+//! what the answer should do. Rules supply all effects, prices and menus.
+use super::{Action, Game, ManualMatch, Phase, Value, json};
+use serde::Deserialize;
+use trace7_archive::Position;
+use trace7_live::Checkpoint;
+use trace7_rules::{
+    Effect, Event, Uid,
+    cards::{self, Run},
+    definition,
+    effects::Task,
+    run::{self, Window},
+};
+
+#[derive(Deserialize, Debug)]
+pub(super) enum Body {
+    Play,
+    Ability(usize),
+    Trigger(Event),
+    AfterVariableDraw,
+    AfterDividend,
+    AfterPayment(i16),
+    RevealedFace(u8),
+    AfterReveal,
+    LastMode(cards::orders::modes::ModeId),
+    Trace {
+        base: i16,
+        corp: i16,
+        runner: i16,
+        link: i16,
+        #[serde(default)]
+        row: Option<u16>,
+    },
+    Psi {
+        corp: u8,
+        runner: u8,
+    },
+}
+
+#[derive(Deserialize, Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) enum Parent {
+    Run,
+    Access,
+    StartWindow,
+    MandatoryDraw,
+    EndTurn,
+    FirstTurn,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Remainder {
+    source: String,
+    trigger: Event,
+    completed: usize,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Stage {
+    pub instruction: Body,
+    /// Number of already-resolved effects in this instruction.
+    #[serde(default)]
+    pub completed: usize,
+    pub source: String,
+    pub subject: Option<String>,
+    /// Both full matches and isolated answers unwind the active play
+    /// owner on completion (answerQuestion in engine/effects.ts).
+    #[serde(default)]
+    pub finish: bool,
+    /// The suspended outer instruction or priority window. A bare
+    /// instruction probe has no such parent, even if a run exists.
+    pub parent: Option<Parent>,
+    /// A parent trigger interrupted by this question, or the remaining
+    /// simultaneous trigger which was already selected for resolution.
+    pub remainder: Option<Remainder>,
+    /// Earlier answers inside this instruction that only routed the player
+    /// to this question. The complete material must still equal the archive.
+    #[serde(default)]
+    pub prior: Vec<Action>,
+    pub selected: Option<String>,
+}
+
+impl Body {
+    pub fn effects(&self, g: &Game, uid: Uid, subject: Option<Uid>) -> Vec<Effect> {
+        let id = g.piece(uid).expect("instruction source").id;
+        let def = definition(id).expect("printed rule");
+        match self {
+            Self::Play => def.play.to_vec(),
+            Self::Psi { corp, runner } => {
+                let stakes = def.psi.expect("printed psi stakes");
+                if corp == runner {
+                    stakes.on_same
+                } else {
+                    stakes.on_different
+                }
+                .to_vec()
+            }
+            Self::Trace {
+                base,
+                corp,
+                runner,
+                link,
+                row,
+            } => {
+                // The bids and link are historical facts. Only the as-yet
+                // unfulfilled consequence comes from current printed rules.
+                let trace = trace7_rules::trace::rule(
+                    g,
+                    uid,
+                    cards::trace::Bid {
+                        row: row.map(|number| cards::ice::Template::Printed(id, number)),
+                        ..cards::trace::Bid::ABILITY
+                    },
+                )
+                .expect("trace instruction");
+                assert!(trace.ice_success.is_none() && trace.repeat_at.is_none());
+                let margin =
+                    i32::from(*base) + i32::from(*corp) - i32::from(*runner) - i32::from(*link);
+                if margin <= 0 {
+                    return trace.failure.to_vec();
+                }
+                let mut effects = trace.success.to_vec();
+                if let Some(extra) = trace.on_success {
+                    effects.push(extra(margin).unwrap());
+                }
+                effects
+            }
+            Self::AfterReveal => {
+                let cards::orders::Rule::TrashOrReveal { reveal, .. } = def.order_rule.unwrap()
+                else {
+                    panic!("missing reveal benefit")
+                };
+                reveal.to_vec()
+            }
+            Self::LastMode(mode) => {
+                use cards::orders::{Rule, modes::Benefit};
+                let Rule::Modes(menu) = def.order_rule.unwrap() else {
+                    panic!("missing mode menu")
+                };
+                match menu.benefit(*mode).unwrap() {
+                    Benefit::Install { .. } => vec![Effect::Corp(cards::CorpEffect::Orders(
+                        cards::Orders::InstallFrom(cards::Origin::Hand),
+                    ))],
+                    Benefit::AdvanceIce(_) => vec![Effect::Corp(cards::CorpEffect::AdvanceIce(1))],
+                    _ => panic!("unsupported pending benefit"),
+                }
+            }
+            Self::AfterDividend => {
+                use cards::CorpEffect::{ResolveDividend, SpendDividend};
+                let printed = cards::effects(id, Event::DiscardEnded).collect::<Vec<_>>();
+                let [Effect::Corp(SpendDividend(benefit))] = printed.as_slice() else {
+                    panic!("missing dividend benefit")
+                };
+                vec![Effect::Corp(ResolveDividend(*benefit))]
+            }
+            Self::AfterPayment(amount) => {
+                let (rule, budget) = trace7_rules::corp_extra::orders::amount(g, uid).unwrap();
+                let quote = (rule.quote)(budget, *amount);
+                assert_eq!(quote.pay, Some(*amount));
+                quote.then.to_vec()
+            }
+            Self::RevealedFace(face) => {
+                let (_, effect) = def.identity_faces[usize::from(*face) - 1];
+                vec![effect]
+            }
+            Self::AfterVariableDraw => {
+                // The completed draw count was never saved. Its result is
+                // already in HQ. Accept only a shared, choice-independent
+                // suffix for every possible number of cards drawn.
+                let (rule, budget) = trace7_rules::corp_extra::orders::amount(g, uid).unwrap();
+                let mut common = None;
+                for n in 0..=(rule.limit)(budget) {
+                    let quote = (rule.quote)(budget, n);
+                    let [Effect::Draw(count), tail @ ..] = quote.then.as_slice() else {
+                        panic!("missing draw")
+                    };
+                    assert_eq!(n, i16::from(*count));
+                    assert_eq!(common.get_or_insert_with(|| tail.to_vec()), tail);
+                }
+                common.unwrap()
+            }
+            Self::Ability(id) => def
+                .ability(*id)
+                .expect("printed ability")
+                .effects()
+                .to_vec(),
+            Self::Trigger(event) => {
+                assert!(def.triggers.iter().any(|t| t.on == *event));
+                let print = subject.map(|u| g.piece(u).unwrap().id);
+                cards::effects_on(id, *event, subject, print).collect()
+            }
+        }
+    }
+}
+
+/// Use the native serialized queue schema to supply the pending stack.
+/// This path is deliberately confined to the fixture reader. It cannot
+/// register commands or bypass any move validation on a running server.
+pub(super) fn pending(g: Game, seed: &str, stack: Vec<Task>) -> Game {
+    let mut value = serde_json::to_value(&g).unwrap();
+    assert!(value["queue"].get("pending").is_none());
+    value["queue"]["pending"] = stack.into_iter().map(|task| json!({"task":task})).collect();
+    let mut staged: Game = serde_json::from_value(value).unwrap();
+    staged.bind(seed, [&g.formats[0], &g.formats[1]]).unwrap();
+    staged
+}
+
+pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) -> ManualMatch {
+    let archive = Checkpoint::load(pos).unwrap();
+    let lookup = |uid: &str| {
+        archive
+            .runtime
+            .pieces
+            .iter()
+            .position(|p| p.uid == uid)
+            .expect("archived copy") as Uid
+    };
+    let mut stage: Stage = serde_json::from_value(record["stage"].clone()).unwrap();
+    let source = lookup(&stage.source);
+    let subject = stage.subject.as_deref().map(lookup);
+    let id = g.piece(source).expect("missing task source").id;
+    let owner = id.card().side;
+    if let Body::AfterPayment(amount) = stage.instruction {
+        assert_eq!(
+            archive
+                .runtime
+                .resolution
+                .selection
+                .get("amount")
+                .unwrap()
+                .as_i64(),
+            Some(i64::from(amount))
+        );
+    }
+    if let Body::RevealedFace(face) = stage.instruction {
+        assert_eq!(g.player(owner).identity.uid, source);
+        g.player_mut(owner).identity.face = face;
+    }
+    if let Body::Trace { row, .. } = &mut stage.instruction {
+        assert!(row.is_none());
+        if record.get("standalone").is_some() {
+            let printed = super::standalone::instruction(archive.root, &stage.source, id.name());
+            *row = Some(printed.try_into().unwrap());
+        }
+    }
+    let owner_key = record["owner"].as_str().unwrap().split('/').next().unwrap();
+    // Shared questions sometimes name a mechanic rather than a print.
+    // Bind those to the archived selection's exact physical source.
+    if owner_key.is_empty() || owner_key.starts_with('@') {
+        let key = archive
+            .runtime
+            .resolution
+            .selection
+            .get("p")
+            .unwrap()
+            .get("$piece")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        let piece = archive.runtime.pieces.piece(key).unwrap();
+        assert_eq!(stage.source, piece.uid);
+    } else {
+        assert_eq!(owner_key, id.name());
+    }
+    if let Some(route) = record.get("route") {
+        let printed = archive
+            .root
+            .get("run")
+            .unwrap()
+            .get("subs")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|sub| {
+                let [print, number] = sub.get("instruction").unwrap().as_array().unwrap() else {
+                    panic!("expected a printed row")
+                };
+                (print.as_str().unwrap(), number.as_i64().unwrap())
+            })
+            .collect::<Vec<_>>();
+        restore_run(&mut g, seed, route, &printed, lookup);
+        if let Some(key) = route["access"].as_str() {
+            let uid = lookup(key);
+            assert_eq!(subject, Some(uid));
+            g.run.as_mut().unwrap().access = Some(uid);
+        }
+    }
+    if stage.parent == Some(Parent::Access) {
+        let outer = archive.runtime.resolution.active.first().unwrap();
+        assert!(matches!(
+            outer.owner,
+            trace7_archive::resolution::Owner::Mechanic("access-card")
+        ));
+        let accessed =
+            super::continuations::physical_copy(&archive, outer.progress.get("p").unwrap());
+        let zone = outer.progress.get("zone").unwrap().as_str().unwrap();
+        direct_access(&mut g, accessed, zone);
+    }
+    let mut stack = Vec::new();
+    match stage.parent {
+        Some(Parent::MandatoryDraw) => {
+            assert_eq!(g.active, trace7_rules::Side::Corp);
+            stack.push(Task::MandatoryDraw);
+        }
+        Some(Parent::EndTurn) => stack.push(Task::EndTurn),
+        Some(Parent::FirstTurn) => stack.push(Task::OpenFirstTurn),
+        _ => {}
+    }
+    let def = definition(id).unwrap();
+    if stage.finish {
+        // A trigger can suspend an unrelated play. Always finish the
+        // actual card on the play frame, never the source of the question.
+        let outer = archive.runtime.resolution.active.first().unwrap();
+        assert!(matches!(
+            outer.owner,
+            trace7_archive::resolution::Owner::Mechanic("play")
+        ));
+        let source =
+            super::continuations::physical_copy(&archive, outer.progress.get("p").unwrap());
+        let card = g.piece(source).unwrap().id;
+        let def = definition(card).unwrap();
+        let owner = card.card().side;
+        assert!(g.player(owner).resolving.iter().any(|p| p.uid == source));
+        stack.push(Task::FinishPlay {
+            owner,
+            source,
+            remove_after: def.remove_after_play,
+        });
+        if def.triggers.iter().any(|t| t.on == Event::PlayEnded) {
+            stack.push(Task::AfterPlay(source));
+        }
+    }
+    if let Some(tail) = stage.remainder {
+        let uid = lookup(&tail.source);
+        let pending = Body::Trigger(tail.trigger).effects(&g, uid, None);
+        assert!(tail.completed < pending.len());
+        let card = g.piece(uid).unwrap();
+        assert!(card.rezzed);
+        stack.extend(
+            pending[tail.completed..]
+                .iter()
+                .rev()
+                .map(|&effect| Task::Apply {
+                    owner: card.id.card().side,
+                    source: uid,
+                    subject: None,
+                    event: Some(tail.trigger),
+                    sibling: None,
+                    effect,
+                }),
+        );
+    }
+    let mut effects = stage.instruction.effects(&g, source, subject);
+    if let Body::Trigger(event) = stage.instruction
+        && let Some(site) = archive
+            .runtime
+            .pieces
+            .iter()
+            .find(|piece| piece.uid == stage.source)
+            .and_then(|piece| piece.server)
+            .and_then(cards::selection::Site::from_id)
+    {
+        // A trashed copy keeps its previous site even when the remote
+        // no longer exists. Never substitute the current run server.
+        for trigger in def.triggers.iter().filter(|t| t.on == event) {
+            if let Some(effect) = trigger.at_site(site) {
+                assert!(effects.is_empty(), "ambiguous site trigger");
+                effects.push(effect);
+            }
+        }
+    }
+    assert!(stage.completed < effects.len(), "no pending instruction");
+    let event = match stage.instruction {
+        Body::Trigger(e) => Some(e),
+        _ => None,
+    };
+    stack.extend(
+        effects[stage.completed..]
+            .iter()
+            .rev()
+            .map(|&effect| Task::Apply {
+                owner,
+                source,
+                subject,
+                event,
+                sibling: None,
+                effect,
+            }),
+    );
+    g.manual_windows = [true; 2];
+    g.phase = Phase::Response;
+    g.passed = true;
+    let mut staged = pending(g, seed, stack);
+    staged.apply(Action::Continue).unwrap();
+    for prior in stage.prior {
+        assert!(staged.actions().contains(&prior), "invalid earlier choice");
+        staged.apply(prior).unwrap();
+    }
+    if let Some(copy) = stage.selected {
+        staged.apply(Action::Select(lookup(&copy))).unwrap();
+    }
+    if let Some(parent @ (Parent::Run | Parent::Access | Parent::StartWindow)) = stage.parent {
+        let (resume, priority) = if parent != Parent::StartWindow {
+            staged.run.as_ref().expect("missing parent run");
+            (Phase::Run, trace7_rules::Side::Runner)
+        } else {
+            (Phase::Start, staged.active)
+        };
+        // A synthetic continue used to open the question is not a pass
+        // from either player in the restored window.
+        staged.passed = false;
+        if let Some(prompt) = &mut staged.prompt {
+            prompt.resume = resume;
+            let mut snapshot = json!(prompt);
+            snapshot["priority"] = json!(priority);
+            *prompt = serde_json::from_value(snapshot).unwrap();
+        } else {
+            assert!(staged.runner_pending.is_some());
+            let mut state = json!(staged.runner_state);
+            state["return_to"] = json!([resume, priority]);
+            staged.runner_state = serde_json::from_value(state).unwrap();
+        }
+    }
+    staged.generation = 0;
+    let mut game = ManualMatch::opened(staged);
+    game.set_priority([false; 2], false, false);
+    game.set_smart(false, [true; 2]);
+    game
+}
+
+/// Restore a direct access which the source fixture opened outside a
+/// run. Resolve the archived zone and physical copy, even in Archives.
+/// The active trigger now owes exactly the remainder of that one access.
+fn direct_access(g: &mut Game, uid: Uid, zone: &str) {
+    let site = match zone {
+        "hand" => {
+            assert!(g.corp.hand.iter().any(|p| p.uid == uid));
+            "hq"
+        }
+        "deck" => {
+            assert!(g.corp.deck.iter().any(|p| p.uid == uid));
+            "rd"
+        }
+        "discard" => {
+            assert!(g.corp.discard.iter().any(|p| p.uid == uid));
+            "archives"
+        }
+        "installed" => {
+            &g.servers
+                .iter()
+                .find(|s| s.root.iter().any(|p| p.uid == uid))
+                .unwrap()
+                .id
+        }
+        other => panic!("unsupported access zone {other}"),
+    };
+    assert!(g.run.is_none());
+    let mut setup = g.clone();
+    run::start(&mut setup, site, None, Run::ANY).unwrap();
+    let mut r = setup.run.unwrap();
+    r.phase = Window::Access;
+    r.single_access = true;
+    r.index = 1;
+    r.total = 1;
+    r.access = Some(uid);
+    r.ice = None;
+    r.position = 0;
+    let mut image = json!(r);
+    image["interrupted"] = json!({
+        "phase": Phase::Action,
+        "side": g.active,
+        "passed": false,
+        "pending": 0,
+        "skip_root": zone != "installed",
+    });
+    g.run = Some(serde_json::from_value(image).unwrap());
+}
+
+/// Materialize just the recorded run context, without performing a click,
+/// resolving a start reaction or charging a toll a second time.
+pub(super) fn restore_run(
+    g: &mut Game,
+    seed: &str,
+    route: &Value,
+    printed: &[(&str, i64)],
+    lookup: impl Fn(&str) -> Uid,
+) {
+    let site = route["run"][0].as_str().unwrap();
+    let mut setup = g.clone();
+    // An access may already have removed the last card in a remote.
+    // A detached server allows the original run to exist until its
+    // remaining steal or trash reactions finish. Never revive it in g.
+    if setup.server(site).is_none() {
+        assert_eq!(route["phase"], "breach");
+        assert!(site.starts_with("remote"));
+        setup.servers.push(trace7_rules::Server {
+            id: site.into(),
+            ice: vec![],
+            root: vec![],
+        });
+    }
+    run::start(&mut setup, site, None, Run::ANY).unwrap();
+    let mut r = setup.run.take().unwrap();
+    r.position = route["run"][1].as_u64().unwrap() as usize;
+    r.credits = route["run"][2].as_i64().unwrap().try_into().unwrap();
+    r.ice = route["ice"].as_str().map(&lookup);
+    r.source = route["source"].as_str().map(&lookup);
+    let phase = match route["phase"].as_str().unwrap() {
+        "initiation" => Window::Initiation,
+        "approach-ice" => Window::ApproachIce,
+        "approach-server" => Window::ApproachServer,
+        "movement" => Window::Movement,
+        "success" => Window::Success,
+        "breach" => Window::Breach,
+        "encounter-ice" => Window::EncounterIce,
+        "run-end" => Window::RunEnd,
+        phase => panic!("unsupported run {phase}"),
+    };
+    let rows: Vec<(bool, bool)> = serde_json::from_value(route["rows"].clone()).unwrap();
+    assert_eq!(rows.len(), printed.len());
+    if !rows.is_empty() {
+        // Construct the native row identities in a detached encounter.
+        // Keep only the rows. The saved state already includes on-encounter effects.
+        let mut sandbox = g.clone();
+        // A paid trash may already have taken the encountered card off
+        // the server. Generate its row identities on the detached board
+        // only. The actual discard and unrezzed state stay untouched.
+        if let Some(index) = sandbox
+            .corp
+            .discard
+            .iter()
+            .position(|p| Some(p.uid) == r.ice)
+        {
+            let mut card = sandbox.corp.discard.remove(index);
+            assert_eq!(card.id.card().kind, trace7_rules::Kind::Ice);
+            card.rezzed = true;
+            sandbox
+                .server_mut(site)
+                .unwrap()
+                .ice
+                .insert(r.position - 1, card);
+        }
+        let mut approach = r.clone();
+        approach.phase = Window::ApproachIce;
+        sandbox.run = Some(approach);
+        sandbox.phase = Phase::Run;
+        sandbox.passed = true;
+        run::apply(&mut sandbox, Action::Continue).unwrap();
+        let ice = sandbox.piece(r.ice.unwrap()).unwrap();
+        let layout = run::live_subroutines(&sandbox, ice)
+            .map(|row| {
+                let cards::ice::RowLabel::Printed(n) = row.label else {
+                    panic!("expected a printed row")
+                };
+                (ice.id.name(), n as i64 + 1)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(layout, printed, "printed instruction identity");
+        // Reserve all identities allocated in the detached encounter
+        // before a nested encounter can allocate any more.
+        let fresh = serde_json::to_value(&sandbox).unwrap();
+        let mut image = serde_json::to_value(&*g).unwrap();
+        image["next_row"] = fresh["next_row"].clone();
+        let mut restored: Game = serde_json::from_value(image).unwrap();
+        restored.bind(seed, [&g.formats[0], &g.formats[1]]).unwrap();
+        *g = restored;
+        let generated = sandbox.run.expect("encounter lost");
+        assert_eq!(generated.ice, r.ice);
+        assert_eq!(generated.subs.len(), rows.len(), "encounter layout");
+        r.subs = generated.subs;
+        for (row, (broken, fired)) in r.subs.iter_mut().zip(rows) {
+            row.broken = broken;
+            row.fired = fired;
+        }
+    }
+    r.phase = phase;
+    r.successful = route["successful"]
+        .as_bool()
+        .unwrap_or(matches!(phase, Window::Success | Window::Breach));
+    r.stolen = route["stolen"].as_u64().unwrap_or(0) > 0;
+    g.run = Some(r);
+}

@@ -11,7 +11,7 @@ use trace7_rules::{
     runner::{Choice, Pending},
 };
 
-fn physical_copy(cp: &Checkpoint<'_>, node: &Node) -> Uid {
+pub(super) fn physical_copy(cp: &Checkpoint<'_>, node: &Node) -> Uid {
     let key = node.get("$piece").unwrap().as_str().unwrap();
     cp.runtime.pieces.iter().position(|p| p.key == key).unwrap() as Uid
 }

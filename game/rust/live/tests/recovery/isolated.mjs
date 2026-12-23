@@ -3,7 +3,7 @@
 // For interrupted questions, replaying the current instruction must
 // reopen the exact question on an unchanged board. The inline cases in
 // synchronous.mjs instead resume after the already committed effects.
-// They must settle without a new question and change a checked game fact.
+// They must settle a checked game fact or yield the correct next menu.
 // Triggers and paid abilities use the saved physical subject. Cold runs
 // cover their interrupted encounter and all branches to the next action or
 // victory. Nested decisions requiring other earlier effects remain separate.
@@ -13,6 +13,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { applyUninterrupted, decision, inputId, openBoundary, position } from '../../../../tests/recovery/continuation.mjs'
 import { cardTypeLabels } from '../../../../engine/cards/shared/typeChoices.ts'
+import { selectionKey } from '../../../../engine/decisionIdentity.ts'
+import { refreshed, reviewed } from './reviewed.mjs'
 import { choiceValue } from '../../../../engine/api.ts'
 import { answerQuestion } from '../../../../engine/effects.ts'
 import { pointTotal } from '../../../../engine/playerStats.ts'
@@ -105,11 +107,8 @@ function material(g) {
 // against a known initial state. Rust checks every unchanged field as well.
 function header(index, g) {
   const { expected, ids } = cases[index]
-  assert.ok([
-    '', '@trigger', '@play', '@subroutine', '@encounter,@trigger', '@action-phase,@trigger', '@damage,@damage-prevention',
-    '@access-card,@trigger', '@play,@run,@trigger', '@run,@trigger', '@turn-end,@trigger', '@turn-start,@trigger',
-    '@play,@trigger', '@rez',
-  ].includes(ids.slice(1).join()))
+  const { choice, active } = g.decisionState()
+  assert.deepEqual([selectionKey(choice), ...active.map(f => f.owner.card ?? '@' + f.owner.mechanic)], ids)
   assert.equal(position(g), expected.before)
   const rows = Object.entries(material(g)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
   return { index, owner: ids[0], before: expected.before, material: hash(rows), actor: g.current.side, actions: menu(g.current) }
@@ -120,11 +119,39 @@ function changes(before, g, next) {
   return { delta, ...(next && { next: [next.side, next.phase, next.phase === 'action' ? null : menu(next)] }) }
 }
 
+// Within a branch the historical engine can rotate a public handle while
+// moving the very same card to a new zone. Anchor each reference to that
+// physical object at the checkpoint, including duplicates of one print.
+function copies(g) {
+  const seats = ['runner', 'corp'].flatMap(side => {
+    const p = g[side]
+    return [p.identity, ...p.deck, ...p.hand, ...p.discard, ...p.scored, ...p.other]
+  })
+  const all = [...seats, ...g.rig, ...g.servers.flatMap(s => [...s.root, ...s.ice])]
+  const inventory = new Map(all.map(p => [p, p.uid]))
+  return step => {
+    const changed = new Map()
+    for (const [p, key] of inventory) if (p.uid !== key) changed.set(p.uid, key)
+    const original = ref => changed.get(ref) ?? ref
+    for (const o of step.next?.[2] ?? []) if (o.card) o.card = original(o.card)
+    for (const seat of step.information?.seats ?? []) {
+      for (const o of seat.choices) if (o.card) o.card = original(o.card)
+      for (const hostile of seat.hosted) {
+        hostile[0] = original(hostile[0])
+        hostile[2] = original(hostile[2])
+      }
+    }
+    if (step.information) step.information.suppressed = step.information.suppressed.map(original)
+    return step
+  }
+}
+
 function branch(index) {
   const sample = fixtures[index]
   const { expected } = cases[index]
   const paths = sample.paths.map((path, b) => {
     const { game } = openBoundary(sample)
+    const anchor = copies(game)
     return path.map((token, t) => {
       const before = material(game)
       const offsets = visibility.has(index) && ['corp', 'runner'].map(side =>
@@ -134,8 +161,8 @@ function branch(index) {
       applyUninterrupted(game, game.wireKey(pick))
       const receipt = expected.answers[b][t]
       assert.equal(position(game), receipt)
-      return { token, receipt, pick, ...changes(before, game, game.winner ? null : game.current),
-        ...(offsets && { information: information(game, offsets) }) }
+      return anchor({ token, receipt, pick, ...changes(before, game, game.winner ? null : game.current),
+        ...(offsets && { information: information(game, offsets) }) })
     })
   })
   return { ...header(index, openBoundary(sample).game), paths }
@@ -204,7 +231,28 @@ function information(g, offsets) {
 }
 
 // The source leaving play alone cannot prove the intended ice was marked.
-function printedMark(index, target, g) {
+function printedMark(index, target, g, value) {
+  if (index === 619) {
+    const breaker = g.rig.find(p => p.uid === target)
+    assert.equal(breaker.marks.turnStrength, 2)
+    assert.equal(breaker.marks.strengthTurn, g.serial)
+    return { mark: 'turn_strength', target }
+  }
+  if (index === 626) {
+    const ice = g.servers.flatMap(s => s.ice).find(p => p.uid === target)
+    assert.equal(ice.marks.extraRez, 2)
+    assert.equal(ice.marks.extraRezTurn, g.serial)
+    return { mark: 'extra_rez', target }
+  }
+  if (index === 969) {
+    assert.equal(g.run.flags['noUse:' + target], 1)
+    return { mark: 'disabled', target }
+  }
+  if (index === 1168 || index === 1306) {
+    const source = g.rig.find(p => p.id === (index === 1168 ? 'diwan' : 'plague'))
+    assert.equal(source.marks[(index === 1168 ? 'server:' : 'plague:') + value], 1)
+    return { mark: 'designated', target: source.uid, server: value }
+  }
   if (index === 811) {
     const [source] = g.delayed
     assert.equal(source.id, 'social_engineering')
@@ -225,11 +273,54 @@ function printedMark(index, target, g) {
   return { mark: 'no_rez', target }
 }
 
+// A standalone subroutine has no enclosing run generator to remove its
+// finished run. Use its reported outcome to compare the completed run
+// independently of whether a suspended generator still owns an object.
+const stops = [670, 671, 672, 694, 698, 701, 710, 961, 1008, 1013, 1017, 1019, 1568]
+// Some paid and optional instructions change only a once-per-turn flag,
+// a particular copy's position, or the remaining encounter's instructions.
+function checkpointFact(index, g, original, priorTarget) {
+  if (![654, 901, 1165, 1172, 1196, 1219, 1243, 1253, 1390, 1397, 1419, 1434].includes(index)) return
+  const { p } = original.decisionState().selection
+  const r = g.run
+  switch (index) {
+    case 654: return { prohibited: Object.keys(g.flags).filter(key => key.startsWith('blockSubtype:')).map(key => key.slice(13)) }
+    case 901: return { defenders: g.servers.map(s => [s.id, s.ice.map(q => q.uid)]) }
+    case 1165: return { run_targets: g.servers.filter(s => g.rig.find(q => q.uid === p.uid).marks['target:' + s.id] === g.serial).map(s => s.id) }
+    case 1196: {
+      const position = g.corp.deck.indexOf(priorTarget)
+      assert.ok(position >= 0)
+      return { used: g.rig.find(q => q.uid === p.uid).marks.used === g.serial,
+        rd_position: [original.decisionState().selection.t.uid, position] }
+    }
+    case 1172: return { designated: g.servers.filter(s => g.rig.find(q => q.uid === p.uid).marks['server:' + s.id] === g.serial).map(s => s.id) }
+    case 1219: return { prevented: !!r.flags.preventEncounter, used: g.rig.find(q => q.uid === p.uid).marks.used === g.serial }
+    case 1243: return { recurring: g.runner.identity.counters.credit }
+    case 1253: return { handPenalty: g.flags.handSizePenaltyUntilRunnerTurn ?? 0, used: g.rig.find(q => q.uid === p.uid).marks.used === g.serial }
+    case 1390: return { prediction: (r.flags['rng:' + p.uid] ?? 0) - 1 }
+    case 1397: return { ice: g.servers.find(s => s.id === r.server).ice.map(q => q.uid) }
+    case 1419: return {
+      borrowed: r.subs.filter(s => s.origin === 'before').length,
+      types: Object.keys(r.flags).filter(k => k.startsWith('runType:') && k.endsWith(':' + p.uid)).map(k => k.split(':')[1]),
+    }
+    case 1434: return { grants: Object.keys(r.gainedSubs ?? {}) }
+  }
+}
+
 function capture(index) {
   const sample = fixtures[index]
   const { expected, ids } = cases[index]
   const g = decision(sample)
   const before = material(g)
+  const totals = {}
+  if (ids[1] === '@rez') totals.points = pointTotal(g, g.corp)
+  if (refreshed.has(index)) {
+    for (const side of ['runner', 'corp']) {
+      const value = pointTotal(g, g[side])
+      if (value !== before[side][3]) totals[side === 'corp' ? 'points' : 'runnerPoints'] = value
+    }
+    assert.ok(Object.keys(totals).length)
+  }
   // The archived rank addresses an offer in the historical semantic set.
   // Resolve it once here. Rust locates it again by option fields only.
   const sorted = g.menu().slice().sort()
@@ -237,30 +328,64 @@ function capture(index) {
   const ranks = legacy[key]?.map(j => sorted[j]) ?? sorted
   const answers = Object.entries(expected.answers).map(([rank, receipt]) => {
     const fork = decision(sample)
+    const anchor = copies(fork)
     const pick = fork.menu().indexOf(ranks[rank])
     assert.ok(pick >= 0)
     const offsets = visibility.has(index) && ['corp', 'runner'].map(side =>
       fork.transcript.project(side).events?.at(-1)?.at ?? -1)
+    const priorTarget = fork.decisionState().selection.t
     const target = fork.current.options[pick].card
-    const res = answerQuestion(fork.current, pick)
+    let res
+    try {
+      res = answerQuestion(fork.current, pick)
+    } catch (error) {
+      // A lethal answer unwinds the suspended generator immediately.
+      if (!fork.winner || typeof error !== 'symbol') throw error
+      res = { done: true }
+    }
     const next = res.done ? null : res.value
     if (next) fork.current = next
     const outcome = position(fork, next)
     assert.deepEqual(res.done && res.value !== undefined ? { outcome, result: res.value } : outcome, receipt)
     const settlement = changes(before, fork, next)
+    const fact = checkpointFact(index, fork, g, priorTarget)
+    if (fact) settlement.fact = fact
+    if (stops.includes(index)) {
+      assert.equal(ids[1], '@subroutine')
+      assert.ok(!next && fork.run)
+      const ends = fork.transcript.project('runner').events.filter(e => e.kind === 'run' && e.outcome)
+      assert.equal(ends.length, fork.run.ended ? 1 : 0)
+      const stop = ends[0]?.outcome
+      if (stop) {
+        assert.equal(fork.run.flags.reportedStop, 1)
+        assert.equal(stop.server, fork.run.server)
+        settlement.delta.run = null
+      }
+      if (!stop && fork.run.flags.redirected) {
+        const site = fork.servers.find(s => s.id === fork.run.server)
+        settlement.redirect = site.ice[fork.run.position - 1].uid
+      }
+      settlement.stop = stop ? [stop.server, stop.kind, stop.iceAhead] : null
+    }
+    // Keep the complete digest above, including obsolete cached totals.
+    // Compare actual points on each side of a forfeit or score-area swap.
+    for (const [seat, value] of [['corp', totals.points], ['runner', totals.runnerPoints]]) {
+      if (value === undefined) continue
+      const after = pointTotal(fork, fork[seat])
+      if (value !== after || settlement.delta[seat]) {
+        settlement.delta[seat] ??= material(fork)[seat]
+        settlement.delta[seat][3] = after
+      }
+    }
     if (ids[1] === '@rez') {
-      // These isolated setup functions put agendas directly in the score
-      // area. The cached total is not refreshed until a win checkpoint.
-      // Keep the original digest above, and compare the actual point total.
-      if (settlement.delta.corp) settlement.delta.corp[3] = pointTotal(fork, fork.corp)
       const forfeited = g.corp.scored.filter(p => fork.corp.other.some(q => p.uid === q.uid))
       if (forfeited.length) settlement.forfeited = forfeited.map(p => p.uid)
     }
-    return { rank: Number(rank), receipt, pick, ...settlement,
-      ...printedMark(index, target, fork),
-      ...(offsets && { information: information(fork, offsets) }) }
+    return anchor({ rank: Number(rank), receipt, pick, ...settlement,
+      ...printedMark(index, target, fork, g.current.options[pick][choiceValue]),
+      ...(offsets && { information: information(fork, offsets) }) })
   })
-  return { ...header(index, g), answers, ...(ids[1] === '@rez' && { points: pointTotal(g, g.corp) }) }
+  return { ...header(index, g), answers, ...totals }
 }
 
 
@@ -274,13 +399,17 @@ function interruption(index) {
   // decisions. A return value consumed by a parent needs its own adapter.
   for (const answer of record.answers ?? []) assert.equal(typeof answer.receipt, 'string')
   if (record.answers) assert.ok(record.answers.some(a => a.information || a.next || Object.keys(a.delta).length))
+  return compactNames(record)
+}
+
+function compactNames(record) {
   if (record.actions.length > 100) {
     // The same naming menu has thousands of buttons. Bind its complete
     // semantic set and index the sampled answers by sorted print ID.
     const names = record.actions.map(({ id }) => id).sort()
     assert.equal(new Set(names).size, names.length)
     for (const action of record.actions) assert.deepEqual(JSON.parse(JSON.stringify(action)), { kind: 'choice', id: action.id })
-    for (const a of record.answers) a.pick = names.indexOf(record.actions[a.pick].id)
+    for (const a of record.answers ?? record.paths.map(path => path[0])) a.pick = names.indexOf(record.actions[a.pick].id)
     record.actions = { names: hash(names) }
   }
   return record
@@ -314,7 +443,8 @@ function instruction(index) {
   if (expected.covered) return branch(index)
   const record = capture(index)
   for (const answer of record.answers) assert.equal(typeof answer.receipt, 'string')
-  assert.ok(record.answers.some(a => a.next || Object.keys(a.delta).length))
+  assert.ok(record.answers.some(a => a.mark || a.fact || a.next || Object.keys(a.delta).length ||
+    a.information?.seats.some(s => s.choices.length || s.looks.length || s.revealed.length)))
   if (ids[1] === '@subroutine') record.standalone = { run: material(decision(fixtures[index])).run }
   return record
 }
@@ -329,7 +459,7 @@ const continuations = [
   1225, 1279, 1291, 1318, 1340, 1727, 1737, 1786,
 ]
 function continuation(index) {
-  const record = instruction(index)
+  const record = compactNames(instruction(index))
   const g = decision(fixtures[index])
   if (g.run) {
     const { phase, source, ice, subs } = g.run
@@ -397,7 +527,15 @@ function bindChoices(index) {
   return row
 }
 
+// These original samples did not encode the pool on the state itself.
+// Supply the same publication pool as tests/server/frozenPositions.test.ts.
+for (let i = 580; i < 1718; i++) {
+  if (fixtures[i].match) fixtures[i].match.cardPoolVersion ??= i < 769 ? 2 : i < 1117 ? 3 : 4
+}
+
+const groups = new Set()
 for (const [name, records] of [
+  ...reviewed({ visibility, continuation, instruction, material, hash, menu, fixtures, cases }),
   // answerQuestion yields raw follow-up selections, including a sole
   // mandatory target which the live Smart policy would select itself.
   ['pending', [972, 1719].map(i => ({ ...bindChoices(i), manual: true }))],
@@ -409,6 +547,7 @@ for (const [name, records] of [
   ['movement', [96, 126, 128, 129, 137, 157, 164].map(currentRun)],
   ['continuations', continuations.map(continuation)],
   ['standalone', standalone.map(instruction)],
+  ['stops', stops.map(instruction)],
   ['encounters', encounters.map(encounter)],
   ['isolated', isolated.map(capture)],
   ['plays', cold.map(branch)],
@@ -420,6 +559,11 @@ for (const [name, records] of [
     synchronous(fixtures[index], index, cases[index].expected, material, hash, resume)
   )]
 ]) {
+  assert(!groups.has(name), 'duplicate fixture group ' + name)
+  groups.add(name)
   const rows = records.map(r => '  ' + JSON.stringify(r))
-  writeFileSync(new URL(name + '.json', import.meta.url), '[\n' + rows.join(',\n') + '\n]\n')
+  const target = new URL(name + '.json', import.meta.url)
+  const output = '[\n' + rows.join(',\n') + '\n]\n'
+  if (process.argv.includes('--check')) assert.equal(hash(output), hash(readFileSync(target, 'utf8')), name)
+  else writeFileSync(target, output)
 }

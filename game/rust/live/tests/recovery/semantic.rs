@@ -3,16 +3,28 @@
 //! legacy and current rule offer the same types in different orders.
 use super::{Action, Game, Value, json};
 use trace7_rules::{
-    Effect,
-    cards::{behavior::Decision, selection::Prediction},
     corp_extra::orders::Choice as Corp,
-    effects,
-    runner::{self, Choice as Runner, Pending},
+    runner::{Choice as Runner, Mode},
 };
 
-pub(super) fn value(g: &Game, action: &Action) -> Value {
-    let effect = g.prompt.map(|p| p.effect);
+pub(super) fn value(_g: &Game, action: &Action) -> Value {
     match action {
+        Action::CorpChoice(Corp::GainTypes(bits)) => {
+            let mut types = trace7_rules::cards::ice::declared_types(*bits).collect::<Vec<_>>();
+            types.sort_unstable();
+            json!(types.join("/"))
+        }
+        Action::CorpChoice(Corp::Restrict(class)) => {
+            use trace7_rules::cards::Class::*;
+            json!(match class {
+                Sentry => 0,
+                CodeGate => 1,
+                Barrier => 2,
+                _ => panic!("invalid declaration {class:?}"),
+            })
+        }
+        Action::Runner(Runner::Assign(None)) => json!("skip"),
+        Action::Name(id) => json!(id),
         Action::Answer(first) => json!(first),
         Action::CorpChoice(Corp::RevealGrip(grip)) => json!(if *grip { "grip" } else { "stack" }),
         Action::CorpChoice(Corp::Type(kind)) => json!(kind),
@@ -31,43 +43,23 @@ pub(super) fn value(g: &Game, action: &Action) -> Value {
         Action::CorpChoice(Corp::Partition(mask) | Corp::ChooseGroup(mask)) => {
             json!(mask.to_string())
         }
+        Action::CorpChoice(Corp::Mode(mode)) => json!(mode.name()),
         Action::CorpChoice(Corp::Amount(n)) => json!(n),
-        Action::Runner(Runner::Amount(n)) => {
-            let index = *n as usize;
-            match (&g.runner_pending, effect) {
-                (Some(Pending::Reward { source }), _) => {
-                    match g.rewards(*source).unwrap().options[index].effect {
-                        Some(Effect::Gain(_)) => json!("gain"),
-                        Some(Effect::RemoveTags(_)) => json!("remove-tag"),
-                        Some(Effect::Draw(_)) => json!("draw"),
-                        None => json!("decline"),
-                        other => panic!("unsupported reward {other:?}"),
-                    }
-                }
-                (
-                    Some(Pending::Temporary {
-                        prompt: runner::ProgramPrompt::ChoosePile,
-                        ..
-                    }),
-                    _,
-                ) => json!(["stack", "heap"][index]),
-                (Some(Pending::ChooseInstallType { .. }), _) => {
-                    json!(runner::set_aside::TYPES[index].0)
-                }
-                (_, Some(Effect::Resolve(event))) => {
-                    let source = g.prompt.unwrap().source;
-                    let Decision::CardType { kinds, .. } = g.decision_for(source, event).unwrap()
-                    else {
-                        panic!("expected a card type declaration")
-                    };
-                    json!(kinds[index])
-                }
-                (_, Some(Effect::Predict(Prediction::NameClass))) => {
-                    json!(effects::prediction::CLASSES[index].subtype().unwrap())
-                }
-                _ => json!(n),
-            }
-        }
+        Action::Runner(Runner::Amount(n)) => json!(n),
+        Action::Runner(Runner::Type(kind)) => json!(kind),
+        Action::Runner(Runner::Mode(key)) => json!(match key {
+            Mode::Gain => "gain",
+            Mode::RemoveTags => "remove-tag",
+            Mode::Draw => "draw",
+            Mode::Decline => "decline",
+            other => panic!("unsupported reward {other:?}"),
+        }),
+        Action::Runner(Runner::Area(area)) => json!(match area {
+            trace7_rules::cards::selection::ProgramArea::Stack => "stack",
+            trace7_rules::cards::selection::ProgramArea::Heap => "heap",
+            trace7_rules::cards::selection::ProgramArea::Grip => "grip",
+        }),
+        Action::Runner(Runner::Decline) => json!("decline"),
         _ => panic!("unsupported choice {action:?}"),
     }
 }

@@ -1,0 +1,467 @@
+//! A legacy generator can suspend inside a payment or trash and leave
+//! a scalar obligation in its activity. Translate the *input*, never the
+//! outcome digest. A credit amount has already been quoted, whereas
+//! a count of trashed cards still needs the source's printed rate.
+use super::{Game, Value, instructions::Body};
+use serde::Deserialize;
+use trace7_rules::{
+    Effect, Side, Uid,
+    cards::{
+        Access, CorpEffect as Corp, Run, RunnerEffect as Runner,
+        modes::{Count, Key, Reward},
+        orders::{Batch, Build, Orders},
+        selection::{Exchange, GripInstall, Instead, RunnerPile, StackChoice},
+    },
+    effects::Task,
+};
+
+#[derive(Deserialize)]
+pub(super) enum Commitment {
+    /// The original frame was between two primitive instructions.
+    /// Only the remaining, already authorized queue is restored here.
+    Pending(Vec<Effect>),
+    InstallBenefit,
+    AdvanceLocal,
+    CashOut,
+    BreakerSearch,
+    Encounter(String),
+    TrashTarget,
+    AfterSubject {
+        event: trace7_rules::Event,
+        target: String,
+        completed: usize,
+    },
+    AttachAfterRez,
+    AttachInstalled,
+    TrashInspected,
+    InstallSeveral,
+    Trace,
+    QuotedAmount,
+    Derez,
+    DerezIce,
+    AfterTrade,
+    DrawForMoved,
+    ToGripAfterTrash,
+    PredictExposure,
+    NetAfterTags,
+    BonusForBadPublicity,
+    PublicityAfterTrash,
+    DrawOrTag,
+    RetrievedEquipment,
+    DamageMill,
+    Credit,
+    Advance(String),
+    Place(String),
+    Mill(Side),
+    ClearTags,
+    Replacement,
+    TagPayment,
+    Distribution,
+    AfterDamage,
+    ScoredAdvancement,
+    Printed(Body),
+}
+
+impl Commitment {
+    pub fn tasks(
+        &self,
+        game: &mut Game,
+        source: Uid,
+        settlement: &Value,
+        aliases: &super::Aliases,
+    ) -> Vec<Task> {
+        let progress = &settlement["progress"];
+        let id = game.piece(source).unwrap().id;
+        let owner = id.card().side;
+        let mut amounts = ["n", "amount", "count", "remaining", "left"]
+            .into_iter()
+            .filter_map(|name| progress[name].as_i64());
+        let n = amounts.next().map(|n| i16::try_from(n).unwrap());
+        assert!(amounts.next().is_none(), "ambiguous interrupted amount");
+        let copy = |reference: &Value| {
+            let key = reference["$piece"].as_str().expect("physical reference");
+            let index = settlement["image"]["pieces"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .position(|k| k == key)
+                .unwrap() as Uid;
+            let card = game.piece(index).expect("missing archived copy");
+            assert_eq!(aliases[&game.handle(card)], key);
+            index
+        };
+        let effects = match self {
+            Self::InstallBenefit => vec![Effect::Corp(Corp::Orders(Orders::AfterInstall {
+                target: copy(&progress["t"]),
+            }))],
+            Self::AdvanceLocal => {
+                use trace7_rules::cards::orders::{LocalAdvancement, Rule};
+                let Some(Rule::AdvanceLocal {
+                    counters: LocalAdvancement::Place(rate),
+                    ..
+                }) = trace7_rules::definition(id).unwrap().order_rule
+                else {
+                    panic!("missing local advancement")
+                };
+                return vec![Task::AdvanceInstalled {
+                    uid: copy(&progress["q"]),
+                    counters: rate(game.installed_hq),
+                }];
+            }
+            Self::CashOut => {
+                let [ability] = trace7_rules::definition(id).unwrap().abilities else {
+                    panic!("ambiguous cash-out")
+                };
+                let card = game.piece(source).unwrap();
+                let effect = ability
+                    .cash_out_effect(game.ability_counters(card))
+                    .unwrap();
+                vec![Effect::TrashSourceAsCost, effect]
+            }
+            Self::BreakerSearch => {
+                return vec![Task::RunnerAfter(
+                    trace7_rules::runner::After::RevealBreaker(source),
+                )];
+            }
+            Self::Encounter(target) => vec![Effect::EncounterIce(copy(&progress[target]))],
+            Self::AfterSubject {
+                event,
+                target,
+                completed,
+            } => {
+                let subject = copy(&progress[target]);
+                let steps = Body::Trigger(*event).effects(game, source, Some(subject));
+                assert!(*completed < steps.len());
+                steps[*completed..].to_vec()
+            }
+            Self::AttachAfterRez => vec![Effect::Corp(Corp::AttachAfterRez(copy(&progress["t"])))],
+            Self::AttachInstalled => {
+                return vec![Task::RunnerAfter(
+                    trace7_rules::runner::After::AttachInstalled {
+                        source,
+                        target: copy(&progress["t"]),
+                    },
+                )];
+            }
+            Self::TrashInspected => {
+                let handles = progress["cards"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| game.piece(copy(p)).unwrap().handle)
+                    .collect();
+                return vec![Task::RunnerAfter(
+                    trace7_rules::runner::After::TrashInspected(handles),
+                )];
+            }
+            Self::TrashTarget => {
+                assert_eq!(progress["paid"], false);
+                vec![
+                    Effect::TrashSourceAsCost,
+                    Effect::TrashChosen(copy(&progress["t"])),
+                ]
+            }
+            Self::InstallSeveral => vec![Effect::Corp(Corp::Orders(Orders::InstallSeveral {
+                origin: trace7_rules::cards::Origin::HandTogether(None),
+                left: n.unwrap().try_into().unwrap(),
+            }))],
+            Self::Trace => vec![Effect::Trace(trace7_rules::cards::trace::Bid::ABILITY)],
+            Self::QuotedAmount => {
+                let (rule, budget) =
+                    trace7_rules::corp_extra::orders::amount(game, source).unwrap();
+                (rule.quote)(budget, n.unwrap()).then.to_vec()
+            }
+            Self::Pending(effects) => {
+                assert!(!effects.is_empty());
+                effects.to_vec()
+            }
+            Self::DrawOrTag => {
+                assert_eq!(progress["draw"], false);
+                vec![Effect::Tag(1)]
+            }
+            Self::PublicityAfterTrash => {
+                assert!(
+                    progress["targets"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|target| {
+                            let key = target["$piece"].as_str().unwrap();
+                            let marks = &settlement["image"]["pieces"][key]["marks"];
+                            marks["fromInstalled"] == 1 && marks["byGame"] == 0
+                        })
+                );
+                vec![Effect::BadPublicity(1)]
+            }
+            Self::RetrievedEquipment => {
+                let instruction = Body::Trigger(trace7_rules::Event::TurnStarted);
+                let effects = instruction.effects(game, source, None);
+                let [Effect::RunnerPile(RunnerPile::TrashEquipmentForDraw { cards, credits })] =
+                    effects.as_slice()
+                else {
+                    panic!("missing trash benefit")
+                };
+                assert!(progress["drawn"].is_null());
+                vec![Effect::Draw(*cards), Effect::Gain(*credits)]
+            }
+            Self::AfterTrade => match trace7_rules::definition(id)
+                .unwrap()
+                .rig_trade
+                .unwrap()
+                .exchange
+            {
+                Exchange::TrashFor(amount) => vec![Effect::Gain(amount)],
+                Exchange::TrashForPrice { draw } => vec![
+                    Effect::GainPrintedCost(copy(&progress["q"])),
+                    Effect::Draw(draw),
+                ],
+                Exchange::ReturnNonVirusTrojan { store } => vec![Effect::Store(store)],
+                _ => panic!("missing trade benefit"),
+            },
+            Self::Derez | Self::DerezIce => {
+                let uid = match self {
+                    Self::Derez => copy(&progress["t"]),
+                    _ => game.run.as_ref().unwrap().ice.unwrap(),
+                };
+                assert!(game.piece(uid).unwrap().rezzed);
+                vec![Effect::DerezTarget(uid)]
+            }
+            Self::ToGripAfterTrash => {
+                let pending = progress["cards"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(copy)
+                    .collect::<Vec<_>>();
+                let cards = pending
+                    .into_iter()
+                    .map(|uid| {
+                        let i = game
+                            .runner
+                            .resolving
+                            .iter()
+                            .position(|p| p.uid == uid)
+                            .unwrap();
+                        game.runner.resolving.remove(i)
+                    })
+                    .collect();
+                return vec![Task::ToGripAfterTrash {
+                    source,
+                    cards,
+                    credits: n.unwrap(),
+                }];
+            }
+            Self::PredictExposure => {
+                let [Effect::PredictExposure(reward)] = trace7_rules::definition(id).unwrap().play
+                else {
+                    panic!("not a prediction")
+                };
+                let target = copy(&progress["t"]);
+                let key = progress["t"]["$piece"].as_str().unwrap();
+                let exposed = &settlement["image"]["root"]["flags"][format!("exposedBy:{key}")];
+                assert_eq!(exposed, game.serial);
+                let guess =
+                    trace7_rules::effects::pile::PREDICTIONS[usize::try_from(n.unwrap()).unwrap()];
+                assert_eq!(game.piece(target).unwrap().id.card().kind, guess);
+                vec![Effect::Gain(*reward)]
+            }
+            Self::DrawForMoved => {
+                let cards = progress["chosen"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|piece| (copy(&piece["t"]), piece["directive"].as_bool().unwrap()))
+                    .collect();
+                return vec![Task::DrawForMoved(cards)];
+            }
+            Self::NetAfterTags => {
+                return vec![Task::NetAfterTags {
+                    source,
+                    remaining: 3,
+                }];
+            }
+            Self::BonusForBadPublicity => {
+                let first = progress["before"].as_i64().unwrap();
+                let bonus = i64::from(game.bad_pub) - first;
+                let (rule, budget) =
+                    trace7_rules::corp_extra::orders::amount(game, source).unwrap();
+                let quote = (rule.quote)(budget, bonus.try_into().unwrap());
+                let [Effect::BadPublicity(_), rest @ ..] = quote.then.as_slice() else {
+                    panic!("missing bad publicity")
+                };
+                rest.to_vec()
+            }
+            Self::DamageMill => {
+                let count = settlement["image"]["root"]["flags"]["damagePoints"]
+                    .as_i64()
+                    .unwrap();
+                vec![Effect::TrashFromRd(count.try_into().unwrap())]
+            }
+            Self::Advance(key) | Self::Place(key) => {
+                let uid = progress[key]["$piece"].as_str().expect("paid target");
+                let counters = match self {
+                    Self::Advance(_) => {
+                        assert!(n.is_none());
+                        1
+                    }
+                    _ => n.unwrap(),
+                };
+                assert!(counters > 0);
+                let target = game
+                    .servers
+                    .iter()
+                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                    .chain(&game.rig)
+                    .find(|p| aliases[&game.handle(p)] == uid)
+                    .expect("installed target");
+                return vec![Task::AdvanceInstalled {
+                    uid: target.uid,
+                    counters,
+                }];
+            }
+            Self::TagPayment => {
+                let (rule, budget) =
+                    trace7_rules::corp_extra::orders::amount(game, source).unwrap();
+                let count: i16 = progress["tagsRemoved"]
+                    .as_i64()
+                    .unwrap()
+                    .try_into()
+                    .unwrap();
+                let quote = (rule.quote)(budget, count);
+                assert_eq!(i16::from(quote.remove_tags), count);
+                assert!(quote.pay.is_none());
+                quote.then.to_vec()
+            }
+            Self::AfterDamage => {
+                let menu = trace7_rules::definition(id).unwrap().modes.unwrap();
+                assert!(matches!(menu.count, Count::PowerCycle(_)));
+                let Reward::Instructions(Key::GainClick, [Effect::Damage(_, 1), after]) =
+                    menu.choices[usize::try_from(n.unwrap() - 1).unwrap()].reward
+                else {
+                    panic!("missing post-damage action")
+                };
+                assert_eq!(progress["reset"], true);
+                vec![*after, Effect::Runner(Runner::ClearPower)]
+            }
+            Self::Distribution => {
+                let [
+                    Effect::Corp(Corp::Orders(Orders::ChooseRigKind {
+                        per_trashed,
+                        per_remaining,
+                    })),
+                ] = trace7_rules::definition(id).unwrap().play
+                else {
+                    panic!("missing printed rates")
+                };
+                let kind = serde_json::from_value(progress["category"].clone()).unwrap();
+                vec![
+                    Effect::GainFor(Side::Runner, n.unwrap() * per_trashed),
+                    Effect::Corp(Corp::Orders(Orders::GainForInstalled(kind, *per_remaining))),
+                ]
+            }
+            Self::Replacement => {
+                let amount = n.unwrap();
+                match trace7_rules::definition(id)
+                    .unwrap()
+                    .run_notes
+                    .instead
+                    .unwrap()
+                {
+                    Instead::PayToDrain if amount > 0 => {
+                        vec![Effect::GainFor(Side::Corp, -amount), Effect::Tag(1)]
+                    }
+                    Instead::RevealAndTrash { reward, .. } => vec![Effect::Gain(reward * amount)],
+                    _ => panic!("unexpected replacement"),
+                }
+            }
+            Self::ScoredAdvancement => {
+                let amount = n.unwrap();
+                vec![
+                    Effect::Corp(Corp::LoseRunnerCredits(amount)),
+                    Effect::Gain(amount),
+                ]
+            }
+            Self::Credit => vec![Effect::Gain(n.unwrap())],
+            Self::ClearTags => vec![Effect::RemoveTags(n.unwrap().try_into().unwrap())],
+            Self::Mill(Side::Corp) => vec![Effect::TrashFromRd(n.unwrap().try_into().unwrap())],
+            Self::Mill(Side::Runner) => vec![Effect::TrashStack {
+                by: Side::Runner,
+                count: n.unwrap().try_into().unwrap(),
+            }],
+            Self::Printed(instruction) => {
+                let original = instruction.effects(game, source, None);
+                let [printed] = original.as_slice() else {
+                    panic!("expected one printed instruction")
+                };
+                let amount = n.unwrap();
+                assert!(amount >= 0);
+                vec![match *printed {
+                    Effect::Corp(Corp::Batch(
+                        Batch::TrashHq { per, .. } | Batch::TrashRezzed { per },
+                    )) => Effect::Gain(per.checked_mul(amount).unwrap()),
+                    Effect::Corp(Corp::Batch(Batch::TrashForTags)) => {
+                        Effect::Tag(amount.try_into().unwrap())
+                    }
+                    Effect::RunnerPile(RunnerPile::TrashPrograms {
+                        limit,
+                        base,
+                        per_program,
+                    }) => {
+                        assert!(amount <= i16::from(limit));
+                        Effect::Gain(base + per_program * amount)
+                    }
+                    Effect::RunnerPile(RunnerPile::TrashCopies(rate)) => {
+                        Effect::Draw(rate * u8::try_from(amount).unwrap())
+                    }
+                    Effect::RunnerPile(RunnerPile::ScrapEquipment) => {
+                        Effect::Runner(Runner::SearchStack(StackChoice::Equipment(amount)))
+                    }
+                    Effect::Runner(Runner::BuyPower) => Effect::Runner(Runner::Power(amount)),
+                    Effect::Corp(Corp::Orders(Orders::BuyIcePower)) => {
+                        Effect::Corp(Corp::ChangePower(amount))
+                    }
+                    Effect::Wager(None) if progress["won"] == true => Effect::Gain(amount * 2),
+                    Effect::Corp(Corp::Build(Build::Protect { left, refill })) => {
+                        assert!((1..=i16::from(left)).contains(&amount));
+                        Effect::Corp(Corp::Build(Build::Protect {
+                            left: amount.try_into().unwrap(),
+                            refill,
+                        }))
+                    }
+                    Effect::Runner(Runner::DiscountInstall {
+                        review_target,
+                        cards: GripInstall::ProgramsUpTo(limit),
+                        amount: discount,
+                    }) => {
+                        assert!((1..=i16::from(limit)).contains(&amount));
+                        Effect::Runner(Runner::DiscountInstall {
+                            review_target,
+                            cards: GripInstall::ProgramsUpTo(amount.try_into().unwrap()),
+                            amount: discount,
+                        })
+                    }
+                    Effect::TrashForRun {
+                        target, per_access, ..
+                    } => Effect::StartRun(Run {
+                        target,
+                        extra_access: Access::Extra(u8::try_from(amount).unwrap() / per_access),
+                        ..Run::ANY
+                    }),
+                    _ => panic!("unrecognized commitment {printed:?}"),
+                }]
+            }
+        };
+        effects
+            .into_iter()
+            .rev()
+            .map(|effect| Task::Apply {
+                owner,
+                source,
+                subject: None,
+                event: None,
+                sibling: None,
+                effect,
+            })
+            .collect()
+    }
+}

@@ -20,6 +20,25 @@ fn field<'a>(mut node: &'a Node, keys: &[&str]) -> &'a Node {
     node
 }
 
+pub(super) fn instruction(root: &Node, source: &str, id_name: &str) -> usize {
+    let [cascade] = field(root, &["cascades", "open"]).as_array().unwrap() else {
+        panic!("nested cascade")
+    };
+    assert_eq!(field(cascade, &["ice", "uid"]).as_str(), Some(source));
+    assert_eq!(cascade.get("standalone").unwrap().as_bool(), Some(true));
+    let [row] = cascade.get("rows").unwrap().as_array().unwrap() else {
+        panic!("standalone must fire one row")
+    };
+    let [id, number] = field(row, &["instruction", "$subroutine"])
+        .as_array()
+        .unwrap()
+    else {
+        panic!("unsupported row")
+    };
+    assert_eq!(id.as_str().unwrap(), id_name);
+    usize::try_from(number.as_i64().unwrap() - 1).unwrap()
+}
+
 pub(super) fn fire(mut g: Game, pos: &Position) -> ManualMatch {
     let saved = Checkpoint::load(pos).unwrap();
     let [frame] = saved.runtime.resolution.active.as_slice() else {
@@ -37,22 +56,7 @@ pub(super) fn fire(mut g: Game, pos: &Position) -> ManualMatch {
         .unwrap() as u32;
     let source = saved.runtime.pieces.piece(key).unwrap();
     let root = saved.root;
-    let [cascade] = field(root, &["cascades", "open"]).as_array().unwrap() else {
-        panic!("nested cascade")
-    };
-    assert_eq!(field(cascade, &["ice", "uid"]).as_str(), Some(source.uid));
-    assert_eq!(cascade.get("standalone").unwrap().as_bool(), Some(true));
-    let [row] = cascade.get("rows").unwrap().as_array().unwrap() else {
-        panic!("standalone must fire one row")
-    };
-    let [id, number] = field(row, &["instruction", "$subroutine"])
-        .as_array()
-        .unwrap()
-    else {
-        panic!("unsupported row")
-    };
-    assert_eq!(id.as_str().unwrap(), g.piece(uid).unwrap().id.name());
-    let printed = usize::try_from(number.as_i64().unwrap() - 1).unwrap();
+    let printed = instruction(root, source.uid, g.piece(uid).unwrap().id.name());
     g.manual_windows = [true; 2];
     if let Some(r) = root.get("run") {
         assert_eq!(r.get("phase").unwrap().as_str(), Some("encounter-ice"));

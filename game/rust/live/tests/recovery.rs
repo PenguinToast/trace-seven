@@ -10,7 +10,12 @@ static FIXTURES: LazyLock<Vec<Value>> = LazyLock::new(|| {
         "/../../tests/recovery/positions.br"
     ))
     .unwrap();
-    serde_json::from_reader(Decompressor::new(file, 65536)).unwrap()
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    Decompressor::new(file, 65536)
+        .read_to_end(&mut bytes)
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
 });
 
 fn history(rows: &[Value]) -> MatchHistory {
