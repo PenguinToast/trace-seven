@@ -43,6 +43,9 @@ pub struct Face {
 pub struct Card {
     pub id: String,
     pub code: String,
+    /// A printed trash symbol on the cost side of an ability.
+    #[serde(default)]
+    pub has_trash_cost: bool,
     pub title: String,
     pub text: String,
     pub art: String,

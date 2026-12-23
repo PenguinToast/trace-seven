@@ -178,3 +178,28 @@ fn compiled_prints_preserve_face_and_faction_metadata_on_the_wire() {
         json!(["haas_bioroid", "weyland_consortium"])
     );
 }
+
+/// A new print must be reviewed before it can appear in a recording. Old
+/// identifiers still have to resolve to the same printed design.
+#[test]
+fn every_recorded_print_keeps_its_identity_and_display_metadata() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/server/printIds.json");
+    let baseline: BTreeMap<String, String> =
+        from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for (name, code) in &baseline {
+        let card = id(name)
+            .unwrap_or_else(|_| panic!("lost print {name}"))
+            .card();
+        assert_eq!(&card.id, name);
+        assert_eq!(&card.code, code, "{name} was reassigned");
+        // Side and card type must decode as concrete enum variants.
+        assert!(!card.title.is_empty() && !card.art.is_empty(), "{name}");
+    }
+    for print in prints() {
+        assert!(
+            baseline.contains_key(print.name()),
+            "record new print {print}"
+        );
+    }
+}

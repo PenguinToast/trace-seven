@@ -202,6 +202,23 @@ fn faction_bans_apply_even_at_the_influence_limit() {
 
 #[test]
 fn only_the_first_copy_of_each_imported_program_is_free() {
+    // Cost an incomplete, over-limit list before checking complete deck legality.
+    let programs = Deck {
+        identity: "the_professor_keeper_of_knowledge".into(),
+        side: "runner".into(),
+        ..pool(&[
+            ("corroder", 1),
+            ("datasucker", 2),
+            ("cyberfeeder", 1),
+            ("magnum_opus", 3),
+        ])
+    };
+    let rules = unlimited();
+    assert_eq!(
+        spent(&programs),
+        rules.card("datasucker").unwrap().influence.unwrap()
+            + rules.card("cyberfeeder").unwrap().influence.unwrap()
+    );
     let mut d = build(
         "the_professor_keeper_of_knowledge",
         &[("corroder", 1), ("mimic", 1), ("datasucker", 2)],
@@ -348,5 +365,88 @@ fn introductory_identities_require_exact_starter_or_boosted_lists() {
                 assert!(!CATALOG.accepts(&deck));
             }
         }
+    }
+}
+
+#[test]
+fn alliance_influence_stays_with_the_registered_list() {
+    let rules = unlimited();
+    for name in [
+        "consulting_visit",
+        "salems_hospitality",
+        "executive_search_firm",
+        "heritage_committee",
+        "ibrahim_salem",
+        "jeeves_model_bioroids",
+        "mumba_temple",
+        "museum_of_history",
+        "pad_factory",
+        "product_recall",
+        "raman_rai",
+    ] {
+        let card = rules.card(name).unwrap();
+        for discounted in [false, true] {
+            let mut list = if discounted {
+                pool(&[
+                    ("pad_campaign", 3),
+                    ("hedge_fund", 31),
+                    ("hostile_takeover", 6),
+                    ("snare", 6),
+                    ("breaking_news", 6),
+                    ("eli_1_0", 6),
+                ])
+            } else {
+                pool(&[("wall_of_static", 20)])
+            };
+            list.cards.insert(name.into(), 1);
+            assert!(card.influence.unwrap() > 0, "{name}");
+            assert_eq!(rules.discounted(&list, card), discounted, "{name}");
+        }
+    }
+}
+
+// Keep the point value, deck size, singleton count and neutral
+// fillers constant while exceeding each faction's limit independently.
+#[test]
+fn singleton_beats_a_six_copy_allowance_and_all_four_agenda_caps_are_independent() {
+    let rules = unlimited();
+    let nova = "nova_initiumia_catalyst_impetus";
+    let printed = rules.card("matryoshka").unwrap();
+    assert_eq!(printed.copies, 6);
+    assert_eq!(printed.copy_limit(printed::identity(nova, nova)), 1);
+
+    let mut factions = std::collections::BTreeMap::new();
+    for card in history::unlimited().map(|id| rules.card(id).unwrap()) {
+        if rules.eligible(card)
+            && card.kind == "agenda"
+            && card.points == Some(2)
+            && !card.faction.starts_with("neutral_")
+        {
+            factions
+                .entry(card.faction)
+                .or_insert_with(Vec::new)
+                .push(card.id);
+        }
+    }
+    assert_eq!(factions.len(), 4);
+    let choices: Vec<_> = factions
+        .values()
+        .flat_map(|ids| ids.iter().take(2).map(|&id| (id, 1)))
+        .collect();
+    let mut starter = build("ampere_cybernetics_for_anyone", &choices, Some(50));
+    let replace = starter
+        .cards
+        .keys()
+        .find(|id| {
+            let card = rules.card(id).unwrap();
+            card.kind == "agenda" && card.faction.starts_with("neutral_") && card.points == Some(2)
+        })
+        .unwrap()
+        .clone();
+    starter.cards.remove(&replace);
+    for (faction, ids) in factions {
+        starter.cards.insert(ids[2].into(), 1);
+        assert!(!CATALOG.accepts(&starter), "{faction}");
+        starter.cards.remove(ids[2]);
     }
 }

@@ -137,6 +137,14 @@ fn prints() -> (Vec<Card>, Vec<String>) {
     let systems_file = input("src/systems.json");
     let systems = serde_json::from_slice(&systems_file).expect("system descriptions");
     cards.extend(systems::prints(systems));
+    // The source data encodes ability costs as symbols before the colon.
+    // Compile this once for every edition, including alternate printings.
+    for card in &mut cards {
+        card.has_trash_cost = card.text.lines().any(|line| {
+            line.split_once(':')
+                .is_some_and(|(cost, _)| cost.contains("[trash]"))
+        });
+    }
     // Match.player orders the unshuffled deck by print name, separately
     // from registration order and the pinned public choice manifest.
     cards.sort_unstable_by(|a, b| a.id.cmp(&b.id));

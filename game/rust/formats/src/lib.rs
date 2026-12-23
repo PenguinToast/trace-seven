@@ -8,7 +8,7 @@ mod history;
 mod printed;
 
 use data::{Card, Current, Template};
-pub use deck::{Deck, Quantities, Registration};
+pub use deck::{Deck, Quantities, Registration, Rejection};
 use history::{Charges, Edition};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -33,6 +33,15 @@ impl Card<'_> {
             .map_or(self.faction == faction, |pair| pair.contains(&faction))
     }
 
+    fn can_import(&self, identity: &Card<'_>, rules: printed::Identity) -> bool {
+        !rules
+            .excluded_faction
+            .is_some_and(|name| self.belongs_to(name))
+            && (!self.outside(identity.faction)
+                || self.influence.is_some()
+                || (rules.faction_agendas.is_some() && self.kind == "agenda"))
+    }
+
     fn outside(&self, faction: &str) -> bool {
         match &self.collaboration {
             Some(pair) => !pair.contains(&faction),
@@ -44,7 +53,7 @@ impl Card<'_> {
 struct Catalog {
     cards: HashMap<&'static str, Card<'static>>,
     templates: BTreeMap<&'static str, Template<'static>>,
-    limits: BTreeMap<&'static str, u32>,
+    bans: BTreeMap<&'static str, data::BanList<'static>>,
 }
 
 static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
@@ -54,7 +63,7 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     Catalog {
         cards: data.cards.into_iter().map(|p| (p.id, p)).collect(),
         templates: data.templates,
-        limits: data.limits,
+        bans: data.bans,
     }
 });
 
@@ -169,10 +178,7 @@ impl Rules<'_> {
         home: &Card<'static>,
         rules: printed::Identity,
     ) -> Option<u32> {
-        if rules
-            .excluded_faction
-            .is_some_and(|name| card.belongs_to(name))
-        {
+        if !card.can_import(home, rules) {
             return None;
         }
         self.influence(deck, card, copies, home, rules)
@@ -266,15 +272,49 @@ impl Rules<'_> {
         }
         let cap = self
             .catalog
-            .limits
+            .bans
             .get(self.format)
-            .copied()
+            .and_then(|list| list.max_big_agendas)
             .or_else(|| list.and_then(|list| list.max_big_agendas));
         if cap.is_some_and(|limit| big > limit) {
             return false;
         }
         let required = required_agenda_points(size);
         (required..=required + 1).contains(&points)
+    }
+}
+
+/// Construction constraints for a current singleton identity. Candidate
+/// lists must still pass full registration, including format-specific bans.
+pub struct Singleton {
+    home: &'static Card<'static>,
+    rules: printed::Identity,
+}
+
+impl Singleton {
+    pub fn for_identity(id: &str) -> Option<Self> {
+        let home = CATALOG.cards.get(id)?;
+        let rules = printed::identity(home.id, home.id);
+        rules.singleton.then_some(Self { home, rules })
+    }
+
+    pub fn accepts_faction(&self, card: &str) -> bool {
+        CATALOG
+            .cards
+            .get(card)
+            .is_some_and(|c| c.can_import(self.home, self.rules))
+    }
+
+    pub fn agendas_per_faction(&self) -> Option<u8> {
+        self.rules.faction_agendas
+    }
+
+    pub fn required_points(&self) -> u32 {
+        if self.home.side == "corp" {
+            required_agenda_points(self.home.min_size)
+        } else {
+            0
+        }
     }
 }
 

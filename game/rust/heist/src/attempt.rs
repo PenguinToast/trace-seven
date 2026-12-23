@@ -1,14 +1,14 @@
 //! Facts that carry between raids. The server owns the deal key. Only
 //! successful scouting can transfer information from that deal to a brief.
 use crate::{
-    Ice, Job, Outcome, Route,
+    Ice, Job, Outcome, Route, System,
     loadout::Loadout,
     opponent::{Opponent, Plan, print},
     setup::{Briefing, Central, Intel},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use trace7_catalog::PrintId;
+use trace7_catalog::{PrintId, Side};
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -78,6 +78,25 @@ impl Attempt {
             intel: Vec::new(),
             caches: 0,
         })
+    }
+
+    /// A successful finale earns the hardware in play or the one skipped feed to HQ.
+    pub fn overdrive_rewards(&self, winner: Side, abandoned: bool) -> Vec<System> {
+        if abandoned || winner != Side::Runner || self.security != 4 || self.route.job != Job::Hq {
+            return vec![];
+        }
+        let [_, runner] = self.route.control();
+        if !runner.is_empty() {
+            return runner;
+        }
+        let mut skipped = self
+            .route
+            .headquarters_sites()
+            .filter(|site| site.result.is_none());
+        match (skipped.next(), skipped.next()) {
+            (Some(site), None) => vec![site.system],
+            _ => vec![],
+        }
     }
 
     pub fn tracks_central_runs(&self) -> bool {
@@ -221,7 +240,7 @@ mod tests {
         let kit = Loadout {
             runner: Runner::Criminal,
             signature,
-            kit_count: 1,
+            kit_count: Some(1),
             loot: vec![],
             suppliers: vec![],
             guests: vec![],

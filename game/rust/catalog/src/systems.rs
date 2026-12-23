@@ -65,6 +65,7 @@ impl System<'_> {
         };
         Card {
             code: id.clone(),
+            has_trash_cost: false,
             title: self.name.into(),
             text,
             art: format!("/heist-art/{id}.svg"),

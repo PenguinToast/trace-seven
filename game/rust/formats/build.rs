@@ -3,21 +3,12 @@
 #[path = "src/data.rs"]
 pub mod data;
 
-use data::{Card, Current, Historical};
-use serde::Deserialize;
+use data::{BanList, Card, Current, Historical};
 use std::{
     collections::{BTreeMap, HashSet},
     env, fs,
     path::PathBuf,
 };
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct BanList<'a> {
-    #[serde(borrow)]
-    banned: HashSet<&'a str>,
-    max_big_agendas: Option<u32>,
-}
 
 fn input(path: &str) -> Vec<u8> {
     println!("cargo:rerun-if-changed={path}");
@@ -39,10 +30,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .is_some_and(|list| list.banned.contains(card.id))
         });
     }
-    let limits = bans
-        .into_iter()
-        .filter_map(|(name, list)| list.max_big_agendas.map(|limit| (name, limit)))
-        .collect();
     let mut templates: BTreeMap<&str, data::Template> = serde_json::from_slice(&decks)?;
     templates.retain(|name, _| {
         matches!(
@@ -53,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let current = Current {
         cards,
         templates,
-        limits,
+        bans,
     };
     fs::write(
         out.join("current.bin"),

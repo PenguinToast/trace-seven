@@ -29,7 +29,54 @@ pub struct Deck<'a> {
 /// The map visitor rejects positional arrays even when their fields match.
 pub struct Registration<'a>(Deck<'a>);
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Rejection {
+    Invalid,
+    Banned {
+        title: &'static str,
+        list: &'static str,
+    },
+}
+
+impl fmt::Display for Rejection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid => f.write_str("Choose a legal deck for this side and format."),
+            Self::Banned { title, list } => write!(f, "{title} is banned by {list}."),
+        }
+    }
+}
+
 impl<'a> Registration<'a> {
+    pub fn check(deck: Deck<'a>) -> Result<Self, Rejection> {
+        let catalog = &*crate::CATALOG;
+        if deck.named() && catalog.accepts(&deck) {
+            return Ok(Self(deck));
+        }
+        if let Some(list) = catalog.bans.get(deck.format.as_ref()) {
+            // Identity first, then deterministic order independent of the
+            // input object's keys or a randomized hash seed.
+            let identity = deck.identity.as_ref();
+            let banned = list
+                .banned
+                .contains(identity)
+                .then_some(identity)
+                .or_else(|| {
+                    list.banned
+                        .iter()
+                        .copied()
+                        .find(|&id| deck.cards.contains_key(id))
+                });
+            if let Some(card) = banned.and_then(|name| catalog.cards.get(name)) {
+                return Err(Rejection::Banned {
+                    title: &card.title,
+                    list: list.name,
+                });
+            }
+        }
+        Err(Rejection::Invalid)
+    }
+
     pub fn into_deck(self) -> Deck<'a> {
         self.0
     }
@@ -46,11 +93,7 @@ impl<'de> Deserialize<'de> for Registration<'de> {
 
             fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
                 let deck = Deck::deserialize(MapAccessDeserializer::new(map))?;
-                if deck.named() && crate::CATALOG.accepts(&deck) {
-                    Ok(Registration(deck))
-                } else {
-                    Err(M::Error::custom("illegal deck"))
-                }
+                Registration::check(deck).map_err(M::Error::custom)
             }
         }
         input.deserialize_map(Submission)

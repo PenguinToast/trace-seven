@@ -148,22 +148,7 @@ impl Plan {
 
 impl SystemCard {
     fn new(system: System, form: &str, lane: &'static str) -> Self {
-        let name = match system {
-            System::Switchboard => "switchboard",
-            System::Index => "index",
-            System::Voltage => "voltage",
-            System::Salvage => "salvage",
-            System::Express => "express",
-            System::Perimeter => "perimeter",
-            System::Backup => "backup",
-            System::Probe => "probe",
-            System::Slipstream => "slipstream",
-            System::Workbench => "workbench",
-            System::Haven => "haven",
-            System::Capacitor => "capacitor",
-            System::Crosslink => "crosslink",
-            System::Afterimage => "afterimage",
-        };
+        let name = system.key();
         Self {
             id: print(&format!("heist_{form}_{name}")),
             lane,
@@ -325,13 +310,8 @@ impl Briefing<'_> {
             _ => 8,
         };
         if self.security == 4 {
-            let (identity, ready) = match self.opponent.corp {
-                Faction::Jinteki => ("melies_u_only_the_brightest", "remote1"),
-                Faction::Nbn => ("nebula_talent_management_making_stars", "remote1"),
-                Faction::Weyland => ("earth_station_sea_headquarters", "rd"),
-                Faction::Hb => ("mirrormorph_endless_iteration", "remote1"),
-            };
-            corp.identity = print(identity);
+            let (identity, ready) = self.opponent.corp.commander();
+            corp.identity = identity;
             setup.corp.ready_ice = Some(ready);
         }
         let index = setup.servers.len();

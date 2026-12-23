@@ -7,6 +7,8 @@ pub mod loadout;
 pub mod opponent;
 mod routes;
 pub mod setup;
+#[cfg(test)]
+mod tests;
 
 pub use deal::SIGNATURES;
 pub use routes::District;
@@ -86,6 +88,28 @@ pub enum System {
     Afterimage,
 }
 
+impl System {
+    /// Shared identity across all four printings and the Overdrive reward.
+    pub const fn key(self) -> &'static str {
+        match self {
+            System::Switchboard => "switchboard",
+            System::Index => "index",
+            System::Voltage => "voltage",
+            System::Salvage => "salvage",
+            System::Express => "express",
+            System::Perimeter => "perimeter",
+            System::Backup => "backup",
+            System::Probe => "probe",
+            System::Slipstream => "slipstream",
+            System::Workbench => "workbench",
+            System::Haven => "haven",
+            System::Capacitor => "capacitor",
+            System::Crosslink => "crosslink",
+            System::Afterimage => "afterimage",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ice {
@@ -133,6 +157,11 @@ pub struct Route {
 }
 
 impl Route {
+    /// Headquarters is played at the higher difficulty on every route.
+    pub fn opponent_level(&self) -> u8 {
+        if self.job == Job::Hq { 2 } else { 1 }
+    }
+
     pub fn current(&self) -> Option<&Site> {
         self.sites.iter().find(|s| s.job == self.job)
     }

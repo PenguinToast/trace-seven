@@ -63,6 +63,16 @@ pub(crate) struct Team {
     pub(crate) specialist: [[&'static str; 3]; 3],
 }
 impl Faction {
+    pub fn commander(self) -> (PrintId, &'static str) {
+        let (identity, ready) = match self {
+            Faction::Jinteki => ("melies_u_only_the_brightest", "remote1"),
+            Faction::Nbn => ("nebula_talent_management_making_stars", "remote1"),
+            Faction::Weyland => ("earth_station_sea_headquarters", "rd"),
+            Faction::Hb => ("mirrormorph_endless_iteration", "remote1"),
+        };
+        (print(identity), ready)
+    }
+
     pub(crate) fn team(self) -> Team {
         use Division::*;
         match self {
@@ -274,9 +284,12 @@ impl Opponent {
     }
 
     pub fn deal(&self, route: &Route, seed: &str) -> Placement {
+        self.placement(route.job, route.attempt, self.profile(seed))
+    }
+    fn placement(&self, job: Job, attempt: u64, profile: Profile) -> Placement {
         let team = self.corp.team();
         let strategy = self.division.strategy();
-        let Profile { plan, ice } = self.profile(seed);
+        let Profile { plan, ice } = profile;
         let list = plan.list();
         let mut cards = list.cards.clone();
         if plan == Plan::Overwrite {
@@ -297,9 +310,9 @@ impl Opponent {
         }
         let mut guards: BTreeMap<_, _> = CLASSES.into_iter().zip(common).collect();
         let mut wall = vec![specialist[0]];
-        if route.attempt > 1 {
+        if attempt > 1 {
             guards.insert(ice, specialist[1]);
-            if route.job == Job::Warehouse && matches!(self.corp, Faction::Nbn | Faction::Weyland) {
+            if job == Job::Warehouse && matches!(self.corp, Faction::Nbn | Faction::Weyland) {
                 wall.insert(0, common[Ice::CodeGate as usize]);
             }
         }
@@ -314,7 +327,7 @@ impl Opponent {
             remote: Remote {
                 id: "remote1",
                 ice: wall,
-                root: [if route.job == Job::Hq {
+                root: [if job == Job::Hq {
                     list.finale
                 } else {
                     list.prep
@@ -323,4 +336,70 @@ impl Opponent {
             guards,
         }
     }
+}
+
+impl Faction {
+    pub fn divisions(self) -> [Division; 3] {
+        self.team().lineup
+    }
+}
+
+impl Division {
+    pub fn identity(self) -> PrintId {
+        print(self.strategy().identity)
+    }
+}
+
+impl Opponent {
+    /// A representative for the visible commander. Never assume this is
+    /// the actual division when several could explain the observation.
+    pub fn from_identity(identity: PrintId, plan: Option<Plan>) -> Option<Self> {
+        Self::compatible(identity, plan).next()
+    }
+
+    fn compatible(identity: PrintId, plan: Option<Plan>) -> impl Iterator<Item = Self> {
+        [
+            Faction::Jinteki,
+            Faction::Weyland,
+            Faction::Nbn,
+            Faction::Hb,
+        ]
+        .into_iter()
+        .flat_map(|corp| {
+            corp.divisions()
+                .into_iter()
+                .map(move |division| Self { corp, division })
+        })
+        .filter(move |op| {
+            (op.corp.commander().0 == identity || op.division.identity() == identity)
+                && plan.is_none_or(|p| op.division.strategy().plans.contains(&p))
+        })
+    }
+}
+
+/// All Headquarters deals compatible with a public identity and the
+/// observer's reports. A commander can conceal the underlying division.
+/// This intentionally has no access to the route's seed or opponent.
+pub fn headquarters_candidates(
+    identity: PrintId,
+    plan: Option<Plan>,
+    ice: Option<Ice>,
+) -> Vec<Placement> {
+    let mut result = Vec::new();
+    for opponent in Opponent::compatible(identity, plan) {
+        for &p in opponent.division.strategy().plans {
+            if plan.is_some_and(|known| known != p) {
+                continue;
+            }
+            for cls in CLASSES {
+                if ice.is_some_and(|known| known != cls) {
+                    continue;
+                }
+                let mut candidate = opponent.placement(Job::Hq, 2, Profile { plan: p, ice: cls });
+                candidate.corp.identity = identity;
+                result.push(candidate);
+            }
+        }
+    }
+    result
 }

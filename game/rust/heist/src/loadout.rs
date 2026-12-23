@@ -1,6 +1,9 @@
 //! Runner choices for the current Heist edition. The six-card sideboard
 //! and two HQ slots are validated against the attempt's frozen supplies.
 use super::{Contact, Job, Route, opponent::print};
+
+mod priors;
+pub use priors::PublicGear;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 use trace7_catalog::PrintId;
@@ -64,7 +67,10 @@ pub struct Loadout {
     pub runner: Runner,
     pub signature: PrintId,
     pub loot: Vec<PrintId>,
-    pub kit_count: u8,
+    /// Standalone deals omit the collection and have full stock. A career
+    /// always supplies a count, including on the guided first attempt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kit_count: Option<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guests: Vec<Runner>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -134,6 +140,10 @@ fn mastery(id: PrintId) -> Option<[PrintId; 2]> {
 }
 
 impl Loadout {
+    fn has_stock(&self, required: u8) -> bool {
+        self.kit_count.is_none_or(|count| count >= required)
+    }
+
     fn support(&self, id: PrintId) -> Result<[PrintId; 2], &'static str> {
         let (common, by_faction) = match id.name() {
             "docklands_pass" => (
@@ -199,7 +209,7 @@ impl Loadout {
         let mut slots = Vec::with_capacity(6);
         for (i, base) in self.runner.kit().breakers.into_iter().enumerate() {
             slots.push((base, i));
-            if self.kit_count >= 8
+            if self.has_stock(8)
                 && route.stage >= 2
                 && let Some(alt) = alternate(base)
             {
@@ -212,10 +222,10 @@ impl Loadout {
     pub fn equipment(&self, route: &Route) -> Vec<PrintId> {
         let mut pool: Vec<_> = self.slots(route).into_iter().map(|(id, _)| id).collect();
         pool.push(print("dreamnet"));
-        if self.kit_count >= 4 {
+        if self.has_stock(4) {
             pool.push(print("cacophony"));
         }
-        if self.kit_count >= 6 {
+        if self.has_stock(6) {
             pool.push(print("k2cp_turbine"));
         }
         pool
@@ -252,13 +262,14 @@ impl Loadout {
         }
         let stock: Vec<_> = self.suppliers.iter().map(|c| c.support()[1]).collect();
         local.extend(&stock);
-        if route.attempt != 1 {
+        let pin_only = route.attempt == 1 && self.kit_count.is_some();
+        if !pin_only {
             local.push(kit.engine);
-            if self.kit_count < 10 {
+            if !self.has_stock(10) {
                 local.push(kit.personal[0]);
             }
         }
-        if self.kit_count >= 10 {
+        if self.has_stock(10) {
             local.extend(self.runner.tactics().iter().map(|&x| print(x)));
             local.extend(&kit.personal);
         }
@@ -272,22 +283,22 @@ impl Loadout {
             ),
             (8, &["lie_low"]),
         ] {
-            if self.kit_count >= threshold {
+            if self.has_stock(threshold) {
                 local.extend(cards.iter().map(|&x| print(x)));
             }
         }
         let mut breakers = Vec::new();
-        if route.attempt != 1 || route.stage > 1 {
+        if !pin_only || route.stage > 1 {
             breakers = self.slots(route).into_iter().map(|(id, _)| id).collect();
             local.extend(&breakers);
         }
         let mut seen = std::collections::BTreeSet::new();
         local.retain(|&p| seen.insert(p));
         let mut guests = Vec::new();
-        if self.kit_count >= 12 {
+        if self.has_stock(12) {
             for &guest in &self.guests {
                 if guest != self.runner
-                    && (self.kit_count >= 14 || guest.faction() == self.runner.faction())
+                    && (self.has_stock(14) || guest.faction() == self.runner.faction())
                     && seen.insert(guest.kit().engine)
                 {
                     guests.push(guest.kit().engine);
@@ -301,8 +312,8 @@ impl Loadout {
             stock,
             breakers,
             engine: kit.engine,
-            guest_limit: if self.kit_count >= 16 { 2 } else { 1 },
-            only_pin: (route.attempt == 1).then_some(self.preset(route.job)?),
+            guest_limit: if self.has_stock(16) { 2 } else { 1 },
+            only_pin: pin_only.then_some(self.preset(route.job)?),
         })
     }
 

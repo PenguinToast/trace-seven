@@ -99,6 +99,15 @@ fn competitive_bans_cover_identities_and_leave_the_open_pool_intact() {
                 deck.cards.insert(id.to_owned().into(), 1);
             }
             assert!(!CATALOG.accepts(&deck), "{format} {id}");
+            let Err(Rejection::Banned { title, list }) = Registration::check(deck) else {
+                panic!("missing private ban reason for {format} {id}");
+            };
+            assert_eq!(list, lists[format]["name"]);
+            assert!(lists[format]["banned"].as_array().unwrap().iter().any(|v| {
+                scope
+                    .card(v.as_str().unwrap())
+                    .is_some_and(|card| card.title == title)
+            }));
         }
     }
     let is_legal = |format, id| current(format).eligible(current(format).card(id).unwrap());

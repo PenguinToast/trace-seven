@@ -35,7 +35,7 @@ fn start(attempt: u64, runner: Runner, signature: &str, security: u8) -> Attempt
         signature,
         // planHeist omits kitCount for these local drafts. The pool can use
         // all eight regular kits and the twelve mastery kits.
-        kit_count: (SIGNATURES.len() + ROSTER.len()) as u8,
+        kit_count: None,
         loot: Vec::new(),
         guests: Vec::new(),
         suppliers: Vec::new(),

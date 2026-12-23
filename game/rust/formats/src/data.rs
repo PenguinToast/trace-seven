@@ -12,7 +12,17 @@ pub struct Current<'a> {
     #[serde(borrow)]
     pub cards: Vec<Card<'a>>,
     pub templates: BTreeMap<&'a str, Template<'a>>,
-    pub limits: BTreeMap<&'a str, u32>,
+    pub bans: BTreeMap<&'a str, BanList<'a>>,
+}
+
+/// Availability is compiled into each card. Keep the original list to
+/// explain a rejection to the submitting player, never the opposing seat.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BanList<'a> {
+    pub name: &'a str,
+    pub banned: BTreeSet<&'a str>,
+    pub max_big_agendas: Option<u32>,
 }
 
 #[derive(Deserialize, Serialize)]
