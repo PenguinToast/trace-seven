@@ -1,7 +1,15 @@
 //! Weigh the legal alternatives at an ice, toll or steal prompt. In
 //! particular a payment by the Corp can *allow* the run to continue.
 use super::*;
+use trace7_rules::cards::{Event, effects};
 use trace7_rules::observation::Toll;
+
+pub(super) fn approach_toll(id: PrintId) -> Option<(i64, i64)> {
+    effects(id, Event::ApproachServer).find_map(|effect| match effect {
+        Effect::EndUnlessPay { credits, clicks } => Some((i64::from(credits), i64::from(clicks))),
+        _ => None,
+    })
+}
 
 fn retaliation(id: Option<PrintId>, copies: usize) -> usize {
     id.and_then(definition)
@@ -56,6 +64,41 @@ impl Seat<'_> {
         if core { 40 } else { 88 - i64::from(amount) * 5 }
     }
 
+    /// A lone public toll upgrade offers no agenda. Check the balance
+    /// after paying, both when planning the approach and at the prompt.
+    pub(super) fn unproductive_toll(&self, site: &Server, balance: i64) -> bool {
+        let [root] = site.root.as_slice() else {
+            return false;
+        };
+        let Some(price) = printed(root).and_then(|c| c.trash) else {
+            return false;
+        };
+        // The caller already included the run's general-purpose event credits.
+        // Only a separate, trash-only balance on this run's source is extra.
+        let trash_budget = self
+            .view
+            .run
+            .as_ref()
+            .and_then(|r| r.source_handle.as_ref())
+            .and_then(|uid| self.view.runner.other.iter().find(|p| p.uid == *uid))
+            .filter(|p| rules(*p).is_some_and(|d| d.modifiers.contains(&Modifier::TrashBudget)))
+            .map_or(0, |p| p.counters.credit);
+        self.practice
+            && !matches!(site.id.as_str(), "hq" | "rd" | "archives")
+            && root.id.and_then(approach_toll).is_some()
+            && balance + trash_budget < i64::from(price)
+            && !self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .flat_map(|d| d.modifiers)
+                .any(|m| match *m {
+                    Modifier::AccessTrashWithGrip(n) => self.hand.len() >= usize::from(n),
+                    Modifier::TrashToAccessTrashDraw(_) => true,
+                    _ => false,
+                })
+    }
+
     pub(super) fn toll(&self, a: &Offer, toll: Toll) -> i64 {
         if self.corp() {
             return match toll {
@@ -66,7 +109,7 @@ impl Seat<'_> {
                 _ => 60,
             };
         }
-        if self.level != ARCHITECT
+        if (self.level != ARCHITECT || self.view.active == trace7_rules::Side::Runner)
             && matches!(toll, Toll::Tags(_) | Toll::Pay | Toll::Spend)
             && self
                 .view
@@ -101,6 +144,26 @@ impl Seat<'_> {
             };
         }
         let run_credits = self.view.run.as_ref().map_or(0, |r| r.credits);
+        if matches!(toll, Toll::Pay | Toll::Spend)
+            && let Some(run) = self.view.run.as_ref()
+            && let Some(focus) = &self.view.focus
+            && self
+                .server(&run.server)
+                .root
+                .first()
+                .is_some_and(|p| p.uid == focus.uid)
+            && self.unproductive_toll(
+                self.server(&run.server),
+                self.credits + run_credits - cost(a),
+            )
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|o| o.toll == Some(Toll::EndRun))
+        {
+            return -10;
+        }
         match toll {
             Toll::EndRun => 50,
             Toll::Pay => {
@@ -147,5 +210,115 @@ impl Seat<'_> {
                 if eligible { 46 } else { 125 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trace7_rules::{Side::Runner, id, observation::Run};
+
+    #[test]
+    fn overclock_cannot_pay_both_the_toll_and_the_trash_cost() {
+        use trace7_rules::{Action, puzzle::Position, run, runner::Choice};
+
+        let position: Position = serde_json::from_value(serde_json::json!({
+            "id":"overclock-toll", "side":"runner", "clicks":2,
+            "solutionPool":8, "solutionVersion":10,
+            "target":{"kind":"steal","card":"offworld_office"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":6,
+                    "hand":["offworld_office"],"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":1,
+                      "hand":["overclock"],"deck":["creative_commission"]},
+            "rig":[],
+            "servers":[{"id":"remote1","ice":[],
+                        "root":[{"id":"manegarm_skunkworks","rezzed":true}]}]
+        }))
+        .unwrap();
+        let mut g = position.open().unwrap();
+        run::configure(&mut g, [true; 2]);
+        for _ in 0..40 {
+            let menu = g.actions();
+            let view = g.observe(g.side, &menu).unwrap();
+            if view.offers.iter().any(|o| o.toll == Some(Toll::Pay)) {
+                assert_eq!(view.runner.credits, 0);
+                assert_eq!(view.run.as_ref().unwrap().credits, 5);
+                for level in [1, ARCHITECT] {
+                    let choice = decide(
+                        &view,
+                        &Memory::default(),
+                        Context {
+                            level,
+                            practice: true,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                    assert_eq!(view.offers[choice.index].toll, Some(Toll::EndRun));
+                }
+                return;
+            }
+            let action = menu.iter().find(|a| {
+                matches!(a, Action::Play { .. })
+                    || matches!(a, Action::Runner(Choice::Run(server)) if server == "remote1")
+            });
+            g.apply(action.cloned().unwrap_or(Action::Continue))
+                .unwrap();
+        }
+        panic!("did not reach the approach toll");
+    }
+
+    #[test]
+    fn avoid_spending_the_last_clicks_on_an_upgrade_that_would_survive() {
+        let mut v = crate::tests::position(Runner, "choice");
+        let toll = || Seen {
+            id: Some(id("manegarm_skunkworks").unwrap()),
+            uid: "toll".into(),
+            rezzed: true,
+            ..Default::default()
+        };
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![toll()],
+            ..Default::default()
+        });
+        v.focus = Some(toll());
+        v.run = Some(Run {
+            server: "remote1".into(),
+            ..Default::default()
+        });
+        v.runner.clicks = 2;
+        v.offers = vec![
+            Offer {
+                kind: "choice",
+                toll: Some(Toll::Spend),
+                click_cost: 2,
+                ..Default::default()
+            },
+            Offer {
+                kind: "choice",
+                toll: Some(Toll::EndRun),
+                ..Default::default()
+            },
+        ];
+        let pick = |v: &Observation| {
+            decide(
+                v,
+                &Memory::default(),
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .index
+        };
+        assert_eq!(pick(&v), 1);
+        v.run.as_mut().unwrap().credits = i64::from(printed(&toll()).unwrap().trash.unwrap());
+        assert_eq!(pick(&v), 0);
+        v.run.as_mut().unwrap().credits = 0;
+        v.servers[0].root.push(Seen::default());
+        assert_eq!(pick(&v), 0);
     }
 }

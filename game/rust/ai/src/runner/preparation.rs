@@ -1,4 +1,4 @@
-//! Compare a single setup click with running immediately. Only the
+//! Compare setup clicks with running immediately. Only the
 //! first action must be in the current menu. Replan after seeing its
 //! actual outcome, including the identity of any card drawn.
 use super::*;
@@ -13,6 +13,205 @@ pub(super) struct Step<'a> {
 }
 
 impl Seat<'_> {
+    /// Spending a cover card leaves a refill to do later. Move that draw
+    /// ahead of a flexible play when it preserves the cost and timing.
+    pub(super) fn draw_before_play(&self) -> Option<usize> {
+        let r = &self.view.runner;
+        if self.opponent.is_none()
+            || self.clicks < 2
+            || self.hand.len() > 2
+            || self.hand.len() as i64 >= r.limit
+            || r.deck <= 0
+            || r.tags > 0
+        {
+            return None;
+        }
+        let offers = &self.view.offers;
+        let draw = offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.early_answer)?;
+        let (score, best) = offers
+            .iter()
+            .rev()
+            .map(|a| (self.rank(a), a))
+            .max_by_key(|(score, _)| *score)?;
+        if best.kind == "run" {
+            // One run, even with several destinations, still leaves the
+            // remaining clicks free. Draw now when the attack can wait.
+            return self.can_draw_before_run(best, score).then_some(draw);
+        }
+        if best.kind != "play"
+            || score >= 120
+            || best.click_cost.max(1) >= self.clicks
+            || !best.run_targets.is_empty()
+            || printed(best)?.has_subtype("priority")
+        {
+            return None;
+        }
+        let d = rules(best)?;
+        if !d.requires.is_empty()
+            || !d.pay_extra.is_empty()
+            || d.ai.iter().any(|h| {
+                matches!(
+                    h,
+                    Hint::Refill { draw: 1.., .. }
+                        | Hint::Refill {
+                            lose_click: true,
+                            ..
+                        }
+                        | Hint::ExtraDraw
+                        | Hint::Setup(trace7_rules::cards::ai::Setup::BreakerSearch)
+                )
+            })
+            || d.play.iter().any(|fx| {
+                matches!(
+                    fx,
+                    Effect::Draw(_)
+                        | Effect::GainAndDraw { .. }
+                        | Effect::StartRun(_)
+                        | Effect::LoseClick
+                )
+            })
+            || d.breaker.is_some_and(|b| {
+                self.layers()
+                    .any(|p| p.rezzed && matches_class(p, b.class) && self.route_price(p).is_none())
+            })
+        {
+            return None;
+        }
+        Some(draw)
+    }
+
+    fn can_draw_before_run(&self, best: &Offer, score: i64) -> bool {
+        let Some(list) = self.opponent else {
+            return false;
+        };
+        let Some(site) = best.server.as_deref() else {
+            return false;
+        };
+        let runner = &self.view.runner;
+        let remote = !matches!(site, "rd" | "hq" | "archives");
+        if score >= 70
+            || (remote && self.clicks < 3)
+            || !self.memory.runs.successful()
+                && self
+                    .rig()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(|p| p.id)
+                    .any(|id| {
+                        use trace7_rules::cards::{Event, effects};
+                        effects(id, Event::FirstSuccessfulRun)
+                            .any(|e| matches!(e, Effect::Draw(n) if n > 0))
+                    })
+            || self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.counters.advancement > 0 && p.id.is_none())
+            || list.keys().any(|&id| {
+                id.card().kind == Kind::Agenda
+                    && definition(id).is_some_and(|d| i64::from(d.steal_clicks) >= self.clicks - 1)
+                    && self.memory.knowledge.possible(self.opponent, id.name()) > 0
+                    && crate::prizes::prize(id, false).is_some_and(|n| near_win(runner, n as i64))
+            })
+        {
+            return false;
+        }
+        // Count each affordable, independent commitment only once. A
+        // second run or an event that draws new options is not one.
+        let mut slots = best.click_cost.max(1);
+        let mut cash = self.credits - cost(best);
+        let mut seen = Vec::new();
+        for a in &self.view.offers {
+            if !matches!(a.kind, "play" | "ability")
+                || a.click_cost == 0
+                || !a.run_targets.is_empty()
+                || cost(a) > cash
+                || self.rank(a) < 43
+            {
+                continue;
+            }
+            let Some(id) = a.id else {
+                continue;
+            };
+            if seen.contains(&id) || id.card().has_subtype("priority") {
+                continue;
+            }
+            let payout = economy::Income::from_offer(a);
+            if payout.as_ref().is_some_and(|e| e.draw > 0) {
+                continue;
+            }
+            seen.push(id);
+            slots += a.click_cost;
+            if slots >= self.clicks {
+                return false;
+            }
+            cash += payout.map_or(0, |e| e.credits) - cost(a);
+        }
+        true
+    }
+
+    pub(crate) fn ambush_shortfall(&self, site: &Server, grip: i64) -> bool {
+        if matches!(site.id.as_str(), "hq" | "rd" | "archives") {
+            return false;
+        }
+        let knowledge = &self.memory.knowledge;
+        site.root.iter().any(|p| {
+            if p.print().is_some() || knowledge.known_root(&p.uid).is_some() {
+                return false;
+            }
+            let placed = p.counters.advancement;
+            let need = self.opponent.map_or(2 + placed, |list| {
+                list.keys()
+                    .filter(|id| {
+                        id.card().kind == Kind::Asset
+                            && knowledge.possible(self.opponent, id.name()) > 0
+                    })
+                    .filter_map(|&id| definition(id))
+                    .flat_map(|d| d.ai)
+                    .filter_map(|h| match *h {
+                        Hint::AccessDamage {
+                            cost,
+                            base,
+                            per_advance,
+                            ..
+                        } if i64::from(cost) <= self.view.corp.credits => {
+                            Some(i64::from(base) + placed * i64::from(per_advance))
+                        }
+                        _ => None,
+                    })
+                    .max()
+                    .unwrap_or(0)
+            });
+            grip < need && need <= self.view.runner.limit + 2
+        })
+    }
+
+    // Immediate scoring threats can beat a longer-term plan, but not
+    // the winning run selected before this pass. Only compare real moves.
+    pub(super) fn contest_remote(&self, planned: Option<i64>) -> Option<usize> {
+        if self.opponent.is_none()
+            || self.clicks < 2
+            || !self
+                .view
+                .servers
+                .iter()
+                .any(|s| !matches!(s.id.as_str(), "rd" | "hq" | "archives") && !s.root.is_empty())
+        {
+            return None;
+        }
+        let score = planned.unwrap_or_else(|| {
+            self.view
+                .offers
+                .iter()
+                .map(|a| self.rank(a) * 10)
+                .max()
+                .unwrap_or_default()
+        });
+        self.prepare_remote(score)
+    }
+
     pub(super) fn step(&self, a: &Offer) -> Option<Step<'_>> {
         if a.early_answer || a.secondary || a.play_warning || a.click_cost > 1 {
             return None;
@@ -94,37 +293,71 @@ impl Seat<'_> {
                 let Some(step) = self.step(action) else {
                     continue;
                 };
-                let tax = if step.income > 1 { 55 } else { 95 };
-                let next = Launch::Prepared(step);
-                let mut line = self.route_cents(name, None, cost(a), 2, None, next);
-                for face in self.hand {
-                    let Some(id) = face.id else { continue };
-                    let Some(d) = definition(id) else { continue };
-                    let [Effect::StartRun(plan)] = d.play else {
-                        continue;
-                    };
-                    let price = i64::from(id.card().cost.unwrap_or_default());
-                    if price > self.credits + step.income
-                        || !d.requires.is_empty()
-                        || !d.pay_extra.is_empty()
-                        || d.extra_play_clicks > 0
-                        || id.card().has_subtype("priority")
-                        || step.used.is_some_and(|p| std::ptr::eq(p, face))
-                        || plan.credits <= 0 && plan.rez_tax <= 0 && plan.gain_after == 0
-                    {
-                        continue;
+                // A second setup click can cover an additional credit or
+                // draw. It cannot pay for the preceding install.
+                let two = self.level == ARCHITECT && self.clicks > 2;
+                for extra in 0..=if two { 2 } else { 0 } {
+                    let tax =
+                        if step.income > 1 { 55 } else { 95 } + if extra == 0 { 0 } else { 100 };
+                    let mut step = step;
+                    let mut first = i;
+                    if extra == 1 {
+                        step.income += 1;
                     }
-                    match plan.target {
-                        Target::Any | Target::Remote => (),
-                        Target::Protected if !site.ice.is_empty() => (),
-                        Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
-                        _ => continue,
+                    if extra == 2 {
+                        let Some(draw) = self
+                            .view
+                            .offers
+                            .iter()
+                            .position(|p| p.kind == "draw" && !p.early_answer)
+                        else {
+                            continue;
+                        };
+                        if self.view.runner.deck <= step.draw {
+                            continue;
+                        }
+                        step.draw += 1;
+                        first = draw;
                     }
-                    line = line.max(self.route_cents(name, Some(id), price, 2, Some(plan), next));
-                }
-                if line - tax > score {
-                    score = line - tax;
-                    best = Some(i);
+                    let clicks = 2 + i64::from(extra != 0);
+                    let next = Launch::Prepared(step);
+                    let mut line = self.route_cents(name, None, cost(a), clicks, None, next);
+                    for face in self.hand {
+                        let Some(id) = face.id else { continue };
+                        let Some(d) = definition(id) else { continue };
+                        let [Effect::StartRun(plan)] = d.play else {
+                            continue;
+                        };
+                        let price = i64::from(id.card().cost.unwrap_or_default());
+                        if price > self.credits + step.income
+                            || !d.requires.is_empty()
+                            || !d.pay_extra.is_empty()
+                            || d.extra_play_clicks > 0
+                            || id.card().has_subtype("priority")
+                            || step.used.is_some_and(|p| std::ptr::eq(p, face))
+                            || plan.credits <= 0 && plan.rez_tax <= 0 && plan.gain_after == 0
+                        {
+                            continue;
+                        }
+                        match plan.target {
+                            Target::Any | Target::Remote => (),
+                            Target::Protected if !site.ice.is_empty() => (),
+                            Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
+                            _ => continue,
+                        }
+                        line = line.max(self.route_cents(
+                            name,
+                            Some(id),
+                            price,
+                            clicks,
+                            Some(plan),
+                            next,
+                        ));
+                    }
+                    if line - tax > score {
+                        score = line - tax;
+                        best = Some(first);
+                    }
                 }
             }
         }

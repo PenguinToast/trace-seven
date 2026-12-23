@@ -42,13 +42,18 @@ The catalog sweep also has a diagnostic mode. Run
 `node --experimental-strip-types rust/rules/sweep.mjs --history` from
 `game/` to compare the journal on the same choices. Keep its results
 separate from the board comparison. In the migration sample, all 24,964
-seat views agreed on the checked board fields. Of 2,709 prints, 213 had
-a history difference. The overlapping counts include 191 with different
-log messages, 160 with different events and 24 with different resource
-receipts. Inspect the first differing fact and its parent before changing
-the projector. A missing transfer and an extra causal link each count as
-one difference for the affected print. This diagnostic does not block
-the ordinary board check.
+seat views agreed on the checked board fields. Of 2,709 prints, three
+had different events and log messages across 12 seat views. The diagnostic
+still reports these differences so changes to the causal links remain visible.
+
+* Janaína keeps the granting ability on a new install from HQ whether
+  the Corp chose the returned card or a different copy. Omitting it for
+  just the original card would disclose a hidden selection.
+* Preemptive Action and Rebirth keep their original play references after
+  leaving play. Rebirth also records the change of identity as a board event.
+
+Inspect the first differing fact and its parent before changing the
+projector. This diagnostic runs separately from the ordinary board check.
 
 ## Persistent choices
 

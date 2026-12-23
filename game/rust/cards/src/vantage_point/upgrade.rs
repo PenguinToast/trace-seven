@@ -54,9 +54,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
                 targets: crate::orders::LocalCards::AdvanceableRoot,
-                trash: true,
                 cost: 0,
-                counters: |_| 1,
+                counters: crate::orders::LocalAdvancement::TrashThenPlace(1),
                 prompt: "Place 1 advancement counter",
             }),
             abilities: &[action(

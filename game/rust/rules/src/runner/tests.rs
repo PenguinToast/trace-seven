@@ -49,6 +49,44 @@ fn a_discounted_install_carries_its_sacrifice_through_the_reaction_queue() {
 }
 
 #[test]
+fn a_program_and_the_play_grant_share_one_install_price_after_a_successful_run() {
+    use crate::{ModifierChange, Occurrence};
+
+    let mut g = table();
+    g.manual_windows = [false; 2];
+    g.successful.push("rd".into());
+    g.runner.hand[1].id = id("carmen").unwrap();
+    let program = g.runner.hand[1].uid;
+    g.begin_recording();
+    let event = play(&mut g, "modded");
+    let journal = g.activity();
+    let installed = journal
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Installed { card, .. } if card.uid == program))
+        .unwrap();
+    assert!(journal.events.iter().any(|e| matches!(
+        e.fact, Occurrence::ForcedChoice { side: Runner, id: selected, .. }
+            if selected == id("carmen").unwrap()
+    )));
+    let parts: Vec<_> = journal
+        .modifiers
+        .iter()
+        .filter_map(|m| match *m {
+            ModifierChange::Price {
+                receipt,
+                source: Some(source),
+                base: 5,
+                paid: 0,
+                amount,
+            } if receipt == installed.id => Some((source.uid, amount)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(parts, [(program, -2), (event, -3)]);
+}
+
+#[test]
 fn variable_install_prices_retain_discounts_and_survive_restoration() {
     for (name, rate) in [("angel_arena", 1), ("reboot_angel_arena", 2)] {
         let mut g = table();
@@ -1024,12 +1062,23 @@ fn uninstall_cost_resolves_memory_before_reinstalling_with_the_printed_discount(
     assert_eq!(memory(&g), max_memory(&g));
     let original = g.piece(hw).unwrap().handle;
     g.runner.credits = 0;
+    g.begin_recording();
     let event = play(&mut g, "rejig");
+    let announced = |g: &Game| {
+        g.activity().events.iter().any(|entry|
+        matches!(entry.fact, crate::Occurrence::Played { card, .. } if card.uid == event))
+    };
+    assert!(!announced(&g));
+    g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Runner(Choice::Pick(hw))).unwrap();
+    assert!(!announced(&g));
     assert!(matches!(g.runner_pending, Some(Pending::OverMemory { .. })));
     assert_ne!(g.piece(hw).unwrap().handle, original);
     g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Runner(Choice::Trash(old))).unwrap();
+    assert!(announced(&g));
     assert_eq!(g.actions(), [Action::Runner(Choice::Pick(hw))]);
     g = restore(&g);
     g.apply(Action::Runner(Choice::Pick(hw))).unwrap();

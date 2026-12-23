@@ -246,25 +246,8 @@ fn adjusted_for(g: &Game, id: PrintId, install_discount: i16) -> (i16, i16) {
             }
         }
     }
-    let mut per_breaker = 0;
-    if let Some(d) = definition(id) {
-        for &m in d.modifiers {
-            match m {
-                Modifier::SuccessfulRunDiscount(n) if !g.successful.is_empty() => value -= n,
-                Modifier::DiscountAfterHq(n)
-                    if g.successful.servers().iter().any(|s| s == "hq") =>
-                {
-                    value -= n
-                }
-                Modifier::LinkDiscount(n) => value -= super::link(g) * n,
-                Modifier::HqIceDiscount(n) => {
-                    value -= g.server("hq").map_or(0, |s| s.ice.len() as i16 * n)
-                }
-                Modifier::IcebreakerDiscount(n) => per_breaker += n,
-                _ => {}
-            }
-        }
-    }
+    let (reduction, per_breaker) = printed_discount(g, id);
+    value -= reduction;
     if matches!(card.kind, Kind::Program | Kind::Hardware)
         && g.runner_state.installed_program != Some(g.serial)
     {
@@ -281,6 +264,30 @@ fn adjusted_for(g: &Game, id: PrintId, install_discount: i16) -> (i16, i16) {
         }
     }
     (value, per_breaker)
+}
+
+fn printed_discount(g: &Game, id: PrintId) -> (i16, i16) {
+    let mut amount = 0;
+    let mut per_breaker = 0;
+    if let Some(d) = definition(id) {
+        for &m in d.modifiers {
+            match m {
+                Modifier::SuccessfulRunDiscount(n) if !g.successful.is_empty() => amount += n,
+                Modifier::DiscountAfterHq(n)
+                    if g.successful.servers().iter().any(|s| s == "hq") =>
+                {
+                    amount += n
+                }
+                Modifier::LinkDiscount(n) => amount += super::link(g) * n,
+                Modifier::HqIceDiscount(n) => {
+                    amount += g.server("hq").map_or(0, |s| s.ice.len() as i16 * n)
+                }
+                Modifier::IcebreakerDiscount(n) => per_breaker += n,
+                _ => {}
+            }
+        }
+    }
+    (amount, per_breaker)
 }
 
 /// Only programs that stay installed can fund or discount an install.
@@ -876,6 +883,11 @@ pub(super) fn buy_power(
 }
 
 fn commit_install(g: &mut Game, mut incoming: Piece, fee: i16, power: i16) -> Result<()> {
+    let intrinsic = if !g.runner_state.free_install && g.activity.is_some() {
+        printed_discount(g, incoming.id).0
+    } else {
+        0
+    };
     let grant = if g.runner_state.free_install {
         incoming.id.card().cost.unwrap_or_default()
     } else {
@@ -926,10 +938,10 @@ fn commit_install(g: &mut Game, mut incoming: Piece, fee: i16, power: i16) -> Re
         .take()
         .unwrap_or(crate::Location::Other);
     let receipt = g.record_install(source, source, from, None);
-    if grant > 0 {
+    if grant > 0 || intrinsic > 0 {
         let base = source.print.card().cost.unwrap_or_default();
-        if fee.saturating_add(grant) >= base {
-            g.record_grant(receipt, base, fee);
+        if fee.saturating_add(grant).saturating_add(intrinsic) >= base {
+            g.record_discount(receipt, base, fee, intrinsic);
         }
     }
 

@@ -1,5 +1,6 @@
 use super::*;
 use trace7_rules::{Action, Game, Side::Runner, id, puzzle::Position};
+mod decisions;
 
 fn guarded(tutor: bool, hidden: &str) -> (Game, List) {
     let mut grip = vec!["femme_fatale"; 2];
@@ -42,6 +43,101 @@ fn mix(walls: u16, gates: u16) -> List {
         (id("enigma").unwrap(), gates),
         (id("project_beale").unwrap(), 3),
     ])
+}
+
+fn next(g: &Game, memory: &mut Memory) -> Action {
+    let menu = g.actions();
+    if g.side == Runner {
+        let v = g.observe(Runner, &menu).unwrap();
+        let decision = decide(
+            &v,
+            memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        *memory = decision.memory;
+        menu[decision.index].clone()
+    } else {
+        Action::Continue
+    }
+}
+
+#[test]
+fn keep_the_clicks_for_an_empty_toll_remote_but_spend_them_to_reach_a_prize() {
+    for prize in [false, true] {
+        let mut root = vec![serde_json::json!({"id":"manegarm_skunkworks","rezzed":true})];
+        if prize {
+            root.push(serde_json::json!({"id":"project_ingatan","rezzed":false}));
+        }
+        let mut g = opening(
+            serde_json::from_value(serde_json::json!({
+                "id":"approach-toll","side":"runner","clicks":3,
+                "target":{"kind":"steal","card":"project_ingatan"},
+                "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                    "deck":["hedge_fund"],"hand":["hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":0,
+                    "hand":["carmen","carmen","carmen"],"deck":["sure_gamble"]},
+                "servers":[{"id":"remote1","root":root}]
+            }))
+            .unwrap(),
+        );
+        let mut memory = Memory::default();
+        g.apply(Action::Run("remote1".into())).unwrap();
+        assert_eq!(g.runner.clicks, 2);
+        for _ in 0..32 {
+            if g.winner.is_some() || g.run.is_none() {
+                break;
+            }
+            let action = next(&g, &mut memory);
+            g.apply(action).unwrap();
+        }
+        assert_eq!(g.runner.clicks, if prize { 0 } else { 2 });
+        assert_eq!(
+            g.runner
+                .scored
+                .iter()
+                .any(|p| p.id.name() == "project_ingatan"),
+            prize
+        );
+    }
+}
+
+#[test]
+fn take_a_central_payout_on_open_archives_when_the_other_routes_are_blocked() {
+    let mut g = opening(
+        serde_json::from_value(serde_json::json!({
+            "id":"central-income","side":"runner","clicks":4,
+            "target":{"kind":"steal","card":"project_atlas"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                "deck":["hedge_fund"],"hand":["project_atlas"]},
+            "runner":{"identity":"zahya_sadeghi_versatile_smuggler","credits":0,
+                "hand":["carmen","carmen","carmen"],"deck":["sure_gamble"]},
+            "rig":[{"id":"red_team","counters":{"credit":9}}],
+            "servers":[{"id":"rd","ice":["palisade"]},{"id":"hq","ice":["palisade"]}]
+        }))
+        .unwrap(),
+    );
+    let mut memory = Memory::default();
+    let team = g.rig[0].uid;
+    for step in 0..24 {
+        let action = next(&g, &mut memory);
+        if step == 0 {
+            assert!(matches!(action,Action::Ability { uid,.. } if uid==team));
+        }
+        g.apply(action).unwrap();
+        if let Some(run) = &g.run {
+            assert_eq!(run.server, "archives");
+        }
+        if g.runner.credits > 0 {
+            break;
+        }
+    }
+    assert_eq!(g.runner.credits, 3);
+    assert_eq!(g.piece(team).unwrap().credits, 6);
 }
 
 fn open<'a>(own: &'a List, opponent: &'a List) -> Context<'a> {
@@ -207,4 +303,59 @@ fn opening_a_barrier_and_gate_requires_funding_both_tools_and_drawing_the_pair()
     assert_eq!(p.reach, Some(1.));
     g.runner.deck.reverse();
     assert_eq!(plan(&g, ctx), Some(p));
+}
+
+#[test]
+fn capped_breaker_search_prefers_the_grip_refill_over_a_basic_draw() {
+    let event = id("vrcation").unwrap();
+    let stack = id("corroder").unwrap();
+    let own = List::from([(event, 1), (stack, 3), (id("sure_gamble").unwrap(), 1)]);
+    let corp = mix(2, 0);
+    let mut v = crate::tests::position(Runner, "action");
+    v.runner.credits = 2;
+    v.runner.clicks = 4;
+    v.runner.limit = 5;
+    v.runner.deck = 4;
+    v.runner.max_memory = 4;
+    v.corp.credits = 7;
+    v.servers = ["rd", "hq"]
+        .map(|site| Server {
+            id: site.into(),
+            ice: vec![Seen::default()],
+            ..Default::default()
+        })
+        .into();
+    v.hand.push(Seen {
+        uid: "draw-event".into(),
+        id: Some(event),
+        ..Default::default()
+    });
+    v.offers = vec![
+        Offer {
+            kind: "draw",
+            click_cost: 1,
+            ..Default::default()
+        },
+        Offer {
+            kind: "play",
+            card: Some("draw-event".into()),
+            id: Some(event),
+            click_cost: 1,
+            credit_cost: 1,
+            ..Default::default()
+        },
+    ];
+    let plan = |v: &Observation| {
+        Seat::new(v, &Memory::default(), open(&own, &corp))
+            .prepare_breakers()
+            .unwrap()
+    };
+    for _ in 0..2 {
+        let selected = plan(&v);
+        assert_eq!(selected.score, 750);
+        assert_eq!(v.offers[selected.action].id, Some(event));
+        v.offers.reverse();
+    }
+    v.offers.truncate(1);
+    assert_eq!(plan(&v).score, 750);
 }

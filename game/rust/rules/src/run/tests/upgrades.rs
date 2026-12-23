@@ -525,6 +525,59 @@ fn selecting_another_root_for_advancement_pays_the_cost_and_preserves_server_sco
 }
 
 #[test]
+fn a_local_transfer_commits_both_sides_only_after_the_saved_target_choice() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.phase = Phase::Response;
+    g.corp.clicks = 3;
+    g.corp.credits = 5;
+    let roots = roots::remote(
+        &mut g,
+        "remote1",
+        &[
+            ("vladisibirsk_city_grid", true),
+            ("sacrifice_zone_expansion", false),
+            ("bio_vault", false),
+        ],
+    );
+    let (grid, agenda, other) = (roots[0], roots[1], roots[2]);
+    g.piece_mut(grid).unwrap().advancement = 4;
+    let transfer = Action::Ability {
+        uid: grid,
+        index: 0,
+    };
+    g.begin_recording();
+    g.apply(transfer.clone()).unwrap();
+    assert_eq!(g.actions(), [Action::Select(agenda), Action::Select(other)]);
+    assert_eq!(g.piece(grid).unwrap().advancement, 4);
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Select(agenda)).unwrap();
+    assert_eq!(g.piece(agenda).unwrap().advancement, 2);
+    assert_eq!(g.piece(grid).unwrap().advancement, 2);
+    assert_eq!(g.piece(other).unwrap().advancement, 0);
+    assert_eq!(g.corp.credits, 5);
+    assert!(!g.actions().contains(&transfer));
+    let movement: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| match entry.fact {
+            crate::Occurrence::AdvancementMoved {
+                from, to, amount, ..
+            } => Some((from.uid, to.uid, amount)),
+            crate::Occurrence::Counter {
+                kind: crate::CounterKind::Advancement,
+                ..
+            } => panic!("the transfer was also charged as a separate placement"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(movement, [(grid, agenda, 2)]);
+}
+
+#[test]
 fn a_grid_charges_for_initiation_before_click_loss_observers_become_active() {
     let mut g = table();
     install(&mut g, "ruhr_valley");

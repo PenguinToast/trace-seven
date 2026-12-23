@@ -1,5 +1,6 @@
 //! Plan one route at a time. A quote for a visible ice is an estimate for
 //! planning only: encounter decisions use the engine's actual legal offers.
+mod closing;
 mod economy;
 mod horizon;
 mod planning;
@@ -58,10 +59,14 @@ impl Seat<'_> {
         {
             return None;
         }
-        self.winning_run()
-            .or_else(|| self.clear_tags())
-            .or_else(|| self.prepare_breakers().map(|p| p.action))
+        if let Some(i) = self.winning_run().or_else(|| self.clear_tags()) {
+            return Some(i);
+        }
+        let prepared = self.prepare_breakers();
+        self.contest_remote(prepared.as_ref().map(|p| p.score))
+            .or_else(|| prepared.map(|p| p.action))
             .or_else(|| self.economy_search())
+            .or_else(|| self.draw_before_play())
     }
 
     fn layers(&self) -> impl Iterator<Item = &Seen> {
@@ -423,13 +428,17 @@ impl Seat<'_> {
                 let coverage = self.breaker_count() + usize::from(tool.is_some());
                 if self.level == ARCHITECT {
                     let share = if ice.print().is_some() {
-                        if self.route_price(ice).is_some() {
+                        if self.route_price(ice).is_some()
+                            || tool
+                                .and_then(|t| self.breaker_price(t, ice))
+                                .is_some_and(|n| n <= budget)
+                        {
                             0.0
                         } else {
                             1.0
                         }
                     } else {
-                        self.uncovered_share(bank, Some(ice), None)
+                        self.uncovered_after(bank, Some(ice), None, tool, budget)
                             .unwrap_or_else(|| (3usize.saturating_sub(coverage) as f64) / 3.0)
                     };
                     let reserve = if remote { 27.0 } else { 10.8 };
@@ -509,10 +518,13 @@ impl Seat<'_> {
         // In an event's second menu the credit and click were already paid.
         let via = self.memory.runs.pending_source(self.view);
         let plan = via.and_then(definition).and_then(|d| {
-            d.play.iter().find_map(|e| match e {
-                Effect::StartRun(run) => Some(run),
-                _ => None,
-            })
+            d.play
+                .iter()
+                .chain(d.abilities.iter().flat_map(|a| a.effects()))
+                .find_map(|e| match e {
+                    Effect::StartRun(run) => Some(run),
+                    _ => None,
+                })
         });
         // A basic run still needs its click. A second destination menu
         // follows payment and must use the remaining budget as-is.
@@ -586,7 +598,7 @@ impl Seat<'_> {
         let grip = self.hand.len() as i64 + setup.draw
             - i64::from(setup.used.is_some())
             - i64::from(event);
-        let entry = (self.level != ARCHITECT && self.practice).then_some(routes::Entry {
+        let entry = self.practice.then_some(routes::Entry {
             event: via.filter(|_| event),
             clicks: self.clicks - clicks,
             cash,
@@ -595,26 +607,25 @@ impl Seat<'_> {
         let Some(after) = self.approach_cost(name, &target.ice, budget, grip, tax, entry) else {
             return 0;
         };
-        if self.level != ARCHITECT && self.practice {
+        if self.practice {
             // Temporary funds can pay for breaks, not for playing the
             // event that supplied them. Charge permanent credits once.
-            value -= 36 * after.drained.max(cash - after.credits);
+            let hard = self.level == ARCHITECT;
+            value -= if hard { 58 } else { 36 } * after.drained.max(cash - after.credits);
             value = self.route_access_value(target, plan, via, value);
+            if hard && self.opponent.is_some() && matches!(name, "hq" | "rd") {
+                value += (100.
+                    * self.closing_pressure(target, access, via, &after, self.clicks - clicks))
+                .round() as i64;
+            }
             if !matches!(name, "hq" | "rd" | "archives") {
                 value -= 100 * self.known_access_damage(target).min(after.grip.max(0));
             }
             if self.level != APPRENTICE
-                && self.view.runner.deck > 0
-                && !matches!(name, "hq" | "rd" | "archives")
-                && target.root.iter().any(|p| {
-                    let need = 2 + p.counters.advancement;
-                    p.print().is_none()
-                        && self.memory.knowledge.known_root(&p.uid).is_none()
-                        && grip < need
-                        && need <= self.view.runner.limit + 2
-                })
+                && self.view.runner.deck > setup.draw
+                && self.ambush_shortfall(target, after.grip)
             {
-                value -= 1100;
+                value -= if hard { 1500 } else { 1100 };
             }
             if funds > 0
                 && after.credits == budget
@@ -683,6 +694,12 @@ impl Seat<'_> {
                     if route <= 0 {
                         continue;
                     }
+                    if self.practice {
+                        // The full approach already prices the success payout
+                        // and the access depth. The ability is its entry point.
+                        best = best.max(route);
+                        continue;
+                    }
                     let extra = match plan.extra_access {
                         Access::Extra(n) => i64::from(n),
                         Access::Virus => self
@@ -725,6 +742,9 @@ impl Seat<'_> {
                     if route <= 0 {
                         return 0;
                     }
+                    if self.practice {
+                        return route;
+                    }
                     let depth = self.server(name).ice.len() as i64;
                     let bonus = if let Some(Access::Extra(n)) = plan.map(|p| p.extra_access) {
                         let rate = if self.level == ARCHITECT { 15 } else { 19 };
@@ -741,6 +761,9 @@ impl Seat<'_> {
                 })
                 .max()
                 .unwrap_or(0);
+        }
+        if self.worth_discount(face, d) {
+            return self.priced(86, price);
         }
         if self.installed(&face.id) {
             return 0;

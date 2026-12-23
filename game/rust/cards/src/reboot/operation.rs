@@ -210,7 +210,9 @@ pub(super) const CARDS: crate::Definitions = &[
             )],
             triggers: &[
                 on(Event::Played, Effect::Damage(Damage::Net, 2)),
-                when(Event::Played, |_| Decision::Apply(|g| g.remove_from_game())),
+                when(Event::Played, |_| {
+                    Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
+                }),
             ],
             ..Definition::EMPTY
         },

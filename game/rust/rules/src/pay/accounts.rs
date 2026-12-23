@@ -65,6 +65,7 @@ impl Account {
         p: &Piece,
         purpose: Purpose,
         target: Option<PrintId>,
+        access_price: Option<PrintId>,
     ) -> Option<Self> {
         if !p.faceup || p.credits <= 0 || g.suppressed(p.uid) {
             return None;
@@ -101,6 +102,7 @@ impl Account {
                 Purpose::Ordinary => Spend::Ordinary,
             };
             if accepts(spend)
+                || access_price.is_some_and(|id| accepts(Spend::Trash(id)))
                 || (matches!(purpose, Purpose::Ability(uid) | Purpose::Stealth(uid)
                         if g.piece(uid).is_some_and(|target| target.host == Some(p.uid)))
                     && accepts(Spend::HostedAbility))
@@ -136,7 +138,10 @@ impl Account {
         let kind = target.map(|id| id.card().kind);
         for modifier in definition.modifiers {
             match modifier {
-                TrashCredits(_) if purpose == Purpose::Trash => a.recurring = true,
+                ActualTrashCredits(_) | TrashCredits(_) if purpose == Purpose::Trash => {
+                    a.recurring = true
+                }
+                TrashCredits(_) if access_price.is_some() => a.recurring = true,
                 AbilityCredits(_) if matches!(kind, Some(Kind::Program | Kind::Hardware)) => {
                     a.recurring = true
                 }
@@ -215,6 +220,18 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
         Purpose::Trash => g.accessed_card().and_then(|uid| g.piece(uid)).map(|p| p.id),
         _ => None,
     };
+    // An access ability may pay a card's trash price without trashing it.
+    // Keep the ability and the accessed card distinct so both restrictions
+    // are checked against the right print and the reservation replays once.
+    let access_price = if matches!(purpose, Purpose::Ability(_))
+        && target
+            .and_then(definition)
+            .is_some_and(|d| d.modifiers.contains(&RemoveForTrashPrice))
+    {
+        g.accessed_card().and_then(|uid| g.piece(uid)).map(|p| p.id)
+    } else {
+        None
+    };
     let run = g.run.as_ref().map_or(0, |r| r.credits);
     let lock = g.locked_pool_event();
     let own = if lock.is_some() { 0 } else { g.runner.credits };
@@ -224,7 +241,7 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
         .filter(|_| !stealth)
         .and_then(|r| {
             r.funded_event(g).or_else(|| {
-                if purpose != Purpose::Trash {
+                if purpose != Purpose::Trash && access_price.is_none() {
                     return None;
                 }
                 let uid = r.source?;
@@ -246,7 +263,7 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
                 .filter(|p| !g.suppressed(p.uid))
                 .chain(&g.rig)
                 .chain(g.current(crate::Side::Runner))
-                .filter_map(move |p| Account::card(g, p, purpose, target)),
+                .filter_map(move |p| Account::card(g, p, purpose, target, access_price)),
         )
         .chain((!stealth && own > 0).then(|| Account::new(Source::Pool, own)))
         .take(if blocked { 0 } else { usize::MAX })

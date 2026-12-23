@@ -29,7 +29,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::CardAndSource("Remove {1} from the game to derez {0}?",id),
                     yes: Branch::new(Answer::Answer,|g| {
                         let (ice,_) = g.context().encountered.ok_or("Missing bypassed ice")?;
-                        g.remove_from_game()?;
+                        g.remove_from_game(crate::Removal::Cleanup)?;
                         g.queue(&[Effect::DerezTarget(ice)])
                     }),
                     no: Branch::new(Answer::Answer, |_|Ok(())),

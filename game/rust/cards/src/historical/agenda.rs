@@ -14,7 +14,7 @@ use Side::{Corp, Runner};
 // score ability, so the printed value alone can end the game first.
 pub(crate) fn excess<const RATE: i16>(g: &mut dyn Actions) -> crate::behavior::Result {
     let extra = (g.context().advancement as i16 - 3).max(0);
-    g.add_agenda_counters(Corp, extra / RATE)
+    g.load_agenda_counters(Corp, extra / RATE)
 }
 
 fn load<const N: i16>(_: &crate::behavior::Context) -> Decision {
@@ -896,8 +896,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             reactions: &[Reaction::when(Event::TurnStarted, |g| g.credits() > 0)],
             triggers: &[
-                on(Event::Scored, Effect::Load(9)),
-                on(Event::Stolen, Effect::Load(9)),
+                on(Event::Scored, Effect::Store(9)),
+                on(Event::Stolen, Effect::Store(9)),
                 when(Event::TurnStarted, |_| {
                     Decision::Choose(Choice {
                         side: Corp,
@@ -934,7 +934,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Reaction::when(Event::OpponentTurnStarted, |g| g.credits() > 0),
             ],
             triggers: &[
-                on(Event::Scored, Effect::Load(10)),
+                on(Event::Scored, Effect::Store(10)),
                 on(Event::TurnStarted, Effect::Take(1)),
                 on(Event::OpponentTurnStarted, Effect::Take(1)),
             ],

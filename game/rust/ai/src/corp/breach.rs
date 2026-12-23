@@ -1,32 +1,8 @@
 //! Immediate breach risk using only the Corp's hand and its accounted
 //! deck list. Repeat-run events influence placement, not this sample.
 use super::*;
+use crate::prizes::{combinations, prize};
 use trace7_rules::cards::{Access, Event, RunnerEffect, Target, effects};
-use trace7_rules::{Side, cards::behavior::ScoreEntry};
-
-fn prize(id: PrintId, from_archives: bool) -> Option<usize> {
-    if id.card().kind != Kind::Agenda {
-        return None;
-    }
-    let points = id.card().points.unwrap_or_default();
-    let value = definition(id)
-        .and_then(|d| d.scoring)
-        .map_or(points, |rule| {
-            let counters = (rule.added_counters)(ScoreEntry {
-                side: Side::Runner,
-                from_archives,
-            });
-            rule.value(Side::Runner, counters, points)
-        });
-    Some(value.max(0) as usize)
-}
-
-fn combinations(size: usize, draws: usize) -> f64 {
-    if draws > size {
-        return 0.;
-    }
-    (1..=draws.min(size - draws)).fold(1., |ways, i| ways * (size + 1 - i) as f64 / i as f64)
-}
 
 /// Return the chances of finding any agenda and of finding a winning
 /// combination. Each physical copy occupies one position in the pile.
@@ -161,6 +137,69 @@ impl Seat<'_> {
         }
         let total = draws + best;
         (total + i64::from(total > 1 && multi)) as f64
+    }
+
+    /// Moving an agenda out of a crowded HQ can justify a narrow scoring
+    /// window, provided the steal itself cannot win. Count prospective
+    /// events only in the pressure estimate, never as guaranteed accesses.
+    pub(super) fn relieves_hq(
+        &self,
+        candidate: Option<PrintId>,
+        tax: f64,
+        funds: i64,
+        advances: i64,
+    ) -> bool {
+        let Some(id) = candidate else {
+            return false;
+        };
+        let Some(points) = prize(id, false) else {
+            return false;
+        };
+        if self.opponent.is_none()
+            || points >= self.needed()
+            || !self.hand.iter().any(|p| p.id == candidate)
+        {
+            return false;
+        }
+        let agendas = self.hand.iter().filter(agenda).count();
+        let r = &self.view.runner;
+        if agendas >= 3
+            && self.credits >= 10
+            && tax >= 4.
+            && (advances == 0 || tax >= 6. || r.credits as f64 <= tax + 1.)
+        {
+            return true;
+        }
+        let Some(hq) = self.view.servers.iter().find(|site| site.id == "hq") else {
+            return false;
+        };
+        if agendas as i64 >= self.view.corp.limit
+            && agendas == self.hand.len()
+            && tax >= 3.
+            && !self
+                .hand
+                .iter()
+                .filter_map(|p| p.id.and_then(|id| prize(id, false)))
+                .any(|n| n < points)
+        {
+            let central = self.coverage_after(hq, funds, None);
+            if !central.stop && central.tax <= tax {
+                return true;
+            }
+        }
+        if agendas < 2 || advances < 2 || tax < (r.credits + 1).max(3) as f64 {
+            return false;
+        }
+        let (hit, _) = self.hq_risk(None, self.installed_accesses("hq") as usize);
+        let extra = self
+            .memory
+            .knowledge
+            .expected_extra_accesses(self.view, self.opponent, "hq");
+        if hit + extra * agendas as f64 / (self.hand.len() as f64) < 0.5 {
+            return false;
+        }
+        let central = self.guard(hq, funds);
+        !central.stop && central.tax < tax && central.tax <= (r.credits + 2) as f64
     }
 
     pub(super) fn urgent_central(&self, name: &str) -> bool {

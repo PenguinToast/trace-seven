@@ -5,9 +5,9 @@ pub use trace7_cards as cards;
 mod access;
 mod activity;
 pub use activity::{
-    Activity, Cause, ClickChange, CounterKind, DamageType, EventId, EventRef, ForcedPrompt,
-    JournalEntry, Location, ModifierChange, Occurrence, Origin, PaymentReason, Pool, Receipt, Rule,
-    ScoreExit, ShuffleBatch, Source, Transaction,
+    Activity, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId, EventRef,
+    ForcedPrompt, JournalEntry, Location, ModifierChange, Occurrence, Origin, PaymentReason, Pool,
+    Receipt, Rule, ScoreExit, ShuffleBatch, Source, Transaction, WagerGuess,
 };
 mod behavior;
 mod bonus;
@@ -149,6 +149,10 @@ pub struct Player {
     pub resolving: Vec<Piece>,
     pub credits: i16,
     pub clicks: u8,
+    /// Losses due after this player's next start window, independent of
+    /// modifiers to the number of clicks granted at the start of a turn.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) start_loss: u8,
     #[serde(default)]
     pub removed: Vec<Piece>,
     pub tags: u8,

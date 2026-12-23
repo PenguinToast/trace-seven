@@ -56,6 +56,21 @@ fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
 pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
     let source = w.origin(entry);
     match &entry.fact {
+        Fact::SetAside { side, ids, batch } => {
+            let cards = card_list(ids);
+            let message = if *batch {
+                json!({"key":"@join","args":{"0":language::msg("Set aside faceup"),
+                    "1":cards,"separator":" · "}})
+            } else {
+                json!({"key":"Set aside {card}","args":{"card":cards}})
+            };
+            let ids: Vec<_> = ids.iter().map(|id| id.name()).collect();
+            w.record(
+                entry,
+                row("other", None, message),
+                json!({"kind":"aside","side":side,"ids":ids,"from":"deck"}),
+            );
+        }
         Fact::Shuffled { side, batch } => {
             let mut event = named(json!({"kind":"shuffle","side":side}), source);
             let Some(batch) = *batch else {

@@ -227,6 +227,7 @@ fn vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run() 
         let mut g = table();
         let (source, target) = doctor(&mut g, "remote1");
         let smc = install(&mut g, "self_modifying_code");
+        g.begin_recording();
         g.runner.deck[0].id = id("leech").unwrap();
         let leech = g.runner.deck[0].uid;
         if event {
@@ -265,6 +266,8 @@ fn vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run() 
             assert_eq!(next.runner.credits, 0);
             g = next;
         }
+        let started = g.run.as_ref().unwrap().started.unwrap();
+        g.begin_recording();
         for _ in 0..2 {
             if g.run.is_none() {
                 break;
@@ -272,6 +275,14 @@ fn vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run() 
             g.apply(Continue).unwrap();
         }
         assert!(g.run.is_none());
+        let ended = g
+            .activity()
+            .events
+            .iter()
+            .find(|event| event.fact.outcome_of_run())
+            .unwrap();
+        assert_eq!(ended.parent, Some(started.id));
+        assert_eq!(ended.origin, started.origin);
         assert_eq!(g.runner.tags, 0);
         assert!(g.successful.is_empty());
     }

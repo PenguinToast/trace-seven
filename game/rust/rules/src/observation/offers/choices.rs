@@ -221,6 +221,9 @@ impl Offer {
                     Some(Pending::AccessCredits { amount, .. }) if *yes => {
                         self.interaction = Some(Interaction::GainCredits(*amount));
                     }
+                    Some(Pending::CounterRewards { each, .. }) if *yes => {
+                        self.interaction = Some(Interaction::AddCounters((*each).into()));
+                    }
                     Some(Pending::Virus { count, .. }) if *yes => {
                         self.interaction = Some(Interaction::AddCounters((*count).into()));
                     }
@@ -275,6 +278,9 @@ impl Offer {
                 } else {
                     self.amount = Some((*n).into());
                     self.interaction = match (pending, g.prompt.map(|p| p.effect)) {
+                        (Some(Pending::CounterRewards { each, .. }), _) => Some(
+                            Interaction::AddCounters(i16::from(*each).saturating_mul(*n)),
+                        ),
                         (Some(Pending::CombinedPump { fee, .. }), _) => {
                             Some(Interaction::CombinedPump { fee: *fee })
                         }

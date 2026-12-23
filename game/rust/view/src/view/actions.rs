@@ -391,13 +391,14 @@ fn offer(g: &Game, a: &Action) -> Value {
         Rez { uid, cost } => targeted(g, *uid, "rez", "Rez {0}", Some(*cost)),
         Advance(uid) => targeted(g, *uid, "advance", "Advance {0}", Some(1)),
         Score(uid) => targeted(g, *uid, "score", "Score {0}", None),
-        Trash(uid) => targeted(
-            g,
-            *uid,
-            "trash-resource",
-            "Trash {0}",
-            Some(g.resource_trash_cost(*uid)),
-        ),
+        Trash(uid) => {
+            let quote = g.action_terms(a);
+            let mut row = targeted(g, *uid, "trash-resource", "Trash {0}", quote.credits);
+            if let Some(count) = quote.trash_from_hq {
+                row["trashFromHQ"] = count.into();
+            }
+            row
+        }
         Ability { uid, index } => {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;

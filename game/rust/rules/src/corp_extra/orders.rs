@@ -120,6 +120,12 @@ fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
     definition(g.ability_print(g.piece(source)?))?.order_rule
 }
 
+pub(super) fn transfers_advancement(g: &Game, source: Uid, cost: u8) -> bool {
+    matches!(printed(g, source), Some(Rule::AdvanceLocal {
+        counters: cards::orders::LocalAdvancement::Transfer(n), ..
+    }) if *n == cost)
+}
+
 pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
     let printed = definition(g.ability_print(g.piece(source)?))?.amount?;
     let rate = definition(g.piece(source)?.id)?
@@ -144,7 +150,7 @@ pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
             }
         }
     }
-    let additional = if event && !g.runner.deck.iter().any(|p| p.uid == source) {
+    let additional = if event && !staged_event(g, source) {
         crate::runner::extra_cost(g, p)
     } else {
         0
@@ -210,6 +216,13 @@ pub(crate) fn choose_amount(g: &mut Game, source: Uid) -> Result<()> {
     g.ask(side, owner, source, rule(ChooseAmount))
 }
 
+/// A search grant puts its event in the resolving area before the price
+/// choice. A normal event remains in hand. Bind the grant to the physical
+/// source, since another copy of the same event may itself be resolving.
+fn staged_event(g: &Game, source: Uid) -> bool {
+    g.runner.resolving.iter().any(|p| p.uid == source)
+}
+
 fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
     let (printed, budget) = amount(g, source).ok_or("Missing amount instruction")?;
     if !(0..=(printed.limit)(budget)).contains(&n) {
@@ -222,13 +235,14 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
         if let Some(cost) = quote.pay {
             crate::pay::event_pay(g, card.id, cost)?;
         }
-        let from = g.location_before_move(source);
+        let waived = staged_event(g, source);
+        let from = if waived {
+            crate::Location::Other
+        } else {
+            g.location_before_move(source)
+        };
         let mut card = g.take(source)?;
         card.faceup = true;
-        let waived = matches!(from, crate::Location::Deck);
-        if waived {
-            g.shuffle(crate::Side::Runner);
-        }
         g.play_with_costs(card, None, waived, from)?;
         return g.effects(crate::Side::Runner, source, &quote.then);
     }
@@ -1293,58 +1307,48 @@ pub(super) fn apply(
             }),
         ) => return install_at(g, by, uid, server),
         (AdvanceLocal, Some(Select(uid))) => {
-            let Some(Rule::AdvanceLocal {
-                cost,
-                counters,
-                trash,
-                ..
-            }) = printed(g, source)
-            else {
+            use cards::orders::LocalAdvancement;
+            let Some(Rule::AdvanceLocal { cost, counters, .. }) = printed(g, source) else {
                 return Err("Missing advancement terms");
             };
-            let amount = counters(g.installed_hq);
             g.pay(Corp, *cost)?;
-            if *trash {
-                g.queue.push(crate::effects::Task::AdvanceInstalled {
-                    uid,
-                    counters: amount,
-                });
-                crate::run::before_paid_trash(g, source);
-                g.trash_by(Corp, source)?;
-            } else {
-                g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
-                g.place_advancement(uid, amount)?;
+            match counters {
+                LocalAdvancement::TrashThenPlace(n) => {
+                    g.queue
+                        .push(crate::effects::Task::AdvanceInstalled { uid, counters: *n });
+                    crate::run::before_paid_trash(g, source);
+                    g.trash_by(Corp, source)?;
+                }
+                LocalAdvancement::Transfer(n) => {
+                    g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
+                    g.move_advancement(source, uid, i16::from(*n))?;
+                }
+                LocalAdvancement::Place(amount) => {
+                    g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
+                    g.place_advancement(uid, amount(g.installed_hq))?;
+                }
             }
         }
         (MoveAllAdvancements, Some(Select(uid))) => {
-            let mut moved = 0i16;
-            let mut removed = Vec::new();
-            let recording = g.activity.is_some();
+            // Check the total before touching any donor. Each physical move
+            // retains its own source and only the first can earn a grid bonus.
+            let mut total = g.piece(uid).ok_or(missing)?.advancement;
+            let mut donors = Vec::new();
             for p in g
                 .servers
-                .iter_mut()
-                .flat_map(|s| s.root.iter_mut().chain(&mut s.ice))
-                .chain(&mut g.rig)
+                .iter()
+                .flat_map(|s| s.ice.iter().chain(&s.root))
+                .chain(&g.rig)
+                .filter(|p| p.uid != uid && p.advancement > 0)
             {
-                if p.uid != uid && p.advancement > 0 {
-                    let n = std::mem::take(&mut p.advancement);
-                    moved = moved.checked_add(n).ok_or("Too many advancements")?;
-                    if recording {
-                        removed.push((crate::Source::from(&*p), n));
-                    }
-                }
+                total = total
+                    .checked_add(p.advancement)
+                    .ok_or("Too many advancements")?;
+                donors.push((p.uid, p.advancement));
             }
-            let target = g.piece_mut(uid).ok_or(missing)?;
-            target.advancement = target
-                .advancement
-                .checked_add(moved)
-                .ok_or("Too many advancements")?;
-            let card = crate::Source::from(&*target);
-            let remaining = target.advancement;
-            for (source, n) in removed {
-                g.record_counter(source, crate::CounterKind::Advancement, -n, 0);
+            for (donor, count) in donors {
+                g.move_advancement(donor, uid, count)?;
             }
-            g.record_counter(card, crate::CounterKind::Advancement, moved, remaining);
         }
         (RefundRez, Some(Select(uid))) => {
             let p = g.piece(uid).ok_or(missing)?;
@@ -1597,12 +1601,7 @@ pub(super) fn apply(
         }
         (ForbidRunnerInstall, None) => g.runner_state.install_prohibited = Some(g.serial),
         (StackNominated(_), Some(Select(uid))) => {
-            if let Some(mut piece) = g.leave_play(uid)? {
-                g.rotate(&mut piece);
-                piece.faceup = false;
-                piece.rezzed = false;
-                g.runner.deck.insert(0, piece);
-            }
+            g.return_to_stack(uid, false)?;
         }
         (TakeHostedProgram, Some(Select(uid))) => {
             if !g
@@ -1736,7 +1735,7 @@ pub(super) fn apply(
             g.reveal_grip(crate::Side::Runner, false);
             return ask(g, source, order);
         }
-        (TrashRevealedType, Some(CorpChoice(Choice::Revealed(uid)))) => g.trash(uid)?,
+        (TrashRevealedType, Some(CorpChoice(Choice::Revealed(uid)))) => g.trash_by(Corp, uid)?,
         (PlayOperations { origin, remaining }, None) => {
             if origin == Deck {
                 let mut candidates = Vec::new();
@@ -1751,7 +1750,8 @@ pub(super) fn apply(
         (PlayOperations { origin: Deck, .. }, Some(Answer(false))) => g.shuffle(Corp),
         (PlayOperations { origin, remaining }, Some(Select(uid))) => {
             let id = g.piece(uid).ok_or(missing)?.id;
-            if remaining > 1 && !id.card().has_subtype("terminal") {
+            // Only completion knows if a nested play ended the action phase.
+            if remaining > 1 {
                 g.effects(
                     Corp,
                     source,

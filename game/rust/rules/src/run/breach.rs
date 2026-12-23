@@ -368,6 +368,11 @@ fn start_access(g: &mut Game, uid: Uid) -> Result<()> {
         let (from, index, total) = g.access_position(uid);
         g.record_occurrence(crate::Occurrence::Accessed {
             card,
+            direct: g.run.as_ref().is_none_or(|r| r.single_access)
+                || g.runner_state
+                    .aside
+                    .as_ref()
+                    .is_some_and(|a| a.current == Some(uid)),
             from: from.to_owned(),
             index,
             total,
@@ -448,7 +453,20 @@ pub fn finish_access(g: &mut Game, uid: Uid) -> Result<()> {
     Ok(())
 }
 
-fn additional(g: &Game, run: &Run, server: &str) -> usize {
+fn run_bonus(g: &Game, run: &Run) -> u8 {
+    if !run.success_target() {
+        return 0;
+    }
+    match run.spec.extra_access {
+        Access::Extra(n) => n,
+        Access::UnusedMemory(limit) => {
+            crate::runner::unused_memory(g).clamp(0, i16::from(limit)) as u8
+        }
+        Access::None | Access::Bottom | Access::Virus => 0,
+    }
+}
+
+fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, u8)) -> usize {
     let mut quota = 0;
     if matches!(server, "hq" | "rd") {
         quota += g
@@ -462,30 +480,31 @@ fn additional(g: &Game, run: &Run, server: &str) -> usize {
         quota += usize::from(run.central_access[usize::from(server == "rd")]);
     }
     let first_hq = server == "hq" && !g.breached.iter().any(|s| s == "hq");
-    for modifier in crate::runner::bonuses(g) {
-        match modifier {
-            Modifier::FirstBreachHq(n) if first_hq => quota += usize::from(n),
-            Modifier::ExtraCentralWhenTagged(n)
-                if matches!(server, "hq" | "rd") && g.is_tagged() =>
-            {
-                quota += usize::from(n);
+    for card in crate::runner::active(g) {
+        for &modifier in definition(card.id).into_iter().flat_map(|d| d.modifiers) {
+            let n = match modifier {
+                Modifier::FirstBreachHq(n) if first_hq => n,
+                Modifier::ExtraCentralWhenTagged(n)
+                    if matches!(server, "hq" | "rd") && g.is_tagged() =>
+                {
+                    n
+                }
+                Modifier::ExtraBreach(target, n)
+                    if crate::runner::targets(g, target).any(|s| s == server) =>
+                {
+                    n
+                }
+                _ => continue,
+            };
+            quota += usize::from(n);
+            if n > 0 && matches!(server, "hq" | "rd") {
+                bonus(card, n);
             }
-            Modifier::ExtraBreach(target, n)
-                if crate::runner::targets(g, target).any(|s| s == server) =>
-            {
-                quota += usize::from(n)
-            }
-            _ => {}
         }
     }
     quota += match run.spec.extra_access {
         Access::None | Access::Bottom => 0,
-        Access::Extra(n) if run.success_target() => usize::from(n),
-        Access::UnusedMemory(limit) if run.success_target() => {
-            let free = crate::runner::unused_memory(g);
-            free.clamp(0, i16::from(limit)) as usize
-        }
-        Access::Extra(_) | Access::UnusedMemory(_) => 0,
+        Access::Extra(_) | Access::UnusedMemory(_) => usize::from(run_bonus(g, run)),
         Access::Virus => run
             .source
             .and_then(|uid| g.piece(uid))
@@ -556,8 +575,8 @@ pub(crate) fn needs_access_credits(g: &Game) -> bool {
                     .sum()
             } else {
                 let extra = replacement.map_or(0, |(_, extra)| usize::from(extra));
-                let quota =
-                    (1 + additional(g, run, &s.id) + extra).min(central_pile(g, &s.id).len());
+                let quota = (1 + additional(g, run, &s.id, |_, _| {}) + extra)
+                    .min(central_pile(g, &s.id).len());
                 g.steal_price(5, 0).max(6).saturating_mul(quota as i16)
             };
             root.saturating_add(central).saturating_add(toll) > money
@@ -580,15 +599,24 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
         quota += usize::from(extra);
     }
     let run = active(g)?;
-    quota += additional(g, run, run.breach_server());
+    let mut passive = Vec::new();
+    quota += additional(g, run, run.breach_server(), |card, n| {
+        if g.activity.is_some() {
+            passive.push((crate::Source::from(card), n));
+        }
+    });
     if matches!(run.breach_server(), "hq" | "rd") {
-        if let Access::Extra(n) = run.spec.extra_access
-            && n > 0
-            && run.success_target()
-        {
+        let n = run_bonus(g, run);
+        if n > 0 {
             g.record_reminder(crate::Occurrence::ExtraAccess(n));
         }
         g.runner_state.next_main_access.clear();
+    }
+    for (source, amount) in passive {
+        g.record_modifier(
+            crate::Cause::CardOnly(source),
+            crate::Occurrence::ExtraAccess(amount),
+        );
     }
     let run = active(g)?;
     let site = g
@@ -938,7 +966,7 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
                     out.push(Encounter(Choice::TrashWithVirus(tool.uid)));
                 }
                 if let Modifier::AccessTrashWithGrip(count) = *modifier
-                    && !blocked
+                    && (!blocked || d.modifiers.contains(&Modifier::PayUnderTrashProhibition))
                     && g.runner.hand.len() >= usize::from(count) + grip
                 {
                     out.push(Encounter(Choice::TrashWithGrip {
@@ -1473,7 +1501,9 @@ pub(super) fn enter_slot(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
         run.hq_accessed += 1;
     }
     run.visited.push(uid);
-    if !run.single_access {
+    if let Some(scope) = run.interrupted.and_then(|i| i.access_scope) {
+        g.queue.resume(Some(scope));
+    } else if !run.single_access {
         g.start_rule(crate::Rule::Access);
     }
     if matches!(choice, Choice::Root(_)) {

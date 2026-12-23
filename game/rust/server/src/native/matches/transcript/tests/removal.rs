@@ -1,40 +1,10 @@
 //! Distinguish a self-removal cost, an effect removing other copies, and
 //! the destination of the original play. Recover the prompt before choosing.
 use super::*;
-use crate::native::matches::selective::binding;
 use trace7_live::manual::{
-    Action, Activity,
+    Action,
     Side::{Corp, Runner},
 };
-
-fn submit(game: &mut ManualMatch, action: Action) -> [Value; 2] {
-    let actor = game.trusted_game().side;
-    let index = game
-        .menu(actor)
-        .iter()
-        .position(|a| *a == action)
-        .unwrap_or_else(|| panic!("expected {action:?} in {:?}", game.menu(actor)));
-    let slots = Slots::capture(game);
-    game.begin_recording();
-    game.apply(actor, game.revision(), index).unwrap();
-    let at = binding(game);
-    let (_, frame) = at
-        .save_step(game, game.trusted_game().activity(), None)
-        .unwrap();
-    let (restored, activity) = at.resume_step::<Activity>(&frame).unwrap();
-    *game = restored;
-    let mut events = Events::derive(game, &activity);
-    events.bind_slots(&slots);
-    SIDES.map(|viewer| {
-        let mut v = board::view(game, viewer);
-        events.project(game, viewer, actor, "choice", &mut v);
-        let mut again = board::view(game, viewer);
-        events.project(game, viewer, actor, "choice", &mut again);
-        assert_eq!(v["events"], again["events"]);
-        assert_eq!(v["logCount"], again["logCount"]);
-        v
-    })
-}
 
 #[test]
 fn removal_precedes_the_private_archives_choice_and_never_reports_a_trash() {
@@ -124,4 +94,61 @@ fn shuffling_the_grip_and_heap_excludes_the_play_and_removes_only_the_top_five()
         assert_eq!(last["destination"], "removed");
         assert!(left.iter().all(|e| e["action"] == last["action"]));
     }
+}
+
+#[test]
+fn a_granted_hq_install_cannot_signal_whether_the_returned_asset_was_selected() {
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"install-after-return","target":{"kind":"points"},"side":"corp","clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+                "hand":["nico_campaign"],"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":["sure_gamble"]},
+        "servers":[{"id":"remote1","root":[{"id":"janaina_jk_dumont_kindelan","rezzed":true,"counters":{"credit":3}}]}]
+    })).unwrap();
+    for _ in 0..2 {
+        if !game
+            .menu(game.trusted_game().side)
+            .contains(&Action::Continue)
+        {
+            break;
+        }
+        submit(&mut game, Action::Continue);
+    }
+    let g = game.trusted_game();
+    let uid = g.server("remote1").unwrap().root[0].uid;
+    let other = g.corp.hand[0].uid;
+    let slots = Slots::capture(&game);
+    let projections = [uid, other].map(|target| {
+        use crate::native::matches::selective::binding;
+        use trace7_live::manual::Activity;
+        let mut branch = game.clone();
+        branch.begin_recording();
+        for action in [Action::Ability { uid, index: 0 }, Action::Select(target)] {
+            let index = branch.menu(Corp).iter().position(|a| *a == action).unwrap();
+            branch.apply(Corp, branch.revision(), index).unwrap();
+        }
+        if let Some(index) = branch.menu(Corp).iter().position(|a|
+            matches!(a, Action::Install {uid, server:Some(site),..} if *uid == target && site == "new")
+        ) {
+            branch.apply(Corp, branch.revision(), index).unwrap();
+        }
+        let at = binding(&branch);
+        let (_, frame) = at.save_step(&branch, branch.trusted_game().activity(), None).unwrap();
+        let (restored, activity) = at.resume_step::<Activity>(&frame).unwrap();
+        let mut facts = Events::derive(&restored, &activity);
+        facts.bind_slots(&slots);
+        let [corp, runner] = SIDES.map(|viewer| {
+            let mut v = board::view(&restored, viewer);
+            facts.project(&restored, viewer, Corp, "ability", &mut v);
+            v
+        });
+        let event = |v:&Value| v["events"].as_array().unwrap().iter()
+            .find(|e|e["kind"]=="install").cloned().unwrap_or_else(||panic!("no install after {:?}", branch.menu(Corp)));
+        assert_eq!(event(&corp)["id"], game.trusted_game().piece(target).unwrap().id.name());
+        let exposed = event(&runner);
+        assert!(exposed.get("id").is_none() && exposed.get("handUid").is_none());
+        assert_eq!(exposed["source"], "janaina_jk_dumont_kindelan");
+        (exposed["source"].clone(),exposed["action"].clone(),exposed["cause"].clone(),runner["logMessages"].clone())
+    });
+    assert_eq!(projections[0], projections[1]);
 }

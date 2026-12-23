@@ -76,7 +76,9 @@ impl Writer<'_> {
                 let end = by.filter(|id| matches!(fact(*id), Some(Occurrence::RunEnded { .. })));
                 (end, true)
             }
-            _ if delta > 0 && entry.origin.cause == Cause::Play(card) => (None, false),
+            // Deposits without an explicit matching load receipt belong
+            // to the bank. No extra board event is announced.
+            _ if delta > 0 => (None, false),
             _ => return false,
         };
         self.use_owner(entry, anchor);

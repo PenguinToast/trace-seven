@@ -483,7 +483,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         |g| {
                             let (uid, _) =
                                 g.context().encountered.ok_or("Missing encountered ice")?;
-                            g.remove_from_game()?;
+                            g.remove_from_game(crate::Removal::Cleanup)?;
                             g.queue(&[Effect::TrashBrokenIce(uid)])
                         },
                     ),
@@ -590,6 +590,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 action(
                     Cost::TrashAndPay(0),
                     &[Effect::LookTop {
+                        revealed: false,
                         pile: Side::Corp,
                         count: 1,
                     }],
@@ -709,6 +710,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "dinosaurus",
         &Definition {
+            triggers: &[on(Event::HostedAiAfterInstall, Effect::TrashHosted)],
             program_host: Some(crate::selection::ProgramHost {
                 accepts: |id| id.card().has_subtype("icebreaker") && !id.card().has_subtype("ai"),
                 slots: 1,

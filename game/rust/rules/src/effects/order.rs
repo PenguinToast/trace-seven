@@ -2,9 +2,15 @@
 //! Do not remove cards from R&D or rerun the private look when restoring.
 use super::*;
 
-pub(super) fn begin(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<()> {
+pub(super) fn begin(
+    g: &mut Game,
+    source: Uid,
+    side: Side,
+    count: u8,
+    public_count: bool,
+) -> Result<()> {
     let count = count.min(u8::try_from(g.corp.deck.len()).unwrap_or(u8::MAX));
-    look(g, side, count);
+    g.look_at_top(side, Corp, count.into(), public_count);
     next(g, source, side, count)
 }
 
@@ -82,7 +88,7 @@ pub(super) fn inspect_stack(g: &mut Game, source: Uid, n: u16) -> Result<()> {
     if count == 0 {
         return Ok(());
     }
-    g.look_at_top(Corp, Runner, count, false);
+    g.note_prefix(Corp, Runner, count);
     g.ask(
         Corp,
         Corp,

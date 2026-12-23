@@ -39,12 +39,21 @@ pub(crate) use breakers::apply_boost as boost;
 
 use trace7_catalog::ICE_TYPES;
 
+/// Record a bypass before pass and encounter-end reactions can hide
+/// or trash the ice. No face or handle is sent for an unrevealed target.
+fn record_bypass(g: &mut Game, target: Uid) -> Option<crate::EventRef> {
+    let ice = crate::Source::from(g.piece(target)?);
+    let public = g.public_piece(target).is_some();
+    g.record_occurrence(crate::Occurrence::Bypassed { ice, public })
+}
+
 fn bypass_encounter(g: &mut Game, target: Uid) -> Result<()> {
+    let bypass = record_bypass(g, target);
     let run = current(g)?;
     run.bypassed = Some(target);
     run.open(Window::Displaced);
     delayed::end_encounter(g)?;
-    crate::runner::bypassed(g)
+    g.during_event(bypass, crate::runner::bypassed)
 }
 
 impl Game {
@@ -414,6 +423,9 @@ pub struct Run {
     /// even if a nested breach temporarily suspends the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) started: Option<crate::EventRef>,
+    /// Redirected breaches can suspend across multiple access prompts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) breach_owner: Option<crate::EventRef>,
     /// A bypass prompt or either seat's reaction order can suspend the
     /// encounter, success or run-end event that opened the group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -740,14 +752,21 @@ impl Run {
     }
 
     pub(crate) fn starts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
-        std::iter::successors(Some(self), |r| r.suspended.as_deref())
-            .flat_map(|r| {
-                r.started
-                    .into_iter()
-                    .chain(r.trigger_parent)
-                    .chain(r.forced.iter().filter_map(|outer| outer.trigger_parent))
-            })
-            .flat_map(crate::EventRef::receipts)
+        std::iter::successors(Some(self), |r| r.suspended.as_deref()).flat_map(|r| {
+            r.started
+                .into_iter()
+                .chain(r.breach_owner)
+                .chain(r.trigger_parent)
+                .chain(r.forced.iter().filter_map(|outer| outer.trigger_parent))
+                .flat_map(crate::EventRef::receipts)
+                .chain(
+                    r.interrupted
+                        .as_ref()
+                        .and_then(|i| i.access_scope.as_ref())
+                        .into_iter()
+                        .flat_map(crate::activity::Scope::receipts),
+                )
+        })
     }
 
     pub fn exit_programs(&self, g: &Game) -> usize {
@@ -986,6 +1005,10 @@ struct Interrupted {
     side: Side,
     passed: bool,
     pending: usize,
+    /// A nested breach belongs to its initiating instruction, even if
+    /// an intervening access or paid window replaced the current scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    access_scope: Option<crate::activity::Scope>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     during_run: bool,
     skip_root: bool,
@@ -1031,11 +1054,16 @@ impl Run {
     }
 }
 
-pub(crate) fn breach_server(g: &mut Game, server: &str, skip_root: bool) -> Result<()> {
-    if g.server(server).is_none() {
+pub(crate) fn breach_server(
+    g: &mut Game,
+    server: trace7_cards::Central,
+    skip_root: bool,
+) -> Result<()> {
+    if g.server(server.id()).is_none() {
         return Ok(());
     }
-    interrupt(g, server, skip_root, false)?;
+    interrupt(g, server.id(), skip_root, false)?;
+    g.record_reminder(crate::Occurrence::StandaloneBreach(server));
     breach::begin(g)
 }
 
@@ -1094,6 +1122,7 @@ fn interrupt(g: &mut Game, server: &str, skip_root: bool, during_run: bool) -> R
         side: g.side,
         passed: g.passed,
         pending: g.queue.len(),
+        access_scope: g.queue.suspend(),
         during_run,
         skip_root,
     };
@@ -1116,6 +1145,7 @@ fn open_window(
     let suspended = g.run.take().map(Box::new);
     g.run = Some(Run {
         started: None,
+        breach_owner: None,
         trigger_parent: None,
         suspended,
         interrupted: None,

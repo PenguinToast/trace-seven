@@ -161,6 +161,34 @@ mod tests {
     }
 
     #[test]
+    fn condition_moves_and_granted_rows_belong_to_the_selected_ice() {
+        let mut g = table();
+        let wall = install(&mut g, "ice_wall");
+        let ice = install(&mut g, "viktor_1_0");
+        let strength = run::strength(&g, ice).unwrap();
+        for operation in ["patch", "sub_boost"] {
+            g.begin_recording();
+            let uid = play(&mut g, operation, ice);
+            let receipts: Vec<_> = g
+                .activity()
+                .events
+                .iter()
+                .filter_map(|e| match e.fact {
+                    crate::Occurrence::HostedFaceup { card, host } => Some((card.uid, host.uid)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(receipts, [(uid, ice)]);
+            g = restore(&g);
+        }
+        let host = g.piece(ice).unwrap();
+        assert_eq!(run::strength(&g, ice), Some(strength + 2));
+        assert_eq!(run::live_subroutines(&g, host).count(), 3);
+        assert!(g.ice_has_type(host, "barrier"));
+        assert_eq!(run::live_subroutines(&g, g.piece(wall).unwrap()).count(), 1);
+    }
+
+    #[test]
     fn patches_stack_only_on_the_chosen_copy_and_follow_it_to_archives() {
         let mut g = table();
         let ice = install(&mut g, "enigma");

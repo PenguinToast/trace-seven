@@ -212,8 +212,21 @@ impl Seat<'_> {
     }
 
     pub(super) fn purge(&self) -> i64 {
-        if self.level == APPRENTICE {
+        if self.level != ARCHITECT || self.view.servers.iter().any(|s| s.root.iter().any(agenda)) {
             return 0;
+        }
+        if self.opponent.is_none() {
+            // Unlisted games value a visible Conduit, without assigning
+            // speculative value to unrelated virus counters.
+            let count = self
+                .rig()
+                .find(|p| p.id.is_some_and(|id| id.name() == "conduit"))
+                .map_or(0, |p| p.counters.virus);
+            return match count {
+                4.. if !self.view.mission => 106,
+                3.. => 76,
+                _ => 0,
+            };
         }
         let viruses = self.rig().map(|p| p.counters.virus).sum::<i64>();
         if viruses >= 5 || viruses >= 3 && near_win(&self.view.runner, 2) {
@@ -314,19 +327,35 @@ impl Seat<'_> {
         let deployed = self.view.servers.iter().any(|s| s.root.iter().any(agenda));
         if !deployed && space {
             if self.level == ARCHITECT
-                && self.opponent.is_some()
                 && self.credits >= 5
                 && corp.deck > 6
-                && count * 4 >= self.hand.len().max(1) * 3
+                && count > 0
+                && let Some(hq) = self.view.servers.iter().find(|s| s.id == "hq")
             {
-                let cover = self.guard(self.server("hq"), self.credits);
-                if !cover.stop && cover.tax <= self.view.runner.credits as f64 && cover.tax < 4. {
-                    return 74;
+                let draws = self.installed_accesses("hq") as usize;
+                let (hit, win) = self.hq_risk(None, draws);
+                if hit >= 0.75 || win >= 0.5 {
+                    let cover = self.guard(hq, self.credits);
+                    if !cover.stop
+                        && cover.tax <= self.view.runner.credits as f64
+                        && (cover.tax < 4. || draws > 1)
+                    {
+                        return 74;
+                    }
                 }
             }
             if count == 0 {
                 return 47;
             }
+        }
+        // A final draw cannot dilute HQ when those cards must be discarded
+        // before the Runner's first action. Keep time to play what we find.
+        if self.opponent.is_some()
+            && !space
+            && 2 * count as i64 >= corp.limit
+            && self.clicks <= self.hand.len() as i64 - corp.limit + 1
+        {
+            return 0;
         }
         if self.hand.len() < 3 {
             38
@@ -532,7 +561,13 @@ impl Seat<'_> {
                     }
                     "end-turn" => 0,
                     "credit" => self.credit_priority(),
-                    "trash-resource" if self.level < ARCHITECT => 0,
+                    "trash-resource" => {
+                        if self.level == ARCHITECT && self.credits > 5 {
+                            52
+                        } else {
+                            0
+                        }
+                    }
                     "draw" => self.draw_priority(),
                     "play"
                         if printed(a).is_some_and(|f| f.kind == Kind::Operation)
@@ -708,7 +743,7 @@ impl Seat<'_> {
     }
 
     fn stage_agenda(&self, id: Option<PrintId>, face: &Card, site: &Server) -> i64 {
-        self.stage_behind(id, face, site, None)
+        self.stage_behind(id, face, site, defense::Layer::Current)
     }
 
     fn stage_behind(
@@ -716,11 +751,11 @@ impl Seat<'_> {
         id: Option<PrintId>,
         face: &Card,
         site: &Server,
-        outer: Option<&Seen>,
+        change: defense::Layer<'_>,
     ) -> i64 {
         let points = i64::from(face.points.unwrap_or(0));
         let needed = i64::from(face.advancement.unwrap_or(5));
-        if site.ice.is_empty() && outer.is_none() {
+        if site.ice.is_empty() && !matches!(change, defense::Layer::Outside(_)) {
             return 0;
         }
         // Keep only one exposed scoring attempt. An immediate score
@@ -737,7 +772,7 @@ impl Seat<'_> {
         // next, never both. The first credit must already be available.
         let refund = self.bank().refund;
         let funds = (self.credits - now + if now > 0 { refund } else { 0 }).max(0);
-        let guard = self.coverage_after(site, funds, outer);
+        let guard = self.coverage_with(site, funds, change);
         let hard = self.level == ARCHITECT;
         let tax = if hard && guard.stop { 9. } else { guard.tax };
         if tax < 1.3 {
@@ -750,7 +785,8 @@ impl Seat<'_> {
         } else {
             5.
         };
-        if !guard.stop && tax < minimum && self.view.corp.deck >= 6 {
+        let narrow = !guard.stop && tax < minimum && self.view.corp.deck >= 6;
+        if narrow && !self.relieves_hq(id, tax, funds, now) {
             return 0;
         }
         let later = needed - now;
@@ -762,6 +798,9 @@ impl Seat<'_> {
         let deferred = if now == 0 && bank > 0 { refund } else { 0 };
         let short = hard && bank + deferred < next_actions;
         if short {
+            if narrow {
+                return 0;
+            }
             // When HQ is about to concede the game, forcing another run
             // can be preferable even if a complete score needs more cash.
             if self.opponent.is_none() {
@@ -993,7 +1032,7 @@ impl Seat<'_> {
                     90
                 }
             }
-            Kind::Upgrade if action.id.and_then(defense::approach_toll).is_some() => {
+            Kind::Upgrade if action.id.and_then(crate::tolls::approach_toll).is_some() => {
                 // This is a toll on the attacked server, including an
                 // otherwise empty remote. Wait for the final approach.
                 if run.is_some_and(|r| r.phase == "approach-server")

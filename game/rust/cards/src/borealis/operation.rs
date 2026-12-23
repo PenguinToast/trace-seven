@@ -25,7 +25,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 target: crate::orders::Placement::InstalledThenScore,
                 count: 4,
             })],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::LeaveGame),
             ..Definition::EMPTY
         },
     ),
@@ -35,7 +35,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::Corp(CorpEffect::Batch(
                 crate::orders::Batch::CycleHq(5),
             ))],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::LeaveGame),
             ..Definition::EMPTY
         },
     ),
@@ -150,7 +150,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 when(Event::Played, |_| {
                     Decision::Apply(|g| {
                         g.change_next_clicks(-1)?;
-                        g.remove_from_game()
+                        g.remove_from_game(crate::Removal::LeaveGame)
                     })
                 }),
             ],

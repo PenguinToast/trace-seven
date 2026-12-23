@@ -1,5 +1,5 @@
 //! The ordered journal describes what happened. Only the typed visibility
-//! of the physical copy on either side of the move can authorize its name.
+//! of the physical copy or its explicit public history can authorize its name.
 use super::receipts::stats::Sample;
 use super::{ManualMatch, SIDES, Side, receipts::Anchors, transcript};
 use serde_json::Value;
@@ -40,6 +40,7 @@ pub(super) struct Events<'a> {
 
 struct Reference {
     public: String,
+    public_front: Option<PrintId>,
     before: [Option<Slot>; 2],
     after: [Option<Slot>; 2],
 }
@@ -103,10 +104,12 @@ impl<'a> Events<'a> {
     }
 
     pub(super) fn known(&self, viewer: Side, card: Source) -> bool {
-        self.slots(viewer, card)
-            .into_iter()
-            .flatten()
-            .any(|slot| slot.print == Some(card.print))
+        self.handles[&card.handle].public_front == Some(card.print)
+            || self
+                .slots(viewer, card)
+                .into_iter()
+                .flatten()
+                .any(|slot| slot.print == Some(card.print))
     }
 
     pub(super) fn installed(&self, viewer: Side, card: Source) -> bool {
@@ -131,6 +134,7 @@ impl<'a> Events<'a> {
         let mut remember = |source: Source| {
             handles.entry(source.handle).or_insert_with(|| Reference {
                 public: game.trusted_game().journal_handle(source),
+                public_front: None,
                 before: [None; 2],
                 after: [None; 2],
             });
@@ -147,7 +151,11 @@ impl<'a> Events<'a> {
             remember(card);
         }
         for change in &activity.modifiers {
-            if let trace7_live::manual::ModifierChange::Price { source, .. } = *change {
+            if let trace7_live::manual::ModifierChange::Price {
+                source: Some(source),
+                ..
+            } = *change
+            {
                 remember(source);
             }
         }
@@ -159,6 +167,14 @@ impl<'a> Events<'a> {
         for e in &activity.events {
             if let Some(card) = e.origin.cause.source() {
                 remember(card);
+            }
+            if let Occurrence::Played {
+                grant: Some(origin),
+                ..
+            } = e.fact
+                && let Some(source) = origin.cause.source()
+            {
+                remember(source);
             }
             match e.fact {
                 Occurrence::Broken { source, ice, .. } | Occurrence::Boost { source, ice, .. } => {
@@ -229,17 +245,40 @@ impl<'a> Events<'a> {
                 | Occurrence::Derezzed { card, .. }
                 | Occurrence::Played { card, .. }
                 | Occurrence::IdentityChanged(card)
+                | Occurrence::Flipped(card)
                 | Occurrence::IdentityFace { identity: card, .. }
                 | Occurrence::Trash { card, .. }
                 | Occurrence::Scored { card, .. }
                 | Occurrence::AddedToScore { card, .. }
                 | Occurrence::ScoreLeft { card, .. }
                 | Occurrence::RootMoved { card, .. }
+                | Occurrence::IceMoved { card, .. }
                 | Occurrence::Counter { card, .. } => remember(card),
+                Occurrence::AdvancementMoved { from, to, .. } => {
+                    remember(from);
+                    remember(to);
+                }
                 _ => (),
             }
         }
         if !handles.is_empty() {
+            // A public score or a play that turns itself over can leave
+            // neither adjacent position showing the front. Only authorize
+            // that exact face on that handle, never an unrelated grantor.
+            for entry in &activity.events {
+                let card = match (&entry.fact, entry.origin.cause) {
+                    (Occurrence::Scored { card, .. }, _) => *card,
+                    (Occurrence::Flipped(back), trace7_live::manual::Cause::Play(front))
+                        if front.handle == back.handle && front.uid == back.uid =>
+                    {
+                        front
+                    }
+                    _ => continue,
+                };
+                if let Some(reference) = handles.get_mut(&card.handle) {
+                    reference.public_front = Some(card.print);
+                }
+            }
             visit(game, |i, handle, slot| {
                 if let Some(reference) = handles.get_mut(&handle) {
                     reference.after[i] = Some(slot);
@@ -346,6 +385,7 @@ mod tests {
                     source.handle,
                     Reference {
                         public: g.journal_handle(source),
+                        public_front: None,
                         before: [None; 2],
                         after: [None; 2],
                     },

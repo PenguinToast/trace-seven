@@ -11,9 +11,9 @@ pub use trace7_rules::{
     Phase, Piece, PrintId, Side, TriggerPlan, card, cards, id, priority, runner::printed_cost,
 };
 pub use trace7_rules::{
-    Activity, Cause, ClickChange, CounterKind, DamageType, EventId, Finish, JournalEntry, Location,
-    ModifierChange, Occurrence, Origin, Outcome, PaymentReason, Pool, Receipt, Rule, ScoreExit,
-    ShuffleBatch, Source, Transaction, mission::MissionView,
+    Activity, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId, Finish,
+    JournalEntry, Location, ModifierChange, Occurrence, Origin, Outcome, PaymentReason, Pool,
+    Receipt, Rule, ScoreExit, ShuffleBatch, Source, Transaction, WagerGuess, mission::MissionView,
 };
 use trace7_rules::{Deck, definition};
 pub use trace7_view::view::{self, ability_terms};

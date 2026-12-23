@@ -86,7 +86,7 @@ pub enum Task {
         owner: Side,
         source: Uid,
         #[serde(default, skip_serializing_if = "crate::is_default")]
-        remove_after: bool,
+        remove_after: Option<cards::Removal>,
     },
     RunnerTriggers(Vec<runner::Trigger>),
     /// The chosen replacement handles this target or declines it for all
@@ -130,10 +130,6 @@ pub enum Task {
         source: Uid,
         candidates: Vec<Uid>,
         discount: i16,
-    },
-    DiscountedInstall {
-        source: Uid,
-        amount: i16,
     },
     PayPrintedSteal(Uid),
     DerezEnd,
@@ -466,7 +462,9 @@ impl Game {
         self.queue.push(Task::FinishPlay {
             owner,
             source,
-            remove_after: archive_refund.is_some() || rule.remove_after_play,
+            remove_after: rule
+                .remove_after_play
+                .or(archive_refund.map(|_| cards::Removal::Cleanup)),
         });
         if rule.triggers.iter().any(|t| t.on == Event::PlayEnded) {
             self.queue.push(Task::AfterPlay(source));
@@ -608,7 +606,10 @@ impl Game {
             });
         if matches!(
             event,
-            Event::OwnRunSuccessful
+            Event::SuccessfulRun
+                | Event::OwnRunSuccessful
+                | Event::OwnHqAccessCount
+                | Event::AfterAttackedBreach
                 | Event::OwnTargetSuccessful
                 | Event::OwnRunEnded
                 | Event::OwnFirstNonAgenda
@@ -644,7 +645,10 @@ impl Game {
             }),
             // A card's own play and firing instructions retain their action
             // and receipt. Reactions to them still own separate invocations.
-            !matches!(event, Event::Emptied | Event::Played | Event::Subroutine),
+            !matches!(
+                event,
+                Event::Emptied | Event::Played | Event::FirstPlayOfTitle | Event::Subroutine
+            ),
             tasks,
         );
         Ok(())
@@ -653,19 +657,22 @@ impl Game {
     pub(crate) fn remove_tags_by(&mut self, owner: Side, n: u8) -> Result<()> {
         let removed = n.min(self.runner.tags);
         self.runner.tags -= removed;
-        if removed > 0 {
-            self.record_occurrence(Occurrence::Tags {
-                by: owner,
-                delta: -i16::from(removed),
-            });
+        if removed == 0 {
+            return Ok(());
         }
-        if removed > 0 && !std::mem::replace(&mut self.removed_tag, true) {
-            self.trigger(self.corp.identity.uid, Event::FirstTagRemoved)?;
-        }
-        if removed > 0 && owner == Runner {
-            self.tag_escaped(Event::RunnerRemovedTag)?;
-        }
-        Ok(())
+        let receipt = self.record_occurrence(Occurrence::Tags {
+            by: owner,
+            delta: -i16::from(removed),
+        });
+        self.during_event(receipt, |g| {
+            if !std::mem::replace(&mut g.removed_tag, true) {
+                g.trigger(g.corp.identity.uid, Event::FirstTagRemoved)?;
+            }
+            if owner == Runner {
+                g.tag_escaped(Event::RunnerRemovedTag)?;
+            }
+            Ok(())
+        })
     }
 
     fn tag_protection(&self) -> (bool, bool) {
@@ -958,19 +965,22 @@ impl Game {
                             // operation and all of its choices have resolved.
                             let terminal = card.id.card().has_subtype("terminal");
                             let resolved = crate::Source::from(&card);
-                            let removed = remove_after || card.created;
-                            if remove_after {
+                            let removal =
+                                remove_after.or(card.created.then_some(cards::Removal::Cleanup));
+                            if remove_after.is_some() {
                                 player.removed.push(card);
                             } else {
                                 self.discard_card(card);
                             }
-                            self.record_resolution(resolved, removed, expired);
-                            if owner == Corp && !remove_after {
+                            self.record_resolution(resolved, removal, expired);
+                            if owner == Corp && remove_after.is_none() {
                                 runner::notify_on(self, Event::DiscardedOperation, Some(source))?;
                             }
                             // Completing an event trashes it from the resolving
                             // zone, distinct from a grip or stack trash.
-                            if owner == Runner && !remove_after && !self.runner_state.event_trashed
+                            if owner == Runner
+                                && remove_after.is_none()
+                                && !self.runner_state.event_trashed
                             {
                                 self.runner_state.event_trashed = true;
                                 runner::notify(self, Event::FirstEventTrashed)?;
@@ -984,14 +994,23 @@ impl Game {
                         // Announcement and completion are different windows. Finish the
                         // operation (including discard) before its completion reactions.
                         // A reaction may suspend before a terminal ends the phase.
-                        if terminal {
-                            // Stop additional plays in suspended operations, including nested batches.
-                            for task in self.queue.iter_mut() {
-                                if let Task::ContinueTop { handles, .. } = task {
-                                    handles.clear();
-                                }
-                            }
-                            self.queue.push(Task::EndActionPhase(owner));
+                        if terminal && owner == self.active && self.phase == Phase::Response {
+                            // A grant can itself grant another play. Cancel the
+                            // pending choices at every depth, leaving the plays'
+                            // cleanup, triggers and unchosen cards intact.
+                            self.queue.retain(|task| {
+                                !matches!(
+                                    task,
+                                    Task::ContinueTop { .. }
+                                        | Task::Apply {
+                                            effect: Effect::Corp(cards::CorpEffect::Orders(
+                                                cards::Orders::PlayOperations { .. }
+                                            )),
+                                            ..
+                                        }
+                                )
+                            });
+                            self.queue.push_after_play(Task::EndActionPhase(owner));
                         }
                         if owner == Corp {
                             self.operation_window = true;
@@ -1063,9 +1082,6 @@ impl Game {
                         discount,
                     } => {
                         runner::install_from_trash(self, source, candidates, discount)?;
-                    }
-                    Task::DiscountedInstall { source, amount } => {
-                        runner::discount(self, source, amount)?
                     }
                     Task::CloseAccess(uid) => {
                         if self.accessed_card() == Some(uid) {
@@ -1604,9 +1620,7 @@ impl Game {
                     self.return_random_grip(count)?;
                 }
             }
-            Effect::Breach { server, skip_root } => {
-                run::breach_server(self, server.id(), skip_root)?
-            }
+            Effect::Breach { server, skip_root } => run::breach_server(self, server, skip_root)?,
             Effect::AdditionalBreach(server) => run::additional_breach(self, server.id())?,
             Effect::ScoreInstalled => {
                 if self
@@ -1641,8 +1655,12 @@ impl Game {
                 let n = self.run.as_ref().map_or(0, |run| run.index);
                 self.draw(owner, n)?;
             }
-            Effect::LookTop { pile, count } => {
-                self.look_at_top(owner, pile, count.into(), false);
+            Effect::LookTop {
+                pile,
+                count,
+                revealed,
+            } => {
+                self.inspect_prefix(owner, pile, count.into(), false, revealed);
             }
             Effect::DrawBottom => {
                 if owner == Corp || self.runner_draw_limit() > 0 {
@@ -1689,7 +1707,7 @@ impl Game {
                     credits,
                     cards,
                 });
-                runner::trashed(self, start)?;
+                self.heap_batch(start, crate::Location::Deck, Runner)?;
             }
             Effect::TrashStack(n) | Effect::TrashStackAndInstall { count: n, .. } => {
                 let start = self.runner.discard.len();
@@ -1766,7 +1784,7 @@ impl Game {
             Effect::SetTraceBase(value) => crate::trace::set_base(self, value)?,
             Effect::ShuffleDeck(side) => self.shuffle(side),
             Effect::ShuffleHandBack => self.shuffle_hand_back(owner),
-            Effect::RemoveFromTop(n) => {
+            Effect::RemoveFromTop(n, reason) => {
                 let deck = &mut self.player_mut(owner).deck;
                 let limit = deck.len().min(usize::from(n));
                 let cards = deck.drain(..limit).collect::<Vec<_>>();
@@ -1774,7 +1792,7 @@ impl Game {
                     self.disclose();
                 }
                 for card in cards {
-                    self.place_removed(card, crate::Location::Deck, false);
+                    self.place_removed(card, crate::Location::Deck, reason);
                 }
             }
             Effect::ShuffleHandAndDiscard => {
@@ -1962,7 +1980,7 @@ impl Game {
                 }
             }
             Effect::PredictExposure(_) => self.ask(Runner, owner, source, effect)?,
-            Effect::OrderRd { side, count } => order::begin(self, source, side, count)?,
+            Effect::OrderRd { side, count } => order::begin(self, source, side, count, true)?,
             Effect::SiftRd { count, step } => order::sift(self, source, count, step)?,
             Effect::TrashThenOrderStack(n) => order::inspect_stack(self, source, n)?,
             Effect::OrderStack(n) if owner == Runner => {
@@ -2145,6 +2163,7 @@ impl Game {
             Effect::TrashHand => self.trash_hand(owner)?,
             Effect::LoseClick => self.lose_clicks(owner, 1)?,
             Effect::Load(n) => self.add_hosted_credits(source, n)?,
+            Effect::Store(n) => self.store_credits(source, n)?,
             Effect::Deposit(_) => self.ask(owner, owner, source, effect)?,
             Effect::Interest { minimum, amount } => {
                 if self.piece(source).is_some_and(|p| p.credits >= minimum) {
@@ -2759,13 +2778,14 @@ impl Game {
             }
             (Effect::OfferOrderRd(count), Action::Answer(yes)) => {
                 if yes {
-                    order::begin(self, source, Corp, count)?;
+                    order::begin(self, source, Corp, count, false)?;
                 }
             }
             (Effect::PredictExposure(reward), Action::Runner(runner::Choice::Amount(n))) => {
                 let kind = *pile::PREDICTIONS
                     .get(n as usize)
                     .ok_or("Invalid card type")?;
+                self.record_reminder(crate::Occurrence::PredictedType(kind));
                 pile::begin(
                     self,
                     source,
@@ -2840,9 +2860,9 @@ impl Game {
                 self.ask(Corp, Runner, source, Effect::Wager(Some(n)))?;
             }
             (Effect::Wager(Some(n)), Action::Answer(odd)) => {
-                // Revealing the bid commits the payment, even on a loss.
+                let won = self.reveal_wager(n, crate::WagerGuess::Parity { odd });
                 crate::pay::ability_pay(self, source, n)?;
-                if (n % 2 != 0) != odd {
+                if won {
                     self.card_gain(source, Runner, n.checked_mul(2).ok_or("Credit limit")?)?;
                 }
             }

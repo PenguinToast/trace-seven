@@ -26,6 +26,23 @@ pub(super) fn msg(key: &str) -> Message {
     }
 }
 
+/// Shared localization key for a type prompt and the declared prediction.
+pub fn kind_label(kind: trace7_catalog::Kind) -> &'static str {
+    use trace7_catalog::Kind;
+    match kind {
+        Kind::Asset => "Asset",
+        Kind::Ice => "Ice",
+        Kind::Operation => "Operation",
+        Kind::Upgrade => "Upgrade",
+        Kind::Agenda => "Agenda",
+        Kind::Event => "Event",
+        Kind::Program => "Program",
+        Kind::Hardware => "Hardware",
+        Kind::Resource => "Resource",
+        Kind::Identity => "Identity",
+    }
+}
+
 /// Public card argument shared by board labels and journal messages.
 pub fn printed_title(id: PrintId) -> Value {
     printed(id).fields

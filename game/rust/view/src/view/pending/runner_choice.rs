@@ -79,6 +79,25 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
         }
     }
     match a {
+        Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::CounterRewards { .. })) => {
+            let Some(Pending::CounterRewards {
+                each, remaining, ..
+            }) = &g.runner_pending
+            else {
+                return Value::Null;
+            };
+            let mut row = if *n == 0 {
+                msg("Decline")
+            } else {
+                encounter::counter_cost(usize::from(*each) * (*n as usize), "virus")
+            }
+            .action("choice");
+            row["mode"] = (*n).into();
+            if remaining.len() >= 5 && *n as usize == remaining.len() {
+                row["amountOffer"] = json!({"value":n,"preferred":true});
+            }
+            row
+        }
         Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::VariableInstall { .. })) => {
             let Some(Pending::VariableInstall { price, .. }) = &g.runner_pending else {
                 return Value::Null;
@@ -1561,12 +1580,7 @@ impl Board<'_> {
             }
             Pending::RemoveFromHeap { source, .. } => (msg("Remove from game"), g.piece(*source)),
             Pending::RunBoost { source, boost, .. } => {
-                let key = if matches!(boost, trace7_cards::selection::RunBoost::TurnStrength(_)) {
-                    "Choose a breaker"
-                } else {
-                    "Choose an icebreaker"
-                };
-                (msg(key), g.piece(*source))
+                (crate::view::run_boost_prompt(*boost), g.piece(*source))
             }
             Pending::TrashInstalled { source } => {
                 (msg("Trash one installed card"), g.piece(*source))
@@ -1637,6 +1651,9 @@ impl Board<'_> {
                 (nested("Mark ice for {0}", printed(card.id)), Some(card))
             }
             Pending::Mark { source } => (msg("Run your mark?"), g.piece(*source)),
+            Pending::CounterRewards { source, .. } => {
+                (msg("Choose how many counters to place"), g.piece(*source))
+            }
             Pending::TrashReward { source, reward } => {
                 let p = g.piece(*source);
                 let question = match reward {

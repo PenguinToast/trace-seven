@@ -116,34 +116,66 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
+        let stages = |change: defense::Layer<'_>| {
+            pool.keys()
+                .copied()
+                .chain(self.hand.iter().filter_map(|p| p.id))
+                .any(|id| {
+                    let face = id.card();
+                    if face.kind != Kind::Agenda || face.has_subtype("public") {
+                        return false;
+                    }
+                    let need = i64::from(face.advancement.unwrap_or(0));
+                    if shown >= need
+                        || (probe.clicks > need && probe.credits >= need)
+                        || (shown > (need - 3).max(0)
+                            && !definition(id).is_some_and(|d| {
+                                d.ai.iter().any(|h| matches!(h, Hint::AdvanceIncome(_)))
+                            }))
+                    {
+                        return false;
+                    }
+                    let grade = probe.stage_behind(Some(id), face, site, change);
+                    grade > 0
+                        && !self.view.servers.iter().any(|s| {
+                            s.id != site.id
+                                && remote(s)
+                                && s.root
+                                    .iter()
+                                    .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
+                                && probe.stage_agenda(Some(id), face, s) > grade
+                        })
+                })
+        };
+        if stages(defense::Layer::Current) {
+            return true;
+        }
+        // The Runner can plausibly assign one still-hidden layer a
+        // different title, but only if a copy remains unaccounted for.
+        let Some(slot) = site.ice.iter().find(|p| !p.rezzed && p.seen_id.is_none()) else {
+            return false;
+        };
         pool.keys()
             .copied()
-            .chain(self.hand.iter().filter_map(|p| p.id))
+            .filter(|&print| {
+                let f = print.card();
+                Some(print) != slot.id
+                    && f.kind == Kind::Ice
+                    && i64::from(f.cost.unwrap_or_default()) <= probe.credits
+                    && (slot.counters.advancement == 0
+                        || definition(print).is_some_and(|d| d.advanceable))
+            })
+            .take(4)
             .any(|id| {
-                let face = id.card();
-                if face.kind != Kind::Agenda || face.has_subtype("public") {
-                    return false;
-                }
-                let need = i64::from(face.advancement.unwrap_or(0));
-                if shown >= need
-                    || (probe.clicks > need && probe.credits >= need)
-                    || (shown > (need - 3).max(0)
-                        && !definition(id).is_some_and(|d| {
-                            d.ai.iter().any(|h| matches!(h, Hint::AdvanceIncome(_)))
-                        }))
-                {
-                    return false;
-                }
-                let grade = probe.stage_agenda(Some(id), face, site);
-                grade > 0
-                    && !self.view.servers.iter().any(|s| {
-                        s.id != site.id
-                            && remote(s)
-                            && s.root
-                                .iter()
-                                .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
-                            && probe.stage_agenda(Some(id), face, s) > grade
-                    })
+                let mut alternative = Seen {
+                    id: Some(id),
+                    ..Seen::default()
+                };
+                alternative.counters.advancement = slot.counters.advancement;
+                stages(defense::Layer::Substitute {
+                    slot,
+                    alternative: &alternative,
+                })
             })
     }
 

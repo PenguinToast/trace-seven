@@ -3,6 +3,193 @@ use trace7_live::manual::{Activity, Origin};
 use trace7_rules::EventId;
 
 #[test]
+fn the_reverse_keeps_its_front_action_without_claiming_the_front_play() {
+    use crate::native::matches::events::Audience;
+    use trace7_live::manual::{Action, Side::Runner};
+    use trace7_rules::runner::Choice;
+    let front = "reboot_futureproofing";
+    let reverse = "reboot_epiph4ny";
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"reverse","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+            "hand":[front],"deck":["sure_gamble"]}
+    }))
+    .unwrap();
+    let slots = Slots::capture(&game);
+    game.begin_recording();
+    for _ in 0..32 {
+        if game
+            .trusted_game()
+            .rig
+            .iter()
+            .any(|p| p.id.name() == reverse)
+        {
+            break;
+        }
+        let actor = game.trusted_game().side;
+        let menu = game.menu(actor);
+        let index = menu
+            .iter()
+            .position(|action| {
+                matches!(action, Action::Play { .. })
+                    || matches!(action, Action::Runner(Choice::Run(site)) if site == "hq")
+            })
+            .or_else(|| menu.iter().position(|action| action == &Action::Continue))
+            .unwrap_or_else(|| panic!("Expected to play and complete a run, got {menu:?}"));
+        game.apply(actor, game.revision(), index).unwrap();
+    }
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
+    for (side, audience) in [
+        (Side::Corp, Audience::Player),
+        (Runner, Audience::Player),
+        (Runner, Audience::Omniscient),
+    ] {
+        events.audience = audience;
+        let mut view = board::view(&game, side);
+        events.project(&game, side, Runner, "play", &mut view);
+        let lines = view["logMessages"].as_array().unwrap();
+        let flip = lines
+            .iter()
+            .find(|row| row["cause"]["id"] == reverse)
+            .unwrap();
+        assert_eq!(flip["cause"]["kind"], "card");
+        assert_eq!(flip["action"]["id"], front);
+        assert!(flip["cause"].get("playEvent").is_none());
+        assert!(flip["cause"].get("playAt").is_none());
+        let installed = view["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|event| event["kind"] == "install")
+            .unwrap();
+        assert_eq!(installed["id"], reverse);
+        assert_eq!(installed["cause"], rule("install"));
+        if events.audience.discloses(side, Runner) {
+            assert_eq!(installed["zone"], "other");
+        }
+        assert!(installed.get("action").is_none());
+        let price = view["boardReceipts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|receipt| receipt["kind"] == "price")
+            .unwrap();
+        assert_eq!(price["event"], installed["eventId"]);
+        assert_eq!(price["paid"], 0);
+        assert_eq!(price["base"], 2);
+        assert_eq!(
+            price["parts"],
+            json!([{"amount":-2,"label":{"key":"Card ability"}}])
+        );
+        let balance = view["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["kind"] == "storedCredits")
+            .unwrap();
+        assert_eq!(balance["action"]["id"], reverse);
+        assert_eq!(balance["cause"]["event"], installed["eventId"]);
+        assert_eq!(balance["amount"], 7);
+    }
+}
+
+#[test]
+fn scoring_before_a_flip_discloses_only_the_public_copy() {
+    use trace7_live::manual::{Action, Side::Corp};
+    let front = "reboot_patent_acquisition";
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"patent","target":{"kind":"points"},"side":"corp","clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"remote1","root":[{"id":front,"counters":{"advancement":5}}]},
+                   {"id":"remote2","root":[{"id":front}]}]
+    }))
+    .unwrap();
+    let score = game
+        .menu(Corp)
+        .iter()
+        .position(|a| matches!(a, Action::Score(_)))
+        .unwrap();
+    let private = Source::from(&game.trusted_game().server("remote2").unwrap().root[0]);
+    let slots = Slots::capture(&game);
+    game.begin_recording();
+    game.apply(Corp, game.revision(), score).unwrap();
+    // Mention the other physical copy in a separate projection to ensure
+    // its slot is tracked. Its face must remain private to the Corp.
+    let mut mentions = game.trusted_game().activity().clone();
+    mentions.clicks.push(trace7_live::manual::ClickChange {
+        side: Corp,
+        before: 3,
+        amount: -1,
+        source: Some(private),
+    });
+    let mut observed = Events::derive(&game, &mentions);
+    observed.bind_slots(&slots);
+    assert!(observed.known(Corp, private));
+    assert!(!observed.known(Side::Runner, private));
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
+    for side in SIDES {
+        let mut view = board::view(&game, side);
+        events.project(&game, side, Corp, "score", &mut view);
+        let score = &view["events"][0];
+        let flip = &view["events"][1];
+        assert_eq!(score["from"], "remote1");
+        assert_eq!(score["id"], front);
+        assert_ne!(score["uid"], game.trusted_game().journal_handle(private));
+        assert_eq!(flip["action"]["id"], front);
+        assert_eq!(flip["cause"]["id"], "reboot_injunction");
+        assert_eq!(flip["cause"]["uid"], score["uid"]);
+    }
+}
+
+#[test]
+fn a_current_deposit_remembers_its_play_but_keeps_its_own_bank_receipt() {
+    use trace7_live::manual::{Action, Side::Runner};
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"reserve","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+            "hand":["net_celebrity"],"deck":["sure_gamble"]}
+    }))
+    .unwrap();
+    for _ in 0..2 {
+        let actor = game.trusted_game().side;
+        let Some(i) = game.menu(actor).iter().position(|a| a == &Action::Continue) else {
+            break;
+        };
+        game.apply(actor, game.revision(), i).unwrap();
+    }
+    let play = game
+        .menu(Runner)
+        .iter()
+        .position(|a| matches!(a, Action::Play { .. }))
+        .unwrap();
+    let slots = Slots::capture(&game);
+    game.begin_recording();
+    game.apply(Runner, game.revision(), play).unwrap();
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
+    for side in SIDES {
+        let mut view = board::view(&game, side);
+        events.project(&game, side, Runner, "play", &mut view);
+        assert_eq!(view["events"].as_array().unwrap().len(), 1);
+        let announced = &view["events"][0];
+        let rows = view["resources"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["owner"], announced["at"]);
+        assert_eq!(rows[0]["amount"], -1);
+        assert_eq!(rows[1]["amount"], 1);
+        assert_eq!(rows[1]["owner"], "bank");
+        assert_eq!(rows[1]["bankUid"], announced["uid"]);
+        assert_eq!(rows[1]["action"], announced["action"]);
+        assert_eq!(rows[1]["cause"]["playEvent"], announced["eventId"]);
+    }
+}
+
+#[test]
 fn only_the_activation_cost_shares_the_click_even_when_a_later_debit_matches() {
     let game = ManualMatch::from_puzzle(&json!({
         "id":"cost","target":{"kind":"points"},"side":"runner","clicks":4,
@@ -14,6 +201,7 @@ fn only_the_activation_cost_shares_the_click_even_when_a_later_debit_matches() {
     let click = EventId::from_raw(1);
     let origin = Origin {
         public_slot: false,
+        face: 0,
         invocation: 1,
         cause: Cause::Card(source),
     };
@@ -77,6 +265,7 @@ fn a_granted_rez_pays_for_the_exact_ice_even_if_another_copy_costs_the_same() {
     let second = Source::from(&ice[1]);
     let origin = Origin {
         public_slot: false,
+        face: 0,
         invocation: 1,
         cause: Cause::Card(Source::from(&g.corp.identity)),
     };

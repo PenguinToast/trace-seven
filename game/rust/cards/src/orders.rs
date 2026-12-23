@@ -215,6 +215,15 @@ pub enum Placement {
     AdvanceableIce,
 }
 
+/// A transfer reserves its counters while choosing a target and moves
+/// them in one instruction. A trash cost can trigger effects in between.
+#[derive(Debug)]
+pub enum LocalAdvancement {
+    Place(fn(bool) -> i16),
+    TrashThenPlace(i16),
+    Transfer(u8),
+}
+
 #[derive(Debug)]
 pub enum LocalCards {
     AdvanceableIce,
@@ -284,9 +293,8 @@ pub enum Rule {
     },
     AdvanceLocal {
         targets: LocalCards,
-        trash: bool,
         cost: i16,
-        counters: fn(bool) -> i16,
+        counters: LocalAdvancement,
         prompt: &'static str,
     },
     Swap(crate::selection::Swap),

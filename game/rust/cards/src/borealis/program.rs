@@ -202,8 +202,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Any, 2, 2, 1, 1)),
             modifiers: &[Modifier::RemoveOnUninstall],
             triggers: &[
-                when(Event::Scored, |_| Decision::Apply(|g| g.remove_from_game())),
-                when(Event::Stolen, |_| Decision::Apply(|g| g.remove_from_game())),
+                when(Event::Scored, |_| {
+                    Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
+                }),
+                when(Event::Stolen, |_| {
+                    Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
+                }),
             ],
             ..Definition::EMPTY
         },

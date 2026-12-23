@@ -61,7 +61,15 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
         uid: p.uid,
         cost: p.id.card().cost.unwrap_or(0),
     };
+    g.begin_recording();
     g.apply(play).unwrap();
+    let origin = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Played { .. }))
+        .unwrap()
+        .origin;
     for _ in 0..16 {
         if g.run.as_ref().is_some_and(|r| r.off_run()) {
             break;
@@ -69,7 +77,15 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
         g.apply(Action::Continue).unwrap();
     }
     for server in ["hq", "rd"] {
+        let access = g
+            .activity()
+            .events
+            .iter()
+            .find(|e| matches!(&e.fact, crate::Occurrence::Accessed { from, .. } if from == server))
+            .unwrap();
+        assert_eq!(access.origin, origin);
         g = restore(&g);
+        g.begin_recording();
         assert_eq!(g.run.as_ref().unwrap().server, server);
         let board = view(&g, Runner, &g.actions());
         assert_eq!(board["run"]["server"], "archives");
@@ -383,11 +399,22 @@ fn replacing_hq_recovers_the_chosen_copy_and_still_accesses_the_root() {
     let root = crate::test_support::install(&mut g, "pad_campaign");
     g.runner.discard = g.runner.deck.drain(..2).collect();
     let recovered = g.runner.discard[1].uid;
+    g.begin_recording();
     attempt(&mut g, "rip_deal");
+    let origin = g.run.as_ref().unwrap().initiating_play().unwrap();
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.picks_remaining(), Some(1));
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply_picks(vec![recovered]).unwrap();
+    assert!(g.activity().events.iter().any(|entry| {
+        entry.origin == origin
+            && matches!(
+                entry.fact,
+                crate::Occurrence::ToHand { card, from: crate::Location::Discard, .. }
+                    if card.uid == recovered
+            )
+    }));
     assert!(g.runner.hand.iter().any(|p| p.uid == recovered));
     assert_eq!(g.accessed_card(), Some(root));
     assert_eq!(g.run.as_ref().unwrap().hq_accessed, 0);

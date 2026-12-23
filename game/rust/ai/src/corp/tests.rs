@@ -1130,3 +1130,209 @@ fn the_first_advance_refund_is_funded_upfront_and_counted_once_across_turns() {
     });
     assert!(!commits(&mut v, 0, 2, 3));
 }
+
+#[test]
+fn pressure_from_a_third_agenda_can_justify_a_contestable_remote_but_not_a_winning_steal() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.credits = 14;
+    v.corp.clicks = 3;
+    v.corp.limit = 5;
+    v.corp.deck = 16;
+    v.runner.credits = 5;
+    v.servers.push(Server {
+        id: "remote1".into(),
+        ice: vec![card("bran_1_0", "outer")],
+        ..Default::default()
+    });
+    v.hand = vec![card("offworld_office", "a"), card("offworld_office", "b")];
+    v.offers = vec![install(&v.hand[0], "remote1"), credit()];
+    let pool = List::from([(id("sure_gamble").unwrap(), 8)]);
+    let ctx = Context {
+        practice: true,
+        level: ARCHITECT,
+        opponent: Some(&pool),
+        ..Default::default()
+    };
+    let commit = |v: &Observation| decide(v, &Memory::default(), ctx).unwrap().index == 0;
+    assert!(!commit(&v));
+    v.hand.push(card("offworld_office", "c"));
+    assert!(commit(&v));
+    v.runner.points = v.runner.goal - 2;
+    assert!(!commit(&v));
+}
+
+#[test]
+fn a_long_score_can_split_hq_only_when_funded_and_harder_to_reach() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 3;
+    v.corp.limit = 5;
+    v.corp.deck = 16;
+    v.runner.credits = 3;
+    v.runner.hand_size = 3;
+    v.runner.deck = 8;
+    v.servers = vec![
+        Server {
+            id: "remote1".into(),
+            ice: vec![card("bran_1_0", "wall")],
+            ..Default::default()
+        },
+        Server {
+            id: "hq".into(),
+            ..Default::default()
+        },
+    ];
+    v.hand = vec![
+        card("send_a_message", "long"),
+        card("offworld_office", "short"),
+        card("hedge_fund", "1"),
+        card("hedge_fund", "2"),
+        card("hedge_fund", "3"),
+    ];
+    let pool = List::from([
+        (id("sure_gamble").unwrap(), 8),
+        (id("tailgate").unwrap(), 3),
+    ]);
+    let ctx = Context {
+        practice: true,
+        level: ARCHITECT,
+        opponent: Some(&pool),
+        ..Default::default()
+    };
+    let commits = |v: &Observation, slot: usize| {
+        let p = &v.hand[slot];
+        Seat::new(v, &Memory::default(), ctx).stage_agenda(p.id, printed(p).unwrap(), &v.servers[0])
+            > 0
+    };
+    v.corp.credits = 4 + defense::fee(&v.servers[0].ice[0]);
+    assert!(!commits(&v, 0));
+    v.corp.credits += 1;
+    assert!(commits(&v, 0));
+    assert!(!commits(&v, 1));
+    v.hand.push(card("seamless_launch", "advance"));
+    assert!(!commits(&v, 0));
+    v.hand.pop();
+    v.runner.credits = 5;
+    assert!(!commits(&v, 0));
+    v.runner.credits = 3;
+    v.servers[1].ice.push(Seen {
+        rezzed: true,
+        ..card("palisade", "hq")
+    });
+    assert!(!commits(&v, 0));
+    v.servers[1].ice.clear();
+    assert!(commits(&v, 0));
+    v.runner.points = v.runner.goal - 3;
+    assert!(!commits(&v, 0));
+}
+
+#[test]
+fn medium_builds_a_scoring_room_before_purging_three_conduit_counters() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.credits = 15;
+    v.corp.clicks = 3;
+    v.corp.limit = 5;
+    v.corp.deck = 31;
+    v.runner.points = v.runner.goal - 2;
+    let mut conduit = card("conduit", "program");
+    conduit.counters.virus = 3;
+    v.rig.push(conduit);
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![card("regolith_mining_license", "mine")],
+        ..Default::default()
+    });
+    v.hand = vec![
+        card("send_a_message", "a"),
+        card("offworld_office", "b"),
+        card("palisade", "wall"),
+    ];
+    v.offers = vec![
+        Offer {
+            kind: "purge",
+            click_cost: 3,
+            ..Default::default()
+        },
+        install(&v.hand[2], "new"),
+        credit(),
+    ];
+    let pick = decide(
+        &v,
+        &Memory::default(),
+        Context {
+            level: 1,
+            practice: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(pick.index, 1);
+}
+
+#[test]
+fn another_layer_must_improve_the_route_after_paying_to_install() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 1;
+    v.servers = vec![Server {
+        id: "hq".into(),
+        ice: vec![card("palisade", "wall")],
+        ..Default::default()
+    }];
+    v.hand = vec![
+        card("virtual_service_agent", "agent"),
+        card("offworld_office", "prize"),
+    ];
+    let offer = install(&v.hand[0], "hq");
+    let pool = List::from([(id("red_team").unwrap(), 3)]);
+    let quote = |v: &Observation| {
+        let memory = Memory::default();
+        let x = Seat::new(
+            v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&pool),
+                ..Default::default()
+            },
+        );
+        x.ice_install(&offer, printed(&v.hand[0]).unwrap(), &v.servers[0])
+    };
+    v.corp.credits = 3;
+    assert_eq!(quote(&v), 0.);
+    v.corp.credits = 6;
+    assert!(quote(&v) > 0.);
+}
+
+#[test]
+fn a_funded_inner_stop_is_kept_when_an_outer_tag_would_exhaust_the_budget() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 3;
+    v.corp.credits = 6;
+    v.servers = vec![Server {
+        id: "remote1".into(),
+        ice: vec![
+            card("bran_1_0", "inside"),
+            Seen {
+                rezzed: true,
+                ..card("diviner", "middle")
+            },
+            card("funhouse", "outside"),
+        ],
+        ..Default::default()
+    }];
+    let m = Memory::default();
+    let x = Seat::new(
+        &v,
+        &m,
+        Context {
+            level: 1,
+            ..Default::default()
+        },
+    );
+    let funded = x.guard(&v.servers[0], 6);
+    assert_eq!(funded.paid, 6);
+    assert!((funded.tax - 6.4).abs() < 0.001);
+    let both = x.guard(&v.servers[0], 11);
+    assert_eq!(both.paid, 11);
+    assert!(both.tax > funded.tax);
+}

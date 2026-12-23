@@ -6,7 +6,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         "carnivore",
         &Definition {
             turn_limits: &[TurnLimit::new("Trash on access", Usage::Source)],
-            modifiers: &[Modifier::Memory(1), Modifier::AccessTrashWithGrip(2)],
+            modifiers: &[
+                Modifier::Memory(1),
+                Modifier::AccessTrashWithGrip(2),
+                Modifier::PayUnderTrashProhibition,
+            ],
             ..Definition::EMPTY
         },
     ),

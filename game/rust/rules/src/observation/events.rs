@@ -349,6 +349,7 @@ impl Game {
                     .and_then(|r| r.source)
                     .and_then(|uid| self.public_run_source(uid)),
             },
+            Occurrence::Redirected { .. } => RunEvent::Redirect,
             Occurrence::SuccessfulRun(server) => RunEvent::Outcome {
                 server: server.clone(),
                 success: true,

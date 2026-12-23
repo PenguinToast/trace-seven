@@ -4,6 +4,7 @@
 mod choices;
 mod intent;
 mod knowledge;
+mod prizes;
 mod psi;
 mod runs;
 #[cfg(test)]

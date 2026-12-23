@@ -29,13 +29,14 @@ pub(crate) mod virus;
 pub(crate) use reactions::{access_left, access_trash, derezzed, enforce_hosts, passed_ice};
 mod returns;
 pub(crate) use reactions::{
-    TrashBatch, after_break, interrupt, notify_host, notify_on, trash_reactions, trashed,
+    TrashBatch, after_break, interrupt, notify_host, notify_on, trash_reactions,
 };
 pub use reactions::{Trigger, notify, triggers};
-pub(crate) use reactions::{after_first_event, ice_rezzed, observe, played};
+pub(crate) use reactions::{
+    after_first_event, collect_observers, ice_rezzed, observe, played, queue as queue_observers,
+};
 pub(crate) use reactions::{archive_replacements, exchange};
 pub use returns::AfterInstall;
-pub(crate) use returns::discount;
 mod routes;
 pub mod stack;
 pub mod targets;
@@ -540,6 +541,12 @@ pub enum Pending {
     Mark {
         source: Uid,
     },
+    /// Consecutive, independently payable counters on a single program.
+    CounterRewards {
+        source: Uid,
+        each: u8,
+        remaining: Vec<Trigger>,
+    },
     TrashReward {
         source: Uid,
         reward: Effect,
@@ -779,8 +786,13 @@ pub(crate) fn install_reverse(
     }
     let mut incoming = g.take(uid)?;
     incoming.id = reverse;
+    let flip = g.record_occurrence(crate::Occurrence::Flipped(crate::Source::from(&incoming)));
+    // Installing the reverse is a new instruction. Its costs and initial
+    // counters belong to the installation, not the event on the front.
+    g.start_rule_from(crate::Rule::Install, flip);
     g.runner_state.return_to = Some((g.phase, g.side));
-    install::begin(g, incoming, crate::Location::Resolving)
+    // The run event stopped resolving before the reverse's installation.
+    install::begin(g, incoming, crate::Location::Other)
 }
 
 pub(crate) fn installable_hosted(g: &Game, host: Uid) -> impl Iterator<Item = &Piece> {
@@ -1279,6 +1291,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 returns::options(g, pending, out)
             }
             Pending::Mark { .. }
+            | Pending::CounterRewards { .. }
             | Pending::TrashReward { .. }
             | Pending::AccessCredits { .. }
             | Pending::Order { .. }
@@ -1517,7 +1530,11 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             return virus::spend(g, uid, n, virus::Then::Done);
         }
         Cost::ClickPower(n) => {
-            g.spend_power(uid, n)?;
+            let purpose = match ability.effects() {
+                [Effect::Draw(count)] => Some(crate::CounterPurpose::Draw(*count)),
+                _ => None,
+            };
+            g.spend_power_for(uid, n, purpose)?;
             if g.piece(uid).ok_or(INVALID)?.power == 0 {
                 g.trigger(uid, Event::Emptied)?;
             }
@@ -1937,6 +1954,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 returns::resume(g, pending, choice)
             }
             Pending::Mark { .. }
+            | Pending::CounterRewards { .. }
             | Pending::TrashReward { .. }
             | Pending::AccessCredits { .. }
             | Pending::Order { .. }
@@ -2368,8 +2386,13 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             Some(cards),
             review_target,
         ),
-        RunnerEffect::InstallThenCharge(amount) => {
-            returns::offer_install(g, uid, amount, AfterInstall::Charge, None, false)
+        RunnerEffect::InstallEquipment { discount, charge } => {
+            let after = if charge {
+                AfterInstall::Charge
+            } else {
+                AfterInstall::Done
+            };
+            returns::offer_install(g, uid, discount, after, None, false)
         }
         RunnerEffect::ExtraAccessPerVirus => {
             if g.viruses(p) > 1 {
@@ -2479,7 +2502,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::IdentifyMark => {
             if g.runner_state.mark.is_none() {
                 let index = g.random(3);
-                g.runner_state.mark = Some(g.servers.get(index).ok_or(INVALID)?.id.clone());
+                let server = g.servers.get(index).ok_or(INVALID)?.id.clone();
+                g.record_occurrence(crate::Occurrence::MarkIdentified(server.clone()));
+                g.runner_state.mark = Some(server);
             }
             Ok(())
         }

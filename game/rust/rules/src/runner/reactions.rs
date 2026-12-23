@@ -81,7 +81,9 @@ impl Game {
             _ => None,
         };
         let triggers = match pending {
-            Some(Pending::Order { remaining }) => remaining.as_slice(),
+            Some(Pending::Order { remaining } | Pending::CounterRewards { remaining, .. }) => {
+                remaining.as_slice()
+            }
             _ => &[],
         };
         reveal
@@ -645,6 +647,13 @@ pub(super) fn installed(
                 pending.extend(Trigger::new(g, q, Event::HostedProgramInstalled, Some(uid)));
             }
         }
+        if g.matches_trigger(q, Event::HostedAiAfterInstall)
+            && g.rig
+                .iter()
+                .any(|child| child.host == Some(q.uid) && g.is_ai(child))
+        {
+            pending.extend(Trigger::new(g, q, Event::HostedAiAfterInstall, Some(uid)));
+        }
         if first_install {
             pending.extend(Trigger::new(g, q, Event::FirstRunnerInstall, Some(uid)));
         }
@@ -760,21 +769,26 @@ pub(crate) fn observe(g: &mut Game, events: &[Option<Event>]) -> Result<()> {
         return Ok(());
     }
     let mut pending = Vec::new();
-    for p in active(g) {
-        pending.extend(
-            events
-                .iter()
-                .flatten()
-                .filter_map(|&event| Trigger::new(g, p, event, None)),
-        );
-    }
+    collect_observers(g, events, None, &mut pending);
     queue(g, pending)
 }
 
-/// The whole damage or trash batch moves before any reaction can
-/// interrupt it. Trigger order is the order the physical cards moved.
-pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
-    trash_reactions(g, start, TrashBatch::Cards(Some(Runner), &[]))
+// A simultaneous trash collects one trigger per affected card, retaining
+// each physical movement as its cause across optional prompts and restores.
+pub(crate) fn collect_observers(
+    g: &Game,
+    events: &[Option<Event>],
+    parent: Option<EventRef>,
+    pending: &mut Vec<Trigger>,
+) {
+    for p in active(g) {
+        for &event in events.iter().flatten() {
+            if let Some(mut trigger) = Trigger::new(g, p, event, None) {
+                trigger.parent = parent;
+                pending.push(trigger);
+            }
+        }
+    }
 }
 
 pub(crate) enum TrashBatch<'a> {
@@ -964,7 +978,7 @@ pub(crate) fn archive_replacements(g: &mut Game, target: Uid) -> Result<bool> {
     Ok(true)
 }
 
-fn queue(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
+pub(crate) fn queue(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     if !pending.iter().any(|e| e.event == Event::HostThreshold) {
         pending.extend(host_conditions(g));
     }
@@ -1064,7 +1078,39 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     if pending.len() == 1 {
         return take(g, pending, 0, false);
     }
+    if let Some((source, each)) = counter_rewards(g, &pending) {
+        return interrupt(
+            g,
+            Pending::CounterRewards {
+                source,
+                each,
+                remaining: pending,
+            },
+        );
+    }
     interrupt(g, Pending::Order { remaining: pending })
+}
+
+// Only a target-free, single-instruction award can be combined. Distinct
+// copies, a scripted order or another printed effect each need their turn.
+fn counter_rewards(g: &Game, group: &[Trigger]) -> Option<(Uid, u8)> {
+    let first = group.first()?;
+    if group.len() < 2
+        || group.len() > i16::MAX as usize
+        || g.has_schedule()
+        || first.event != Event::RunnerTrashedCorp
+        || group.iter().any(|t| {
+            t.deferred || t.source != first.source || t.target.is_some() || t.event != first.event
+        })
+    {
+        return None;
+    }
+    let p = g.piece(first.source)?;
+    let mut effects = trace7_cards::effects_on(g.ability_print(p), first.event, None, None);
+    let Effect::OptionalVirus(each) = effects.next()? else {
+        return None;
+    };
+    (each > 0 && effects.next().is_none()).then_some((p.uid, each))
 }
 
 fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize, selected: bool) -> Result<()> {
@@ -1361,6 +1407,10 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 seen.push(p.id);
             }
         }
+        Pending::CounterRewards { remaining, .. } => {
+            out.extend([true, false].map(|yes| Action::Runner(Choice::Confirm(yes))));
+            out.extend((0..=remaining.len() as i16).map(|n| Action::Runner(Choice::Amount(n))));
+        }
         Pending::Mark { .. }
         | Pending::TrashReward { .. }
         | Pending::AccessCredits { .. }
@@ -1433,6 +1483,38 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if *yes {
                 let mark = g.runner_state.mark.clone().ok_or(INVALID)?;
                 crate::run::start(g, &mark, Some(source), trace7_cards::Run::ANY)?;
+            }
+            Ok(())
+        }
+        (
+            Pending::CounterRewards {
+                source,
+                each,
+                mut remaining,
+            },
+            choice,
+        ) => {
+            if counter_rewards(g, &remaining) != Some((source, each)) {
+                return Err(INVALID);
+            }
+            let (take, advance) = match choice {
+                Choice::Confirm(yes) => (usize::from(*yes), 1),
+                Choice::Amount(n) if (0..=remaining.len() as i16).contains(n) => {
+                    (*n as usize, remaining.len())
+                }
+                _ => return Err(INVALID),
+            };
+            finish(g)?;
+            if advance < remaining.len() {
+                g.queue
+                    .push(Task::RunnerTriggers(remaining.split_off(advance)));
+            }
+            // These are the same placements, in the same order and with
+            // the same origins, as individual affirmative answers.
+            for t in remaining[..take].iter().rev() {
+                g.during_event(t.parent, |g| {
+                    g.enqueue(Runner, source, Some(t.event), &[Effect::AddVirus(each)])
+                });
             }
             Ok(())
         }

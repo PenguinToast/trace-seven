@@ -4,6 +4,15 @@ use trace7_live::manual::{Action, Activity, Side::Corp};
 /// Reload a completed checkpoint with its journal. Give the seats distinct
 /// event counts to test each receipt against its own ordinal space.
 fn finish(card: &str, score: bool) -> [Value; 2] {
+    finish_after(card, score, 17, [5, 18])
+}
+
+pub(super) fn finish_after(
+    card: &str,
+    score: bool,
+    captions: usize,
+    counts: [usize; 2],
+) -> [Value; 2] {
     let target = if card == "boom" { "flatline" } else { "points" };
     let hand = if score { json!([]) } else { json!([card]) };
     let servers = if score {
@@ -37,8 +46,8 @@ fn finish(card: &str, score: bool) -> [Value; 2] {
     }
     let mut before = SIDES.map(|seat| board::view(&game, seat));
     for (i, v) in before.iter_mut().enumerate() {
-        v["logCount"] = 17.into();
-        v["eventCount"] = (5 + i * 13).into();
+        v["logCount"] = captions.into();
+        v["eventCount"] = counts[i].into();
     }
     let index = game
         .menu(Corp)

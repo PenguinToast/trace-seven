@@ -194,7 +194,7 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_clot",
         &Definition {
             triggers: &[when(Event::Purged, |_| {
-                Decision::Apply(|g| g.remove_from_game())
+                Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
             })],
             ..crate::historical::program::CLOT
         },

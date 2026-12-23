@@ -63,6 +63,7 @@ fn an_ice_rez_switches_the_tax_to_a_discount_only_on_its_host() {
 fn successful_event_installs_its_reverse_and_pays_only_for_icebreakers() {
     let mut game = table();
     game.corp.hand.clear();
+    game.begin_recording();
     let uid = play(&mut game, "reboot_futureproofing");
     let after_play = game.runner.credits;
     assert!(
@@ -78,9 +79,25 @@ fn successful_event_installs_its_reverse_and_pays_only_for_icebreakers() {
         }
         game.apply(Action::Continue).unwrap();
     }
+    let history = game.activity();
+    let flipped = history
+        .events
+        .iter()
+        .find(|entry| matches!(entry.fact, crate::Occurrence::Flipped(card) if card.uid == uid))
+        .unwrap();
+    let installed = history.events.iter().find(|entry| {
+        matches!(entry.fact, crate::Occurrence::Installed { card, .. } if card.uid == uid)
+    }).unwrap();
+    assert_eq!(installed.parent, Some(flipped.id));
+    assert_eq!(
+        installed.origin.cause,
+        crate::Cause::Rule(crate::Rule::Install)
+    );
     let mut game = restore(&game);
+    assert_eq!(game.successful.servers(), ["hq"]);
     assert!(game.runner.resolving.is_empty());
     assert!(game.runner.discard.is_empty());
+    assert!(game.rig.iter().any(|card| card.uid == uid));
     assert_eq!(game.piece(uid).unwrap().id, id("reboot_epiph4ny").unwrap());
     assert_eq!(game.runner.credits, after_play);
     assert_eq!(
@@ -88,6 +105,32 @@ fn successful_event_installs_its_reverse_and_pays_only_for_icebreakers() {
         after_play + 7
     );
     assert_eq!(crate::pay::install(&game, id("djinn").unwrap()), after_play);
+    let mut spending = restore(&game);
+    spending.runner.credits = 0;
+    if spending.phase == crate::Phase::Response {
+        advance(&mut spending);
+    }
+    assert_eq!(crate::pay::event(&spending, id("sure_gamble").unwrap()), 0);
+    spending.runner.hand[0].id = id("corroder").unwrap();
+    let breaker = &spending.runner.hand[0];
+    assert!(!replacement_options(&spending, breaker, &[]).any(|p| p.uid == uid));
+    let install = spending
+        .actions()
+        .into_iter()
+        .find(|action| matches!(action, Action::Install { uid, .. } if *uid == breaker.uid))
+        .unwrap();
+    spending.apply(install).unwrap();
+    assert_eq!(spending.piece(uid).unwrap().credits, 5);
+    spending
+        .trash_installed(Some(crate::Side::Runner), uid)
+        .unwrap();
+    let discarded = spending
+        .runner
+        .discard
+        .iter()
+        .find(|p| p.uid == uid)
+        .unwrap();
+    assert_eq!(discarded.id, id("reboot_futureproofing").unwrap());
     game.return_to_hand(uid).unwrap();
     assert_eq!(
         game.piece(uid).unwrap().id,

@@ -1,0 +1,215 @@
+[
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:27",
+    "variants": [
+      {"title":"backstitching can get past the wall or let it stop the run","params":[{"id":"backstitching","question":"trash-to-bypass-ice","yes":true},{"id":"backstitching","question":"trash-to-bypass-ice","yes":false}]},
+      {"title":"fransofia_ward can get past the wall or let it stop the run","params":[{"id":"fransofia_ward","question":"trash-to-bypass","yes":true},{"id":"fransofia_ward","question":"trash-to-bypass","yes":false}]},
+      {"title":"charlatan can get past the wall or let it stop the run","params":[{"id":"charlatan","question":"pay","yes":true},{"id":"charlatan","question":"pay","yes":false}]},
+      {"title":"baklan_bochkin can get past the wall or let it stop the run","params":[{"id":"baklan_bochkin","question":"power-counters-to-spend","yes":true},{"id":"baklan_bochkin","question":"power-counters-to-spend","yes":false}]}
+    ],
+    "assertions": [44,45,46,47,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::voluntary_passage_pays_the_printed_cost_and_checks_the_same_wall"],
+    "digest": "ab191488accb56e9180b99a7"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:27",
+    "variants": [
+      {"title":"backstitching can get past the wall or let it stop the run","params":[{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"backstitching","question":"trash-to-bypass-ice","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"fransofia_ward can get past the wall or let it stop the run","params":[{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"fransofia_ward","question":"trash-to-bypass","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"charlatan can get past the wall or let it stop the run","params":[{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"charlatan","question":"pay","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"baklan_bochkin can get past the wall or let it stop the run","params":[{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"baklan_bochkin","question":"power-counters-to-spend","@tests/matches/resourcesIce.test.ts:28:5":1,"@tests/matches/resourceBoard.ts:43:3":4}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::voluntary_passage_pays_the_printed_cost_and_checks_the_same_wall"],
+    "digest": "ab191488accb56e9180b99a7"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:51",
+    "title": "Bankhar replaces the chosen server’s end the run with net damage",
+    "params": [{"server":"hq"},{"server":"rd"},{"server":"archives"},{"server":"remote1"},{"server":"decline"}],
+    "assertions": [62,63,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::only_the_nominated_server_replaces_the_stop_with_damage"],
+    "digest": "1f3fd5c5a48e97a194c526f2"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:51",
+    "title": "Bankhar replaces the chosen server’s end the run with net damage",
+    "params": [{"@tests/matches/resourcesIce.test.ts:52:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:52:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:52:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:52:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:52:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:52:3":0,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesIce.test.ts:52:3":0,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesIce.test.ts:52:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:52:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:52:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:52:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:52:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:52:3":1,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesIce.test.ts:52:3":1,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesIce.test.ts:52:3":2,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:52:3":2,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:52:3":2,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:52:3":2,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:52:3":2,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:52:3":2,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesIce.test.ts:52:3":2,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesIce.test.ts:52:3":3,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:52:3":3,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:52:3":3,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:52:3":3,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:52:3":3,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:52:3":3,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesIce.test.ts:52:3":3,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesIce.test.ts:52:3":4,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:52:3":4,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:52:3":4,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:52:3":4,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:52:3":4,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:52:3":4,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesIce.test.ts:52:3":4,"@tests/matches/resourceBoard.ts:43:3":6}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::only_the_nominated_server_replaces_the_stop_with_damage"],
+    "digest": "1f3fd5c5a48e97a194c526f2"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:67",
+    "title": "Hunting Grounds prevents just the encounter ability on Tollbooth",
+    "params": [{"answer":"yes"},{"answer":"no"}],
+    "assertions": [73,74,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::preventing_the_toll_does_not_prevent_the_stop"],
+    "digest": "f02d098d943c1d47c871ea50"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:67",
+    "title": "Hunting Grounds prevents just the encounter ability on Tollbooth",
+    "params": [{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesIce.test.ts:68:3":0,"@tests/matches/resourceBoard.ts:43:3":7},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesIce.test.ts:68:3":1,"@tests/matches/resourceBoard.ts:43:3":7}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::preventing_the_toll_does_not_prevent_the_stop"],
+    "digest": "f02d098d943c1d47c871ea50"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:78",
+    "title": "Slipstream can transfer from R&D to another central and then jack out",
+    "params": [{"path":"rd"},{"path":"hq"},{"path":"jack-out"}],
+    "assertions": [86,89,90,91,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::a_transfer_after_passing_ice_preserves_damage_and_can_end_at_either_central"],
+    "digest": "9701311e282ed73eaf89fab9"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:78",
+    "title": "Slipstream can transfer from R&D to another central and then jack out",
+    "params": [{"@tests/matches/resourcesIce.test.ts:79:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:79:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:79:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:79:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:79:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:79:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:79:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:79:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:79:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:79:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:79:3":2,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:79:3":2,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:79:3":2,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:79:3":2,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:79:3":2,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::a_transfer_after_passing_ice_preserves_damage_and_can_end_at_either_central"],
+    "digest": "9701311e282ed73eaf89fab9"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:95",
+    "title": "An Underdome run with a newly rezzed wall earns a draw or removes a tag",
+    "params": [{"answer":"draw"},{"answer":"remove-tag"}],
+    "assertions": [103,104,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::rezzing_during_a_run_unlocks_either_end_of_action_phase_reward"],
+    "digest": "3758bb2e24f3e1e7dc4b28b1"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:95",
+    "title": "An Underdome run with a newly rezzed wall earns a draw or removes a tag",
+    "params": [{"@tests/matches/resourcesIce.test.ts:96:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:96:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:96:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:96:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:96:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:96:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:96:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:96:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:96:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:96:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::rezzing_during_a_run_unlocks_either_end_of_action_phase_reward"],
+    "digest": "3758bb2e24f3e1e7dc4b28b1"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:109",
+    "variants": [
+      {"title":"dean_lister buffs only the selected breaker and expires at the printed boundary","params":[{"id":"dean_lister"}]},
+      {"title":"the_helpful_ai buffs only the selected breaker and expires at the printed boundary","params":[{"id":"the_helpful_ai"}]}
+    ],
+    "assertions": [118,119,121,124,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::breaker_bonuses_expire_at_the_end_of_the_correct_run_or_turn"],
+    "digest": "d1a2ae96d7fd0738a1944e88"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:109",
+    "variants": [
+      {"title":"dean_lister buffs only the selected breaker and expires at the printed boundary","params":[{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":0},{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":1},{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":2},{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":3},{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":4},{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":5},{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":6},{"id":"dean_lister","@tests/matches/resourceBoard.ts:43:3":7}]},
+      {"title":"the_helpful_ai buffs only the selected breaker and expires at the printed boundary","params":[{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":0},{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":1},{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":2},{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":3},{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":4},{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":5},{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":6},{"id":"the_helpful_ai","@tests/matches/resourceBoard.ts:43:3":7}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::breaker_bonuses_expire_at_the_end_of_the_correct_run_or_turn"],
+    "digest": "d1a2ae96d7fd0738a1944e88"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:127",
+    "title": "Ghost Runner can pay Tollbooth’s tax and trigger Net Mercur even on failure",
+    "params": [{"answer":"credit"},{"answer":"draw"}],
+    "assertions": [138,139,140,141,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::a_failed_toll_run_still_rewards_the_first_stealth_payment"],
+    "digest": "92da13dc049db84c286f7868"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:127",
+    "title": "Ghost Runner can pay Tollbooth’s tax and trigger Net Mercur even on failure",
+    "params": [{"@tests/matches/resourcesIce.test.ts:128:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:128:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:128:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:128:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:128:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesIce.test.ts:128:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesIce.test.ts:128:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesIce.test.ts:128:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesIce.test.ts:128:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesIce.test.ts:128:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::a_failed_toll_run_still_rewards_the_first_stealth_payment"],
+    "digest": "92da13dc049db84c286f7868"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:145",
+    "title": "A successful HQ run unlocks Maxwell James to derez one remote barrier",
+    "assertions": [156,157,158,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::the_hq_success_unlocks_a_derez_on_one_of_two_remote_walls"],
+    "digest": "a6635fe7f34c49a1c22eac8e"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:145",
+    "title": "A successful HQ run unlocks Maxwell James to derez one remote barrier",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::the_hq_success_unlocks_a_derez_on_one_of_two_remote_walls"],
+    "digest": "a6635fe7f34c49a1c22eac8e"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:161",
+    "title": "Kongamato and Gbahali can break opposite ends of an altered ice",
+    "assertions": [165,171,172,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::two_different_resources_break_the_first_and_last_modified_subroutines"],
+    "digest": "1fce0937515298d3db1fa183"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:161",
+    "title": "Kongamato and Gbahali can break opposite ends of an altered ice",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::two_different_resources_break_the_first_and_last_modified_subroutines"],
+    "digest": "1fce0937515298d3db1fa183"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:176",
+    "variants": [
+      {"title":"logic_bomb trades its printed cost for safe passage on HQ","params":[{"id":"logic_bomb"}]},
+      {"title":"always_be_running trades its printed cost for safe passage on HQ","params":[{"id":"always_be_running"}]}
+    ],
+    "assertions": [185,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::passage_through_hq_spends_the_right_clicks_and_can_forbid_rez"],
+    "digest": "e5cd42762dbeaf304d62ac18"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:176",
+    "variants": [
+      {"title":"logic_bomb trades its printed cost for safe passage on HQ","params":[{"id":"logic_bomb","@tests/matches/resourceBoard.ts:43:3":0},{"id":"logic_bomb","@tests/matches/resourceBoard.ts:43:3":1},{"id":"logic_bomb","@tests/matches/resourceBoard.ts:43:3":2},{"id":"logic_bomb","@tests/matches/resourceBoard.ts:43:3":3},{"id":"logic_bomb","@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"always_be_running trades its printed cost for safe passage on HQ","params":[{"id":"always_be_running","@tests/matches/resourceBoard.ts:43:3":0},{"id":"always_be_running","@tests/matches/resourceBoard.ts:43:3":1},{"id":"always_be_running","@tests/matches/resourceBoard.ts:43:3":2},{"id":"always_be_running","@tests/matches/resourceBoard.ts:43:3":3},{"id":"always_be_running","@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"ddos trades its printed cost for safe passage on HQ","params":[{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":0},{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":1},{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":2},{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":3},{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":4},{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":5},{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":6},{"id":"ddos","@tests/matches/resourceBoard.ts:43:3":7}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::passage_through_hq_spends_the_right_clicks_and_can_forbid_rez"],
+    "digest": "e5cd42762dbeaf304d62ac18"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:176",
+    "title": "ddos trades its printed cost for safe passage on HQ",
+    "params": [{"id":"ddos"}],
+    "assertions": [182,185,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::passage_through_hq_spends_the_right_clicks_and_can_forbid_rez"],
+    "digest": "e5cd42762dbeaf304d62ac18"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:188",
+    "title": "The Crew reduces the encountered ice and then trashes it instead of breaking",
+    "assertions": [193,196,197,198,199,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::spending_to_weaken_then_trash_the_encountered_wall_takes_a_tag"],
+    "digest": "267aec0d030404d3804d7fe7"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:188",
+    "title": "The Crew reduces the encountered ice and then trashes it instead of breaking",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::spending_to_weaken_then_trash_the_encountered_wall_takes_a_tag"],
+    "digest": "267aec0d030404d3804d7fe7"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:202",
+    "title": "Masanori distinguishes the failed facecheck from the next successful run",
+    "assertions": [207,208,209,210,213,214,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::the_failed_facecheck_and_successful_follow_up_receive_distinct_rewards"],
+    "digest": "e6f515ec9ac749c99c451643"
+  },
+  {
+    "ts": "tests/matches/resourcesIce.test.ts:202",
+    "title": "Masanori distinguishes the failed facecheck from the next successful run",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_ice.rs::the_failed_facecheck_and_successful_follow_up_receive_distinct_rewards"],
+    "digest": "e6f515ec9ac749c99c451643"
+  }
+]

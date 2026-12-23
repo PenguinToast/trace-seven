@@ -37,6 +37,10 @@ pub(crate) struct Stack {
     pub(crate) cascades: Option<Box<crate::run::cascade::Log>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pending: Vec<Pending>,
+    /// Only a granted play still awaiting its announcement needs to
+    /// remember the authorizing instruction across payment prompts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    grants: Vec<(u64, Origin)>,
     /// Only an explicitly designated public effect in the current decision
     /// may own a delayed cleanup. Usually at most one play is resolving.
     #[serde(skip)]
@@ -48,6 +52,20 @@ pub(crate) struct Stack {
 }
 
 impl crate::Game {
+    /// Capture the granting action before starting the child's separate
+    /// activation. Ordinary click plays never call this path.
+    pub(crate) fn start_granted_play(&mut self, uid: crate::Uid) {
+        let grant = self.queue.origin();
+        self.start_source(uid, Cause::Play);
+        if self.activity.is_some()
+            && let (Some(grant), Some(play)) = (grant, self.queue.origin())
+            && matches!(play.cause, Cause::Play(card) if card.uid == uid)
+            && matches!(grant.cause, Cause::Play(card) | Cause::Subroutine(card) | Cause::Card(card) if card.uid != uid)
+        {
+            self.queue.grants.push((play.invocation, grant));
+        }
+    }
+
     /// A play remains responsible for its continuous effects between
     /// decisions, including after a run ends and while a nested play runs.
     /// Only the closing instruction for that physical copy owns its origin.
@@ -133,6 +151,11 @@ impl crate::Game {
 }
 
 impl Scope {
+    pub(crate) fn receipts(&self) -> impl Iterator<Item = Receipt> {
+        std::iter::once(Receipt::Invocation(self.origin.invocation))
+            .chain(self.parent.map(Receipt::Event))
+    }
+
     fn new(origin: Origin, parent: Option<EventId>) -> Self {
         Self {
             origin,
@@ -200,6 +223,7 @@ impl Stack {
                 invocation: self.next(),
                 cause: activation.cause,
                 public_slot: activation.public_slot,
+                face: 0,
             },
             parent,
         )
@@ -207,6 +231,12 @@ impl Stack {
 
     pub(crate) fn current_parent(&self) -> Option<EventId> {
         self.current.and_then(|scope| scope.parent)
+    }
+
+    pub(super) fn take_grant(&mut self) -> Option<Origin> {
+        let child = self.origin()?.invocation;
+        let index = self.grants.iter().position(|(play, _)| *play == child)?;
+        Some(self.grants.swap_remove(index).1)
     }
 
     pub(super) fn announced(&mut self, id: EventId) {
@@ -330,6 +360,7 @@ impl Stack {
                 invocation: self.next(),
                 cause: Cause::Rule(Rule::Action),
                 public_slot: false,
+                face: 0,
             });
         JournalEntry {
             id: EventId(self.next()),
@@ -351,10 +382,12 @@ impl Stack {
         self.current
             .iter()
             .chain(self.pending.iter().filter_map(|p| p.scope.as_ref()))
-            .flat_map(|s| {
-                std::iter::once(Receipt::Invocation(s.origin.invocation))
-                    .chain(s.parent.map(Receipt::Event))
-            })
+            .flat_map(Scope::receipts)
+            .chain(
+                self.grants
+                    .iter()
+                    .map(|(_, o)| Receipt::Invocation(o.invocation)),
+            )
             .chain(
                 self.pending
                     .iter()
@@ -493,6 +526,20 @@ impl Stack {
         }
     }
 
+    /// An instruction that follows completion can still be caused by the
+    /// original play, even though it no longer acts on the resolving copy.
+    /// Preserve the invocation and parent without identifying a new slot.
+    pub(crate) fn push_after_play(&mut self, task: Task) {
+        let mut scope = self.current;
+        if let Some(current) = &mut scope
+            && let Cause::Play(card) = current.origin.cause
+        {
+            current.origin.cause = Cause::PrintOnly(card);
+            current.origin.public_slot = false;
+        }
+        self.pending.push(Pending { task, scope });
+    }
+
     pub(crate) fn push(&mut self, task: Task) {
         self.pending.push(Pending {
             task,
@@ -541,6 +588,8 @@ impl Stack {
     }
     pub(crate) fn clear(&mut self) {
         self.pending.clear();
+        // A lethal additional cost can end the game before announcement.
+        self.grants.clear();
     }
     pub(crate) fn get(&self, i: usize) -> Option<&Task> {
         self.pending.get(i).map(|p| &p.task)

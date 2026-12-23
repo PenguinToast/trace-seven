@@ -166,6 +166,7 @@ fn set_aside_access_inside_a_replacement_is_independent_of_the_breach_counter() 
     let mut g = table();
     install(&mut g, "akamatsu_mem_chip");
     let play = printed(&mut g, "khusyuk");
+    g.begin_recording();
     let first = g.corp.deck[0].uid;
     g.apply(play).unwrap();
     let price = Action::Runner(crate::runner::Choice::Amount(1));
@@ -176,6 +177,20 @@ fn set_aside_access_inside_a_replacement_is_independent_of_the_breach_counter() 
         g.apply(Action::Continue).unwrap();
     }
     g.apply(price).unwrap();
+    let aside: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| match &entry.fact {
+            crate::Occurrence::SetAside {
+                side: Corp,
+                ids,
+                batch: true,
+            } => Some(ids.as_slice()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(aside, [&[id("hedge_fund").unwrap()][..]]);
     let mut g = restore(&g);
     let menu = g.apply_and_offer(Action::Select(first)).unwrap();
     assert!(g.run.is_some());
@@ -353,6 +368,53 @@ fn all_grip_cards_move_before_a_trash_reaction_and_the_payout_waits() {
 }
 
 #[test]
+fn program_trash_pays_once_for_the_whole_selection_after_restore() {
+    for (print, base) in [
+        ("freelance_coding_contract", 0),
+        ("reboot_freelance_coding_contract", 2),
+    ] {
+        let mut g = table();
+        let play = printed(&mut g, print);
+        for card in &mut g.runner.hand[1..=2] {
+            card.id = id("cache").unwrap();
+        }
+        let targets = [g.runner.hand[1].uid, g.runner.hand[2].uid];
+        g.apply(play).unwrap();
+        let mut none = restore(&g);
+        let before = none.runner.credits;
+        none.apply(Action::Answer(false)).unwrap();
+        assert_eq!(none.runner.credits, before + base);
+        g.apply(Action::Select(targets[0])).unwrap();
+        let mut branch = restore(&g);
+        branch.begin_recording();
+        branch.apply(Action::Select(targets[1])).unwrap();
+        assert_eq!(branch.runner.credits, before + base + 4);
+        let facts = &branch.activity().events;
+        let trashed: Vec<_> = facts
+            .iter()
+            .filter_map(|e| match e.fact {
+                crate::Occurrence::Trash {
+                    card,
+                    from: crate::Location::Hand,
+                    by: Runner,
+                    ..
+                } => Some(card.uid),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(trashed, targets);
+        let amounts: Vec<_> = facts
+            .iter()
+            .filter_map(|e| match &e.fact {
+                crate::Occurrence::Credits(tx) => Some(tx.delta),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(amounts, [base + 4]);
+    }
+}
+
+#[test]
 fn naming_offers_the_same_public_menu_with_an_empty_or_loaded_heap() {
     let mut g = table();
     g.active = Corp;
@@ -370,7 +432,11 @@ fn naming_offers_the_same_public_menu_with_an_empty_or_loaded_heap() {
     g.apply(play).unwrap();
     assert_eq!(empty.actions(), g.actions());
     let mut g = restore(&g);
-    g.apply(Action::Name(id("sure_gamble").unwrap())).unwrap();
+    let named = id("sure_gamble").unwrap();
+    g.begin_recording();
+    g.apply(Action::Name(named)).unwrap();
+    assert!(matches!(g.activity().events[0].fact,
+        crate::Occurrence::NamedCard { side: Corp, print } if print == named));
     assert_eq!(g.runner.discard.len(), 1);
     assert_eq!(g.runner.discard[0].id.name(), "legwork");
     assert_eq!(g.runner.removed.len(), 2);
@@ -383,6 +449,56 @@ fn operation(g: &mut Game, name: &str) {
     let op = printed(g, name);
     g.corp.credits = id(name).unwrap().card().cost.unwrap_or(0).max(10);
     g.apply(op).unwrap();
+}
+
+#[test]
+fn deferred_click_losses_stack_and_resolve_once_after_the_start_window() {
+    for refund in [false, true] {
+        let mut g = table();
+        g.side = Corp;
+        g.active = Corp;
+        g.corp.clicks = 3;
+        g.corp.credits = 30;
+        let policy = install(&mut g, "mca_austerity_policy");
+        g.piece_mut(policy).unwrap().power = 2;
+        if refund {
+            install(&mut g, "adjusted_chronotype");
+        }
+        g.apply(Action::Ability {
+            uid: policy,
+            index: 0,
+        })
+        .unwrap();
+        for _ in 0..2 {
+            if g.phase == Phase::Action {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Action);
+        let play = printed(&mut g, "load_testing");
+        g.apply(play).unwrap();
+        assert_eq!(g.runner.start_loss, 2);
+        assert_eq!(g.piece(policy).unwrap().power, 3);
+
+        g.begin_turn(Runner).unwrap();
+        assert_eq!(g.runner.clicks, 4);
+        g.apply(Action::Continue).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.runner.clicks, 4);
+        g.begin_recording();
+        g.apply(Action::Continue).unwrap();
+        assert_eq!(g.runner.clicks, 2 + u8::from(refund));
+        assert_eq!(g.runner.start_loss, 0);
+        assert!(g.activity().events.iter().any(|entry| matches!(
+            entry.fact,
+            crate::Occurrence::Clicks {
+                side: Runner,
+                amount: -2,
+                spent: false
+            }
+        )));
+    }
 }
 
 #[test]
@@ -516,6 +632,7 @@ fn wagers_do_not_debit_the_pool_or_change_the_opponents_view_before_the_guess() 
     let card = printed(&mut g, "push_your_luck");
     g.apply(card).unwrap();
     let before = g.runner.credits;
+    g.begin_recording();
     let mut other = g.clone();
     g.apply(Action::Bid(1)).unwrap();
     other.apply(Action::Bid(4)).unwrap();
@@ -523,9 +640,28 @@ fn wagers_do_not_debit_the_pool_or_change_the_opponents_view_before_the_guess() 
         crate::view::view(&g, Corp, &g.actions()),
         crate::view::view(&other, Corp, &other.actions())
     );
+    for state in [&g, &other] {
+        assert!(
+            !state
+                .activity()
+                .events
+                .iter()
+                .any(|entry| matches!(entry.fact, crate::Occurrence::Wager { .. }))
+        );
+    }
     let mut g = restore(&g);
     assert_eq!(g.runner.credits, before);
+    let sealed = g.disclosure();
+    g.begin_recording();
     g.apply(Action::Answer(true)).unwrap();
+    assert!(!g.reversible_since(sealed));
+    assert!(matches!(
+        g.activity().events[0].fact,
+        crate::Occurrence::Wager {
+            bid: 1,
+            guess: crate::WagerGuess::Parity { odd: true }
+        }
+    ));
     other.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.credits, before - 1);
     assert_eq!(other.runner.credits, before + 4);
@@ -1463,6 +1599,10 @@ fn terminal_trace_resumes_after_the_first_bid_and_a_tie_is_a_failure() {
     assert_eq!(losses.len(), 1);
     assert_eq!(losses[0].origin.invocation, play.origin.invocation);
     assert_eq!(losses[0].parent, Some(play.id));
+    assert_eq!(
+        losses[0].origin.cause,
+        crate::Cause::PrintOnly(play.origin.cause.source().unwrap())
+    );
     assert_eq!(tied.runner.tags, 0);
     assert_eq!(tied.corp.clicks, 0);
     assert_eq!(tied.runner.credits, 7);
@@ -1678,6 +1818,7 @@ fn a_free_nonvirus_install_returns_only_the_same_program_on_run_end() {
     let program = g.runner.deck[0].uid;
     let virus = g.runner.deck[1].uid;
     let play = printed(&mut g, "beta_build");
+    g.begin_recording();
     g.apply(play).unwrap();
     assert!(
         !g.actions()
@@ -1689,9 +1830,21 @@ fn a_free_nonvirus_install_returns_only_the_same_program_on_run_end() {
     assert!(g.rig.iter().any(|p| p.uid == program));
     g.apply(Action::Runner(runner::Choice::Run("archives".into())))
         .unwrap();
+    let original = crate::Source::from(g.piece(program).unwrap());
+    let play_origin = g.run.as_ref().unwrap().initiating_play().unwrap();
     let mut g = restore(&g);
+    g.begin_recording();
     run::finish(&mut g).unwrap();
     g.settle().unwrap();
+    assert!(g.activity().events.iter().any(|entry| {
+        entry.origin == play_origin
+            && matches!(
+                entry.fact,
+                crate::Occurrence::Returned { card, hand: None, public: true, .. }
+                    if card == original
+            )
+    }));
+    assert_ne!(g.runner.deck[0].handle, original.handle);
     assert!(g.rig.iter().all(|p| p.uid != program));
     assert_eq!(g.runner.deck[0].uid, program);
     assert!(g.runner.deck.iter().any(|p| p.uid == virus));

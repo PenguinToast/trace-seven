@@ -11,6 +11,12 @@ enum TrashCause {
     HostLost,
 }
 
+#[derive(Default)]
+struct TrashGroup {
+    corp: Vec<crate::triggers::CorpInstruction>,
+    runner: Vec<runner::Trigger>,
+}
+
 impl Piece {
     pub(crate) fn fixed_installation(&self) -> bool {
         self.rezzed
@@ -87,11 +93,11 @@ impl Piece {
         Ok(())
     }
 
-    pub(crate) fn spend_advancement(&mut self, count: u8) -> Result<()> {
-        if self.advancement < i16::from(count) {
+    pub(crate) fn spend_advancement(&mut self, count: i16) -> Result<()> {
+        if count < 0 || self.advancement < count {
             return Err("Insufficient advancement counters");
         }
-        self.advancement -= i16::from(count);
+        self.advancement -= count;
         self.advancement_spent = self.advancement == 0;
         Ok(())
     }
@@ -138,6 +144,7 @@ impl Player {
             removed: Vec::new(),
             credits: 5,
             clicks: 0,
+            start_loss: 0,
             tags: 0,
             points: 0,
             core: 0,
@@ -717,10 +724,25 @@ impl Game {
         self.handle(card)
     }
     pub(crate) fn spend_power(&mut self, uid: Uid, count: u8) -> Result<()> {
+        self.spend_power_for(uid, count, None)
+    }
+
+    pub(crate) fn spend_power_for(
+        &mut self,
+        uid: Uid,
+        count: u8,
+        purpose: Option<CounterPurpose>,
+    ) -> Result<()> {
         let p = self.piece_mut(uid).ok_or("Missing power target")?;
         p.spend_power(count)?;
         let (card, remaining) = (Source::from(&*p), p.power);
-        self.record_counter(card, CounterKind::Power, -i16::from(count), remaining);
+        self.record_counter_for(
+            card,
+            CounterKind::Power,
+            -i16::from(count),
+            remaining,
+            purpose,
+        );
         Ok(())
     }
 
@@ -1020,6 +1042,7 @@ impl Game {
                         deck: seat,
                         ids: seen.collect(),
                         public_count: false,
+                        revealed: false,
                     },
                 );
                 if self
@@ -1612,8 +1635,9 @@ impl Game {
         self.offer_damage(None, amount, kind, crate::prevention::After::Continue)
     }
 
+    #[cfg(test)]
     pub(crate) fn suffer_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
-        self.suffer_damage_with(amount, kind, &[])
+        self.suffer_damage_with(amount, kind, &[], None)
     }
 
     pub(crate) fn suffer_damage_with(
@@ -1621,6 +1645,7 @@ impl Game {
         amount: usize,
         kind: Damage,
         selected: &[Uid],
+        formula: Option<crate::cards::behavior::DamageFormula>,
     ) -> Result<DamageReport> {
         let core = kind == Damage::Core;
         let installed_source = self.activity.is_some()
@@ -1647,6 +1672,7 @@ impl Game {
                 let hit = self.record_occurrence(Occurrence::Damage {
                     kind,
                     amount,
+                    formula,
                     installed_source,
                     lethal: true,
                     lost: Vec::new(),
@@ -1696,6 +1722,7 @@ impl Game {
             self.record_occurrence(Occurrence::Damage {
                 kind,
                 amount,
+                formula,
                 installed_source,
                 lethal: false,
                 lost,
@@ -1934,31 +1961,44 @@ impl Game {
     /// Remove a physical card as a cost or an effect. Capture its original
     /// location before detaching it can also clear a server or end access.
     pub(crate) fn remove_from_game(&mut self, uid: Uid) -> Result<()> {
+        self.remove_with_reason(uid, crate::cards::Removal::Cleanup)
+    }
+
+    pub(crate) fn remove_with_reason(
+        &mut self,
+        uid: Uid,
+        reason: crate::cards::Removal,
+    ) -> Result<()> {
         let from = self.location_before_move(uid);
         if self.accessed_card() == Some(uid) {
             crate::run::finish_access(self, uid)?;
         }
         let card = self.detach(uid)?;
-        self.place_removed(card, from, false);
+        self.place_removed(card, from, reason);
         Ok(())
     }
 
     /// Public removal is distinct from storage for deferred cards or
     /// temporary copies. A play that removes itself resolves exactly once,
     /// since FinishPlay will no longer find it in the resolving pile.
-    pub(crate) fn place_removed(&mut self, mut card: Piece, from: crate::Location, announce: bool) {
+    pub(crate) fn place_removed(
+        &mut self,
+        mut card: Piece,
+        from: crate::Location,
+        reason: crate::cards::Removal,
+    ) {
         let source = crate::Source::from(&card);
         card.faceup = true;
         card.rezzed = false;
         self.player_mut(card.id.card().side).removed.push(card);
         if from == crate::Location::Resolving {
-            self.record_resolution(source, true, 0);
+            self.record_resolution(source, Some(reason), 0);
         } else {
             self.record_occurrence(crate::Occurrence::Removed {
                 card: source,
                 from,
                 public: true,
-                announce,
+                reason,
             });
         }
     }
@@ -2006,6 +2046,35 @@ impl Game {
             self.returned_card(p, card, public, true);
         }
         Ok(price)
+    }
+
+    /// Link to the installed copy before its handle rotates. Uninstall
+    /// replacements can remove that copy instead, in which case no card
+    /// actually returned to the stack.
+    pub(crate) fn return_to_stack(&mut self, uid: Uid, bottom: bool) -> Result<bool> {
+        let p = self.piece(uid).ok_or("Missing installed card")?;
+        let card = Source::from(p);
+        let public = p.faceup || p.rezzed;
+        if let Some(mut piece) = self.leave_play(uid)? {
+            self.record_occurrence(Occurrence::Returned {
+                card,
+                public,
+                hand: None,
+                reported: true,
+            });
+            self.rotate(&mut piece);
+            piece.faceup = false;
+            piece.rezzed = false;
+            piece.host = None;
+            if bottom {
+                self.runner.deck.push(piece);
+            } else {
+                self.runner.deck.insert(0, piece);
+            }
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     }
 
     /// The placement itself carries a private link to the old hand copy.
@@ -2253,7 +2322,7 @@ impl Game {
         targets: Vec<Uid>,
         reveal: bool,
     ) -> Result<()> {
-        let mut remaining = Vec::new();
+        let mut group = TrashGroup::default();
         for uid in targets {
             if self
                 .servers
@@ -2266,15 +2335,16 @@ impl Game {
                     uid,
                     reveal,
                     TrashCause::Direct,
-                    Some(&mut remaining),
+                    Some(&mut group),
                 )?;
             }
         }
-        if !remaining.is_empty() {
+        runner::queue_observers(self, group.runner)?;
+        if !group.corp.is_empty() {
             self.queue.push(crate::effects::Task::Triggers {
                 event: Event::InstalledCorpTrashHere,
                 subject: None,
-                remaining,
+                remaining: group.corp,
             });
         }
         Ok(())
@@ -2323,7 +2393,7 @@ impl Game {
         uid: Uid,
         reveal: bool,
         cause: TrashCause,
-        local_group: Option<&mut Vec<crate::triggers::CorpInstruction>>,
+        mut local_group: Option<&mut TrashGroup>,
     ) -> Result<Option<EventRef>> {
         if actor.is_some() && self.piece(uid).is_some_and(Piece::immune_to_trash) {
             return Ok(None);
@@ -2483,8 +2553,8 @@ impl Game {
                 .filter(|p| p.rezzed && !self.suppressed(p.uid) && self.matches_trigger(p, event))
                 .map(|p| p.uid)
                 .collect::<Vec<_>>();
-            if let Some(group) = local_group {
-                group.extend(observers.into_iter().map(|source| {
+            if let Some(group) = local_group.as_deref_mut() {
+                group.corp.extend(observers.into_iter().map(|source| {
                     crate::triggers::CorpInstruction {
                         source,
                         event,
@@ -2506,23 +2576,25 @@ impl Game {
                 .piece(uid)
                 .is_some_and(|p| p.id.card().side == Side::Corp);
         let first_interference = first_corp && !self.stolen_this_turn;
-        runner::observe(
-            self,
-            &[
-                first_corp.then_some(Event::FirstCorpCardTrashedByRunner),
-                first_interference.then_some(Event::FirstInterference),
-                first_equipment.then_some(Event::FirstEquipmentTrashed),
-                first_event.then_some(Event::FirstEventTrashed),
-                first_rig.then_some(Event::FirstRigTrash),
-                first_own.then_some(Event::FirstTrashedOwn),
-                program.then_some(Event::InstalledProgramTrashed),
-                corp_installed.then_some(Event::InstalledCorpTrashed),
-                central_trash.then_some(Event::CorpTrashedDuringCentralRun),
-                trashed_corp.then_some(Event::RunnerTrashedCorp),
-                hardware.then_some(Event::RunnerTrashedHardware),
-                (cause == TrashCause::Cost && own).then_some(Event::PaidTrash),
-            ],
-        )?;
+        let events = [
+            first_corp.then_some(Event::FirstCorpCardTrashedByRunner),
+            first_interference.then_some(Event::FirstInterference),
+            first_equipment.then_some(Event::FirstEquipmentTrashed),
+            first_event.then_some(Event::FirstEventTrashed),
+            first_rig.then_some(Event::FirstRigTrash),
+            first_own.then_some(Event::FirstTrashedOwn),
+            program.then_some(Event::InstalledProgramTrashed),
+            corp_installed.then_some(Event::InstalledCorpTrashed),
+            central_trash.then_some(Event::CorpTrashedDuringCentralRun),
+            trashed_corp.then_some(Event::RunnerTrashedCorp),
+            hardware.then_some(Event::RunnerTrashedHardware),
+            (cause == TrashCause::Cost && own).then_some(Event::PaidTrash),
+        ];
+        if let Some(group) = local_group {
+            runner::collect_observers(self, &events, movement, &mut group.runner);
+        } else {
+            runner::observe(self, &events)?;
+        }
         if grip_or_stack
             && cause != TrashCause::GripBatch
             && self.runner.discard.last().is_some_and(|p| p.uid == uid)

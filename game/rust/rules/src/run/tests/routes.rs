@@ -104,7 +104,10 @@ fn bypass_spends_only_stealth_and_avoids_unbroken_damage() {
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Bypass);
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Answer(true)).unwrap();
+    assert!(g.activity().events.iter().any(|e| matches!(e.fact,
+        crate::Occurrence::Bypassed { ice, public: true } if ice.print.name() == "tithe")));
     assert_eq!(g.piece(killer).unwrap().used, Some(g.serial));
     assert_eq!(g.piece(battery).unwrap().credits, 2);
     assert_eq!(g.runner.credits, credits);

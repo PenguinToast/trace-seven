@@ -72,6 +72,7 @@ pub(super) fn offer(g: &mut Game, source: Uid, progress: Progress) -> Result<()>
                 .iter()
                 .filter(|s| !crate::run::central(&s.id) && !s.root.is_empty() && !s.ice.is_empty())
                 .count();
+            g.record_reminder(crate::Occurrence::PlayRepeats(n));
             if n == 0 {
                 return Ok(());
             }

@@ -923,6 +923,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 kinds: crate::selection::CARD_TYPES,
                 prompt: Some("Choose a card type"),
                 then: |g, prediction| {
+                    g.announce_type(prediction);
                     let Some((uid, print)) = g.reveal_top(Side::Runner) else {
                         return Ok(());
                     };
@@ -1208,6 +1209,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             g.queue(&[
                                 Effect::LoseClicks(Side::Runner, 1),
                                 Effect::LookTop {
+                                    revealed: false,
                                     pile: Side::Corp,
                                     count: 1,
                                 },
@@ -1262,6 +1264,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         prompt: Prompt::Message(Key("Look at the top card of R&D?")),
                         yes: Branch::new(Label::Answer, |g| {
                             g.queue(&[Effect::LookTop {
+                                revealed: false,
                                 pile: Side::Corp,
                                 count: 1,
                             }])
@@ -1323,6 +1326,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Key("Top of stack")),
                     yes: Branch::new(Label::Answer, |g| {
                         g.queue(&[Effect::LookTop {
+                            revealed: false,
                             pile: Side::Runner,
                             count: 1,
                         }])
@@ -1727,7 +1731,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::FirstTagEscape,
                 Effect::Runner(RunnerEffect::DiscountInstall {
                     review_target: false,
-                    cards: crate::selection::GripInstall::Any,
+                    cards: crate::selection::GripInstall::UpTo(1),
                     amount: 1,
                 }),
             )],
@@ -1757,7 +1761,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
                         if g.count(crate::behavior::Count::SourcePower) >= 3 {
-                            g.remove_from_game()?;
+                            g.remove_from_game(crate::Removal::Cleanup)?;
                         }
                         Ok(())
                     })

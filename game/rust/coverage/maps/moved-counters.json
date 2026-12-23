@@ -1,0 +1,19 @@
+[
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:580",
+    "title": "Hearts and Minds distinguishes a hidden donor from its own bonus placement",
+    "assertions": [
+      587,
+      588,
+      590,
+      593,
+      598,
+      599,
+      603
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::moving_advancement_names_the_ability_without_exposing_its_hidden_donor"
+    ],
+    "digest": "494ce709bee045924e12db6f"
+  }
+]

@@ -938,7 +938,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "whizzard_master_gamer",
         &Definition {
-            modifiers: &[Modifier::TrashCredits(3)],
+            modifiers: &[Modifier::ActualTrashCredits(3)],
             ..Definition::EMPTY
         },
     ),

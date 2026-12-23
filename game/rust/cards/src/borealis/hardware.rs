@@ -37,6 +37,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "time_bomb",
         &Definition {
+            modifiers: &[Modifier::TrashOnSabotage],
             requires: &[Condition::AnyCentral("Successful run")],
             timing: crate::eligibility::Timing {
                 charge_at_start: Some(2),

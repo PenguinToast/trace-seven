@@ -351,7 +351,7 @@ fn nightmare_archive(_: &Context) -> Decision {
                 }),
             },
             |game| {
-                game.remove_from_game()?;
+                game.remove_from_game(crate::Removal::Cleanup)?;
                 game.damage(1, Damage::Core)
             },
         ),

@@ -4,21 +4,41 @@
 use super::{EventRef, Game, Location, Occurrence, PrintId, Side};
 
 impl Game {
-    pub(crate) fn look_at_top(&mut self, side: Side, deck: Side, n: usize, public_count: bool) {
+    /// A private selection may disclose a prefix to its chooser without
+    /// granting a separate, persistent look in the replay.
+    pub(crate) fn note_prefix(&mut self, side: Side, deck: Side, n: usize) {
         let cards = match deck {
             Side::Corp => &self.corp.deck,
             Side::Runner => &self.runner.deck,
         };
-        let seen = &mut self.looks[side as usize];
-        let first = seen.len();
-        seen.extend(cards.iter().take(n).map(|p| (deck, p.id)));
+        self.looks[side as usize].extend(cards.iter().take(n).map(|p| (deck, p.id)));
+    }
+
+    pub(crate) fn look_at_top(&mut self, side: Side, deck: Side, n: usize, public_count: bool) {
+        self.inspect_prefix(side, deck, n, public_count, false);
+    }
+
+    pub(crate) fn inspect_prefix(
+        &mut self,
+        side: Side,
+        deck: Side,
+        n: usize,
+        public_count: bool,
+        revealed: bool,
+    ) {
+        let first = self.looks[side as usize].len();
+        self.note_prefix(side, deck, n);
         if self.activity.is_some() {
-            let ids = seen[first..].iter().map(|&(_, id)| id).collect();
+            let ids = self.looks[side as usize][first..]
+                .iter()
+                .map(|&(_, id)| id)
+                .collect();
             self.record_occurrence(Occurrence::Look {
                 side,
                 deck,
                 ids,
                 public_count,
+                revealed,
             });
         }
     }

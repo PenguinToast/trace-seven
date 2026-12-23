@@ -303,6 +303,46 @@ fn archives_recovery_is_private_and_does_not_replace_an_identical_copy() {
 }
 
 #[test]
+fn a_terminal_grandchild_cancels_only_the_remaining_operation_choices() {
+    for grant in [
+        None,
+        Some("accelerated_diagnostics"),
+        Some("consulting_visit"),
+    ] {
+        let mut g = corp();
+        g.runner.tags = 1;
+        g.corp.credits = 30;
+        let parent = g.corp.hand[0].uid;
+        let first = g.corp.hand[1].uid;
+        let untouched = g.corp.hand[2].uid;
+        g.corp.hand[1].id = id(grant.unwrap_or("ipo")).unwrap();
+        let terminal = if grant.is_some() {
+            g.corp.deck[0].id = id("ipo").unwrap();
+            g.corp.deck[0].uid
+        } else {
+            first
+        };
+        let other_top = g.corp.deck[1].uid;
+        launch(&mut g, "subcontract");
+        step(&mut g, Action::Select(first));
+        if grant.is_some() {
+            step(&mut g, Action::Select(terminal));
+        }
+        assert_eq!(g.corp.clicks, 0, "{grant:?}");
+        assert_eq!(g.phase, Phase::End, "{grant:?}");
+        assert!(g.corp.hand.iter().any(|p| p.uid == untouched));
+        assert!(g.corp.deck.iter().any(|p| p.uid == other_top));
+        assert!(g.corp.resolving.is_empty() && g.queue.is_empty());
+        let resolved: Vec<_> = g.corp.discard.iter().map(|p| p.uid).collect();
+        if grant.is_some() {
+            assert_eq!(resolved, [terminal, first, parent]);
+        } else {
+            assert_eq!(resolved, [terminal, parent]);
+        }
+    }
+}
+
+#[test]
 fn nested_operation_uses_the_selected_hedge_fund_and_charges_its_cost_once() {
     for name in [
         "accelerated_diagnostics",
@@ -324,6 +364,18 @@ fn nested_operation_uses_the_selected_hedge_fund_and_charges_its_cost_once() {
         assert_eq!(g.corp.credits, before + 4, "{name}");
         assert!(g.corp.discard.iter().any(|p| p.uid == target));
         if name == "consulting_visit" {
+            let parent = id(name).unwrap();
+            assert!(g.activity().events.iter().any(|e| matches!(
+                e.fact,
+                Occurrence::Played {
+                    card,
+                    from: Location::Other,
+                    grant: Some(grant),
+                    ..
+                } if card.uid == target
+                    && matches!(grant.cause, crate::Cause::Play(source) if source.print == parent)
+                    && grant.invocation != e.origin.invocation
+            )));
             assert!(g.activity().events.iter().any(|e| matches!(
                 e.fact,
                 Occurrence::Reveal {

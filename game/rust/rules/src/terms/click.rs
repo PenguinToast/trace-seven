@@ -213,7 +213,7 @@ impl Game {
             review: self.review_offer(p, direct),
             ..Default::default()
         };
-        if direct && p.id.card().kind == Kind::Program {
+        if direct {
             if placement.replaces.is_empty() {
                 placement.rig_hosts = runner::program_hosts::choices(self, p, 0)
                     .map(|(host, price)| (host.uid, price))

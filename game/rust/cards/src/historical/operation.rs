@@ -199,7 +199,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "hangeki",
         &Definition {
             requires: &[Condition::TrashedCorpLastTurn, Condition::TargetAvailable],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Access",
                 purpose: "",
@@ -644,7 +644,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "wake_up_call",
         &Definition {
             requires: &[Condition::TrashedCorpLastTurn, Condition::TargetAvailable],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Choose a card",
                 purpose: "",
@@ -666,7 +666,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "threat_assessment",
         &Definition {
             requires: &[Condition::TrashedCorpLastTurn, Condition::TargetAvailable],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Choose a card",
                 purpose: "",
@@ -707,7 +707,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "riot_suppression",
         &Definition {
             requires: &[Condition::TrashedCorpLastTurn],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             triggers: &[when(Event::Played, |_| {
                 use crate::behavior::{Branch, Choice, Label, Prompt};
                 Decision::Choose(Choice {
@@ -1007,7 +1007,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "genotyping",
         &Definition {
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             play: &[
                 Effect::TrashTop,
                 Effect::TrashTop,
@@ -1019,7 +1019,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "distract_the_masses",
         &Definition {
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| g.gain(Side::Runner, 2))
             })],
@@ -1089,7 +1089,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "preemptive_action",
         &Definition {
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.remove_from_game())
+                Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
             })],
             play: &[Effect::Corp(CorpEffect::Batch(Batch::RecycleArchives(3)))],
             ..Definition::EMPTY
@@ -1385,7 +1385,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     let n =
                         u8::try_from(g.count(Count::RunnerAgendas)).map_err(|_| "Click limit")?;
                     g.gain_clicks(Side::Corp, n)?;
-                    g.remove_from_game()
+                    g.remove_from_game(crate::Removal::Cleanup)
                 })
             })],
             ..Definition::EMPTY
@@ -1448,7 +1448,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "load_testing",
         &Definition {
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.change_next_clicks(-1))
+                Decision::Apply(|g| g.lose_clicks_at_start(trace7_catalog::Side::Runner, 1))
             })],
             ..Definition::EMPTY
         },

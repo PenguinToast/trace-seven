@@ -102,12 +102,9 @@ impl Seat<'_> {
         if !wall.stop && wall.tax <= bank as f64 {
             return 1.;
         }
-        let ice = s
-            .room
-            .ice
-            .iter()
-            .chain(s.layer)
-            .filter(|p| defense::stop(p));
+        let change = s
+            .layer
+            .map_or(defense::Layer::Current, defense::Layer::Outside);
         let mut chances = [0_usize; 4];
         for &id in list.keys() {
             let Some(_) = definition(id).and_then(|d| d.breaker) else {
@@ -121,21 +118,12 @@ impl Seat<'_> {
                 id: Some(id),
                 ..Seen::default()
             };
-            let mut total = 1 + i64::from(id.card().cost.unwrap_or(0));
-            let feasible = ice.clone().all(|p| {
-                let price = self
-                    .route_price(p)
-                    .into_iter()
-                    .chain(self.breaker_price(&tool, p))
-                    .min();
-                if let Some(price) = price {
-                    total += price;
-                    total <= bank
-                } else {
-                    false
-                }
-            });
-            if !feasible {
+            // Include the proposed layer, even if its stop depends on the
+            // Runner's credits. A tool for a different class cannot answer
+            // it simply because it has no unconditional end-run row.
+            let guard = self.price_defense(s.room, wall.paid, change, Some(&tool));
+            let total = 1 + i64::from(id.card().cost.unwrap_or(0)) + guard.tax.ceil() as i64;
+            if guard.stop || total > bank {
                 continue;
             }
             if self.memory.knowledge.held(id.name()) {
@@ -160,7 +148,7 @@ impl Seat<'_> {
 
     fn forecast(&self, start: Start<'_>, agendas: &[&Seen], current: bool) -> Option<(f64, f64)> {
         let guard = self.coverage_after(start.room, i64::MAX / 2, start.layer);
-        if !guard.stop && guard.tax < 2. {
+        if !guard.stop && guard.tax < 1.3 {
             return None;
         }
         let mut best = None;
@@ -239,12 +227,22 @@ impl Seat<'_> {
             .map(|(i, a)| (i, self.rank(a)))
             .collect();
         order.sort_by_key(|&(_, rank)| std::cmp::Reverse(rank));
-        let (current, _) = *order.first()?;
+        let (current, rank) = *order.first()?;
         let a = &acts[current];
-        if !matches!(a.kind, "credit" | "draw")
-            && !(a.kind == "play"
-                && printed(a).is_some_and(|p| matches!(p.kind, Kind::Ice | Kind::Agenda)))
-        {
+        let routine = match a.kind {
+            "credit" => true,
+            "draw" => rank < 60,
+            "play" => match printed(a)?.kind {
+                Kind::Agenda => true,
+                Kind::Ice => a
+                    .server
+                    .as_deref()
+                    .is_some_and(|name| name == "new" || name.starts_with("remote")),
+                _ => false,
+            },
+            _ => false,
+        };
+        if rank >= 150 || !routine {
             return None;
         }
         let rooms = || {

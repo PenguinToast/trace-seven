@@ -56,7 +56,7 @@ fn play_event(g: &mut Game, uid: Uid, free: bool) -> Result<()> {
         .piece(uid)
         .and_then(|p| granted_event(g, p, free))
         .ok_or("Cannot play event")?;
-    g.start_source(uid, crate::Cause::Play);
+    g.start_granted_play(uid);
     if clicks > 0 {
         g.spend(Runner, clicks)?;
     }
@@ -508,6 +508,16 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
     // Ordering has no decision once only one physical card remains.
     // finish() already appends that copy after the selected prefix.
     if matches!(rule, OrderPrefix { .. }) && remaining(g, rule) == Some(1) {
+        let last = available(g, rule).next().map(|p| p.id);
+        if g.automation().smart(Runner)
+            && let Some(id) = last
+        {
+            g.record_reminder(crate::Occurrence::ForcedChoice {
+                side: Runner,
+                id,
+                prompt: crate::ForcedPrompt::OrderHand,
+            });
+        }
         return finish(g, source, rule);
     }
     if available(g, rule).next().is_some() && remaining(g, rule) != Some(0) {
@@ -618,7 +628,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             }
         }
         AgendaOrPeek(count) => {
-            g.look_at_top(Runner, Corp, count.into(), true);
+            g.inspect_prefix(Runner, Corp, count.into(), true, true);
         }
         RevealSubtype(_) => {
             let cards = std::mem::take(&mut g.selected);
@@ -770,12 +780,15 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             {
                 return Err("Incomplete trash payment");
             }
-            if let TrashPrograms { gain, .. } = rule {
-                g.effects(
-                    Runner,
-                    source,
-                    &[Effect::Gain(gain * selected.len() as i16)],
-                )?;
+            if let TrashPrograms {
+                base, per_program, ..
+            } = rule
+            {
+                // One gain after all trash reactions, including the optional zero-card choice.
+                let amount = base + per_program * selected.len() as i16;
+                if amount > 0 {
+                    g.effects(Runner, source, &[Effect::Gain(amount)])?;
+                }
             }
             let start = g.runner.discard.len();
             for uid in selected {
@@ -783,7 +796,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 p.faceup = true;
                 g.runner.discard.push(p);
             }
-            runner::trashed(g, start)?;
+            g.heap_batch(start, crate::Location::Hand, Runner)?;
         }
         TrashForDraw { double_for, .. } => {
             // Snapshot subtypes before the first card (or its host) moves.

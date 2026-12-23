@@ -338,3 +338,143 @@ fn an_attachment_owns_the_loss_of_ice_text() {
         }
     }
 }
+
+#[test]
+fn moving_advancement_names_the_ability_without_exposing_its_hidden_donor() {
+    let opening = ManualMatch::from_puzzle(&json!({
+        "id":"counter-donor","target":{"kind":"points"},"side":"corp","clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[
+            {"id":"remote1","root":[{"id":"hearts_and_minds","rezzed":true}]},
+            {"id":"remote2","root":[{"id":"offworld_office","counters":{"advancement":1}}]},
+            {"id":"remote3","root":["urtica_cipher"]}
+        ]
+    }))
+    .unwrap();
+    let mut g = opening.trusted_game().clone();
+    let [hearts, donor, target] =
+        ["remote1", "remote2", "remote3"].map(|id| g.server(id).unwrap().root[0].uid);
+    g.phase = trace7_rules::Phase::Start;
+    g.objective = None;
+    let mut game = ManualMatch::opened(g);
+    let before = Slots::capture(&game);
+    game.begin_recording();
+    for _ in 0..10 {
+        let g = game.trusted_game();
+        if g.piece(target).unwrap().advancement == 2 {
+            break;
+        }
+        let side = g.side;
+        let menu = game.menu(side);
+        let index = [
+            Action::Select(target),
+            Action::Select(donor),
+            Action::Answer(true),
+            Action::Continue,
+        ]
+        .iter()
+        .find_map(|pick| menu.iter().position(|a| a == pick))
+        .unwrap_or_else(|| panic!("unexpected start choice {menu:?}"));
+        game.apply(side, game.revision(), index).unwrap();
+    }
+    let g = game.trusted_game();
+    assert_eq!(g.piece(target).unwrap().advancement, 2);
+    assert_eq!(g.piece(donor).unwrap().advancement, 0);
+    let mut events = Events::capture(&game);
+    events.bind_slots(&before);
+    for side in SIDES {
+        let mut view = board::view(&game, side);
+        events.project(&game, side, Corp, "choice", &mut view);
+        let mut from = json!({"uid":g.uid(donor)});
+        if side == Corp {
+            from["id"] = "offworld_office".into();
+        } else {
+            assert!(!view["logMessages"].to_string().contains("offworld_office"));
+        }
+        assert_eq!(
+            view["advancements"],
+            json!([
+                {"uid":g.uid(target),"amount":1,"source":from},
+                {"uid":g.uid(target),"amount":1,"source":{"uid":g.uid(hearts),"id":"hearts_and_minds"}}
+            ])
+        );
+        let moved: Vec<_> = view["boardReceipts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["counter"] == "advancement")
+            .collect();
+        assert_eq!(moved.len(), 3);
+        assert_eq!(moved[0]["action"]["id"], "hearts_and_minds");
+        assert_ne!(moved[0]["event"], moved[2]["event"]);
+        for (row, uid, amount) in [(moved[0], target, 1), (moved[1], donor, -1)] {
+            assert_eq!(
+                row,
+                &json!({"kind":"counter","counter":"advancement","uid":g.uid(uid),"amount":amount,
+                    "event":moved[0]["event"],"at":moved[0]["at"],"action":moved[0]["action"]})
+            );
+        }
+    }
+}
+
+#[test]
+fn basic_tag_removal_and_a_triggered_refund_have_separate_owners() {
+    let mut game = with_tags(
+        json!([]),
+        json!(["valentina_ferreira_carvalho"]),
+        json!([]),
+        1,
+    );
+    let index = game
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == Action::RemoveTag)
+        .unwrap();
+    let g = game.trusted_game();
+    let refund = &g.rig[0];
+    let handle = g.handle(refund);
+    let title = refund.id.card().title.as_str();
+    let views = act(&mut game, index, "remove-tag");
+    for v in views {
+        let [paid, removed, gain] = v["resources"].as_array().unwrap().as_slice() else {
+            panic!("unexpected ledger {}", v["resources"])
+        };
+        for (row, kind, amount) in [
+            (paid, "credits", -2),
+            (removed, "tags", -1),
+            (gain, "credits", 1),
+        ] {
+            assert_eq!(row["kind"], kind);
+            assert_eq!(row["amount"], amount);
+            assert_eq!(row["side"], "runner");
+            assert_eq!(row["cause"]["kind"], "event");
+            let event = v["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["eventId"] == row["cause"]["event"])
+                .unwrap();
+            assert_eq!(event["at"], row["owner"]);
+            assert_eq!(event["action"], row["action"]);
+        }
+        for row in [paid, removed] {
+            assert_eq!(row["source"], "Remove tag");
+            assert_eq!(row["sourceMessage"], json!({"key":"Remove tag"}));
+            assert_eq!(row["owner"], v["events"][0]["at"]);
+            assert_eq!(row["cause"]["event"], v["events"][0]["eventId"]);
+        }
+        assert_eq!(v["log"][0], "Runner removes 1 tag · 1 click and 2 credits");
+        assert_eq!(paid["reason"], "paid");
+        assert_eq!(gain["sourceId"], "valentina_ferreira_carvalho");
+        assert_eq!(gain["sourceUid"], handle);
+        assert_eq!(gain["source"], title);
+        assert_eq!(
+            gain["sourceMessage"],
+            json!({"key":"@card","args":{"0":title}})
+        );
+        assert_eq!(gain["owner"], v["events"][1]["at"]);
+        assert_ne!(gain["owner"], removed["owner"]);
+        assert_eq!(v["log"][1], format!("runner gains 1 credit · {title}"));
+    }
+}

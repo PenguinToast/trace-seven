@@ -185,11 +185,13 @@ pub trait Actions {
     /// Each instruction and its reactions finish before the next starts.
     fn queue(&mut self, effects: &[Effect]) -> Result;
     fn damage(&mut self, amount: usize, kind: Damage) -> Result;
+    fn damage_with_bonus(&mut self, formula: DamageFormula, kind: Damage) -> Result;
     /// Repeat after all reactions only if the named print was lost to this batch.
     fn damage_and_repeat_on_hit(&mut self, amount: usize, kind: Damage, named: PrintId) -> Result;
     fn reveal_source(&mut self) -> Result;
     /// A public reveal returns the physical copy for further instructions.
     /// This is a resolution action, never a fact visible when building an offer.
+    fn announce_type(&mut self, kind: Kind);
     fn reveal_top(&mut self, side: Side) -> Option<(u32, PrintId)>;
     fn trash(&mut self, uid: u32) -> Result;
     fn trash_source(&mut self) -> Result;
@@ -205,6 +207,8 @@ pub trait Actions {
     fn count(&self, what: Count) -> i16;
     fn gain(&mut self, side: Side, amount: i16) -> Result;
     fn change_next_clicks(&mut self, delta: i16) -> Result;
+    /// A loss after the opening paid window triggers click-loss reactions.
+    fn lose_clicks_at_start(&mut self, side: Side, count: u8) -> Result;
     fn prevent_scoring_this_turn(&mut self);
     fn prevent_advance_this_turn(&mut self);
     fn skip_discard_this_turn(&mut self);
@@ -247,7 +251,7 @@ pub trait Actions {
     fn runner_look(&mut self, owner: Side) -> Option<(u32, PrintId)>;
     fn lose_credits(&mut self, side: Side, amount: i16) -> i16;
     fn switch_identity(&mut self, id: PrintId) -> Result;
-    fn remove_from_game(&mut self) -> Result;
+    fn remove_from_game(&mut self, reason: crate::Removal) -> Result;
     fn change_ice_strength(&mut self, delta: i16) -> Result;
     fn return_to_hand(&mut self) -> Result;
     fn advance_source(&mut self, count: i16) -> Result;
@@ -273,6 +277,21 @@ pub enum Damage {
     Net,
     Core,
     Meat,
+}
+
+/// Printed damage before increases or prevention. The eventual hit may
+/// differ and the source may have moved by the time it resolves.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct DamageFormula {
+    pub base: usize,
+    pub bonus: usize,
+    pub reason: DamageBonus,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DamageBonus {
+    Advancement,
 }
 
 /// Only the cards trashed by one damage event. Most hits fit inline.

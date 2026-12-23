@@ -1,0 +1,83 @@
+[
+  {
+    "ts": "tests/ai/runFunding.test.ts:105",
+    "title": "Diviner can only miss an odd-cost grip if the Runner keeps an even-cost card or breaks it",
+    "assertions": [
+      114,
+      116,
+      117,
+      119
+    ],
+    "rust": [
+      "ai/src/runner/setup.rs::an_even_cost_event_only_covers_an_odd_grip_when_it_stays_in_hand"
+    ],
+    "digest": "bf761bc8afb39705ad0ad81d"
+  },
+  {
+    "ts": "tests/ai/planning.test.ts:316",
+    "title": "Draw before a flexible income play on either side, while preserving first-action income",
+    "assertions": [
+      324
+    ],
+    "params": [
+      {
+        "id": "sure_gamble"
+      }
+    ],
+    "rust": [
+      "ai/src/runner/setup.rs::refill_before_spending_the_last_card_if_the_play_can_wait"
+    ],
+    "digest": "aa69074317e792ab9c7b9b40"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:670",
+    "title": "Decline the Manegarm toll on an empty remote if even the upgrade cannot be trashed",
+    "assertions": [
+      677,
+      680
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests.rs::keep_the_clicks_for_an_empty_toll_remote_but_spend_them_to_reach_a_prize"
+    ],
+    "digest": "ea65e14f75506698a9414287"
+  },
+  {
+    "ts": "tests/ai/aiRunner.test.ts:728",
+    "title": "Red Team funds the next attack on open Archives when HQ and R&D are locked",
+    "assertions": [
+      738,
+      740,
+      741
+    ],
+    "rust": [
+      "ai/src/runner/horizon/tests.rs::take_a_central_payout_on_open_archives_when_the_other_routes_are_blocked"
+    ],
+    "digest": "4cce628200119ead15a52d14"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:104",
+    "title": "One payable prize in forty unseen cards, even when either side could win with it",
+    "assertions": [
+      118,
+      121,
+      127,
+      128,
+      129
+    ],
+    "rust": [
+      "ai/src/runner/closing.rs::one_payable_prize_can_both_win_and_block_without_being_counted_twice"
+    ],
+    "digest": "5dda5cf16923582541f17115"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:132",
+    "title": "Two random accesses can land on known misses in HQ",
+    "assertions": [
+      155
+    ],
+    "rust": [
+      "ai/src/runner/closing.rs::two_random_hq_accesses_can_land_on_known_misses"
+    ],
+    "digest": "e9ad3c825f12f7fb4218ba43"
+  }
+]

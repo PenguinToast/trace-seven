@@ -13,8 +13,16 @@ use trace7_rules::{Action, Phase, Piece};
 
 type Aliases = HashMap<String, String>;
 
+#[path = "continuations.rs"]
+mod continuations;
+#[path = "interruptions.rs"]
+mod interruptions;
+#[path = "knowledge.rs"]
+mod knowledge;
 #[path = "snapshot.rs"]
 mod snapshot;
+#[path = "standalone.rs"]
+mod standalone;
 
 fn material(g: &Game) -> Value {
     let pile = |zone: &[Piece]| {
@@ -44,7 +52,7 @@ fn material(g: &Game) -> Value {
     let mut state = json!({
         "active":g.active,"turn":g.turn,"serial":g.serial,"cursor":g.random_index,"winner":g.winner,
         "badPub":g.bad_pub,"tags":g.runner.tags,"core":g.runner.core,"rig":pile(&g.rig),
-        "run":g.run.as_ref().map(|r|(&r.server,r.position,r.credits)),
+        "run":g.run.as_ref().filter(|r| !r.off_run()).map(|r|(&r.server,r.position,r.credits)),
         "servers":g.servers.iter().map(|s|(&s.id,pile(&s.ice),pile(&s.root))).collect::<Vec<_>>(),
     });
     for (seat, p) in [("runner", &g.runner), ("corp", &g.corp)] {
@@ -99,6 +107,24 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
             row
         })
         .collect::<Vec<_>>();
+    if let Some(digest_names) = expected.get("names") {
+        // Large card-name menus need only one canonical digest. Every
+        // selected print must still map to exactly one native button.
+        let mut names = actual
+            .iter()
+            .enumerate()
+            .map(|(index, option)| {
+                let name = option["id"].as_str().unwrap();
+                assert_eq!(*option, json!({"kind":"choice","id":name}));
+                (name, index)
+            })
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        assert!(names.windows(2).all(|pair| pair[0].0 != pair[1].0));
+        let (ids, indices): (Vec<_>, Vec<_>) = names.into_iter().unzip();
+        assert_eq!(digest_names, &digest(&serde_json::to_vec(&ids).unwrap()));
+        return indices;
+    }
     let mut indices = Vec::new();
     for option in expected.as_array().unwrap() {
         let hits = actual
@@ -126,14 +152,21 @@ fn check(record: &Value) {
         "frozen position {index} {} from {}",
         case["ids"][0], case["source"]
     );
-    assert_eq!(case["ids"], json!([record["owner"], "@play"]));
+    assert_eq!(case["ids"][0], record["owner"]);
     assert_eq!(case["expected"]["before"], record["before"]);
 
     let fixture = &FIXTURES[index];
     let seed = fixture["match"]["seed"].as_str().unwrap();
     let history = history(fixture["frames"].as_array().unwrap());
     let (g, aliases) = snapshot::read(fixture, history.head().unwrap());
-    let before = material(&g);
+    let mut before = material(&g);
+    if let Some(encounter) = record
+        .get("encounter")
+        .or_else(|| record.get("standalone"))
+        .or_else(|| record.get("route"))
+    {
+        before["run"] = encounter["run"].clone();
+    }
     let mut rows = before.as_object().unwrap().iter().collect::<Vec<_>>();
     rows.sort_by_key(|row| row.0);
     assert_eq!(
@@ -141,7 +174,25 @@ fn check(record: &Value) {
         digest(&serde_json::to_vec(&rows).unwrap()),
         "initial snapshot"
     );
-    let game = reopen(g, record);
+    let game = if let Some(encounter) = record.get("encounter") {
+        interruptions::encounter(g, encounter, &aliases)
+    } else if record.get("standalone").is_some() {
+        standalone::fire(g, history.head().unwrap())
+    } else if case["ids"][1] == "@encounter" {
+        interruptions::encounter(g, &record["route"], &aliases)
+    } else if record.get("route").is_some() {
+        continuations::through_run(g, record, &aliases)
+    } else if case["ids"][1] == "@turn-start" || case["ids"][1] == "@turn-end" {
+        continuations::turn(g, history.head().unwrap())
+    } else if case["ids"][1] == "@access-card" {
+        continuations::access(g, history.head().unwrap())
+    } else if case["ids"][1] == "@damage" {
+        standalone::prevent(g, history.head().unwrap())
+    } else if case["ids"] == json!([record["owner"], "@play"]) {
+        reopen(g, record)
+    } else {
+        interruptions::resume(g, history.head().unwrap())
+    };
     same(&before, &material(game.trusted_game()), "before");
     assert_eq!(record["actor"], json!(game.trusted_game().side));
     let key = format!("play-{index}");
@@ -157,7 +208,13 @@ fn check(record: &Value) {
             assert_eq!(fork["receipt"], answer_sets[rank]);
             let child = branch(cold.clone(), &menu, fork);
             let (restored, _) = reload(&child, seed, &key, 1, Some(&parent));
-            verify_answer(&restored, &before, fork, &aliases);
+            verify_answer(
+                &restored,
+                &before,
+                fork,
+                &aliases,
+                record.get("standalone").is_some(),
+            );
         }
     } else {
         let paths = record["paths"].as_array().unwrap();
@@ -176,7 +233,7 @@ fn check(record: &Value) {
                 assert_eq!(fork["receipt"], answer_sets[n][j]);
                 let child = branch(game, &options, fork);
                 let (restored, frame) = reload(&child, seed, &key, j as u32 + 1, Some(&parent));
-                options = verify_answer(&restored, &expected, fork, &aliases);
+                options = verify_answer(&restored, &expected, fork, &aliases, false);
                 expected = material(restored.trusted_game());
                 parent = frame;
                 game = restored;
@@ -243,6 +300,7 @@ fn verify_answer(
     before: &Value,
     fork: &Value,
     aliases: &Aliases,
+    standalone: bool,
 ) -> Vec<usize> {
     let mut expected = before.clone();
     expected
@@ -251,6 +309,9 @@ fn verify_answer(
         .extend(fork["delta"].as_object().unwrap().clone());
     let end = child.trusted_game();
     same(&expected, &material(end), "after");
+    if let Some(info) = fork.get("information") {
+        assert_eq!(&knowledge::information(end, aliases), info, "knowledge");
+    }
     if let Some(next) = fork["next"].as_array() {
         assert_eq!(json!([end.side, end.phase_name()]), json!(&next[..2]));
         if next[2].is_null() {
@@ -263,7 +324,12 @@ fn verify_answer(
             matches!(
                 end.phase,
                 Phase::Action | Phase::Response | Phase::End | Phase::Finished
-            ),
+            ) || (standalone
+                && end.phase == Phase::Run
+                && end
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.phase == trace7_rules::run::Window::EncounterIce)),
             "unsettled {:?}",
             end.phase
         );
@@ -288,4 +354,24 @@ fn isolated_plays() {
 #[test]
 fn cold_plays() {
     verify_group(include_str!("plays.json"), 26);
+}
+
+#[test]
+fn interrupted_choices() {
+    verify_group(include_str!("additional.json"), 126);
+}
+
+#[test]
+fn encounter_forks() {
+    verify_group(include_str!("encounters.json"), 41);
+}
+
+#[test]
+fn standalone_instructions() {
+    verify_group(include_str!("standalone.json"), 53);
+}
+
+#[test]
+fn continuation_points() {
+    verify_group(include_str!("continuations.json"), 56);
 }

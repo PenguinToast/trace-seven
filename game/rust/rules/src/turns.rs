@@ -310,7 +310,8 @@ impl Game {
             };
             let selected = menu.into_iter().nth(index).ok_or("Missing forced choice")?;
             if self.activity.is_some()
-                && let Action::Select(uid) = &selected
+                && let Action::Select(uid) | Action::Runner(crate::runner::Choice::Pick(uid)) =
+                    &selected
             {
                 self.record_forced_target(*uid);
             }
@@ -351,13 +352,21 @@ impl Game {
                 Action::Install { .. } if self.phase == Phase::Action => {
                     self.start_rule(Rule::Install)
                 }
+                // Score ownership is decided while the agenda is installed.
+                // Revealing a facedown agenda in the score area cannot turn
+                // the earlier, anonymous decision into a card activation.
+                Action::Score(uid) if self.piece(*uid).is_some_and(|p| p.faceup || p.rezzed) => {
+                    self.start_card(*uid)
+                }
                 Action::Credit
                 | Action::Draw
                 | Action::Advance(_)
                 | Action::Score(_)
                 | Action::Trash(_)
-                | Action::RemoveTag
                 | Action::Purge => self.start_rule(Rule::Action),
+                Action::RemoveTag => self.start_rule(Rule::RemoveTag {
+                    price: self.remove_tag_price(),
+                }),
                 _ => (),
             }
             if self.phase == Phase::Action
@@ -708,6 +717,11 @@ impl Game {
         match self.phase {
             Phase::Start => {
                 self.after_action()?;
+                let side = self.active;
+                let due = std::mem::take(&mut self.player_mut(side).start_loss);
+                if due > 0 {
+                    self.during_rule(Rule::Turn, |g| g.lose_clicks(side, due))?;
+                }
                 if self.active == Corp {
                     pay::corp::start(self);
                     self.queue.push(effects::Task::MandatoryDraw);

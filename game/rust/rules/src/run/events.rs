@@ -289,6 +289,8 @@ pub enum RunStop {
     Jack,
     Ice,
     Stop,
+    /// A run ends by rule, for instance when the last card in a remote leaves.
+    Rule,
 }
 
 impl RunStop {
@@ -296,7 +298,7 @@ impl RunStop {
         match self {
             Self::Jack => "jack",
             Self::Ice => "ice",
-            Self::Stop => "stop",
+            Self::Stop | Self::Rule => "stop",
         }
     }
 }
@@ -323,7 +325,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     // A vanished server is an outcome of the run. An explicit end-the-run
     // instruction belongs to its source even if that source is private.
     let (reason, via) = match end {
-        End::Rule => (RunStop::Stop, None),
+        End::Rule => (RunStop::Rule, None),
         End::Jack => (RunStop::Jack, None),
         End::Card(source) => {
             let via = g.public_piece(source).map(crate::Source::from);
@@ -564,11 +566,8 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
     // A follow-up can suspend this run while resolving its end abilities.
     // Record the result now, before that second run can start.
-    if matches!(end, End::Rule)
-        && !successful
-        && let Some(started) = active(g)?.started
-    {
-        g.queue.resume_event(started);
+    if matches!(end, End::Jack) {
+        g.start_rule_from(crate::Rule::JackOut, active(g)?.started);
     }
     let ended = g.record_run_event(crate::Occurrence::RunEnded {
         successful,
@@ -622,10 +621,9 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let outcome = run.trigger_parent;
     let started = run.started;
     let continuation = match effect {
-        RunEvent::Source => started
-            .map(|s| s.origin)
-            .filter(|o| o.cause.source().is_some_and(|card| card.uid == uid)),
-        RunEvent::Income(_) | RunEvent::FollowUp => g.resolving_run_play(uid),
+        // A payout on an installed run source is a fresh triggered
+        // ability. Only a still-resolving run event continues its play.
+        RunEvent::Source | RunEvent::Income(_) | RunEvent::FollowUp => g.resolving_run_play(uid),
         _ => None,
     };
     if let (Some(origin), Some(parent)) = (continuation, outcome.or(started)) {

@@ -348,11 +348,23 @@ fn a_redirect_approaches_the_new_outermost_ice_without_passing_the_original() {
     let target = install(&mut g, "enigma");
     let outer = g.server_mut("hq").unwrap().ice.pop().unwrap();
     g.server_mut("archives").unwrap().ice.push(outer);
-    install(&mut g, "susanoo_no_mikoto");
+    let source = install(&mut g, "susanoo_no_mikoto");
+    g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     g.apply(Continue).unwrap();
     g.apply(Continue).unwrap();
+    let redirect = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| {
+            matches!(&e.fact, crate::Occurrence::Redirected {
+        from, server, from_ice_ahead: 1, ice_ahead: 1, outside: true,
+    } if from == "hq" && server == "archives")
+        })
+        .unwrap();
+    assert!(matches!(redirect.origin.cause, crate::Cause::Subroutine(card) if card.uid == source));
     let mut g = restore(&g);
     let r = active(&g).unwrap();
     assert_eq!(r.server, "archives");
@@ -463,7 +475,18 @@ fn stack_inspection_signs_distinct_copies_and_resumes_after_the_trash() {
     g.apply(Continue).unwrap();
     g.apply(Continue).unwrap();
     g.apply(Action::Bid(2)).unwrap();
+    g.begin_recording();
     g.apply(Action::Bid(0)).unwrap();
+    // The chooser learns the stack order for this decision only. There
+    // is no separate historical look containing those private prints.
+    assert_eq!(g.looks[Corp as usize].len(), 4);
+    assert!(g.looks[Runner as usize].is_empty());
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Look { .. }))
+    );
     let mut g = restore(&g);
     let menu = g.actions();
     assert_eq!(
@@ -650,19 +673,80 @@ fn first_hq_access_is_chosen_then_the_source_is_trashed_before_movement() {
     let mut g = table();
     let uid = install(&mut g, "kitsune");
     let chosen = g.corp.hand.last().unwrap().uid;
+    g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     g.apply(Continue).unwrap();
     g.apply(Continue).unwrap();
     assert!(g.actions().contains(&Action::Select(chosen)));
+    let fired = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Fired { .. }))
+        .unwrap();
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Select(chosen)).unwrap();
+    let access = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Accessed { .. }))
+        .unwrap();
+    assert_eq!(access.origin, fired.origin);
+    assert_eq!(access.parent, Some(fired.id));
     assert_eq!(active(&g).unwrap().access, Some(chosen));
     assert!(g.installed().any(|p| p.uid == uid));
     let mut g = restore(&g);
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.corp.discard.iter().any(|p| p.uid == uid));
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
+}
+
+#[test]
+fn a_passive_allowance_does_not_take_over_a_resumed_breach() {
+    // A passive extra access changes the quota, but must not take
+    // ownership of the chosen card or the interrupted subroutine.
+    let mut bonus = table();
+    install(&mut bonus, "kitsune");
+    let pass_uid = install(&mut bonus, "docklands_pass");
+    let first = bonus.corp.hand.last().unwrap().uid;
+    bonus.begin_recording();
+    bonus.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut bonus, Window::EncounterIce);
+    bonus.apply(Continue).unwrap();
+    bonus.apply(Continue).unwrap();
+    assert!(
+        !bonus
+            .activity()
+            .events
+            .iter()
+            .any(|entry| { matches!(entry.fact, crate::Occurrence::ExtraAccess(_)) })
+    );
+    let mut bonus = restore(&bonus);
+    bonus.begin_recording();
+    bonus.apply(Action::Select(first)).unwrap();
+    let allowance = bonus
+        .activity()
+        .events
+        .iter()
+        .find(|entry| matches!(entry.fact, crate::Occurrence::ExtraAccess(1)))
+        .unwrap();
+    assert!(matches!(allowance.origin.cause, crate::Cause::CardOnly(card) if card.uid == pass_uid));
+    let revealed = bonus
+        .activity()
+        .events
+        .iter()
+        .find(|entry| {
+            matches!(
+                entry.fact,
+                crate::Occurrence::Accessed { total: Some(2), .. }
+            )
+        })
+        .unwrap();
+    assert!(matches!(revealed.origin.cause, crate::Cause::Subroutine(_)));
+    assert_eq!(active(&bonus).unwrap().access, Some(first));
 }
 
 #[test]
@@ -727,6 +811,24 @@ fn a_separate_firing_resumes_the_same_encounter_after_the_bid() {
     assert_eq!(run.ice, Some(wall));
     assert_eq!(run.encounters, 1);
     assert!(!run.subs[0].fired);
+}
+
+#[test]
+fn confirming_an_already_outermost_ice_is_not_a_move() {
+    let mut g = table();
+    let ice = install(&mut g, "tributary");
+    g.apply(Action::Run("hq".into())).unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|entry| matches!(entry.fact, crate::Occurrence::IceMoved { .. }))
+    );
+    pass(&mut g, Window::ApproachIce);
+    assert_eq!(active(&g).unwrap().ice, Some(ice));
 }
 
 #[test]

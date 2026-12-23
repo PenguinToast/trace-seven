@@ -295,19 +295,7 @@ pub(super) fn answer(g: &Game, rule: Instead, yes: bool) -> Value {
 
 pub(super) fn card_type(kind: Option<Kind>) -> Value {
     let Some(kind) = kind else { return Value::Null };
-    let label = match kind {
-        Kind::Asset => "Asset",
-        Kind::Ice => "Ice",
-        Kind::Operation => "Operation",
-        Kind::Upgrade => "Upgrade",
-        Kind::Agenda => "Agenda",
-        Kind::Event => "Event",
-        Kind::Program => "Program",
-        Kind::Hardware => "Hardware",
-        Kind::Resource => "Resource",
-        Kind::Identity => "Identity",
-    };
-    msg(label).action("choice")
+    msg(super::super::kind_label(kind)).action("choice")
 }
 
 fn opaque(text: String) -> Message {

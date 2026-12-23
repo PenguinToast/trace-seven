@@ -321,7 +321,13 @@ impl Game {
                 }
                 then(&mut context, Some(id))
             }
-            (Decision::Name { then, .. }, Some(Action::Name(id))) => then(&mut context, id),
+            (Decision::Name { then, .. }, Some(Action::Name(id))) => {
+                context.game.record_reminder(crate::Occurrence::NamedCard {
+                    side: owner,
+                    print: id,
+                });
+                then(&mut context, id)
+            }
             (Decision::Choose(choice), None) => {
                 let side = choice.side;
                 match (
@@ -420,7 +426,13 @@ impl Actions for Resolution<'_> {
             return Err("Expected a double-sided card");
         }
         p.face ^= 1;
-        Ok(p.face)
+        let face = p.face;
+        if p.id.card().kind == crate::Kind::Identity {
+            let identity = crate::Source::from(&*p);
+            self.game
+                .record_occurrence(crate::Occurrence::IdentityFace { identity, face });
+        }
+        Ok(face)
     }
 
     fn context(&self) -> Context {
@@ -442,6 +454,14 @@ impl Actions for Resolution<'_> {
 
     fn damage(&mut self, amount: usize, kind: Damage) -> Result<()> {
         self.game.damage_from(self.source, amount, kind)
+    }
+
+    fn damage_with_bonus(
+        &mut self,
+        formula: crate::cards::behavior::DamageFormula,
+        kind: Damage,
+    ) -> Result<()> {
+        self.game.damage_with_bonus(self.source, formula, kind)
     }
 
     fn damage_and_repeat_on_hit(
@@ -477,9 +497,8 @@ impl Actions for Resolution<'_> {
             // Creation issues a handle outside the game. Entering the
             // hidden grip issues another, just like every other private move.
             self.game.create_event(id)?;
-            let mut copy = self.game.runner.hand.pop().ok_or("Missing created event")?;
-            self.game.rotate(&mut copy);
-            self.game.runner.hand.push(copy);
+            let copy = self.game.runner.hand.pop().ok_or("Missing created event")?;
+            self.game.give_to_hand(copy, crate::Location::Resolving);
         }
         Ok(())
     }
@@ -520,6 +539,11 @@ impl Actions for Resolution<'_> {
             self.game.reveal_one(Side::Runner, id, None);
         }
         Ok(())
+    }
+
+    fn announce_type(&mut self, kind: Kind) {
+        self.game
+            .record_occurrence(crate::Occurrence::NamedType(kind));
     }
 
     fn reveal_top(&mut self, side: Side) -> Option<(Uid, PrintId)> {
@@ -729,11 +753,12 @@ impl Actions for Resolution<'_> {
     }
 
     fn change_next_clicks(&mut self, delta: i16) -> Result<()> {
-        self.game.next_clicks = self
-            .game
-            .next_clicks
-            .checked_add(delta)
-            .ok_or("Click limit")?;
+        self.game.change_next_clicks(delta)
+    }
+
+    fn lose_clicks_at_start(&mut self, side: Side, count: u8) -> Result<()> {
+        let due = &mut self.game.player_mut(side).start_loss;
+        *due = due.saturating_add(count);
         Ok(())
     }
 
@@ -1045,8 +1070,19 @@ impl Actions for Resolution<'_> {
     fn return_to_hand(&mut self) -> Result<()> {
         run::before_paid_trash(self.game, self.source);
         let from = self.game.location_before_move(self.source);
-        let card = self.detach()?;
-        self.game.give_to_hand(card, from);
+        if matches!(from, crate::Location::Installed(_)) {
+            let p = self
+                .game
+                .piece(self.source)
+                .ok_or("Missing installed card")?;
+            let source = crate::Source::from(p);
+            let public = p.rezzed || p.faceup;
+            let card = self.detach()?;
+            self.game.returned_card(card, source, public, true);
+        } else {
+            let card = self.detach()?;
+            self.game.give_to_hand(card, from);
+        }
         Ok(())
     }
 
@@ -1089,7 +1125,7 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
-    fn remove_from_game(&mut self) -> Result<()> {
-        self.game.remove_from_game(self.source)
+    fn remove_from_game(&mut self, reason: crate::cards::Removal) -> Result<()> {
+        self.game.remove_with_reason(self.source, reason)
     }
 }

@@ -101,7 +101,8 @@ impl Game {
                     .filter(|p| {
                         p.id.card().kind == Kind::Resource
                             && self.resource_trashable(p)
-                            && credits >= self.resource_trash_cost(p.uid)
+                            && credits >= self.trash_resource_price()
+                            && self.corp.hand.len() >= self.resource_trash_hq(p.uid)
                     })
                     .map(|p| Action::Trash(p.uid)),
             );
@@ -164,10 +165,11 @@ impl Game {
             })
     }
 
-    pub fn resource_trash_cost(&self, uid: Uid) -> i16 {
-        let base = self.trash_resource_price();
+    /// The extra payment is a number of cards trashed from HQ. It is
+    /// independent of credit discounts and of protection on the target.
+    pub fn resource_trash_hq(&self, uid: Uid) -> usize {
         let Some(p) = self.piece(uid) else {
-            return base;
+            return 0;
         };
         let tax: i16 = crate::runner::bonuses(self)
             .filter_map(|m| match m {
@@ -191,7 +193,7 @@ impl Game {
                 _ => None,
             })
             .sum::<i16>();
-        (base + tax + surcharge).max(0)
+        (tax + surcharge).max(0) as usize
     }
 
     /// Restrictions on the basic advance action don't block counter placement.
@@ -997,9 +999,27 @@ impl Game {
             }
             Action::Purge => self.purge_for(3)?,
             Action::Trash(uid) => {
+                let count = self.resource_trash_hq(uid);
+                if self.corp.hand.len() < count {
+                    return Err("Not enough cards in HQ");
+                }
                 self.spend(Corp, 1)?;
-                self.pay(Corp, self.resource_trash_cost(uid))?;
-                self.trash_by(Corp, uid)?;
+                self.pay(Corp, self.trash_resource_price())?;
+                // Settle each payment separately. A saved hand choice keeps
+                // the remaining costs and target on the normal effect stack.
+                for i in 0..=count {
+                    self.queue.push(crate::effects::Task::Apply {
+                        owner: Corp,
+                        source: uid,
+                        subject: None,
+                        event: None,
+                        effect: if i == 0 {
+                            Effect::TrashSelf
+                        } else {
+                            Effect::Corp(cards::CorpEffect::TrashFromHand)
+                        },
+                    });
+                }
             }
             _ => return Err("Unexpected Corp choice"),
         }

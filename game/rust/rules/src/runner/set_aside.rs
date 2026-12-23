@@ -7,6 +7,13 @@ use crate::{Action, Game, Kind, Piece, Result, Side::Runner, Uid, effects::Task}
 /// actual pieces in the public set-aside zone throughout install prompts.
 pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep: u8) -> Result<()> {
     let n = g.runner.deck.len().min(usize::from(count));
+    for index in 0..n {
+        g.record_occurrence(crate::Occurrence::SetAside {
+            side: Runner,
+            ids: vec![g.runner.deck[index].id],
+            batch: false,
+        });
+    }
     for mut p in g.runner.deck.drain(..n) {
         p.faceup = true;
         g.runner_state.reserved.push((source, p.uid));
@@ -34,9 +41,9 @@ pub(super) fn reserve_to_program(g: &mut Game, source: Uid, discount: i16) -> Re
         .iter()
         .position(|p| p.id.card().kind == Kind::Program)
         .map_or(g.runner.deck.len(), |i| i + 1);
+    g.reveal_top(Runner, Runner, n);
     for mut p in g.runner.deck.drain(..n) {
         p.faceup = true;
-        g.revealed.push(p.id);
         g.runner_state.reserved.push((source, p.uid));
         g.runner.resolving.push(p);
     }
@@ -82,10 +89,13 @@ pub(crate) fn take_install(g: &mut Game, source: Uid, uid: Uid, keep: Option<u8>
     if g.runner_state.return_to.is_some() {
         return Err(INVALID);
     }
-    g.runner_state
+    let slot = g
+        .runner_state
         .reserved
-        .retain(|&(s, t)| s != source || t != uid);
-    let from = g.location_before_move(uid);
+        .iter()
+        .position(|&pair| pair == (source, uid))
+        .ok_or(INVALID)?;
+    g.runner_state.reserved.remove(slot);
     let incoming = g.take(uid)?;
     if let Some(keep) = keep {
         g.effects(
@@ -97,7 +107,9 @@ pub(crate) fn take_install(g: &mut Game, source: Uid, uid: Uid, keep: Option<u8>
         )?;
     }
     g.runner_state.return_to = Some((g.phase, g.side));
-    install::begin(g, incoming, from)
+    // Reserved cards share a physical buffer with resolving events but
+    // have already moved to the public set-aside zone.
+    install::begin(g, incoming, crate::Location::Other)
 }
 
 pub(crate) fn recycle(g: &mut Game, source: Uid) -> Result<()> {

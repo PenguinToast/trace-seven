@@ -294,8 +294,7 @@ pub(super) fn approach(g: &mut Game) -> Result<()> {
     let r = active(g)?;
     match redirect(g, r) {
         Some((_, Redirect::Forced { to, .. })) => {
-            current(g)?.server = to.id().into();
-            g.observed.event(crate::observation::RunEvent::Redirect);
+            super::reroute::redirect_inside(g, to.id())?;
         }
         Some((
             source,
@@ -464,11 +463,13 @@ pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
     if !r.forced.is_empty() {
         return super::bypass_encounter(g, uid);
     }
+    let bypass = super::record_bypass(g, uid);
+    let r = current(g)?;
     r.bypassed = Some(uid);
     r.movement(Some(uid));
     super::encounter::passed(g, uid)?;
     super::delayed::end_encounter(g)?;
-    crate::runner::bypassed(g)
+    g.during_event(bypass, crate::runner::bypassed)
 }
 
 pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
@@ -630,7 +631,10 @@ pub(super) fn replace(g: &mut Game) -> Result<bool> {
         r.phase = Window::OtherRoot;
         match targets {
             (None, _) => finish(g)?,
-            (Some(uid), None) => apply(g, Action::Select(uid))?,
+            (Some(uid), None) => {
+                g.record_forced_target(uid);
+                apply(g, Action::Select(uid))?;
+            }
             _ => {}
         }
         return Ok(true);
@@ -702,8 +706,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 .redirect_rule(g)
                 .and_then(|route| route.choice(target))
                 .ok_or("Invalid destination")?;
-            current(g)?.server = choice.destination.id().into();
-            g.observed.event(crate::observation::RunEvent::Redirect);
+            super::reroute::redirect_inside(g, choice.destination.id())?;
             approach_server(g)
         }
         (

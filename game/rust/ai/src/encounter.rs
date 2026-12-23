@@ -22,11 +22,22 @@ impl Seat<'_> {
         ice.subs.iter().map(|row| self.row_damage(row)).sum()
     }
 
-    /// An escape offered between rows is independent from movement after
-    /// the ice. Only the remaining rows of THIS encounter are relevant.
+    /// The current damage has already been applied. Emptying the grip is
+    /// survivable if the last remaining hit leaves no further exposure.
     pub(super) fn escape_hit(&self) -> bool {
         self.ice().is_some_and(|ice| {
             let hit = self.unbroken_damage(ice);
+            if self.practice
+                && self.level == ARCHITECT
+                && let Some(run) = &self.view.run
+            {
+                let after = self.hand.len() as i64 - hit;
+                let site = self.server(&run.server);
+                return hit > 0
+                    && (after < i64::from(run.position > 1)
+                        || after < self.known_access_damage(site)
+                        || self.ambush_shortfall(site, after));
+            }
             hit > 0
                 && (hit >= self.hand.len() as i64
                     || self.level == ARCHITECT
@@ -219,6 +230,52 @@ impl Seat<'_> {
 mod tests {
     use super::*;
     use trace7_rules::{Side::Runner, observation::Run};
+
+    #[test]
+    fn surviving_the_last_row_is_enough_unless_more_ice_or_an_ambush_remains() {
+        let mut v = crate::tests::position(Runner, "choice");
+        v.hand.resize_with(2, Seen::default);
+        let mut hit = Row::default();
+        hit.effect.damage = Some(2);
+        v.run = Some(Run {
+            server: "hq".into(),
+            position: 1,
+            ice: Some(Seen {
+                subs: vec![hit],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        v.servers.push(Server {
+            id: "hq".into(),
+            ..Default::default()
+        });
+        let leave = |v: &Observation| {
+            Seat::new(
+                v,
+                &Memory::default(),
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    ..Default::default()
+                },
+            )
+            .escape_hit()
+        };
+        assert!(!leave(&v));
+        v.run.as_mut().unwrap().position = 2;
+        assert!(leave(&v));
+        v.run.as_mut().unwrap().position = 1;
+        v.run.as_mut().unwrap().server = "remote1".into();
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![Seen::default()],
+            ..Default::default()
+        });
+        assert!(leave(&v));
+        v.run.as_mut().unwrap().ice.as_mut().unwrap().subs[0].broken = true;
+        assert!(!leave(&v));
+    }
 
     #[test]
     fn an_inward_install_is_worth_covering_only_when_possible_and_affordable() {

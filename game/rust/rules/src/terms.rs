@@ -46,6 +46,8 @@ pub(crate) fn same_offers<T: Eq>(quoted: &[T], current: impl IntoIterator<Item =
 pub struct ActionTerms {
     pub credits: Option<i16>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub trash_from_hq: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub grip_pump: Option<Box<GripPump>>,
     pub clicks: Option<u8>,
     pub secondary: bool,
@@ -124,7 +126,11 @@ impl Game {
             }
             Action::Encounter(c) => self.encounter_terms(*c, &mut t),
             Action::Advance(_) => t.credits = Some(1),
-            Action::Trash(uid) => t.credits = Some(self.resource_trash_cost(*uid)),
+            Action::Trash(uid) => {
+                t.credits = Some(self.trash_resource_price());
+                let count = self.resource_trash_hq(*uid);
+                t.trash_from_hq = (count != 0).then_some(count);
+            }
             Action::Run(id) => {
                 if let Some(site) = self.server(id) {
                     let cost = run::fees::basic(self, site);

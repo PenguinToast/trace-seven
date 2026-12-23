@@ -4,9 +4,11 @@ use crate::{Game, Piece, Result, Side, Uid};
 
 impl Game {
     pub(crate) fn host_card(&mut self, mut card: Piece, host: Uid, faceup: bool) -> Result<()> {
-        if host == card.uid || self.piece(host).is_none() {
+        let Some(target) = self.piece(host).filter(|p| p.uid != card.uid) else {
             return Err("Invalid host");
-        }
+        };
+        let public = faceup && (target.faceup || target.rezzed);
+        let host_card = crate::Source::from(target);
         card.host = Some(host);
         card.faceup = faceup;
         card.rezzed = false;
@@ -16,6 +18,12 @@ impl Game {
         }
         if faceup {
             self.apply_host_points(host, card.id, 1)?;
+        }
+        if public {
+            self.record_occurrence(crate::Occurrence::HostedFaceup {
+                card: crate::Source::from(&card),
+                host: host_card,
+            });
         }
         self.hosted.push(card);
         Ok(())

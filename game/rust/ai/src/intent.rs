@@ -223,6 +223,9 @@ impl Boundary {
             } else {
                 return None;
             };
+            if s.unproductive_toll(site, credits) {
+                return None;
+            }
             choices.push((p.uid.clone(), choice));
         }
         // A transfer grants tags even when taking zero. If the approach
@@ -440,6 +443,12 @@ impl Goal {
         } else if let Some(id) = s.breaker_tutor(a) {
             Want::Tutor(id)
         } else if !a.run_targets.is_empty() {
+            // In open-list play a new destination menu is a fresh plan.
+            // The event is already paid and the top of R&D may now be
+            // one click away from the mandatory draw.
+            if s.opponent.is_some() {
+                return None;
+            }
             let (site, _) = a
                 .run_targets
                 .iter()

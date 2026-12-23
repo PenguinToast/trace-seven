@@ -76,7 +76,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions:&[Reaction::optional(Event::FirstRunStarted,|g|g.has_stack())],
             triggers:&[when(Event::FirstRunStarted,|_|Decision::runner_confirm(
                 Key("Privately look at the top 2 cards of your stack?"),
-                |g|g.queue(&[Effect::LookTop{pile:Side::Runner,count:2}])
+                |g|g.queue(&[Effect::LookTop{pile:Side::Runner,count:2,revealed:true}])
             ))],
             abilities:&[action(Cost::Pay(1),&[Effect::Runner(RunnerEffect::RevealEquipment)],|_|Offer{
                 badge:Badge::Verb(Key("Reveal 1₡")),
@@ -112,7 +112,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 side: Side::Runner,
                 prompt: Prompt::Message(Source("Remove {0} to reduce ice strength by 6 this run?")),
                 yes: Branch::new(Label::Answer, |g| {
-                    g.remove_from_game()?;
+                    g.remove_from_game(crate::Removal::Cleanup)?;
                     g.change_ice_strength(-6)
                 }),
                 no: Branch::new(Label::Answer, |_| Ok(())),

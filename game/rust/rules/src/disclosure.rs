@@ -16,6 +16,17 @@ impl Game {
         self.disclosure = self.disclosure.wrapping_add(1);
     }
 
+    /// Both wagers reveal at the same boundary, before payment can prompt.
+    /// The Runner wins when the Corp guessed incorrectly.
+    pub(crate) fn reveal_wager(&mut self, bid: i16, guess: crate::WagerGuess) -> bool {
+        self.disclose();
+        self.record_occurrence(crate::Occurrence::Wager { bid, guess });
+        match guess {
+            crate::WagerGuess::Parity { odd } => (bid % 2 != 0) != odd,
+            crate::WagerGuess::Exact(value) => bid != value,
+        }
+    }
+
     /// A private selection by the opponent can disclose whether their
     /// hand, deck, or face-down board contains valid targets.
     pub(crate) fn hidden_selection(&self, actor: crate::Side, menu: &[Action]) -> bool {

@@ -113,6 +113,7 @@ mod tests {
                 kind: DamageType::Net,
                 amount,
                 installed_source: false,
+                formula: None,
                 lethal: true,
                 lost: vec![],
             })

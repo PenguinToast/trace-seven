@@ -27,7 +27,7 @@ pub fn eligible(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
 }
 
 pub(super) fn trash_named(g: &mut Game, print: PrintId) -> Result<()> {
-    g.reveal_grip_by_corp();
+    g.reveal_grip(Runner, false);
     let copies: Vec<_> = g
         .runner
         .hand
@@ -129,7 +129,7 @@ pub(super) fn begin(g: &mut Game, source: Uid, step: Inspection) -> Result<()> {
         PlacePaid(_) if g.installed().next().is_none() => Ok(()),
         PayForAdvancement(0) => Ok(()),
         RevealGripToTrash(limit) => {
-            g.reveal_grip_by_corp();
+            g.reveal_grip(Runner, false);
             begin(g, source, TrashGrip(limit))
         }
         TrashGrip(n) if g.selected.len() >= usize::from(n).min(trashable(g).count()) => {
@@ -225,7 +225,7 @@ pub(super) fn resume(g: &mut Game, source: Uid, step: Inspection, action: Action
 }
 
 pub(super) fn trash_up_to_cost(g: &mut Game, limit: i32) -> Result<()> {
-    g.reveal_grip_by_corp();
+    g.reveal_grip(Runner, false);
     let cards: Vec<_> = g
         .runner
         .hand

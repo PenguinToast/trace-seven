@@ -570,7 +570,7 @@ fn smart_archives_and_explicit_access_have_identical_domain_facts() {
         .apply(Encounter(Choice::Archives(picked.uid)))
         .unwrap();
     assert!(manual.activity().events.iter().any(|e| {
-        matches!(&e.fact, Accessed {card, from, public: true, index: 1, total: Some(n)}
+        matches!(&e.fact, Accessed {card, direct: false, from, public: true, index: 1, total: Some(n)}
             if *card == picked && from == "archives" && *n == manual.corp.discard.len())
     }));
 
@@ -1120,6 +1120,7 @@ fn hq_access_is_without_replacement_and_deterministic_across_saves() {
         .filter_map(|e| match &e.fact {
             crate::Occurrence::Accessed {
                 card,
+                direct: false,
                 from,
                 index,
                 total: Some(2),
@@ -1157,6 +1158,18 @@ fn hidden_rd_order_exposes_only_the_root_and_defers_ambush_until_access() {
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(access_visible(&g, Corp));
     assert_eq!(g.runner.hand.len(), hand - 3);
+    assert!(g.activity().events.iter().any(|e| matches!(
+        e.fact,
+        crate::Occurrence::Damage {
+            amount: 3,
+            formula: Some(crate::cards::behavior::DamageFormula {
+                base: 2,
+                bonus: 1,
+                reason: crate::cards::behavior::DamageBonus::Advancement
+            }),
+            ..
+        }
+    )));
     assert_eq!(active(&g).unwrap().access, Some(uid));
     let seen: Vec<_> = g
         .activity()
@@ -1165,6 +1178,7 @@ fn hidden_rd_order_exposes_only_the_root_and_defers_ambush_until_access() {
         .filter_map(|e| match &e.fact {
             crate::Occurrence::Accessed {
                 card,
+                direct: false,
                 from,
                 index,
                 public,
@@ -1188,7 +1202,7 @@ fn agenda_access_is_public_even_after_the_revealing_asset_has_scored_itself() {
     assert!(g.corp.scored.iter().any(|p| p.uid == observer));
     g.apply(Encounter(Choice::Steal)).unwrap();
     assert!(g.activity().events.iter().any(|e| {
-        matches!(&e.fact, crate::Occurrence::Accessed {card, from, index: 1, public: true, total: Some(1)}
+        matches!(&e.fact, crate::Occurrence::Accessed {card, direct: false, from, index: 1, public: true, total: Some(1)}
             if *card == agenda && from == "rd")
     }));
 }
@@ -2109,7 +2123,7 @@ fn a_paid_grip_toll_precedes_break_and_jack_out_reactions() {
             successful: false,
             stopped: Some((server, RunStop::Jack)),
             ..
-        } if server == "hq"
+        } if server == "hq" && event.origin.cause == crate::Cause::Rule(crate::Rule::JackOut)
     )));
     assert_eq!(g.runner.hand.len(), 2);
     assert!(g.runner.discard.iter().any(|p| p.uid == exit));

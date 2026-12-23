@@ -64,7 +64,7 @@ impl Game {
             .filter(|p| self.can_grant_operation(p))
             .ok_or("Cannot play this operation")?
             .id;
-        self.start_source(uid, crate::Cause::Play);
+        self.start_granted_play(uid);
         self.spend(Corp, self.play_clicks(id).saturating_sub(1))?;
         self.pay(Corp, self.operation_cost(id))?;
         if definition(id).is_some_and(|d| d.variable_play_cost()) {
@@ -79,7 +79,7 @@ impl Game {
         // A search removes its target from R&D to shuffle, then resolves
         // the same play (possibly after a variable cost selection).
         match self.location_before_move(uid) {
-            crate::Location::Resolving => crate::Location::Deck,
+            crate::Location::Resolving => crate::Location::Other,
             other => other,
         }
     }
@@ -217,6 +217,9 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             crate::run::before_paid_trash(g, uid);
             g.trash(uid)?;
         }
+        // Transfers spend when a legal target is chosen, never on opening
+        // the picker or a second time when a pending choice resumes.
+        Cost::Advancement(n) if orders::transfers_advancement(g, uid, n) => {}
         Cost::Advancement(n) => g.spend_advancement(uid, n)?,
         Cost::Agenda(n) => g.spend_agenda(uid, n)?,
         Cost::ForfeitSelf => {
@@ -1503,12 +1506,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                     std::cmp::Reverse(depth)
                 });
                 for uid in targets {
-                    if let Some(mut p) = g.leave_play(uid)? {
-                        g.rotate(&mut p);
-                        p.faceup = false;
-                        p.host = None;
-                        g.runner.deck.insert(0, p);
-                    }
+                    g.return_to_stack(uid, false)?;
                 }
                 g.shuffle(crate::Side::Runner);
                 return Ok(());
@@ -1629,6 +1627,9 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         let mut p = g.take(uid)?;
         p.faceup = false;
         g.rotate(&mut p);
+        if matches!(effect, TopFromArchives | BottomFromArchives(_)) {
+            g.record_occurrence(crate::Occurrence::DiscardToDeck(Corp));
+        }
         if shuffle || effect == TopFromArchives {
             // A move to the deck puts the piece on top before shuffling.
             g.corp.deck.insert(0, p);
@@ -2287,6 +2288,12 @@ pub(crate) fn apply(
                 if effect == RedirectEncounter {
                     return crate::run::redirect_encounter(g, &site);
                 }
+                if let ChooseServer { focus } = effect {
+                    g.record_reminder(crate::Occurrence::SelectedServer {
+                        server: site.clone(),
+                        focus,
+                    });
+                }
                 g.chosen_servers.retain(|(uid, _)| *uid != source);
                 g.chosen_servers.push((source, site));
                 if effect == ChooseRunToDeny {
@@ -2308,8 +2315,7 @@ pub(crate) fn apply(
             None => return g.ask(Corp, Corp, source, Effect::Corp(effect)),
             Some(Action::Select(uid)) => {
                 if let Some(origin) = from {
-                    g.spend_advancement(origin, 1)?;
-                    g.place_advancement(uid, 1)?;
+                    g.move_advancement(origin, uid, 1)?;
                 } else {
                     return g.ask(Corp, Corp, source, Effect::Corp(MoveAdvancement(Some(uid))));
                 }

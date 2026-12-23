@@ -18,6 +18,39 @@ struct Reach {
 struct Kit<'a> {
     tools: Vec<&'a Tool>,
     routes: Vec<Route>,
+    // Re-evaluate the installed rig at the actual bank, so that a
+    // cheaper click break isn't mistaken for an unreachable route.
+    affordable: f64,
+}
+
+#[derive(Default)]
+struct Passage {
+    clicks: i64,
+    spent: i64,
+    lost: i64,
+    reserve: i64,
+}
+
+impl Passage {
+    fn needed(&self, bad_pub: i64, fee: i64) -> i64 {
+        self.reserve
+            .max(self.lost + (self.spent + fee - bad_pub).max(0))
+    }
+
+    fn lose(&mut self, bad_pub: i64, loss: i64, reserve: i64) {
+        self.lost += loss;
+        // After the check, the reserve can pay for later encounters.
+        self.reserve = self
+            .reserve
+            .max(self.lost + reserve + (self.spent - bad_pub).max(0));
+    }
+}
+
+fn click_break(p: &Seen) -> Option<i64> {
+    let b = rules(p)?.ice?;
+    (b.break_clicks > 0).then(|| {
+        p.subs.len().div_ceil(usize::from(b.break_count.max(1))) as i64 * i64::from(b.break_clicks)
+    })
 }
 
 impl Kit<'_> {
@@ -86,7 +119,10 @@ impl Seat<'_> {
             let Some(current) = kits.first() else {
                 continue;
             };
-            let now = current.reach(self.credits, 4, 0).mass;
+            let now = current
+                .reach(self.credits, 4, 0)
+                .mass
+                .max(current.affordable);
             if now >= 0.98 {
                 continue;
             }
@@ -157,6 +193,7 @@ impl Seat<'_> {
                                 best = score;
                                 plan = Some(Plan {
                                     action,
+                                    score: (score * 100.).round() as i64,
                                     tools: [
                                         kit.tools.first().map(|t| t.id),
                                         kit.tools.get(1).map(|t| t.id),
@@ -240,11 +277,18 @@ impl Seat<'_> {
                     ..Default::default()
                 })
                 .collect::<Vec<_>>();
+            let uninstalled =
+                self.hand.len() - kit.iter().filter(|tool| tool.held.is_some()).count();
+            let even = self.hand.iter().enumerate().any(|(index, face)| {
+                !kit.iter().any(|tool| tool.held == Some(index)) && routes::even_cost(face)
+            });
             let mut routes = vec![];
+            let mut affordable = 0.;
             for (assignment, probability) in &worlds {
-                let (mut cash, mut clicks, mut grip, mut corp) =
-                    (0, 1, self.hand.len() as i64, bank);
+                let (mut grip, mut corp) = (uninstalled as i64, bank);
                 let mut hidden = assignment.iter();
+                let (mut paid, mut live) = (Passage::default(), Passage::default());
+                let bad_pub = self.view.corp.bad_pub;
                 for layer in site.ice.iter().rev() {
                     let remembered;
                     let p = match layer.print() {
@@ -284,35 +328,56 @@ impl Seat<'_> {
                         })
                         .min()
                     {
-                        cash += fee;
-                    } else if let Some(b) =
-                        rules(p).and_then(|d| d.ice).filter(|b| b.break_clicks > 0)
-                    {
-                        clicks += p.subs.len().div_ceil(usize::from(b.break_count.max(1))) as i64
-                            * i64::from(b.break_clicks);
-                    } else if p
-                        .subs
-                        .iter()
-                        .all(|r| r.effect.end.is_none() && !r.effect.no_steal && !r.effect.trash)
+                        paid.spent += fee;
+                        if live.needed(bad_pub, fee) > self.credits
+                            && let Some(n) = click_break(p)
+                        {
+                            live.clicks += n;
+                        } else {
+                            live.spent += fee;
+                        }
+                    } else if let Some((loss, reserve)) = routes::pass_loss(p) {
+                        paid.lose(bad_pub, loss, reserve);
+                        live.lose(bad_pub, loss, reserve);
+                    } else if let Some(n) = click_break(p) {
+                        paid.clicks += n;
+                        live.clicks += n;
+                    } else if (grip >= 3 && even && routes::odd_cost_stop(p))
+                        || p.subs.iter().all(|r| {
+                            r.effect.end.is_none() && !r.effect.no_steal && !r.effect.trash
+                        })
                     {
                         grip -= self.unbroken_damage(p);
                     } else {
-                        clicks = 5;
+                        paid.clicks = 4;
                         break;
                     }
                 }
                 for &(chance, fee, extra, damage) in &prices {
-                    if clicks + extra <= 4 && grip >= damage {
+                    // Reserve one click for starting the run.
+                    let clicks = 1 + paid.clicks + extra;
+                    if clicks <= 4 && grip >= damage {
+                        let weight = probability * chance;
+                        if kit.is_empty()
+                            && 1 + live.clicks + extra <= 4
+                            && live.needed(bad_pub, fee) <= self.credits
+                        {
+                            affordable += weight;
+                        }
                         routes.push(Route {
-                            weight: probability * chance,
-                            clicks: clicks + extra,
-                            credits: price + (cash + fee - self.view.corp.bad_pub).max(0),
+                            weight,
+                            clicks,
+                            credits: price + paid.needed(bad_pub, fee),
                         });
                     }
                 }
             }
             if !routes.is_empty() || kit.is_empty() {
-                result.push(Kit { tools: kit, routes });
+                result.push(Kit {
+                    tools: kit,
+                    routes,
+                    affordable,
+                });
             }
         }
         result
@@ -403,4 +468,87 @@ fn assignments(site: &Server, pool: &List) -> Vec<(Vec<Seen>, f64)> {
             (picks, 1. / 6.)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::position;
+    use trace7_rules::{Side::Runner, id};
+
+    fn active(name: &str) -> Seen {
+        let mut p = possible_layer(&Seen::default(), id(name).unwrap());
+        p.rezzed = true;
+        p
+    }
+
+    #[test]
+    fn saving_for_a_break_is_redundant_when_clicks_already_cover_the_route() {
+        let mut v = position(Runner, "action");
+        v.runner.credits = 4;
+        v.servers = vec![Server {
+            id: "remote1".into(),
+            ice: vec![active("bran_1_0"), active("diviner")],
+            ..Default::default()
+        }];
+        v.rig.push(Seen {
+            id: Some(id("cleaver").unwrap()),
+            ..Default::default()
+        });
+        v.hand = ["diesel", "sure_gamble", "mayfly"]
+            .map(|name| Seen {
+                id: Some(id(name).unwrap()),
+                ..Default::default()
+            })
+            .into();
+        let memory = Memory::default();
+        let list = List::from([(id("project_beale").unwrap(), 1)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        };
+        let inspect = |v: &Observation| {
+            let seat = Seat::new(v, &memory, ctx);
+            let kits = seat.kits(0, &[], &List::new(), false);
+            (
+                kits[0].reach(v.runner.credits, 4, 0).mass,
+                kits[0].affordable,
+            )
+        };
+        // The program is too expensive but three clicks cover all
+        // of the bioroid rows, with one click left to start the run.
+        assert_eq!(inspect(&v), (0., 1.));
+        // A click break cannot make the outer conditional stop safe.
+        v.hand.pop();
+        assert_eq!(inspect(&v), (0., 0.));
+    }
+
+    #[test]
+    fn a_credit_loss_gate_requires_cash_but_leaves_the_reserve_for_later_costs() {
+        let mut v = position(Runner, "action");
+        v.corp.bad_pub = 3;
+        v.servers = vec![Server {
+            id: "remote1".into(),
+            ice: vec![active("whitespace"), active("whitespace")],
+            ..Default::default()
+        }];
+        let list = List::from([(id("project_beale").unwrap(), 1)]);
+        let memory = Memory::default();
+        let seat = Seat::new(
+            &v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&list),
+                ..Default::default()
+            },
+        );
+        let kits = seat.kits(0, &[], &List::new(), false);
+        // Each ice takes three from the pool. Both check seven remaining.
+        assert!(kits[0].reach(12, 4, 0).mass == 0.);
+        assert!(kits[0].reach(13, 4, 0).mass == 1.);
+    }
 }

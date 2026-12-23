@@ -14,6 +14,14 @@ pub(super) mod archives;
 mod bank;
 mod outcome;
 pub(super) mod stats;
+fn card_cause(origin: trace7_live::manual::Origin, card: Source, uid: &str) -> Value {
+    let mut cause = json!({"kind":"card","id":card.print.name(),"uid":uid});
+    if origin.face != 0 && origin.cause.source() == Some(card) {
+        cause["face"] = origin.face.into();
+    }
+    cause
+}
+
 fn pile(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
@@ -249,6 +257,33 @@ impl<'a> Writer<'a> {
             self.events.journal.iter().any(|e|matches!(e.fact,Occurrence::Scored{side:Side::Runner,card:p,..} if p.uid==card.uid && p.print==card.print))).then_some(card)
     }
 
+    /// A nested play receives its own action key. The granting action and
+    /// cause remain visible only with a seat-local anchor or known copy.
+    pub(super) fn play_grant(
+        &self,
+        origin: trace7_live::manual::Origin,
+    ) -> Option<(Source, Value, Value)> {
+        let card = origin.cause.source()?;
+        let previous = self
+            .report
+            .links
+            .active
+            .get(&Receipt::Invocation(origin.invocation));
+        if previous.is_none() && !self.events.knows_origin(self.seat, origin) {
+            return None;
+        }
+        let uid = self.uid(card);
+        let action = outcome::action(self.g, origin, uid)?;
+        let mut cause = card_cause(origin, card, uid);
+        match origin.cause {
+            Cause::Play(_) => cause["playEvent"] = previous?.reference(self.g),
+            Cause::Subroutine(_) => cause = previous?.cause(self.g),
+            Cause::Card(_) => {}
+            _ => return None,
+        }
+        Some((card, cause, action))
+    }
+
     pub(super) fn origin(&self, entry: &JournalEntry) -> Option<Source> {
         if matches!(entry.fact, Occurrence::Trace(t) if t.anonymous)
             || matches!(entry.fact, Occurrence::Psi(p) if p.anonymous)
@@ -332,7 +367,7 @@ impl<'a> Writer<'a> {
         if let Some(card) = self.origin(entry) {
             // A print-only reveal can authorize the name for a reminder
             // without disclosing the installed copy or its action handle.
-            if matches!(entry.origin.cause, Cause::PrintOnly(_))
+            if matches!(entry.origin.cause, Cause::PrintOnly(_) | Cause::Access(_))
                 || matches!(entry.origin.cause, Cause::Card(_)) && self.public_uid(card).is_none()
             {
                 row["cause"] = json!({"kind":"card","id":card.print.name()});
@@ -340,7 +375,7 @@ impl<'a> Writer<'a> {
                 return;
             }
             let uid = self.uid(card);
-            row["cause"] = json!({"kind":"card","id":card.print.name(),"uid":uid});
+            row["cause"] = card_cause(entry.origin, card, uid);
             if let Some(action) = outcome::action(self.g, entry.origin, uid) {
                 row["action"] = action;
             }
@@ -361,6 +396,9 @@ impl<'a> Writer<'a> {
                     .get(&Receipt::Invocation(entry.origin.invocation))
             {
                 row["cause"]["playEvent"] = play.reference(self.g);
+                if matches!(entry.fact, Occurrence::PlayRepeats(_)) {
+                    row["playAt"] = play.at.into();
+                }
             }
         }
         self.report.caption(row);
@@ -443,21 +481,28 @@ impl<'a> Writer<'a> {
                     || json!({"kind":"hidden"}),
                     |card| json!({"kind":"card","id":card.print.name()}),
                 ),
-                Cause::Access(_)
-                    if !matches!(
-                        entry.fact,
-                        Occurrence::Damage {
-                            installed_source: true,
-                            ..
-                        }
-                    ) =>
+                // An installed Psi contest publicly identifies that exact
+                // copy. An anonymous hand or deck access grants no handle.
+                Cause::Access(card)
+                    if !matches!(entry.fact, Occurrence::Psi(p) if !p.anonymous && p.source == card)
+                        && !matches!(
+                            entry.fact,
+                            Occurrence::Damage {
+                                installed_source: true,
+                                ..
+                            }
+                        ) =>
                 {
                     self.origin(entry).map_or_else(
                         || json!({"kind":"hidden"}),
                         |p| json!({"kind":"card","id":p.print.name()}),
                     )
                 }
-                Cause::Card(_) | Cause::Access(_) | Cause::Play(_) | Cause::Subroutine(_) => {
+                Cause::Card(_)
+                | Cause::CardOnly(_)
+                | Cause::Access(_)
+                | Cause::Play(_)
+                | Cause::Subroutine(_) => {
                     if let Some(card) = self.origin(entry) {
                         let uid = self.uid(card);
                         // Flipping a card announces the purchase. Its on-rez
@@ -466,7 +511,7 @@ impl<'a> Writer<'a> {
                         {
                             self.action = outcome::action(self.g, entry.origin, uid);
                         }
-                        json!({"kind":"card","id":card.print.name(),"uid":uid})
+                        card_cause(entry.origin, card, uid)
                     } else {
                         json!({"kind":"hidden"})
                     }
@@ -483,9 +528,20 @@ impl<'a> Writer<'a> {
                     Rule::Access => "access",
                     Rule::AccessTrash => "access-trash",
                     Rule::Run => "run",
+                    Rule::JackOut => "jack-out",
+                    Rule::RemoveTag { .. } => "remove-tag",
                     Rule::Discard => "discard",
                 }),
             };
+            // A condition is attached by its own play, but the visible
+            // movement belongs to its host. A host's own activation (e.g.
+            // storing a card for later) keeps its action and invocation.
+            if let Occurrence::HostedFaceup { host, .. } = entry.fact
+                && entry.origin.cause.source() != Some(host)
+            {
+                row["cause"] = json!({"kind":"card","id":host.print.name(),"uid":self.uid(host)});
+                self.action = None;
+            }
             let explicit = !row["cause"].is_null() || !event["cause"].is_null();
             if row["cause"].is_null() {
                 row["cause"] = cause;
@@ -520,9 +576,14 @@ impl<'a> Writer<'a> {
                         .active
                         .get(&Receipt::Invocation(invocation))
                     {
-                        row["cause"]["playEvent"] = previous.reference(self.g);
-                        event["cause"]["playEvent"] = previous.reference(self.g);
-                        if let Occurrence::Resolved { by, .. } = entry.fact {
+                        // A flip is still the front's instruction, but the
+                        // reverse was never played. Only the action carries
+                        // that original invocation across the change of face.
+                        if !matches!(entry.fact, Occurrence::Flipped(card) if card != source) {
+                            row["cause"]["playEvent"] = previous.reference(self.g);
+                            event["cause"]["playEvent"] = previous.reference(self.g);
+                        }
+                        if !caption && let Occurrence::Resolved { by, .. } = entry.fact {
                             let immediate = previous.ordinal > self.report.count;
                             let owner = if immediate {
                                 previous
@@ -574,14 +635,7 @@ impl<'a> Writer<'a> {
             }
             // Outcomes identify this particular start even for a card run.
             // An access keeps the public card action when one was present.
-            let outcome = matches!(
-                entry.fact,
-                Occurrence::SuccessfulRun(_)
-                    | Occurrence::RunEnded {
-                        successful: true,
-                        ..
-                    }
-            );
+            let outcome = entry.fact.outcome_of_run();
             let basic_access = matches!(entry.origin.cause, Cause::Rule(Rule::Run))
                 && matches!(
                     entry.fact,
@@ -672,9 +726,10 @@ impl<'a> Writer<'a> {
             totals = Some((base, paid));
             // Even the amount and order of undisclosed contributions
             // are private. Only their net effect is part of the price.
-            if self.public_uid(source).is_some()
-                || matches!(entry.origin.cause,Cause::Play(card) if card==source)
-                    && self.origin(entry).is_some()
+            if let Some(source) = source
+                && (self.public_uid(source).is_some()
+                    || matches!(entry.origin.cause,Cause::Play(card) if card==source)
+                        && self.origin(entry).is_some())
             {
                 parts.push(json!({"label":title(source),"amount":amount}));
             } else {
@@ -760,9 +815,15 @@ impl<'a> Writer<'a> {
 
     pub(super) fn placement(&mut self, entry: &JournalEntry, uid: &str, n: i16) {
         let mut row = json!({"uid":uid,"amount":n});
-        if let Some(action) = &self.action {
+        let donor = match entry.fact {
+            Occurrence::AdvancementMoved { from, .. } => Some(from),
+            _ => None,
+        };
+        if donor.is_none()
+            && let Some(action) = &self.action
+        {
             row["source"] = json!({"uid":action["uid"],"id":action["id"]});
-        } else if let Some(card) = entry.origin.cause.source()
+        } else if let Some(card) = donor.or_else(|| entry.origin.cause.source())
             && self.visible_slot(card)
         {
             // A hidden root's installed handle may be public even when
@@ -783,7 +844,7 @@ impl<'a> Writer<'a> {
             return;
         };
         let uid = self.uid(card);
-        let mut cause = json!({"kind":"card","id":card.print.name(),"uid":uid});
+        let mut cause = card_cause(entry.origin, card, uid);
         if let Some(link) = self
             .report
             .links
@@ -857,9 +918,15 @@ impl<'a> Writer<'a> {
         }
         if self.pending_play_charge(entry) {
             // The extra cost ended the game or interrupted the play.
-            // There is no announced action or physical public handle yet.
+            // The payer knows the print that left their hand, but neither
+            // seat has an announced action or a public handle yet.
             row["owner"] = "payment".into();
-            row["cause"] = json!({"kind":"hidden"});
+            row["cause"] = match source {
+                Some(card) if card.print.card().side == self.seat => {
+                    json!({"kind":"card","id":card.print.name()})
+                }
+                _ => json!({"kind":"hidden"}),
+            };
         } else if matches!(
             entry.fact,
             Occurrence::Counter {
@@ -920,7 +987,9 @@ impl<'a> Writer<'a> {
                 row["sourceUid"] = self.uid(card).into();
             }
         } else {
-            let label = if payment && matches!(entry.fact, Occurrence::Installed { .. }) {
+            let label = if matches!(entry.origin.cause, Cause::Rule(Rule::RemoveTag { .. })) {
+                "Remove tag"
+            } else if payment && matches!(entry.fact, Occurrence::Installed { .. }) {
                 "Install"
             } else if payment
                 && matches!(

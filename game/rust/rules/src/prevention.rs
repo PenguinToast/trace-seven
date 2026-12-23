@@ -7,7 +7,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 pub mod interrupt;
 use trace7_cards::{
-    behavior::Damage,
+    behavior::{Damage, DamageFormula},
     prevention::{Choice, Cost, Facts, Offer},
 };
 
@@ -56,6 +56,8 @@ pub struct Pending {
     pub selection: Option<Box<DamageSelection>>,
     pub source: Option<Uid>,
     pub kind: Damage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    formula: Option<DamageFormula>,
     pub initial: usize,
     pub remaining: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -269,6 +271,7 @@ impl Game {
             source: None,
             kind,
             initial: n,
+            formula: None,
             remaining: n,
             corp_net: None,
             runner_net: false,
@@ -295,13 +298,26 @@ impl Game {
         kind: Damage,
         after: After,
     ) -> Result<()> {
-        self.begin_damage(source, n, kind, after, true)
+        self.begin_damage(source, n, kind, after, true, None)
     }
 
     /// Printed unpreventable damage still receives increases and fires
     /// damage reactions. It skips only the prevention window.
     pub(crate) fn unpreventable_damage(&mut self, uid: Uid, n: usize, kind: Damage) -> Result<()> {
-        self.begin_damage(Some(uid), n, kind, After::Continue, false)
+        self.begin_damage(Some(uid), n, kind, After::Continue, false, None)
+    }
+
+    pub(crate) fn damage_with_bonus(
+        &mut self,
+        uid: Uid,
+        formula: DamageFormula,
+        kind: Damage,
+    ) -> Result<()> {
+        let n = formula
+            .base
+            .checked_add(formula.bonus)
+            .ok_or("Damage overflow")?;
+        self.begin_damage(Some(uid), n, kind, After::Continue, true, Some(formula))
     }
 
     fn begin_damage(
@@ -311,6 +327,7 @@ impl Game {
         kind: Damage,
         after: After,
         preventable: bool,
+        formula: Option<DamageFormula>,
     ) -> Result<()> {
         if n == 0 || self.winner.is_some() {
             return Ok(());
@@ -343,6 +360,7 @@ impl Game {
             source,
             kind,
             initial,
+            formula,
             remaining: if preventable && self.runner_state.prevent_damage {
                 0
             } else {
@@ -594,13 +612,16 @@ impl Game {
         let report = if pending.remaining == 0 {
             Default::default()
         } else {
-            let report = if let Some(selection) = &pending.selection {
-                self.suffer_damage_with(pending.remaining, pending.kind, &selection.cards)?
-            } else if let Some(uid) = chosen {
-                self.suffer_damage_with(pending.remaining, pending.kind, &[uid])?
-            } else {
-                self.suffer_damage(pending.remaining, pending.kind)?
-            };
+            let selected: &[Uid] = pending
+                .selection
+                .as_ref()
+                .map_or(chosen.as_slice(), |selection| &selection.cards);
+            let report = self.suffer_damage_with(
+                pending.remaining,
+                pending.kind,
+                selected,
+                pending.formula,
+            )?;
             if self.winner.is_some() {
                 return Ok(());
             }

@@ -69,6 +69,7 @@ pub(super) fn install(g: &mut Game, source: Uid, specified: Option<PrintId>) -> 
     card.id = id;
     card.rezzed = false;
     card.faceup = true;
+    g.record_occurrence(crate::Occurrence::Flipped(crate::Source::from(&card)));
     g.corp.resolving.push(card);
     // Any hosted cards leaving the front resolve before the new install.
     g.effects(Corp, source, &[rule(DestinationFor { source })])

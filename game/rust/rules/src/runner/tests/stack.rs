@@ -78,13 +78,33 @@ fn a_searched_run_waives_additional_costs_and_preserves_the_remaining_clicks() {
     g.runner.deck[0].id = id("dirty_laundry").unwrap();
     let target = g.runner.deck[0].uid;
     g.runner.deck[1].id = id("sure_gamble").unwrap();
+    g.begin_recording();
     let parent = play(&mut g, "planned_assault");
     let mut g = restore(&g);
+    g.begin_recording();
     let pick = Action::Runner(Choice::Reveal(target));
     assert_eq!(g.actions(), [pick.clone(), Action::Runner(Choice::Pass)]);
     let credits = g.runner.credits;
     let clicks = g.runner.clicks;
     g.apply(pick).unwrap();
+    let grant = g
+        .activity()
+        .events
+        .iter()
+        .find_map(|entry| match entry.fact {
+            crate::Occurrence::Played {
+                card,
+                from: crate::Location::Other,
+                grant,
+                ..
+            } if card.uid == target => grant,
+            _ => None,
+        })
+        .expect("searched event should retain the action that granted it");
+    assert!(matches!(grant.cause, crate::Cause::Play(card) if card.uid == parent));
+    assert!(g.activity().events.iter().any(|entry| {
+        matches!(entry.fact, crate::Occurrence::Shuffled { .. }) && entry.origin == grant
+    }));
     let mut g = restore(&g);
     assert_eq!(g.runner.clicks, clicks);
     assert_eq!(g.runner.credits, credits - 2);
@@ -101,6 +121,56 @@ fn a_searched_run_waives_additional_costs_and_preserves_the_remaining_clicks() {
         g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
         [target, parent]
     );
+}
+
+#[test]
+fn a_variable_run_grant_shuffles_before_the_price_and_commits_the_chosen_copy_once() {
+    use crate::corp_extra::orders::Choice::Amount;
+    let mut g = table();
+    let print = id("bribery").unwrap();
+    g.runner.deck[0].id = print;
+    g.runner.deck[1].id = print;
+    let selected = g.runner.deck[1].uid;
+    let other = g.runner.deck[0].uid;
+    g.begin_recording();
+    let source = play(&mut g, "planned_assault");
+    let credits = g.runner.credits;
+    g.begin_recording();
+    g.apply(Action::Runner(Choice::Reveal(selected))).unwrap();
+    assert!(g.runner.deck.iter().any(|p| p.uid == other));
+    assert!(g.runner.resolving.iter().any(|p| p.uid == selected));
+    assert_eq!(g.runner.credits, credits);
+    let grant = g
+        .activity()
+        .events
+        .iter()
+        .find(|entry| matches!(entry.fact, crate::Occurrence::Shuffled { .. }))
+        .unwrap()
+        .origin;
+    assert!(matches!(grant.cause, crate::Cause::Play(card) if card.uid == source));
+    let shuffled = g.random_index;
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::CorpChoice(Amount(2))).unwrap();
+    assert_eq!(g.random_index, shuffled);
+    assert_eq!(g.runner.credits, credits - 2);
+    let count = g
+        .activity()
+        .events
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.fact,
+                crate::Occurrence::Played {
+                    card,
+                    grant: Some(parent),
+                    from: crate::Location::Other,
+                    ..
+                } if card.uid == selected && parent == grant
+            )
+        })
+        .count();
+    assert_eq!(count, 1);
 }
 
 #[test]

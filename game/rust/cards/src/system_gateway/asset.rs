@@ -109,7 +109,15 @@ pub(crate) const CARDS: crate::Definitions = &[
 
 fn urtica_cipher(_: &Context) -> Decision {
     Decision::Apply(|game| {
-        game.damage(2 + game.context().advancement, crate::behavior::Damage::Net)
+        use crate::behavior::{Damage, DamageBonus, DamageFormula};
+        game.damage_with_bonus(
+            DamageFormula {
+                base: 2,
+                bonus: game.context().advancement,
+                reason: DamageBonus::Advancement,
+            },
+            Damage::Net,
+        )
     })
 }
 

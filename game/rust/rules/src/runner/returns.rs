@@ -77,10 +77,6 @@ fn can_install(g: &Game, p: &Piece, cards: Option<GripInstall>) -> bool {
     accepts(p, cards) && install::eligible(g, p)
 }
 
-pub(crate) fn discount(g: &mut Game, source: Uid, amount: i16) -> Result<()> {
-    offer_install(g, source, amount, AfterInstall::Done, None, false)
-}
-
 pub(super) fn offer_install(
     g: &mut Game,
     source: Uid,
@@ -159,8 +155,16 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             let amount = g.return_to_hand(*uid)?;
             finish(g)?;
             if owner == Runner {
-                // A lost memory bonus must be resolved before the new install.
-                g.queue.push(Task::DiscountedInstall { source, amount });
+                // The return is an additional cost. Carry the printed price
+                // through memory pressure before announcing the event.
+                for effect in g.pending_play(source)? {
+                    if let trace7_cards::Effect::Runner(
+                        trace7_cards::RunnerEffect::InstallEquipment { discount, .. },
+                    ) = effect
+                    {
+                        *discount = amount;
+                    }
+                }
                 install::enforce_memory(g);
             }
             Ok(())

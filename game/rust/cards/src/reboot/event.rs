@@ -261,10 +261,11 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_freelance_coding_contract",
         &Definition {
-            play: &[
-                Effect::RunnerPile(RunnerPile::TrashPrograms { limit: 5, gain: 2 }),
-                Effect::Gain(2),
-            ],
+            play: &[Effect::RunnerPile(RunnerPile::TrashPrograms {
+                limit: 5,
+                base: 2,
+                per_program: 2,
+            })],
             ..Definition::EMPTY
         },
     ),

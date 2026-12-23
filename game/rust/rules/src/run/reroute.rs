@@ -9,19 +9,36 @@ pub(super) enum Arrival {
     Encounter,
 }
 
-fn redirect(g: &mut Game, server: &str, mode: Arrival) -> Result<()> {
+/// Inside redirects arrive at server approach. Outside redirects suspend
+/// traversal until the current encounter and any paid choices finish.
+fn redirect(g: &mut Game, server: &str, outside: Option<Arrival>) -> Result<()> {
     let position = g.server(server).ok_or("Missing destination")?.ice.len();
-    let r = current(g)?;
+    let r = active(g)?;
     if r.successful || r.phase == Window::RunEnd {
         return Err("Cannot change the server of a completed run");
     }
-    r.server = server.to_owned();
-    r.position = position;
-    r.redirecting = Some(mode);
-    r.moving = None;
-    r.early = None;
-    g.observed.event(crate::observation::RunEvent::Redirect);
+    let from_ice_ahead = r.ice_ahead(g);
+    let r = current(g)?;
+    let from = std::mem::replace(&mut r.server, server.to_owned());
+    if let Some(mode) = outside {
+        r.position = position;
+        r.redirecting = Some(mode);
+        r.moving = None;
+        r.early = None;
+    }
+    let ice_ahead = active(g)?.ice_ahead(g);
+    g.record_run_event(crate::Occurrence::Redirected {
+        from,
+        from_ice_ahead,
+        server: server.to_owned(),
+        ice_ahead,
+        outside: outside.is_some(),
+    });
     Ok(())
+}
+
+pub(super) fn redirect_inside(g: &mut Game, server: &str) -> Result<()> {
+    redirect(g, server, None)
 }
 
 /// Revisit the installed copy, even if a nested install changed its position.
@@ -49,11 +66,11 @@ pub(crate) fn repeat(g: &mut Game, source: Uid, ice: Uid, named: bool) -> Result
 }
 
 pub(crate) fn redirect_outside(g: &mut Game, server: &str) -> Result<()> {
-    redirect(g, server, Arrival::Approach)
+    redirect(g, server, Some(Arrival::Approach))
 }
 
 pub(crate) fn redirect_encounter(g: &mut Game, server: &str) -> Result<()> {
-    redirect(g, server, Arrival::Encounter)
+    redirect(g, server, Some(Arrival::Encounter))
 }
 
 pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
@@ -176,10 +193,17 @@ pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> 
     else {
         return Ok(());
     };
+    // A paid redirection may still trash the current ice. A request to
+    // make the outermost ice outermost again has no movement to report.
+    if !trash && g.servers[from].id == server && index + 1 == g.servers[from].ice.len() {
+        return Ok(());
+    }
     if trash {
         before_paid_trash(g, source);
     }
     let p = g.servers[from].ice.remove(index);
+    let card = crate::Source::from(&p);
+    let public = p.rezzed;
     let destination = g.server_mut(server).ok_or("Missing destination")?;
     destination.ice.push(p);
     let outside = destination.ice.len();
@@ -192,6 +216,12 @@ pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> 
         r.server = server.to_owned();
         r.position = outside;
     }
+    g.record_occurrence(crate::Occurrence::IceMoved {
+        card,
+        server: server.to_owned(),
+        outermost: !trash,
+        public,
+    });
     if trash {
         g.trash(source)?;
     }

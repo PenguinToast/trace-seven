@@ -76,8 +76,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         modes:Some(&HEAP_INSTALLS),
         ..Definition::EMPTY
     }),
-    ("ashen_epilogue", &Definition { play:&[Effect::ShuffleHandAndDiscard, Effect::RemoveFromTop(5),Effect::Draw(5)],
-        remove_after_play:true, ..Definition::EMPTY }),
+    ("ashen_epilogue", &Definition { play:&[Effect::ShuffleHandAndDiscard, Effect::RemoveFromTop(5, crate::Removal::LeaveGame),Effect::Draw(5)],
+        remove_after_play: Some(crate::Removal::LeaveGame), ..Definition::EMPTY }),
     (
         "the_price",
         &Definition {

@@ -182,6 +182,9 @@ impl ManualMatch {
     }
 }
 
+#[cfg(all(test, feature = "checkpoint"))]
+mod reviews;
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::starter;

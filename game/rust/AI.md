@@ -38,13 +38,17 @@ node --experimental-strip-types ai/comparison.mjs 2 80 --teacher-force
 
 ### Comparison during the port
 
-The paired two-seed run compared 875 decisions. Both engines reached the
-same board for every decision. The policies chose the same action 863
-times. The 12 differences were all on Hard Runner. In the eight-seed run,
-28 of 96 games reached a different policy choice before the limit. Of the
-other games, 39 finished and 29 reached the 160-step cap. The first
-disagreement ended each comparison. Both engines agreed on the boards
-and menus for all 4,958 decisions.
+The two-seed run matched all 875 decisions across both seats, two deck
+pairs and three difficulties. In the eight-seed run, 22 of 96 games reached
+a different policy choice, six on Hard Corp and sixteen on Hard Runner.
+The first disagreement ended each comparison. Of the other games, 42
+finished and 32 reached the 160-step cap. Both engines agreed on boards
+and menus for all 5,437 decisions.
+
+Following the reference choice past policy disagreements gave 1,228
+matching Hard Runner decisions out of 1,316, including 639 of 682 with
+the Starter decks and 589 of 634 with Boosted. All 16 games reached the
+same boards and menus, six through completion and ten through the cap.
 
 An additional teacher-forced run followed all 2,354 Easy and Medium Runner
 decisions across the same eight seeds and two deck pairs. All choices,
@@ -86,7 +90,7 @@ output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
 
 The migration run covered 27 pairings and 99 games. All 99 finished, with
-57 Corp wins and 42 Runner wins. The bots made 62,717 decisions and started
-1,232 runs, including 832 basic runs. These results exercise native play
+54 Corp wins and 45 Runner wins. The bots made 62,576 decisions and started
+1,253 runs, including 815 basic runs. These results exercise native play
 through the final decision. For action agreement against the TypeScript
 policy, use the paired comparison above.

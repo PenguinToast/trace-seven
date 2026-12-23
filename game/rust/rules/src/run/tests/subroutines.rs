@@ -187,8 +187,8 @@ fn a_restored_heap_pick_keeps_its_removal_and_skips_a_locked_heap() {
         assert!(g.runner.removed.iter().any(|p| p.uid == uid));
         assert!(g.activity().events.iter().any(|e| matches!(
             e.fact, crate::Occurrence::Removed {
-                card, from: crate::Location::Discard, public: true, announce: logged
-            } if card.uid == uid && logged == announce && e.parent.is_some()
+                card, from: crate::Location::Discard, public: true, reason
+            } if card.uid == uid && (reason == crate::cards::Removal::RemoveTarget) == announce && e.parent.is_some()
         )));
         while blocked.run.is_some() {
             assert!(!blocked.actions().contains(&Action::Select(uid)));

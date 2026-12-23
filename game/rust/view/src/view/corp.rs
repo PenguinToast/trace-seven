@@ -4,6 +4,28 @@ mod modes;
 mod split;
 use trace7_cards::{CorpEffect, Dividend};
 
+pub(super) fn target_prompt(target: &trace7_cards::selection::Target, advancement: i16) -> Message {
+    let prompt = match target.destination {
+        trace7_cards::selection::Destination::PayToAdvance(cost) => number(target.prompt, cost),
+        trace7_cards::selection::Destination::AdvanceAndLock(count) => number(target.prompt, count),
+        trace7_cards::selection::Destination::SpendAdvancementFor(amount) => {
+            number(target.prompt, amount)
+        }
+        trace7_cards::selection::Destination::TrashForQuoted(amount) => {
+            number(target.prompt, amount)
+        }
+        trace7_cards::selection::Destination::Advance(amount) => {
+            number(target.prompt, amount(advancement))
+        }
+        _ => msg(target.prompt),
+    };
+    if let Some(detail) = target.detail {
+        prompt.join(" · ", msg(detail))
+    } else {
+        prompt
+    }
+}
+
 pub(super) fn prompt(
     g: &Game,
     v: &mut DecisionView,
@@ -97,29 +119,7 @@ pub(super) fn prompt(
                     "Then trash a Runner card. Its printed install cost can’t exceed your card’s printed rez cost.",
                 );
             }
-            let prompt = match target.destination {
-                trace7_cards::selection::Destination::PayToAdvance(cost) => {
-                    number(target.prompt, cost)
-                }
-                trace7_cards::selection::Destination::AdvanceAndLock(count) => {
-                    number(target.prompt, count)
-                }
-                trace7_cards::selection::Destination::SpendAdvancementFor(amount) => {
-                    number(target.prompt, amount)
-                }
-                trace7_cards::selection::Destination::TrashForQuoted(amount) => {
-                    number(target.prompt, amount)
-                }
-                trace7_cards::selection::Destination::Advance(amount) => {
-                    number(target.prompt, amount(source.map_or(0, |p| p.advancement)))
-                }
-                _ => msg(target.prompt),
-            };
-            if let Some(detail) = target.detail {
-                prompt.join(" · ", msg(detail))
-            } else {
-                prompt
-            }
+            target_prompt(target, source.map_or(0, |p| p.advancement))
         }
         SelectCards(SwapScored(None)) => msg("Choose an agenda"),
         SelectCards(SwapScored(Some(uid))) => g
@@ -501,7 +501,7 @@ pub(super) fn prompt(
                 DerezIceForCost(_) => {
                     let hint = msg("Gain the printed rez cost of each in credits.");
                     v.selection.hint = Some(hint);
-                    msg("Choose 2 pieces of ice to derez")
+                    super::derez_for_cost_prompt()
                 }
                 Advance {
                     single_prompt: true,
@@ -1526,10 +1526,7 @@ fn instruction(
             msg("Reveal an agenda")
         }
         PlaceRevealed => msg("Where should the revealed agenda go?"),
-        AdvanceLocal => match rule() {
-            Some(trace7_cards::orders::Rule::AdvanceLocal { prompt, .. }) => msg(prompt),
-            _ => msg("Choose a card"),
-        },
+        AdvanceLocal => super::advance_local_prompt(rule()),
         Distribute(n) => {
             if let Some(trace7_cards::orders::Rule::Distribution {
                 total,

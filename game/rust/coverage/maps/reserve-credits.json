@@ -1,0 +1,72 @@
+[
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:140",
+    "title": "Epiph4ny funds a breaker, cannot fund an install that trashes it, and reverts when trashed",
+    "assertions": [
+      143,
+      144,
+      146,
+      148,
+      150,
+      152,
+      154,
+      155
+    ],
+    "rust": [
+      "rules/src/runner/tests/reverse.rs::successful_event_installs_its_reverse_and_pays_only_for_icebreakers"
+    ],
+    "digest": "242d7fc3039ef2402d3dfadb"
+  },
+  {
+    "ts": "tests/engine/rebootRunnerEvents.test.ts:140",
+    "title": "Epiph4ny funds a breaker, cannot fund an install that trashes it, and reverts when trashed",
+    "params": [
+      {
+        "@tests/engine/rebootRunnerEvents.test.ts:109:3": 0
+      },
+      {
+        "@tests/engine/rebootRunnerEvents.test.ts:109:3": 1
+      },
+      {
+        "@tests/engine/rebootRunnerEvents.test.ts:109:3": 2
+      }
+    ],
+    "assertions": [
+      112,
+      113,
+      114
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/payments.rs::the_reverse_keeps_its_front_action_without_claiming_the_front_play"
+    ],
+    "digest": "242d7fc3039ef2402d3dfadb"
+  },
+  {
+    "ts": "tests/engine/auditEventEffects.test.ts:82",
+    "title": "Net Celebrity refills its run credit on later Runner turns",
+    "assertions": [
+      86,
+      89,
+      90,
+      92
+    ],
+    "rust": [
+      "rules/src/pay/tests/reserves.rs::a_current_owns_its_run_only_reserve_and_refills_on_later_runner_turns"
+    ],
+    "digest": "f4f81795635d157c3d8597c2"
+  },
+  {
+    "ts": "tests/engine/auditAgendaClaims.test.ts:153",
+    "title": "Scoring SSL Endorsement gives three optional installments, only at Corp turn start",
+    "assertions": [
+      157,
+      161,
+      166,
+      167
+    ],
+    "rust": [
+      "rules/src/pay/tests/reserves.rs::an_endorsement_can_decline_then_pay_exactly_three_installments"
+    ],
+    "digest": "b08123a72c1bfaa9168723ef"
+  }
+]

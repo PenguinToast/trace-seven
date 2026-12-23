@@ -123,28 +123,7 @@ fn redirecting_pays_for_the_chosen_central_before_declaring_success() {
 // here so the normal joint decline option can only be exercised by a real
 // merged offer. The ruling fixture sets its starting seat to the Runner.
 fn identical_copies(print: &str, archives: bool) -> Board {
-    let decks: Value =
-        serde_json::from_str(include_str!("../../../../../data/decks.json")).unwrap();
-    let starter = |key: &str| {
-        let list = &decks[key];
-        crate::Deck {
-            identity: id(list["identity"].as_str().unwrap()).unwrap(),
-            format: "starter".into(),
-            copies: list["cards"]
-                .as_object()
-                .unwrap()
-                .iter()
-                .flat_map(|(name, count)| {
-                    std::iter::repeat_n(id(name).unwrap(), count.as_u64().unwrap() as usize)
-                })
-                .collect(),
-        }
-    };
-    let mut g = crate::Game::new(
-        "rules",
-        [starter("starter-corp"), starter("starter-runner")],
-    )
-    .unwrap();
+    let mut g = super::starter();
     // The normal Rust deal opens a Corp turn after the second Keep.
     // The ruling fixture starts a Runner turn instead.
     g.apply(Action::Keep).unwrap();

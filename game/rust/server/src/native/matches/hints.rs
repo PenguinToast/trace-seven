@@ -464,11 +464,17 @@ impl<'a> Seat<'a> {
                     .find(|p| p.faceup && p.id == print && self.game.handle(p) == slot)
                 && self.game.resource_trashable(source)
             {
-                let price = self.game.resource_trash_cost(source.uid) as u64;
-                let Some(reason) = self.click_reason(Some(price), 1) else {
+                let price = self.game.trash_resource_price() as u64;
+                let hq = self.game.resource_trash_hq(source.uid);
+                let Some(reason) = self.click_reason(Some(price), 1).or_else(|| {
+                    (self.game.corp.hand.len() < hq).then(|| msg("Not enough cards in HQ."))
+                }) else {
                     continue;
                 };
-                let cost = json!({"key":"{first} + {second}","args":{"first":clicks(1),"second":credits(price)}});
+                let mut cost = json!({"key":"{first} + {second}","args":{"first":clicks(1),"second":credits(price)}});
+                if hq > 0 {
+                    cost = json!({"key":"{first} + {second}", "args":{"first":{"key":"Trash {0} from HQ","args":{"0":hq}},"second":cost}});
+                }
                 self.add(
                     slot,
                     "trash-resource",

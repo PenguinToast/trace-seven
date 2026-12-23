@@ -319,6 +319,7 @@ impl Game {
                     | Pending::AccessCredits { source, .. }
                     | Pending::Mark { source }
                     | Pending::OptionalRun { source, .. }
+                    | Pending::CounterRewards { source, .. }
                     | Pending::TrashReward { source, .. }
                     | Pending::Route { source, .. }
                     | Pending::DerezPower { source, .. }

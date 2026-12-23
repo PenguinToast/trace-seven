@@ -97,10 +97,38 @@ fn fully_operational_counts_only_a_protected_occupied_remote_and_allows_repeat_i
     }
     let hand = g.corp.hand.len();
     let credits = g.corp.credits;
+    g.begin_recording();
     play(&mut g, "fully_operational");
-    g.apply(mode(ModeId::GainCredits)).unwrap();
+    let play = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Played { .. }))
+        .unwrap()
+        .origin;
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(mode(ModeId::GainCredits)).unwrap();
+    let events = &g.activity().events;
+    let note = events
+        .iter()
+        .position(|e| matches!(e.fact, crate::Occurrence::PlayRepeats(1)))
+        .unwrap();
+    assert_eq!(events[note].origin, play);
+    assert!(
+        events[..note]
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Credits(_)))
+    );
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(mode(ModeId::GainCredits)).unwrap();
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::PlayRepeats(_)))
+    );
     assert_eq!(g.corp.credits, credits + 4 - cost("fully_operational"));
     assert_eq!(g.corp.hand.len(), hand - 1);
     assert!(!g.actions().contains(&mode(ModeId::GainCredits)));

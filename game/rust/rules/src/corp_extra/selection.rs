@@ -1217,21 +1217,6 @@ pub(super) fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> R
     g.during_event(receipt, |g| g.trigger(incoming, Event::Installed))
 }
 
-fn move_advancement(g: &mut Game, from: Uid, to: Uid, n: i16) -> Result<()> {
-    if n > 0 {
-        // The public choice is one amount even when it exceeds a single
-        // printed payment. Move all counters before triggering placements.
-        let mut left = n;
-        while left > 0 {
-            let count = left.min(i16::from(u8::MAX)) as u8;
-            g.spend_advancement(from, count)?;
-            left -= i16::from(count);
-        }
-        g.place_advancement(to, n)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn apply(
     g: &mut Game,
     source: Uid,
@@ -1912,11 +1897,10 @@ pub(crate) fn apply(
                     },
                 );
             }
-            g.spend_advancement(from, 1)?;
-            g.place_advancement(uid, 1)
+            g.move_advancement(from, uid, 1)
         }
         (MoveToRezzedIce(to), Some(Action::CorpChoice(super::orders::Choice::Amount(n)))) => {
-            move_advancement(g, source, to, n)
+            g.move_advancement(source, to, n)
         }
         (
             Transfer {
@@ -1924,7 +1908,7 @@ pub(crate) fn apply(
                 to: Some(to),
             },
             Some(Action::CorpChoice(super::orders::Choice::Amount(n))),
-        ) => move_advancement(g, from, to, n),
+        ) => g.move_advancement(from, to, n),
         (OfferAdvancement, Some(Select(uid))) => g.place_advancement(uid, 1),
         (SpendAgenda, Some(Select(uid))) => g.spend_agenda(uid, 1),
         (ForfeitForRez { count, per_point }, Some(Select(uid))) => {
@@ -2224,8 +2208,7 @@ pub(crate) fn apply(
                     }
                 }
                 Destination::MoveAdvancement(count) => {
-                    g.spend_advancement(source, count)?;
-                    g.place_advancement(uid, i16::from(count))?;
+                    g.move_advancement(source, uid, i16::from(count))?;
                 }
                 Destination::AdvanceAndLock(count) => {
                     g.piece(uid).ok_or("Missing advancement target")?;
@@ -2288,21 +2271,8 @@ pub(crate) fn apply(
                     let before = g.piece(uid).ok_or("Missing installed target")?;
                     let card = crate::Source::from(before);
                     let public = before.faceup;
-                    if let Some(mut piece) = g.leave_play(uid)? {
-                        g.record_occurrence(crate::Occurrence::Returned {
-                            card,
-                            public,
-                            hand: None,
-                            reported: true,
-                        });
-                        g.rotate(&mut piece);
-                        piece.faceup = false;
-                        piece.rezzed = false;
-                        if matches!(target.destination, Destination::StackBottom) {
-                            g.runner.deck.push(piece);
-                        } else {
-                            g.runner.deck.insert(0, piece);
-                        }
+                    let bottom = matches!(target.destination, Destination::StackBottom);
+                    if g.return_to_stack(uid, bottom)? {
                         if matches!(target.destination, Destination::ShuffleIntoStack) {
                             g.shuffle(Runner);
                         } else if matches!(target.destination, Destination::Stack) {

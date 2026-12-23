@@ -42,6 +42,8 @@ impl Game {
                 && matches!(started.origin.cause, crate::Cause::Play(card) if card.uid == source)
             {
                 self.queue.resume_event(started);
+            } else if self.runner.discard.iter().any(|p| p.uid == source) {
+                self.start_source(source, crate::Cause::CardOnly);
             } else {
                 self.start_card(source);
             }
@@ -54,11 +56,24 @@ impl Game {
                 _ => {}
             }
         }
-        self.record_occurrence(crate::Occurrence::BreachReplaced {
+        let replacement = self.record_occurrence(crate::Occurrence::BreachReplaced {
             server,
             target,
             power,
         });
+        if target.is_some()
+            && let Some(run) = &mut self.run
+        {
+            run.breach_owner = replacement;
+        }
+        // The replacement names the copy that started the run. A later
+        // cost cannot activate that card again after it left the rig.
+        if matches!(
+            self.queue.origin().map(|o| o.cause),
+            Some(crate::Cause::CardOnly(_))
+        ) {
+            self.start_source(source, crate::Cause::PrintOnly);
+        }
     }
 }
 
@@ -370,6 +385,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             r.direct_accesses = Some(n as u8);
             r.remaining = n as usize;
             r.breach_target = None;
+            r.breach_owner = None;
             if r.server == "archives" {
                 for card in &mut g.corp.discard {
                     card.faceup = true;

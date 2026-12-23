@@ -86,6 +86,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         ..Definition::EMPTY
     }),
     ("architect_deployment_test", &Definition {
+        transcript: &crate::TranscriptStyle {
+            look_separator: " / ",
+            ..crate::TranscriptStyle::STANDARD
+        },
         order_rule: Some(&Rule::Install(crate::orders::Install {
             prompt: "Install and rez for free",
             price: crate::orders::InstallPrice::Free,

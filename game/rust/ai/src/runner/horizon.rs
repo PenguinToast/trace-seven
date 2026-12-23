@@ -81,6 +81,7 @@ impl Tool {
 #[derive(Debug, PartialEq)]
 pub(super) struct Plan {
     pub action: usize,
+    pub score: i64,
     tools: [Option<PrintId>; 2],
     #[cfg(test)]
     turn: i64,
@@ -227,25 +228,7 @@ impl Seat<'_> {
             });
             let price = offer.map_or_else(
                 || {
-                    let discount: i64 = self
-                        .rig()
-                        .filter(|p| !p.suppressed)
-                        .flat_map(|p| {
-                            rules(p)
-                                .into_iter()
-                                .flat_map(|d| d.modifiers)
-                                .map(move |m| (p, m))
-                        })
-                        .map(|(p, m)| match *m {
-                            Modifier::ProgramDiscount(n) => i64::from(n),
-                            Modifier::FirstProgramDiscount(n)
-                                if !p.used.first().copied().unwrap_or(false) =>
-                            {
-                                i64::from(n)
-                            }
-                            _ => 0,
-                        })
-                        .sum();
+                    let discount = self.program_discount(true);
                     (i64::from(print.cost.unwrap_or_default()) - discount).max(0)
                 },
                 cost,
@@ -453,7 +436,7 @@ impl Seat<'_> {
             self.coverage(&mut tools, &pool);
         }
         tools.retain(|t| !t.gaps.is_empty());
-        let steps: Vec<_> = v
+        let mut steps: Vec<_> = v
             .offers
             .iter()
             .enumerate()
@@ -466,6 +449,25 @@ impl Seat<'_> {
                     .then_some((i, step, scores[i]))
             })
             .collect();
+        // Equal scores retain the first plan. Consider the grip's
+        // funding and draw events before banking or drawing manually,
+        // then installs and finally tutors, as in the setup search.
+        steps.sort_by_key(|&(i, step, _)| {
+            let offer = &v.offers[i];
+            match step.choice {
+                Preparation::Search => (4, i),
+                Preparation::Install(slot) => (3, slot),
+                _ if offer.kind == "play" => (
+                    0,
+                    self.hand
+                        .iter()
+                        .position(|p| offer.card.as_ref() == Some(&p.uid))
+                        .unwrap_or(i),
+                ),
+                _ if offer.kind == "credit" => (1, i),
+                _ => (2, i),
+            }
+        });
         let mut plan = None;
         let mut hits = Vec::with_capacity(tools.len());
         for &(action, step, base) in &steps {
@@ -511,6 +513,7 @@ impl Seat<'_> {
                         best = score;
                         plan = Some(Plan {
                             action,
+                            score: (score * 100.).round() as i64,
                             tools: [Some(hits[0].1.id), None],
                             #[cfg(test)]
                             turn,

@@ -142,6 +142,8 @@ pub enum Effect {
     LookTop {
         pile: Side,
         count: u8,
+        #[serde(default)]
+        revealed: bool,
     },
     DrawPerAccess,
     LoseClick,
@@ -302,7 +304,7 @@ pub enum Effect {
     ReturnInstalled(u32),
     ShuffleDeck(Side),
     ShuffleHandAndDiscard,
-    RemoveFromTop(u8),
+    RemoveFromTop(u8, crate::Removal),
     AddVirus(u8),
     AddVirusToTarget {
         target: u32,
@@ -353,6 +355,8 @@ pub enum Effect {
     /// Use current totals at resolution, after any intervening triggers.
     LoseAllCredits,
     RemoveAllTags,
+    /// Credit the card's own bank without folding it into a play, install or rez.
+    Store(i16),
 }
 
 impl Effect {
@@ -633,7 +637,10 @@ pub enum RunnerEffect {
     Charge {
         optional: bool,
     },
-    InstallThenCharge(i16),
+    InstallEquipment {
+        discount: i16,
+        charge: bool,
+    },
     DiscountInstall {
         review_target: bool,
         cards: crate::selection::GripInstall,

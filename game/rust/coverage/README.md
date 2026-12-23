@@ -78,8 +78,15 @@ It loads the physical copies and context for supported scenarios, opens a
 native frame, answers the restored question and checks the resulting state
 and follow-up offers against the reference. Run it with
 `cargo test --locked -p trace7-live --features checkpoint --test recovery frozen::`
-from `game/rust`. Seven complete histories and 127 partial snapshots have
-native continuations. The other 1,705 partial snapshots still need coverage.
+from `game/rust`. Seven complete histories and 403 partial snapshots have
+native continuations. The other 1,429 partial snapshots still need coverage.
+One batch of 167 positions includes 121 isolated decisions, five cold
+trigger prompts and 41 encounter forks. They exercise 585 moves, including
+private choices and the exact copies selected after a restore. Another 53
+positions cover 33 ICE instructions, 15 scoring branches and five damage
+prevention cases across 123 answers. Another 35 isolated decisions and 21
+cold match forks cover 158 actions, including interruptions on access and
+triggered choices at the start of a turn.
 Decoding an old frame alone does not qualify as a continuation test. The
 test fixtures grant no additional permissions to import live games.
 

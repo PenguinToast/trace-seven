@@ -126,7 +126,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "harmony_ar_therapy",
         &Definition {
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::LeaveGame),
             play: &[Effect::RunnerPile(RunnerPile::RecycleDifferent(5))],
             ..Definition::EMPTY
         },
@@ -151,7 +151,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         "rejig",
         &Definition {
             requires: &[Condition::HardwareOrProgramInstalled],
-            play: &[Effect::Runner(RunnerEffect::ReturnForDiscount)],
+            pay_extra: &[Effect::Runner(RunnerEffect::ReturnForDiscount)],
+            play: &[Effect::Runner(RunnerEffect::InstallEquipment {
+                discount: 0,
+                charge: false,
+            })],
             ..Definition::EMPTY
         },
     ),

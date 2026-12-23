@@ -2,6 +2,8 @@ use crate::ability::Text::Nested;
 use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Price, Prompt, when};
 use crate::shared::prelude::*;
 
+const GRID_COUNTERS: u8 = 2;
+
 fn purge_window(w: &crate::eligibility::Window<'_>) -> bool {
     w.runner.purge_before(w.name)
 }
@@ -99,10 +101,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 crate::limits::Usage::Source,
             )],
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
-                trash: false,
                 targets: crate::orders::LocalCards::AdvanceableRoot,
                 cost: 0,
-                counters: |_| 2,
+                counters: crate::orders::LocalAdvancement::Transfer(GRID_COUNTERS),
                 prompt: "Move counters to another card",
             }),
             timing: crate::eligibility::Timing {
@@ -129,24 +130,24 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            abilities: &[
-                action(Cost::Advancement(2), &[order(Orders::AdvanceLocal)], |_| {
-                    Offer {
-                        label: Label::Custom(Key("Move 2 advancement counters")),
-                        badge: Badge::Verb(Key("Move")),
-                        cost: Some(Number("Spend {0} advancement counters", 2)),
-                        detail: Some(Nested(
-                            "Once per turn · {0}",
-                            "Choose another card you can advance in this server’s root.",
-                            None,
-                        )),
-                        cue: Some("move"),
-                        ..Offer::new(Number("Place {0} counters", 2))
-                    }
-                })
-                .once()
-                .requires(Requirement::OtherRoot { advanceable: true }),
-            ],
+            abilities: &[action(
+                Cost::Advancement(GRID_COUNTERS),
+                &[order(Orders::AdvanceLocal)],
+                |_| Offer {
+                    label: Label::Custom(Key("Move 2 advancement counters")),
+                    badge: Badge::Verb(Key("Move")),
+                    cost: Some(Number("Spend {0} advancement counters", 2)),
+                    detail: Some(Nested(
+                        "Once per turn · {0}",
+                        "Choose another card you can advance in this server’s root.",
+                        None,
+                    )),
+                    cue: Some("move"),
+                    ..Offer::new(Number("Place {0} counters", 2))
+                },
+            )
+            .once()
+            .requires(Requirement::OtherRoot { advanceable: true })],
             ..Definition::EMPTY
         },
     ),

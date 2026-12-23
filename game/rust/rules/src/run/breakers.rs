@@ -1920,7 +1920,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 .ok_or("Missing ice")?;
             for modifier in text.modifiers {
                 if let Modifier::NextClickOnClickBreak(n) = modifier {
-                    g.next_clicks += i16::from(*n);
+                    g.change_next_clicks(i16::from(*n))?;
                 }
             }
             select(g, uid, d.break_count)?;

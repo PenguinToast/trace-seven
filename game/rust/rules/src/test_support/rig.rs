@@ -8,12 +8,49 @@ mod boosts;
 mod branches;
 mod breaks;
 mod designations;
+mod encounters;
+mod event_economy;
+mod event_turns;
 mod exchanges;
+mod hardware_payments;
+mod hardware_runs;
+mod hardware_turns;
 mod installs;
 mod interactions;
 mod passage;
+mod programs;
 mod reactions;
+mod resource_breach;
+mod resource_ice;
+mod resource_interrupts;
+mod resource_passives;
+mod resource_table;
 mod rewards;
+mod runner_table;
+
+fn starter() -> crate::Game {
+    let decks: Value = serde_json::from_str(include_str!("../../../../data/decks.json")).unwrap();
+    let starter = |key: &str| {
+        let list = &decks[key];
+        crate::Deck {
+            identity: id(list["identity"].as_str().unwrap()).unwrap(),
+            format: "starter".into(),
+            copies: list["cards"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .flat_map(|(name, count)| {
+                    std::iter::repeat_n(id(name).unwrap(), count.as_u64().unwrap() as usize)
+                })
+                .collect(),
+        }
+    };
+    crate::Game::new(
+        "rules",
+        [starter("starter-corp"), starter("starter-runner")],
+    )
+    .unwrap()
+}
 
 fn table(rig: Value, hand: &[&str], ice: Value, scored: &[&str]) -> Board {
     Board::open(position(rig, hand, ice, scored))

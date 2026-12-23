@@ -1041,6 +1041,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Key("Top of stack")),
                     yes: Branch::new(Label::Optional, |g| {
                         g.queue(&[Effect::LookTop {
+                            revealed: false,
                             pile: Side::Runner,
                             count: 1,
                         }])
@@ -1245,7 +1246,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mca_austerity_policy",
         &Definition {
             triggers: &[when(Event::Activated, |_| {
-                Decision::Apply(|g| g.change_next_clicks(-1))
+                Decision::Apply(|g| g.lose_clicks_at_start(trace7_catalog::Side::Runner, 1))
             })],
             abilities: &[
                 action(

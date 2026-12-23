@@ -33,7 +33,7 @@ pub use encounter::{
     trash_shortfall,
 };
 use message::{Message, msg, nested, number, printed, server};
-pub use message::{printed_title, server_label, server_message};
+pub use message::{kind_label, printed_title, server_label, server_message};
 use serde_json::{Value, json};
 use trace7_cards::{Effect, Modifier};
 
@@ -45,21 +45,67 @@ fn rd_position(position: usize) -> Message {
     }
 }
 
+fn advance_local_prompt(rule: Option<&trace7_cards::orders::Rule>) -> Message {
+    match rule {
+        Some(trace7_cards::orders::Rule::AdvanceLocal { prompt, .. }) => msg(prompt),
+        _ => msg("Choose a card"),
+    }
+}
+
+fn derez_for_cost_prompt() -> Message {
+    msg("Choose 2 pieces of ice to derez")
+}
+
+fn run_boost_prompt(boost: trace7_cards::selection::RunBoost) -> Message {
+    if matches!(boost, trace7_cards::selection::RunBoost::TurnStrength(_)) {
+        msg("Choose a breaker")
+    } else {
+        msg("Choose an icebreaker")
+    }
+}
+
 pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
     use crate::ForcedPrompt;
     let message = match prompt {
         ForcedPrompt::Install { source, expended } => msg(definition(source)
             .and_then(|d| d.install_order(expended))
             .map_or("Install a card", |spec| spec.prompt)),
-        ForcedPrompt::Target(source) => msg(definition(source)
-            .and_then(|d| d.target())
-            .map_or("Select", |spec| spec.prompt)),
+        ForcedPrompt::Target {
+            source,
+            advancement,
+        } => definition(source).and_then(|d| d.target()).map_or_else(
+            || msg("Choose a card"),
+            |spec| corp::target_prompt(spec, advancement),
+        ),
+        ForcedPrompt::ExchangeHand => msg("HQ"),
+        ForcedPrompt::DisableProgram => msg("Cannot use this program during this run."),
         ForcedPrompt::Advance(count) => number("Place {0} advancement counters", count),
         ForcedPrompt::RecoverToHq => msg("Add a card to HQ"),
+        ForcedPrompt::ReturnToHq => msg("Return a card to HQ"),
+        ForcedPrompt::ReturnToGrip => msg("Return an installed card to the grip"),
+        ForcedPrompt::ReturnCardToGrip => msg("Return a card to the grip"),
+        ForcedPrompt::TrashGrip => msg("Trash a card from the grip"),
+        ForcedPrompt::TrashIce => msg("Trash ice"),
+        ForcedPrompt::RunnerInstall => msg("Choose a card to install"),
+        ForcedPrompt::RunBoost(boost) => run_boost_prompt(boost),
+        ForcedPrompt::BoardTarget(source) => definition(source)
+            .and_then(|d| d.board_target)
+            .map_or_else(|| msg("Choose a card"), |spec| msg(spec.prompt)),
+        ForcedPrompt::OrderHand => msg("Apply order"),
+        ForcedPrompt::ShuffleIntoStack => msg("Shuffle into stack"),
+        ForcedPrompt::RecycleArchives(n) => number("Shuffle {0} from Archives into R&D", n),
+        ForcedPrompt::TrashInstalled(n) => number("Trash {0} installed cards", n),
         ForcedPrompt::OrderRd(position) => rd_position(usize::from(position)),
         ForcedPrompt::ReturnToStack => msg("Return a card to the top of your stack"),
         ForcedPrompt::ChooseIce => msg("Choose ice"),
+        ForcedPrompt::OtherRoot => msg("Access a card in the root of another server"),
         ForcedPrompt::IcePick(pick) => msg(pick.prompt()),
+        ForcedPrompt::Attach(host) => msg(host.prompt()),
+        ForcedPrompt::HostOnResource => msg("Choose a resource"),
+        ForcedPrompt::AdvanceLocal(source) => {
+            advance_local_prompt(definition(source).and_then(|d| d.order_rule))
+        }
+        ForcedPrompt::DerezIceForCost => derez_for_cost_prompt(),
     };
     message.join(" · ", printed(id)).fields
 }

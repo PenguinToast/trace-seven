@@ -212,7 +212,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             pay_extra: &[Effect::RunnerPile(RunnerPile::TrashConnection)],
             play: &[Effect::BlockAdvancementNextTurn],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             ..Definition::EMPTY
         },
     ),
@@ -242,7 +242,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 instead: Some(Instead::Execute(Instruction::InstallFacedown(5))),
                 ..crate::RunNotes::CHOOSE
             },
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             ..Definition::EMPTY
         },
     ),
@@ -389,7 +389,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "rip_deal",
         &Definition {
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             play: &[Effect::StartRun(Run {
                 target: Target::Hq,
                 ..Run::ANY
@@ -970,7 +970,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             requires: &[Condition::AnyCentral("Successful run")],
             triggers: &[
-                when(Event::Played, |_| Decision::Apply(|g| g.remove_from_game())),
+                when(Event::Played, |_| {
+                    Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
+                }),
                 when(Event::Activated, |ctx| {
                     let take =
                         |g: &mut dyn crate::behavior::Actions| g.queue(&[Effect::BadPublicity(1)]);
@@ -1237,7 +1239,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "encore",
         &Definition {
             requires: &[Condition::AllCentrals],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             play: &[Effect::ExtraRunnerTurn],
             ..Definition::EMPTY
         },
@@ -1334,14 +1336,14 @@ pub(crate) const CARDS: crate::Definitions = &[
             bonuses: crate::bonuses::Bonuses::recurring(1, |spend| {
                 matches!(spend, crate::bonuses::Spend::Run { .. })
             }),
-            play: &[Effect::Load(1)],
+            play: &[Effect::Store(1)],
             ..Definition::EMPTY
         },
     ),
     (
         "labor_rights",
         &Definition {
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::Cleanup),
             play: &[
                 Effect::TrashStack(3),
                 Effect::RunnerPile(RunnerPile::Recycle(3)),
@@ -1355,7 +1357,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             play: &[Effect::RunnerPile(RunnerPile::TrashPrograms {
                 limit: 5,
-                gain: 2,
+                base: 0,
+                per_program: 2,
             })],
             ..Definition::EMPTY
         },
@@ -1733,7 +1736,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::Played, Effect::ShuffleHandAndDiscard),
                 on(Event::Played, Effect::Draw(5)),
-                when(Event::Played, |_| Decision::Apply(|g| g.remove_from_game())),
+                when(Event::Played, |_| {
+                    Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
+                }),
             ],
             ..Definition::EMPTY
         },
@@ -1833,7 +1838,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: "Choose an identity",
                 sort: false,
                 then: |g, choice| {
-                    g.remove_from_game()?;
+                    g.remove_from_game(crate::Removal::Cleanup)?;
                     if let Some(id) = choice {
                         g.switch_identity(id)?;
                     }

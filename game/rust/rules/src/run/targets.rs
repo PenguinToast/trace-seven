@@ -252,9 +252,15 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                         return Err("Missing heap target");
                     }
                     let p = g.take(uid)?;
-                    g.place_removed(p, crate::Location::Discard, announce);
+                    let reason = if announce {
+                        crate::cards::Removal::RemoveTarget
+                    } else {
+                        crate::cards::Removal::Cleanup
+                    };
+                    g.place_removed(p, crate::Location::Discard, reason);
                 }
-                Target::TopFromHq | Target::ReturnToDeck => {
+                Target::TopFromHq => g.place_hand_on_deck(uid)?,
+                Target::ReturnToDeck => {
                     g.place_hand_on_deck(uid)?;
                     g.record_occurrence(crate::Occurrence::DeckOrder {
                         side: Side::Corp,

@@ -60,7 +60,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 g.resolved_subroutine()
             })],
             triggers: &[on(Event::OwnTargetSuccessful, Effect::BadPublicity(1))],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::LeaveGame),
             ..Definition::EMPTY
         },
     ),
@@ -74,7 +74,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.successful_run())],
             triggers: &[on(Event::OwnRunEnded, order(Orders::DerezOrPublicity(1)))],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::LeaveGame),
             ..Definition::EMPTY
         },
     ),

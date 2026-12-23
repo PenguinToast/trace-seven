@@ -618,7 +618,8 @@ pub enum RunnerPile {
     TrashToWeakenIce(i16),
     TrashPrograms {
         limit: u8,
-        gain: i16,
+        base: i16,
+        per_program: i16,
     },
     Forfeit,
     DerezIce,

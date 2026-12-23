@@ -140,7 +140,7 @@ pub(super) fn apply(
             card.faceup = true;
             g.shuffle(Runner);
             g.runner_state.return_to = Some((g.phase, g.side));
-            install::begin(g, card, crate::Location::Deck)
+            install::begin(g, card, crate::Location::Other)
         }
         _ => Err(INVALID),
     }
@@ -158,12 +158,8 @@ pub(super) fn return_program(g: &mut Game, source: Uid) -> Result<()> {
     g.runner_state
         .return_programs
         .retain(|&(_, target)| target != uid);
-    if g.rig.iter().any(|p| p.uid == uid)
-        && let Some(mut card) = g.leave_play(uid)?
-    {
-        g.rotate(&mut card);
-        card.faceup = false;
-        g.runner.deck.insert(0, card);
+    if g.rig.iter().any(|p| p.uid == uid) {
+        g.return_to_stack(uid, false)?;
     }
     Ok(())
 }
@@ -175,12 +171,8 @@ pub(super) fn return_run_program(g: &mut Game) -> Result<()> {
         .iter()
         .find(|p| run.marked_programs.contains(&p.uid))
         .map(|p| p.uid);
-    if let Some(uid) = target
-        && let Some(mut card) = g.leave_play(uid)?
-    {
-        g.rotate(&mut card);
-        card.faceup = false;
-        g.runner.deck.push(card);
+    if let Some(uid) = target {
+        g.return_to_stack(uid, true)?;
     }
     Ok(())
 }

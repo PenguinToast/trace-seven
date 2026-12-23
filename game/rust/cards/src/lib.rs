@@ -78,8 +78,33 @@ pub fn effects_on(
         })
 }
 
+/// Why a card left the game. An explicit instruction owns its own
+/// resolution. A cleanup shares the effect that already resolved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Removal {
+    Cleanup,
+    LeaveGame,
+    RemoveTarget,
+}
+
+/// Caption preferences only. The journal and its audience are independent
+/// of whether a particular line repeats its source's title.
+#[derive(Clone, Copy, Debug)]
+pub struct TranscriptStyle {
+    pub look_separator: &'static str,
+    pub plain_purge: bool,
+}
+
+impl TranscriptStyle {
+    pub const STANDARD: Self = Self {
+        look_separator: ", ",
+        plain_purge: false,
+    };
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Definition {
+    pub transcript: &'static TranscriptStyle,
     pub system: Option<&'static heist::Design>,
     /// A shorter printed name for prompts that use a card alias.
     pub prompt_alias: Option<&'static str>,
@@ -126,7 +151,7 @@ pub struct Definition {
     /// Paid after credits and before the card becomes active.
     pub pay_extra: &'static [Effect],
     /// Completing this event removes it from the game instead of trashing it.
-    pub remove_after_play: bool,
+    pub remove_after_play: Option<Removal>,
     pub extra_play_clicks: u8,
     pub play: &'static [Effect],
     pub archive_play: Option<orders::ArchivePlay>,
@@ -189,6 +214,7 @@ impl Definition {
     }
 
     pub const EMPTY: Self = Self {
+        transcript: &TranscriptStyle::STANDARD,
         system: None,
         prompt_alias: None,
         identity_caption: None,
@@ -223,7 +249,7 @@ impl Definition {
         steal_trash: None,
         steal_shuffle: None,
         pay_extra: &[],
-        remove_after_play: false,
+        remove_after_play: None,
         extra_play_clicks: 0,
         play: &[],
         archive_play: None,
@@ -401,6 +427,7 @@ pub enum Event {
     FurtherCorpDraw,
     RunnerCardDrawn,
     HostedCardInstalled,
+    HostedAiAfterInstall,
     GeneticsSuccess,
     CorpCardDrawn,
     RunnerCardInstalled,
@@ -725,9 +752,9 @@ impl Definition {
             return Some(r.amount);
         }
         self.modifiers.iter().find_map(|modifier| match *modifier {
-            Modifier::AbilityCredits(n) | Modifier::TrashCredits(n) => {
-                Some(bonuses::Balance::Fixed(n))
-            }
+            Modifier::AbilityCredits(n)
+            | Modifier::TrashCredits(n)
+            | Modifier::ActualTrashCredits(n) => Some(bonuses::Balance::Fixed(n)),
             _ => None,
         })
     }
@@ -974,6 +1001,7 @@ pub enum Modifier {
     },
     RecycleTrashed,
     ReplaceSabotage(u8),
+    TrashOnSabotage,
     ReplaceRevealTrash(u8),
     TrashBudget,
     RemoteLimit(u8),
@@ -988,6 +1016,8 @@ pub enum Modifier {
         upkeep: i16,
     },
     TrashCredits(i16),
+    /// Only when trashing a card, not when paying its trash price for another effect.
+    ActualTrashCredits(i16),
     RevealFromRd,
     NextClickOnClickBreak(u8),
     HqIceDiscount(i16),
@@ -1137,6 +1167,9 @@ pub enum Modifier {
     CannotRunnerTrash,
     SuccessfulBreakDiscount(i16),
     AccessTrashWithGrip(u8),
+    /// The optional grip cost remains payable even if the accessed card
+    /// cannot be trashed. It never removes the prohibition itself.
+    PayUnderTrashProhibition,
     AccessTrashWithVirus,
     StealthTrashForPower,
     ManualPump(crate::ice::Interface),

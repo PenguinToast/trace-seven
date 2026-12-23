@@ -51,6 +51,11 @@ pub enum Rule {
     Discard,
     Setup,
     AccessTrash,
+    JackOut,
+    /// The quoted basic action can be paid with multiple credit sources.
+    RemoveTag {
+        price: i16,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +63,9 @@ pub enum Cause {
     Rule(Rule),
     /// A triggered or activated ability, independent of the print type.
     Card(Source),
+    /// A public physical copy owns the instruction without activating
+    /// another ability, as with a spent run source replacing a breach.
+    CardOnly(Source),
     /// Inherent text resolving from a card under access. Its name may be
     /// disclosed, but it does not represent a chosen ability activation.
     Access(Source),
@@ -74,6 +82,7 @@ impl Cause {
         match self {
             Self::Rule(_) => None,
             Self::Card(card)
+            | Self::CardOnly(card)
             | Self::Access(card)
             | Self::Play(card)
             | Self::Subroutine(card)
@@ -91,6 +100,10 @@ pub struct Origin {
     /// A later score, trash or move must not change the handle it can cite.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub public_slot: bool,
+    /// Public identity side at resolution. A hidden pregame choice never
+    /// participates in attribution, even when that choice is known to us.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub face: u8,
 }
 
 /// Capture the physical source when scheduling an instruction, before
@@ -98,6 +111,23 @@ pub struct Origin {
 pub(crate) struct Activation {
     cause: Cause,
     public_slot: bool,
+}
+
+impl JournalEntry {
+    fn attribute_identity(&mut self, corp: &Piece, runner: &Piece) {
+        if let Cause::Card(card) | Cause::CardOnly(card) = self.origin.cause
+            && card.print.card().kind == crate::Kind::Identity
+        {
+            let identity = if card.print.card().side == Side::Corp {
+                corp
+            } else {
+                runner
+            };
+            if card == Source::from(identity) {
+                self.origin.face = identity.face;
+            }
+        }
+    }
 }
 
 impl Game {
@@ -171,14 +201,16 @@ impl JournalEntry {
             card,
             kind,
             delta,
-            loaded,
+            purpose,
             ..
         } = self.fact
         else {
             return false;
         };
+        let loaded = purpose == Some(CounterPurpose::Load);
         if self.parent != Some(parent.id)
             || delta <= 0
+            || (kind == CounterKind::Credits && !loaded)
             || matches!(kind, CounterKind::Advancement | CounterKind::Virus)
         {
             return false;
@@ -207,6 +239,14 @@ impl JournalEntry {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CounterPurpose {
+    /// An initial balance and a later placement can share a parent.
+    Load,
+    /// Cost paid for the requested draw, even if fewer cards are drawn.
+    Draw(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CounterKind {
     Advancement,
     Agenda,
@@ -219,13 +259,32 @@ pub enum CounterKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ForcedPrompt {
     Install { source: PrintId, expended: bool },
-    Target(PrintId),
+    Target { source: PrintId, advancement: i16 },
+    ExchangeHand,
+    DisableProgram,
     Advance(u8),
     RecoverToHq,
+    ReturnToHq,
+    ReturnToGrip,
+    ReturnCardToGrip,
+    TrashGrip,
+    TrashIce,
+    RunnerInstall,
+    BoardTarget(PrintId),
+    OrderHand,
+    ShuffleIntoStack,
+    RecycleArchives(u8),
+    TrashInstalled(u8),
     OrderRd(u8),
     ReturnToStack,
     ChooseIce,
+    OtherRoot,
     IcePick(trace7_cards::ice::Pick),
+    Attach(trace7_cards::condition::Host),
+    HostOnResource,
+    AdvanceLocal(PrintId),
+    DerezIceForCost,
+    RunBoost(trace7_cards::selection::RunBoost),
 }
 
 /// The source pile and size are disclosed only for an explicit batch.
@@ -239,6 +298,15 @@ pub enum ShuffleBatch {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Occurrence {
     Mulligan(Side),
+    NamedType(trace7_catalog::Kind),
+    /// A public prediction is announced before the target is selected.
+    PredictedType(crate::Kind),
+    /// Number of additional resolutions, fixed after the first benefit.
+    PlayRepeats(usize),
+    NamedCard {
+        side: Side,
+        print: PrintId,
+    },
     Draw {
         side: Side,
         /// Hand handles as dealt, before any draw replacement or trigger.
@@ -251,9 +319,20 @@ pub enum Occurrence {
         deck: Side,
         ids: Vec<PrintId>,
         public_count: bool,
+        /// The acting seat was explicitly shown this prefix. Does not
+        /// entitle anyone else to see the prints.
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        revealed: bool,
     },
     /// A public declaration of a card type before an ice effect resolves.
     TypeChosen(crate::Kind),
+    /// Public cards moved off the deck, either one at a time for
+    /// installation or in one batch for a subsequent access decision.
+    SetAside {
+        side: Side,
+        ids: Vec<PrintId>,
+        batch: bool,
+    },
     /// The revealing side is not necessarily the owner of the cards.
     Reveal {
         side: Side,
@@ -275,6 +354,8 @@ pub enum Occurrence {
     Damage {
         kind: DamageType,
         amount: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        formula: Option<crate::cards::behavior::DamageFormula>,
         lethal: bool,
         /// A source that left play to pay its cost has no installed slot.
         installed_source: bool,
@@ -302,6 +383,19 @@ pub enum Occurrence {
         count: usize,
     },
     RunStarted(String),
+    /// Freeze both positions before a forced encounter can resume or
+    /// pass reactions change the ice protecting either server.
+    Redirected {
+        from: String,
+        from_ice_ahead: usize,
+        server: String,
+        ice_ahead: usize,
+        outside: bool,
+    },
+    Bypassed {
+        ice: Source,
+        public: bool,
+    },
     Encountered(Source),
     SuccessfulRun(String),
     BreachReplaced {
@@ -323,6 +417,9 @@ pub enum Occurrence {
     /// move this copy, reveal it, or replace the current access altogether.
     Accessed {
         card: Source,
+        /// An instruction selected this card directly, outside a breach.
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        direct: bool,
         from: String,
         index: usize,
         total: Option<usize>,
@@ -345,6 +442,7 @@ pub enum Occurrence {
         prompt: ForcedPrompt,
     },
     ExtraAccess(u8),
+    StandaloneBreach(trace7_cards::Central),
     ArchivesRevealed,
     /// Both prints and the new attachment are public at this instant.
     HostedFaceup {
@@ -355,12 +453,16 @@ pub enum Occurrence {
         card: Source,
         server: String,
     },
+    IceMoved {
+        card: Source,
+        server: String,
+        outermost: bool,
+        public: bool,
+    },
     Counter {
         card: Source,
-        /// A load establishes the card's printed balance. A later
-        /// placement may share the same parent and have a different cause.
-        #[serde(default, skip_serializing_if = "crate::is_default")]
-        loaded: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        purpose: Option<CounterPurpose>,
         kind: CounterKind,
         delta: i16,
         remaining: i16,
@@ -383,7 +485,7 @@ pub enum Occurrence {
         card: Source,
         from: Location,
         public: bool,
-        announce: bool,
+        reason: crate::cards::Removal,
     },
     ScoreLeft {
         card: Source,
@@ -435,6 +537,8 @@ pub enum Occurrence {
     Played {
         card: Source,
         from: Location,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grant: Option<Origin>,
         #[serde(default, skip_serializing_if = "crate::is_default")]
         click_cost: u8,
     },
@@ -497,10 +601,15 @@ pub enum Occurrence {
         side: Side,
     },
     AssignedServer(String),
+    SelectedServer {
+        server: String,
+        focus: bool,
+    },
     /// Cleanup follows a play, sometimes several answers after announcement.
     Resolved {
         card: Source,
-        removed: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        removal: Option<crate::cards::Removal>,
         /// Delayed cleanup can share a caption with this play's own effect.
         /// Its causal parent remains the original play announcement.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -520,6 +629,28 @@ pub enum Occurrence {
         amount: i16,
         spent: bool,
     },
+    /// The same physical card became a different public print.
+    Flipped(Source),
+    MarkIdentified(String),
+    /// One placement transfers counters. Its donor need not be the active ability.
+    AdvancementMoved {
+        from: Source,
+        to: Source,
+        amount: i16,
+        remaining: i16,
+    },
+    /// Public only after the opponent commits to a guess. Unlike a Psi
+    /// contest the opponent pays nothing and no Psi reactions are fired.
+    Wager {
+        bid: i16,
+        guess: WagerGuess,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WagerGuess {
+    Parity { odd: bool },
+    Exact(i16),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -603,7 +734,8 @@ pub enum ModifierChange {
     /// discount later from the post-resolution zones or credit pools.
     Price {
         receipt: EventId,
-        source: Source,
+        /// A grant made by an install rule may have no separate source card.
+        source: Option<Source>,
         base: i16,
         paid: i16,
         amount: i16,
@@ -650,11 +782,42 @@ impl Activity {
     }
 }
 
+impl Occurrence {
+    /// These outcomes belong to the initiating run. Explicit stops belong
+    /// to the instruction or jack-out decision which ended it.
+    pub fn outcome_of_run(&self) -> bool {
+        matches!(
+            self,
+            Self::SuccessfulRun(_)
+                | Self::RunEnded {
+                    successful: true,
+                    ..
+                }
+                | Self::RunEnded {
+                    stopped: Some((_, crate::run::RunStop::Rule)),
+                    ..
+                }
+        )
+    }
+}
+
 impl Game {
     /// A card authorized an installation or rez at a reduced price.
     /// Clip the grant at the amount actually waived and keep it with
     /// this specific occurrence, including when no credits were paid.
     pub(crate) fn record_grant(&mut self, owner: Option<EventRef>, base: i16, paid: i16) {
+        self.record_discount(owner, base, paid, 0);
+    }
+
+    /// The installed card's own reduction applies before any discount
+    /// granted by another card. Both belong to the same install receipt.
+    pub(crate) fn record_discount(
+        &mut self,
+        owner: Option<EventRef>,
+        base: i16,
+        paid: i16,
+        intrinsic: i16,
+    ) {
         if paid >= base {
             return;
         }
@@ -672,15 +835,29 @@ impl Game {
             Occurrence::Installed { card, .. } | Occurrence::Rezzed { card, .. } => card,
             _ => return,
         };
-        let Some(source) = entry.origin.cause.source().filter(|c| c.uid != target.uid) else {
+        let reduction = intrinsic.clamp(0, base - paid);
+        if reduction > 0 {
+            activity.modifiers.push(ModifierChange::Price {
+                receipt: entry.id,
+                base,
+                paid,
+                source: Some(target),
+                amount: -reduction,
+            });
+            if paid + reduction == base {
+                return;
+            }
+        }
+        let source = entry.origin.cause.source().filter(|c| c.uid != target.uid);
+        if source.is_none() && !matches!(entry.origin.cause, Cause::Rule(Rule::Install)) {
             return;
-        };
+        }
         activity.modifiers.push(ModifierChange::Price {
             receipt: entry.id,
             base,
             paid,
             source,
-            amount: paid - base,
+            amount: paid - base + reduction,
         });
     }
 
@@ -710,6 +887,13 @@ impl Game {
     pub(crate) fn start_rule(&mut self, rule: Rule) {
         if self.activity.is_some() {
             self.queue.start_rule(rule);
+        }
+    }
+
+    pub(crate) fn start_rule_from(&mut self, rule: Rule, parent: Option<EventRef>) {
+        if self.activity.is_some() {
+            self.queue
+                .start_child(self.activation(Cause::Rule(rule)), parent);
         }
     }
 
@@ -747,9 +931,11 @@ impl Game {
     }
 
     pub(crate) fn record_play(&mut self, card: Source, from: Location) -> Option<EventRef> {
+        let grant = self.queue.take_grant();
         let played = self.record_occurrence(Occurrence::Played {
             card,
             from,
+            grant,
             click_cost: self.queue.play_clicks(card),
         })?;
         self.queue.announced(played.id);
@@ -777,9 +963,14 @@ impl Game {
         }
     }
 
-    pub(crate) fn record_resolution(&mut self, card: Source, removed: bool, expired: i16) {
+    pub(crate) fn record_resolution(
+        &mut self,
+        card: Source,
+        removal: Option<crate::cards::Removal>,
+        expired: i16,
+    ) {
         let by = self.queue.take_resolution(card);
-        let resolved = self.record_occurrence(Occurrence::Resolved { card, removed, by });
+        let resolved = self.record_occurrence(Occurrence::Resolved { card, removal, by });
         self.retire_credits(resolved, card, expired);
     }
 
@@ -789,7 +980,7 @@ impl Game {
         let Some(target) = self.piece(uid) else {
             return;
         };
-        if target.id.card().side != self.side && !target.faceup {
+        if target.id.card().side != self.side && self.public_piece(uid).is_none() {
             return;
         }
         let Some(prompt) = self.forced_prompt() else {
@@ -804,9 +995,31 @@ impl Game {
 
     fn forced_prompt(&self) -> Option<ForcedPrompt> {
         use crate::run::Window;
-        use trace7_cards::{CorpEffect, Effect, Orders, Selection};
+        use crate::runner::Pending;
+        use trace7_cards::{CorpEffect, Effect, Orders, Selection, selection::RunnerPile};
+        if self.phase == crate::Phase::Runner {
+            return match self.runner_pending.as_ref()? {
+                Pending::Return {
+                    owner: Side::Runner,
+                    ..
+                } => Some(ForcedPrompt::ReturnCardToGrip),
+                Pending::Discount {
+                    cards: None | Some(trace7_cards::selection::GripInstall::Equipment),
+                    source,
+                    ..
+                } if !self.runner_state.equipped.contains(source) => {
+                    Some(ForcedPrompt::RunnerInstall)
+                }
+                Pending::BoardTarget { source } => {
+                    Some(ForcedPrompt::BoardTarget(self.piece(*source)?.id))
+                }
+                Pending::RunBoost { boost, .. } => Some(ForcedPrompt::RunBoost(*boost)),
+                _ => None,
+            };
+        }
         if self.phase == crate::Phase::Run {
             return match self.run.as_ref()?.phase {
+                Window::OtherRoot => Some(ForcedPrompt::OtherRoot),
                 Window::CopyIce(_) => Some(ForcedPrompt::ChooseIce),
                 Window::Pick(pick) => Some(ForcedPrompt::IcePick(pick)),
                 _ => None,
@@ -814,11 +1027,34 @@ impl Game {
         }
         let request = self.prompt?;
         if self.side == Side::Runner {
-            return matches!(request.effect, Effect::StackFromGrip(_))
-                .then_some(ForcedPrompt::ReturnToStack);
+            return match request.effect {
+                Effect::StackFromGrip(_) => Some(ForcedPrompt::ReturnToStack),
+                Effect::RunnerPile(RunnerPile::AddPrimarySubtypes) => Some(ForcedPrompt::ChooseIce),
+                Effect::RunnerPile(RunnerPile::Recycle(_)) => Some(ForcedPrompt::ShuffleIntoStack),
+                Effect::RunnerPile(RunnerPile::TrashAsCost(n)) => {
+                    Some(ForcedPrompt::TrashInstalled(n))
+                }
+                Effect::RunnerPile(RunnerPile::TrashToInstall) => Some(ForcedPrompt::TrashGrip),
+                Effect::ToGrip(trace7_cards::selection::ToGrip::Installed { .. }) => {
+                    Some(ForcedPrompt::ReturnCardToGrip)
+                }
+                Effect::RunnerPile(trace7_cards::selection::RunnerPile::HostOnResource) => {
+                    Some(ForcedPrompt::HostOnResource)
+                }
+                _ => None,
+            };
         }
         let source = self.piece(request.source)?;
         Some(match request.effect {
+            Effect::Corp(CorpEffect::Orders(Orders::TrashIceForInstall)) => ForcedPrompt::TrashIce,
+            Effect::Corp(CorpEffect::Batch(trace7_cards::orders::Batch::RecycleArchives(n))) => {
+                ForcedPrompt::RecycleArchives(
+                    n.min(self.corp.discard.len().try_into().unwrap_or(u8::MAX)),
+                )
+            }
+            Effect::Corp(CorpEffect::Orders(Orders::DisableProgram)) => {
+                ForcedPrompt::DisableProgram
+            }
             Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(_) | Orders::Recover(_))) => {
                 ForcedPrompt::Install {
                     source: source.id,
@@ -826,9 +1062,32 @@ impl Game {
                 }
             }
             Effect::Corp(CorpEffect::SelectCards(Selection::Installed { .. })) => {
-                ForcedPrompt::Target(self.ability_print(source))
+                ForcedPrompt::Target {
+                    source: self.ability_print(source),
+                    advancement: source.advancement,
+                }
+            }
+            Effect::Corp(CorpEffect::SelectCards(Selection::ReturnInstalled)) => {
+                ForcedPrompt::ReturnToHq
+            }
+            Effect::Corp(CorpEffect::ReturnToGrip(_)) => ForcedPrompt::ReturnToGrip,
+            Effect::Corp(CorpEffect::Batch(trace7_cards::orders::Batch::ExchangeHand(_))) => {
+                ForcedPrompt::ExchangeHand
+            }
+            Effect::Corp(CorpEffect::Batch(trace7_cards::orders::Batch::ShuffleRig(_))) => {
+                ForcedPrompt::ShuffleIntoStack
+            }
+            Effect::ReplaceBreach(trace7_cards::selection::Instead::OrderHand) => {
+                ForcedPrompt::OrderHand
             }
             Effect::Corp(CorpEffect::Orders(Orders::Place(count))) => ForcedPrompt::Advance(count),
+            Effect::Corp(CorpEffect::Orders(Orders::AdvanceLocal)) => {
+                ForcedPrompt::AdvanceLocal(self.ability_print(source))
+            }
+            Effect::Corp(CorpEffect::Attach(host)) => ForcedPrompt::Attach(host),
+            Effect::Corp(CorpEffect::Batch(trace7_cards::orders::Batch::DerezIceForCost(_))) => {
+                ForcedPrompt::DerezIceForCost
+            }
             Effect::SiftRd {
                 step: trace7_cards::selection::Sift::Recover(_),
                 ..
@@ -854,7 +1113,9 @@ impl Game {
                 .as_ref()
                 .filter(|r| matches!(fact, Occurrence::ExtraAccess(_)) && r.breach_target.is_none())
                 .and_then(|r| r.started);
-            activity.events.push(self.queue.reminder(fact, run));
+            let mut entry = self.queue.reminder(fact, run);
+            entry.attribute_identity(&self.corp.identity, &self.runner.identity);
+            activity.events.push(entry);
         }
     }
 
@@ -875,7 +1136,7 @@ impl Game {
     fn record_fact(&mut self, parent: Option<EventId>, fact: Occurrence) -> Option<EventRef> {
         use Occurrence::*;
         self.observed.observe_hands(&fact, self.runner.hand.len());
-        let activity = self.activity.as_mut()?;
+        self.activity.as_ref()?;
         // Run results belong to the originating run, even if a nested card
         // or another seat happened to complete it. Leave their scopes intact.
         let run = match fact {
@@ -890,18 +1151,20 @@ impl Game {
                         )
                 })
                 .and_then(|run| run.started),
-            SuccessfulRun(_)
-            | RunEnded {
-                successful: true, ..
-            }
-            | Accessed { .. }
+            ref result if result.outcome_of_run() => self.run.as_ref().and_then(|r| r.started),
+            Redirected { outside: false, .. } => self.run.as_ref().and_then(|r| r.started),
+            // A successful run can open a new activation that breaches
+            // elsewhere. Its accesses belong to that specific instruction.
+            Accessed { .. }
             | RemainingArchives { .. }
             | Scored {
                 side: Side::Runner, ..
-            } => self.run.as_ref().and_then(|r| r.started),
+            } => self.run.as_ref().and_then(|r| r.breach_owner.or(r.started)),
             _ => None,
         };
-        let entry = self.queue.record(fact, parent, run);
+        let mut entry = self.queue.record(fact, parent, run);
+        entry.attribute_identity(&self.corp.identity, &self.runner.identity);
+        let activity = self.activity.as_mut()?;
         let event = EventRef {
             id: entry.id,
             origin: entry.origin,
@@ -917,12 +1180,18 @@ impl Game {
     /// Keep the draw's action and its next queued instruction intact.
     pub(crate) fn record_interruption(&mut self, source: Uid, fact: Occurrence) {
         if let Some(card) = self.piece(source).map(Source::from) {
-            let activation = self.activation(Cause::Card(card));
-            if let Some(activity) = &mut self.activity {
-                activity
-                    .events
-                    .push(self.queue.record_modifier(activation, fact));
-            }
+            self.record_modifier(Cause::Card(card), fact);
+        }
+    }
+
+    /// Record a modifier's own cause without changing the interrupted
+    /// instruction or creating an activation for a passive allowance.
+    pub(crate) fn record_modifier(&mut self, cause: Cause, fact: Occurrence) {
+        let activation = self.activation(cause);
+        if let Some(activity) = &mut self.activity {
+            activity
+                .events
+                .push(self.queue.record_modifier(activation, fact));
         }
     }
 
@@ -984,13 +1253,42 @@ impl Game {
         delta: i16,
         remaining: i16,
     ) -> Option<EventRef> {
+        self.record_counter_for(card, kind, delta, remaining, None)
+    }
+
+    pub(crate) fn record_counter_for(
+        &mut self,
+        card: Source,
+        kind: CounterKind,
+        delta: i16,
+        remaining: i16,
+        purpose: Option<CounterPurpose>,
+    ) -> Option<EventRef> {
         self.counter_effect(
             self.queue.current_parent(),
             card,
             kind,
             delta,
             remaining,
-            false,
+            purpose,
+        )
+    }
+
+    /// A deposit may keep its causal parent without sharing its receipt.
+    pub(crate) fn record_credit_deposit(
+        &mut self,
+        card: Source,
+        delta: i16,
+        remaining: i16,
+        loaded: bool,
+    ) -> Option<EventRef> {
+        self.counter_effect(
+            self.queue.current_parent(),
+            card,
+            CounterKind::Credits,
+            delta,
+            remaining,
+            loaded.then_some(CounterPurpose::Load),
         )
     }
 
@@ -1006,7 +1304,7 @@ impl Game {
             CounterKind::Agenda,
             remaining - before,
             remaining,
-            true,
+            Some(CounterPurpose::Load),
         )
     }
 
@@ -1018,7 +1316,14 @@ impl Game {
         delta: i16,
         remaining: i16,
     ) -> Option<EventRef> {
-        self.counter_effect(parent.map(|e| e.id), card, kind, delta, remaining, true)
+        self.counter_effect(
+            parent.map(|e| e.id),
+            card,
+            kind,
+            delta,
+            remaining,
+            Some(CounterPurpose::Load),
+        )
     }
 
     fn counter_effect(
@@ -1028,7 +1333,7 @@ impl Game {
         kind: CounterKind,
         delta: i16,
         remaining: i16,
-        loaded: bool,
+        purpose: Option<CounterPurpose>,
     ) -> Option<EventRef> {
         if delta == 0 {
             return None;
@@ -1040,7 +1345,7 @@ impl Game {
                 kind,
                 delta,
                 remaining,
-                loaded,
+                purpose,
             },
         );
         self.resolved_by(entry);
@@ -1249,6 +1554,12 @@ mod tests {
             g.apply(Action::Runner(runner::Choice::Amount(index)))
                 .unwrap();
             let events = &g.activity().events;
+            let (named, events) = events.split_first().unwrap();
+            assert_eq!(
+                named.fact,
+                Occurrence::NamedType(trace7_cards::selection::CARD_TYPES[index as usize])
+            );
+            assert_eq!(named.origin, events[0].origin);
             assert_eq!(events[0].origin.cause, Cause::Card(source));
             assert_eq!(
                 events[0].fact,
@@ -1591,6 +1902,7 @@ mod tests {
                 deck: Runner,
                 ids,
                 public_count: false,
+            revealed: false,
             } if ids.iter().copied().eq(g.runner.deck.iter().take(3).map(|p| p.id))
         )));
         let mut resumed = restore(&g);

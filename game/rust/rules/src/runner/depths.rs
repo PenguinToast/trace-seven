@@ -188,7 +188,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
                     g.runner.discard.push(card);
                 }
             }
-            super::trashed(g, start)
+            g.heap_batch(start, crate::Location::Deck, Runner)
         }
         After::ShuffleHeld => super::set_aside::shuffle(g),
         After::CountAccess => {
@@ -295,6 +295,15 @@ fn numbered_access(g: &Game, uid: Uid) -> bool {
     g.piece(uid)
         .and_then(|p| definition(p.id)?.access_amounts)
         .is_some()
+}
+
+fn spend_for_access(g: &mut Game, source: Uid, power: u8, count: usize) -> Result<()> {
+    g.spend_power(source, power)?;
+    run::extra_access(g, count)?;
+    if power > 0 {
+        g.used_hardware(source)?;
+    }
+    Ok(())
 }
 
 pub(super) fn access(g: &mut Game, source: Uid, limit: u8) -> Result<()> {
@@ -687,16 +696,14 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::AccessPower { source, cost }, Choice::Amount(n))
             if (cost > 1 || numbered_access(g, source)) && (0..=i16::from(cost)).contains(n) =>
         {
-            g.spend_power(source, *n as u8)?;
-            run::extra_access(g, *n as usize)?;
+            spend_for_access(g, source, *n as u8, *n as usize)?;
             finish(g)
         }
         (Pending::AccessPower { source, cost }, Choice::Confirm(yes))
             if cost <= 1 && !numbered_access(g, source) =>
         {
             if *yes {
-                g.spend_power(source, cost)?;
-                run::extra_access(g, 1)?;
+                spend_for_access(g, source, cost, 1)?;
             }
             finish(g)
         }

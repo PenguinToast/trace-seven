@@ -289,7 +289,11 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
                 return Ok(());
             }
             let card = g.take(source)?;
-            g.place_removed(card, crate::Location::Discard, false);
+            g.place_removed(
+                card,
+                crate::Location::Discard,
+                crate::cards::Removal::Cleanup,
+            );
             crate::runner::choose_run(g, source, trace7_cards::Run::ANY)
         }
         (DivideHand, Action::Select(uid)) => {
@@ -313,8 +317,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
             g.ask(Corp, Runner, source, Effect::RunInstruction(Guess(n)))
         }
         (Guess(bid), Action::Runner(crate::runner::Choice::Amount(guess))) => {
-            g.disclose();
-            if bid != guess {
+            if g.reveal_wager(bid, crate::WagerGuess::Exact(guess)) {
                 g.effects(Runner, source, &[Effect::RunInstruction(ChooseBypass)])?;
             }
             crate::pay::ability_balance(g, source, bid)

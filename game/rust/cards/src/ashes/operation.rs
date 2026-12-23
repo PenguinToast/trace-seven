@@ -14,7 +14,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Corp(CorpEffect::Batch(crate::orders::Batch::TrashAndConceal)),
                 order(Orders::InstallFrom(Origin::Archives)),
             ],
-            remove_after_play: true,
+            remove_after_play: Some(crate::Removal::LeaveGame),
             order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install in the root of a remote server?",
                 destination: Some("Choose a remote"),

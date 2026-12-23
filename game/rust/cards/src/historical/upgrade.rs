@@ -789,10 +789,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::RemoteOnly],
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
-                trash: true,
                 targets: crate::orders::LocalCards::OtherRoot,
                 cost: 0,
-                counters: |_| 1,
+                counters: crate::orders::LocalAdvancement::TrashThenPlace(1),
                 prompt: "Place 1 advancement counter",
             }),
             abilities: &[action(
@@ -988,6 +987,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cyberdex_virus_suite",
         &Definition {
+            transcript: &crate::TranscriptStyle {
+                plain_purge: true,
+                ..crate::TranscriptStyle::STANDARD
+            },
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::Accessed, |_| {
                 Decision::Choose(Choice {

@@ -46,7 +46,7 @@ impl Game {
 
     pub(crate) fn spend_advancement(&mut self, uid: Uid, count: u8) -> Result<()> {
         let p = self.piece_mut(uid).ok_or("Missing advancement source")?;
-        p.spend_advancement(count)?;
+        p.spend_advancement(i16::from(count))?;
         let card = crate::Source::from(&*p);
         let remaining = p.advancement;
         self.record_counter(
@@ -61,6 +61,27 @@ impl Game {
     /// A placement can come from a basic action, a paid ability, or an
     /// effect moving counters. Only a basic advance fires Advanced.
     pub(crate) fn place_advancement(&mut self, uid: Uid, amount: i16) -> Result<()> {
+        self.place_from(uid, amount, None)
+    }
+
+    pub(crate) fn move_advancement(&mut self, from: Uid, to: Uid, amount: i16) -> Result<()> {
+        if amount == 0 {
+            return Ok(());
+        }
+        if from != to {
+            self.piece(to)
+                .ok_or("Missing advancement target")?
+                .advancement
+                .checked_add(amount)
+                .ok_or("Advancement limit")?;
+        }
+        let donor = self.piece_mut(from).ok_or("Missing advancement source")?;
+        donor.spend_advancement(amount)?;
+        let card = crate::Source::from(&*donor);
+        self.place_from(to, amount, Some(card))
+    }
+
+    fn place_from(&mut self, uid: Uid, amount: i16, donor: Option<crate::Source>) -> Result<()> {
         let p = self.piece_mut(uid).ok_or("Missing advancement target")?;
         p.advancement = p
             .advancement
@@ -69,7 +90,17 @@ impl Game {
         let is_ice = p.id.card().kind == Kind::Ice;
         let card = crate::Source::from(&*p);
         let remaining = p.advancement;
-        self.record_counter(card, crate::CounterKind::Advancement, amount, remaining);
+        if let Some(from) = donor {
+            let entry = self.record_occurrence(crate::Occurrence::AdvancementMoved {
+                from,
+                to: card,
+                amount,
+                remaining,
+            });
+            self.resolved_by(entry);
+        } else {
+            self.record_counter(card, crate::CounterKind::Advancement, amount, remaining);
+        }
         if amount <= 0 || is_ice {
             return Ok(());
         }

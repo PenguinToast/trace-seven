@@ -166,10 +166,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 CorpEffect::Orders(Orders::Move { optional: true }),
             )],
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
-                trash: false,
                 targets: crate::orders::LocalCards::IceAndRoot,
                 cost: PRICE,
-                counters,
+                counters: crate::orders::LocalAdvancement::Place(counters),
                 prompt: "Place advancement counters",
             }),
             abilities: &[action(

@@ -59,10 +59,7 @@ fn recent(g: &Game, uid: Uid) -> bool {
 
 fn sabotage(g: &mut Game, uid: Uid, amount: u8) -> Result<()> {
     let count = usize::from(amount).min(g.corp.hand.len() + g.corp.deck.len());
-    if count == 0 {
-        return Ok(());
-    }
-    if g.corp.hand.is_empty() {
+    if count == 0 || g.corp.hand.is_empty() {
         return discard(g, uid, vec![], count);
     }
     ask(
@@ -89,6 +86,15 @@ fn discard(g: &mut Game, uid: Uid, mut selected: Vec<Uid>, count: usize) -> Resu
             .take(count - selected.len())
             .map(|p| p.uid),
     );
+    // Commit the cost and the Corp's chosen losses together. The source
+    // stays installed while the Corp chooses how many cards to lose from HQ.
+    if source
+        .and_then(definition)
+        .is_some_and(|d| d.modifiers.contains(&Modifier::TrashOnSabotage))
+        && g.rig.iter().any(|p| p.uid == uid)
+    {
+        g.trash_by(Runner, uid)?;
+    }
     for uid in selected {
         let mut p = g.take(uid)?;
         if g.activity.is_some() {

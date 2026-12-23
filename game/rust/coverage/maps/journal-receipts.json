@@ -1,0 +1,340 @@
+[
+  {
+    "ts": "tests/engine/outcomesRunnerResources.test.ts:104",
+    "title": "Dr. Nuka spends one click and one power per draw, including the final three cards",
+    "digest": "d84d3d206054c64a70d89fe3",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      106,
+      108,
+      109,
+      111,
+      112,
+      113,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::both_power_spends_draw_three_and_the_last_spend_trashes_the_copy"
+    ]
+  },
+  {
+    "ts": "tests/engine/outcomesRunnerResources.test.ts:104",
+    "title": "Dr. Nuka spends one click and one power per draw, including the final three cards",
+    "digest": "d84d3d206054c64a70d89fe3",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::both_power_spends_draw_three_and_the_last_spend_trashes_the_copy"
+    ]
+  },
+  {
+    "ts": "tests/engine/outcomesRunnerResources.test.ts:167",
+    "title": "Rent Rioters requires all three clicks, trashes itself and pays nine",
+    "digest": "247bb086061cf48185c921e6",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      170,
+      173,
+      174,
+      175,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::three_click_resource_payment_and_self_trash_are_indivisible"
+    ]
+  },
+  {
+    "ts": "tests/engine/outcomesRunnerResources.test.ts:167",
+    "title": "Rent Rioters requires all three clicks, trashes itself and pays nine",
+    "digest": "247bb086061cf48185c921e6",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::three_click_resource_payment_and_self_trash_are_indivisible"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:219",
+    "title": "Hedge Fund reports both the cost and payout to both seats, once",
+    "digest": "6d574c0db94ba8dfc42a0857",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      226,
+      227,
+      228,
+      232,
+      233,
+      236,
+      239,
+      240,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      30,
+      32,
+      33,
+      22
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::the_operation_cost_and_payout_share_the_play_then_a_basic_credit_starts_a_new_ledger"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:380",
+    "title": "The last Telework Contract withdrawal survives the card leaving the rig",
+    "digest": "b862db53157af52e9c36adbf",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      388,
+      390,
+      396,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      22,
+      30,
+      32,
+      33
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::the_final_withdrawal_retains_the_bank_and_the_pool_after_the_bank_leaves_play"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:561",
+    "title": "Seamless Launch reports the played copy and both counters only after target selection",
+    "digest": "e863c7419f202d796b918558",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      569,
+      571,
+      572,
+      574,
+      575,
+      577,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::two_advancements_appear_only_after_selecting_and_identify_the_played_copy"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:12",
+    "title": "Extra captions in either perspective do not change action identity or the winning outcome",
+    "digest": "0f82bbb91edc26d954e089e0",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      25,
+      26,
+      29,
+      30,
+      32,
+      33,
+      37,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::private_caption_offsets_cannot_change_the_winning_play_or_its_parent"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:40",
+    "title": "R&D exhaustion belongs to the attempted draw, including an operation with a private log offset",
+    "digest": "94c3d9748703803a9ffa7c1f",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      45,
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::a_failed_draw_keeps_the_attempted_quantity_and_source_in_all_perspectives"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:40",
+    "title": "R&D exhaustion belongs to the attempted draw, including an operation with a private log offset",
+    "digest": "94c3d9748703803a9ffa7c1f",
+    "params": [
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "omni"
+      },
+      {
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      48,
+      49
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::a_failed_draw_keeps_the_attempted_quantity_and_source_in_all_perspectives"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:53",
+    "title": "A win by adding an operation to the score area keeps its play link and grants no steal or score",
+    "digest": "3a2872c8cc498d0729de12dc",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::private_caption_offsets_cannot_change_the_winning_play_or_its_parent"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:53",
+    "title": "A win by adding an operation to the score area keeps its play link and grants no steal or score",
+    "digest": "3a2872c8cc498d0729de12dc",
+    "params": [
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "omni"
+      },
+      {
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      64,
+      65,
+      66
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::private_caption_offsets_cannot_change_the_winning_play_or_its_parent"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:70",
+    "title": "Vacheron and Issuaq win on the counter receipt that changes the points or goal",
+    "digest": "225ede344e24cc33d236fcae",
+    "params": [
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      79,
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::the_final_counter_owns_the_result_for_delayed_points_and_a_reduced_goal"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:70",
+    "title": "Vacheron and Issuaq win on the counter receipt that changes the points or goal",
+    "digest": "225ede344e24cc33d236fcae",
+    "params": [
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      83,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::the_final_counter_owns_the_result_for_delayed_points_and_a_reduced_goal"
+    ]
+  },
+  {
+    "ts": "tests/engine/resultCause.test.ts:70",
+    "title": "Vacheron and Issuaq win on the counter receipt that changes the points or goal",
+    "digest": "225ede344e24cc33d236fcae",
+    "params": [
+      {
+        "side": "runner",
+        "viewer": "runner"
+      },
+      {
+        "side": "runner",
+        "viewer": "corp"
+      },
+      {
+        "side": "runner",
+        "viewer": "omni"
+      },
+      {
+        "side": "runner",
+        "viewer": "spectator"
+      },
+      {
+        "side": "corp",
+        "viewer": "runner"
+      },
+      {
+        "side": "corp",
+        "viewer": "corp"
+      },
+      {
+        "side": "corp",
+        "viewer": "omni"
+      },
+      {
+        "side": "corp",
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      88,
+      89,
+      90,
+      91,
+      92
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/journal.rs::the_final_counter_owns_the_result_for_delayed_points_and_a_reduced_goal"
+    ]
+  }
+]

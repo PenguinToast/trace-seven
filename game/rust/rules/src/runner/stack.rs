@@ -223,18 +223,20 @@ pub(super) fn apply(
         {
             if search == Search::PlayMatching {
                 finish(g)?;
-                g.start_source(uid, crate::Cause::Play);
-                let id = g.piece(uid).ok_or(INVALID)?.id;
+                // Set aside this exact copy before shuffling, even if the
+                // child's price requires a fresh, resumable decision.
+                let mut card = g.take(uid)?;
+                let id = card.id;
+                card.faceup = true;
+                g.runner.resolving.push(card);
+                g.shuffle(Runner);
+                g.start_granted_play(uid);
                 if crate::definition(id).is_some_and(|d| d.variable_play_cost()) {
-                    // Keep the selected copy in the stack until the amount
-                    // commits. No other decision may reorder it first.
                     return crate::corp_extra::orders::choose_amount(g, uid);
                 }
-                let mut card = g.take(uid)?;
-                card.faceup = true;
-                g.shuffle(Runner);
+                let card = g.take(uid)?;
                 crate::pay::event_pay(g, id, install::printed_cost(g, id))?;
-                return g.play_with_costs(card, None, true, crate::Location::Deck);
+                return g.play_with_costs(card, None, true, crate::Location::Other);
             }
             let mut card = g.take(uid)?;
             if search.installs() {
@@ -252,10 +254,14 @@ pub(super) fn apply(
                 if matches!(search, Search::TemporaryProgram(_)) {
                     g.runner_state.expiring_installs.push(uid);
                 }
-                if !matches!(search, Search::InstallFromTop { .. }) {
+                let from = if matches!(search, Search::InstallFromTop { .. }) {
+                    crate::Location::Deck
+                } else {
+                    // Searches set the chosen card aside before shuffling.
                     g.shuffle(Runner);
-                }
-                return install::begin(g, card, crate::Location::Deck);
+                    crate::Location::Other
+                };
+                return install::begin(g, card, from);
             }
             if search != Search::Take {
                 g.reveal_one(crate::Side::Runner, card.id, Some(crate::Location::Deck));

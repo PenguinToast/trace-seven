@@ -131,7 +131,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "rigging_up",
         &Definition {
-            play: &[Effect::Runner(RunnerEffect::InstallThenCharge(3))],
+            play: &[Effect::Runner(RunnerEffect::InstallEquipment {
+                discount: 3,
+                charge: true,
+            })],
             ..Definition::EMPTY
         },
     ),

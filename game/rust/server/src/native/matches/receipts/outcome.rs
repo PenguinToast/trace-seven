@@ -8,7 +8,9 @@ pub(super) fn action(g: &Game, origin: Origin, uid: &str) -> Option<Value> {
         Cause::Card(p) => ("ability", p),
         Cause::Play(p) => ("play", p),
         Cause::Subroutine(p) => ("subroutine", p),
-        Cause::Access(_) | Cause::PrintOnly(_) | Cause::Rule(_) => return None,
+        Cause::Access(_) | Cause::CardOnly(_) | Cause::PrintOnly(_) | Cause::Rule(_) => {
+            return None;
+        }
     };
     Some(
         json!({"kind":kind,"key":g.journal_action(origin.invocation),"id":source.print.name(),"uid":uid}),
@@ -83,7 +85,7 @@ impl Report {
             view["flatline"]["source"] = card.print.name().into();
         }
         if link.is_none() {
-            let mut cause = json!({"kind":"card","id":card.print.name(),"uid":uid});
+            let mut cause = super::card_cause(origin, card, uid);
             if let Some(play) = play {
                 cause["playEvent"] = play.reference(game);
             }

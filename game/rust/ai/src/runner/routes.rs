@@ -13,21 +13,35 @@ pub(super) struct Entry<'a> {
     pub setup: preparation::Step<'a>,
 }
 
+/// Both the current run and a future route must have the full
+/// threshold in the pool. Run-only credits cannot absorb a loss.
+pub(super) fn pass_loss(ice: &Seen) -> Option<(i64, i64)> {
+    if ice.suppressed {
+        return None;
+    }
+    rules(ice)?.ai.iter().find_map(|hint| match *hint {
+        Hint::PassWithLoss { loss, reserve } => Some((i64::from(loss), i64::from(reserve))),
+        _ => None,
+    })
+}
+
+pub(super) fn odd_cost_stop(ice: &Seen) -> bool {
+    ice.subs.iter().any(|row| {
+        !row.broken
+            && !row.fired
+            && !row.effect.safe_to_fire
+            && row.effect.extra_condition == Some("endOnOddCost")
+    })
+}
+
+pub(super) fn even_cost(face: &Seen) -> bool {
+    printed(face).and_then(|p| p.cost).unwrap_or_default() % 2 == 0
+}
+
 impl Entry<'_> {
-    /// Losing credits draws from the pool. Run-only credits can pay
-    /// a breaker but cannot satisfy a pool threshold.
     pub(super) fn loss(&self, ice: &Seen, budget: i64) -> Option<i64> {
-        if ice.suppressed {
-            return None;
-        }
-        rules(ice)?.ai.iter().find_map(|hint| match *hint {
-            Hint::PassWithLoss { loss, reserve }
-                if self.cash.min(budget) - i64::from(loss) >= i64::from(reserve) =>
-            {
-                Some(i64::from(loss))
-            }
-            _ => None,
-        })
+        let (loss, reserve) = pass_loss(ice)?;
+        (self.cash.min(budget) >= loss + reserve).then_some(loss)
     }
 
     pub(super) fn unbroken(&mut self, seat: &Seat<'_>, ice: &Seen, grip: i64) -> Option<i64> {
@@ -37,7 +51,7 @@ impl Entry<'_> {
                 .filter(|r| !r.fired && !r.broken && !r.effect.safe_to_fire)
                 .map(|r| &r.effect)
         };
-        if consequences().any(|fx| fx.extra_condition == Some("endOnOddCost")) {
+        if odd_cost_stop(ice) {
             let mut played = self.event;
             // The reference planner treats a speculative draw as a
             // card with no printed cost. Never inspect the draw pile.
@@ -50,7 +64,7 @@ impl Entry<'_> {
                         played = None;
                         return false;
                     }
-                    printed(face).and_then(|p| p.cost).unwrap_or_default() % 2 == 0
+                    even_cost(face)
                 });
             return (grip >= 3 && even).then_some(20);
         }
@@ -101,7 +115,7 @@ impl Seat<'_> {
     /// An exposed or previously accessed root is priced using the
     /// current counters on the same opaque handle. Other roots still
     /// carry independent uncertainty.
-    pub(super) fn known_access_damage(&self, site: &Server) -> i64 {
+    pub(crate) fn known_access_damage(&self, site: &Server) -> i64 {
         site.root
             .iter()
             .filter(|p| !p.suppressed)
@@ -210,7 +224,9 @@ impl Seat<'_> {
                 .map_or(0, |t| t.counters.virus),
             _ => 0,
         };
-        reward += 190 * extra.min(3) + i64::from(p.extra_access == Access::Virus) * 80;
+        let hard = self.level == ARCHITECT;
+        reward += (if hard { 145 } else { 190 }) * extra.min(3)
+            + i64::from(p.extra_access == Access::Virus) * 80;
         if site.id == "rd"
             && extra > 0
             && self
@@ -222,11 +238,23 @@ impl Seat<'_> {
             // already paid out. Do not award it all over again.
             reward = 420;
         }
-        reward
+        let value = reward
             + if p.take_on_success > 0 {
                 290
             } else {
                 i64::from(p.gain_after_success) * if self.credits < 10 { 135 } else { 65 }
-            }
+            };
+        // An unguarded Archives can be an income click even when
+        // the archived cards themselves have no agenda value.
+        if hard
+            && site.id == "archives"
+            && site.ice.is_empty()
+            && self.credits < 7
+            && p.take_on_success > 0
+        {
+            value.max(580)
+        } else {
+            value
+        }
     }
 }

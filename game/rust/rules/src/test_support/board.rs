@@ -8,6 +8,8 @@ use crate::{
 };
 use serde_json::{Value, from_slice, to_vec};
 
+mod agenda;
+
 pub(super) struct Board {
     pub game: Game,
     seed: String,

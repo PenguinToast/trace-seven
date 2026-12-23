@@ -120,6 +120,12 @@ pub(crate) fn set_aside(g: &mut Game, source: Uid, n: u8, second: bool) -> Resul
         return Ok(());
     }
     g.disclose();
+    let first = g.corp.resolving.len() - cards.len();
+    g.record_occurrence(crate::Occurrence::SetAside {
+        side: Side::Corp,
+        ids: g.corp.resolving[first..].iter().map(|p| p.id).collect(),
+        batch: true,
+    });
     g.runner_state.aside = Some(Access {
         cards,
         second,

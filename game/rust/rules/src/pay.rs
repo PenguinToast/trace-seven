@@ -49,7 +49,7 @@ impl Game {
                     card,
                     kind: crate::CounterKind::Credits,
                     delta: -amount,
-                    loaded: false,
+                    purpose: None,
                     remaining: 0,
                 },
             );
@@ -94,6 +94,14 @@ impl Game {
     }
 
     pub(crate) fn add_hosted_credits(&mut self, uid: Uid, n: i16) -> Result<()> {
+        self.deposit_credits(uid, n, true)
+    }
+
+    pub(crate) fn store_credits(&mut self, uid: Uid, n: i16) -> Result<()> {
+        self.deposit_credits(uid, n, false)
+    }
+
+    fn deposit_credits(&mut self, uid: Uid, n: i16, loaded: bool) -> Result<()> {
         let p = self.piece_mut(uid).ok_or(INVALID)?;
         if n < 0 {
             return Err(INVALID);
@@ -102,7 +110,7 @@ impl Game {
             let remaining = p.credits.checked_add(n).ok_or("Hosted credit limit")?;
             p.credits = remaining;
             let source = crate::Source::from(&*p);
-            self.record_counter(source, crate::CounterKind::Credits, n, remaining);
+            self.record_credit_deposit(source, n, remaining, loaded);
         }
         Ok(())
     }
@@ -256,7 +264,7 @@ pub fn install(g: &Game, id: crate::PrintId) -> i16 {
     available(g, Purpose::Install(id))
 }
 pub(crate) fn install_credit(g: &Game, p: &crate::Piece, id: crate::PrintId) -> i16 {
-    Account::card(g, p, Purpose::Install(id), None).map_or(0, |a| a.total)
+    Account::card(g, p, Purpose::Install(id), None, None).map_or(0, |a| a.total)
 }
 
 fn event_purpose(id: crate::PrintId) -> Purpose {
@@ -371,6 +379,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
             | Choice::Pump { uid, cost, .. }
             | Choice::Break { uid, cost, .. }
             | Choice::HostAccess { uid, cost }
+            | Choice::RemoveAccess { uid, cost }
             | Choice::Alternate { uid, cost }
             | Choice::PerRow { uid, cost, .. },
         ) => Some((Purpose::Ability(uid), cost)),

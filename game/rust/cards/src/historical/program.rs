@@ -639,7 +639,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         g.queue(&[Effect::RunnerPile(crate::selection::RunnerPile::Recycle(
                             count,
                         ))])?;
-                        g.remove_from_game()
+                        g.remove_from_game(crate::Removal::Cleanup)
                     })
                 }),
             ],
@@ -883,6 +883,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             program_host: Some(ProgramHost::ANY),
             triggers: &[on(Event::HostedProgramInstalled, Effect::Gain(1))],
+            reactions: &[Reaction::fixed(Event::HostedProgramInstalled)],
             ..Definition::EMPTY
         },
     ),
@@ -1408,7 +1409,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             cost: &Key("Remove from game"),
                         },
                         |g| {
-                            g.remove_from_game()?;
+                            g.remove_from_game(crate::Removal::Cleanup)?;
                             g.gain_clicks(Side::Runner, 3)
                         },
                     ),

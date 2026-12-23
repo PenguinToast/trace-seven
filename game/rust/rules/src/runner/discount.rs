@@ -272,7 +272,7 @@ fn complete(g: &mut Game, mut piece: Piece, destination: Destination, amount: i1
                             receipt,
                             base,
                             paid: cost,
-                            source,
+                            source: Some(source),
                             amount,
                         }
                     }));

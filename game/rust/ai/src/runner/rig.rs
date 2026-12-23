@@ -155,6 +155,17 @@ impl Seat<'_> {
         layer: Option<&Seen>,
         prospective: Option<Class>,
     ) -> Option<f64> {
+        self.uncovered_after(budget, layer, prospective, None, i64::MAX)
+    }
+
+    pub(super) fn uncovered_after(
+        &self,
+        budget: i64,
+        layer: Option<&Seen>,
+        prospective: Option<Class>,
+        installed: Option<&Seen>,
+        cash: i64,
+    ) -> Option<f64> {
         let list = self.opponent?;
         let mut possible = Seen::default();
         if let Some(layer) = layer {
@@ -183,7 +194,12 @@ impl Seat<'_> {
             if prospective.is_some_and(|class| !matches_class(&possible, class)) {
                 continue;
             }
-            if self.route_price(&possible).is_none() {
+            if self
+                .route_price(&possible)
+                .into_iter()
+                .chain(installed.and_then(|p| self.breaker_price(p, &possible)))
+                .all(|price| price > cash)
+            {
                 uncovered += remaining;
             }
         }

@@ -8,6 +8,7 @@ use super::{
     receipts::{Report, Writer, archives, rule, title},
 };
 use serde_json::{Value, json};
+use trace7_live::manual::cards::{Removal, TranscriptStyle, definition};
 use trace7_live::manual::view::printed_title;
 use trace7_live::manual::{
     Cause, CounterKind, DamageType, JournalEntry, Occurrence as Fact, PaymentReason, Pool, Source,
@@ -18,6 +19,19 @@ mod captions;
 mod moves;
 #[cfg(test)]
 mod tests;
+
+fn removal_line(card: Source, reason: Removal) -> Option<Value> {
+    let (key, side) = match reason {
+        Removal::Cleanup => return None,
+        Removal::LeaveGame => ("{card} leaves the game", Some(card.print.card().side)),
+        Removal::RemoveTarget => ("Removed {card} from the game", None),
+    };
+    Some(row(
+        "other",
+        side,
+        json!({"key":key,"args":{"card":title(card)}}),
+    ))
+}
 
 fn seat(side: Side) -> &'static str {
     match side {
@@ -79,11 +93,31 @@ fn damage(kind: DamageType, amount: usize) -> (&'static str, Value) {
     )
 }
 
+fn identity_title(id: trace7_live::manual::PrintId, face: u8) -> Value {
+    let title = usize::from(face)
+        .checked_sub(1)
+        .and_then(|i| id.card().faces.get(i))
+        .map_or(&id.card().title, |f| &f.title);
+    json!({"key":"@card","args":{"0":title}})
+}
+
+// Select caption metadata only from the origin already disclosed to this
+// viewer. An unseen source must not be identifiable from the punctuation.
+fn style(visible: Option<Source>) -> &'static TranscriptStyle {
+    visible
+        .and_then(|source| definition(source.print))
+        .map_or(&TranscriptStyle::STANDARD, |def| def.transcript)
+}
+
 fn card_list(ids: &[trace7_live::manual::PrintId]) -> Value {
+    joined_cards(ids, ", ")
+}
+
+fn joined_cards(ids: &[trace7_live::manual::PrintId], separator: &str) -> Value {
     if let [id] = ids {
         return printed_title(*id);
     }
-    let mut args = json!({"separator":", "});
+    let mut args = json!({"separator":separator});
     for (i, id) in ids.iter().enumerate() {
         args[i.to_string()] = printed_title(*id);
     }
@@ -204,16 +238,18 @@ pub(super) fn render(
             });
         }
     }
-    for entry in placements {
-        moves::write(&mut w, entry);
-    }
-    w.clicks();
-    w.stats();
     if let (Some(side), Some(reason)) = (state.winner, state.reason.as_deref())
         && let Some(line) = captions::result(side, reason)
     {
         w.report.caption(line);
     }
+    // Deferred placements are silent and follow every caption, including
+    // the result when a later instruction ended the game in this step.
+    for entry in placements {
+        moves::write(&mut w, entry);
+    }
+    w.clicks();
+    w.stats();
     w.report
 }
 
@@ -247,6 +283,7 @@ fn archive_tail(game: &trace7_live::manual::Game, entries: &[JournalEntry]) -> O
             index: n,
             total: t,
             public: true,
+            direct: false,
         } = &pair[0].fact
         else {
             return None;
@@ -370,7 +407,8 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             r["cause"] = rule("setup");
             (r, json!({"kind":"mulligan","side":side}))
         }
-        Fact::ToHand { .. }
+        Fact::SetAside { .. }
+        | Fact::ToHand { .. }
         | Fact::Returned { .. }
         | Fact::HandToDeck(_)
         | Fact::DiscardToDeck(_)
@@ -404,10 +442,12 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             if *click_cost != 0 {
                 event["clickCost"] = (*click_cost).into();
             }
-            (
-                row("other", Some(Side::Corp), attributed(message, origin)),
-                event,
-            )
+            let caption = if style(origin).plain_purge {
+                message
+            } else {
+                attributed(message, origin)
+            };
+            (row("other", Some(Side::Corp), caption), event)
         }
         Fact::BottomDrawPending { side } => {
             let mut line = row(
@@ -418,6 +458,17 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             );
             line["cause"] = rule("draw");
             (line, json!({"kind":"effect","type":"payment"}))
+        }
+        Fact::SelectedServer { server, focus } => {
+            let message = if *focus {
+                let Some(source) = origin else {
+                    return w.partial();
+                };
+                json!({"key":"@join","args":{"0":title(source),"1":site(server),"separator":" · "}})
+            } else {
+                json!({"key":"Corp selects {server}","args":{"server":site(server)}})
+            };
+            return w.reminder(entry, row("other", Some(Side::Corp), message));
         }
         Fact::AssignedServer(server) => {
             if let Some(source) = origin {
@@ -450,10 +501,44 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                 w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
                 return;
             }
-            let line = click_change(*side, *amount, *spent, false, origin);
+            let via = origin.filter(|_| !matches!(entry.origin.cause, Cause::PrintOnly(_)));
+            let mut line = click_change(*side, *amount, *spent, false, via);
+            // A post-play click change belongs to the expired instruction,
+            // not to a publicly active copy of the former play.
+            if let Cause::PrintOnly(source) = entry.origin.cause
+                && !w.discloses(source.print.card().side)
+            {
+                line["cause"] = json!({"kind":"hidden"});
+            }
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
             w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
             return;
+        }
+        Fact::NamedCard { side, print } => {
+            let key = match side {
+                Side::Corp => "Corp names {card}",
+                Side::Runner => "Runner names {card}",
+            };
+            let message = json!({"key":key,"args":{"card":printed_title(*print)}});
+            return w.reminder(entry, row("other", Some(*side), message));
+        }
+        Fact::NamedType(kind) => {
+            let Some(owner) = origin else { return };
+            let name = trace7_live::manual::view::kind_label(*kind);
+            let message = json!({"key":"@join","args":{"0":title(owner),"1":language::msg(name),"separator":" · "}});
+            return w.reminder(entry, row("other", Some(owner.print.card().side), message));
+        }
+        Fact::PredictedType(kind) => {
+            let name = trace7_live::manual::view::kind_label(*kind);
+            return w.reminder(entry, row("other", Some(Side::Runner), language::msg(name)));
+        }
+        Fact::PlayRepeats(n) => {
+            let Some(owner) = origin else { return };
+            let key = if *n == 1 { "{0} repeat" } else { "{0} repeats" };
+            let note = json!({"key":key,"args":{"0":n}});
+            let message =
+                json!({"key":"@join","args":{"0":title(owner),"1":note,"separator":" · "}});
+            return w.reminder(entry, row("other", Some(owner.print.card().side), message));
         }
         Fact::NextClicks { side, amount } => {
             w.reminder(entry, click_change(*side, *amount, false, true, origin));
@@ -501,6 +586,7 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             deck,
             ids,
             public_count,
+            revealed,
         } => {
             if !w.discloses(*side) {
                 if *public_count && !ids.is_empty() {
@@ -513,11 +599,13 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             } else {
                 language::msg("Top of stack")
             };
-            let msg = json!({"key":"@join","args":{"0":zone,"1":card_list(ids),"separator":" · "}});
-            (
-                row("other", None, msg),
-                json!({"kind":"look","side":side,"deck":deck,"ids":ids.iter().map(|id|id.name()).collect::<Vec<_>>()}),
-            )
+            let cards = joined_cards(ids, style(origin).look_separator);
+            let msg = json!({"key":"@join","args":{"0":zone,"1":cards,"separator":" · "}});
+            let mut event = json!({"kind":"look","side":side,"deck":deck,"ids":ids.iter().map(|id|id.name()).collect::<Vec<_>>()});
+            if *revealed {
+                event["revealed"] = true.into();
+            }
+            (row("other", None, msg), event)
         }
         Fact::TypeChosen(kind) => {
             let choice = json!({"key":"Corp chooses {0}","args":{"0":{"key":format!("{kind:?}")}}});
@@ -562,8 +650,15 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
         }
         Fact::Credits(t) => return credits(w, entry, *t),
         Fact::Tags { by, delta } => {
-            let line = captions::tags(*by, *delta, origin);
+            let basic = match entry.origin.cause {
+                Cause::Rule(trace7_live::manual::Rule::RemoveTag { price }) => Some(price),
+                _ => None,
+            };
+            let line = captions::tags(*by, *delta, origin, basic);
             w.record(entry, line, json!({"kind":"effect","type":"tags"}));
+            if basic.is_some() {
+                w.detail(json!({"kind":"clicks","side":Side::Runner,"amount":-1}));
+            }
             return w.resource(entry, Side::Runner, "tags", *delta, None, false);
         }
         Fact::BadPublicity(delta) => {
@@ -598,13 +693,24 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
         Fact::Damage {
             kind,
             amount,
+            formula,
             lethal,
             installed_source,
             lost,
         } => {
             let (ty, damage) = damage(*kind, *amount);
             let message = json!({"key":"Runner suffers {damage}", "args":{"damage":damage}});
-            let line = row("damage", Some(Side::Runner), attributed(message, origin));
+            let line = row(
+                "damage",
+                Some(Side::Runner),
+                match origin {
+                    Some(source) if entry.origin.face != 0 => {
+                        let face = identity_title(source.print, entry.origin.face);
+                        json!({"key":"@join","args":{"0":message,"1":face,"separator":" · "}})
+                    }
+                    _ => attributed(message, origin),
+                },
+            );
             let event = if *amount == 0 {
                 json!({"kind":"effect","type":"damage"})
             } else {
@@ -621,6 +727,9 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                 let mut event = json!({"kind":"damage","type":ty,"amount":amount,"lethal":lethal,"lost":losses});
                 if let Some(card) = origin {
                     event["source"] = card.print.name().into();
+                    if let Some(formula) = formula {
+                        event["formula"] = json!(formula);
+                    }
                     if *installed_source && w.visible_slot(card) {
                         event["sourceUid"] = w.uid(card).into();
                     }
@@ -631,7 +740,7 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             // One damage event owns every loss. Their public captions link
             // to the hit, including when a subroutine caused the damage.
             for &card in lost {
-                w.annotation(captions::trash(Some(card), None));
+                w.annotation(captions::trash(Some(card), None, None));
             }
             return;
         }
@@ -639,7 +748,7 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             card,
             from,
             public,
-            announce,
+            reason,
         } => {
             let owner = card.print.card().side;
             let mut event = json!({"kind":"remove","side":owner,"zone":from.zone()});
@@ -650,26 +759,29 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             if let Some(site) = from.origin(owner) {
                 event["from"] = site.into();
             }
-            if *public && *announce {
-                let msg =
-                    json!({"key":"Removed {card} from the game","args":{"card":title(*card)}});
-                return w.record(entry, row("other", None, msg), event);
+            if *public && let Some(line) = removal_line(*card, *reason) {
+                return w.record(entry, line, event);
             }
             return w.silent(entry, event);
         }
-        Fact::Resolved { card, removed, .. } => {
+        Fact::Resolved { card, removal, .. } => {
             let Some(source) = origin.filter(|source| source == card) else {
                 // A private play or a legacy suspended instruction may not
                 // have an authorized physical announcement for this viewer.
                 w.partial();
                 return;
             };
-            let destination = if *removed { "removed" } else { "discard" };
-            return w.silent(
-                entry,
-                json!({"kind":"resolve","side":source.print.card().side,
-                "id":source.print.name(), "uid":w.uid(source), "destination":destination}),
-            );
+            let destination = if removal.is_some() {
+                "removed"
+            } else {
+                "discard"
+            };
+            let event = json!({"kind":"resolve","side":source.print.card().side,
+                "id":source.print.name(), "uid":w.uid(source), "destination":destination});
+            if let Some(line) = removal.and_then(|reason| removal_line(source, reason)) {
+                return w.record(entry, line, event);
+            }
+            return w.silent(entry, event);
         }
         Fact::Discard { side, count } => {
             let message =
@@ -699,11 +811,7 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             }
             args["separator"] = " · ".into();
             (
-                row(
-                    "other",
-                    Some(Side::Corp),
-                    json!({"key":"@join","args":args}),
-                ),
+                row("other", None, json!({"key":"@join","args":args})),
                 event,
             )
         }
@@ -723,6 +831,37 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                     ),
                 ),
                 event,
+            )
+        }
+        Fact::Redirected {
+            from,
+            from_ice_ahead,
+            server,
+            ice_ahead,
+            outside,
+        } => {
+            let key = if *outside && from == server {
+                "Runner moves to the outermost position of {server}"
+            } else {
+                "Run redirected to {server}"
+            };
+            let message = json!({"key":key, "args":{"server":site(server)}});
+            let redirect = json!({"from":from,"fromIceAhead":from_ice_ahead,
+                "server":server,"iceAhead":ice_ahead});
+            (
+                row("run", Some(Side::Runner), attributed(message, origin)),
+                json!({"kind":"run","side":"runner","redirect":redirect}),
+            )
+        }
+        Fact::Bypassed { ice, public } => {
+            let message = if *public {
+                json!({"key":"Bypassed {card}","args":{"card":title(*ice)}})
+            } else {
+                language::msg("Bypassed ice")
+            };
+            (
+                row("ice", Some(Side::Runner), attributed(message, origin)),
+                json!({"kind":"run","side":"runner","bypass":true}),
             )
         }
         Fact::BreachReplaced {
@@ -784,15 +923,13 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             via,
             ..
         } => {
-            let mut line = captions::run_end(entry);
+            let line = captions::run_end(entry);
             let event = if let Some((server, reason)) = stopped {
                 let mut result =
                     json!({"kind":reason.name(), "server":server, "iceAhead":ice_ahead});
                 if let Some(card) = via {
                     result["sourceUid"] = w.uid(*card).into();
                     result["sourceId"] = card.print.name().into();
-                } else if reason.name() == "jack" {
-                    line["cause"] = rule("jack-out");
                 }
                 json!({"kind":"run","side":"runner","outcome":result})
             } else {
@@ -802,6 +939,7 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
         }
         Fact::Accessed {
             card,
+            direct,
             from,
             index,
             total,
@@ -821,12 +959,23 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                 row(
                     "run",
                     Some(Side::Runner),
-                    json!({"key":"Access {card}","args":{"card":title(*card)}}),
+                    attributed(
+                        json!({"key":"Access {card}","args":{"card":title(*card)}}),
+                        origin.filter(|_| *direct),
+                    ),
                 )
             };
             (line, event)
         }
         Fact::RemainingArchives { cards, .. } => remaining_archives(cards.len()),
+        Fact::StandaloneBreach(server) => {
+            let msg = json!({"key":"Breach {servers}","args":{"servers":site(server.id())}});
+            w.reminder(
+                entry,
+                row("run", Some(Side::Runner), attributed(msg, origin)),
+            );
+            return;
+        }
         Fact::ExtraAccess(n) => {
             let key = if *n == 1 {
                 "Runner gains {n} extra access"
@@ -876,6 +1025,28 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             w.detail(json!({"kind":"move","uid":w.uid(*card),"host":w.uid(*host)}));
             return;
         }
+        Fact::IceMoved {
+            card,
+            server,
+            public,
+            outermost,
+        } => {
+            let line = if *public {
+                let mut msg = json!({"key":"{card} moves to {server}",
+                    "args":{"card":title(*card),"server":site(server)}});
+                if *outermost {
+                    msg = json!({"key":"@join","args":{"0":msg,"1":{"key":"Outermost"},"separator":" · "}});
+                }
+                row("ice", Some(Side::Corp), msg)
+            } else {
+                masked(w)
+            };
+            w.record(entry, line, json!({"kind":"effect","type":"board"}));
+            if *public {
+                w.detail(json!({"kind":"move","uid":w.uid(*card)}));
+            }
+            return;
+        }
         Fact::RootMoved { card, server } => {
             let uid = w.uid(*card);
             let public = w.named(*card).is_some() && w.stayed_rezzed(*card);
@@ -898,6 +1069,17 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
         Fact::Counter {
             card, kind, delta, ..
         } => return counter(w, game, entry, *card, *kind, *delta),
+        Fact::AdvancementMoved {
+            from, to, amount, ..
+        } => {
+            counter(w, game, entry, *to, CounterKind::Advancement, *amount);
+            if w.visible_slot(*from) {
+                w.detail(json!({
+                    "kind":"counter","counter":"advancement","uid":w.uid(*from),"amount":-amount
+                }));
+            }
+            return;
+        }
         Fact::ScoreLeft {
             reason: trace7_live::manual::ScoreExit::Exchange | trace7_live::manual::ScoreExit::Move,
             ..
@@ -935,7 +1117,10 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             }
         }
         Fact::Trash {
-            card, from, faceup, ..
+            card,
+            from,
+            faceup,
+            by,
         } => {
             let side = card.print.card().side;
             let uid = w.uid(*card);
@@ -966,6 +1151,8 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             let mut line = captions::trash(
                 faceup.then_some(*card),
                 origin.filter(|s| s.uid != card.uid),
+                (matches!(from, trace7_live::manual::Location::Hand) && *by == side)
+                    .then_some(side),
             );
             if matches!(entry.origin.cause, Cause::Access(source) if source.uid == card.uid) {
                 line["cause"] = rule("access-trash");
@@ -1039,17 +1226,31 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                 json!({"kind":"order","side":side}),
             )
         }
+        Fact::MarkIdentified(id) => {
+            let message = json!({"key":"@join","args":{"0":{"key":"Mark"},"1":{"key":"{server}","args":{"server":site(id)}},"separator":" · "}});
+            w.record(
+                entry,
+                row("other", None, message),
+                json!({"kind":"effect","type":"board"}),
+            );
+            w.detail(json!({"kind":"mark","server":id}));
+            return;
+        }
+        Fact::Flipped(card) => {
+            let mut line = row("other", Some(card.print.card().side), title(*card));
+            line["cause"] = json!({"kind":"card","id":card.print,"uid":w.uid(*card)});
+            w.record(entry, line, json!({"kind":"effect","type":"board"}));
+            w.detail(json!({"kind":"flip","uid":w.uid(*card)}));
+            return;
+        }
         Fact::IdentityFace { identity, face } => {
             let id = identity.print;
-            let title = id
-                .card()
-                .faces
-                .get(usize::from(*face) - 1)
-                .map_or(&id.card().title, |f| &f.title);
-            let message = json!({"key":"@join","args":{"0":{"key":"Identity"},"1":{"key":"@card","args":{"0":title,"id":id,"face":face}},"separator":" · "}});
+            let message = json!({"key":"@join","args":{"0":{"key":"Identity"},"1":identity_title(id, *face),"separator":" · "}});
             let mut line = row("other", None, message);
             line["cause"] = json!({"kind":"card","id":id,"uid":w.uid(*identity),"face":face});
-            (line, json!({"kind":"effect","type":"board"}))
+            w.record(entry, line, json!({"kind":"effect","type":"board"}));
+            w.detail(json!({"kind":"flip","uid":w.uid(*identity)}));
+            return;
         }
         Fact::IdentityChanged(card) => (
             row("other", Some(card.print.card().side), title(*card)),
@@ -1058,8 +1259,16 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
         Fact::Played { card, from, .. } | Fact::Installed { card, from, .. } => {
             let side = card.print.card().side;
             let zone = from.zone();
+            // A grant identifies the previously announced installation. Once it
+            // returns to HQ the new handle must look the same as any other pick.
+            // Comparing physical UIDs here would disclose the selected card.
+            let grant = origin.filter(|s| s.handle != card.handle);
             let mut event = if let Fact::Installed {
-                hand, host, swap, ..
+                hand,
+                host,
+                swap,
+                public,
+                ..
             } = &entry.fact
             {
                 let mut event = json!({"kind":"install","side":side});
@@ -1083,7 +1292,9 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                 {
                     event["host"] = w.uid(*host).into();
                 }
-                if let Some(grant) = origin.filter(|s| s.uid != card.uid) {
+                if (*public || side == Side::Corp)
+                    && let Some(grant) = grant
+                {
                     event["source"] = grant.print.name().into();
                 }
                 event
@@ -1108,18 +1319,25 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                     swap,
                     public,
                     ..
-                } => captions::install(*card, swap.is_some(), server.as_deref(), *public, origin)
+                } => captions::install(*card, swap.is_some(), server.as_deref(), *public, grant)
                     .unwrap_or_else(|| masked(w)),
-                Fact::Played { click_cost, .. } if w.named(*card).is_some() => {
+                Fact::Played {
+                    click_cost, grant, ..
+                } if w.named(*card).is_some() => {
+                    let grant = grant.and_then(|origin| w.play_grant(origin));
+                    let message = json!({"key":format!("{} plays {{card}}",seat(side)),"args":{"card":title(*card)}});
                     let mut line = lower(row(
                         "other",
                         Some(side),
-                        json!({"key":format!("{} plays {{card}}",seat(side)),"args":{"card":title(*card)}}),
+                        attributed(message, grant.as_ref().map(|(card, _, _)| *card)),
                     ));
                     if *click_cost > 0 {
                         event["clickCost"] = (*click_cost).into();
                     }
-                    if entry.origin.cause == Cause::Play(*card) {
+                    if let Some((_, cause, action)) = grant {
+                        line["cause"] = cause;
+                        event["grantedBy"] = action;
+                    } else if entry.origin.cause == Cause::Play(*card) {
                         line["cause"] = rule("play");
                     }
                     line
@@ -1176,6 +1394,26 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
                 masked(w)
             };
             (line, event)
+        }
+        Fact::Wager { bid, guess } => {
+            use trace7_live::manual::WagerGuess;
+            let Some(source) = origin else {
+                let line = masked(w);
+                w.report.caption(line);
+                return;
+            };
+            let mut args = json!({"separator":" · ","0":title(source)});
+            match guess {
+                WagerGuess::Parity { odd } => {
+                    args["1"] = language::msg(if *odd { "Odd" } else { "Even" });
+                    args["2"] = json!({"key":"{0}₡","args":{"0":bid}});
+                }
+                WagerGuess::Exact(n) => {
+                    args["1"] = json!({"key":"Runner {0}₡ · Corp {1}₡","args":{"0":bid,"1":n}});
+                }
+            }
+            let message = json!({"key":"@join","args":args});
+            return w.reminder(entry, row("other", Some(Side::Runner), message));
         }
         Fact::Psi(p) => {
             let Some(event) = trace7_live::manual::view::psi_result(game, *p) else {
@@ -1273,6 +1511,13 @@ fn purchase<'a>(
             (Cause::Card(source), Fact::Rezzed { card, paid }) => {
                 source.uid == card.uid && t.side == Side::Corp && *paid > 0
             }
+            (
+                Cause::Rule(Rule::RemoveTag { .. }),
+                Fact::Tags {
+                    by: Side::Runner,
+                    delta: -1,
+                },
+            ) => t.side == Side::Runner,
             (_, Fact::Installed { card, .. }) => card.print.card().side == t.side,
             (
                 Cause::Rule(Rule::Action),
