@@ -158,6 +158,14 @@ fn validate(puzzle: &Value, old: Option<&Value>) -> Result<(), String> {
     check_format(puzzle)
 }
 
+/// Rehearsing community recordings must use the publication contract,
+/// including optional hints and every solver and opponent line.
+pub(super) fn check_publication(definition: &Value) -> Result<(), String> {
+    check_format(definition)?;
+    setup::check_details(definition)?;
+    super::super::matches::check_scripts(definition, true).map_err(|_| INCOMPLETE.into())
+}
+
 /// Lock the private row before checking its solution. A new edition has a
 /// new address and key. Visibility changes on the same edition retain its
 /// discussion, but never revive a key after it has been withdrawn.
@@ -175,9 +183,7 @@ async fn publish(
     let mut key = None;
     if visibility != "private" {
         let definition: Value = row.try_get("definition").map_err(db_error)?;
-        check_format(&definition)?;
-        setup::check_details(&definition)?;
-        super::super::matches::check_scripts(&definition, true).map_err(|_| INCOMPLETE)?;
+        check_publication(&definition)?;
         edition = if current {
             prior.map(str::to_owned)
         } else {

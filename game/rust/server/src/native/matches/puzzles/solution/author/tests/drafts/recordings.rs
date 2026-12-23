@@ -205,6 +205,30 @@ fn an_explicit_start_pass_keeps_the_holo_man_move_and_destination() {
         let mut prefix = p.clone();
         prefix["moves"].as_array_mut().unwrap().truncate(2);
         assert_eq!(record(&prefix)["view"]["earlyChoice"]["id"], "the_holo_man");
+        for after_pass in [false, true] {
+            let mut draft = prefix.clone();
+            if after_pass {
+                draft["moves"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(p["moves"][2].clone());
+            }
+            let decline = key(&record(&draft), |a| {
+                a["pickPurpose"] == "moveUpgrade" && a["mode"] == "decline"
+            });
+            apply(&mut draft, json!({"key":decline}));
+            let moves = draft["moves"].as_array_mut().unwrap();
+            assert_eq!(
+                moves.last().unwrap(),
+                &json!({
+                    "kind":"choice","actor":"corp","purpose":"moveUpgrade","mode":"decline",
+                    "source":{"id":"the_holo_man"}
+                })
+            );
+            moves.extend_from_slice(&p["moves"].as_array().unwrap()[4..]);
+            assert_eq!(record(&draft)["verified"], true);
+            replay(&draft, Side::Corp);
+        }
         let out = record(&p);
         assert_eq!(out["moves"], p["moves"]);
         assert_eq!(out["verified"], true, "{}", out["error"]);

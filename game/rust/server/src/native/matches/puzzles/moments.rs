@@ -180,6 +180,7 @@ impl Plan {
         let g = menu.game.trusted_game();
         self.address(
             &menu.seat,
+            g.decision_window(),
             || super::solution::legacy_question(menu.game),
             solver,
             g.puzzle_approach(g.side),
@@ -189,6 +190,7 @@ impl Plan {
     fn address(
         &self,
         seat: &Observation,
+        window: Option<&str>,
         legacy: impl FnOnce() -> Option<String>,
         solver: Side,
         approach: Option<u32>,
@@ -212,7 +214,7 @@ impl Plan {
             } else {
                 None
             },
-            window: seat.window.filter(|_| phase != "action").map(str::to_owned),
+            window: window.filter(|_| phase != "action").map(str::to_owned),
             server: run.map(|r| r.server.clone()),
             focus: seat
                 .focus
@@ -436,6 +438,7 @@ mod tests {
                 let at = plan
                     .address(
                         &menu.seat,
+                        menu.seat.window,
                         || view["promptMessage"]["key"].as_str().map(str::to_owned),
                         Side::Runner,
                         None,

@@ -233,8 +233,11 @@ impl Command {
             Select {
                 source,
                 purpose,
-                targets: [target],
+                targets,
             } => {
+                let [target] = targets.as_slice() else {
+                    return false;
+                };
                 matches!(a["kind"].as_str(), Some("select" | "choice"))
                     && source.as_ref().is_none_or(focused)
                     && purpose.as_deref() == a["pickPurpose"].as_str()

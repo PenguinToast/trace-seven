@@ -6,7 +6,7 @@ use super::{
     Action, Card, Command, CounterCost, FundingSource, Menu, Offer, Print, RunnerChoice, Side,
     Step, Target, variant_token,
 };
-use trace7_live::manual::{Kind, RunChoice, cards, combined_movement};
+use trace7_live::manual::{Kind, RunChoice, cards};
 
 impl Step {
     fn new(actor: Side, command: Command) -> Self {
@@ -208,10 +208,6 @@ impl Menu<'_> {
         let o = i.and_then(|i| self.seat.offers.get(i));
         o.and_then(|o| o.id)
             .or_else(|| self.seat.focus.as_ref()?.id)
-            .or_else(|| {
-                let uid = self.game.trusted_game().uid(self.early_source(o?)?);
-                self.visible_face(&uid)?.print
-            })
             .or_else(|| self.seat.run.as_ref()?.ice.as_ref()?.id)
     }
 
@@ -288,12 +284,7 @@ impl Menu<'_> {
             }
             Some(print)
         };
-        let focus = || {
-            v.focus
-                .as_ref()
-                .and_then(face)
-                .or_else(|| visible(self.early_source(o)?))
-        };
+        let focus = || v.focus.as_ref().and_then(face);
         let access = || face(v.accessing.as_ref().or(v.focus.as_ref())?);
         let purpose = self.purpose(a, o);
         let site = || {
@@ -401,7 +392,7 @@ impl Menu<'_> {
                 "purge" => Purge {},
                 "remove-tag" => RemoveTag {},
                 "jack-out" => JackOut {},
-                "continue" if combined_movement(g) && v.phase == "movement" => {
+                "continue" if g.continue_approaches() => {
                     let r = v.run.as_ref()?;
                     let ice = self.approaching().map(|(position, c)| {
                         face(c).map(Target::Card).unwrap_or_else(|| Target::Slot {
@@ -432,7 +423,7 @@ impl Menu<'_> {
                     source: target()?,
                     target: None,
                     index: None,
-                    mode: self.ability_mode(a, o).map(str::to_owned),
+                    mode: o.playback_ability_mode().map(str::to_owned),
                 },
                 "choice" | "select" if o.card.is_some() || o.card_pick || o.id.is_some() => {
                     let t = target().map(Target::Card).or_else(|| self.hidden_slot(o))?;
@@ -450,7 +441,7 @@ impl Menu<'_> {
                     Select {
                         source,
                         purpose: purpose.map(str::to_owned),
-                        targets: [t],
+                        targets: vec![t],
                     }
                 }
                 "choice" => self.choice(a, o, focus())?,

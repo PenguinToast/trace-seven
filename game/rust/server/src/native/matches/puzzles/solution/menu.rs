@@ -285,6 +285,45 @@ impl Menu<'_> {
         Some((run.ice_ahead, card))
     }
 
+    /// Earlier portable moves encoded a whole Runner memory plan as
+    /// select/trash with the incoming program as its source. Resolve each
+    /// chosen copy against the original picker, before any leaves play.
+    pub(super) fn replacement_copies(
+        &self,
+        incoming: &Print,
+        targets: &[Target],
+    ) -> Option<(usize, Vec<String>)> {
+        if self.seat.side != Side::Runner
+            || !self
+                .seat
+                .focus
+                .as_ref()
+                .is_some_and(|c| incoming.seen(self, c.into()))
+            || targets.len() > self.actions().len()
+        {
+            return None;
+        }
+        let mut first = None;
+        let mut ids = Vec::with_capacity(targets.len());
+        for target in targets {
+            let Target::Card(card) = target else {
+                return None;
+            };
+            let mut matches = self.actions().iter().enumerate().filter_map(|(i, action)| {
+                (matches!(action, Action::Runner(RunnerChoice::Replace(_)))
+                    && card.offered(self, i))
+                .then_some(i)
+            });
+            let i = matches.next()?;
+            if matches.next().is_some() {
+                return None;
+            }
+            first.get_or_insert(i);
+            ids.push(self.seat.offers[i].card.clone()?);
+        }
+        Some((first?, ids))
+    }
+
     fn access_source(&self, action: &Action) -> Option<u32> {
         use RunChoice::*;
         let Action::Encounter(c) = action else {
@@ -423,38 +462,13 @@ impl Menu<'_> {
         }
         (kind, tag, reply)
     }
-    fn ability_mode(&self, action: &Action, o: &Offer) -> Option<&'static str> {
-        let g = self.game.trusted_game();
-        o.ability_mode.or_else(|| match action {
-            _ if o.pump_strength > 0 || g.action_terms(action).grip_pump.is_some() => Some("pump"),
-            _ if o.direct_break().is_some() => Some("break"),
-            Action::Encounter(RunChoice::Pump { .. }) => Some("pump"),
-            Action::Encounter(RunChoice::Break { .. } | RunChoice::PerRow { .. }) => Some("break"),
-            _ => None,
-        })
-    }
-
-    fn early_source(&self, o: &Offer) -> Option<u32> {
-        let g = self.game.trusted_game();
-        if o.early_answer
-            && let Some(q) = g.start_question()
-        {
-            return Some(q.source);
-        }
-        trace7_live::manual::early_approach(g)
-    }
 
     fn matches(&self, cmd: &Command, i: usize, o: &Offer) -> bool {
         use Command::*;
         let v = &self.seat;
         let g = self.game.trusted_game();
         let action = &self.actions()[i];
-        let focus = |p: &Print| {
-            v.focus.as_ref().is_some_and(|c| p.seen(self, c.into()))
-                || self
-                    .early_source(o)
-                    .is_some_and(|uid| self.public_card(p, uid))
-        };
+        let focus = |p: &Print| v.focus.as_ref().is_some_and(|c| p.seen(self, c.into()));
         let access = |p: &Print| {
             v.accessing
                 .as_ref()
@@ -490,7 +504,7 @@ impl Menu<'_> {
             Purge {} => o.kind == "purge",
             Credit {} => o.kind == "credit",
             Draw {} => o.kind == "draw",
-            Pass {} => o.kind == "continue",
+            Pass {} => o.kind == "continue" && !g.continue_approaches(),
             Bid { contest, source } => {
                 matches!(action, Action::Bid(_))
                     && source.as_ref().is_none_or(focus)
@@ -517,7 +531,7 @@ impl Menu<'_> {
             Approach { server, ice } => {
                 o.kind == "continue"
                     && v.phase == "movement"
-                    && trace7_live::manual::combined_movement(g)
+                    && g.continue_approaches()
                     && v.run.as_ref().is_some_and(|r| r.server == *server)
                     && match (ice, self.approaching()) {
                         (None, None) => true,
@@ -606,7 +620,7 @@ impl Menu<'_> {
                         && mode.is_none()
                         && index.is_none();
                 }
-                let offered = self.ability_mode(action, o);
+                let offered = o.playback_ability_mode();
                 let subject = g.ordered_trigger_subject(action).map(|p| p.uid);
                 let same_target = match (target, subject) {
                     (None, None) => true,
@@ -624,8 +638,11 @@ impl Menu<'_> {
             Select {
                 source,
                 purpose: why,
-                targets: [target],
+                targets,
             } => {
+                let [target] = targets.as_slice() else {
+                    return false;
+                };
                 matches!(o.kind, "select" | "choice")
                     && source.as_ref().is_none_or(focus)
                     && (why.as_deref() == purpose

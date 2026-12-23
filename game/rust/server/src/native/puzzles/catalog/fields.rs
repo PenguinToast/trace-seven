@@ -100,8 +100,10 @@ impl Object {
             (Puzzle | Line, "decisions") => Decision,
             (Decision, "at") => Moment,
             (Puzzle | Line, "replies") => Reply,
-            (Move, "card" | "ice" | "source" | "target" | "breaker") | (Share, "source") => Card,
-            (Move, "targets") => Selected,
+            (Move, "card" | "source" | "target" | "breaker") | (Share, "source") => Card,
+            // An approach may point at a hidden slot. The move parser
+            // still requires a print for breaks and subroutines.
+            (Move, "targets" | "ice") => Selected,
             (Move, "remaining") => Share,
             (Move, "breakCounter" | "counterBoost") => Counter,
             (Move, "bundle") => Bundle,
@@ -144,4 +146,26 @@ impl Object {
 
 pub(super) fn filter(p: &mut Value, ignored: &mut BTreeSet<String>) {
     Object::Puzzle.filter(p, "", ignored);
+}
+
+#[test]
+fn an_approach_preserves_the_hidden_slot_in_a_solution_or_scripted_reply() {
+    use crate::native::matches::valid_solver_move;
+    use serde_json::json;
+    let step = json!({
+        "actor": "runner", "kind": "approach", "server": "hq",
+        "ice": {"server":"hq", "zone":"ice", "position":2}
+    });
+    let mut input = json!({"moves":[step], "decisions":[{"move": step}]});
+    input["moves"][0]["ice"]["note"] = "private".into();
+    filter(&mut input, &mut BTreeSet::new());
+    for movement in [&input["moves"][0], &input["decisions"][0]["move"]] {
+        assert_eq!(*movement, step);
+        assert!(valid_solver_move(&json!("runner"), movement));
+    }
+    // An address must not turn into an identified card by dropping its
+    // position. A mixed hidden and visible selector is invalid.
+    input["moves"][0]["ice"]["id"] = "ice_wall".into();
+    filter(&mut input, &mut BTreeSet::new());
+    assert!(!valid_solver_move(&json!("runner"), &input["moves"][0]));
 }

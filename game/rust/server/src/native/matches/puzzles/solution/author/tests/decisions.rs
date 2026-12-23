@@ -39,6 +39,88 @@ fn opening() -> (Value, Value) {
 }
 
 #[test]
+fn a_turn_preview_pass_does_not_consume_the_later_trigger_answer() {
+    let mut p = json!({
+        "id":"turn-preview", "side":"runner", "clicks":1, "turns":2, "solutionVersion":6,
+        "target":{"kind":"points"}, "defense":true,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":2,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":2,"hand":["diesel"],"deck":["unity"]},
+        "servers":[{"id":"remote1","root":[{"id":"reaper_function","rezzed":true}]}],
+        "rig":["stoneship_chart_room"], "moves":moves("credit end-turn pass"),
+    });
+    let preview = capture(&p);
+    let at = &preview["offer"]["step"]["at"];
+    assert_eq!(at["phase"], "choice");
+    assert_eq!(at["window"], "start-window");
+    assert_eq!(at["focus"], "reaper_function");
+    assert_eq!(at["question"], "choice/v1/answer");
+    p["moves"] = moves("credit end-turn pass pass");
+    for question in ["Trash to do {0} net damage?", "choice/v1/answer"] {
+        let mut trigger = at.clone();
+        trigger["question"] = question.into();
+        let preview = trigger.clone();
+        trigger.as_object_mut().unwrap().remove("window");
+        p["decisions"] = json!([
+            {"at":preview, "move":cmd("leave")},
+            {"at":trigger, "move":{"actor":"corp","kind":"choice","source":{"id":"reaper_function"},"answer":true}}
+        ]);
+        let out = record(&p);
+        assert_eq!(out["steps"][0]["rule"], 0);
+        assert_eq!(out["steps"][0]["after"], 3);
+        assert_eq!(out["steps"][1]["rule"], 1);
+        assert_eq!(out["steps"][1]["after"], 4);
+        assert_eq!(out["view"]["winner"], "corp");
+        assert_eq!(out["verified"], true);
+    }
+}
+
+#[test]
+fn an_approach_preview_has_the_same_private_address_in_replies_and_the_editor() {
+    let mut p = starter();
+    p["corp"]["hand"] = json!(["hedge_fund", "ice_wall"]);
+    p["corp"]["credits"] = 2.into();
+    p["servers"] =
+        json!([{"id":"remote1","root":[{"id":"anoetic_void","rezzed":true},"offworld_office"]}]);
+    p["moves"] = moves("run approach");
+    let mut editor = Editor::open(&p, &p, Side::Runner).unwrap();
+    editor
+        .play(&Input::deserialize(&json!({"mode":"record","capture":true})).unwrap())
+        .unwrap();
+    let offer = editor.offer.unwrap();
+    let mut at = offer["step"]["at"].clone();
+    let corp = editor.game.view(Side::Corp).unwrap();
+    assert_eq!(at["window"], "approach-server");
+    assert_eq!(at["phase"], "choice");
+    assert_eq!(at["phase"], corp["phase"]);
+    assert_eq!(at["focus"], "anoetic_void");
+    assert_eq!(at["focus"], corp["focus"]["id"]);
+    assert_eq!(at["question"], "choice/v1/answer");
+    let runner = editor.game.view(Side::Runner).unwrap();
+    assert!(runner["earlyChoice"].is_null());
+    assert!(runner["focus"].is_null());
+    assert!(editor.game.observation(Side::Runner).is_err());
+
+    let decline = offer["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["move"]["answer"] == false)
+        .unwrap();
+    assert_eq!(decline["move"]["source"]["id"], "anoetic_void");
+    for question in [
+        "choice/v1/answer",
+        "Pay 2₡ and trash 2 cards from HQ to end the run?",
+    ] {
+        at["question"] = question.into();
+        p["decisions"] = json!([{"at":at,"move":decline["move"]}]);
+        let mut plan = Plan::load(&p).unwrap().unwrap();
+        let reply = plan.choose(&editor.game, 1).unwrap().unwrap().into_move();
+        let menu = Menu::new(&editor.game, Side::Corp).unwrap();
+        assert_eq!(json!(menu.record(reply.index).unwrap()), decline["move"]);
+    }
+}
+
+#[test]
 fn the_next_ice_uses_only_its_public_slot_until_rezzed() {
     for revealed in [false, true] {
         let mut p = starter();

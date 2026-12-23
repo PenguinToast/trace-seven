@@ -282,6 +282,27 @@ impl Step {
     }
     pub(in super::super) fn offered(&self, menu: &super::menu::Menu<'_>) -> Result<BoardChoice> {
         let game = menu.game;
+        if let super::Command::Select {
+            source: Some(incoming),
+            purpose: Some(purpose),
+            targets,
+        } = &self.command
+            && purpose == "trash"
+            && game.trusted_game().program_under_review().is_some()
+        {
+            if self.actor != Side::Runner
+                || self.bundle.is_some()
+                || self.variant.is_some()
+                || self.credits.is_some()
+                || self.clicks.is_some()
+            {
+                return Err(UNAVAILABLE.into());
+            }
+            let (index, ids) = menu
+                .replacement_copies(incoming, targets)
+                .ok_or(UNAVAILABLE)?;
+            return BoardChoice::planned(game, self.actor, index, Plan::Install(ids));
+        }
         let index = menu.index(self).ok_or(UNAVAILABLE)?;
         if let super::Command::Pay { remaining, .. } = &self.command {
             if self.bundle.is_some() {

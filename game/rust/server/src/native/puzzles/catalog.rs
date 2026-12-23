@@ -1,5 +1,6 @@
 //! Offline authoring commands. Only a complete position and every verified
 //! line can be published. Rechecking an ID never mutates its original deal.
+mod community;
 mod fields;
 use super::{drafts, setup};
 use crate::native::matches;
@@ -173,6 +174,7 @@ pub(crate) async fn puzzle_cli() -> Option<ExitCode> {
 async fn execute(mut args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut ignored = BTreeSet::new();
     match (args.next().as_deref(), args.next().as_deref(), args.next()) {
+        (Some("check-community"), None, None) => return community::audit(std::io::stdin().lock()),
         (Some("check"), None, None) => println!("Verified {} puzzles.", check_all(&mut ignored)?),
         (Some("check"), Some(path), None) => {
             let p = check(&read(path)?, &mut ignored)?;
@@ -200,7 +202,7 @@ async fn execute(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         }
         _ => {
             return Err(
-                "Usage: trace7-server puzzle check [file.json] | export id | import file.json"
+                "Usage: trace7-server puzzle check [file.json] | check-community | export id | import file.json"
                     .into(),
             );
         }

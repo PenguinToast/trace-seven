@@ -207,6 +207,19 @@ Choose **Expert** in the difficulty filter. Any line that reaches the goal count
 | Corp | Open Pit | Start broke and trash all four cards in the Runner's rig. |
 | Corp | Critical Mass | Turn core damage and a stolen agenda into seven points. |
 
+## Checking community puzzles before an upgrade
+
+From `game/`, stream the [read-only inventory](maintenance/community-puzzles.sql) to the candidate server on a trusted machine. This checks unpublished drafts, published editions (including link-only puzzles) and the original snapshots pinned to attempts. Run the database command with read-only access. On the Mac with the production helper, use the following command.
+
+```sh
+set -o pipefail
+trace7-psql -qAt < maintenance/community-puzzles.sql | rust/target/release/trace7-server puzzle check-community
+```
+
+The stream contains private positions, author text and solutions. Keep it out of logs and source control. The command reports counts by source and identifies failures by input row only. Counts include repeat snapshots. The same definition may appear as a draft, an edition and in multiple attempts.
+
+Community publications can omit hints required by the official catalog. The command uses the publication rules, verifies each recorded solution and defense against its catalog pin, and checks that a fresh attempt can open. A playable draft prefix without a win is reported separately. A malformed input, stale answer or invalid publication fails the check. No puzzles are saved, migrated or republished.
+
 ## Exporting and adding puzzles
 
 Start the local game once to initialize PostgreSQL. From `game/`, export a puzzle by ID to use as a starting point.

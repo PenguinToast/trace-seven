@@ -105,6 +105,33 @@ fn only_the_current_solver_can_change_a_pause_once() {
 }
 
 #[test]
+fn the_same_source_can_decline_two_different_batch_instructions() {
+    let mut p = sample(Side::Corp);
+    p["corp"]["hand"] = json!(["ice_wall"]);
+    p["corp"]["discard"] = json!([{"id":"hedge_fund","faceup":false}]);
+    p["servers"].as_array_mut().unwrap().push(json!({
+        "id":"remote2","root":[{"id":"moon_pool","rezzed":true}]
+    }));
+    let k = key(&record(&p), |a| {
+        a["kind"] == "ability" && a["id"] == "moon_pool"
+    });
+    let mut b = apply(&mut p, json!({"key":k}));
+    for purpose in ["trash", "recycle"] {
+        let k = key(&b, |a| {
+            a["pickPurpose"] == purpose && a["mode"] == "decline"
+        });
+        b = apply(&mut p, json!({"key":k}));
+        let step = p["moves"].as_array().unwrap().last().unwrap();
+        assert_eq!(step["purpose"], purpose);
+        assert_eq!(step["mode"], "decline");
+        assert_eq!(step["source"]["id"], "moon_pool");
+    }
+    assert_eq!(record(&p)["validCount"], 3);
+    p["moves"][1]["purpose"] = "recycle".into();
+    assert_eq!(record(&p)["validCount"], 1);
+}
+
+#[test]
 fn solver_can_record_a_zero_split_seek_back_and_finish_on_default_funding() {
     let mut p = sample(Side::Runner);
     let mut b = apply(&mut p, json!({"key":"funding"}));
@@ -201,6 +228,54 @@ fn verify(p: &Value) {
 }
 
 #[test]
+fn a_paid_movement_pass_is_distinct_from_the_later_approach() {
+    let mut p = sample(Side::Runner);
+    p["timing"] = json!({"runner":{"manualWindows":true}});
+    let mut b = record(&p);
+    let mut paid = false;
+    let mut committed = false;
+    for _ in 0..16 {
+        if b["verified"] == true {
+            break;
+        }
+        let v = &b["view"];
+        let movement = v["phase"] == "movement";
+        let k = key(&b, |a| {
+            a["kind"] == "continue"
+                || a["kind"] == "run" && a["server"] == "remote1"
+                || a["access"] == "steal"
+        });
+        let next = apply(&mut p, json!({"key":k}));
+        if movement {
+            let n = p["moves"].as_array().unwrap().len() - 1;
+            if v["window"] == "movement" {
+                assert_eq!(p["moves"][n]["kind"], "pass");
+                paid = true;
+            } else if v["window"].is_null() {
+                assert!(paid);
+                assert_eq!(
+                    p["moves"][n],
+                    json!({"actor":"runner","kind":"approach","server":"remote1"})
+                );
+                for stale in [
+                    json!({"actor":"runner","kind":"pass"}),
+                    json!({"actor":"runner","kind":"approach","server":"rd"}),
+                ] {
+                    let mut wrong = p.clone();
+                    wrong["moves"][n] = stale;
+                    assert_eq!(record(&wrong)["validCount"], n);
+                }
+                committed = true;
+            }
+        }
+        b = next;
+    }
+    assert!(committed);
+    assert_eq!(b["verified"], true);
+    verify(&p);
+}
+
+#[test]
 fn early_approach_can_fund_a_previously_unaffordable_toll_before_stealing() {
     let mut p = starter();
     p["runner"]["credits"] = 2.into();
@@ -271,6 +346,28 @@ fn recorded_program_review_trashes_the_selected_copies_and_stays_out_of_preview(
     );
     assert_eq!(rig[0]["uid"], rows[1]["card"]);
     assert_eq!(record(&p)["view"], *v);
+
+    // TypeScript wrote the same plan as a single select/trash command.
+    // Every location belongs to the original rig. A duplicate choice,
+    // ambiguous copy or changed incoming program must leave it untouched.
+    p["moves"][1] = json!({
+        "actor":"runner", "kind":"select", "purpose":"trash", "source":{"id":"rezeki"},
+        "targets":[{"id":"cleaver"}, {"id":"unity","uid":"rig.3"}]
+    });
+    assert_eq!(record(&p)["view"], *v);
+    for target in [
+        json!({"id":"unity"}),
+        json!({"id":"cleaver"}),
+        json!({"id":"unity","uid":"rig.1"}),
+    ] {
+        let mut invalid = p.clone();
+        invalid["moves"][1]["targets"][1] = target;
+        let failed = record(&invalid);
+        assert_eq!(failed["validCount"], 1);
+        assert_eq!(failed["view"]["rig"], review["view"]["rig"]);
+    }
+    p["moves"][1]["source"]["id"] = "cleaver".into();
+    assert_eq!(record(&p)["validCount"], 1);
 
     let mut p = starter();
     p["rig"] = json!(["cleaver"]);

@@ -36,16 +36,6 @@ pub(super) fn purpose(g: &Game, action: &Action, o: &Offer) -> Option<&'static s
             };
             (!matches!(menu.count, Count::One(_))).then_some("mode")
         }
-        Action::CorpChoice(CorpChoice::MoveTo(_)) => match pending {
-            Some(
-                Effect::MoveAndTrashIce
-                | Effect::MoveIceOutermost
-                | Effect::Corp(CorpEffect::Orders(
-                    Orders::MoveFromHere | Orders::RedirectAndTaxExit | Orders::ChooseIceToOrder,
-                )),
-            ) => None,
-            _ => Some("moveUpgrade"),
-        },
         Action::Answer(false) if g.phase == Phase::Replace => Some("replace"),
         Action::Answer(false)
             if matches!(
@@ -174,11 +164,6 @@ pub(super) fn augment(
         Action::Answer(false) if matches!(purpose(g, action, o), Some("fireSub" | "replace")) => {
             *tag = Some("decline".into());
             *reply = None;
-        }
-        Action::CorpChoice(CorpChoice::MoveTo(site))
-            if purpose(g, action, o) == Some("moveUpgrade") =>
-        {
-            *tag = Some(site.clone());
         }
         _ => {}
     }

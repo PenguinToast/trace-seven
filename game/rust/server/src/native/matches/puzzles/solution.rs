@@ -233,7 +233,8 @@ enum Command {
         source: Option<Print>,
         #[serde(skip_serializing_if = "Option::is_none")]
         purpose: Option<String>,
-        targets: [Target; 1],
+        #[serde(deserialize_with = "selection_targets")]
+        targets: Vec<Target>,
     },
     Subtypes {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -280,6 +281,16 @@ enum Target {
         zone: String,
         position: usize,
     },
+}
+
+fn selection_targets<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<Target>, D::Error> {
+    let cards = Vec::<Target>::deserialize(d)?;
+    if !(1..=512).contains(&cards.len()) {
+        return Err(serde::de::Error::custom("Invalid puzzle target count"));
+    }
+    Ok(cards)
 }
 
 #[cfg(test)]
