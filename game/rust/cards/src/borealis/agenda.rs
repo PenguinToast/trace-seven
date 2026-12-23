@@ -3,6 +3,52 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "regenesis",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                order(Orders::AddAgenda(
+                    crate::orders::AgendaSource::FacedownArchives { unchanged: true },
+                )),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hybrid_release",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                prompt: "Install from Archives",
+                filter: crate::orders::Filter::Facedown,
+                ..crate::orders::Install::DEFAULT
+            })),
+            triggers: &[on(
+                Event::Scored,
+                order(Orders::InstallFrom(Origin::Archives)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "azef_protocol",
+        &Definition {
+            scoring: Some(&crate::behavior::Scoring {
+                cost_restriction: Some("Requires another installed Corp card."),
+                ..crate::behavior::Scoring::DEFAULT
+            }),
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                owner: Some(Side::Corp),
+                prompt: "Trash another installed card to score",
+                ..crate::selection::Target::trash(|t| !t.source)
+            })),
+            triggers: &[on(
+                Event::Scored,
+                Effect::Damage(crate::behavior::Damage::Meat, 2),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "midnight_3_arcology",
         &Definition {
             triggers: &[crate::behavior::when(Event::Scored, |_| {

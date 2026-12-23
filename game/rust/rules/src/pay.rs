@@ -42,7 +42,13 @@ pub fn install(g: &Game, id: crate::PrintId) -> i16 {
     available(g, Purpose::Install(id))
 }
 pub(crate) fn install_credit(g: &Game, p: &crate::Piece, id: crate::PrintId) -> i16 {
-    Account::card(p, Purpose::Install(id), None, g.run.is_some()).map_or(0, |a| a.total)
+    Account::card(
+        p,
+        Purpose::Install(id),
+        None,
+        g.run.as_ref().map(|r| r.server.as_str()),
+    )
+    .map_or(0, |a| a.total)
 }
 
 pub fn event(g: &Game) -> i16 {
@@ -83,7 +89,9 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
     if let Some((id, n)) = super::runner::install_price(g, action) {
         return Some((Purpose::Install(id), n));
     }
-    if let Some((uid, n)) = super::runner::ability_price(g, action) {
+    if let Some((uid, n)) =
+        super::runner::ability_price(g, action).or_else(|| super::run::bypass_price(g, action))
+    {
         return Some((Purpose::Ability(uid), n));
     }
     match *action {
@@ -106,6 +114,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
         Action::Ability { uid, index } => {
             match definition(g.piece(uid)?.id)?.abilities.get(index)?.cost {
                 Cost::Pay(cost) | Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
+                Cost::ClickAndPay(cost) => Some((Purpose::Ordinary, cost)),
                 _ => None,
             }
         }
@@ -344,7 +353,7 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     if cost == 0 {
         return Ok(());
     }
-    if cost < 0 {
+    if cost < 0 || accounts::blocked(g) {
         return Err(INVALID);
     }
     if g.funding.is_none()

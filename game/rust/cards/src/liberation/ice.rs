@@ -10,6 +10,30 @@ const fn trash_once(target: Trash) -> Subroutine {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "piranhas",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::BadPublicityOrTag),
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[Effect::OptionalDraw(1)]),
+                Subroutine::Damage(crate::ice::Hit::net(1)),
+                Subroutine::EndIf(|s| s.hq > s.grip),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "valentao",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::BadPublicityOrTag),
+            ice: Some(ice(&[
+                Subroutine::Gain(2),
+                Subroutine::LoseCredits(2),
+                Subroutine::EndIf(|s| s.corp_credits > s.runner_credits),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "attini",
         &Definition {
             modifiers: &[Modifier::BlocksSubSpending { threat: 3 }],

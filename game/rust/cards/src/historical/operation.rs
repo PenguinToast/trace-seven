@@ -1,7 +1,7 @@
 pub(crate) mod trace;
 
 use crate::behavior::{Count, Damage, Decision, Naming, when};
-use crate::orders::{Rule, Search};
+use crate::orders::{Benefit, Filter, Install, Rule, Search};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 
@@ -33,6 +33,93 @@ pub(crate) const fn freelancer(count: u8) -> CorpEffect {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "building_blocks",
+        &Definition {
+            play: &[order(Orders::InstallFrom(Origin::Hand))],
+            order_rule: Some(&Rule::Install(Install {
+                filter: Filter::Barrier,
+                purpose: false,
+                price: crate::orders::InstallPrice::Free,
+                reveal: true,
+                optional: false,
+                prompt: "Barrier",
+                after: Some(|_| Some(Benefit::RezFree)),
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "friends_in_high_places",
+        &Definition {
+            play: &[order(Orders::InstallSeveral {
+                origin: Origin::Archives,
+                left: 2,
+            })],
+            order_rule: Some(&Rule::Install(Install {
+                purpose: false,
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "interns",
+        &Definition {
+            play: &[order(Orders::InstallFrom(Origin::HandOrArchives))],
+            order_rule: Some(&Rule::Install(Install {
+                price: crate::orders::InstallPrice::WaiveCredits,
+                optional: false,
+                quote: true,
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lateral_growth",
+        &Definition {
+            play: &[Effect::Gain(4), order(Orders::InstallFrom(Origin::Hand))],
+            order_rule: Some(&Rule::Install(Install {
+                quote: true,
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "priority_construction",
+        &Definition {
+            play: &[order(Orders::InstallFrom(Origin::Hand))],
+            order_rule: Some(&Rule::Install(Install {
+                filter: Filter::Ice,
+                price: crate::orders::InstallPrice::FreeAfterSelection,
+                remote: true,
+                destination: Some("Choose a server"),
+                prompt: "Choose ice",
+                optional: false,
+                purpose: false,
+                after: Some(|_| Some(Benefit::Advance(3))),
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "shipment_from_mirrormorph",
+        &Definition {
+            play: &[order(Orders::InstallSeveral {
+                origin: Origin::Hand,
+                left: 3,
+            })],
+            order_rule: Some(&Rule::Install(Install {
+                quote: true,
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "24_7_news_cycle",
         &Definition {

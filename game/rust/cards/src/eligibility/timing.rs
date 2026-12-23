@@ -2,10 +2,12 @@ use trace7_catalog::Side;
 
 /// Evaluate the public board only if a paid option needs this information.
 pub trait RunnerTiming {
+    fn can_trash_first_corp_card(&self) -> bool;
     fn stack_read(&self, window: &str) -> bool;
     fn turn_start_threat(&self) -> bool;
     fn charge_at_start(&self) -> bool;
     fn encounter_effect(&self) -> bool;
+    fn heap_install_window(&self, window: &str) -> bool;
 }
 
 /// Smart timing must never depend on private targets in HQ. This is a
@@ -25,6 +27,7 @@ pub struct Window<'a> {
     pub early_advance: bool,
     pub root_occupied: bool,
     pub can_advance_ice: bool,
+    pub approached: Option<trace7_catalog::PrintId>,
     pub server: Option<&'a str>,
     pub at_server: bool,
     pub occupied: bool,

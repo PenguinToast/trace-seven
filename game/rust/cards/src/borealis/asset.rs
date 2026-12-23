@@ -4,10 +4,31 @@ use crate::behavior::{
 };
 use crate::campaigns::{income, public_question};
 use crate::eligibility::Timing;
+use crate::limits::{TurnLimit, Usage};
 use crate::reactions::Quote;
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "hostile_architecture",
+        &Definition {
+            turn_limits: &[TurnLimit::new(
+                "Meat damage",
+                Usage::InstalledCorpCardTrashedByRunner,
+            )],
+            timing: Timing {
+                smart_rez: Some(|w| {
+                    w.name == "approach-server" && w.runner.can_trash_first_corp_card()
+                }),
+                ..Timing::DEFAULT
+            },
+            triggers: &[on(
+                Event::FirstInstalledCorpTrash,
+                Effect::Damage(Damage::Meat, 2),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "bladderwort",
         &Definition {

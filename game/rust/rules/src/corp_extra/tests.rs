@@ -550,6 +550,8 @@ fn first_interference_earns_power_and_top_install_resumes_before_the_reveal() {
     let other = install(&mut g, "nico_campaign");
     g.trash_by(crate::Side::Runner, other).unwrap();
     g.settle().unwrap();
+    assert_eq!(g.trigger_order(), &[plaza, g.corp.identity.uid]);
+    g.apply(Action::Select(g.corp.identity.uid)).unwrap();
     assert_eq!(g.corp.identity.power, 1);
     assert_eq!(g.runner.tags, 1);
     g.corp.deck[0].id = id("stoke_the_embers").unwrap();

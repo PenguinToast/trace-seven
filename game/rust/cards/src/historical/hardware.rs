@@ -19,8 +19,32 @@ pub(crate) const fn first_meat_prevention<const N: usize>() -> Definition {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "zer0",
+        &Definition {
+            ai: &[Hint::FlexibleIncome, Hint::ExtraDraw],
+            abilities: &[click(&[Effect::Gain(1), Effect::Draw(2)], |_| {
+                Offer::new(crate::ability::Text::Join(
+                    &Number("Gain {0} credits", 1),
+                    &Number("Draw {0} cards", 2),
+                ))
+            })
+            .requires(Requirement::Grip)
+            .once()
+            .pay_extra(&crate::ability::ExtraCost {
+                label: Key("Suffer 1 net damage"),
+                effects: &[Effect::DamageCost(Damage::Net, 1)],
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "clone_chip",
         &Definition {
+            heap_install: Some(&crate::ability::HeapInstall {
+                discount: 0,
+                prompt: "Choose a card to install",
+                trade_hint: None,
+            }),
             abilities: &[action(
                 Cost::TrashAndPay(0),
                 &[Effect::Runner(RunnerEffect::InstallProgramFromHeap)],

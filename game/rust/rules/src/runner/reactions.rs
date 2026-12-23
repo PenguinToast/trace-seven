@@ -86,8 +86,20 @@ pub(crate) fn ice_rezzed(g: &mut Game, first: bool) -> Result<()> {
 }
 
 pub fn notify(g: &mut Game, event: Event) -> Result<()> {
+    notify_on(g, event, None)
+}
+
+pub(crate) fn notify_host(g: &mut Game, event: Event, host: Uid) -> Result<()> {
     let pending = active(g)
-        .filter_map(|p| Trigger::new(g, p, event, None))
+        .filter(|p| p.host == Some(host))
+        .filter_map(|p| Trigger::new(g, p, event, Some(host)))
+        .collect();
+    queue(g, pending)
+}
+
+pub(crate) fn notify_on(g: &mut Game, event: Event, subject: Option<Uid>) -> Result<()> {
+    let pending = active(g)
+        .filter_map(|p| Trigger::new(g, p, event, subject))
         .collect();
     queue(g, pending)
 }
@@ -147,23 +159,35 @@ pub(super) fn installed(g: &mut Game, uid: Uid, first_program: bool) -> Result<(
     queue(g, pending)
 }
 
-pub(crate) fn installed_trash(
-    g: &mut Game,
-    program: bool,
-    first_own: bool,
-    paid: bool,
-) -> Result<()> {
+pub(crate) fn played(g: &mut Game, source: Uid) -> Result<()> {
+    let first_run = g
+        .piece(source)
+        .is_some_and(|p| p.id.card().has_subtype("run"))
+        && g.runner_state.played_run.replace(g.serial) != Some(g.serial);
+    let first = !std::mem::replace(&mut g.runner_state.event_played, true);
+    observe(
+        g,
+        &[
+            first.then_some(Event::FirstEventPlayed),
+            first_run.then_some(Event::FirstRunEventPlayed),
+        ],
+    )
+}
+
+/// A single trash may qualify as a cost and as the first qualifying
+/// occurrence for several observers. Give them one ordering decision.
+pub(crate) fn observe(g: &mut Game, events: &[Option<Event>]) -> Result<()> {
+    if events.iter().all(Option::is_none) {
+        return Ok(());
+    }
     let mut pending = Vec::new();
     for p in active(g) {
-        if program {
-            pending.extend(Trigger::new(g, p, Event::InstalledProgramTrashed, None));
-        }
-        if first_own {
-            pending.extend(Trigger::new(g, p, Event::FirstTrashedOwn, None));
-        }
-        if paid {
-            pending.extend(Trigger::new(g, p, Event::PaidTrash, None));
-        }
+        pending.extend(
+            events
+                .iter()
+                .flatten()
+                .filter_map(|&event| Trigger::new(g, p, event, None)),
+        );
     }
     queue(g, pending)
 }
@@ -319,6 +343,14 @@ fn ice(g: &Game) -> impl Iterator<Item = &Piece> {
     g.servers.iter().flat_map(|s| &s.ice)
 }
 
+pub(super) fn mark_ice(g: &mut Game, source: Uid) -> Result<()> {
+    if ice(g).next().is_some() {
+        interrupt(g, Pending::MarkIce { source })
+    } else {
+        Ok(())
+    }
+}
+
 pub(super) fn swap(g: &mut Game, source: Uid) -> Result<()> {
     if ice(g).nth(1).is_some() {
         interrupt(
@@ -385,6 +417,9 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             );
             out.push(Action::Runner(Choice::Pass));
         }
+        Pending::MarkIce { .. } => {
+            out.extend(ice(g).map(|p| Action::Runner(Choice::Pick(p.uid))));
+        }
         Pending::Swap { first, .. } => {
             out.extend(
                 ice(g)
@@ -401,6 +436,11 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
 
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
+        (Pending::MarkIce { source }, Choice::Pick(uid)) => {
+            slot(g, *uid)?;
+            g.runner_state.marked_ice.push((source, *uid));
+            finish(g)
+        }
         (Pending::Mark { source }, Choice::Confirm(yes)) => {
             finish(g)?;
             if *yes {

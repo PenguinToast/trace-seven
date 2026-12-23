@@ -7,6 +7,29 @@ use serde::{Deserialize, Serialize};
 use trace7_catalog::{Kind, Side};
 
 #[derive(Clone, Copy, Debug)]
+pub struct Bypass {
+    pub class: Class,
+    pub marked: bool,
+    pub once: bool,
+    pub cost: BypassCost,
+    pub prompt: BypassPrompt,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum BypassCost {
+    PerSubroutine(i16),
+    Power(u8),
+    Stealth(i16),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum BypassPrompt {
+    Question(&'static str),
+    Ice(&'static str),
+    AmountAndIce(&'static str),
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Ice {
     pub subs: &'static [Subroutine],
     /// Remove printed rows from the end before applying granted rows.
@@ -19,6 +42,17 @@ pub struct Ice {
     /// Zero disables the Runner's click-to-break ability.
     pub break_clicks: u8,
     pub break_count: u8,
+}
+
+/// Public facts of an installed card affected by a continuous rig ability.
+/// The host and server relationships refer to the source of that ability.
+#[derive(Clone, Copy)]
+pub struct StrengthTarget {
+    pub encountered: bool,
+    pub card: &'static trace7_catalog::Card,
+    pub host: bool,
+    pub protects_host_server: bool,
+    pub viruses: i16,
 }
 
 /// Read public facts on demand. Computing a counter bonus needs no
@@ -147,7 +181,7 @@ pub enum Subroutine {
     MandatoryPayment(i16),
     CorpPayToContinue(i16),
     PayOrTrash(i16),
-    CoreOrEnd,
+    CoreOrEnd(Side),
     RunnerGain(i16),
     /// Card-owned dynamic effects publish only their static risk.
     OnFire(Risk),
@@ -159,6 +193,7 @@ pub enum Subroutine {
     InstallIceInward,
     Tag(u8),
     Trash(Trash),
+    TrashAll(TrashTarget),
     EndIf(fn(Stats) -> bool),
     EndUnlessNetDamage(u8),
     NetUnlessJackOut(u8),
@@ -167,6 +202,8 @@ pub enum Subroutine {
     Resolve(&'static [Effect]),
     Install(InstallFrom),
     PreventStealTrash,
+    GrantOtherIce,
+    GrantNextIce,
     Gain(i16),
     LoseCredits(i16),
     LoseClicks(u8),
@@ -251,11 +288,23 @@ impl Hit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trash {
     pub target: TrashTarget,
-    pub or_end_run: bool,
+    pub alternative: TrashChoice,
     pub gain: i16,
     pub chooser: Side,
     pub trash_source: bool,
     pub once: bool,
+}
+
+/// Modal instructions can require an eligible target or explicitly allow
+/// the less effective option when no card can be trashed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TrashChoice {
+    None,
+    EndOrTrash,
+    SelectOrEnd,
+    ThenEnd,
+    PayOrEnd,
+    Mill(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,6 +314,8 @@ pub enum TrashTarget {
     AiProgram,
     Resource,
     Hardware,
+    Console,
+    VirtualResource,
     ResourceOrHardware,
     NonSpecialistProgram,
 }
@@ -272,7 +323,7 @@ pub enum TrashTarget {
 impl Trash {
     pub const INSTALLED: Self = Self {
         target: TrashTarget::Installed,
-        or_end_run: false,
+        alternative: TrashChoice::None,
         gain: 0,
         chooser: Side::Corp,
         trash_source: false,
@@ -301,17 +352,24 @@ impl Trash {
 
     pub fn prompt(self) -> &'static str {
         match (self.chooser, self.target) {
+            (_, TrashTarget::Console) => "Trash 1 installed piece of hardware",
             (Side::Runner, TrashTarget::Program) | (_, TrashTarget::AiProgram) => "Trash a program",
             _ => "Trash an installed Runner card",
         }
     }
+}
 
+impl TrashTarget {
     pub fn accepts(self, card: &trace7_catalog::Card) -> bool {
-        match self.target {
+        match self {
             TrashTarget::Installed => true,
             TrashTarget::Program => card.kind == Kind::Program,
             TrashTarget::Resource => card.kind == Kind::Resource,
             TrashTarget::Hardware => card.kind == Kind::Hardware,
+            TrashTarget::Console => card.kind == Kind::Hardware && card.has_subtype("console"),
+            TrashTarget::VirtualResource => {
+                card.kind == Kind::Resource && card.has_subtype("virtual")
+            }
             TrashTarget::ResourceOrHardware => matches!(card.kind, Kind::Resource | Kind::Hardware),
             TrashTarget::AiProgram => card.kind == Kind::Program && card.has_subtype("ai"),
             TrashTarget::NonSpecialistProgram => {
@@ -386,9 +444,30 @@ pub struct Breaker {
     /// The activation must break exactly this many subroutines if possible.
     #[serde(default)]
     pub fixed_batch: bool,
+    #[serde(default)]
+    pub target_strength: StrengthRule,
     pub pump_cost: i16,
     pub pump: Pump,
     pub trash_after_run: bool,
+}
+
+/// Additional requirements on the encountered ice, checked before pumping.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StrengthRule {
+    #[default]
+    Normal,
+    Exact,
+    Maximum(i16),
+}
+
+impl StrengthRule {
+    pub fn restriction(self, ice: i16, breaker: i16) -> Option<(&'static str, i16)> {
+        match self {
+            Self::Maximum(n) if ice > n => Some(("Requires ice with strength {0} or less.", n)),
+            Self::Exact if ice != breaker => Some(("Requires strength {0}.", ice)),
+            _ => None,
+        }
+    }
 }
 
 /// Non-credit costs apply once per activation, never once per subroutine.

@@ -71,10 +71,15 @@ pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
 
 pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Action>) {
     match effect {
+        PayTrash => {
+            if let Some(rule) = target(g, source) {
+                out.extend(installed(g, source, rule, 0).map(|p| Action::Select(p.uid)));
+            }
+        }
         Installed { margin } => {
             if let Some(target) = target(g, source) {
                 let start = out.len();
-                out.extend(installed(g, target, margin).map(|p| Action::Select(p.uid)));
+                out.extend(installed(g, source, target, margin).map(|p| Action::Select(p.uid)));
                 if target.optional && out.len() > start {
                     out.push(Action::Answer(false));
                 }
@@ -149,7 +154,17 @@ pub(crate) fn target(g: &Game, source: Uid) -> Option<&'static Target> {
     definition(g.piece(source)?.id)?.target()
 }
 
-fn installed<'a>(g: &'a Game, target: &'a Target, margin: i32) -> impl Iterator<Item = &'a Piece> {
+pub(crate) fn has_target(g: &Game, p: &Piece) -> bool {
+    target(g, p.uid).is_some_and(|t| installed(g, p.uid, t, 0).next().is_some())
+}
+
+fn installed<'a>(
+    g: &'a Game,
+    source: Uid,
+    target: &'a Target,
+    margin: i32,
+) -> impl Iterator<Item = &'a Piece> {
+    let origin = g.piece(source).map(|p| p.id);
     // Follow the published target order. Each server contributes ice first.
     g.rig
         .iter()
@@ -171,6 +186,11 @@ fn installed<'a>(g: &'a Game, target: &'a Target, margin: i32) -> impl Iterator<
             target.owner.is_none_or(|s| s == card.side)
                 && (target.eligible)(Candidate {
                     card,
+                    source: p.uid == source,
+                    same_print: origin == Some(p.id),
+                    advanceable: g.advanceable(p),
+                    power: p.power,
+                    can_score: !g.scoring_blocked && p.cannot_score != Some(g.serial),
                     rezzed: p.rezzed,
                     faceup: p.faceup,
                     runner_faction: &g.runner.identity.id.card().faction,
@@ -206,19 +226,20 @@ fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
         g.rotate(&mut old);
     }
     if archives {
-        g.corp.discard.push(old);
+        g.discard_card(old);
     } else {
         g.corp.hand.push(old);
     }
     let mut next = g.take(incoming)?;
     g.rotate(&mut next);
     next.installed = g.serial;
-    next.faceup = false;
+    next.faceup = next.installs_faceup();
     next.rezzed = false;
     next.runner_seen = false;
     let site = g.server_mut(&server).ok_or("Missing attacked server")?;
     if ice {
         site.ice.insert(index, next);
+        g.installed_ice = true;
         if let Some(r) = &mut g.run
             && r.ice == Some(outgoing)
         {
@@ -248,7 +269,7 @@ fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
     g.trigger(incoming, Event::Installed)
 }
 
-pub(super) fn apply(
+pub(crate) fn apply(
     g: &mut Game,
     source: Uid,
     answer: Option<Action>,
@@ -266,13 +287,46 @@ pub(super) fn apply(
                 g.trash_installed(Some(Corp), source)
             }
         }
+        (PayTrash, Some(Select(uid))) => {
+            let rule = target(g, source).ok_or("Missing cost target rule")?;
+            if !installed(g, source, rule, 0).any(|p| p.uid == uid) {
+                return Err("Invalid cost target");
+            }
+            g.trash_as_cost(uid)
+        }
         (Installed { margin }, Some(Select(uid))) => {
             let target = target(g, source).ok_or("Missing target rule")?;
-            let p = installed(g, target, margin)
+            let p = installed(g, source, target, margin)
                 .find(|p| p.uid == uid)
                 .ok_or("Invalid installed target")?;
             match target.destination {
                 Destination::Trash => g.trash_installed(Some(Corp), uid)?,
+                Destination::Score => g.queue.push(crate::effects::Task::CompleteScore(uid)),
+                Destination::GrantSubroutine => {
+                    if p.rezzed {
+                        let by = g.piece(source).ok_or("Missing granting card")?.id;
+                        run::grant(g, uid, by)?;
+                    }
+                }
+                Destination::Advance(amount) => {
+                    let count = amount(
+                        g.piece(source)
+                            .ok_or("Missing advancement source")?
+                            .advancement,
+                    );
+                    g.piece_mut(uid)
+                        .ok_or("Missing advancement target")?
+                        .advancement += i16::from(count);
+                }
+                Destination::OfferCounters(kind, max) => {
+                    let instruction = trace7_cards::Orders::PlaceCounters(kind, max);
+                    g.ask(
+                        Corp,
+                        Corp,
+                        uid,
+                        Effect::Corp(CorpEffect::Orders(instruction)),
+                    )?;
+                }
                 Destination::TrashFor(_) | Destination::TrashForCost => {
                     let income = match target.destination {
                         Destination::TrashFor(n) => n,

@@ -57,6 +57,16 @@ fn contributes(p: &Piece) -> bool {
 
 /// Keep the unfloored price and discount per installed breaker separate.
 /// Trashing a breaker to make room can increase the eventual price.
+fn first_discount(g: &Game, id: PrintId) -> i16 {
+    let source = &g.runner.identity;
+    if source.used == Some(g.serial) {
+        return 0;
+    }
+    crate::bonus::printed(source)
+        .first_install_discount
+        .map_or(0, |amount| amount(id))
+}
+
 fn quote(g: &Game, id: PrintId) -> (i16, i16) {
     let card = id.card();
     if card.kind == Kind::Event {
@@ -68,7 +78,8 @@ fn quote(g: &Game, id: PrintId) -> (i16, i16) {
             .sum();
         return ((card.cost.unwrap_or_default() - discount).max(0), 0);
     }
-    let mut value = card.cost.unwrap_or_default() - g.runner_state.install_discount;
+    let mut value =
+        card.cost.unwrap_or_default() - g.runner_state.install_discount - first_discount(g, id);
     if card.kind == Kind::Resource && !card.has_subtype("virtual") {
         for modifier in g.corp.scored.iter().flat_map(modifiers) {
             if let Modifier::PhysicalResourceTax(n) = modifier {
@@ -191,8 +202,14 @@ pub fn replacement_options<'a>(
 fn hosted(p: &Piece) -> bool {
     modifiers(p).contains(&Modifier::HostIce)
 }
-fn ice(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.servers.iter().flat_map(|s| &s.ice)
+impl Game {
+    pub fn ice_hosts(&self) -> impl Iterator<Item = &Piece> {
+        // An unrezzed card cannot restrict hosting or leak its printed text.
+        self.servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .filter(|p| !p.rezzed || !modifiers(p).contains(&Modifier::CannotHost))
+    }
 }
 
 pub(super) fn eligible(g: &Game, p: &Piece) -> bool {
@@ -206,7 +223,7 @@ fn eligible_with(g: &Game, p: &Piece, extra: i16) -> bool {
     ) && definition(p.id).is_some()
         && memory_cost(g, p) <= max_with_install(g, p)
         && fundable(g, p, &[], None, extra)
-        && (!hosted(p) || ice(g).next().is_some())
+        && (!hosted(p) || g.ice_hosts().next().is_some())
 }
 
 /// Recompute the actual offer after each preceding benefit. Credits
@@ -245,7 +262,9 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 .filter(|p| valid_trash(g, selected, p))
                 .map(|p| Action::Runner(Choice::Trash(p.uid))),
         ),
-        Pending::Host { .. } => out.extend(ice(g).map(|p| Action::Runner(Choice::Host(p.uid)))),
+        Pending::Host { .. } => {
+            out.extend(g.ice_hosts().map(|p| Action::Runner(Choice::Host(p.uid))))
+        }
         Pending::Memory {
             incoming,
             replacing,
@@ -400,7 +419,9 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             g.phase = phase;
             Ok(())
         }
-        (Pending::Host { mut incoming }, Choice::Host(uid)) if ice(g).any(|p| p.uid == *uid) => {
+        (Pending::Host { mut incoming }, Choice::Host(uid))
+            if g.ice_hosts().any(|p| p.uid == *uid) =>
+        {
             incoming.host = Some(*uid);
             room(g, incoming, Vec::new())
         }
@@ -455,6 +476,9 @@ fn place(g: &mut Game, mut incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
     }
     let fee = cost(g, &incoming);
     crate::pay::install_pay(g, incoming.id, fee)?;
+    if first_discount(g, incoming.id) > 0 {
+        g.runner.identity.used = Some(g.serial);
+    }
     g.runner_state.install_discount = 0;
     // Replacing an old console or unique copy never refunds its price.
     let conflicts = conflicts(g, &incoming).map(|p| p.uid).collect::<Vec<_>>();

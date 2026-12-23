@@ -24,6 +24,38 @@ fn advance(g: &mut Game) {
 }
 
 #[test]
+fn paying_a_trash_cost_is_distinct_from_trashing_a_spent_card() {
+    let mut g = table();
+    let trader = install(&mut g, "tech_trader");
+    let waste = install(&mut g, "wasteland");
+    let uid = install(&mut g, "all_nighter");
+    let before = g.runner.credits;
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    for source in [trader, waste] {
+        assert!(g.actions().contains(&Action::Runner(Choice::Order(source))));
+    }
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Choice::Order(waste))).unwrap();
+    assert_eq!(g.runner.credits, before + 2);
+    assert_eq!(g.runner.clicks, 5);
+
+    // An emptied campaign trashes itself as an effect, not as a cost.
+    let hotel = install(&mut g, "earthrise_hotel");
+    g.piece_mut(hotel).unwrap().power = 1;
+    let hand = g.runner.hand.len();
+    g.trigger(hotel, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == hotel));
+    assert_eq!(g.runner.hand.len(), hand + 2);
+    assert_eq!(g.runner.credits, before + 2);
+
+    advance(&mut g);
+    let uid = install(&mut g, "all_nighter");
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(g.runner.credits, before + 3);
+}
+
+#[test]
 fn adding_power_does_not_spend_the_once_per_turn_paid_ability() {
     let mut g = table();
     let uid = install(&mut g, "temple_of_the_liberated_mind");
@@ -672,3 +704,145 @@ fn first_draw_selection_resumes_at_turn_end_and_remains_private() {
 
 mod depths;
 mod ordering;
+
+#[test]
+fn clone_chip_recovers_the_selected_copy_and_exile_draws_after_payment() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    g.runner.identity.id = id("exile_streethawk").unwrap();
+    let chip = install(&mut g, "clone_chip");
+    let use_chip = Action::Ability {
+        uid: chip,
+        index: 0,
+    };
+    assert!(!g.actions().contains(&use_chip));
+    let mut program = g.runner.deck.pop().unwrap();
+    program.id = id("unity").unwrap();
+    program.faceup = true;
+    let cost = program.id.card().cost.unwrap();
+    let uid = program.uid;
+    g.runner.discard.push(program);
+    let credits = g.runner.credits;
+    g.runner.credits = 0;
+    assert!(!g.actions().contains(&use_chip));
+    g.runner.credits = credits;
+    let draw = g.runner.deck[0].uid;
+    g.apply(use_chip).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == chip));
+    assert_eq!(g.actions(), [Action::Runner(Choice::Pick(uid))]);
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Choice::Pick(uid))).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == uid));
+    assert_eq!(g.runner.credits, credits - cost);
+    assert_eq!(g.runner.clicks, 4);
+    assert_eq!(g.runner.hand.last().unwrap().uid, draw);
+}
+
+#[test]
+fn event_play_and_disposal_are_separate_occurrences_before_the_next_batch() {
+    let mut g = table();
+    install(&mut g, "aniccam");
+    let source = install(&mut g, "touchstone");
+    let hand = g.runner.hand.len();
+    play(&mut g, "sure_gamble");
+    assert_eq!(g.piece(source).unwrap().credits, 1);
+    assert_eq!(g.runner.hand.len(), hand);
+    assert!(g.runner_state.first_trash.is_none());
+    g.damage(2, crate::cards::behavior::Damage::Net).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), hand - 2);
+    let mut g = restore(&g);
+    g.damage(1, crate::cards::behavior::Damage::Net).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), hand - 3);
+    assert_eq!(g.piece(source).unwrap().credits, 1);
+}
+
+#[test]
+fn losing_an_installed_program_trashes_the_chip_even_when_the_corp_did_it() {
+    let mut g = table();
+    let chip = install(&mut g, "q_coherence_chip");
+    let body = install(&mut g, "unity");
+    g.trash_by(Side::Corp, body).unwrap();
+    g.settle().unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == chip));
+    // The Corp trashed the program. The Runner then trashed the chip.
+    assert_eq!(g.runner_state.trashed_own, Some(g.serial));
+}
+
+#[test]
+fn trading_a_program_can_reinstall_the_same_copy_after_the_self_trash_draw() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+    let chip = install(&mut g, "simulchip");
+    let use_chip = Action::Ability {
+        uid: chip,
+        index: 0,
+    };
+    assert!(!g.actions().contains(&use_chip));
+    let program = install(&mut g, "unity");
+    g.runner.credits = 0;
+    let hand = g.runner.hand.len();
+    g.apply(use_chip).unwrap();
+    let pick = Action::Runner(Choice::Pick(program));
+    assert_eq!(g.actions().as_slice(), std::slice::from_ref(&pick));
+    assert!(g.rig.iter().any(|p| p.uid == chip));
+    let mut g = restore(&g);
+    g.apply(pick.clone()).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == chip));
+    assert_eq!(g.runner.hand.len(), hand + 1);
+    assert_eq!(g.actions().as_slice(), std::slice::from_ref(&pick));
+    let mut g = restore(&g);
+    g.apply(pick).unwrap();
+    assert_eq!(g.runner.clicks, 4);
+    assert_eq!(g.runner.credits, 0);
+    assert!(g.rig.iter().any(|p| p.uid == program));
+    assert_eq!(g.runner_state.install_discount, 0);
+}
+
+#[test]
+fn losing_a_program_to_the_corp_waives_the_trade_without_firing_runner_trash_observers() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    let chip = install(&mut g, "simulchip");
+    let program = install(&mut g, "unity");
+    install(&mut g, "reaver");
+    let hand = g.runner.hand.len();
+    g.trash_by(Side::Corp, program).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), hand);
+    let mut g = restore(&g);
+    g.apply(Action::Ability {
+        uid: chip,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.runner.hand.len(), hand + 1);
+    assert!(g.runner.discard.iter().any(|p| p.uid == chip));
+    assert_eq!(g.actions(), [Action::Runner(Choice::Pick(program))]);
+}
+
+#[test]
+fn damage_as_an_action_cost_is_unpreventable_and_requires_a_card_in_grip() {
+    let mut g = table();
+    let source = install(&mut g, "zer0");
+    install(&mut g, "net_shield");
+    let action = Action::Ability {
+        uid: source,
+        index: 0,
+    };
+    let mut grip = std::mem::take(&mut g.runner.hand);
+    assert!(!g.actions().contains(&action));
+    let last = grip.pop().unwrap();
+    let lost = last.uid;
+    g.runner.hand.push(last);
+    g.runner.deck.append(&mut grip);
+    let credits = g.runner.credits;
+    g.apply(action.clone()).unwrap();
+    assert_eq!(g.runner.clicks, 3);
+    assert_eq!(g.runner.hand.len(), 2);
+    assert_eq!(g.runner.discard.last().unwrap().uid, lost);
+    assert_eq!(g.runner.credits, credits + 1);
+    assert!(!restore(&g).actions().contains(&action));
+}

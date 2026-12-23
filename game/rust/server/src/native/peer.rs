@@ -201,6 +201,9 @@ impl Peer {
                 true
             }
             Ok(update) => {
+                if stale(&update.value, self.revision) {
+                    return true;
+                }
                 self.board(&update.value);
                 self.state.send(self.id, &json!({"snapshot":update.value}));
                 true
@@ -266,6 +269,25 @@ impl Peer {
         true
     }
 
+    async fn refresh_seat(&mut self, game: &str) -> bool {
+        // Routing hints are not authority. The ordinary watch path checks
+        // identity before and after the transaction, the actual seat and
+        // playback eligibility, then projects only that owner's board.
+        let request = json!({"match":game});
+        match commands::read_snapshot(&self.state, &self.client(), "watch", &request).await {
+            Ok(update) => {
+                self.deliver(&json!({"snapshot":update.value}));
+                true
+            }
+            Err(commands::Error::Expired) => {
+                self.revoked();
+                false
+            }
+            // An old routing address may no longer own the seat.
+            Err(commands::Error::Message(_)) => true,
+        }
+    }
+
     async fn event(&mut self, event: Event, first: bool) -> bool {
         let lobby = matches!(event, Event::Lobby);
         if lobby && !first {
@@ -273,6 +295,9 @@ impl Peer {
         }
         if let Event::Observe = event {
             return self.observe().await;
+        }
+        if let Event::Seat(game) = event {
+            return self.refresh_seat(&game).await;
         }
         if let Event::Chat = event
             && !self.in_lobby
@@ -288,7 +313,28 @@ impl Peer {
                 .await
                 .map(|chat| Arc::new(json!({"lobbyChat":chat}))),
             Event::Message(value) => Ok(value),
-            Event::Observe => unreachable!(),
+            Event::Account { profile } => {
+                let Some(expiry) = Self::deadline(&db, &self.identity).await else {
+                    self.revoked();
+                    return false;
+                };
+                self.expiry = expiry;
+                if profile && self.identity.user.is_some() {
+                    let Ok(row) = db
+                        .query_one(
+                            "SELECT version FROM accounts WHERE owner=$1",
+                            &[&self.identity.owner],
+                        )
+                        .await
+                    else {
+                        return false;
+                    };
+                    self.state
+                        .send(self.id, &json!({"profileVersion":row.get::<_, i32>(0)}));
+                }
+                return true;
+            }
+            Event::Observe | Event::Seat(_) => unreachable!(),
         };
         let Some(expiry) = Self::deadline(&db, &self.identity).await else {
             self.revoked();
@@ -314,6 +360,11 @@ impl Peer {
             }
             return self.refresh_rooms().await;
         }
+        self.deliver(output.as_ref());
+        true
+    }
+
+    fn deliver(&mut self, output: &Value) {
         if let Some(snapshot) = output.get("snapshot") {
             // Each owner's tabs use seat snapshots to refresh their game
             // lists. A background game cannot replace the active board's
@@ -321,21 +372,16 @@ impl Peer {
             let brief = &snapshot["brief"];
             if let Some(subscription) = &self.following {
                 if subscription["match"] == brief["id"] {
-                    return true;
+                    return;
                 }
             } else if self.watching.as_ref().is_none_or(|id| brief["id"] == *id) {
-                if self.watching.is_some()
-                    && brief["revision"]
-                        .as_u64()
-                        .is_some_and(|r| r < self.revision)
-                {
-                    return true;
+                if self.watching.is_some() && stale(snapshot, self.revision) {
+                    return;
                 }
                 self.board(snapshot);
             }
         }
-        self.state.send(self.id, output.as_ref());
-        true
+        self.state.send(self.id, output);
     }
 
     async fn command(&mut self, data: Bytes) -> bool {
@@ -346,7 +392,14 @@ impl Peer {
             return false;
         };
         let op = frame["op"].as_str().unwrap_or_default();
+        let opening = matches!(op, "spectate" | "adminSpectate");
+        if opening {
+            registry::opening(self.id, commands::identifier(&frame["match"]));
+        }
         let result = commands::dispatch(&self.state, self.client(), id, op, &frame, &data).await;
+        if opening && result.is_err() {
+            registry::opening(self.id, None);
+        }
         let mut update = match result {
             Ok(update) => update,
             Err(commands::Error::Expired) => {
@@ -412,6 +465,9 @@ impl Peer {
             }
             _ => {}
         }
+        if opening {
+            registry::opening(self.id, None);
+        }
         let value = registry::deliver(&self.state, update, &self.identity.owner, self.id, op);
         // The client reads its personalized transcript as soon as either
         // request resolves. Other tabs are notified through their own queues.
@@ -456,6 +512,13 @@ impl Peer {
     }
 }
 
+// Equal revisions can carry new chat, sharing status or timing choices.
+fn stale(snapshot: &Value, revision: u64) -> bool {
+    snapshot["brief"]["revision"]
+        .as_u64()
+        .is_some_and(|r| r < revision)
+}
+
 pub(super) async fn serve(
     state: Arc<State>,
     id: u32,
@@ -475,9 +538,25 @@ pub(super) async fn serve(
         },
     );
     if let Some(mut peer) = peer {
-        let notifications = registry::connect(&state, id, &peer.identity);
-        peer.listen(&mut rx, notifications).await;
-        registry::disconnect(&state, id);
+        let lease = state
+            .cluster
+            .as_ref()
+            .filter(|_| peer.identity.user.is_some());
+        let joined = match lease {
+            None => true,
+            Some(cluster) => cluster
+                .presence(&peer.identity.owner, true)
+                .await
+                .unwrap_or(false),
+        };
+        if joined {
+            let notifications = registry::connect(&state, id, &peer.identity);
+            peer.listen(&mut rx, notifications).await;
+            if let Some(cluster) = lease {
+                let _ = cluster.presence(&peer.identity.owner, false).await;
+            }
+            registry::disconnect(&state, id);
+        }
         if !rx.is_closed() {
             state.close(id, 1013, "Please reconnect.");
         }

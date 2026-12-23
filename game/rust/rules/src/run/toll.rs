@@ -247,7 +247,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let mut card = g.take(uid)?;
                 g.rotate(&mut card);
                 card.faceup = false;
-                g.corp.discard.push(card);
+                g.discard_card(card);
             }
             return finish(g);
         }

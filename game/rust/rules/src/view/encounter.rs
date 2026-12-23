@@ -1,7 +1,21 @@
 //! Run positions, access audience and legal interaction quotes.
 use super::*;
 use run::{Choice, Window};
-use trace7_cards::{ApproachOffer, ice::BreakPayment};
+use trace7_cards::{
+    ApproachOffer,
+    ice::{BreakPayment, TrashChoice, TrashTarget},
+};
+
+fn alternate_target(r: &run::Run) -> Option<&'static str> {
+    let rule = r
+        .trash
+        .filter(|rule| rule.alternative == TrashChoice::SelectOrEnd)?;
+    Some(match rule.target {
+        TrashTarget::Program => "program",
+        TrashTarget::Resource => "resource",
+        _ => return None,
+    })
+}
 
 fn steal_clicks(n: u8) -> Message {
     if n == 1 {
@@ -52,6 +66,9 @@ impl Board<'_> {
         if r.locked && !r.single_access {
             state["noSteal"] = true.into();
         }
+        if r.no_spend {
+            state["noSpend"] = true.into();
+        }
         v["run"] = state;
         if let Some(p) = run::viewed_access(g, self.seat) {
             v["accessing"] =
@@ -77,6 +94,16 @@ impl Board<'_> {
                     if q.clicks > g.runner.clicks {
                         let required =
                             nested("Can’t steal · you must {0}.", steal_clicks(q.clicks));
+                        hint = if q.fee > q.available {
+                            hint.join(" ", required)
+                        } else {
+                            required
+                        };
+                    }
+                    if let Some(label) = q.trash
+                        && q.missing_target
+                    {
+                        let required = nested("Can’t steal · you must {0}.", msg(label));
                         hint = if q.fee > q.available {
                             hint.join(" ", required)
                         } else {
@@ -184,8 +211,28 @@ impl Board<'_> {
                 nested("Pay {0} for an extra access?", stealth(r.stealth)).prompt(v)
             }
             Window::Bypass => {
-                if let Some(ice) = r.ice.and_then(|uid| g.piece(uid)) {
-                    nested("Pay 2 stealth credits to bypass {0}?", printed(ice.id)).prompt(v)
+                use trace7_cards::ice::{BypassCost, BypassPrompt};
+                if let Some(ice) = r.ice.and_then(|uid| g.piece(uid))
+                    && let Some(rule) = r.bypass(g)
+                {
+                    let question = match rule.prompt {
+                        BypassPrompt::Question(key) => msg(key),
+                        BypassPrompt::Ice(key) => nested(key, printed(ice.id)),
+                        BypassPrompt::AmountAndIce(key) => {
+                            let BypassCost::PerSubroutine(unit) = rule.cost else {
+                                return;
+                            };
+                            let Some(n) = r.per_row(unit) else { return };
+                            let label = printed(ice.id);
+                            Message {
+                                text: key
+                                    .replace("{0}", &n.to_string())
+                                    .replace("{1}", &label.text),
+                                fields: json!({"key":key,"args":{"0":n,"1":label.fields}}),
+                            }
+                        }
+                    };
+                    question.prompt(v);
                 }
             }
             Window::SelectAccess => server(&r.server)
@@ -236,7 +283,9 @@ impl Board<'_> {
             Window::Pick(pick) => msg(pick.prompt()).prompt(v),
             Window::SelectTrash => {
                 if let Some(rule) = r.trash {
-                    if rule.once {
+                    if let Some(name) = alternate_target(r) {
+                        nested("Trash a {0} or end the run", msg(name)).prompt(v);
+                    } else if rule.once {
                         let name = match rule.target {
                             trace7_cards::ice::TrashTarget::Program => "program",
                             trace7_cards::ice::TrashTarget::Resource => "resource",
@@ -259,6 +308,14 @@ impl Board<'_> {
             }
             _ if r.order_key().is_some() => msg("Resolve which ability first?").prompt(v),
             Window::AvoidTag => number("Avoid {0} tag?", 1).prompt(v),
+            Window::TrashProgram
+                if r.trash
+                    .is_some_and(|t| t.alternative != TrashChoice::EndOrTrash) =>
+            {
+                if let Some(p) = r.focus.and_then(|uid| g.piece(uid)) {
+                    printed(p.id).prompt(v);
+                }
+            }
             Window::Enter | Window::TrashProgram | Window::ApproachCost => {
                 if let Some(p) = r.focus.and_then(|uid| g.piece(uid)) {
                     let label = match r.phase {
@@ -766,6 +823,12 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row
         }
         TakeTags(n) => tag(n),
+        EndRun if r.phase == Window::SelectTrash => {
+            let mut row = mode(msg("End the run"), "decline");
+            row["defaultDecline"] = false.into();
+            row["pickPurpose"] = "trash".into();
+            row
+        }
         EndRun => {
             let mut row = mode(msg("End the run"), "end");
             if matches!(
@@ -781,7 +844,31 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["subEffect"] = json!({"damage":n});
             row
         }
-        TrashProgram => mode(msg("Trash 1 program"), "trash"),
+        Mill(n) => mode(
+            msg(&format!("Trash the top {n} cards of the stack.")),
+            "stack",
+        ),
+        TrashProgram
+            if r.trash
+                .is_some_and(|t| matches!(t.alternative, TrashChoice::Mill(_))) =>
+        {
+            mode(msg("Trash a program"), "program")
+        }
+        TrashProgram => {
+            let Some(name) = alternate_target(r) else {
+                return mode(msg("Trash 1 program"), "trash");
+            };
+            let mut row = mode(
+                nested("Trash 1 installed {0} · No target", msg(name)),
+                "trash",
+            );
+            row["message"] = json!({"kind":"noTarget","type":name});
+            row["terms"] = json!({
+                "effect":nested("Trash an installed {0}",msg(name)).fields,
+                "detail":msg("No target").fields
+            });
+            row
+        }
         TrashOwn => {
             let mut row = mode(msg("Trash an installed Runner card"), "trash");
             row["subEffect"] = json!({"trash":true});
@@ -832,6 +919,12 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     let clicks = g.steal_clicks(p);
                     if r.locked {
                         row["pickVerb"] = "Access · can’t steal".into();
+                    } else if cost == 0
+                        && let Some(price) = g.steal_trash(p)
+                    {
+                        let hint = nested("Access · {0} to steal", msg(price));
+                        row["pickVerb"] = hint.text.into();
+                        row["pickVerbMessage"] = hint.fields;
                     } else if cost == 0 && g.steal_net(p) > 0 {
                         let hint = nested(
                             "Access · {0} to steal",
@@ -914,6 +1007,9 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     }
                     if clicks > 0 {
                         label = label.join(" · ", steal_clicks(clicks));
+                    }
+                    if let Some(price) = g.steal_trash(p) {
+                        label = label.join(" · ", msg(price));
                     }
                     if g.steal_net(p) > 0 {
                         label = label.join(" · ", number("{0} net damage", g.steal_net(p)));

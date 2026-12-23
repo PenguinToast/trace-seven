@@ -29,6 +29,11 @@ impl Game {
                         Modifier::MaxHand(n) => changes.hand += n,
                         Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
                         Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
+                        Modifier::HandPerCopy(n) => {
+                            let copies =
+                                self.rig.iter().filter(|q| q.faceup && q.id == p.id).count();
+                            changes.hand += n * copies as i16;
+                        }
                         Modifier::Link(n) => changes.link += n,
                         _ => (),
                     }

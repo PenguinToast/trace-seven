@@ -40,6 +40,8 @@ pub struct StealQuote {
     pub available: i16,
     pub clicks: u8,
     pub net: u8,
+    pub trash: Option<&'static str>,
+    pub missing_target: bool,
 }
 
 impl StealQuote {
@@ -47,6 +49,7 @@ impl StealQuote {
         self.fee <= self.available
             && self.clicks <= g.runner.clicks
             && usize::from(self.net) <= g.runner.hand.len()
+            && !self.missing_target
     }
 }
 
@@ -67,12 +70,22 @@ impl Game {
         }
     }
 
+    pub(crate) fn steal_trash(&self, p: &Piece) -> Option<&'static str> {
+        if self.suppressed(p.uid) {
+            return None;
+        }
+        Some(definition(p.id)?.steal_trash?.0)
+    }
+
     fn steal_quote(&self, p: &Piece) -> StealQuote {
+        let trash = self.steal_trash(p);
         StealQuote {
             fee: self.steal_fee(p),
             available: available(self),
             clicks: self.steal_clicks(p),
             net: self.steal_net(p),
+            trash,
+            missing_target: trash.is_some() && !crate::corp_extra::selection::has_target(self, p),
         }
     }
 
@@ -265,7 +278,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
         if quote.payable(g) {
             out.push(Encounter(Choice::Steal));
         }
-        if quote.fee > 0 || quote.clicks > 0 || quote.net > 0 {
+        if quote.fee > 0 || quote.clicks > 0 || quote.net > 0 || quote.trash.is_some() {
             out.push(Encounter(Choice::Leave));
         }
     } else {
@@ -330,9 +343,21 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         let fee = g.steal_fee(p);
         let clicks = g.steal_clicks(p);
         let net = g.steal_net(p);
+        let trash = g.steal_trash(p);
         payment(g, fee)?;
         if clicks > 0 {
             g.spend(Side::Runner, clicks)?;
+        }
+        if trash.is_some() {
+            g.queue.push(crate::effects::Task::CompleteSteal(uid));
+            return g.ask(
+                Side::Runner,
+                Side::Corp,
+                uid,
+                Effect::Corp(trace7_cards::CorpEffect::SelectCards(
+                    trace7_cards::Selection::PayTrash,
+                )),
+            );
         }
         if net > 0 {
             // The unpreventable cost can still trigger a damage reaction.

@@ -146,6 +146,16 @@ space including indexes. Each comparison includes all 102 rows. These
 samples measure the whole path and cannot isolate the cost of a serializer
 from the effects of the server, game engine or database access pattern.
 
+The release seek test on the same 969-print engine wrote 100 moves and
+restored 102 positions in shuffled order, including a fork and six full
+checkpoints. Each seek restored both seats. Five fresh-schema runs during
+parallel builds had a median of the per-run medians of 1.749 ms for a
+committed write and 1.047 ms per seek. The individual medians ranged from
+1.175 to 2.153 ms and 0.980 to 1.462 ms respectively. Payloads were
+26,636–26,658 bytes and each step relation occupied 122,880 bytes with
+indexes. Concurrent compilation makes the latency results unsuitable for
+comparison with an idle host.
+
 ### Incremental checks
 
 On this checkout, after a warm check from `game/rust/` with

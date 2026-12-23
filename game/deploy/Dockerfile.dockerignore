@@ -18,6 +18,8 @@ game/league.ts
 !game/deploy/stage-files.mjs
 !game/ai/**/*.ts
 !game/heist/**/*.ts
+!game/heist/corpLists.json
+!game/heist/runners.json
 !game/engine/**/*.ts
 !game/engine/restore/*.json
 !game/engine/cardPool2026.json

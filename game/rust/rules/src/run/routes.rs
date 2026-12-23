@@ -1,6 +1,7 @@
 //! Costs and target changes at a run's approach, success, and breach.
 //! The paid menu and the authority to debit use the same typed quote.
 use super::*;
+use trace7_cards::ice::{Bypass, BypassCost};
 use trace7_cards::{Modifier, Redirect, RedirectOption};
 
 fn modifiers(g: &Game, uid: Uid) -> &'static [Modifier] {
@@ -19,7 +20,13 @@ pub fn stealth_cost(g: &Game, action: &Action) -> Option<(Uid, i16)> {
     let r = g.run.as_ref()?;
     let uid = r.focus?;
     let price = match (r.phase, action) {
-        (Window::AccessCost | Window::Bypass, Action::Answer(true)) => r.stealth,
+        (Window::AccessCost, Action::Answer(true)) => r.stealth,
+        (Window::Bypass, Action::Answer(true)) => {
+            let BypassCost::Stealth(n) = r.bypass(g)?.cost else {
+                return None;
+            };
+            n
+        }
         (Window::Redirect, Action::Encounter(Choice::Redirect(target))) => {
             let route = r.redirect_rule(g)?;
             let choice = route.choice(*target)?;
@@ -182,33 +189,75 @@ pub(super) fn approach(g: &mut Game) -> Result<()> {
     approach_server(g)
 }
 
-pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
-    if !g
-        .piece(uid)
-        .is_some_and(|p| p.id.card().has_subtype("sentry"))
-        || modifiers(g, uid).contains(&Modifier::NoBypass)
+impl Run {
+    pub(crate) fn bypass(&self, g: &Game) -> Option<Bypass> {
+        if self.phase != Window::Bypass {
+            return None;
+        }
+        definition(g.piece(self.focus?)?.id)?.bypass
+    }
+
+    pub(crate) fn per_row(&self, unit: i16) -> Option<i16> {
+        unit.checked_mul(i16::try_from(self.subs.len()).ok()?)
+    }
+}
+
+pub(crate) fn bypass_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
+    if !matches!(action, Action::Answer(true)) {
+        return None;
+    }
+    let r = g.run.as_ref()?;
+    let BypassCost::PerSubroutine(unit) = r.bypass(g)?.cost else {
+        return None;
+    };
+    Some((r.focus?, r.per_row(unit)?))
+}
+
+fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
+    let Some(rule) = definition(p.id).and_then(|d| d.bypass) else {
+        return false;
+    };
+    if (rule.once && p.used == Some(g.serial))
+        || (rule.marked && !g.runner_state.marked_ice.contains(&(p.uid, ice.uid)))
+        || rule
+            .class
+            .subtype()
+            .is_some_and(|s| !ice.id.card().has_subtype(s))
     {
+        return false;
+    }
+    match rule.cost {
+        BypassCost::Stealth(n) => crate::pay::stealth(g, p.uid) >= n,
+        BypassCost::Power(n) => p.power >= i16::from(n),
+        BypassCost::PerSubroutine(unit) => g
+            .run
+            .as_ref()
+            .and_then(|r| r.per_row(unit))
+            .is_some_and(|n| crate::pay::ability(g, p.uid) >= n),
+    }
+}
+
+pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
+    let ice = g.piece(uid).ok_or("Missing encountered ice")?;
+    if modifiers(g, uid).contains(&Modifier::NoBypass) {
         return Ok(false);
     }
-    for p in g
-        .rig
+    // A declined copy cannot hide a later copy with a different price or target.
+    let prior = active(g)?.focus;
+    let start = prior
+        .and_then(|source| g.rig.iter().position(|p| p.uid == source))
+        .map_or(0, |i| i + 1);
+    let source = g.rig[start..]
         .iter()
-        .filter(|p| p.faceup && p.used != Some(g.serial))
-    {
-        for m in modifiers(g, p.uid) {
-            if let Modifier::OptionalBypassSentry(n) = *m
-                && crate::pay::stealth(g, p.uid) >= n
-            {
-                let source = p.uid;
-                let r = current(g)?;
-                r.open(Window::Bypass);
-                r.stealth = n;
-                r.focus = Some(source);
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
+        .find(|p| p.faceup && eligible(g, ice, p))
+        .map(|p| p.uid);
+    let Some(source) = source else {
+        return Ok(false);
+    };
+    let r = current(g)?;
+    r.open(Window::Bypass);
+    r.focus = Some(source);
+    Ok(true)
 }
 
 pub(super) fn offer_access(g: &Game, run: &Run, p: &Piece) -> Option<Trigger> {
@@ -319,11 +368,28 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             let uid = r.ice.ok_or("Missing encountered ice")?;
             if yes {
                 let source = r.focus.ok_or("Missing bypass source")?;
-                g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
+                let rule = r.bypass(g).ok_or("Invalid bypass")?;
+                match rule.cost {
+                    BypassCost::PerSubroutine(unit) => {
+                        let price = r.per_row(unit).ok_or("Too many subroutines")?;
+                        crate::pay::ability_pay(g, source, price)?;
+                    }
+                    BypassCost::Power(n) => {
+                        g.piece_mut(source)
+                            .ok_or("Missing bypass source")?
+                            .spend_power(n)?;
+                    }
+                    BypassCost::Stealth(_) => {} // Paid with the other stealth costs above.
+                }
+                if rule.once {
+                    g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
+                }
                 let r = current(g)?;
                 r.bypassed = Some(uid);
                 r.movement(Some(uid));
                 g.trigger(uid, Event::PassedIce)
+            } else if offer_bypass(g, uid)? {
+                Ok(())
             } else {
                 current(g)?.open(Window::EncounterIce);
                 encounter::start_triggers(g, uid)

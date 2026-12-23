@@ -1,0 +1,121 @@
+{
+  "recall": {
+    "prep": "spin_doctor", "finale": "anoetic_void",
+    "cards": {
+      "regenesis": 3, "fujii_asset_retrieval": 3, "longevity_serum": 1, "see_how_they_run": 2,
+      "anoetic_void": 3, "spin_doctor": 3, "bladderwort": 2, "hedge_fund": 3,
+      "hansei_review": 3, "petty_cash": 3, "seamless_launch": 3
+    }
+  },
+  "broadcast": {
+    "prep": "balanced_coverage", "finale": "the_holo_man",
+    "cards": {
+      "stoke_the_embers": 3, "artificial_cryptocrash": 2, "tomorrows_headline": 1, "freedom_of_information": 3,
+      "the_holo_man": 2, "balanced_coverage": 2, "working_prototype": 3, "b_1001": 2,
+      "spin_doctor": 2, "oppo_research": 3, "hedge_fund": 3, "nonequivalent_exchange": 3
+    }
+  },
+  "seizure": {
+    "prep": "anthill_excavation_contract", "finale": "amaze_amusements",
+    "cards": {
+      "sds_drone_deployment": 2, "offworld_office": 3, "azef_protocol": 3,
+      "amaze_amusements": 2, "drago_ivanov": 1, "retribution": 3, "public_trail": 3, "anthill_excavation_contract": 3,
+      "hedge_fund": 3, "government_subsidy": 3, "nonequivalent_exchange": 3
+    }
+  },
+  "assembly": {
+    "prep": "warm_reception", "finale": "vovo_ozetti",
+    "cards": {
+      "lightning_laboratory": 3, "project_ingatan": 3, "architect_deployment_test": 3,
+      "warm_reception": 2, "mercia_b4ll4rd": 3, "vovo_ozetti": 3,
+      "nico_campaign": 3, "hedge_fund": 3, "red_level_clearance": 3, "sprint": 3
+    }
+  },
+  "assets": {
+    "cards": {
+      "longevity_serum": 1, "project_yagi_uda": 3, "hybrid_release": 1, "let_them_dream": 3, "send_a_message": 1,
+      "nico_campaign": 3, "regolith_mining_license": 3, "public_health_portal": 3, "bladderwort": 3,
+      "magistrate_revontulet": 3, "cohort_guidance_program": 3, "flood_the_market": 2
+    },
+    "prep": "nico_campaign", "finale": "public_health_portal",
+    "original": {
+      "longevity_serum": 1, "project_yagi_uda": 3, "hybrid_release": 1, "let_them_dream": 3, "send_a_message": 1,
+      "nico_campaign": 3, "regolith_mining_license": 3, "public_health_portal": 3, "bladderwort": 3, "spin_doctor": 3,
+      "hedge_fund": 3, "flood_the_market": 2
+    }
+  },
+  "damage": {
+    "cards": {
+      "sting": 3, "fujii_asset_retrieval": 3, "project_yagi_uda": 1, "offworld_office": 2,
+      "phat_gioan_baotixita": 1, "reaper_function": 2, "urtica_cipher": 2, "spin_doctor": 3,
+      "hedge_fund": 3, "hansei_review": 3, "mindscaping": 3, "petty_cash": 3
+    },
+    "prep": "urtica_cipher", "finale": "phat_gioan_baotixita",
+    "original": {
+      "sting": 2, "fujii_asset_retrieval": 2, "project_yagi_uda": 2, "offworld_office": 3,
+      "phat_gioan_baotixita": 1, "reaper_function": 2, "regolith_mining_license": 3, "urtica_cipher": 3, "nico_campaign": 3,
+      "hedge_fund": 3, "hansei_review": 3, "anoetic_void": 2
+    }
+  },
+  "rush": {
+    "cards": {
+      "longevity_serum": 1, "project_yagi_uda": 3, "sericulture_expansion": 3, "send_a_message": 1, "hybrid_release": 1,
+      "la_costa_grid": 3, "seamless_launch": 3, "hedge_fund": 3,
+      "hansei_review": 3, "predictive_planogram": 3, "petty_cash": 3, "red_level_clearance": 2
+    },
+    "prep": "la_costa_grid", "finale": "la_costa_grid",
+    "original": {
+      "longevity_serum": 1, "project_yagi_uda": 3, "sericulture_expansion": 3, "send_a_message": 1, "hybrid_release": 1,
+      "la_costa_grid": 3, "seamless_launch": 3, "nico_campaign": 3, "hedge_fund": 3,
+      "hansei_review": 3, "predictive_planogram": 3, "anoetic_void": 2
+    }
+  },
+  "blackout": {
+    "prep": "amaze_amusements", "finale": "drago_ivanov",
+    "cards": {
+      "tomorrows_headline": 1, "orbital_superiority": 3, "offworld_office": 2, "embedded_reporting": 3,
+      "drago_ivanov": 1, "amaze_amusements": 2, "oppo_research": 2, "end_of_the_line": 1,
+      "hedge_fund": 3, "predictive_planogram": 3, "nonequivalent_exchange": 3, "spin_doctor": 3, "regolith_mining_license": 2
+    }
+  },
+  "paywall": {
+    "prep": "daily_quest", "finale": "magistrate_revontulet",
+    "cards": {
+      "bellona": 2, "artificial_cryptocrash": 3, "embedded_reporting": 2, "tomorrows_headline": 1,
+      "magistrate_revontulet": 1, "daily_quest": 3, "spin_doctor": 3, "backroom_machinations": 1,
+      "public_trail": 2, "hedge_fund": 3, "predictive_planogram": 3, "nonequivalent_exchange": 3, "ubiquitous_vig": 2
+    }
+  },
+  "demolition": {
+    "prep": "regolith_mining_license", "finale": "clearinghouse",
+    "cards": {
+      "azef_protocol": 3, "off_the_books": 2, "above_the_law": 1, "sacrifice_zone_expansion": 3,
+      "clearinghouse": 3, "hostile_architecture": 2, "regolith_mining_license": 3, "wall_to_wall": 1,
+      "measured_response": 2, "hedge_fund": 3, "government_subsidy": 3, "extract": 3
+    }
+  },
+  "fortress": {
+    "prep": "ubiquitous_vig", "finale": "cayambe_grid",
+    "cards": {
+      "off_the_books": 3, "kimberlite_field": 2, "offworld_office": 3, "above_the_law": 1,
+      "cayambe_grid": 3, "wall_to_wall": 3, "ubiquitous_vig": 3, "hedge_fund": 3,
+      "government_subsidy": 3, "petty_cash": 3, "extract": 2
+    }
+  },
+  "skunkworks": {
+    "prep": "otto_campaign", "finale": "manegarm_skunkworks",
+    "cards": {
+      "project_vacheron": 2, "project_ingatan": 3, "luminal_transubstantiation": 1, "architect_deployment_test": 2,
+      "manegarm_skunkworks": 3, "nico_campaign": 3, "otto_campaign": 3, "seamless_launch": 3,
+      "hedge_fund": 3, "red_level_clearance": 3, "sprint": 3
+    }
+  },
+  "overwrite": {
+    "prep": "cerebral_overwriter", "finale": "djupstad_grid",
+    "cards": {
+      "salvo_testing": 2, "ontological_dependence": 3, "project_ingatan": 3,
+      "djupstad_grid": 3, "cerebral_overwriter": 3, "nico_campaign": 3, "nanoetching_matrix": 3,
+      "hedge_fund": 3, "red_level_clearance": 3, "sprint": 3
+    }
+  }
+}

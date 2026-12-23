@@ -244,5 +244,31 @@ pub(crate) fn with_sources(
             total += delta;
         }
     }
+    for source in g.rig.iter().filter(|p| p.faceup) {
+        let Some(adjust) = definition(source.id).and_then(|d| d.modify_strength) else {
+            continue;
+        };
+        let host = source.host;
+        let amount = adjust(trace7_cards::ice::StrengthTarget {
+            encountered: g
+                .run
+                .as_ref()
+                .is_some_and(|r| r.phase == super::Window::EncounterIce && r.ice == Some(card.uid)),
+            card: card.id.card(),
+            host: host == Some(card.uid),
+            protects_host_server: host.is_some_and(|uid| {
+                (Context { game: g, card })
+                    .server()
+                    .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid))
+            }),
+            viruses: source.virus,
+        });
+        if amount != 0
+            && !(amount < 0 && card.rezzed && rule.modifiers.contains(&Modifier::CannotLower))
+        {
+            observe(Source::Card(source.id), amount);
+            total += amount;
+        }
+    }
     Some(total)
 }

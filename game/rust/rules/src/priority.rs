@@ -148,6 +148,10 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 p.rezzed && definition(p.id).is_some_and(|d| d.timing.uses_advancement_at_start)
             }),
         root_occupied: site.is_some_and(|s| !s.root.is_empty()),
+        approached: crate::corp_extra::selection::approached(g)
+            .and_then(|uid| g.piece(uid))
+            .filter(|p| p.rezzed)
+            .map(|p| p.id),
         can_advance_ice: name == "approach-ice"
             && g.run
                 .as_ref()
@@ -182,6 +186,14 @@ pub(crate) fn charge_before(g: &Game, p: &Piece) -> bool {
 }
 
 impl RunnerTiming for Game {
+    fn can_trash_first_corp_card(&self) -> bool {
+        self.runner_state.trashed_installed_corp != Some(self.serial)
+            && self
+                .run
+                .as_ref()
+                .and_then(|r| self.server(&r.server))
+                .is_some_and(|s| s.root.iter().any(|p| p.id.card().trash.is_some()))
+    }
     fn turn_start_threat(&self) -> bool {
         self.servers
             .iter()
@@ -207,6 +219,70 @@ impl RunnerTiming for Game {
                 definition(p.id)
                     .and_then(|d| d.timing.reads_stack)
                     .is_some_and(|check| check(&window_facts(self, p, window)))
+            })
+    }
+
+    fn heap_install_window(&self, window: &str) -> bool {
+        // Only inspect public targets. The trade itself can put a program
+        // into the heap, so it belongs in the pool while the cost applies.
+        let vanished = self
+            .run
+            .as_ref()
+            .is_some_and(|r| !r.successful && self.server(&r.server).is_none());
+        match self.run.as_ref() {
+            None if !matches!(window, "start-window" | "response") => return false,
+            Some(_) if !vanished && !matches!(window, "approach-ice" | "approach-server") => {
+                return false;
+            }
+            _ => {}
+        }
+        let mut candidates = self
+            .runner
+            .discard
+            .iter()
+            .chain(
+                self.rig
+                    .iter()
+                    .filter(|p| p.faceup && !self.trashed_program()),
+            )
+            .filter(|p| p.id.card().kind == crate::Kind::Program);
+        if vanished {
+            return candidates.next().is_some();
+        }
+        let setup = candidates
+            .clone()
+            .any(|p| !p.id.card().has_subtype("icebreaker"));
+        if self.run.is_none() || window == "approach-server" {
+            return setup;
+        }
+        let Some(ice) = self
+            .run
+            .as_ref()
+            .and_then(|r| r.ice)
+            .and_then(|uid| self.piece(uid))
+        else {
+            return false;
+        };
+        if !ice.rezzed {
+            use trace7_cards::Modifier;
+            return !(self.active == Side::Runner && self.passed)
+                && candidates.any(|p| {
+                    definition(p.id).is_some_and(|d| {
+                        d.modifiers.iter().any(|m| {
+                            matches!(
+                                m,
+                                Modifier::IceRezTax(_)
+                                    | Modifier::IceSubtypeRezTax(_, _)
+                                    | Modifier::FirstIceRezTax(_)
+                            )
+                        })
+                    })
+                });
+        }
+        (setup && self.encounter_effect())
+            || candidates.any(|p| {
+                definition(p.id)
+                    .is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::Encountered))
             })
     }
 

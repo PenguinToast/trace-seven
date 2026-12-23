@@ -17,7 +17,16 @@ pub(super) fn prompt(
     use trace7_cards::Selection::*;
     match effect {
         Orders(orders) => instruction(g, source, orders, hint),
-        SelectCards(InstallInOtherRemote(_)) => install_prompt(source),
+        SelectCards(InstallInOtherRemote(_)) => source.map_or_else(
+            || msg("Install a card"),
+            |p| msg(crate::corp_extra::orders::install::terms(g, p.uid).prompt),
+        ),
+        SelectCards(PayTrash) => source
+            .and_then(|p| {
+                let (_, prompt) = definition(p.id)?.steal_trash?;
+                Some(nested(prompt, printed(p.id)))
+            })
+            .unwrap_or_else(|| msg("Trash")),
         SelectCards(TagToPreventTrash) => nested(
             "Take a tag to prevent trashing {0}?",
             source.map_or_else(|| msg("this card"), |p| printed(p.id)),
@@ -26,7 +35,17 @@ pub(super) fn prompt(
             let Some(target) = source.and_then(|p| definition(p.id)?.target()) else {
                 return msg("Choose a card");
             };
-            let prompt = msg(target.prompt);
+            if let Some(trace7_cards::orders::Rule::TargetThenInstall { hint: next, .. }) =
+                source.and_then(|p| definition(p.id)?.order_rule)
+            {
+                hint(next);
+            }
+            let prompt = match target.destination {
+                trace7_cards::selection::Destination::Advance(amount) => {
+                    number(target.prompt, amount(source.map_or(0, |p| p.advancement)))
+                }
+                _ => msg(target.prompt),
+            };
             if let Some(detail) = target.detail {
                 prompt.join(" · ", msg(detail))
             } else {
@@ -247,9 +266,60 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
     use trace7_cards::orders::Scored;
     match choice {
         Choice::Predict(kind) => encounter::mode(msg(kind.name()), kind.name()),
+        Choice::Shuffle => {
+            let mut row = msg("Shuffle only").action("choice");
+            row["mode"] = "shuffle".into();
+            row
+        }
         Choice::MoveTo(site) => {
             let mut row = encounter::mode(server(site), site);
             row["pickPurpose"] = "moveUpgrade".into();
+            row
+        }
+        Choice::Amount(n)
+            if g.prompt.is_some_and(|p| {
+                matches!(
+                    p.effect,
+                    Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::PlaceCounters(..)))
+                )
+            }) =>
+        {
+            let mut row = Message {
+                text: n.to_string(),
+                fields: json!({"key":"{0}","args":{"0":n.to_string()}}),
+            }
+            .action("choice");
+            row["mode"] = (*n).into();
+            row
+        }
+        Choice::Amount(n)
+            if g.prompt.is_some_and(|q| {
+                matches!(
+                    q.effect,
+                    Effect::Corp(CorpEffect::Orders(
+                        trace7_cards::Orders::DivideDiscount { .. }
+                    ))
+                )
+            }) =>
+        {
+            let Some(Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::DivideDiscount {
+                total,
+                full,
+            }))) = g.prompt.map(|q| q.effect)
+            else {
+                return Value::Null;
+            };
+            let mut row = Message::from_text(
+                trace7_cards::ability::Text::Numbers(
+                    "{0} off install · {1} off rez",
+                    (*n).into(),
+                    (total - *n).into(),
+                ),
+                None,
+            )
+            .action("choice");
+            row["mode"] = (*n).into();
+            row["amountOffer"] = json!({"value": n, "preferred": *n==total.min(full)});
             row
         }
         Choice::Amount(n) => {
@@ -267,6 +337,9 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             let mut row = label.action("choice");
             if printed.numeric {
                 row["mode"] = (*n).into();
+            } else if !printed.purpose.is_empty() {
+                // Named choices carry the string answer (including "0").
+                row["mode"] = n.to_string().into();
             }
             if !printed.purpose.is_empty() {
                 row["pickPurpose"] = printed.purpose.into();
@@ -287,16 +360,6 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             }
             row
         }
-    }
-}
-
-fn install_prompt(source: Option<&Piece>) -> Message {
-    match source
-        .and_then(|p| definition(p.id))
-        .and_then(|d| d.order_rule)
-    {
-        Some(trace7_cards::orders::Rule::Install { prompt, .. }) => msg(prompt),
-        _ => msg("Install a card"),
     }
 }
 
@@ -343,9 +406,52 @@ fn instruction(
             count: 1,
         } => msg("Place 1 advancement counter"),
         PlaceOn { count, .. } => number("Place {0} advancement counters", count),
-        InstallFrom(_) | Recover(_) => install_prompt(source),
-        DestinationFor { .. } => msg("Choose a server"),
+        InstallFrom(origin) | InstallSeveral { origin, .. } => {
+            let Some(p) = source else {
+                return msg("Install a card");
+            };
+            let spec = crate::corp_extra::orders::install::terms(g, p.uid);
+            if let Some(text) = spec.hint.and_then(|format| {
+                format(trace7_cards::orders::Installed {
+                    tags: g.runner.tags,
+                })
+            }) {
+                hint(text);
+            } else if origin == trace7_cards::Origin::Search {
+                let mut options = Vec::new();
+                crate::corp_extra::orders::install::options(g, p.uid, origin, &mut options);
+                if !options.iter().any(|a| matches!(a, Action::Select(_))) {
+                    hint("No eligible ice");
+                }
+            }
+            msg(spec.prompt)
+        }
+        Recover(_) => source.map_or_else(
+            || msg("Install a card"),
+            |p| msg(crate::corp_extra::orders::install::terms(g, p.uid).prompt),
+        ),
+        DivideDiscount { .. } => msg("Divide the install and rez discount"),
+        ConfirmAdditionalRez(_) | DiscountedRez(_) => msg("Pay the additional rez cost?"),
+        DestinationFor { source: by } => {
+            if let Some(label) = crate::corp_extra::orders::install::terms(g, by).destination {
+                msg(label)
+            } else {
+                nested("Where should {0} be installed?", name())
+            }
+        }
+        KeepHidden => msg("Keep one card hidden"),
+        OfferRez => msg("Rez"),
+        AdvanceForTag { target } => nested(
+            "Remove 1 tag to place 1 advancement counter on {0}?",
+            g.piece(target)
+                .map_or_else(|| msg("this card"), |p| printed(p.id)),
+        ),
         DerezWithSource => nested("Derez {0} and another card?", name()),
+        AddAgenda(_) => msg("Add an agenda to your score area"),
+        PlaceCounters(counter, _) => match counter {
+            trace7_cards::orders::Counter::Advancement => msg("Advancement counters"),
+            trace7_cards::orders::Counter::Power => msg("Power counters"),
+        },
         ChooseAmount => source
             .and_then(|p| crate::corp_extra::orders::amount(g, p.uid))
             .and_then(|(a, budget)| (a.prompt)(budget))

@@ -26,7 +26,112 @@ const fn earn<const CLICKS: u8, const AMOUNT: u8>() -> Definition {
     }
 }
 
+fn may_draw(_: &crate::behavior::Context) -> Decision {
+    Decision::Choose(Choice {
+        side: Side::Corp,
+        prompt: Prompt::Message(Key("Draw a card?")),
+        yes: Branch::new(Label::Purpose("draw"), |g| g.queue(&[Effect::Draw(1)])),
+        no: Branch::new(Label::Purpose("draw"), |_| Ok(())),
+    })
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "net_analytics",
+        &Definition {
+            triggers: &[
+                when(Event::TagAvoided, may_draw),
+                when(Event::RunnerRemovedTag, may_draw),
+            ],
+            reactions: &[
+                crate::campaigns::optional_draw_order(Event::TagAvoided),
+                crate::campaigns::optional_draw_order(Event::RunnerRemovedTag),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dedicated_response_team",
+        &Definition {
+            timing: Timing {
+                smart_rez: Some(|window| window.name == "approach-server"),
+                ..Timing::DEFAULT
+            },
+            triggers: &[on(
+                Event::SuccessfulRunEnded,
+                Effect::Damage(Damage::Meat, 2),
+            )],
+            reactions: &[Reaction::new(Event::SuccessfulRunEnded, |_| None).only_if(|g| g.tagged())],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hostile_infrastructure",
+        &Definition {
+            triggers: &[on(
+                Event::CorpCardTrashedByRunner,
+                Effect::Damage(Damage::Net, 1),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ronald_five",
+        &Definition {
+            triggers: &[on(
+                Event::CorpCardTrashedByRunner,
+                Effect::LoseClicks(Side::Runner, 1),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rex_campaign",
+        &crate::campaigns::remove_publicity_campaign::<5>(),
+    ),
+    (
+        "public_support",
+        &Definition {
+            triggers: &[
+                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(3))),
+                on(Event::TurnStarted, Effect::Countdown),
+                when(Event::Emptied, |_| {
+                    Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "urban_renewal",
+        &Definition {
+            triggers: &[
+                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(3))),
+                on(Event::TurnStarted, Effect::Countdown),
+                on(Event::Emptied, Effect::TrashSelf),
+                on(Event::Emptied, Effect::Damage(Damage::Meat, 4)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "city_surveillance",
+        &Definition {
+            triggers: &[when(Event::OpponentTurnStarted, |g| {
+                if g.stats.runner_credits < 1 {
+                    return Decision::Apply(|g| g.tag(1));
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Number("Avoid {0} tag?", 1)),
+                    yes: Branch::new(Label::TakeTags(1), |g| g.tag(1)),
+                    no: Branch::new(Label::Pay, |_| Ok(()))
+                        .paying(crate::behavior::Price::credits(1)),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "breached_dome",
         &Definition {

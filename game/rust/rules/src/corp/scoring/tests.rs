@@ -651,3 +651,112 @@ fn voluntary_jack_out_and_normal_run_end_have_different_consequences() {
     g.apply(leave).unwrap();
     assert_eq!(g.runner.hand.len(), grip - 1);
 }
+
+#[test]
+fn the_corp_must_pay_for_azef_before_a_winning_score() {
+    let mut g = board();
+    g.goal = 2;
+    let agenda = install(&mut g, "azef_protocol");
+    let p = g.piece_mut(agenda).unwrap();
+    p.rezzed = false;
+    p.advancement = 3;
+    assert!(!g.actions().contains(&Action::Score(agenda)));
+    let cost = install(&mut g, "palisade");
+    g.apply(Action::Score(agenda)).unwrap();
+    assert_eq!(g.corp.points, 0);
+    assert_eq!(g.actions(), vec![Action::Select(cost)]);
+    let mut g = restore(&g);
+    let grip = g.runner.hand.len();
+    g.apply(Action::Select(cost)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == cost));
+    assert_eq!(g.corp.points, 2);
+    assert!(g.winner.is_some());
+    assert_eq!(g.runner.hand.len(), grip);
+}
+
+#[test]
+fn an_installed_program_is_spent_before_a_winning_steal() {
+    use crate::run::{Choice, Window};
+    let mut g = table();
+    g.corp.deck[0].id = id("sds_drone_deployment").unwrap();
+    g.goal = 3;
+    let resource = install(&mut g, "data_folding");
+    g.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..24 {
+        if g.run.as_ref().is_some_and(|r| r.phase == Window::Access) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let steal = Action::Encounter(Choice::Steal);
+    assert!(!g.actions().contains(&steal));
+    let program = install(&mut g, "cleaver");
+    assert!(g.actions().contains(&Action::Encounter(Choice::Leave)));
+    g.apply(steal).unwrap();
+    assert_eq!(g.actions(), vec![Action::Select(program)]);
+    assert_eq!(g.side, Runner);
+    assert!(!g.actions().contains(&Action::Select(resource)));
+    assert_eq!(g.runner.points, 0);
+    let mut g = restore(&g);
+    g.apply(Action::Select(program)).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == program));
+    assert_eq!(g.runner.points, 3);
+    assert!(g.winner.is_some());
+}
+
+#[test]
+fn adding_an_agenda_does_not_fire_its_scoring_ability() {
+    let mut g = board();
+    g.corp.hand[0].id = id("breaking_news").unwrap();
+    g.corp.hand[1].id = id("bellona").unwrap();
+    let (allowed, expensive) = (g.corp.hand[0].uid, g.corp.hand[1].uid);
+    score(&mut g, "kingmaking", 4);
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Amount(0),
+    ))
+    .unwrap();
+    assert!(!g.actions().contains(&Action::Select(expensive)));
+    let mut g = restore(&g);
+    g.apply(Action::Select(allowed)).unwrap();
+    assert_eq!(g.corp.points, 3);
+    assert_eq!(g.runner.tags, 0);
+}
+
+#[test]
+fn archives_eligibility_tracks_the_entire_turn_even_if_the_added_card_left() {
+    let mut g = board();
+    let mut card = g.corp.deck.pop().unwrap();
+    let chosen = card.uid;
+    card.id = id("offworld_office").unwrap();
+    card.faceup = false;
+    g.corp.discard.push(card);
+    let mut blocked = g.clone();
+    let hq = blocked.corp.hand[0].uid;
+    blocked.trash(hq).unwrap();
+    let card = blocked.corp.discard.pop().unwrap();
+    blocked.corp.hand.push(card);
+    let mut blocked = restore(&blocked);
+    score(&mut blocked, "regenesis", 3);
+    assert!(!blocked.actions().contains(&Action::Select(chosen)));
+    score(&mut g, "regenesis", 3);
+    let credits = g.corp.credits;
+    g.apply(Action::Select(chosen)).unwrap();
+    assert_eq!(g.corp.points, 3);
+    assert_eq!(g.corp.credits, credits);
+}
+
+#[test]
+fn power_can_go_to_either_side_but_only_on_a_powered_card() {
+    let mut g = board();
+    let powered = install(&mut g, "cleaver");
+    let empty = install(&mut g, "data_folding");
+    g.piece_mut(powered).unwrap().power = 1;
+    score(&mut g, "reboot_helium_3_deposit", 4);
+    assert!(!g.actions().contains(&Action::Select(empty)));
+    g.apply(Action::Select(powered)).unwrap();
+    let mut g = restore(&g);
+    let amount = |n| Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n));
+    assert!(!g.actions().contains(&amount(5)));
+    g.apply(amount(4)).unwrap();
+    assert_eq!(g.piece(powered).unwrap().power, 5);
+}

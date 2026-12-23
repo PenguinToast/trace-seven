@@ -22,6 +22,11 @@ pub enum Rule {
     },
     Swap(crate::selection::Swap),
     Target(crate::selection::Target),
+    TargetThenInstall {
+        target: crate::selection::Target,
+        hint: &'static str,
+        install: Install,
+    },
     ReplaceIce {
         archives: bool,
         prompt: &'static str,
@@ -29,10 +34,10 @@ pub enum Rule {
         verb: &'static str,
         decline: &'static str,
     },
-    Install {
-        prompt: &'static str,
-        free: bool,
-        after: Option<fn(Installed) -> Option<Benefit>>,
+    Install(Install),
+    InstallOrExpend {
+        install: Install,
+        expend: Install,
     },
     Reorder(fn(Reordered) -> Option<Orders>),
     Prediction {
@@ -46,11 +51,105 @@ pub enum Rule {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallPrice {
+    Standard,
+    Free,
+    /// Pay any additional costs and wait for the site before quoting ice.
+    WaiveCredits,
+    /// The effect asks for a normal site choice, then waives the price.
+    FreeAfterSelection,
+    /// Divide the allowance between installation and rez.
+    Split(i16),
+}
+
+impl InstallPrice {
+    pub fn fee(self, full: i16) -> i16 {
+        match self {
+            Self::Standard => full,
+            Self::Split(n) => (full - n).max(0),
+            _ => 0,
+        }
+    }
+
+    pub fn quote(self, full: i16) -> i16 {
+        if self == Self::FreeAfterSelection {
+            full
+        } else {
+            self.fee(full)
+        }
+    }
+}
+
+/// Printed Corp installation terms. The staged choice carries only the
+/// source and zone, so saved decisions never store card closures.
+#[derive(Debug, Clone, Copy)]
+pub struct Install {
+    pub prompt: &'static str,
+    pub destination: Option<&'static str>,
+    pub reveal: bool,
+    pub filter: Filter,
+    pub remote: bool,
+    pub price: InstallPrice,
+    pub optional: bool,
+    pub focus: bool,
+    pub purpose: bool,
+    pub quote: bool,
+    pub decline: Option<&'static str>,
+    pub hint: Option<fn(Installed) -> Option<&'static str>>,
+    pub after: Option<fn(Installed) -> Option<Benefit>>,
+    pub after_rez: Option<fn(trace7_catalog::PrintId) -> &'static [Effect]>,
+}
+
+impl Install {
+    pub const DEFAULT: Self = Self {
+        prompt: "Choose a card to install",
+        filter: Filter::Any,
+        destination: None,
+        reveal: false,
+        remote: false,
+        price: InstallPrice::Standard,
+        optional: true,
+        focus: true,
+        purpose: true,
+        quote: false,
+        decline: None,
+        hint: None,
+        after: None,
+        after_rez: None,
+    };
+}
+
+impl crate::Definition {
+    pub fn install_order(&self, expended: bool) -> Option<&'static Install> {
+        match self.order_rule? {
+            Rule::Install(install) | Rule::TargetThenInstall { install, .. } => Some(install),
+            Rule::InstallOrExpend { install, expend } => {
+                Some(if expended { expend } else { install })
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Filter {
+    Any,
+    AssetOrUpgrade,
+    Facedown,
+    Barrier,
+    Ice,
+    Root,
+}
+
 pub struct Installed {
     pub tags: u8,
 }
 
 pub enum Benefit {
+    RezFree,
+    WaiveRezCredits,
+    OfferTagForAdvancement,
     PreventScore,
     Advance(i16),
 }
@@ -157,6 +256,35 @@ pub enum Orders {
         target: u32,
     },
     ChooseAmount,
+    PlaceCounters(Counter, u8),
+    AddAgenda(AgendaSource),
+    InstallSeveral {
+        origin: Origin,
+        left: u8,
+    },
+    KeepHidden,
+    AdvanceForTag {
+        target: u32,
+    },
+    OfferRez,
+    DivideDiscount {
+        total: i16,
+        full: i16,
+    },
+    DiscountedRez(i16),
+    ConfirmAdditionalRez(i16),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AgendaSource {
+    Hand { max_points: i16 },
+    FacedownArchives { unchanged: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Counter {
+    Advancement,
+    Power,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +293,11 @@ pub enum Origin {
     Top(u8),
     HandOrArchives,
     Score,
+    Archives,
+    /// A mandatory search, including the selected copy in the shuffle.
+    Deck,
+    /// A voluntary search sets the copy aside before shuffling.
+    Search,
 }
 
 /// Searches have different disclosure and failure rules even when they

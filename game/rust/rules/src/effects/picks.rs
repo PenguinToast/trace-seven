@@ -15,6 +15,9 @@ impl Game {
     /// can submit a prefix only if the prompt permits declining the rest.
     pub fn picks_remaining(&self) -> Option<usize> {
         match self.prompt?.effect {
+            Effect::StackFromGrip(n) => usize::from(n)
+                .min(self.runner.hand.len())
+                .checked_sub(self.selected.len()),
             Effect::ToGrip(rule) => grip::remaining(self, rule),
             Effect::SelectRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;

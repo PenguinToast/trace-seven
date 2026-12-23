@@ -172,8 +172,15 @@ pub(crate) fn heap_programs(g: &Game) -> impl Iterator<Item = &Piece> {
 }
 
 pub(super) fn install_from_heap(g: &mut Game, source: Uid) -> Result<()> {
+    let terms = g
+        .piece(source)
+        .and_then(|p| crate::definition(p.id))
+        .and_then(|d| d.heap_install)
+        .ok_or(INVALID)?;
+    g.runner_state.install_discount = terms.discount;
     // Costs and their reactions may have changed the public candidate pool.
     if heap_programs(g).next().is_none() {
+        g.runner_state.install_discount = 0;
         return Ok(());
     }
     interrupt(g, Pending::HeapProgram { source })
@@ -187,6 +194,12 @@ pub(super) fn search(g: &mut Game, source: Uid) -> Result<()> {
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     let pick = |p: &Piece| Action::Runner(Choice::Pick(p.uid));
     match pending {
+        Pending::TradeProgram { .. } => out.extend(
+            g.rig
+                .iter()
+                .filter(|p| p.faceup && p.id.card().kind == Kind::Program)
+                .map(pick),
+        ),
         Pending::HeapProgram { .. } => out.extend(heap_programs(g).map(pick)),
         Pending::ProgramSearch { .. } => {
             let mut eligible = programs(g).collect::<Vec<_>>();
@@ -220,6 +233,13 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
 
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
+        (Pending::TradeProgram { source, index }, Choice::Pick(uid)) => {
+            finish(g)?;
+            // The program is a cost of another card. Only that card's
+            // subsequent self-trash counts for observers of self-trash costs.
+            g.queue.push(Task::PayTrade { source, index });
+            g.trash_by(Runner, *uid)
+        }
         (Pending::HeapProgram { .. }, Choice::Pick(uid)) => {
             if !heap_programs(g).any(|p| p.uid == *uid) {
                 return Err(INVALID);

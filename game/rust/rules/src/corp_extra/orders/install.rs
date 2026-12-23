@@ -1,0 +1,173 @@
+//! Stage the physical copy separately from its destination. Replacements,
+//! install reactions and any follow-up rez must finish before the next pick.
+use super::*;
+use crate::run;
+use cards::orders::{Benefit, Filter, Install, Installed};
+
+pub(crate) fn terms(g: &Game, source: Uid) -> &'static Install {
+    g.piece(source)
+        .and_then(|p| definition(p.id))
+        .and_then(|d| d.install_order(g.corp.discard.iter().any(|p| p.uid == source)))
+        .unwrap_or(&Install::DEFAULT)
+}
+
+fn sites<'a>(
+    g: &'a Game,
+    spec: &'static Install,
+    p: &'a Piece,
+) -> impl Iterator<Item = (&'a str, i16)> + 'a {
+    g.install_destinations(p)
+        .filter(|(id, _)| !spec.remote || !run::central(id))
+}
+
+pub(crate) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Action>) {
+    let spec = terms(g, source);
+    let pick = |p: &Piece| {
+        let card = p.id.card();
+        let allowed = match spec.filter {
+            Filter::Any => true,
+            Filter::Facedown => !p.faceup,
+            Filter::Ice => card.kind == Kind::Ice,
+            Filter::AssetOrUpgrade => matches!(card.kind, Kind::Asset | Kind::Upgrade),
+            Filter::Barrier => card.kind == Kind::Ice && card.has_subtype("barrier"),
+            Filter::Root => card.kind != Kind::Ice,
+        };
+        (allowed && sites(g, spec, p).next().is_some()).then_some(Action::Select(p.uid))
+    };
+    match origin {
+        Hand => out.extend(g.corp.hand.iter().filter_map(pick)),
+        Archives => out.extend(g.corp.discard.iter().filter_map(pick)),
+        HandOrArchives => out.extend(g.corp.hand.iter().chain(&g.corp.discard).filter_map(pick)),
+        Top(n) => out.extend(g.corp.deck.iter().take(n.into()).filter_map(pick)),
+        Deck | Search => {
+            let mut cards = g.corp.deck.iter().collect::<Vec<_>>();
+            cards.sort_by_key(|p| p.id.name());
+            out.extend(cards.into_iter().filter_map(pick));
+        }
+        Score => return,
+    }
+    if spec.optional {
+        out.push(Action::Answer(false));
+    }
+}
+
+pub(super) fn destinations(g: &Game, source: Uid, uid: Uid, out: &mut Vec<Action>) {
+    let spec = terms(g, source);
+    if let Some(p) = g.piece(uid) {
+        out.extend(sites(g, spec, p).map(|(server, cost)| Action::Install {
+            uid,
+            server: Some(server.to_owned()),
+            cost: spec.price.quote(cost),
+        }));
+    }
+}
+
+pub(super) fn choose(g: &mut Game, source: Uid, uid: Uid, origin: Origin) -> Result<()> {
+    if terms(g, source).reveal {
+        let id = g.piece(uid).ok_or("Missing revealed card")?.id;
+        g.revealed.push(id);
+    }
+    if origin == Score {
+        let p = g.take_scored(crate::Side::Runner, uid)?;
+        g.corp.resolving.push(p);
+    }
+    if origin == Search {
+        let p = g.take(uid)?;
+        g.corp.resolving.push(p);
+    }
+    if matches!(origin, Deck | Search) {
+        g.shuffle(Corp);
+    }
+    ask(g, uid, DestinationFor { source })
+}
+
+/// A finite discount waives only credits. Preserve the printed additional
+/// cost and disclose the installed copy if the Corp cannot or will not rez it.
+pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool>) -> Result<()> {
+    let Some(p) = installed(g).find(|p| p.uid == target && !p.rezzed) else {
+        return Ok(());
+    };
+    let id = p.id;
+    if answer.is_none() && g.rez_cost(target).is_some() {
+        return ask(g, target, ConfirmAdditionalRez(allowance));
+    }
+    let price = if id.card().kind == Kind::Ice {
+        g.ice_rez_cost(p)
+    } else {
+        id.card().cost
+    };
+    if answer != Some(false)
+        && id.card().kind != Kind::Agenda
+        && let Some(base) = price
+        && let cost = (base - allowance).max(0)
+        && g.rez_minimum(id, cost)
+            .is_ok_and(|minimum| minimum <= g.corp.credits)
+    {
+        g.begin_rez(target, cost)
+    } else {
+        g.revealed.push(id);
+        Ok(())
+    }
+}
+
+/// Fixed destinations and player-picked destinations commit identically.
+pub(in crate::corp_extra) fn install_at(
+    g: &mut Game,
+    source: Uid,
+    target: Uid,
+    server: String,
+) -> Result<()> {
+    let spec = terms(g, source);
+    let p = g.piece(target).ok_or("Missing install target")?;
+    let (_, cost) = sites(g, spec, p)
+        .find(|(id, _)| *id == server)
+        .ok_or("Invalid install destination")?;
+    if spec.after.is_some() || spec.after_rez.is_some() {
+        g.effects(Corp, source, &[rule(AfterInstall { target })])?;
+    }
+    if let cards::orders::InstallPrice::Split(discount) = spec.price {
+        return g.install_and_rez(target, server, cost, discount);
+    }
+    g.install_corp(target, server, spec.price.fee(cost))
+}
+
+pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
+    let spec = terms(g, source);
+    let Some(p) = installed(g).find(|p| p.uid == target) else {
+        return Ok(());
+    };
+    if p.rezzed
+        && let Some(rezzed) = spec.after_rez
+    {
+        let effects = rezzed(p.id);
+        return g.effects(Corp, source, effects);
+    }
+    let Some(then) = spec.after else {
+        return Ok(());
+    };
+    match then(Installed {
+        tags: g.runner.tags,
+    }) {
+        Some(Benefit::WaiveRezCredits) if !p.rezzed => {
+            if g.rez_cost(target).is_some() {
+                ask(g, target, OfferRez)?;
+            } else {
+                g.rez(target, 0)?;
+            }
+        }
+        Some(Benefit::RezFree) if !p.rezzed => {
+            if p.id.card().kind == Kind::Agenda {
+                g.revealed.push(p.id);
+            } else {
+                g.rez(target, 0)?
+            }
+        }
+        Some(Benefit::OfferTagForAdvancement) if g.runner.tags > 0 => {
+            ask(g, source, AdvanceForTag { target })?
+        }
+        Some(Benefit::PreventScore) => g.piece_mut(target).unwrap().cannot_score = Some(g.serial),
+        Some(Benefit::Advance(n)) => g.piece_mut(target).unwrap().advancement += n,
+        _ => {}
+    }
+    Ok(())
+}

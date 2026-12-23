@@ -71,30 +71,34 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let run = active(g)?;
     let mut pending = Vec::new();
     let identity = &g.runner.identity;
-    if run.server == "hq"
-        && !g.successful.iter().any(|server| server == "hq")
-        && g.matches_trigger(identity, Event::FirstHqSuccess)
-    {
-        pending.push(Trigger {
-            uid: identity.uid,
-            event: RunEvent::Emit(Event::FirstHqSuccess),
-        });
-    }
+    let first_hq = run.server == "hq" && !g.successful.iter().any(|server| server == "hq");
+    let first_central = central(&run.server) && !g.successful.iter().any(|s| central(s));
     // Follow active-card order. An installed run source keeps its rig slot,
     // while a resolving event follows the rig.
     let event_source = run
         .source
         .and_then(|uid| g.piece(uid))
         .filter(|p| p.id.card().kind == Kind::Event);
-    for p in g.rig.iter().filter(|p| p.faceup).chain(event_source) {
+    for p in std::iter::once(identity)
+        .chain(g.rig.iter().filter(|p| p.faceup))
+        .chain(event_source)
+    {
         pending.extend(routes::offer_access(g, run, p));
         for event in [
             Event::SuccessfulRun,
             Event::SuccessfulCentral,
+            Event::FirstCentralSuccess,
+            Event::SuccessfulHq,
+            Event::SuccessfulRd,
             Event::FirstSuccessfulRun,
+            Event::FirstHqSuccess,
         ] {
             if (event != Event::SuccessfulCentral || central(&run.server))
+                && (event != Event::FirstCentralSuccess || first_central)
+                && (event != Event::SuccessfulHq || run.server == "hq")
+                && (event != Event::SuccessfulRd || run.server == "rd")
                 && (event != Event::FirstSuccessfulRun || g.successful.is_empty())
+                && (event != Event::FirstHqSuccess || first_hq)
                 && g.matches_trigger(p, event)
             {
                 pending.push(Trigger {
@@ -191,12 +195,27 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
         });
     }
     let successful = run.successful;
+    // Match now, before a Runner run-end ability changes the tag count.
+    // Resolve only after all of the active player's abilities have finished.
+    let mut corp_end = Vec::new();
+    if successful {
+        let event = Event::SuccessfulRunEnded;
+        for p in g.servers.iter().flat_map(|s| &s.root) {
+            if p.rezzed && g.matches_trigger(p, event) {
+                corp_end.push(Trigger {
+                    uid: p.uid,
+                    event: RunEvent::Emit(event),
+                });
+            }
+        }
+    }
     if run.index > 0 {
         g.accessed_turn = Some(g.serial);
     }
     let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
     let run = current(g)?;
     run.open(Window::RunEnd);
+    run.corp_end = corp_end;
     run.credits = 0;
     run.boosts.clear();
     run.weakened = 0;

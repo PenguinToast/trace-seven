@@ -133,6 +133,7 @@ impl Slot {
             p.installed = details.installed.unwrap_or(serial);
             p.rezzed = details.rezzed.unwrap_or(p.rezzed);
         }
+        p.faceup = !p.rezzed && p.installs_faceup();
         Ok(p)
     }
 }

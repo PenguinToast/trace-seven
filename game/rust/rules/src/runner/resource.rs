@@ -88,7 +88,7 @@ fn discard(g: &mut Game, mut selected: Vec<Uid>, count: usize) -> Result<()> {
         p.faceup = false;
         p.runner_seen = false;
         g.rotate(&mut p);
-        g.corp.discard.push(p);
+        g.discard_card(p);
     }
     Ok(())
 }
@@ -102,10 +102,7 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
             }
             Ok(())
         }
-        RemoveTags(n) => {
-            g.runner.tags = g.runner.tags.saturating_sub(n);
-            Ok(())
-        }
+        RemoveTags(n) => g.remove_tags_by(Runner, n),
         Sabotage(n) => sabotage(g, uid, n),
         DrawSabotage { .. } => ask(g, uid, Question::Offer(e)),
         PowerSabotage(_) if g.piece(uid).is_some_and(|p| p.power > 0) => {

@@ -105,8 +105,82 @@ impl Game {
             .filter(|p| p.rezzed && self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
+        if sources.len() > 1 && matches!(event, Event::RunnerRemovedTag | Event::TagAvoided) {
+            self.queue.push(Task::Triggers {
+                event,
+                sources,
+                offered: None,
+                observers: Vec::new(),
+            });
+            return Ok(());
+        }
         for source in sources.into_iter().rev() {
             self.trigger(source, event)?;
+        }
+        Ok(())
+    }
+
+    /// Capture the simultaneous observers before moving the target. Its
+    /// own active text can react to leaving play, even when the Runner
+    /// has another reaction to finish before the Corp orders these.
+    pub(crate) fn corp_trash_observers(&mut self, uid: Uid) -> Result<()> {
+        use Event::*;
+        let first_installed = self.runner_state.trashed_installed_corp != Some(self.serial)
+            && self.installed().any(|p| p.uid == uid);
+        if first_installed {
+            self.runner_state.trashed_installed_corp = Some(self.serial);
+        }
+        let first_interference = !self.stolen_this_turn && !self.trashed_corp_this_turn;
+        let mut sources = Vec::new();
+        let mut observers = Vec::new();
+        // Intrinsic trash abilities precede the active sources. A card
+        // retaining an ordinary observer on itself follows those sources.
+        let departing = self.piece(uid).filter(|p| p.rezzed);
+        if departing.is_some_and(|p| self.matches_trigger(p, TrashedRezzedByRunner)) {
+            sources.push(uid);
+            observers.push((uid, TrashedRezzedByRunner));
+        }
+        let roots = self
+            .servers
+            .iter()
+            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .filter(|p| p.rezzed && p.uid != uid);
+        let agendas = self
+            .corp
+            .scored
+            .iter()
+            .filter(|_| self.active == Side::Runner);
+        for card in std::iter::once(&self.corp.identity)
+            .chain(roots)
+            .chain(agendas)
+            .chain(departing)
+        {
+            let event = if first_installed && self.matches_trigger(card, FirstInstalledCorpTrash) {
+                FirstInstalledCorpTrash
+            } else if first_interference && self.matches_trigger(card, FirstInterference) {
+                FirstInterference
+            } else if self.matches_trigger(card, CorpCardTrashedByRunner) {
+                CorpCardTrashedByRunner
+            } else {
+                continue;
+            };
+            if event != CorpCardTrashedByRunner {
+                observers.push((card.uid, event));
+            }
+            sources.push(card.uid);
+        }
+        match &sources[..] {
+            [] => (),
+            [source] => self.trigger(
+                *source,
+                matched(CorpCardTrashedByRunner, *source, &observers),
+            )?,
+            _ => self.queue.push(Task::Triggers {
+                event: CorpCardTrashedByRunner,
+                sources,
+                offered: None,
+                observers,
+            }),
         }
         Ok(())
     }
@@ -137,12 +211,16 @@ impl Game {
         )
     }
 
-    // Capture all Corp-controlled observers together, wherever the agenda
-    // was scored. They are ordered only after the active Runner has resolved.
+    // Capture installed and scored Corp abilities together. They are
+    // ordered only after the active Runner has resolved.
     pub(super) fn queue_corp_observers(&mut self) {
         let event = Event::OpponentTurnStarted;
         let sources: Vec<_> = self
-            .corp_scored_observers()
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed)
+            .chain(self.corp_scored_observers())
             .filter(|p| self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
@@ -171,7 +249,9 @@ impl Game {
         mut sources: Vec<Uid>,
         observers: Vec<(Uid, Event)>,
     ) -> Result<()> {
-        sources.retain(|uid| self.active_source(*uid).is_some());
+        if event != Event::CorpCardTrashedByRunner {
+            sources.retain(|uid| self.active_source(*uid).is_some());
+        }
         if sources.is_empty() {
             return Ok(());
         }

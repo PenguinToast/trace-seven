@@ -4,6 +4,10 @@ use crate::{Action, Game, Piece, Side, corp_extra, definition, pay};
 use trace7_cards::{Ability, Cost, ability::Requirement};
 
 impl Game {
+    pub fn trashed_program(&self) -> bool {
+        self.runner_state.trashed_program
+    }
+
     pub fn installed_resource(&self) -> bool {
         self.rig
             .iter()
@@ -13,6 +17,7 @@ impl Game {
     pub(crate) fn ability_counters(&self, p: &Piece) -> trace7_cards::ability::Counters {
         trace7_cards::ability::Counters {
             runner_resource: self.installed_resource(),
+            trashed_program: self.trashed_program(),
             credits: p.credits,
             viruses: p.virus,
             installed_hq: self.installed_hq,
@@ -30,6 +35,14 @@ impl Game {
             Requirement::Untagged => self.runner.tags == 0,
             Requirement::Tagged => self.runner.tags > 0,
             Requirement::DuringRun => self.run.is_some(),
+            Requirement::InstalledIce => self
+                .run
+                .as_ref()
+                .and_then(|r| r.ice)
+                .is_some_and(|uid| self.installed().any(|p| p.uid == uid && p.rezzed)),
+            Requirement::ApproachingRezzed(kind) => corp_extra::selection::approached(self)
+                .and_then(|uid| self.piece(uid))
+                .is_some_and(|p| p.rezzed && p.id.card().has_subtype(kind)),
             Requirement::OncePerRun => self
                 .run
                 .as_ref()
@@ -47,7 +60,15 @@ impl Game {
             Requirement::Rd => {
                 !self.corp.deck.is_empty() || self.manual_windows[Side::Corp as usize]
             }
+            Requirement::Grip => !self.runner.hand.is_empty(),
             Requirement::Heap => !self.runner.discard.is_empty(),
+            Requirement::ProgramTrade => {
+                self.trashed_program()
+                    || self
+                        .rig
+                        .iter()
+                        .any(|p| p.faceup && p.id.card().kind == crate::Kind::Program)
+            }
             Requirement::HeapProgram => crate::runner::heap_programs(self).next().is_some(),
             Requirement::Stack => !self.runner.deck.is_empty(),
             Requirement::CanCharge => self.rig.iter().any(|p| p.power > 0),
@@ -86,6 +107,7 @@ impl Game {
             }
             (Side::Corp, Cost::RemoveTag) => self.runner.tags > 0,
             (Side::Runner, Cost::Power(n)) => source.power >= i16::from(n),
+            (Side::Runner, Cost::Virus(n)) => source.virus >= i16::from(n),
             (Side::Runner, Cost::Pay(n) | Cost::TrashAndPay(n)) => {
                 n == 0 || (n > 0 && n <= pay::ability(self, source.uid))
             }

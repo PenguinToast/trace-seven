@@ -2,6 +2,138 @@ use super::*;
 use trace7_cards::Subroutine;
 
 #[test]
+fn returning_grip_copies_stages_a_private_order_across_recovery() {
+    let mut g = table();
+    install(&mut g, "data_loop");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let order = [g.runner.hand[2].uid, g.runner.hand[0].uid];
+    assert_eq!(g.picks_remaining(), Some(2));
+    let mut batch = g.clone();
+    batch.apply_picks(order.to_vec()).unwrap();
+    g.apply(Action::Select(order[0])).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.picks_remaining(), Some(1));
+    assert!(!g.actions().contains(&Action::Select(order[0])));
+    assert!(crate::view::view(&g, Corp, &[])["pickGroup"].is_null());
+    g.apply(Action::Select(order[1])).unwrap();
+    for state in [&batch, &g] {
+        assert_eq!([state.runner.deck[0].uid, state.runner.deck[1].uid], order);
+        assert_eq!(state.picks_remaining(), None);
+    }
+}
+
+#[test]
+fn credit_lock_covers_run_credits_and_ends_on_jack_out() {
+    let mut g = table();
+    g.bad_pub = 1;
+    let pool = g.runner.credits;
+    install(&mut g, "rsvp");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(crate::pay::ordinary(&g), pool + 1);
+    pass(&mut g, Window::Movement);
+    let mut g = restore(&g);
+    assert_eq!(crate::pay::ordinary(&g), 0);
+    assert!(crate::pay::debit(&mut g, 1).is_err());
+    pass(&mut g, Window::JackOut);
+    g.apply(Encounter(Choice::JackOut)).unwrap();
+    assert_eq!(crate::pay::ordinary(&g), pool);
+}
+
+#[test]
+fn temporary_negative_grip_limit_flatlines_only_at_discard() {
+    let mut g = table();
+    g.runner.core = 4;
+    install(&mut g, "gyri_labyrinth");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    pass(&mut g, Window::JackOut);
+    g.apply(Encounter(Choice::JackOut)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(crate::runner::grip_limit(&g), -1);
+    assert!(g.winner.is_none());
+    g.discard_step().unwrap();
+    assert_eq!(g.winner, Some(Corp));
+}
+
+#[test]
+fn discounted_rez_keeps_the_price_private_and_rechecks_the_credit_alternative() {
+    let mut g = table();
+    let ice = install(&mut g, "biawak");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    g.corp.credits = 4;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachIce);
+    g.apply(Continue).unwrap();
+    let rez = Action::Rez { uid: ice, cost: 14 };
+    assert!(!g.actions().contains(&rez));
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("offworld_office").unwrap();
+    agenda.faceup = true;
+    let chosen = agenda.uid;
+    g.corp.scored.push(agenda);
+    g.corp.points = 2;
+    let mut wealthy = g.clone();
+    wealthy.corp.credits = 14;
+    wealthy.apply(rez.clone()).unwrap();
+    wealthy.apply(Action::Answer(false)).unwrap();
+    assert_eq!((wealthy.corp.points, wealthy.corp.credits), (2, 0));
+    assert!(wealthy.piece(ice).unwrap().rezzed);
+
+    g.apply(rez).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(chosen)]);
+    assert!(g.apply(Action::Answer(false)).is_err());
+    assert!(!g.piece(ice).unwrap().rezzed);
+    assert!(
+        !crate::view::view(&g, Runner, &[])
+            .to_string()
+            .contains("biawak")
+    );
+    g.apply(Action::Select(chosen)).unwrap();
+    assert_eq!((g.corp.points, g.corp.credits), (0, 0));
+    assert!(g.piece(ice).unwrap().rezzed);
+    assert_eq!(g.corp.removed[0].uid, chosen);
+}
+
+#[test]
+fn mandatory_rez_cost_is_not_waived_by_a_zero_credit_quote() {
+    let mut g = table();
+    let source = install(&mut g, "bloop");
+    g.piece_mut(source).unwrap().rezzed = false;
+    let target = install(&mut g, "pulse");
+    g.begin_rez(source, 0).unwrap();
+    assert_eq!(g.actions(), [Action::Select(target)]);
+    let mut g = restore(&g);
+    g.apply(Action::Select(target)).unwrap();
+    let ice = g.piece(target).unwrap();
+    assert!(!ice.rezzed && ice.runner_seen);
+    assert!(g.piece(source).unwrap().rezzed);
+}
+
+#[test]
+fn run_grants_do_not_modify_the_granting_card_or_later_runs() {
+    let mut g = table();
+    let inner = install(&mut g, "red_tape");
+    let outer = install(&mut g, "sensei");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    assert_eq!(live_subroutines(&g, g.piece(outer).unwrap()).count(), 1);
+    assert_eq!(live_subroutines(&g, g.piece(inner).unwrap()).count(), 1);
+    let mut g = restore(&g);
+    pass(&mut g, Window::EncounterIce);
+    let run = active(&g).unwrap();
+    assert_eq!(run.ice, Some(inner));
+    assert_eq!(run.subs.len(), 2);
+    assert!(!run.subs[0].granted && run.subs[1].granted);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    assert!(g.run.is_none());
+    assert_eq!(live_subroutines(&g, g.piece(inner).unwrap()).count(), 1);
+}
+
+#[test]
 fn installed_trash_respects_chooser_and_a_shared_encounter_limit() {
     let mut g = table();
     install(&mut g, "sorocaban_blade");

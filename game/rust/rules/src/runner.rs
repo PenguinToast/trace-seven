@@ -12,8 +12,8 @@ pub(crate) use depths::{after, mode_warning};
 mod reactions;
 mod returns;
 pub use reactions::{Trigger, notify, triggers};
-pub(crate) use reactions::{after_break, interrupt, trashed};
-pub(crate) use reactions::{ice_rezzed, installed_trash};
+pub(crate) use reactions::{after_break, interrupt, notify_host, notify_on, trashed};
+pub(crate) use reactions::{ice_rezzed, observe, played};
 pub use returns::AfterInstall;
 pub(crate) use returns::discount;
 mod routes;
@@ -40,6 +40,9 @@ const INVALID: &str = "That action is unavailable";
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
+    /// Public physical targets remain attached across swaps and derezzes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) marked_ice: Vec<(Uid, Uid)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fully_broken: Option<u32>,
     pub(crate) first_core: Option<u32>,
@@ -53,6 +56,10 @@ pub struct State {
     pub(crate) event_played: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) event_trashed: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) trashed_installed: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) trashed_program: bool,
     /// A heap install may still need a host or replacement choices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) heap_install: Option<Uid>,
@@ -75,8 +82,14 @@ pub struct State {
     basic_draws: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) draw_turn: Option<u32>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) draw_blocked: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) hand_penalty: i16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) trashed_own: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) trashed_installed_corp: Option<u32>,
     pub(crate) installed_program: Option<u32>,
     pub(crate) installed_hardware: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,6 +106,10 @@ pub enum Pending {
     },
     HeapProgram {
         source: Uid,
+    },
+    TradeProgram {
+        source: Uid,
+        index: usize,
     },
     Charge {
         source: Uid,
@@ -120,6 +137,9 @@ pub enum Pending {
         after_install: AfterInstall,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cards: Option<trace7_cards::selection::GripInstall>,
+    },
+    MarkIce {
+        source: Uid,
     },
     Mark {
         source: Uid,
@@ -236,8 +256,12 @@ pub(crate) fn bonuses(g: &Game) -> impl Iterator<Item = Modifier> + '_ {
 }
 
 pub fn hand_size(g: &Game) -> usize {
+    grip_limit(g).max(0) as usize
+}
+
+pub(crate) fn grip_limit(g: &Game) -> i16 {
     let bonus: i16 = g.runner_hand_sources().map(|(_, n)| n).sum();
-    (5 - i16::from(g.runner.core) + bonus).max(0) as usize
+    (5 - i16::from(g.runner.core) + bonus).saturating_sub(g.runner_state.hand_penalty)
 }
 
 pub fn link(g: &Game) -> i16 {
@@ -281,6 +305,7 @@ pub fn basic_draw(g: &mut Game) -> Result<usize> {
 fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
     let can_pay = match ability.cost {
         Cost::Click(n) | Cost::ClickAndTrash(n) => n <= g.runner.clicks,
+        Cost::ClickAndPay(n) => g.runner.clicks > 0 && crate::pay::ordinary(g) >= n,
         Cost::ClickPower(n) => g.runner.clicks > 0 && p.power >= i16::from(n),
         _ => false,
     };
@@ -307,8 +332,10 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             | Pending::Order { .. }
             | Pending::Virus { .. }
             | Pending::Grip { .. }
+            | Pending::MarkIce { .. }
             | Pending::Swap { .. } => reactions::options(g, pending, out),
-            Pending::HeapProgram { .. }
+            Pending::TradeProgram { .. }
+            | Pending::HeapProgram { .. }
             | Pending::ProgramSearch { .. }
             | Pending::Charge { .. }
             | Pending::ChargeInstalled { .. }
@@ -361,11 +388,13 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
 pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
     match g.runner_pending.as_ref() {
         Some(
-            Pending::Swap { first: Some(_), .. }
+            Pending::MarkIce { .. }
+            | Pending::Swap { first: Some(_), .. }
             | Pending::Charge {
                 optional: false, ..
             }
             | Pending::Return { .. }
+            | Pending::TradeProgram { .. }
             | Pending::Host { .. },
         ) => true,
         Some(Pending::Discount { .. } | Pending::HeapProgram { .. }) => g
@@ -419,9 +448,6 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
         return install::begin(g, piece);
     }
     crate::pay::event_pay(g, price)?;
-    if piece.id.card().has_subtype("run") && !additional_run_cost(&piece) {
-        g.runner_state.played_run = Some(g.serial);
-    }
     g.play_card(piece)?;
     g.after_action()
 }
@@ -447,6 +473,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         g.effects(Runner, uid, extra.effects)?;
     }
     match ability.cost {
+        Cost::ClickAndPay(n) => crate::pay::debit(g, n)?,
         Cost::ClickAndTrash(_) => g.trash_as_cost(uid)?,
         Cost::ClickPower(n) => {
             let p = g.piece_mut(uid).ok_or(INVALID)?;
@@ -483,8 +510,10 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             | Pending::Order { .. }
             | Pending::Virus { .. }
             | Pending::Grip { .. }
+            | Pending::MarkIce { .. }
             | Pending::Swap { .. } => reactions::resume(g, pending, choice),
-            Pending::HeapProgram { .. }
+            Pending::TradeProgram { .. }
+            | Pending::HeapProgram { .. }
             | Pending::ProgramSearch { .. }
             | Pending::Charge { .. }
             | Pending::ChargeInstalled { .. }
@@ -505,7 +534,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         Action::RemoveTag if g.runner.tags > 0 && crate::pay::remove_tag(g) >= 2 => {
             g.spend(Runner, 1)?;
             crate::pay::pay_remove_tag(g, 2)?;
-            g.runner.tags -= 1;
+            g.remove_tags_by(Runner, 1)?;
             g.after_action()
         }
         _ => Err(INVALID),
@@ -544,6 +573,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
+        RunnerEffect::MarkIce => reactions::mark_ice(g, uid),
         RunnerEffect::OptionalRunMark => reactions::interrupt(g, Pending::Mark { source: uid }),
         RunnerEffect::OptionalTrashGain(amount) => reactions::interrupt(
             g,

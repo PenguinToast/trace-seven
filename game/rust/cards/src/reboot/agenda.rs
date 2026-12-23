@@ -6,6 +6,22 @@ use crate::trace::{Bid, Trace};
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_license_acquisition",
+        &crate::historical::agenda::license::<2>(),
+    ),
+    (
+        "reboot_helium_3_deposit",
+        &crate::historical::agenda::helium::<4>(),
+    ),
+    (
+        "reboot_award_bait",
+        &crate::historical::agenda::award_bait::<3>(),
+    ),
+    (
+        "reboot_project_wotan",
+        &crate::historical::agenda::wotan::<6>(),
+    ),
+    (
         "reboot_firmware_updates",
         &crate::historical::agenda::firmware::<5>(),
     ),

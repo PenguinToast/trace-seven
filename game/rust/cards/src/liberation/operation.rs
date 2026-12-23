@@ -2,9 +2,30 @@ use crate::behavior::{
     Branch, Choice, Context, Count, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms,
     Prompt, when,
 };
+use crate::orders::{Benefit, Install, Rule};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "greasing_the_palm",
+        &Definition {
+            play: &[Effect::Gain(5), order(Orders::InstallFrom(Origin::Hand))],
+            order_rule: Some(&Rule::Install(Install {
+                focus: false,
+                quote: true,
+                prompt: "Install a card from HQ?",
+                decline: Some("Skip install"),
+                hint: Some(|state| {
+                    (state.tags > 0).then_some(
+                        "Then you may remove 1 tag to place an advancement counter on it.",
+                    )
+                }),
+                after: Some(|s| (s.tags > 0).then_some(Benefit::OfferTagForAdvancement)),
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "armed_asset_protection",
         &Definition {

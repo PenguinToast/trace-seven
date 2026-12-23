@@ -2,13 +2,15 @@
 //! pipeline. Looking at cards is not a public reveal. Only the acting
 //! side gets the selection menu, and the chosen order survives a save.
 use super::{Action, Effect, Game, Kind, Piece, Result, Uid, definition};
-use crate::{Side::Corp, cards, corp::install::fits};
+use crate::{Side::Corp, cards};
+pub(crate) mod install;
 use cards::{
     CorpEffect,
     Orders::{self, *},
     Origin::{self, *},
-    orders::{Amount, Benefit, Budget, Installed, Reordered, Rule},
+    orders::{Amount, Budget, Reordered, Rule},
 };
+pub(super) use install::install_at;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +18,7 @@ pub enum Choice {
     Amount(i16),
     Predict(Kind),
     MoveTo(String),
+    Shuffle,
 }
 
 fn site(g: &Game, source: Uid) -> Option<&crate::Server> {
@@ -90,39 +93,52 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
     g.effects(Corp, source, &quote.then)
 }
 
-fn install_options(g: &Game, origin: Origin, out: &mut Vec<Action>) {
-    let pick = |p: &Piece| {
-        if fits(p, "new") {
-            Some(Action::Select(p.uid))
-        } else {
-            None
-        }
-    };
-    match origin {
-        Hand => out.extend(g.corp.hand.iter().filter_map(pick)),
-        HandOrArchives => out.extend(g.corp.hand.iter().chain(&g.corp.discard).filter_map(pick)),
-        Top(n) => out.extend(g.corp.deck.iter().take(n.into()).filter_map(pick)),
-        Score => return,
-    }
-    out.push(Action::Answer(false));
-}
-
 pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action>) {
     use Action::{Answer, CorpChoice, Select};
     match order {
-        InstallFrom(origin) => install_options(g, origin, out),
-        DestinationFor { source: by } => {
-            let free = matches!(printed(g, by), Some(Rule::Install { free: true, .. }));
-            if let Some(p) = g.piece(source) {
-                out.extend(
-                    g.install_destinations(p)
-                        .map(|(server, cost)| Action::Install {
-                            uid: p.uid,
-                            server: Some(server.to_owned()),
-                            cost: if free { 0 } else { cost },
-                        }),
-                );
+        InstallFrom(origin) | InstallSeveral { origin, .. } => {
+            install::options(g, source, origin, out);
+            if origin == Search {
+                out.push(CorpChoice(Choice::Shuffle));
             }
+        }
+        DestinationFor { source: by } => install::destinations(g, by, source, out),
+        AdvanceForTag { .. } => out.extend([Answer(true), Answer(false)]),
+        KeepHidden => out.extend(g.corp.hand.iter().map(|p| Select(p.uid))),
+        DivideDiscount { total, full } => {
+            let preferred = total.min(full);
+            let minimum = (full - g.corp.credits).max(0);
+            out.push(CorpChoice(Choice::Amount(preferred)));
+            out.extend(
+                (minimum..=total)
+                    .filter(|n| *n != preferred)
+                    .map(|n| CorpChoice(Choice::Amount(n))),
+            );
+        }
+        AddAgenda(source) => {
+            use cards::orders::AgendaSource;
+            let (pile, limit, hidden) = match source {
+                AgendaSource::Hand { max_points } => (&g.corp.hand, max_points, false),
+                AgendaSource::FacedownArchives { unchanged } => {
+                    if unchanged && g.added_archives {
+                        return;
+                    }
+                    (&g.corp.discard, i16::MAX, true)
+                }
+            };
+            out.extend(
+                pile.iter()
+                    .filter(|p| {
+                        (!hidden || !p.faceup)
+                            && p.id.card().kind == Kind::Agenda
+                            && p.id.card().points.unwrap_or(0) <= limit
+                    })
+                    .map(|p| Select(p.uid)),
+            );
+            out.push(Answer(false));
+        }
+        PlaceCounters(_, max) => {
+            out.extend((0..=i16::from(max)).map(|n| CorpChoice(Choice::Amount(n))));
         }
         ChooseAmount => {
             if let Some((printed, budget)) = amount(g, source) {
@@ -203,59 +219,11 @@ fn ask(g: &mut Game, source: Uid, e: Orders) -> Result<()> {
     if choices.is_empty()
         || (choices == [Action::Answer(false)]
             && !g.manual_windows[Corp as usize]
-            && !matches!(e, InstallFrom(Top(_))))
+            && !matches!(e, InstallFrom(Top(_) | Deck | Search)))
     {
         return Ok(());
     }
     g.ask(Corp, Corp, source, rule(e))
-}
-
-fn install(g: &mut Game, source: Uid, uid: Uid, origin: Origin) -> Result<()> {
-    if origin == Score {
-        let p = g.take_scored(crate::Side::Runner, uid)?;
-        g.corp.resolving.push(p);
-    }
-    ask(g, uid, DestinationFor { source })
-}
-
-/// Use the same legal destination and deferred benefits whether the
-/// player picks the server or the triggering event supplies it.
-pub(super) fn install_at(g: &mut Game, source: Uid, target: Uid, server: String) -> Result<()> {
-    let piece = g.piece(target).ok_or("Missing install target")?;
-    let (_, mut cost) = g
-        .install_destinations(piece)
-        .find(|(id, _)| *id == server)
-        .ok_or("Invalid install destination")?;
-    if let Some(Rule::Install { free, after, .. }) = printed(g, source) {
-        if *free {
-            cost = 0;
-        }
-        if after.is_some() {
-            // An installation can suspend for replacements and reactions.
-            g.effects(Corp, source, &[rule(AfterInstall { target })])?;
-        }
-    }
-    g.install_corp(target, server, cost)
-}
-
-fn after_install(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
-    let Some(Rule::Install { after: Some(f), .. }) = printed(g, source) else {
-        return Err("Missing post-install instruction");
-    };
-    if !installed(g).any(|p| p.uid == target) {
-        return Ok(());
-    }
-    let result = f(Installed {
-        tags: g.runner.tags,
-    });
-    let serial = g.serial;
-    let p = g.piece_mut(target).ok_or("Missing installed card")?;
-    match result {
-        Some(Benefit::PreventScore) => p.cannot_score = Some(serial),
-        Some(Benefit::Advance(n)) => p.advancement += n,
-        None => {}
-    }
-    Ok(())
 }
 
 fn after_order(g: &mut Game, source: Uid, looked: bool) -> Result<()> {
@@ -293,8 +261,39 @@ pub(super) fn apply(
     use Action::{Answer, CorpChoice, Select};
     let missing = "Missing Corp effect target";
     match (order, answer) {
-        (AfterInstall { target }, None) => return after_install(g, source, target),
-        (InstallFrom(origin), Some(Select(uid))) => return install(g, source, uid, origin),
+        (InstallFrom(Deck), Some(Answer(false))) => g.shuffle(Corp),
+        (InstallFrom(Search), Some(CorpChoice(Choice::Shuffle))) => g.shuffle(Corp),
+        (DivideDiscount { .. }, Some(CorpChoice(Choice::Amount(chosen)))) => {
+            return g.finish_discounted_install(chosen);
+        }
+        (DiscountedRez(amount), None) => return install::rez(g, source, amount, None),
+        (ConfirmAdditionalRez(amount), Some(Answer(yes))) => {
+            return install::rez(g, source, amount, Some(yes));
+        }
+        (AfterInstall { target }, None) => return install::after(g, source, target),
+        (InstallFrom(origin), Some(Select(uid))) => return install::choose(g, source, uid, origin),
+        (InstallSeveral { origin, left }, Some(Select(uid))) => {
+            if left > 1 {
+                g.effects(
+                    Corp,
+                    source,
+                    &[rule(InstallSeveral {
+                        origin,
+                        left: left - 1,
+                    })],
+                )?;
+            }
+            return install::choose(g, source, uid, origin);
+        }
+        (OfferRez, Some(Answer(true))) => g.begin_rez(source, 0)?,
+        (AdvanceForTag { target }, Some(Answer(true))) => {
+            g.runner.tags = g.runner.tags.checked_sub(1).ok_or("No tag to remove")?;
+            g.piece_mut(target).ok_or(missing)?.advancement += 1;
+        }
+        (KeepHidden, Some(Select(uid))) => {
+            g.revealed
+                .extend(g.corp.hand.iter().filter(|p| p.uid != uid).map(|p| p.id));
+        }
         (
             DestinationFor { source: by },
             Some(Action::Install {
@@ -321,13 +320,34 @@ pub(super) fn apply(
                 return ask(g, source, Distribute(n - 1));
             }
         }
+        (AddAgenda(source), Some(Select(uid))) => {
+            // This is not scoring. The card enters face up, without its
+            // printed on-score effect, but its ongoing text is active.
+            let from_archives =
+                matches!(source, cards::orders::AgendaSource::FacedownArchives { .. });
+            let mut agenda = g.take(uid)?;
+            agenda.faceup = true;
+            g.enter_score_area(agenda, Corp, from_archives)?;
+            if g.corp.points >= g.goal {
+                g.win(Corp, "points");
+            }
+        }
+        (PlaceCounters(counter, max), Some(CorpChoice(Choice::Amount(n))))
+            if (0..=i16::from(max)).contains(&n) =>
+        {
+            let card = g.piece_mut(source).ok_or(missing)?;
+            match counter {
+                cards::orders::Counter::Power => card.power += n,
+                cards::orders::Counter::Advancement => card.advancement += n,
+            }
+        }
         (ChooseAmount, None) => {
             return choose_amount(g, source);
         }
         (ChooseAmount, Some(CorpChoice(Choice::Amount(n)))) => {
             return commit_amount(g, source, n);
         }
-        (Recover(_), Some(Select(uid))) => return install(g, source, uid, Score),
+        (Recover(_), Some(Select(uid))) => return install::choose(g, source, uid, Score),
         (ReturnResource, Some(Select(uid))) => {
             let mut p = g.detach(uid)?;
             p.faceup = false;

@@ -110,6 +110,34 @@ pub(super) async fn lease(db: &Client, replica: bool) -> Setup<()> {
     Ok(())
 }
 
+/// Loopback testing may start both processes against the same brand-new
+/// standalone schema. Only its first opener installs it. Hold the writer
+/// lease until the shared lease is acquired, even during that first boot.
+pub(super) async fn local_replica(db: &mut Client) -> Setup<()> {
+    pin(db).await?;
+    db.batch_execute(
+        "SELECT pg_advisory_lock(hashtextextended('native-bootstrap:' || current_schema(), 0))",
+    )
+    .await?;
+    if exists(db, "netrunner_migrations").await? {
+        return Err(Message("Local replicas require a standalone game schema."));
+    }
+    let installed = exists(db, "native_matches").await?;
+    bootstrap(db, false, installed).await?;
+    if !installed {
+        lease(db, true).await?;
+        db.batch_execute(
+            "SELECT pg_advisory_unlock(hashtext('netrunner'), hashtext(current_schema()))",
+        )
+        .await?;
+    }
+    db.batch_execute(
+        "SELECT pg_advisory_unlock(hashtextextended('native-bootstrap:' || current_schema(), 0))",
+    )
+    .await?;
+    Ok(())
+}
+
 pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> Setup<()> {
     pin(db).await?;
     lease(db, replica).await?;
@@ -136,11 +164,11 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
     let managed = exists(db, "netrunner_migrations").await?;
     if managed {
         verify_history(db).await?;
-    } else if replica {
+    } else if replica && (public || !matches) {
         return Err(Message(
             "Initialize the Netrunner schema before starting the game replica.",
         ));
-    } else {
+    } else if !replica {
         let tx = db.transaction().await?;
         let initialized = public && legacy;
         install(&tx, initialized).await?;

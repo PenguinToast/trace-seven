@@ -59,6 +59,25 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     if let Some(mission) = g.mission_view() {
         v["mission"] = mission;
     }
+    if !g.runner_state.marked_ice.is_empty() {
+        let mut choices = Vec::new();
+        for p in g.rig.iter().filter(|p| p.faceup) {
+            if let Some(&(_, uid)) = g
+                .runner_state
+                .marked_ice
+                .iter()
+                .find(|(source, _)| *source == p.uid)
+                && let Some(ice) = g.servers.iter().flat_map(|s| &s.ice).find(|q| q.uid == uid)
+            {
+                let label = msg("Bypass");
+                choices.push(json!({"source":g.handle(p),"id":p.id,"card":g.handle(ice),
+                    "effect":label.text,"effectMessage":label.fields}));
+            }
+        }
+        if !choices.is_empty() {
+            v["choices"] = choices.into();
+        }
+    }
     if !g.archives_revealed.is_empty() {
         v["archivesRevealed"] = g
             .archives_revealed

@@ -6,6 +6,20 @@ use crate::limits::{TurnLimit, Usage};
 use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::shared::prelude::*;
 
+const fn returning(class: Class) -> crate::Ability {
+    use crate::ability::Text;
+    encounter(Cost::Pay(2), Encounter::ReturnAfterFullBreak(class), |_| {
+        Offer {
+            cost: Some(Text::Join(
+                &Number("{0}₡", 2),
+                &Key("Return an installed card to the grip"),
+            )),
+            badge: Badge::Hidden,
+            ..Offer::new(Key("Derez a card"))
+        }
+    })
+}
+
 const fn escape(class: Class) -> crate::Ability {
     encounter(Cost::TrashAndPay(0), Encounter::Bypass(class), |_| Offer {
         badge: Badge::Hidden,
@@ -59,6 +73,169 @@ const fn cerberus(class: Class) -> Definition {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "femme_fatale",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 1, 1, 2, 1)),
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::MarkIce))],
+            bypass: Some(crate::ice::Bypass {
+                class: Class::Any,
+                marked: true,
+                once: false,
+                cost: crate::ice::BypassCost::PerSubroutine(1),
+                prompt: crate::ice::BypassPrompt::AmountAndIce("Pay {0}₡ to bypass {1}?"),
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "saker",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 1, 1, 2, 2)),
+            abilities: &[returning(Class::Barrier)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "golden",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 2, 2, 2, 4)),
+            abilities: &[returning(Class::Sentry)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "peregrine",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 3, 3)),
+            abilities: &[returning(Class::CodeGate)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "wyrm",
+        &Definition {
+            breaker: Some(Breaker {
+                target_strength: crate::ice::StrengthRule::Maximum(0),
+                ..fixed(Class::Any, 3, 1, 1, 1)
+            }),
+            abilities: &[encounter(
+                Cost::Pay(1),
+                Encounter::WeakenIfStrong(1),
+                |_| Offer {
+                    cue: Some("weaken"),
+                    badge: Badge::Verb(Key("Weaken")),
+                    ..Offer::new(Number("This ice gets −{0} strength this encounter", 1))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "d4v1d",
+        &Definition {
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(3)))],
+            reactions: &[Reaction::fixed(Event::Installed)],
+            abilities: &[encounter(
+                Cost::Power(1),
+                Encounter::ManualBreak(|_, strength| strength >= 5),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    cost: Some(crate::ability::Text::Count("{n} power counter", 1)),
+                    ..Offer::new(Key("Break 1"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "datasucker",
+        &Definition {
+            abilities: &[crate::shared::WEAKEN.requires(Requirement::InstalledIce)],
+            ..crate::shared::VIRUS_WEAKENER
+        },
+    ),
+    (
+        "cache",
+        &Definition {
+            triggers: &[on(Event::Installed, Effect::AddVirus(3))],
+            reactions: &[Reaction::fixed(Event::Installed)],
+            abilities: &[action(Cost::Virus(1), &[Effect::Gain(1)], |_| Offer {
+                quick: Some(Quick::SpendForCredits),
+                ..Offer::gain(1)
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "chakana",
+        &Definition {
+            triggers: &[on(Event::SuccessfulRd, Effect::AddVirus(1))],
+            reactions: &[Reaction::fixed(Event::SuccessfulRd)],
+            modifiers: &[Modifier::AdvancementAtVirus { count: 3, bonus: 1 }],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reaver",
+        &Definition {
+            triggers: &[on(Event::FirstRigTrash, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "multithreader",
+        &Definition {
+            bonuses: Bonuses::recurring(
+                2,
+                |usage| matches!(usage, Spend::Ability(id) if id.card().kind == trace7_catalog::Kind::Program),
+            ),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "paricia",
+        &Definition {
+            bonuses: Bonuses::recurring(
+                2,
+                |usage| matches!(usage, Spend::Trash(id) if id.card().kind == trace7_catalog::Kind::Asset),
+            ),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "collective_consciousness",
+        &Definition {
+            triggers: &[on(Event::IceRezzed, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "au_revoir",
+        &Definition {
+            triggers: &[on(Event::JackedOut, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "origami",
+        &Definition {
+            modifiers: &[Modifier::HandPerCopy(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lamprey",
+        &Definition {
+            triggers: &[
+                when(Event::SuccessfulHq, |_| {
+                    Decision::Apply(|g| g.gain(Side::Corp, -1))
+                }),
+                on(Event::Purged, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "abagnale",
         &Definition {
@@ -190,8 +367,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 payment: BreakPayment::Virus(1),
                 ..fixed(Class::Any, 0, 1, 2, 1)
             }),
-            triggers: &[when(Event::TurnStarted, |_| {
+            triggers: &[when(Event::TurnStarted, |ctx| {
                 use crate::ability::Text;
+                if ctx.cannot_pay_tag {
+                    return Decision::Done;
+                }
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Text::Join(
@@ -199,7 +379,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &Text::Count("{n} virus counters", 2),
                     )),
                     yes: Branch::new(SelectionLabel::Answer, |g| {
-                        g.tag(1)?;
+                        g.unpreventable_tag(1)?;
                         g.change_virus(2)
                     }),
                     no: Branch::new(SelectionLabel::Answer, |_| Ok(())),

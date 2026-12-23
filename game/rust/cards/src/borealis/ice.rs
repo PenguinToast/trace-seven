@@ -4,6 +4,22 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "bloop",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::DerezIce {
+                subtype: "harmonic",
+                prompt: "Derez another harmonic ice",
+                requirement: "Requires another rezzed harmonic ice.",
+            }),
+            ice: Some(ice(&[
+                Subroutine::Damage(Hit::core(1)),
+                Subroutine::Trash(crate::ice::Trash::PROGRAM),
+                Subroutine::Trash(crate::ice::Trash::PROGRAM),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "pulse",
         &Definition {
             triggers: &[on(

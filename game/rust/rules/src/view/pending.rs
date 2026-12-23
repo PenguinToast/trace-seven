@@ -188,7 +188,10 @@ fn show_order(g: &Game, seat: Side, v: &mut Value, order: &[Uid], learn: bool) {
 
 fn order_choice(g: &Game, p: &Piece, event: crate::Event) -> Value {
     let key = match event {
-        crate::Event::TurnStarted => Some("turnStart"),
+        crate::Event::TurnStarted | crate::Event::OpponentTurnStarted => Some("turnStart"),
+        crate::Event::RunnerRemovedTag => Some("removeTag"),
+        crate::Event::TagAvoided => Some("avoidedTag"),
+        crate::Event::CorpCardTrashedByRunner => Some("trash"),
         crate::Event::Scored => Some("score"),
         _ => None,
     };
@@ -278,6 +281,24 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
     }
     use trace7_cards::Orders::*;
     let purpose = match g.prompt.as_ref().map(|d| d.effect) {
+        Some(Effect::StackFromGrip(_)) => {
+            let mut row = target(g, p, "select", "order");
+            row["pickVerb"] = "Apply order".into();
+            row["pickVerbMessage"] = msg("Apply order").fields;
+            return row;
+        }
+        Some(Effect::RezPayment(_)) => {
+            let cost = g.prompt.and_then(|prompt| g.rez_cost(prompt.source));
+            let Some(trace7_cards::rez::Cost::Forfeit { verb, .. }) = cost else {
+                return target(g, p, "select", "");
+            };
+            let mut row = target(g, p, "select", "forfeit");
+            if verb {
+                row["pickVerb"] = "Forfeit".into();
+                row["pickVerbMessage"] = msg("Forfeit").fields;
+            }
+            return row;
+        }
         Some(Effect::ToGrip(rule)) => {
             let mut row = target(g, p, "select", "");
             if let Some((_, verb)) = rule.group() {
@@ -317,7 +338,42 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 row["pickVerbMessage"] = msg("Shuffle").fields;
                 return row;
             }
-            CorpEffect::Orders(Recover(_) | InstallFrom(_)) => "install",
+            CorpEffect::Orders(Recover(_)) => "install",
+            CorpEffect::Orders(InstallFrom(origin) | InstallSeveral { origin, .. }) => {
+                let spec = g
+                    .prompt
+                    .map(|d| crate::corp_extra::orders::install::terms(g, d.source));
+                let mut row = target(
+                    g,
+                    p,
+                    "select",
+                    if spec.is_none_or(|s| s.purpose) {
+                        "install"
+                    } else {
+                        ""
+                    },
+                );
+                if spec.is_some_and(|s| {
+                    s.quote
+                        && (s.price == trace7_cards::orders::InstallPrice::Free
+                            || p.id.card().kind != Kind::Ice)
+                }) {
+                    row["installCost"] = 0.into();
+                }
+                if matches!(
+                    origin,
+                    trace7_cards::Origin::Deck | trace7_cards::Origin::Search
+                ) || g.corp.discard.iter().any(|q| q.uid == uid)
+                {
+                    row["pickByTitle"] = true.into();
+                }
+                if let trace7_cards::Origin::Top(_) = origin
+                    && let Some(i) = g.corp.deck.iter().position(|q| q.uid == uid)
+                {
+                    row["deckPosition"] = (i + 1).into();
+                }
+                return row;
+            }
             CorpEffect::Orders(PlaceOn {
                 target: trace7_cards::orders::Placement::AdvanceableIce,
                 ..
@@ -328,6 +384,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             CorpEffect::Orders(DerezWithSource) => "derez",
             CorpEffect::SelectCards(trace7_cards::Selection::InstallInOtherRemote(_)) => "install",
             CorpEffect::SelectCards(trace7_cards::Selection::AdvanceRoot) => "advance",
+            CorpEffect::SelectCards(trace7_cards::Selection::PayTrash) => "trash",
             CorpEffect::SelectCards(trace7_cards::Selection::Installed { .. }) => g
                 .prompt
                 .and_then(|p| crate::corp_extra::selection::target(g, p.source))
@@ -429,9 +486,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
     let mut row = target(g, p, "select", purpose);
     if matches!(
         g.prompt.map(|d| d.effect),
-        Some(Effect::Corp(CorpEffect::Orders(
-            Arrange(_) | InstallFrom(trace7_cards::Origin::Top(_))
-        )))
+        Some(Effect::Corp(CorpEffect::Orders(Arrange(_))))
     ) && let Some(i) = g.corp.deck.iter().position(|p| p.uid == uid)
     {
         row["deckPosition"] = (i + 1).into();
@@ -522,6 +577,17 @@ impl Board<'_> {
                         _ => g.piece(prompt.source),
                     };
                     if let Some(p) = source
+                        && !matches!(
+                            prompt.effect,
+                            Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::KeepHidden))
+                        )
+                        && !(matches!(
+                            prompt.effect,
+                            Effect::Corp(CorpEffect::Orders(
+                                trace7_cards::Orders::InstallFrom(_)
+                                    | trace7_cards::Orders::InstallSeveral { .. }
+                            ))
+                        ) && !crate::corp_extra::orders::install::terms(g, p.uid).focus)
                         && !(matches!(
                             prompt.effect,
                             Effect::Corp(CorpEffect::SelectCards(
@@ -533,7 +599,7 @@ impl Board<'_> {
                         && !(matches!(
                             prompt.effect,
                             Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::ChooseAmount))
-                        ) && p.id.card().kind != Kind::Ice
+                        ) && !matches!(p.id.card().kind, Kind::Ice | Kind::Agenda)
                             && definition(p.id)
                                 .and_then(|d| d.amount)
                                 .is_some_and(|a| !a.purpose.is_empty()))
@@ -586,6 +652,17 @@ impl Board<'_> {
                         }
                     }
                     let question = match prompt.effect {
+                        Effect::StackFromGrip(_) => {
+                            pick_group(g, v, "Apply order");
+                            msg("Return a card to the top of your stack")
+                        }
+                        Effect::RezPayment(_) => match g.rez_cost(prompt.source) {
+                            Some(
+                                trace7_cards::rez::Cost::Forfeit { prompt, .. }
+                                | trace7_cards::rez::Cost::DerezIce { prompt, .. },
+                            ) => msg(prompt),
+                            _ => source.map_or_else(|| msg("Rez"), |p| printed(p.id)),
+                        },
                         Effect::Trace(bid) => {
                             let strength =
                                 i32::from(bid.base) + i32::from(bid.corp.unwrap_or_default());
@@ -787,6 +864,24 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
     };
     use trace7_cards::{Orders::*, Selection::*};
     match prompt.effect {
+        Effect::RezPayment(_) => {
+            if matches!(
+                g.rez_cost(prompt.source),
+                Some(trace7_cards::rez::Cost::BadPublicityOrTag)
+            ) {
+                return msg(if yes {
+                    "Take 1 bad publicity"
+                } else {
+                    "Remove 1 tag"
+                })
+                .action("choice");
+            }
+            let mut row = msg("Decline").action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = true.into();
+            row["pickPurpose"] = "forfeit".into();
+            row
+        }
         Effect::Corp(SelectCards(TagToPreventTrash)) => actions::answer(yes),
         Effect::Corp(Orders(DrawIfBare(_))) => {
             let mut row = actions::answer(yes);
@@ -856,10 +951,21 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["defaultDecline"] = false.into();
             row
         }
+        Effect::Corp(Orders(InstallFrom(_) | InstallSeveral { .. })) if !yes => {
+            let spec = crate::corp_extra::orders::install::terms(g, prompt.source);
+            let label = spec.decline;
+            let mut row = msg(label.unwrap_or("Decline")).action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = label.is_none().into();
+            if spec.purpose {
+                row["pickPurpose"] = "install".into();
+            }
+            row
+        }
         Effect::OptionalRezIce
         | Effect::SelectRezIce(_)
         | Effect::Corp(
-            Orders(InstallFrom(_) | DerezWithSource | Move | Predict(_))
+            Orders(DerezWithSource | Move | Predict(_))
             | SelectCards(TrashForNet(_) | InstallInOtherRemote(_) | Installed { .. })
             | DerezToLockBioroids
             | OptionalDerez

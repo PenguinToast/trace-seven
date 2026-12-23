@@ -4,7 +4,14 @@
 pub struct TurnLimit {
     pub label: &'static str,
     pub usage: Usage,
-    pub owner_turn_only: bool,
+    turns: Turns,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Turns {
+    Either,
+    Owner,
+    Opponent,
 }
 
 impl TurnLimit {
@@ -12,12 +19,25 @@ impl TurnLimit {
         Self {
             label,
             usage,
-            owner_turn_only: false,
+            turns: Turns::Either,
         }
     }
 
+    pub fn visible(&self, owner: trace7_catalog::Side, active: trace7_catalog::Side) -> bool {
+        match self.turns {
+            Turns::Either => true,
+            Turns::Owner => owner == active,
+            Turns::Opponent => owner != active,
+        }
+    }
+
+    pub const fn on_opponent_turn(mut self) -> Self {
+        self.turns = Turns::Opponent;
+        self
+    }
+
     pub const fn on_owner_turn(mut self) -> Self {
-        self.owner_turn_only = true;
+        self.turns = Turns::Owner;
         self
     }
 }
@@ -40,6 +60,9 @@ pub enum Usage {
     RunnerDraw,
     BasicDraw,
     EventPlayed,
+    RunEventPlayed,
+    Success(&'static str),
     EventTrashed,
     CorpCardTrashedByRunner,
+    InstalledCorpCardTrashedByRunner,
 }

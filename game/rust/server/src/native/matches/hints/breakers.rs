@@ -137,9 +137,13 @@ impl Seat<'_> {
                     json!({"key":"Requires {0} on this card.", "args":{"0":counter(kind, n)}}),
                 );
             }
-            let strength = ice["strength"].as_i64()?.max(0) as u64;
-            if strength > piece["strength"].as_u64()? {
-                return gap(amount("Requires strength {0}.", strength));
+            let strength = ice["strength"].as_i64()? as i16;
+            let breaker = piece["strength"].as_i64()? as i16;
+            if let Some((key, n)) = b.target_strength.restriction(strength, breaker) {
+                return blocked(json!({"key":key, "args":{"0":n}}));
+            }
+            if strength > breaker {
+                return gap(json!({"key":"Requires strength {0}.", "args":{"0":strength}}));
             }
         }
         let (price, available, units) = match ability {

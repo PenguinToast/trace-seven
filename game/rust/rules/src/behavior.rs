@@ -9,10 +9,12 @@ impl Game {
         Stats {
             core: self.runner.core,
             grip: self.runner.hand.len(),
+            hq: self.corp.hand.len(),
             tags: self.runner.tags,
             bad_pub: self.bad_pub,
             corp_credits: self.corp.credits,
             runner_credits: self.runner.credits,
+            runner_clicks: self.runner.clicks,
             successful_run: !self.successful.is_empty(),
             threat: self.corp.points.max(self.runner.points),
             scored_this_turn: self.scored_points,
@@ -36,6 +38,7 @@ impl Game {
         let facts = Context {
             stats: self.stats(),
             viruses: piece.virus,
+            cannot_pay_tag: self.cannot_pay_tag(),
             can_jack_out: self.run.as_ref().is_some_and(|r| !r.no_jack_out),
             advancement: if event == Event::Scored {
                 piece.scored_advancement
@@ -278,18 +281,19 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
+    fn unpreventable_tag(&mut self, count: u8) -> Result<()> {
+        self.game.unpreventable_tag(count)
+    }
+
     fn tag(&mut self, count: u8) -> Result<()> {
         self.game.tag(count)
     }
 
     fn remove_tags(&mut self, count: u8) -> Result<()> {
-        self.game.runner.tags = self
-            .game
-            .runner
-            .tags
-            .checked_sub(count)
-            .ok_or("Missing tag")?;
-        Ok(())
+        if self.game.runner.tags < count {
+            return Err("Missing tag");
+        }
+        self.game.remove_tags_by(self.owner, count)
     }
 
     fn spend_advancement(&mut self, count: u8) -> Result<()> {
@@ -548,6 +552,17 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
+    fn grant_approached_row(&mut self) -> Result<()> {
+        let target =
+            crate::corp_extra::selection::approached(self.game).ok_or("No approached ice")?;
+        let source = self
+            .game
+            .piece(self.source)
+            .ok_or("Missing granting card")?
+            .id;
+        run::grant(self.game, target, source)
+    }
+
     fn add_run_strength(&mut self, amount: i16) -> Result<()> {
         let run = self.game.run.as_mut().ok_or("Missing run")?;
         run.breaks.strengthen(self.source, amount)
@@ -558,6 +573,13 @@ impl Actions for Resolution<'_> {
             run.breaks.remember(self.source, ice);
         }
         Ok(())
+    }
+    fn encountered_strength(&self) -> Option<i16> {
+        let uid = self.game.run.as_ref()?.ice?;
+        run::strength(self.game, uid)
+    }
+    fn trash_encountered_ice(&mut self) -> Result<()> {
+        self.game.trash_encountered_ice()
     }
     fn return_encountered_ice(&mut self) -> Result<()> {
         let run = self.game.run.as_ref().ok_or("Missing run")?;

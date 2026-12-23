@@ -40,7 +40,15 @@ The seed is `t7-native-{corp}-{runner}-{i}` with the list IDs printed in the
 output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
 
-## Reference run
+## 1,095-print comparison
+
+All 99 games finished in 59,219 decisions, with 40 Corp wins and 59 Runner
+wins. Comparing the same seeds against the earlier reference below, only
+Spar HB versus Advanced Anarch changed. It went from 1–2 to 2–1 over three
+games and from 1,892 to 1,634 decisions. The bot policy was unchanged.
+These totals alone do not identify the rule that changed the decisions.
+
+## Earlier reference run
 
 All 99 games finished in 59,477 decisions. The Corp won 39 and the Runner
 won 60. The table gives Corp wins followed by Runner wins.

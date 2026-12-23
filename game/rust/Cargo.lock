@@ -2100,6 +2100,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "trace7-heist"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "trace7-catalog",
+]
+
+[[package]]
 name = "trace7-live"
 version = "0.1.0"
 dependencies = [
@@ -2179,6 +2189,7 @@ dependencies = [
  "trace7-database",
  "trace7-entropy",
  "trace7-formats",
+ "trace7-heist",
  "trace7-live",
  "trace7-network",
  "unicode-normalization",

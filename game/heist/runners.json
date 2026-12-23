@@ -1,0 +1,86 @@
+{
+  "criminal": {
+    "name": "Smuggler’s kit",
+    "identity": "zahya_sadeghi_versatile_smuggler",
+    "engine": "penumbral_toolkit",
+    "breakers": ["makler", "sang_kancil", "carmen"],
+    "personal": ["pinhole_threading", "kompromat", "carpe_diem"]
+  },
+  "sable": {
+    "name": "Marked for delivery",
+    "identity": "nyusha_sable_sintashta_symphonic_prodigy",
+    "engine": "carpe_diem",
+    "breakers": ["marjanah", "sang_kancil", "carmen"],
+    "personal": ["backstitching", "red_team", "no_free_lunch"]
+  },
+  "muslihat": {
+    "name": "Top of the stack",
+    "identity": "muslihat_multifarious_marketeer",
+    "engine": "pinhole_threading",
+    "breakers": ["marjanah", "shibboleth", "bukhgalter"],
+    "personal": ["kompromat", "carpe_diem", "blueberry_diesel"]
+  },
+  "mercury": {
+    "name": "Slipstream",
+    "identity": "mercury_chrome_libertador",
+    "engine": "backstitching",
+    "breakers": ["makler", "shibboleth", "bukhgalter"],
+    "personal": ["capybara", "lucky_charm", "baklan_bochkin"]
+  },
+  "loup": {
+    "name": "Scrap dealer",
+    "identity": "rene_loup_arcemont_party_animal",
+    "engine": "audrey_v2",
+    "breakers": ["cleaver", "buzzsaw", "boi_tata"],
+    "personal": ["demolisher", "cookbook", "fermenter"]
+  },
+  "hoshiko": {
+    "name": "Night shift",
+    "identity": "hoshiko_shiro_untold_protagonist",
+    "engine": "fencer_fueno",
+    "breakers": ["cleaver", "buzzsaw", "odore"],
+    "personal": ["mystic_maemi", "keiko", "trickster_taka"]
+  },
+  "anarch": {
+    "name": "Saboteur’s kit",
+    "identity": "esa_afontov_eco_insurrectionist",
+    "engine": "running_hot",
+    "breakers": ["cleaver", "buzzsaw", "boi_tata"],
+    "personal": ["marrow", "finality", "chastushka", "ghosttongue"]
+  },
+  "topan": {
+    "name": "Crash rig",
+    "identity": "topan_ormas_leader",
+    "engine": "strike_fund",
+    "breakers": ["cleaver", "buzzsaw", "boi_tata"],
+    "personal": ["moshing", "gachapon", "paladin_poemu"]
+  },
+  "shaper": {
+    "name": "Explorer’s kit",
+    "identity": "captain_padma_isbister_intrepid_explorer",
+    "engine": "devadatta_drone",
+    "breakers": ["pressure_spike", "unity", "orca"],
+    "personal": ["flux_capacitor", "dr_nuka_vrolyck", "daeg_first_net_cat", "coalescence"]
+  },
+  "lat": {
+    "name": "Freelance lab",
+    "identity": "lat_ethical_freelancer",
+    "engine": "self_modifying_code",
+    "breakers": ["gauss", "unity", "orca"],
+    "personal": ["environmental_testing", "simulchip", "telework_contract"]
+  },
+  "tao": {
+    "name": "Misdirection",
+    "identity": "tao_salonga_telepresence_magician",
+    "engine": "pantograph",
+    "breakers": ["pressure_spike", "unity", "echelon"],
+    "personal": ["pelangi", "daeg_first_net_cat", "the_artist"]
+  },
+  "arissana": {
+    "name": "Street art",
+    "identity": "arissana_rocha_nahu_street_artist",
+    "engine": "slap_vandal",
+    "breakers": ["gauss", "euler", "echelon"],
+    "personal": ["simulchip", "living_mural", "stowaway"]
+  }
+}

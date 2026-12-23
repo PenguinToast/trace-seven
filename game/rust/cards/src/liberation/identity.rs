@@ -11,11 +11,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[crate::on_subject(Event::FirstRemoteInstall, |installed| {
                 selection(Selection::InstallInOtherRemote(installed))
             })],
-            order_rule: Some(&Rule::Install {
+            order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install in the other remote for free?",
-                free: true,
+                price: crate::orders::InstallPrice::Free,
                 after: Some(|_| Some(Benefit::PreventScore)),
-            }),
+                ..crate::orders::Install::DEFAULT
+            })),
             ..Definition::EMPTY
         },
     ),
@@ -24,11 +25,12 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             identity_caption: Some("Top 3 · spend 1 power"),
             turn_limits: &[TurnLimit::new("Power gain", Usage::StealOrTrash)],
-            order_rule: Some(&Rule::Install {
+            order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install from top of R&D?",
-                free: false,
+                price: crate::orders::InstallPrice::Standard,
                 after: None,
-            }),
+                ..crate::orders::Install::DEFAULT
+            })),
             observes: |change, _| change == Change::Trash,
             triggers: &[on(
                 Event::FirstInterference,

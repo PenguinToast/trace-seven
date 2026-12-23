@@ -353,7 +353,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         } else if matches!(effect, BottomFromArchives(_)) {
             g.corp.deck.push(p);
         } else {
-            g.corp.discard.push(p);
+            g.discard_card(p);
         }
     }
     if shuffle {

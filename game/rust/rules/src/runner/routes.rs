@@ -33,9 +33,6 @@ pub fn targets(g: &Game, target: Target) -> impl Iterator<Item = &str> {
 }
 
 pub fn choose_run(g: &mut Game, source: Uid, spec: Run) -> Result<()> {
-    if g.piece(source).is_some_and(super::additional_run_cost) {
-        g.runner_state.played_run = Some(g.serial);
-    }
     let single = {
         let mut targets = targets(g, spec.target);
         let Some(first) = targets.next() else {

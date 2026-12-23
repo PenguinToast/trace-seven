@@ -1,0 +1,187 @@
+// From game/, after building trace7-server with the native feature:
+// ./postgres run node --experimental-strip-types rust/checkReplicas.mjs [--debug]
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { lstatSync } from 'node:fs'
+import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { decks } from '../catalog.ts'
+import { clusterChannel } from '../server/clusterEvents.ts'
+import { localServer, nextPush, nextRevision, peerSeat, session, testDB, viewingClosed } from '../tests/server/testServer.ts'
+
+const game = fileURLToPath(new URL('../', import.meta.url))
+const socket = game + '.postgres'
+const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' + Buffer.from(socket).toString('hex').replace(/../g, '%$&')
+if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local || !lstatSync(socket).isDirectory())
+  throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
+if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--debug'))
+  throw Error('Usage: node rust/checkReplicas.mjs [--debug]')
+process.env.TRACE7_SERVER = game + 'rust/target/' + (process.argv[2] ? 'debug' : 'release') + '/trace7-server'
+
+function privateBoard(board, side) {
+  assert.equal(board.brief.side, side)
+  assert.deepEqual(board.decklist, decks['starter-' + side].cards)
+  const other = board.view[side === 'corp' ? 'runner' : 'corp']
+  assert(other.hand.length && other.hand.every(card => !card.id))
+  assert(!board.view.corp.deckOrder && !board.view.runner.deckOrder)
+}
+
+async function blocked(db, kind, blocker) {
+  const until = Date.now() + 5000
+  do {
+    const { rows } = await db.query(`SELECT pid FROM pg_locks WHERE locktype=$1 AND NOT granted
+      AND COALESCE($2, pg_backend_pid())=ANY(pg_blocking_pids(pid))`, [kind, blocker])
+    if (rows.length) return rows[0].pid
+    await delay(10)
+  } while (Date.now() < until)
+  assert.fail('Expected a pending ' + kind + ' lock')
+}
+
+// Hold the match row until one replica has accepted a move, its client has
+// disconnected, and a second replica is waiting on the same pending receipt.
+async function lostReply(db, first, retry, move, id) {
+  let result
+  await db.query('BEGIN')
+  try {
+    await db.query('SELECT 1 FROM native_matches WHERE id=$1 FOR UPDATE', [move.match])
+    first.ws.send(JSON.stringify({ op: 'move', ...move, id }))
+    const writer = await blocked(db, 'transactionid')
+    const departed = once(first.ws, 'close')
+    first.ws.close()
+    await departed
+    result = retry.send('move', move, id)
+    await blocked(db, 'advisory', writer)
+  } finally {
+    await db.query('ROLLBACK')
+  }
+  return result
+}
+
+// Account events use the same listener and peer FIFO as match events. Wait
+// for one on either side of an operation, without guessing a delivery delay.
+async function noBoard(db, schema, peers, send) {
+  const barrier = async peer => {
+    const ack = nextPush(peer.ws, e => e.profileVersion)
+    const owner = peerSeat(peer.token).owner
+    await db.query('SELECT pg_notify($1, $2)', [clusterChannel(schema, 'account'), 'profile:' + owner])
+    await ack
+  }
+  const received = []
+  const record = data => {
+    const e = JSON.parse(data.toString())
+    if (e.snapshot) received.push(e.snapshot.brief.id)
+  }
+  await Promise.all(peers.map(barrier))
+  for (const p of peers) p.ws.on('message', record)
+  try {
+    await send()
+    await Promise.all(peers.map(barrier))
+    assert.deepEqual(received, [])
+  } finally {
+    for (const p of peers) p.ws.off('message', record)
+  }
+}
+
+test('two independent loopback replicas deliver seat-specific moves and revoke remote sessions',
+  { timeout: 45000 }, async t => {
+    const isolated = await testDB(t)
+    const { db } = isolated
+    const schema = (await db.query('SELECT current_schema() AS name')).rows[0].name
+    assert.match(schema, /^nr_test_[0-9a-f]{32}$/)
+    const boot = () => localServer(t, {
+      DATABASE_URL: isolated.url, TRACE7_BACKEND: 'native', GAME_MULTI_ACTIVE: '1', PATH: '/usr/bin:/bin',
+    }, isolated)
+    const [left, right] = await Promise.all([boot(), boot()])
+    const corp = await left.peer('north')
+    const runner = await right.peer('south')
+    const unseated = await right.peer('visitor')
+    const viewer = await right.peer('viewer')
+    const room = await corp.send('room', { format: 'starter', side: 'corp', private: true, spectators: true })
+    const paired = nextPush(corp.ws, e => e.rooms?.find(r => r.id === room && r.seats?.runner?.online))
+    await runner.send('join', { room, side: 'runner' })
+    assert((await paired).seats.corp.online)
+    await Promise.all([corp, runner].map(p => p.send('ready', { room, ready: true, spectators: true })))
+    const { match } = await corp.send('inspect', { room })
+    assert(match)
+    const { watch, stamp } = session(match)
+    const keep = board => ({ ...stamp(board), key: board.view.actions.find(a => a.kind === 'keep').key })
+    const opening = await watch(corp)
+    assert(opening.watchKey)
+    await viewer.send('spectate', { match, watchKey: opening.watchKey })
+    const otherTab = await left.signed('south', runner.cookie)
+    const before = await watch(otherTab)
+    await noBoard(db, schema, [corp, viewer], async () => {
+      const saved = nextPush(runner.ws, e => e.snapshot?.view.manualFunding ? e.snapshot : undefined)
+      await otherTab.send('move', { ...stamp(before), key: 'funding' })
+      assert.equal((await saved).brief.revision, opening.brief.revision)
+    })
+    otherTab.ws.close()
+    const move = keep(opening)
+    const id = randomUUID()
+    const first = await left.signed('north', corp.cookie)
+    const retry = await right.signed('north', corp.cookie)
+    await Promise.all([watch(first), watch(retry)])
+    const delivered = nextRevision(runner.ws, match, opening.brief.revision + 1)
+    const observed = nextRevision(viewer.ws, match, opening.brief.revision + 1)
+    const receipt = await lostReply(db, first, retry, move, id)
+    retry.ws.close()
+    const next = await delivered
+    privateBoard(next, 'runner')
+    const publicBoard = await observed
+    assert(!publicBoard.decklist && !publicBoard.watchKey)
+    for (const side of ['corp', 'runner']) assert(publicBoard.view[side].hand.every(card => !card.id))
+    assert.equal(next.brief.revision, receipt)
+    const reply = nextRevision(corp.ws, match, receipt + 1)
+    await runner.send('move', keep(next))
+    const confirmed = await reply
+    privateBoard(confirmed, 'corp')
+    const chat = nextPush(corp.ws, e => e.snapshot?.brief.id === match && e.snapshot.chat?.length ? e.snapshot : undefined)
+    await runner.send('chat', { match, text: 'Ready' })
+    const sameRevision = await chat
+    assert.equal(sameRevision.brief.revision, confirmed.brief.revision)
+    assert.equal(sameRevision.chat[0].text, 'Ready')
+    assert(!sameRevision.chat[0].mine)
+
+    // An untrusted routing hint cannot grant a seat.
+    const owner = peerSeat('visitor').owner
+    await noBoard(db, schema, [unseated], async () => {
+      await db.query('SELECT pg_notify($1, $2)', [clusterChannel(schema, 'game'), JSON.stringify({ match, seats: [owner] })])
+    })
+    await assert.rejects(watch(unseated))
+
+    const departed = once(corp.ws, 'close')
+    corp.ws.close()
+    await departed
+    const resumed = await right.signed('north', corp.cookie)
+    assert.deepEqual(await watch(resumed), sameRevision)
+    assert.equal(await resumed.send('move', move, id), receipt)
+    assert.equal((await watch(resumed)).brief.revision, receipt + 1)
+    await assert.rejects(resumed.send('move', { ...move, key: 'concede' }, id))
+
+    const secondDevice = await left.signed('north', corp.cookie)
+    const message = { match, text: 'Same request from two devices.' }
+    const messageId = randomUUID()
+    const replies = await Promise.all([resumed, secondDevice].map(p => p.send('chat', message, messageId)))
+    assert.deepEqual(replies, [2, 2])
+    const log = (await watch(runner)).chat
+    assert.deepEqual(log.map(line => line.text), ['Ready', message.text])
+    assert(!log[1].mine)
+    assert.equal((await watch(secondDevice)).chat[1].mine, true)
+
+    const closed = viewingClosed(viewer, match)
+    await secondDevice.send('closeViewing', { match, scope: 'all' })
+    assert(await closed)
+    await assert.rejects(viewer.send('spectate', { match, watchKey: opening.watchKey }))
+
+    const revoked = once(runner.ws, 'close')
+    const origin = new URL(left.url()).origin
+    const response = await fetch(origin + '/api/logout', {
+      method: 'POST', headers: { origin, cookie: runner.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ user: 'south' }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal((await revoked)[0], 4001)
+    privateBoard(await watch(resumed), 'corp')
+  })

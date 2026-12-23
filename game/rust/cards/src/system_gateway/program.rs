@@ -117,20 +117,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "leech",
-        &Definition {
-            reactions: &[Reaction::fixed(Event::SuccessfulCentral)],
-            triggers: &[on(Event::SuccessfulCentral, Effect::AddVirus(1))],
-            abilities: &[encounter(Cost::Virus(1), Encounter::Weaken(1), |_| Offer {
-                cue: Some("weaken"),
-                quick: Some(Quick::Spend),
-                badge: Badge::Verb(Key("Weaken")),
-                ..Offer::new(Number("This ice gets −{0} strength this encounter", 1))
-            })],
-            ..Definition::EMPTY
-        },
-    ),
+    ("leech", &crate::shared::VIRUS_WEAKENER),
     (
         "marjanah",
         &Definition {

@@ -10,6 +10,8 @@ pub struct Replacement {
     pub selected: Vec<Uid>,
     pub mandatory: usize,
     price: i16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    allowance: Option<i16>,
     inward: Option<usize>,
     resume: Phase,
     side: Side,
@@ -45,7 +47,7 @@ impl Replacement {
     }
 
     pub fn cost(&self) -> i16 {
-        (self.price - self.selected.len() as i16).max(0)
+        (self.price - self.selected.len() as i16 - self.allowance.unwrap_or_default()).max(0)
     }
 
     fn choose(self, g: &mut Game) -> Result<()> {
@@ -58,7 +60,43 @@ impl Replacement {
         Ok(())
     }
 
-    fn place(self, g: &mut Game) -> Result<()> {
+    fn place(mut self, g: &mut Game) -> Result<()> {
+        if let Some(total) = self.allowance {
+            let full = (self.price - self.selected.len() as i16).max(0);
+            if g.manual_funding[Corp as usize] {
+                let target = self.uid;
+                g.replacement = Some(Box::new(self));
+                return g.ask(
+                    Corp,
+                    Corp,
+                    target,
+                    Effect::Corp(cards::CorpEffect::Orders(cards::Orders::DivideDiscount {
+                        total,
+                        full,
+                    })),
+                );
+            }
+            self.allocate(g, total.min(full))?;
+        }
+        self.commit(g)
+    }
+
+    fn allocate(&mut self, g: &mut Game, amount: i16) -> Result<()> {
+        let total = self.allowance.take().ok_or("Missing credit allowance")?;
+        if !(0..=total).contains(&amount) {
+            return Err("Invalid install allocation");
+        }
+        self.price = (self.price - amount).max(0);
+        g.effects(
+            Corp,
+            self.uid,
+            &[Effect::Corp(cards::CorpEffect::Orders(
+                cards::Orders::DiscountedRez(total - amount),
+            ))],
+        )
+    }
+
+    fn commit(self, g: &mut Game) -> Result<()> {
         let mut position = self.inward;
         let ice = self.row(g)?;
         if let Some(i) = position {
@@ -95,7 +133,7 @@ impl Replacement {
         g.rotate(&mut p);
         p.installed = g.serial;
         p.rezzed = false;
-        p.faceup = false;
+        p.faceup = p.installs_faceup();
         p.runner_seen = false;
         let site = g
             .server_mut(&self.server)
@@ -119,6 +157,7 @@ impl Replacement {
         if g.piece(self.uid)
             .is_some_and(|p| p.id.card().kind == Kind::Ice)
         {
+            g.installed_ice = true;
             g.trigger_rezzed_roots(Event::IceInstalled)?;
         }
         g.remote_install_event(self.uid, &self.server)?;
@@ -169,16 +208,19 @@ impl Game {
         &'a self,
         p: &'a Piece,
     ) -> impl Iterator<Item = (&'a str, i16)> + 'a {
+        let paid_ice = p.id.card().kind == Kind::Ice
+            && (self.installed_ice
+                || !self.corp.scored.iter().any(|a| {
+                    definition(a.id).is_some_and(|d| {
+                        d.modifiers.contains(&cards::Modifier::FirstIceInstallFree)
+                    })
+                }));
         let sites = self
             .servers
             .iter()
             .filter(move |site| fits(p, &site.id))
             .map(move |site| {
-                let cost = if p.id.card().kind == Kind::Ice {
-                    site.ice.len() as i16
-                } else {
-                    0
-                };
+                let cost = if paid_ice { site.ice.len() as i16 } else { 0 };
                 (site.id.as_str(), cost)
             });
         sites.chain((fits(p, "new") && self.can_create_remote()).then_some(("new", 0)))
@@ -211,11 +253,27 @@ impl Game {
     }
 
     pub(crate) fn install_inward(&mut self, uid: Uid, server: &str, index: usize) -> Result<()> {
-        self.reserve_install(uid, server.to_owned(), 0, Some(index))
+        self.reserve_install(uid, server.to_owned(), 0, Some(index), None)
     }
 
     pub(crate) fn install_corp(&mut self, uid: Uid, server: String, cost: i16) -> Result<()> {
-        self.reserve_install(uid, server, cost, None)
+        self.reserve_install(uid, server, cost, None, None)
+    }
+
+    pub(crate) fn install_and_rez(
+        &mut self,
+        uid: Uid,
+        server: String,
+        cost: i16,
+        discount: i16,
+    ) -> Result<()> {
+        self.reserve_install(uid, server, cost, None, Some(discount))
+    }
+
+    pub(crate) fn finish_discounted_install(&mut self, amount: i16) -> Result<()> {
+        let mut plan = self.replacement.take().ok_or("Missing reserved install")?;
+        plan.allocate(self, amount)?;
+        plan.commit(self)
     }
 
     fn reserve_install(
@@ -224,6 +282,7 @@ impl Game {
         mut server: String,
         price: i16,
         inward: Option<usize>,
+        allowance: Option<i16>,
     ) -> Result<()> {
         if server == "new" {
             if !self.can_create_remote() {
@@ -261,6 +320,7 @@ impl Game {
             mandatory: selected.len(),
             selected,
             price,
+            allowance,
             inward,
             resume: self.phase,
             side: self.side,

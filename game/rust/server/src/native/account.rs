@@ -50,7 +50,7 @@ fn secret() -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn token(value: &str) -> bool {
+pub(super) fn token(value: &str) -> bool {
     value.len() == 64
         && value
             .bytes()

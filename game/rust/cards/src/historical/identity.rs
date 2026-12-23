@@ -1,6 +1,7 @@
-use crate::behavior::{Decision, when};
+use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
 use crate::bonuses::{Bonuses, Spend};
 use crate::shared::prelude::*;
+use crate::trace::{Bid, Trace};
 
 pub(crate) const fn grndl(credits: i16) -> Definition {
     Definition {
@@ -14,6 +15,78 @@ pub(crate) const fn grndl(credits: i16) -> Definition {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "nbn_controlling_the_message",
+        &Definition {
+            triggers: &[when(Event::FirstInstalledCorpTrash, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Number("Trace {0}", 4)),
+                    yes: Branch::new(Label::Purpose("optional"), |g| {
+                        g.queue(&[Effect::Trace(Bid::ABILITY)])
+                    }),
+                    no: Branch::new(Label::Purpose("optional"), |_| Ok(())),
+                })
+            })],
+            trace: Some(&Trace::new(
+                4,
+                Number("Give {0} tag", 1),
+                &[Effect::UnpreventableTag(1)],
+            )),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "jesminder_sareen_girl_behind_the_curtain",
+        &Definition {
+            modifiers: &[Modifier::PreventFirstTagEachRun],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ken_express_tenma_disappeared_clone",
+        &Definition {
+            triggers: &[on(Event::FirstRunEventPlayed, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "liza_talking_thunder_prominent_legislator",
+        &Definition {
+            ai: &[Hint::ExtraDraw],
+            triggers: &[
+                on(Event::FirstCentralSuccess, Effect::Draw(2)),
+                on(Event::FirstCentralSuccess, Effect::Tag(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "quetzal_free_spirit",
+        &Definition {
+            abilities: &[encounter(
+                Cost::Pay(0),
+                Encounter::ManualBreak(|ice, _| ice.has_subtype("barrier")),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Break 1"))
+                },
+            )
+            .once()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "armand_geist_walker_tech_lord",
+        &Definition {
+            ai: &[Hint::ExtraDraw],
+            reactions: &[Reaction::new(Event::PaidTrash, |g| {
+                OrderHint::draw(g, Side::Runner, 1)
+            })],
+            triggers: &[on(Event::PaidTrash, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "exile_streethawk",
         &Definition {

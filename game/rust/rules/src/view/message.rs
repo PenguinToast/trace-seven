@@ -87,6 +87,9 @@ impl Message {
             Text::Join(first, second) => {
                 Self::from_text(*first, source).join(" · ", Self::from_text(*second, source))
             }
+            Text::Spaced(first, second) => {
+                Self::from_text(*first, source).join(" ", Self::from_text(*second, source))
+            }
             Text::Nested(key, inner, arg) => {
                 nested(key, arg.map_or_else(|| msg(inner), |n| number(inner, n)))
             }

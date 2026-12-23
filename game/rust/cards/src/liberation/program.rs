@@ -3,6 +3,40 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "curupira",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 1, 1, 1, 1)),
+            triggers: &[on(Event::FullBreak, Effect::Runner(RunnerEffect::Power(1)))],
+            reactions: &[Reaction::fixed(Event::FullBreak)],
+            bypass: Some(crate::ice::Bypass {
+                class: Class::Barrier,
+                marked: false,
+                once: false,
+                cost: crate::ice::BypassCost::Power(3),
+                prompt: crate::ice::BypassPrompt::Question(
+                    "Spend 3 power counters to bypass this barrier?",
+                ),
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "monkeywrench",
+        &Definition {
+            modifiers: &[Modifier::HostIce],
+            modify_strength: Some(|t| {
+                if t.host {
+                    -2
+                } else if t.protects_host_server {
+                    -1
+                } else {
+                    0
+                }
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "boi_tata",
         &Definition {
             breaker: Some(fixed(Class::Sentry, 2, 2, 3, 3)),

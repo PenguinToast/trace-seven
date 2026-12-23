@@ -26,6 +26,8 @@ pub struct Scoring {
     /// Display an ongoing public effect even without agenda counters.
     pub score_effect: Option<Side>,
     pub pending_this_turn: bool,
+    /// A required installed-card selection must resolve before scoring.
+    pub cost_restriction: Option<&'static str>,
 }
 
 pub struct ScoreEntry {
@@ -42,6 +44,7 @@ impl Scoring {
         ability_area: Some(Side::Corp),
         score_effect: None,
         pending_this_turn: false,
+        cost_restriction: None,
     };
 
     pub const CORP_EFFECT: Self = Self {
@@ -87,11 +90,13 @@ pub struct Stats {
     pub bad_pub: u8,
     pub corp_credits: i16,
     pub runner_credits: i16,
+    pub runner_clicks: u8,
     pub successful_run: bool,
     /// Higher of the two public agenda scores.
     pub threat: i16,
     pub scored_this_turn: i16,
     pub grip: usize,
+    pub hq: usize,
     pub core: u8,
 }
 
@@ -100,6 +105,7 @@ pub struct Context {
     pub stats: Stats,
     pub advancement: usize,
     pub viruses: i16,
+    pub cannot_pay_tag: bool,
     pub can_jack_out: bool,
     /// Smart timing can skip an ineffective offer only before it is shown.
     pub skip_ineffective: bool,
@@ -149,6 +155,7 @@ pub trait Actions {
     /// Snapshot the attacked server at resolution, then apply one trash batch.
     fn trash_attacked_root(&mut self) -> Result;
     fn tag(&mut self, count: u8) -> Result;
+    fn unpreventable_tag(&mut self, count: u8) -> Result;
     fn remove_tags(&mut self, count: u8) -> Result;
     fn spend_advancement(&mut self, count: u8) -> Result;
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result;
@@ -176,8 +183,11 @@ pub trait Actions {
     fn return_to_hand(&mut self) -> Result;
     fn mark_used(&mut self) -> Result;
     fn change_virus(&mut self, amount: i16) -> Result;
+    fn grant_approached_row(&mut self) -> Result;
     fn add_run_strength(&mut self, amount: i16) -> Result;
     fn remember_encountered_ice(&mut self) -> Result;
+    fn encountered_strength(&self) -> Option<i16>;
+    fn trash_encountered_ice(&mut self) -> Result;
     fn return_encountered_ice(&mut self) -> Result;
     fn prevent_access(&mut self) -> Result;
     fn skip_next_subroutines(&mut self, count: u8) -> Result;

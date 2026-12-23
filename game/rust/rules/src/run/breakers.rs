@@ -16,6 +16,8 @@ pub(crate) struct History {
     pub(crate) no_access: bool,
     pub(crate) skip_next: u8,
     pub(super) skip: u8,
+    #[serde(default)]
+    activated: bool,
 }
 
 impl History {
@@ -187,6 +189,28 @@ impl trace7_cards::BreakTarget for Position<'_> {
 }
 
 impl Game {
+    pub fn fully_broken_by(&self, source: Uid, class: Class) -> bool {
+        self.run.as_ref().is_some_and(|run| {
+            run.ice
+                .and_then(|id| self.piece(id))
+                .is_some_and(|ice| matches(ice, class))
+                && !run.subs.is_empty()
+                && run.subs.iter().all(|s| s.broken && s.by == Some(source))
+        })
+    }
+
+    pub(crate) fn trash_encountered_ice(&mut self) -> Result<()> {
+        let target = active(self)?.ice.ok_or("Missing encountered ice")?;
+        let p = self.piece(target).ok_or("Missing encountered ice")?;
+        if !definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash)) {
+            self.trash_by(Side::Runner, target)?;
+            self.trashed_corp_this_turn = true;
+            // Finish the paid window before advancing the Runner.
+            current(self)?.open(Window::Displaced);
+        }
+        Ok(())
+    }
+
     /// Keep the optional manual interface and its price visible even when it
     /// is disabled. Only an enabled, matching interface drives a quick plan.
     pub fn alternate_break(&self, p: &Piece) -> Option<(Breaker, Option<&'static str>)> {
@@ -292,7 +316,11 @@ impl<'a> Target<'a> {
         {
             return None;
         }
-        let diff = self.strength.saturating_sub(strength(g, p.uid)?);
+        let base = strength(g, p.uid)?;
+        if b.target_strength.restriction(self.strength, base).is_some() {
+            return None;
+        }
+        let diff = self.strength.saturating_sub(base);
         let times = if diff > 0 {
             (diff - 1).checked_div(gain)? + 1
         } else {
@@ -364,7 +392,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     };
     let left = target.left;
     let money = available(g);
-    for p in g.rig.iter().filter(|p| p.faceup) {
+    for p in std::iter::once(&g.runner.identity).chain(g.rig.iter().filter(|p| p.faceup)) {
         let Some(card) = definition(p.id) else {
             continue;
         };
@@ -423,6 +451,13 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                 }
                 Interaction::Derez(class) => {
                     matches(ice, class) && strength(g, p.uid).is_some_and(|s| s >= target.strength)
+                }
+                Interaction::ManualBreak(accepts) => {
+                    can_break && accepts(ice.id.card(), target.strength)
+                }
+                Interaction::ReturnAfterFullBreak(class) => g.fully_broken_by(p.uid, class),
+                Interaction::WeakenIfStrong(_) => {
+                    strength(g, p.uid).is_some_and(|s| s >= target.strength)
                 }
                 Interaction::Weaken(_) => true,
                 Interaction::Break { host_only, .. } => {
@@ -483,6 +518,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
 /// cannot retroactively receive an encounter bonus.
 pub(super) fn on_encounter(g: &mut Game, ice: Uid) -> Result<()> {
     current(g)?.breaks.used.clear();
+    current(g)?.breaks.activated = false;
     let ice = g.piece(ice).ok_or("Missing ice")?;
     let count = active(g)?.subs.len() as i16;
     if count == 0 {
@@ -763,6 +799,9 @@ fn after_activation(
     printed: u8,
 ) -> Result<()> {
     if let Some(ice) = active(g)?.ice {
+        if !std::mem::replace(&mut current(g)?.breaks.activated, true) {
+            crate::runner::notify_host(g, Event::FirstHostBreak, ice)?;
+        }
         for (event, count) in [
             (Event::EachBreak, broken),
             (Event::EachPrintedBreak, printed),
@@ -799,7 +838,7 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     match ability.cost {
         Cost::Virus(n) => p.virus -= i16::from(n),
         Cost::Power(n) => p.spend_power(n)?,
-        Cost::TakeTags(n) => g.tag(n)?,
+        Cost::TakeTags(n) => g.unpreventable_tag(n)?,
         Cost::Pay(n) => crate::pay::ability_pay(g, uid, n)?,
         Cost::TrashAndPay(n) => {
             crate::pay::ability_pay(g, uid, n)?;
@@ -808,21 +847,15 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         _ => return Err("Unexpected encounter cost"),
     }
     match interaction {
+        Interaction::ManualBreak(_) => select(g, uid, 1)?,
         Interaction::Break { count: n, .. } => {
             select(g, uid, n)?;
         }
-        Interaction::TrashIce { .. } => {
-            let p = g.piece(target).ok_or("Missing encountered ice")?;
-            if !definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash))
-            {
-                g.trash_by(Side::Runner, target)?;
-                g.trashed_corp_this_turn = true;
-                // Removing the encountered ice ends the encounter, but
-                // both players must finish the current paid window.
-                current(g)?.open(Window::Displaced);
+        Interaction::TrashIce { .. } => g.trash_encountered_ice()?,
+        Interaction::Derez(_) | Interaction::ReturnAfterFullBreak(_) => {
+            if matches!(interaction, Interaction::ReturnAfterFullBreak(_)) {
+                g.return_to_hand(uid)?;
             }
-        }
-        Interaction::Derez(_) => {
             let ice = g.piece_mut(target).ok_or("Missing encountered ice")?;
             ice.rezzed = false;
             ice.runner_seen = true;
@@ -834,7 +867,7 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             r.bypassed = Some(target);
             r.open(Window::Displaced);
         }
-        Interaction::Weaken(n) => current(g)?.weakened += n,
+        Interaction::Weaken(n) | Interaction::WeakenIfStrong(n) => current(g)?.weakened += n,
     }
     Ok(())
 }

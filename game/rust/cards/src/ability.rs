@@ -20,6 +20,7 @@ pub enum Cost {
     ClickAdvance(u8),
     ClickAgenda(u8),
     ClickRemoveTag,
+    ClickAndPay(i16),
     /// Spend the click now. The choice commits the credits and usage.
     ClickThenPay(i16),
     Agenda(u8),
@@ -48,6 +49,7 @@ impl Cost {
             Self::ClickAdvance(_) => Some(1),
             Self::ClickPower(_)
             | Self::ClickAgenda(_)
+            | Self::ClickAndPay(_)
             | Self::ClickThenPay(_)
             | Self::ClickRemoveTag => Some(1),
             _ => None,
@@ -64,12 +66,16 @@ pub enum Requirement {
     Tagged,
     DuringRun,
     OncePerRun,
+    ApproachingRezzed(&'static str),
+    InstalledIce,
     AdvancementTarget(crate::orders::Placement),
     Archives,
     Rd,
     OtherServer,
     Heap,
+    Grip,
     HeapProgram,
+    ProgramTrade,
     Stack,
     CanCharge,
     CanSwap,
@@ -90,11 +96,20 @@ pub enum PassCoverage {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Encounter {
-    Break { count: u8, host_only: bool },
+    Break {
+        count: u8,
+        host_only: bool,
+    },
+    /// A non-repeatable interface. It has no multi-activation board plan.
+    ManualBreak(fn(&trace7_catalog::Card, i16) -> bool),
     Weaken(i16),
-    TrashIce { maximum: i16 },
+    TrashIce {
+        maximum: i16,
+    },
     Bypass(crate::Class),
     Derez(crate::Class),
+    ReturnAfterFullBreak(crate::Class),
+    WeakenIfStrong(i16),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -135,6 +150,7 @@ impl Ability {
 
     pub(crate) const fn pay_extra(mut self, cost: &'static ExtraCost) -> Self {
         self.extra = Some(cost);
+        self.single_click = false;
         self
     }
 
@@ -249,6 +265,7 @@ pub struct Counters {
     pub power: i16,
     pub bad_pub: u8,
     pub runner_credits: i16,
+    pub trashed_program: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -257,6 +274,7 @@ pub enum Text {
     Opaque(&'static str, &'static str),
     Key(&'static str),
     Join(&'static Self, &'static Self),
+    Spaced(&'static Self, &'static Self),
     Nested(&'static str, &'static str, Option<i32>),
     Number(&'static str, i32),
     Count(&'static str, i32),
@@ -284,6 +302,7 @@ pub enum Quick {
     Pay,
     TrashAndPay,
     Spend,
+    SpendForCredits,
     Trash,
 }
 
@@ -336,4 +355,13 @@ pub(crate) const fn collect<const N: i16>() -> Ability {
         credit_gain: true,
         ..Offer::new(Text::Number("Take {0}₡", p.credits.min(N) as i32))
     })
+}
+
+/// Printed terms of a heap install. A trade requires a program to be
+/// trashed before this card unless one was already trashed this turn.
+#[derive(Clone, Copy, Debug)]
+pub struct HeapInstall {
+    pub discount: i16,
+    pub prompt: &'static str,
+    pub trade_hint: Option<&'static str>,
 }

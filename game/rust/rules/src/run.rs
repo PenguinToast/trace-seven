@@ -12,10 +12,13 @@ mod breach;
 mod breakers;
 mod encounter;
 mod events;
+mod grants;
+pub(crate) use grants::grant;
 mod limits;
 pub use limits::BreakLimits;
 mod routes;
 mod strength;
+mod targets;
 #[cfg(test)]
 mod tests;
 mod toll;
@@ -28,6 +31,7 @@ pub(crate) use encounter::after_damage;
 pub use encounter::live_subroutines;
 pub(crate) use events::finish;
 use events::{resolve, success};
+pub(crate) use routes::bypass_price;
 pub use routes::{extra_access, passed_count, remaining, stealth_cost};
 pub(super) use routes::{may_steal, root_at_risk};
 pub(crate) use strength::Context as IceContext;
@@ -133,6 +137,7 @@ pub enum Choice {
     CreditBreak(i16),
     TakeDamage(u8),
     CoreDamage,
+    Mill(u8),
     TrashOwn,
     TrashToDraw { uid: Uid, count: u8 },
     Sub(usize),
@@ -198,9 +203,13 @@ pub struct Run {
     pub focus: Option<Uid>,
     pub locked: bool,
     pub(crate) no_jack_out: bool,
+    pub(crate) no_spend: bool,
     pub ice_strength: Vec<(Uid, i16)>,
     #[serde(default)]
     pub passed_tag: bool,
+    /// An attempted tag, even when the first tag was avoided entirely.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) tag_attempted: bool,
     #[serde(default)]
     manual: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -244,6 +253,10 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) schedule: Option<crate::triggers::Schedule>,
     persistent: Vec<Uid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    corp_end: Vec<Trigger>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    grants: Vec<grants::Grant>,
     remaining: usize,
     visited: Vec<Uid>,
 }
@@ -297,7 +310,8 @@ pub(crate) fn check_jack_out(g: &mut Game) -> Result<()> {
     // Allow damage and its prevention choices to finish before triggering
     // the end of this run, preserving the live run in a saved prompt.
     g.queue.push(crate::effects::Task::CompleteJackOut);
-    g.scored_reactions(crate::Event::JackedOut, false)
+    g.scored_reactions(crate::Event::JackedOut, false)?;
+    crate::runner::notify(g, crate::Event::JackedOut)
 }
 
 fn current(g: &mut Game) -> Result<&mut Run> {
@@ -388,8 +402,11 @@ pub fn start(
         focus: None,
         locked: false,
         no_jack_out: false,
+        no_spend: false,
         ice_strength: Vec::new(),
+        grants: Vec::new(),
         passed_tag: false,
+        tag_attempted: false,
         manual: g.manual_windows[Side::Runner as usize],
         moving: None,
         toll: None,
@@ -417,6 +434,7 @@ pub fn start(
         pending: Vec::new(),
         schedule: None,
         persistent: Vec::new(),
+        corp_end: Vec::new(),
         remaining: 0,
         visited: Vec::new(),
     });
@@ -524,7 +542,7 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
             out.extend([Action::Answer(true), Action::Answer(false)])
         }
         CostCards => toll::options(g, run, out),
-        Install | InstallAt | SelectTrash | Pick(_) => encounter::targets(g, run, out),
+        Install | InstallAt | SelectTrash | Pick(_) => targets::options(g, run, out),
         Break => breakers::rows(g, run, out),
         SelectAccess | Access | GripCost => breach::options(g, run, out),
         Success | RunEnd | ApproachOrder => {
@@ -584,7 +602,7 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
         g.passed = false;
         current(g)?.moving = None;
         if let Action::Rez { uid, cost } = a {
-            return g.rez(uid, cost);
+            return g.begin_rez(uid, cost);
         }
         if g.side == Side::Corp
             && let Action::Ability { uid, index } = a
@@ -618,6 +636,9 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
         (GripCost, Action::Select(uid)) => breach::select(g, uid),
         (Success | RunEnd, Encounter(Choice::Order(uid))) => resolve(g, uid),
         (EncounterIce | Break, a) => breakers::apply(g, a),
+        (TrashProgram | SelectTrash | InwardInstall | Pick(_) | Install | InstallAt, a) => {
+            targets::apply(g, a)
+        }
         (_, a) => encounter::apply(g, a),
     }
 }
@@ -671,9 +692,10 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
     }
     match instruction {
         Effect::LockAccess => current(g)?.locked = true,
-        Effect::IcePick(pick) => encounter::pick(g, source, pick)?,
+        Effect::IcePick(pick) => targets::pick(g, source, pick)?,
         Effect::SpendOr { clicks, penalty } => encounter::offer_clicks(g, source, clicks, penalty)?,
         Effect::PreventJackOut => current(g)?.no_jack_out = true,
+        Effect::PreventRunSpending => current(g)?.no_spend = true,
         Effect::PayOr { credits, penalty } => {
             encounter::offer_payment(g, source, credits, penalty)?;
         }
@@ -683,8 +705,21 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
             }
             crate::pay::mandatory(g, cost)?;
         }
+        Effect::EndUnlessTagged(_) if g.cannot_pay_tag() => return finish(g),
         Effect::EndUnlessTagged(n) => current(g)?.ask(Window::Enter, source, [EndRun, TakeTags(n)]),
         _ => return Err("Invalid run instruction"),
+    }
+    Ok(())
+}
+
+pub(crate) fn begin_breach(g: &mut Game) -> Result<()> {
+    if let Some(run) = &g.run
+        && run.phase == Window::Success
+    {
+        if g.server(&run.server).is_none() {
+            return finish(g);
+        }
+        return breach::begin(g);
     }
     Ok(())
 }
@@ -726,17 +761,21 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         }
         Success | RunEnd if !r.pending.is_empty() => resolve(g, r.pending[0].uid)?,
         Success if g.server(&r.server).is_none() => finish(g)?,
-        Success => breach::begin(g)?,
+        Success => {
+            // Corp triggers follow the Runner's success group and precede access.
+            g.queue.push(crate::effects::Task::BeginBreach);
+            g.scored_reactions(Event::SuccessfulRun, false)?;
+        }
         Breach => breach::next(g)?,
-        RunEnd if r.stolen && !r.persistent.is_empty() => {
+        RunEnd if !r.corp_end.is_empty() || (r.stolen && !r.persistent.is_empty()) => {
             let run = current(g)?;
-            let pending = std::mem::take(&mut run.persistent)
-                .into_iter()
-                .map(|uid| Trigger {
+            let mut pending = std::mem::take(&mut run.corp_end);
+            if run.stolen {
+                pending.extend(run.persistent.drain(..).map(|uid| Trigger {
                     uid,
                     event: RunEvent::Emit(Event::RunEndedWithSteal),
-                })
-                .collect();
+                }));
+            }
             run.replace_pending(pending);
             g.side = Side::Corp;
         }

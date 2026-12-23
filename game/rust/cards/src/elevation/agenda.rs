@@ -15,6 +15,38 @@ macro_rules! dividends {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "aggressive_trendsetting",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Extra click",
+                crate::limits::Usage::InstalledCorpCardTrashedByRunner,
+            )
+            .on_opponent_turn()],
+            scoring: Some(&crate::behavior::Scoring::CORP_EFFECT),
+            triggers: &[crate::behavior::when(
+                Event::FirstInstalledCorpTrash,
+                |ctx| {
+                    use crate::behavior::{Branch, Choice, Decision, Label, Price, Prompt};
+                    if ctx.stats.runner_clicks == 0 {
+                        return Decision::Apply(|g| g.change_next_clicks(1));
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key(
+                            "Spend a click to deny the Corp an extra click?",
+                        )),
+                        yes: Branch::new(Label::Answer, |_| Ok(())).paying(Price {
+                            credits: 0,
+                            clicks: 1,
+                        }),
+                        no: Branch::new(Label::Answer, |g| g.change_next_clicks(1)),
+                    })
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "next_big_thing",
         &Definition {
             scoring: Some(&crate::behavior::Scoring {

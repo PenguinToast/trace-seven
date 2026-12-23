@@ -268,9 +268,9 @@ impl Game {
                 Cost::Free | Cost::Credits(_) => (),
                 Cost::Power => {
                     let p = self.piece_mut(uid).ok_or("Missing power source")?;
-                    p.power -= n as i16;
+                    p.spend_power(u8::try_from(n).map_err(|_| "Invalid power cost")?)?;
                     if p.power == 0 {
-                        self.trash(uid)?
+                        self.trash_by(Side::Runner, uid)?
                     }
                 }
                 Cost::TrashInstalled => {
@@ -284,11 +284,11 @@ impl Game {
                     }
                 }
                 Cost::TrashAndMill | Cost::Trash | Cost::TrashAndCredits(_) => {
-                    self.trash_as_cost(uid)?;
                     if offer.cost == Cost::TrashAndMill {
                         let count = u8::try_from(n).map_err(|_| "Invalid stack trash amount")?;
                         self.effects(Side::Runner, uid, &[Effect::TrashStack(count)])?;
                     }
+                    self.trash_as_cost(uid)?;
                 }
             }
         }
@@ -403,6 +403,7 @@ mod tests {
     #[test]
     fn removing_a_tag_spends_only_the_eligible_credits_and_leaves_the_damage_ability_live() {
         let mut g = table();
+        install(&mut g, "tech_trader");
         let source = install(&mut g, "crash_space");
         g.piece_mut(source).unwrap().credits = 2;
         g.runner.tags = 1;
@@ -415,6 +416,7 @@ mod tests {
         g.damage(4, Damage::Meat).unwrap();
         assert!(!g.actions().contains(&Action::Prevent(4)));
         g.apply(Action::Prevent(3)).unwrap();
+        assert_eq!(g.runner.credits, 1, "only the prevention paid a trash cost");
         assert_eq!(g.runner.hand.len(), hand - 1);
         assert!(g.runner.discard.iter().any(|p| p.uid == source));
     }

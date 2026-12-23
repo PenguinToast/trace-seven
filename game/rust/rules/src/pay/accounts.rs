@@ -56,7 +56,7 @@ impl Account {
         p: &Piece,
         purpose: Purpose,
         target: Option<PrintId>,
-        running: bool,
+        server: Option<&str>,
     ) -> Option<Self> {
         if !p.faceup || p.credits <= 0 {
             return None;
@@ -69,14 +69,21 @@ impl Account {
         let definition = definition(p.id)?;
         if let Some(recurring) = definition.bonuses.recurring {
             let spend = match purpose {
+                Purpose::Trash => target.map_or(Spend::Ordinary, Spend::Trash),
                 Purpose::Trace => Spend::Trace,
                 Purpose::RemoveTag => Spend::RemoveTag,
                 Purpose::PlayEvent => Spend::PlayEvent,
                 Purpose::Install(id) => Spend::Install(id),
                 Purpose::Ability(_) | Purpose::Stealth(_) => Spend::Ability(target?),
-                _ => return None,
+                Purpose::Ordinary => Spend::Ordinary,
             };
-            if (recurring.accepts)(spend) {
+            if (recurring.accepts)(spend)
+                || server.is_some_and(|site| {
+                    (recurring.accepts)(Spend::Run {
+                        central: crate::run::central(site),
+                    })
+                })
+            {
                 a.recurring = true;
                 return Some(a);
             }
@@ -91,8 +98,8 @@ impl Account {
                 }
                 CompanionCredits {
                     ability, run_only, ..
-                } if kind == Some(*ability) && (!run_only || running) => a.upkeep = true,
-                RunCredits if running => a.empty = true,
+                } if kind == Some(*ability) && (!run_only || server.is_some()) => a.upkeep = true,
+                RunCredits if server.is_some() => a.empty = true,
                 _ => continue,
             }
             return Some(a);
@@ -121,20 +128,35 @@ impl Account {
     }
 }
 
-pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Account> + '_ {
+pub(super) fn blocked(g: &Game) -> bool {
     // A nested prevention choice still resolves the same fired row. Check
     // its window, independently of the actor's current prompt.
-    let blocked = g.run.as_ref()
-        .filter(|r| matches!(r.phase, crate::run::Window::Fire | crate::run::Window::IceToll))
-        .and_then(|r| r.ice)
+    let Some(r) = g.run.as_ref() else {
+        return false;
+    };
+    if r.no_spend {
+        return true;
+    }
+    matches!(r.phase, crate::run::Window::Fire | crate::run::Window::IceToll)
+        && r.ice
         .and_then(|id| g.piece(id))
         .and_then(|p| definition(p.id))
         .is_some_and(|d| d.modifiers.iter().any(|m| {
             matches!(m, BlocksSubSpending { threat } if g.runner.points.max(g.corp.points) >= *threat)
-        }));
+        }))
+}
+
+pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Account> + '_ {
+    let blocked = blocked(g);
     let stealth = matches!(purpose, Purpose::Stealth(_));
     let target = match purpose {
         Purpose::Ability(uid) | Purpose::Stealth(uid) => g.piece(uid).map(|p| p.id),
+        Purpose::Trash => g
+            .run
+            .as_ref()
+            .and_then(|r| r.access)
+            .and_then(|uid| g.piece(uid))
+            .map(|p| p.id),
         _ => None,
     };
     let run = g.run.as_ref().map_or(0, |r| r.credits);
@@ -164,7 +186,14 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
         .chain(
             std::iter::once(&g.runner.identity)
                 .chain(&g.rig)
-                .filter_map(move |p| Account::card(p, purpose, target, g.run.is_some())),
+                .filter_map(move |p| {
+                    Account::card(
+                        p,
+                        purpose,
+                        target,
+                        g.run.as_ref().map(|r| r.server.as_str()),
+                    )
+                }),
         )
         .chain((!stealth && own > 0).then(|| Account::new(Source::Pool, own)))
         .take(if blocked { 0 } else { usize::MAX })
@@ -179,12 +208,12 @@ fn needs_stealth(g: &Game) -> bool {
         .any(|p| {
             definition(p.id).is_some_and(|d| {
                 d.run_notes.redirect.is_some_and(|r| r.stealth() > 0)
-                    || d.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            StealthPump(_) | OptionalBypassSentry(_) | PayForCentralAccess { .. }
-                        )
+                    || d.bypass.is_some_and(|b| {
+                        matches!(b.cost, trace7_cards::ice::BypassCost::Stealth(_))
                     })
+                    || d.modifiers
+                        .iter()
+                        .any(|m| matches!(m, StealthPump(_) | PayForCentralAccess { .. }))
             })
         })
 }

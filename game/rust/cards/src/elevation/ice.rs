@@ -1,7 +1,30 @@
 use crate::ice::{Hit, InstallFrom, Trash};
 use crate::shared::prelude::*;
 
+const fn trash_or_end(target: Trash) -> Subroutine {
+    Subroutine::Trash(Trash {
+        alternative: crate::ice::TrashChoice::SelectOrEnd,
+        ..target
+    })
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "biawak",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::Forfeit {
+                discount: Some(10),
+                prompt: "Forfeit an agenda to reduce the rez cost by 10",
+                verb: true,
+            }),
+            ice: Some(ice(&[
+                trash_or_end(Trash::PROGRAM),
+                trash_or_end(Trash::RESOURCE),
+                Subroutine::EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "empiricist",
         &Definition {

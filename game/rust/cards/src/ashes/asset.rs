@@ -116,14 +116,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     g.queue(&[Effect::Draw(1)])
                 })
             })],
-            reactions: &[Reaction::new(Event::TurnStarted, |g| {
-                OrderHint::draw(g, Side::Corp, 0)?;
-                Some(OrderHint {
-                    group: Some(crate::reactions::Group::OptionalCorpDraw),
-                    corp_draws: 0,
-                })
-            })
-            .quoted(|_| crate::reactions::Quote::text("You may draw 1 card."))],
+            reactions: &[crate::campaigns::optional_draw_order(Event::TurnStarted)],
             ..Definition::EMPTY
         },
     ),

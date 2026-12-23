@@ -94,12 +94,14 @@ impl Seat<'_> {
             Requirement::Untagged => msg("The Runner must be untagged."),
             Requirement::Tagged => msg("The Runner must be tagged."),
             Requirement::DuringRun => msg("Only during a run."),
+            Requirement::InstalledIce => msg("Unrezzed ice"),
             Requirement::OncePerRun if self.view["run"].is_null() => msg("Only during a run."),
             Requirement::OncePerRun => msg("once per run"),
             Requirement::AdvancementTarget(
                 trace7_live::manual::cards::orders::Placement::Installed,
             ) => msg("No eligible installed card"),
-            Requirement::AdvancementTarget(
+            Requirement::ApproachingRezzed(_)
+            | Requirement::AdvancementTarget(
                 trace7_live::manual::cards::orders::Placement::AdvanceableIce,
             ) => msg("No eligible ice"),
             Requirement::AdvancementTarget(_) => msg("No eligible cards"),
@@ -108,6 +110,8 @@ impl Seat<'_> {
             Requirement::CanCharge => msg("Requires an installed card with a power counter."),
             Requirement::CanSwap if self.view["run"].is_null() => msg("Only during a run."),
             Requirement::CanSwap => msg("No legal swap with HQ."),
+            Requirement::ProgramTrade => msg("Requires an installed program."),
+            Requirement::Grip => msg("No eligible card"),
             Requirement::HeapProgram => msg("No eligible program"),
             Requirement::Heap | Requirement::Stack => {
                 let zone = if requirement == Requirement::Heap {
@@ -164,12 +168,33 @@ impl Seat<'_> {
             }
         }
         match a.encounter() {
+            Some(Encounter::ManualBreak(accepts)) => {
+                let ice = self.encountered_ice()?;
+                let (_, id) = printed(ice)?;
+                if !accepts(id.card(), ice["strength"].as_i64()? as i16)
+                    || self.break_restriction(piece, ice).is_some()
+                {
+                    return Some(msg("Cannot break with this ability"));
+                }
+            }
             Some(Encounter::Break { host_only, .. }) => {
                 if host_only && host.is_none_or(|h| self.view["run"]["ice"] != h["uid"]) {
                     return Some(msg("Only on the ice hosting this card."));
                 }
                 if let Some(reason) = self.break_restriction(piece, self.encountered_ice()?) {
                     return Some(reason);
+                }
+            }
+            Some(Encounter::ReturnAfterFullBreak(class)) => {
+                let source = self.game.rig.iter().find(|p| self.game.handle(p) == slot)?;
+                if !self.game.fully_broken_by(source.uid, class) {
+                    return Some(msg("Breaking is prevented."));
+                }
+            }
+            Some(Encounter::WeakenIfStrong(_)) => {
+                let required = self.encountered_ice()?["strength"].as_i64()?;
+                if piece["strength"].as_i64()? < required {
+                    return Some(amount("Requires strength {0}.", required as u64));
                 }
             }
             Some(Encounter::TrashIce { maximum }) => {
@@ -227,7 +252,9 @@ impl Seat<'_> {
             Cost::RemoveTag | Cost::ClickRemoveTag if self.view["runner"]["tags"] == 0 => {
                 Some(msg("The Runner must be tagged."))
             }
-            Cost::ClickThenPay(n) => self.pool_reason(u64::try_from(n).ok()?),
+            Cost::ClickThenPay(n) | Cost::ClickAndPay(n) => {
+                self.pool_reason(u64::try_from(n).ok()?)
+            }
             _ => None,
         }
     }
@@ -270,6 +297,7 @@ impl Seat<'_> {
                 print,
                 trace7_live::manual::cards::ability::Counters {
                     runner_resource: self.game.installed_resource(),
+                    trashed_program: self.game.trashed_program(),
                     credits: counter(piece, "credit"),
                     viruses: counter(piece, "virus"),
                     power: counter(piece, "power"),
@@ -282,7 +310,10 @@ impl Seat<'_> {
             if terms.is_null() {
                 continue;
             }
-            let is_break = matches!(a.encounter(), Some(Encounter::Break { .. }));
+            let is_break = matches!(
+                a.encounter(),
+                Some(Encounter::Break { .. } | Encounter::ManualBreak(_))
+            );
             let ice = &self.view["run"]["ice"];
             let hint = self.add(slot, if is_break { "break" } else { "" }, terms, reason);
             if let Some((name, _)) = mode {

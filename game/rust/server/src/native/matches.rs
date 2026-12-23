@@ -536,6 +536,7 @@ pub(super) async fn handle(
                     m.pending_timing = Some(point.timing.clone());
                     m.persist(tx).await?;
                     let mut update = reply(m.revision.into());
+                    update.private = true;
                     update.notifications.push((
                         identity.owner.clone(),
                         json!({"snapshot":m.snapshot(&game, &point, side)}),

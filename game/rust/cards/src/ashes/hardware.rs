@@ -3,7 +3,48 @@ use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+const SWAP_DISCOUNT: i16 = 3;
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "swift",
+        &Definition {
+            modifiers: &[Modifier::Memory(1)],
+            turn_limits: &[TurnLimit::new("Click refund", Usage::RunEventPlayed)],
+            reactions: &[Reaction::fixed(Event::FirstRunEventPlayed)],
+            triggers: &[on(Event::FirstRunEventPlayed, Effect::GainClicks(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "simulchip",
+        &Definition {
+            timing: Timing {
+                smart_stop: Some(|w| w.runner.heap_install_window(w.name)),
+                ..Timing::DEFAULT
+            },
+            heap_install: Some(&crate::ability::HeapInstall {
+                discount: SWAP_DISCOUNT,
+                prompt: "Install from your heap for 3₡ less",
+                trade_hint: Some(
+                    "Then install a program from your heap for 3₡ less. You can pick the one you just trashed.",
+                ),
+            }),
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::InstallProgramFromHeap)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Install")),
+                    cue: Some("install"),
+                    ..Offer::new(Number(
+                        "Install a program from your heap for {0}₡ less",
+                        SWAP_DISCOUNT as i32,
+                    ))
+                },
+            )
+            .requires(Requirement::ProgramTrade)],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "demolisher",
         &Definition {

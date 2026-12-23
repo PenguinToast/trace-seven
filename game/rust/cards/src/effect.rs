@@ -4,6 +4,11 @@ use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Effect {
+    /// A printed rez payment, with the pre-exchange price locked in.
+    RezPayment(i16),
+    TrashHosted,
+    /// Choose from the grip in the order the cards should be drawn.
+    StackFromGrip(u8),
     /// Start or resume the contest declared by the originating ability or row.
     Trace(crate::trace::Bid),
     LoseClicks(Side, u8),
@@ -44,6 +49,7 @@ pub enum Effect {
         clicks: u8,
     },
     Tag(u8),
+    UnpreventableTag(u8),
     BadPublicity(u8),
     RemoveBadPublicity(u8),
     EndUnlessTagged(u8),
@@ -55,6 +61,9 @@ pub enum Effect {
         penalty: crate::ice::Penalty,
     },
     PreventJackOut,
+    PreventRunnerDraw,
+    ReduceGripLimit(u8),
+    PreventRunSpending,
     PayOr {
         credits: i16,
         penalty: crate::ice::Penalty,
@@ -80,6 +89,14 @@ pub enum Effect {
     ShuffleHandBack,
     TrashHand,
     TrashTop,
+    /// The Corp trashes the top card of R&D, even for a Runner trigger.
+    TrashTopRd,
+    GainAgendaValue {
+        agenda: u32,
+        side: Side,
+    },
+    /// Remove one power counter, then resolve the Emptied ability on the last one.
+    Countdown,
     TrashStack(u8),
     DrawTogether(u8),
     RevealRdTop,
@@ -189,6 +206,7 @@ pub enum RunnerEffect {
     },
     SearchProgram,
     InstallProgramFromHeap,
+    MarkIce,
     ExtraAccessForPower,
     ExtraMultiAccess,
     ChooseModes,

@@ -49,6 +49,11 @@ impl ToGrip {
 pub struct Candidate<'a> {
     pub card: &'a trace7_catalog::Card,
     pub rezzed: bool,
+    pub source: bool,
+    pub same_print: bool,
+    pub advanceable: bool,
+    pub can_score: bool,
+    pub power: i16,
     pub faceup: bool,
     pub runner_faction: &'a str,
     pub margin: i32,
@@ -60,7 +65,15 @@ pub enum Destination {
     Trash,
     TrashFor(i16),
     TrashForCost,
-    AdvancementCredits { per: i16, trash: bool },
+    Score,
+    GrantSubroutine,
+    /// Amount derived from the source's advancement at resolution.
+    Advance(fn(i16) -> u8),
+    OfferCounters(crate::orders::Counter, u8),
+    AdvancementCredits {
+        per: i16,
+        trash: bool,
+    },
     TrashUnlessTag,
     Grip,
     Stack,
@@ -109,7 +122,10 @@ pub struct Swap {
 impl crate::Definition {
     pub fn target(&self) -> Option<&Target> {
         match self.order_rule {
-            Some(crate::orders::Rule::Target(rule)) => Some(rule),
+            Some(
+                crate::orders::Rule::Target(rule)
+                | crate::orders::Rule::TargetThenInstall { target: rule, .. },
+            ) => Some(rule),
             _ => None,
         }
     }
@@ -177,6 +193,7 @@ impl FollowUp {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Selection {
+    PayTrash,
     InstallInOtherRemote(u32),
     Swap,
     SwapIn(u32),

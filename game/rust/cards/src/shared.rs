@@ -91,6 +91,7 @@ pub(crate) const fn breaker(class: Class, pump_cost: i16, pump: Pump) -> Breaker
         break_cost: 1,
         break_count: 1,
         fixed_batch: false,
+        target_strength: crate::ice::StrengthRule::Normal,
         pump_cost,
         pump,
         trash_after_run: false,
@@ -104,6 +105,26 @@ pub(crate) const fn fixed(class: Class, price: i16, count: u8, fee: i16, boost: 
         ..breaker(class, fee, Pump::Fixed(boost))
     }
 }
+
+pub(crate) const WEAKEN: crate::Ability = {
+    use prelude::*;
+    encounter(Cost::Virus(1), Encounter::Weaken(1), |_| Offer {
+        cue: Some("weaken"),
+        quick: Some(Quick::Spend),
+        badge: Badge::Verb(Key("Weaken")),
+        ..Offer::new(Number("This ice gets −{0} strength this encounter", 1))
+    })
+};
+
+pub(crate) const VIRUS_WEAKENER: crate::Definition = {
+    use prelude::*;
+    Definition {
+        reactions: &[Reaction::fixed(Event::SuccessfulCentral)],
+        triggers: &[on(Event::SuccessfulCentral, Effect::AddVirus(1))],
+        abilities: &[WEAKEN],
+        ..Definition::EMPTY
+    }
+};
 
 pub(crate) mod prelude {
     pub(crate) use super::{breaker, fixed, ice};

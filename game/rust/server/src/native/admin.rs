@@ -2,11 +2,12 @@
 //! repeatable-read snapshot, with membership rechecked before delivery.
 use super::{
     commands::Result,
-    now, online, plain,
+    now, plain,
     reports::{index, trim},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use tokio_postgres::{Row, Transaction};
 
 // Public requests only. The socket's follow-up read is internal.
@@ -68,7 +69,7 @@ fn account(row: &Row) -> Result<Value> {
     }))
 }
 
-fn game(row: &Row) -> Result<Option<Value>> {
+fn game(row: &Row, present: &HashSet<&str>) -> Result<Option<Value>> {
     let Some(mut game) = row.try_get::<_, Option<Value>>("game")? else {
         return Ok(None);
     };
@@ -81,8 +82,8 @@ fn game(row: &Row) -> Result<Option<Value>> {
         game["runnerId"] = user_id(owner).into();
     }
     if game["winner"].is_null() && (corp.is_some() || runner.is_some()) {
-        let online = usize::from(corp.is_some_and(online))
-            + usize::from(corp != runner && runner.is_some_and(online));
+        let online = usize::from(corp.is_some_and(|o| present.contains(o)))
+            + usize::from(corp != runner && runner.is_some_and(|o| present.contains(o)));
         game["online"] = online.into();
     }
     Ok(Some(game))
@@ -189,12 +190,20 @@ pub(super) async fn directory(tx: &Transaction<'_>, p: &Value) -> Result<Value> 
             result["account"] = account(first)?;
         }
     }
+    let mut owners = Vec::new();
+    if games {
+        for row in &rows {
+            owners.extend(row.try_get::<_, Option<&str>>("corp")?);
+            owners.extend(row.try_get::<_, Option<&str>>("runner")?);
+        }
+    }
+    let present = super::cluster::present(tx, &owners).await?;
     let mut items = Vec::with_capacity(rows.len());
     for row in &rows {
         match section {
             "reports" => items.push(report(row)?),
             "users" => items.push(account(row)?),
-            _ => items.extend(game(row)?),
+            _ => items.extend(game(row, &present)?),
         }
     }
     result[if games { "games" } else { section }] = items.into();

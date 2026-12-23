@@ -5,6 +5,29 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "pan_weave",
+        &Definition {
+            ai: &[Hint::FlexibleIncome],
+            turn_limits: &[TurnLimit::new("HQ credit transfer", Usage::Success("hq"))],
+            reactions: &[Reaction::new(Event::FirstHqSuccess, |g| {
+                (g.corp_credits() == 0).then_some(OrderHint::FIXED)
+            })],
+            triggers: &[
+                on(Event::Installed, Effect::CyberneticDamage(Damage::Meat, 1)),
+                crate::behavior::when(Event::FirstHqSuccess, |_| {
+                    crate::behavior::Decision::Apply(|g| {
+                        let amount = g.lose_credits(Side::Corp, 1);
+                        if amount > 0 {
+                            g.gain(Side::Runner, amount)?;
+                        }
+                        Ok(())
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "basilar_synthgland_2kvj",
         &Definition {
             bonuses: Bonuses::continuous(|_| Changes {

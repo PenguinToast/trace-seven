@@ -4,6 +4,39 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "k2cp_turbine",
+        &Definition {
+            modify_strength: Some(|t| {
+                if t.card.has_subtype("icebreaker") && !t.card.has_subtype("ai") {
+                    2
+                } else {
+                    0
+                }
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "flux_capacitor",
+        &Definition {
+            modifiers: &[Modifier::HostIce],
+            triggers: &[on(
+                Event::FirstHostBreak,
+                Effect::Runner(RunnerEffect::Charge { optional: true }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cezve",
+        &Definition {
+            bonuses: crate::bonuses::Bonuses::recurring(2, |usage| {
+                matches!(usage, crate::bonuses::Spend::Run { central: true })
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "propeller",
         &Definition {
             breaker: Some(breaker(Class::Barrier, 0, Pump::Power(2))),

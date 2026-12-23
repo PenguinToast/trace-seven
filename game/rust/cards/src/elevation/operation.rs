@@ -2,7 +2,7 @@ use crate::ability::Text::Numbers;
 use crate::behavior::{
     Branch, Choice, Damage, Decision, Detail, Label, ModeTerms, Price, Prompt, when,
 };
-use crate::orders::{Amount, Benefit, Budget, Quote, Rule};
+use crate::orders::{Amount, Benefit, Budget, Filter, Install, Quote, Rule};
 use crate::shared::prelude::*;
 use smallvec::smallvec;
 
@@ -13,6 +13,27 @@ fn enforcement_limit(budget: Budget) -> i16 {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "peer_review",
+        &Definition {
+            play: &[
+                order(Orders::KeepHidden),
+                Effect::Gain(7),
+                order(Orders::InstallFrom(Origin::Hand)),
+            ],
+            order_rule: Some(&Rule::Install(Install {
+                focus: false,
+                quote: true,
+                remote: true,
+                destination: Some("Choose a remote"),
+                prompt: "Install in the root of a remote server?",
+                filter: Filter::Root,
+                decline: Some("Skip install"),
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "bigger_picture",
         &Definition {
@@ -82,11 +103,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ip_enforcement",
         &Definition {
-            order_rule: Some(&Rule::Install {
+            order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install a stolen agenda",
-                free: false,
+                price: crate::orders::InstallPrice::Standard,
                 after: Some(|state| (state.tags > 0).then_some(Benefit::Advance(1))),
-            }),
+                ..crate::orders::Install::DEFAULT
+            })),
             amount: Some(&Amount {
                 play_cost: true,
                 confirm_zero: false,

@@ -1,3 +1,4 @@
+use crate::ability::Text;
 use crate::behavior::Damage;
 use crate::behavior::{Decision, when};
 use crate::bonuses::{Bonuses, Changes, Spend};
@@ -6,6 +7,109 @@ use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "ice_carver",
+        &Definition {
+            modify_strength: Some(|target| if target.encountered { -1 } else { 0 }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "aaron_marron",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::Runner(RunnerEffect::Power(2))),
+                on(Event::Stolen, Effect::Runner(RunnerEffect::Power(2))),
+            ],
+            abilities: &[action(
+                Cost::Power(1),
+                &[
+                    Effect::Runner(RunnerEffect::Response(crate::Response::RemoveTags(1))),
+                    Effect::Draw(1),
+                ],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Text::Join(&Key("Remove 1 tag"), &Key("Draw 1 card")))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "data_leak_reversal",
+        &Definition {
+            requires: &[Condition::AnyCentral],
+            abilities: &[click(&[Effect::TrashTopRd], |_| Offer {
+                label: Label::Brief,
+                badge: Badge::Verb(Text::Spaced(&Key("R&D"), &Text::Opaque("{0}", "−1"))),
+                ..Offer::new(Key("Trash a card from R&D"))
+            })
+            .requires(Requirement::Tagged)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "human_first",
+        &Definition {
+            triggers: &[
+                crate::on_subject(Event::Scored, |agenda| Effect::GainAgendaValue {
+                    agenda,
+                    side: Side::Corp,
+                }),
+                crate::on_subject(Event::Stolen, |agenda| Effect::GainAgendaValue {
+                    agenda,
+                    side: Side::Runner,
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fan_site",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| g.add_to_score(Side::Runner, 0))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "spoilers",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::TrashTopRd)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bhagat",
+        &Definition {
+            triggers: &[on(Event::FirstHqSuccess, Effect::TrashTopRd)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "earthrise_hotel",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                on(Event::TurnStarted, Effect::Countdown),
+                on(Event::TurnStarted, Effect::Draw(2)),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "safety_first",
+        &Definition {
+            modifiers: &[Modifier::MaxHand(-2)],
+            triggers: &[on(Event::DiscardEnded, Effect::Draw(1))],
+            reactions: &[
+                Reaction::new(Event::DiscardEnded, |_| None).only_if(|g| g.grip_size() < 3)
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "chrome_parlor",
         &Definition {

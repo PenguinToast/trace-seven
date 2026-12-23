@@ -8,6 +8,29 @@ fn installed_now(p: &dyn crate::ice::Strength) -> Option<&'static str> {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "chisel",
+        &Definition {
+            modifiers: &[Modifier::HostIce],
+            modify_strength: Some(|t| if t.host { -t.viruses } else { 0 }),
+            triggers: &[crate::behavior::when(Event::HostEncountered, |_| {
+                crate::behavior::Decision::Apply(|g| match g.encountered_strength() {
+                    Some(s) if s > 0 => g.change_virus(1),
+                    Some(_) => g.trash_encountered_ice(),
+                    None => Ok(()),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rezeki",
+        &Definition {
+            triggers: &[on(Event::TurnStarted, Effect::Gain(1))],
+            reactions: &[Reaction::fixed(Event::TurnStarted)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "euler",
         &Definition {
             breaker: Some(fixed(Class::CodeGate, 2, 2, 1, 1)),
@@ -51,7 +74,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[TurnLimit::new("Sentry bypass", Usage::Source)],
             breaker: Some(fixed(Class::Sentry, 1, 2, 0, 0)),
-            modifiers: &[Modifier::StealthPump(2), Modifier::OptionalBypassSentry(2)],
+            modifiers: &[Modifier::StealthPump(2)],
+            bypass: Some(crate::ice::Bypass {
+                class: Class::Sentry,
+                marked: false,
+                once: true,
+                cost: crate::ice::BypassCost::Stealth(2),
+                prompt: crate::ice::BypassPrompt::Ice("Pay 2 stealth credits to bypass {0}?"),
+            }),
             ..Definition::EMPTY
         },
     ),

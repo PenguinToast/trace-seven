@@ -7,6 +7,11 @@ mod picks;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
+    RunnerPlayed(Uid),
+    PayTrade {
+        source: Uid,
+        index: usize,
+    },
     Prevent(Box<prevention::Pending>),
     TraceBids {
         source: Uid,
@@ -35,8 +40,14 @@ pub enum Task {
         amount: i16,
     },
     CompleteSteal(Uid),
+    CompleteScore(Uid),
+    CompleteRez {
+        source: Uid,
+        cost: i16,
+    },
     CheckJackOut,
     CompleteJackOut,
+    BeginBreach,
     MandatoryDraw,
     EndTurn,
     CheckMission,
@@ -69,6 +80,15 @@ impl Prompt {
     /// A single public, mandatory target may skip review in Smart timing.
     /// Hidden choices, trash costs and optional targets retain their menus.
     pub(super) fn forced_target(&self, g: &Game) -> bool {
+        if matches!(self.effect, Effect::StackFromGrip(_)) {
+            return true;
+        }
+        if matches!(self.effect, Effect::RezPayment(_)) {
+            return matches!(
+                g.rez_cost(self.source),
+                Some(cards::rez::Cost::DerezIce { .. })
+            );
+        }
         use cards::{CorpEffect, Orders, Selection};
         if let Effect::Corp(CorpEffect::Forfeit { .. }) = self.effect {
             // Review a loss, including a sole option, until the player
@@ -89,6 +109,8 @@ impl Prompt {
                 | Effect::Corp(
                     CorpEffect::Orders(
                         Orders::Recover(_)
+                            | Orders::KeepHidden
+                            | Orders::InstallFrom(_)
                             | Orders::Place(_)
                             | Orders::PlaceOn { .. }
                             | Orders::Distribute(_)
@@ -119,9 +141,12 @@ impl Game {
         self.queue.push(Task::FinishPlay { owner, source });
         self.effects(owner, source, rule.play)?;
         self.trigger(source, Event::Played)?;
-        if owner == Runner && !self.runner_state.event_played {
-            self.runner_state.event_played = true;
-            runner::notify(self, Event::FirstEventPlayed)?;
+        if owner == Runner {
+            if rule.pay_extra.is_empty() {
+                runner::played(self, source)?;
+            } else {
+                self.queue.push(Task::RunnerPlayed(source));
+            }
         }
         // Last queued, first resolved. Reactions to a cost can suspend the
         // play, and fatal damage cancels it before any benefits are granted.
@@ -178,7 +203,39 @@ impl Game {
         );
         Ok(())
     }
-    pub fn tag(&mut self, n: u8) -> Result<()> {
+    /// One removal is one reaction, irrespective of the number of tags.
+    pub(crate) fn remove_tags_by(&mut self, owner: Side, n: u8) -> Result<()> {
+        let removed = n.min(self.runner.tags);
+        self.runner.tags -= removed;
+        if removed > 0 && owner == Runner {
+            self.trigger_rezzed_roots(Event::RunnerRemovedTag)?;
+        }
+        Ok(())
+    }
+
+    pub fn cannot_pay_tag(&self) -> bool {
+        self.run
+            .as_ref()
+            .is_some_and(|r| r.phase != run::Window::RunEnd && !r.tag_attempted)
+            && runner::bonuses(self).any(|m| m == cards::Modifier::PreventFirstTagEachRun)
+    }
+
+    pub fn tag(&mut self, mut n: u8) -> Result<()> {
+        let avoided = n > 0 && self.cannot_pay_tag();
+        if avoided {
+            self.run.as_mut().ok_or("Missing run")?.tag_attempted = true;
+            n -= 1;
+        }
+        if n > 0 {
+            self.unpreventable_tag(n)?;
+        }
+        if avoided {
+            self.trigger_rezzed_roots(Event::TagAvoided)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn unpreventable_tag(&mut self, n: u8) -> Result<()> {
         self.runner.tags = self.runner.tags.checked_add(n).ok_or("Tag limit")?;
         if n > 0 {
             self.trigger_rezzed_roots(Event::RunnerTagged)?;
@@ -218,6 +275,12 @@ impl Game {
                 match task {
                     // The matching trigger list was exhausted or invalidated.
                     Task::Scheduled(_) => (),
+                    Task::RunnerPlayed(source) => runner::played(self, source)?,
+                    Task::PayTrade { source, index } => {
+                        if self.rig.iter().any(|p| p.uid == source && p.faceup) {
+                            runner::resolve_paid(self, source, index)?;
+                        }
+                    }
                     Task::Prevent(pending) => self.continue_prevention(*pending)?,
                     Task::FinishPlay { owner, source } => {
                         let player = self.player_mut(owner);
@@ -228,7 +291,13 @@ impl Game {
                             // Terminal ends the entire action phase after the
                             // operation and all of its choices have resolved.
                             let terminal = card.id.card().has_subtype("terminal");
-                            player.discard.push(card);
+                            self.discard_card(card);
+                            // Completing an event trashes it from the resolving
+                            // zone, distinct from a grip or stack trash.
+                            if owner == Runner && !self.runner_state.event_trashed {
+                                self.runner_state.event_trashed = true;
+                                runner::notify(self, Event::FirstEventTrashed)?;
+                            }
                             if terminal && owner == self.active && self.phase == Phase::Response {
                                 self.player_mut(owner).clicks = 0;
                                 self.discard_step()?;
@@ -247,9 +316,12 @@ impl Game {
                         ..
                     } => self.order_triggers(event, sources, observers)?,
                     Task::TraceBids { source, bid } => crate::trace::offer(self, source, bid)?,
+                    Task::CompleteScore(uid) => self.award(uid, Corp)?,
                     Task::CompleteSteal(uid) => run::complete_steal(self, uid)?,
+                    Task::CompleteRez { source, cost } => self.rez(source, cost)?,
                     Task::CheckJackOut => run::check_jack_out(self)?,
                     Task::CompleteJackOut => run::finish(self)?,
+                    Task::BeginBreach => run::begin_breach(self)?,
                     Task::MandatoryDraw => {
                         self.draw(Corp, 1)?;
                         if self.winner.is_none()
@@ -343,6 +415,14 @@ impl Game {
             return;
         };
         match prompt.effect {
+            Effect::StackFromGrip(_) => out.extend(
+                self.runner
+                    .hand
+                    .iter()
+                    .filter(|p| !self.selected.contains(&p.uid))
+                    .map(|p| Action::Select(p.uid)),
+            ),
+            Effect::RezPayment(cost) => self.rez_payments(prompt.source, cost, out),
             Effect::ToGrip(rule) => grip::options(self, rule, out),
             Effect::Trace(_) => {
                 out.extend((0..=crate::trace::budget(self, self.side)).map(Action::Bid))
@@ -406,9 +486,26 @@ impl Game {
                 }
                 runner::trashed(self, start)?;
             }
-            Effect::TrashTop => {
-                if let Some(uid) = self.player(owner).deck.first().map(|p| p.uid) {
+            Effect::GainAgendaValue { agenda, side } => {
+                if let Some(points) = self.piece(agenda).and_then(|p| p.score_points(side)) {
+                    self.gain(owner, points.max(0))?;
+                }
+            }
+            Effect::TrashTop | Effect::TrashTopRd => {
+                let side = if effect == Effect::TrashTopRd {
+                    Corp
+                } else {
+                    owner
+                };
+                if let Some(uid) = self.player(side).deck.first().map(|p| p.uid) {
                     self.trash_installed(None, uid)?;
+                }
+            }
+            Effect::Countdown => {
+                let card = self.piece_mut(source).ok_or(missing)?;
+                card.power = (card.power - 1).max(0);
+                if card.power == 0 {
+                    self.trigger(source, Event::Emptied)?;
                 }
             }
             Effect::ShuffleHandBack => self.shuffle_hand_back(owner),
@@ -482,7 +579,23 @@ impl Game {
             }
             Effect::GainOrDraw { chooser, .. } => self.ask(chooser, owner, source, effect)?,
             Effect::Tag(n) => self.tag(n)?,
+            Effect::UnpreventableTag(n) => self.unpreventable_tag(n)?,
             Effect::Trace(bid) => crate::trace::begin(self, source, bid)?,
+            Effect::RezPayment(_) => return Err("No pending rez"),
+            Effect::TrashHosted => self.trash_hosted(source)?,
+            Effect::StackFromGrip(n) => {
+                if n > 0 && !self.runner.hand.is_empty() {
+                    self.ask(Runner, owner, source, effect)?;
+                }
+            }
+            Effect::PreventRunnerDraw => self.runner_state.draw_blocked = true,
+            Effect::ReduceGripLimit(n) => {
+                self.runner_state.hand_penalty = self
+                    .runner_state
+                    .hand_penalty
+                    .checked_add(i16::from(n))
+                    .ok_or("Grip penalty limit")?;
+            }
             Effect::LoseClicks(side, n) => {
                 self.player_mut(side).clicks = self.player(side).clicks.saturating_sub(n);
             }
@@ -505,6 +618,7 @@ impl Game {
             | Effect::IcePick(_)
             | Effect::SpendOr { .. }
             | Effect::PreventJackOut
+            | Effect::PreventRunSpending
             | Effect::PayOr { .. }
             | Effect::EndUnlessTagged(_)
             | Effect::EndForCreditsAndTrash { .. } => run::effect(self, source, effect)?,
@@ -532,12 +646,25 @@ impl Game {
             effect,
             resume,
             priority,
-            ..
+            event,
         } = self.prompt.take().ok_or("No decision")?;
         let respondent = self.side;
         self.phase = resume;
         self.side = priority;
         match (effect, a) {
+            (Effect::StackFromGrip(count), Action::Select(uid)) => {
+                self.selected.push(uid);
+                if self.selected.len() < usize::from(count).min(self.runner.hand.len()) {
+                    self.ask(Runner, owner, source, effect)?;
+                    self.prompt.as_mut().ok_or("Missing order")?.event = event;
+                } else {
+                    for uid in std::mem::take(&mut self.selected).into_iter().rev() {
+                        let card = self.take(uid)?;
+                        self.runner.deck.insert(0, card);
+                    }
+                }
+            }
+            (Effect::RezPayment(cost), payment) => self.settle_rez(source, cost, payment)?,
             (Effect::ToGrip(rule), action) => grip::resolve(self, source, rule, action)?,
             (Effect::Trace(bid), Action::Bid(n)) => {
                 crate::trace::commit(self, source, bid, respondent, n)?

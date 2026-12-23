@@ -19,6 +19,7 @@ pub mod prevention;
 pub mod reactions;
 mod reboot;
 mod registry;
+pub mod rez;
 mod run;
 pub mod trace;
 pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
@@ -87,12 +88,16 @@ pub struct Definition {
     pub requirement: Option<fn(behavior::Stats) -> i16>,
     pub bonuses: bonuses::Bonuses,
     pub prevention: Option<prevention::Rule>,
+    pub heap_install: Option<&'static ability::HeapInstall>,
     pub strength: Option<fn(&dyn ice::Strength) -> i16>,
+    pub modify_strength: Option<fn(ice::StrengthTarget) -> i16>,
     pub scoring: Option<&'static behavior::Scoring>,
     /// Printed credit cost to steal this agenda, including a winning steal.
     pub steal_fee: i16,
     pub steal_clicks: u8,
     pub steal_net: u8,
+    /// Reuse the card's installed target rule for a mandatory trash cost.
+    pub steal_trash: Option<(&'static str, &'static str)>,
     /// Paid after credits and before the card becomes active.
     pub pay_extra: &'static [Effect],
     pub extra_play_clicks: u8,
@@ -106,8 +111,12 @@ pub struct Definition {
     pub trace: Option<&'static trace::Trace>,
     pub breaker: Option<Breaker>,
     pub breaker_target: Option<run::Restriction>,
+    pub bypass: Option<ice::Bypass>,
     pub alternate_break: Option<ice::Alternate>,
     pub advanceable: bool,
+    pub rez_cost: Option<rez::Cost>,
+    /// The printed row this card can grant to other ice.
+    pub granted: Option<ice::Row>,
 }
 
 impl Definition {
@@ -136,11 +145,14 @@ impl Definition {
         requirement: None,
         bonuses: bonuses::Bonuses::NONE,
         prevention: None,
+        heap_install: None,
         strength: None,
+        modify_strength: None,
         scoring: None,
         steal_fee: 0,
         steal_clicks: 0,
         steal_net: 0,
+        steal_trash: None,
         pay_extra: &[],
         extra_play_clicks: 0,
         play: &[],
@@ -153,8 +165,11 @@ impl Definition {
         trace: None,
         breaker: None,
         breaker_target: None,
+        bypass: None,
         alternate_break: None,
         advanceable: false,
+        rez_cost: None,
+        granted: None,
     };
 }
 
@@ -173,6 +188,7 @@ pub enum Condition {
     CanForfeit,
     StoleLastTurn(&'static str),
     AllCentrals,
+    AnyCentral,
     FirstAction,
     OtherCardInHq,
     CreditsBelow(i16),
@@ -225,9 +241,15 @@ pub enum Event {
     FirstCore,
     FirstGripOrStackTrash,
     FirstTrashedOwn,
+    FirstRigTrash,
     FirstEventPlayed,
+    FirstRunEventPlayed,
     FirstEventTrashed,
     FirstCorpCardTrashedByRunner,
+    CorpCardTrashedByRunner,
+    FirstInstalledCorpTrash,
+    TagAvoided,
+    RunnerRemovedTag,
     InstalledProgramTrashed,
     FirstFullBreak,
     FirstRdRun,
@@ -258,6 +280,10 @@ pub enum Event {
     OwnRunSuccessful,
     OwnRunEnded,
     SuccessfulCentral,
+    SuccessfulHq,
+    SuccessfulRd,
+    HostEncountered,
+    FirstHostBreak,
     DiscardEnded,
     ScoredTurnEnded,
     JackedOut,
@@ -266,6 +292,7 @@ pub enum Event {
     CoreDamageSuffered,
     Forfeited,
     SuccessfulRdEnded,
+    SuccessfulRunEnded,
     AccessedInstalled,
     Accessed,
     ApproachServer,
@@ -282,10 +309,12 @@ pub enum Event {
     FirstAccessTrash,
     GripOrDeckTrash,
     FirstHqSuccess,
+    FirstCentralSuccess,
     CentralAccessEnded,
     ScoredFromServer,
     RezzedAgainstThisServer,
     AdvancedFromZero,
+    Advanced,
     EndWithFacedownArchives,
     FirstTag,
     TraceSuccess,
@@ -359,9 +388,13 @@ impl Definition {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Modifier {
+    PreventFirstTagEachRun,
     TraceStrengthHere(i16),
     IceStrengthHere(i16),
     StealTaxPerAdvancement(i16),
+    SubroutineTraceBonus(i16),
+    InstallFaceup,
+    FirstIceInstallFree,
     IceStrengthOf(&'static str, i16),
     PhysicalResourceTax(i16),
     IgnoreFirstTraceLink,
@@ -382,7 +415,6 @@ pub enum Modifier {
     BreakDiscountPerHardware(&'static str, i16),
     FilterFirstDraw,
     StealthPump(i16),
-    OptionalBypassSentry(i16),
     PayForCentralAccess {
         hq: i16,
         rd: i16,
@@ -424,6 +456,11 @@ pub enum Modifier {
     FirstHardwareOrProgramDiscount(i16),
     MemoryPerPoint,
     HandPerPoint,
+    HandPerCopy(i16),
+    AdvancementAtVirus {
+        count: i16,
+        bonus: i16,
+    },
     Memory(i16),
     FirstBreachHq(u8),
     IceRezTax(i16),
@@ -437,6 +474,7 @@ pub enum Modifier {
     SuccessfulRunDiscount(i16),
     FirstDraw(u8),
     HostIce,
+    CannotHost,
     BreakWithCredits(i16),
     LimitHqBreaks(u8),
     LimitPrintedBreaks {

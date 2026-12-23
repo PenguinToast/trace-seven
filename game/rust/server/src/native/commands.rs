@@ -41,12 +41,14 @@ pub(super) struct Client<'a> {
 }
 
 pub(super) fn identifier(value: &Value) -> Option<&str> {
-    value.as_str().filter(|s| {
-        !s.is_empty()
-            && s.len() <= 80
-            && s.bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-    })
+    value.as_str().filter(|s| valid_id(s))
+}
+
+pub(super) fn valid_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 80
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
 }
 
 fn allowed_guest(op: &str) -> bool {
@@ -389,6 +391,11 @@ pub(super) async fn dispatch(
         || !account::valid(&tx, who).await
     {
         return Err(Error::Expired);
+    }
+    // The mutation, receipt and routing hint either all commit or none do.
+    // A replayed receipt returns earlier and cannot publish a second event.
+    if let Some(cluster) = &state.cluster {
+        cluster.publish(&tx, &result).await?;
     }
     tx.commit().await?;
     Ok(result)

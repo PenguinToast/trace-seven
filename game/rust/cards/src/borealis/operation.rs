@@ -7,6 +7,37 @@ const SHIPMENT: u8 = 4;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "trust_operation",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            play: &[
+                selection(Selection::Installed { margin: 0 }),
+                order(Orders::InstallFrom(Origin::Archives)),
+            ],
+            order_rule: Some(&Rule::TargetThenInstall {
+                target: Pick {
+                    prompt: "Trash a resource",
+                    focus: false,
+                    ..Pick::trash(|p| p.faceup && p.card.kind == trace7_catalog::Kind::Resource)
+                },
+                hint: "Then install and rez a card from Archives for free.",
+                install: crate::orders::Install {
+                    prompt: "Install and rez from Archives for free",
+                    price: crate::orders::InstallPrice::Free,
+                    focus: false,
+                    optional: false,
+                    quote: true,
+                    hint: Some(|_| {
+                        Some("Choose a server next. If the card can’t be rezzed, reveal it.")
+                    }),
+                    after: Some(|_| Some(crate::orders::Benefit::RezFree)),
+                    ..crate::orders::Install::DEFAULT
+                },
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "distributed_tracing",
         &Definition {
             requires: &[Condition::StoleLastTurn(

@@ -8,6 +8,25 @@ use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    ("sds_drone_deployment", &Definition {
+        order_rule: Some(&Rule::Target(crate::selection::Target {
+            prompt:"Trash a program",
+            ..crate::selection::Target::trash(|t| t.faceup && t.card.kind == trace7_catalog::Kind::Program)
+        })),
+        steal_trash: Some(("trash 1 installed program", "Trash 1 installed program to steal {0}")),
+        triggers: &[on(Event::Scored, selection(Selection::Installed {margin:0}))],
+        ..Definition::EMPTY
+    }),
+    ("architect_deployment_test", &Definition {
+        order_rule: Some(&Rule::Install(crate::orders::Install {
+            prompt: "Install and rez for free",
+            price: crate::orders::InstallPrice::Free,
+            after: Some(|_| Some(crate::orders::Benefit::RezFree)),
+            ..crate::orders::Install::DEFAULT
+        })),
+        triggers: &[on(Event::Scored, order(Orders::InstallFrom(Origin::Top(5))))],
+        ..Definition::EMPTY
+    }),
     ("remastered_edition", &Definition {
         triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1)))],
         timing: Timing {

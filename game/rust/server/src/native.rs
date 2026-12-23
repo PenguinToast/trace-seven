@@ -2,6 +2,7 @@
 //! without blocking other games on a database query or password check.
 mod account;
 mod admin;
+mod cluster;
 mod commands;
 mod matches;
 pub(super) use matches::import::import_cli;
@@ -79,6 +80,7 @@ struct Update {
     value: Value,
     notifications: Vec<(String, Value)>,
     refresh_lobby: bool,
+    private: bool,
 }
 
 static KEY: OnceLock<[u8; 32]> = OnceLock::new();
@@ -104,10 +106,6 @@ fn signing_key() -> &'static [u8; 32] {
         .expect("server signing key initialized before admission")
 }
 
-fn online(owner: &str) -> bool {
-    registry::online(owner)
-}
-
 fn plain(s: &str, max: usize, multiline: bool) -> bool {
     s.encode_utf16().count() <= max
         && s.chars().all(|c| {
@@ -128,6 +126,7 @@ struct State {
     app: App,
     accounts: Pool,
     games: Pool,
+    cluster: Option<cluster::Cluster>,
     public: bool,
     requests: Mutex<Budget>,
     refreshes: Mutex<Budget>,
@@ -173,7 +172,7 @@ fn greeting() -> io::Result<Value> {
         .last()
         .ok_or_else(|| io::Error::other("Missing release notes"))?;
     Ok(json!({
-        "hello": version, "heistEdition":23, "role":"player", "livePointers":true,
+        "hello": version, "heistEdition":trace7_heist::EDITION, "role":"player", "livePointers":true,
         "release": {
             "live":{"number":release, "commit":commit,"notes":{"title":notes["title"],"changes":notes["changes"]}},
             "earlier":[], "started":now(), "browser":manifest["browser"]
@@ -209,7 +208,11 @@ impl State {
             return;
         };
         let reply = account::http(&mut db, &req, body).await;
-        if let Some(owner) = reply.changed {
+        // In replicated games the account listener also receives this
+        // process's account commits, even if the HTTP caller disconnected.
+        if let Some(owner) = reply.changed
+            && self.cluster.is_none()
+        {
             if req.client.access.operation.as_deref() == Some("profile") {
                 // Tip claims return only {claimed:true}. Other devices still
                 // need the new save revision, never the original tip data.
@@ -248,15 +251,19 @@ pub(crate) async fn run(
     ready: oneshot::Sender<()>,
 ) -> io::Result<()> {
     account::validate_config()?;
-    if env::var_os("PUBLIC_ORIGIN").is_some_and(|v| !v.is_empty())
-        || env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1")
-    {
+    if env::var_os("PUBLIC_ORIGIN").is_some_and(|v| !v.is_empty()) {
         return Err(io::Error::other(
-            "The native backend currently supports local single-server play only",
+            "The native backend currently supports local play only",
         ));
     }
     let lease = initialize().await.map_err(io::Error::other)?;
     install_key(&lease).await?;
+    let (cluster, notices) = if env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
+        let (cluster, notices) = cluster::Cluster::open(&lease).await?;
+        (Some(cluster), Some(notices))
+    } else {
+        (None, None)
+    };
     #[cfg(feature = "native-push")]
     let push = rooms::push::start(&lease).await?;
     sockets.set_archive(
@@ -284,6 +291,7 @@ pub(crate) async fn run(
         hello: greeting()?,
         accounts: Pool::new(4),
         games: Pool::new(8),
+        cluster,
         public: env::var_os("PUBLIC_ORIGIN").is_some_and(|v| !v.is_empty()),
         requests: Mutex::new(Budget::new(120, 10)),
         refreshes: Mutex::new(Budget::new(12, 1)),
@@ -294,9 +302,12 @@ pub(crate) async fn run(
     let _ = ready.send(());
     let lost = closed(&lease);
     tokio::pin!(lost);
+    let notifications = cluster::listen(&state, notices);
+    tokio::pin!(notifications);
     loop {
         let next = tokio::select! {
             _ = &mut lost => return Err(io::Error::other("Primary game session lost")),
+            result = &mut notifications => return result,
             Some(result) = jobs.join_next() => { result?; continue; }
             next = frames.recv() => next,
         };

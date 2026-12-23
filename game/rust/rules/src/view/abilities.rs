@@ -47,6 +47,7 @@ fn price(cost: Cost) -> Message {
         Cost::ClickAgenda(n) => plus(clicks(1), price(Cost::Agenda(n))),
         Cost::ClickRemoveTag => plus(clicks(1), price(Cost::RemoveTag)),
         Cost::ClickThenPay(n) => plus(clicks(1), number("{0}₡", n)),
+        Cost::ClickAndPay(n) => plus(clicks(1), number("Pay {0}₡", n)),
         Cost::Agenda(1) => counter("{n} agenda counter", 1),
         Cost::Agenda(n) => counter("{n} agenda counters", n),
         Cost::Advancement(n) => {
@@ -119,6 +120,11 @@ impl Terms {
             .cost
             .map(render)
             .unwrap_or_else(|| price(ability.cost));
+        if ability.requirement == Some(trace7_cards::ability::Requirement::ProgramTrade)
+            && !counters.trashed_program
+        {
+            cost = plus(cost, msg("Trash a program"));
+        }
         if matches!(ability.cost, Cost::ClickAdvance(_)) && quote.cost.is_some() {
             cost = plus(clicks(1), cost);
         }
@@ -167,6 +173,16 @@ impl Terms {
         if self.quote.credit_gain {
             fields["creditGain"] = true.into();
         }
+        if matches!(self.quote.quick, Some(Quick::SpendForCredits)) {
+            let payment = match cost {
+                Cost::Power(n) => Some(("power", n)),
+                Cost::Virus(n) => Some(("virus", n)),
+                _ => None,
+            };
+            if let Some((kind, n)) = payment {
+                fields["boardPrice"] = json!({"counter":{"count":n,"type":kind}});
+            }
+        }
         if let (Cost::Pay(n), Some(Quick::Pay)) = (cost, self.quote.quick) {
             fields["boardPrice"] = json!({"credits":n});
         }
@@ -191,6 +207,14 @@ impl Terms {
             }),
         };
         let label = match self.quote.label {
+            _ if print.card().kind == trace7_catalog::Kind::Agenda
+                && matches!(ability.cost, Cost::Expend { .. }) =>
+            {
+                let Cost::Expend { credits, .. } = ability.cost else {
+                    unreachable!()
+                };
+                nested("Reveal and trash {0}", printed(print)).join(" · ", number("{0}₡", credits))
+            }
             Label::Custom(text) => Message::from_text(text, Some(print)),
             Label::Brief => self.effect,
             Label::Full => {
@@ -217,6 +241,7 @@ impl Terms {
             row["dynamic"] = dynamic.into();
         }
         match ability.cost {
+            Cost::Pay(amount) if amount > 0 => row["creditCost"] = amount.into(),
             Cost::Click(1) if ability.single_click && terms.get("boardPrice").is_none() => {
                 row["singleClick"] = true.into()
             }
@@ -226,9 +251,9 @@ impl Terms {
             _ => (),
         }
         match (self.quote.quick, ability.cost) {
-            (Some(Quick::Pay), Cost::Pay(n)) => {
-                row["creditCost"] = n.into();
-                row["quickAbility"] = json!({"repeat":true})
+            (Some(Quick::Pay), Cost::Pay(_)) => row["quickAbility"] = json!({"repeat":true}),
+            (Some(Quick::SpendForCredits), _) => {
+                row["quickAbility"] = json!({"repeat":true,"spend":terms["boardPrice"]["counter"]});
             }
             (Some(Quick::Spend), Cost::Virus(n)) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":{"type":"virus","count":n}})

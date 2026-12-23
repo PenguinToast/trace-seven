@@ -124,6 +124,66 @@ fn operation(g: &mut Game, name: &str) {
 }
 
 #[test]
+fn repeated_install_keeps_the_original_hq_private_and_requotes_each_destination() {
+    let mut g = table();
+    g.corp.hand[1].id = id("palisade").unwrap();
+    g.corp.hand[2].id = id("ice_wall").unwrap();
+    let first = g.corp.hand[1].uid;
+    let second = g.corp.hand[2].uid;
+    operation(&mut g, "shipment_from_mirrormorph");
+    g.apply(Action::Select(first)).unwrap();
+    let mut saved = restore(&g);
+    assert!(
+        !crate::view::view(&saved, Runner, &saved.actions())
+            .to_string()
+            .contains("palisade")
+    );
+    let hq = |uid, cost| Action::Install {
+        uid,
+        server: Some("hq".into()),
+        cost,
+    };
+    saved.apply(hq(first, 0)).unwrap();
+    assert!(saved.apply(Action::Select(first)).is_err());
+    saved.apply(Action::Select(second)).unwrap();
+    assert!(saved.apply(hq(second, 0)).is_err());
+    saved.apply(hq(second, 1)).unwrap();
+    assert_eq!(saved.phase, Phase::Replace);
+    let mut saved = restore(&saved);
+    let before = saved.corp.credits;
+    saved.apply(Action::Answer(false)).unwrap();
+    assert_eq!(saved.corp.credits, before - 1);
+    assert_eq!(saved.server("hq").unwrap().ice.len(), 2);
+    // In manual mode the last optional pick is declined explicitly.
+    assert_eq!(saved.actions(), vec![Action::Answer(false)]);
+    saved.apply(Action::Answer(false)).unwrap();
+    assert!(saved.prompt.is_none());
+}
+
+#[test]
+fn advancement_for_a_tag_follows_the_card_through_installation() {
+    let mut g = table();
+    g.runner.tags = 1;
+    g.corp.hand[1].id = id("palisade").unwrap();
+    let target = g.corp.hand[1].uid;
+    operation(&mut g, "greasing_the_palm");
+    g.apply(Action::Select(target)).unwrap();
+    g.apply(Action::Install {
+        uid: target,
+        server: Some("new".into()),
+        cost: 0,
+    })
+    .unwrap();
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.runner.tags, 1);
+    assert_eq!(declined.piece(target).unwrap().advancement, 0);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.tags, 0);
+    assert_eq!(g.piece(target).unwrap().advancement, 1);
+}
+
+#[test]
 fn resource_trace_tracks_the_install_and_rotates_the_disclosed_handle() {
     let mut g = table();
     g.runner.hand[0].id = id("telework_contract").unwrap();

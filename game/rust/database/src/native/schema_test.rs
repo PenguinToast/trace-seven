@@ -6,9 +6,9 @@ use std::path::Path;
 use tokio_postgres::Config;
 
 async fn exercise(config: Config) -> Setup<()> {
-    let mut session = primary(&config).await?;
+    let mut session = primary(&config, None).await?;
     bootstrap(&mut session, false, false).await?;
-    let mut peer = primary(&config).await?;
+    let mut peer = primary(&config, None).await?;
     assert!(bootstrap(&mut peer, false, false).await.is_err());
     assert!(bootstrap(&mut peer, true, true).await.is_err());
 
@@ -110,7 +110,7 @@ async fn exercise(config: Config) -> Setup<()> {
 }
 
 async fn legacy(config: Config) -> Setup<()> {
-    let mut db = primary(&config).await?;
+    let mut db = primary(&config, None).await?;
     db.batch_execute(sql::originalGameSchema).await?;
     db.batch_execute(
         r#"
@@ -164,7 +164,7 @@ fn preserve_legacy_records_during_upgrade() {
 #[ignore = "requires checkout-local PostgreSQL"]
 fn reject_non_durable_or_ambiguous_restores_before_migration() {
     isolated(|config| async move {
-        let mut db = primary(&config).await?;
+        let mut db = primary(&config, None).await?;
         bootstrap(&mut db, false, false).await?;
         for damage in [
             "ALTER TABLE native_rooms SET UNLOGGED",
@@ -202,7 +202,7 @@ fn isolated<F: Future<Output = Setup<()>> + Send + 'static>(run: impl FnOnce(Con
                 .port(55431)
                 .user("nr_game")
                 .dbname("netrunner");
-            let db = primary(&config).await.unwrap();
+            let db = primary(&config, None).await.unwrap();
             let suffix: String = db
                 .query_one("SELECT replace(gen_random_uuid()::text,'-','')", &[])
                 .await

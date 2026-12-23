@@ -25,6 +25,7 @@ pub struct Bonuses {
     pub starting_credits: i16,
     pub starting_bad_pub: u8,
     pub recurring: Option<Recurring>,
+    pub first_install_discount: Option<fn(trace7_catalog::PrintId) -> i16>,
 }
 
 impl Bonuses {
@@ -34,6 +35,7 @@ impl Bonuses {
         starting_credits: 0,
         starting_bad_pub: 0,
         recurring: None,
+        first_install_discount: None,
     };
 
     pub(crate) const fn recurring(amount: i16, accepts: fn(Spend) -> bool) -> Self {
@@ -60,6 +62,12 @@ pub struct Recurring {
 
 #[derive(Clone, Copy)]
 pub enum Spend {
+    /// A recurring balance may also be legal for any payment during this run.
+    Run {
+        central: bool,
+    },
+    Trash(trace7_catalog::PrintId),
+    Ordinary,
     Ability(trace7_catalog::PrintId),
     Install(trace7_catalog::PrintId),
     PlayEvent,

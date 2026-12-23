@@ -86,6 +86,11 @@ impl Grant {
     pub fn revoke(&mut self) {
         self.board = None;
     }
+    pub fn invalidate_game(&mut self, game: &str) {
+        if self.board.as_ref().is_some_and(|b| b.game == game) {
+            self.revoke();
+        }
+    }
     pub fn invalidate(&mut self, snapshot: &Value) {
         if let Some(b) = &self.board
             && snapshot["brief"]["id"] == b.game

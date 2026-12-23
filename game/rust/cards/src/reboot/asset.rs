@@ -3,6 +3,10 @@ use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_rex_campaign",
+        &crate::campaigns::remove_publicity_campaign::<7>(),
+    ),
+    (
         "reboot_marked_accounts",
         &Definition {
             triggers: &[on(Event::TurnStarted, Effect::Take(1))],

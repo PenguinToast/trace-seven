@@ -68,11 +68,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_powers_that_be",
         &Definition {
-            order_rule: Some(&Rule::Install {
+            order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install a card from HQ or Archives?",
-                free: true,
+                price: crate::orders::InstallPrice::Free,
                 after: None,
-            }),
+                ..crate::orders::Install::DEFAULT
+            })),
             triggers: &[on(
                 Event::AgendaScored,
                 order(Orders::InstallFrom(Origin::HandOrArchives)),
@@ -91,11 +92,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "warm_reception",
         &Definition {
-            order_rule: Some(&Rule::Install {
+            order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install a card from HQ?",
-                free: false,
+                price: crate::orders::InstallPrice::Standard,
                 after: Some(|_| Some(Benefit::PreventScore)),
-            }),
+                ..crate::orders::Install::DEFAULT
+            })),
             triggers: &[
                 on(Event::TurnStarted, order(Orders::InstallFrom(Origin::Hand))),
                 // The install above can itself protect this server.

@@ -5,6 +5,7 @@ use cards::Cost;
 
 pub(crate) mod history;
 pub(crate) mod install;
+mod rez;
 mod scoring;
 pub use install::Replacement;
 
@@ -95,6 +96,17 @@ impl Game {
             return base;
         };
         let mut adjustment = rule.requirement.map_or(0, |f| f(self.stats()));
+        for program in self.rig.iter().filter(|card| card.faceup) {
+            if let Some(text) = definition(program.id) {
+                for modifier in text.modifiers {
+                    if let cards::Modifier::AdvancementAtVirus { count, bonus } = *modifier
+                        && program.virus >= count
+                    {
+                        adjustment += bonus;
+                    }
+                }
+            }
+        }
         for modifier in rule.modifiers {
             if let cards::Modifier::RequirementPerScoredCopy(n) = modifier {
                 let copies = self
@@ -122,6 +134,7 @@ impl Game {
                         p.id.card().kind == Kind::Agenda
                             && p.cannot_score != Some(self.serial)
                             && p.advancement >= self.requirement(p)
+                            && self.score_restriction(p).is_none()
                             && !(p.installed == self.serial
                                 && definition(p.id).is_some_and(|d| {
                                     d.modifiers
@@ -173,7 +186,9 @@ impl Game {
                 c.cost
             };
             if let Some(cost) = cost
-                && cost <= self.corp.credits
+                && self
+                    .rez_minimum(p.id, cost)
+                    .is_ok_and(|min| min <= self.corp.credits)
             {
                 out.push(Action::Rez { uid: p.uid, cost });
             }
@@ -243,7 +258,12 @@ impl Game {
         self.stolen_this_turn = true;
         self.award(uid, Runner)
     }
-    fn award(&mut self, uid: Uid, seat: Side) -> Result<()> {
+    pub fn score_restriction(&self, p: &Piece) -> Option<&'static str> {
+        let message = definition(p.id)?.scoring?.cost_restriction?;
+        (!corp_extra::selection::has_target(self, p)).then_some(message)
+    }
+
+    pub(crate) fn award(&mut self, uid: Uid, seat: Side) -> Result<()> {
         if self.mission.is_some() {
             self.defer_mission();
             if seat == Corp {
@@ -283,13 +303,13 @@ impl Game {
         if seat == Corp {
             self.scored_points += points;
             self.scored_this_turn = true;
-            runner::notify(self, Event::Scored)?;
+            runner::notify_on(self, Event::Scored, Some(uid))?;
             return corp_extra::score_reactions(self, uid, origin);
         }
         // Punishment for a steal uses the printed value, independently
         // of point modifiers while the card is in a score area.
         self.stolen_points += points;
-        runner::notify(self, Event::Stolen)?;
+        runner::notify_on(self, Event::Stolen, Some(uid))?;
         self.trigger(self.corp.identity.uid, Event::Stolen)?;
         if !suppressed {
             self.trigger(uid, Event::Stolen)?;
@@ -298,8 +318,23 @@ impl Game {
     }
     pub(crate) fn corp_apply(&mut self, a: Action) -> Result<()> {
         match a {
-            Action::Rez { uid, cost } => return self.rez(uid, cost),
-            Action::Score(uid) => return self.award(uid, Corp),
+            Action::Rez { uid, cost } => return self.begin_rez(uid, cost),
+            Action::Score(uid) => {
+                let p = self.piece(uid).ok_or("Missing agenda")?;
+                if definition(p.id)
+                    .and_then(|d| d.scoring?.cost_restriction)
+                    .is_some()
+                {
+                    self.queue.push(crate::effects::Task::CompleteScore(uid));
+                    return corp_extra::selection::apply(
+                        self,
+                        uid,
+                        None,
+                        cards::Selection::Installed { margin: 0 },
+                    );
+                }
+                return self.award(uid, Corp);
+            }
             Action::Install {
                 uid,
                 server: Some(server),
@@ -316,6 +351,7 @@ impl Game {
                 if p.advancement == 1 {
                     self.trigger(self.corp.identity.uid, Event::AdvancedFromZero)?;
                 }
+                self.trigger(uid, Event::Advanced)?;
             }
             Action::Play { uid, cost } => {
                 let id = self.piece(uid).ok_or("Missing operation")?.id;

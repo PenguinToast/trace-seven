@@ -30,6 +30,7 @@ pub(super) async fn rewards(db: &(impl GenericClient + Sync), owner: &str) -> Re
 #[derive(Default)]
 pub(super) struct Profile {
     name: String,
+    online: bool,
     link: Option<String>,
     portrait: Value,
     mobile: bool,
@@ -53,12 +54,16 @@ pub(super) async fn refresh(
          WHERE a.owner=ANY($1::text[])",
         &[&owners, &(cfg!(feature="native-push")&&super::hosted())],
     ).await.map_err(database)?;
+    let present = super::super::cluster::present(db, &owners)
+        .await
+        .map_err(database)?;
     let profiles: HashMap<String, Profile> = rows
         .into_iter()
         .map(|row| {
             (
                 row.get(0),
                 Profile {
+                    online: present.contains(row.get::<_, &str>(0)),
                     name: row.get(1),
                     link: row.get(2),
                     portrait: super::super::account::profile_art(
@@ -159,7 +164,9 @@ impl Room {
             info["match"] = json!(id);
         }
         for (s, seat) in &self.seats {
-            let mut v = json!({"name":seat.name,"account":seat.account,"ready":seat.ready,"online":super::super::online(&seat.owner)});
+            let online = profiles.get(&seat.owner).is_some_and(|p| p.online);
+            let mut v =
+                json!({"name":seat.name,"account":seat.account,"ready":seat.ready,"online":online});
             if let Some(profile) = profiles.get(&seat.owner) {
                 if waiting && profile.mobile && v["online"] == false {
                     v["mobile"] = true.into();

@@ -73,6 +73,14 @@ impl Facts for Context<'_> {
         self.game.runner.tags > 0
     }
 
+    fn has_target(&self) -> bool {
+        crate::corp_extra::selection::has_target(self.game, self.source)
+    }
+
+    fn scored_this_turn(&self) -> bool {
+        self.source.scored_turn == Some(self.game.serial)
+    }
+
     fn other_scored_copy(&self) -> bool {
         self.game
             .corp
@@ -117,6 +125,10 @@ impl Facts for Context<'_> {
 
     fn runner_has_drawn(&self) -> bool {
         self.game.runner_state.draw_turn == Some(self.game.serial)
+    }
+
+    fn grip_size(&self) -> usize {
+        self.game.runner.hand.len()
     }
 
     fn corp_credits(&self) -> i16 {

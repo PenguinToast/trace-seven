@@ -125,7 +125,8 @@ impl Game {
                 let p = self.player(self.side);
                 if p.clicks > 0 {
                     out.push(Action::Credit);
-                    if !p.deck.is_empty() {
+                    if !p.deck.is_empty() && (self.side == Corp || !self.runner_state.draw_blocked)
+                    {
                         out.push(Action::Draw);
                     }
                     match self.side {
@@ -381,10 +382,16 @@ impl Game {
         self.scoring_blocked = false;
         self.advance_blocked = false;
         self.skip_discard = false;
+        self.runner_state.draw_blocked = false;
+        if seat == Corp {
+            self.runner_state.hand_penalty = 0;
+        }
         if let Some(history) = &mut self.repeats {
             history.clear();
         }
         self.installed_hq = false;
+        self.installed_ice = false;
+        self.added_archives = false;
         self.active = seat;
         self.side = seat;
         self.phase = Phase::Start;
@@ -406,6 +413,8 @@ impl Game {
         self.runner_state.ice_rezzed = false;
         self.runner_state.event_played = false;
         self.runner_state.event_trashed = false;
+        self.runner_state.trashed_installed = false;
+        self.runner_state.trashed_program = false;
         self.breached.clear();
         self.archives_revealed.clear();
         self.stolen_this_turn = false;
@@ -463,7 +472,7 @@ impl Game {
                     for uid in scored.into_iter().rev() {
                         self.trigger(uid, Event::DiscardEnded)?;
                     }
-                    self.scored_reactions(Event::ScoredTurnEnded, true)?;
+                    self.scored_reactions(Event::ScoredTurnEnded, false)?;
                     if self.corp.discard.iter().any(|p| !p.faceup) {
                         self.trigger(self.corp.identity.uid, Event::EndWithFacedownArchives)?;
                     }
@@ -485,6 +494,10 @@ impl Game {
             self.phase = Phase::End;
             return Ok(());
         }
+        if side == Runner && runner::grip_limit(self) < 0 {
+            self.win(Corp, "flatline");
+            return Ok(());
+        }
         if self.player(side).hand.len() > self.hand_limit(side) + self.selected.len() {
             self.phase = Phase::Discard;
             return Ok(());
@@ -495,7 +508,7 @@ impl Game {
             if !p.faceup {
                 self.rotate(&mut p);
             }
-            self.player_mut(side).discard.push(p);
+            self.discard_card(p);
         }
         self.phase = Phase::End;
         Ok(())

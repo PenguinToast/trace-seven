@@ -17,6 +17,52 @@ fn pass(g: &mut Game, until: Window) {
 }
 
 #[test]
+fn first_installed_trash_is_independent_of_access_trash_in_hq() {
+    let mut g = table();
+    let source = install(&mut g, "hostile_architecture");
+    let second = install(&mut g, "hostile_architecture");
+    let hand = g.runner.hand.len();
+    let hq = g.corp.hand[0].uid;
+    g.trash_by(Runner, hq).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), hand);
+
+    // Both copies see the first installed card leave, including itself.
+    g.trash_by(Runner, source).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.side, Corp);
+    let mut g = restore(&g);
+    g.apply(Action::Select(second)).unwrap();
+    assert_eq!(g.runner.hand.len(), hand - 4);
+    let mut g = restore(&g);
+    g.trash_by(Runner, second).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), hand - 4);
+}
+
+#[test]
+fn tagged_run_end_waits_for_the_corp_and_survives_reopening() {
+    let mut g = table();
+    let first = install(&mut g, "dedicated_response_team");
+    let second = install(&mut g, "dedicated_response_team");
+    g.runner.tags = 1;
+    let before = g.runner.hand.len();
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.runner.hand.len(), before);
+    let mut g = restore(&g);
+    assert_eq!(
+        g.actions(),
+        [first, second].map(|uid| Encounter(Choice::Order(uid)))
+    );
+    g.apply(Encounter(Choice::Order(second))).unwrap();
+    assert_eq!(g.runner.hand.len(), before - 4);
+    assert!(g.run.is_none());
+}
+
+#[test]
 fn chained_traces_resume_after_payment_without_refiring_or_double_spending() {
     let mut g = table();
     install(&mut g, "caduceus");

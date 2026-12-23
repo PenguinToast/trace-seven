@@ -21,11 +21,14 @@ pub trait Facts {
     fn has_unrezzed_ice(&self) -> bool;
     fn has_resource(&self) -> bool;
     fn other_scored_copy(&self) -> bool;
+    fn has_target(&self) -> bool;
+    fn scored_this_turn(&self) -> bool;
     fn stolen(&self) -> bool;
     fn tagged(&self) -> bool;
     fn host_rezzed(&self) -> bool;
     fn has_hosted(&self) -> bool;
     fn runner_has_drawn(&self) -> bool;
+    fn grip_size(&self) -> usize;
     fn has_mark(&self) -> bool;
     fn action_count(&self) -> usize;
     fn observes(&self, change: Change) -> bool;

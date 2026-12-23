@@ -7,12 +7,13 @@ publish = false
 [features]
 native-push = ["native", "dep:p256"]
 native = [
-    "dep:trace7-command", "dep:trace7-archive", "dep:trace7-live", "dep:trace7-formats", "dep:trace7-entropy",
+    "dep:trace7-heist", "dep:trace7-command", "dep:trace7-archive", "dep:trace7-live", "dep:trace7-formats", "dep:trace7-entropy",
     "dep:tokio-postgres", "dep:scrypt", "dep:unicode-normalization", "dep:subtle", "dep:hmac", "dep:unicode-properties", "dep:flate2",
     "dep:reqwest", "dep:ring", "dep:url",
 ]
 
 [dependencies]
+trace7-heist = { path = "../heist", optional = true }
 p256 = { version = "0.13", default-features = false, features = ["arithmetic"], optional = true }
 trace7-archive = { path = "../archive", optional = true }
 trace7-command = { path = "../command", optional = true }

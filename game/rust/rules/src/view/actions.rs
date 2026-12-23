@@ -101,15 +101,29 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
 }
 
 fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
-    // A subroutine has already picked the card. Sign just its destination
+    // A resolving effect already picked the card. Sign just its destination
     // and quote the cost as part of that choice, without another play.
+    let by = g.prompt.and_then(|d| match d.effect {
+        Effect::Corp(trace7_cards::CorpEffect::Orders(trace7_cards::Orders::DestinationFor {
+            source,
+        })) if d.source == p.uid => Some(source),
+        _ => None,
+    });
+    let split = by.is_some_and(|source| {
+        matches!(
+            crate::corp_extra::orders::install::terms(g, source).price,
+            trace7_cards::orders::InstallPrice::Split(_)
+        )
+    });
     let mut row = if let Some(site) = destination
-        && g.phase == Phase::Run
-        && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid))
+        && ((g.phase == Phase::Run && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid)))
+            || by.is_some())
     {
         let mut row = server(site).action("choice");
         row["pickPurpose"] = "install".into();
-        row["installCost"] = cost.into();
+        if !split {
+            row["installCost"] = cost.into();
+        }
         row
     } else {
         let mut label = nested("Install {0}", printed(p.id));
@@ -125,7 +139,11 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
             let pile = if ice { &site.ice } else { &site.root };
             if !pile.is_empty() {
                 let minimum = (cost - g.corp.credits).max(0);
-                row["serverInstall"] = json!({"server":id,"zone":if ice{"ice"}else{"root"},"minimum":minimum,"cost":cost});
+                row["serverInstall"] =
+                    json!({"server":id,"zone":if ice{"ice"}else{"root"},"minimum":minimum});
+                if !split {
+                    row["serverInstall"]["cost"] = cost.into();
+                }
                 let required: Vec<_> = pile
                     .iter()
                     .filter(|q| crate::Replacement::required(p.id.card(), q.id.card()))
@@ -170,12 +188,8 @@ fn install_runner(g: &Game, p: &Piece, row: &mut Value, direct: bool) {
                 Value::Array(targets.map(|q| Value::from(g.handle(q))).collect());
         }
         if direct && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce)) {
-            row["iceHosts"] = Value::Array(
-                g.servers
-                    .iter()
-                    .flat_map(|s| s.ice.iter().map(|p| Value::from(g.handle(p))))
-                    .collect(),
-            );
+            row["iceHosts"] =
+                Value::Array(g.ice_hosts().map(|p| Value::from(g.handle(p))).collect());
         }
     }
 }

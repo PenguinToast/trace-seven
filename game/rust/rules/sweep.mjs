@@ -133,6 +133,7 @@ function installed(puzzle, id, scenario) {
   puzzle.corp.discard = ['tithe','hedge_fund']
   puzzle.runner.hand = ['sure_gamble','jailbreak','carmen','sure_gamble','cleaver']
   puzzle.runner.deck = Array(6).fill('sure_gamble')
+  if (scenario === 'charged' && /tag/i.test(text)) puzzle.runner.tags = 2
   puzzle.rig = ['akamatsu_mem_chip','cleaver']
   if (type === 'resource') puzzle.rig.push({id,counters})
   else puzzle.servers[0].root[0] = {id,counters,rezzed:scenario !== 'access'}

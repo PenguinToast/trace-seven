@@ -1,7 +1,7 @@
 //! Recipient directory. Keep each critical section synchronous and bounded.
 //! Notifications carry an intended owner or a refresh hint. No client
 //! command can select a destination for board or account data.
-use super::{Identity, State, Update, pointers::Grant};
+use super::{Identity, State, Update, cluster::Change, pointers::Grant};
 use bytes::Bytes;
 use serde_json::{Value, json};
 use std::{
@@ -14,6 +14,8 @@ pub(super) enum Event {
     Lobby,
     Chat,
     Observe,
+    Seat(Arc<str>),
+    Account { profile: bool },
     Message(Arc<Value>),
 }
 
@@ -23,6 +25,7 @@ struct Recipient {
     tx: mpsc::Sender<Event>,
     grant: Grant,
     following: Option<String>,
+    opening: Option<String>,
     chat: bool,
     lobby_pending: bool,
 }
@@ -97,8 +100,44 @@ pub(super) fn pointer(state: &State, id: u32, payload: &[u8]) {
     }
 }
 
-fn refresh(state: &State) {
+pub(super) fn refresh(state: &State) {
     notify(state, |_, p| p.member.then_some(Event::Lobby));
+}
+
+pub(super) fn account(state: &State, owner: &str, profile: bool) {
+    notify(state, |_, p| {
+        (p.owner == owner).then(|| {
+            if !profile {
+                p.grant.revoke();
+            }
+            Event::Account { profile }
+        })
+    });
+}
+
+pub(super) fn remote(state: &State, change: Change) {
+    if change.rooms {
+        refresh(state);
+    }
+    if change.lobby_chat {
+        notify(state, |_, p| p.chat.then_some(Event::Chat));
+    }
+    let Some(game) = change.game.as_deref() else {
+        return;
+    };
+    let key: Arc<str> = game.into();
+    notify(state, |_, p| {
+        if change.private_to.is_none() {
+            p.grant.invalidate_game(game);
+            if p.following.as_deref() == Some(game) || p.opening.as_deref() == Some(game) {
+                return Some(Event::Observe);
+            }
+        }
+        change
+            .seats
+            .contains(&p.owner)
+            .then(|| Event::Seat(key.clone()))
+    });
 }
 
 pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, op: &str) -> Value {
@@ -131,14 +170,16 @@ pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, o
                 (id != sender && p.chat).then_some(Event::Chat)
             });
         } else {
-            if let Some(game) = value["snapshot"]["brief"]["id"].as_str()
+            if !update.private
+                && let Some(game) = value["snapshot"]["brief"]["id"].as_str()
                 && notified.insert(game.to_owned())
             {
                 notify(state, |_, p| {
-                    (p.following.as_deref() == Some(game)).then(|| {
-                        p.grant.revoke();
-                        Event::Observe
-                    })
+                    (p.following.as_deref() == Some(game) || p.opening.as_deref() == Some(game))
+                        .then(|| {
+                            p.grant.revoke();
+                            Event::Observe
+                        })
                 });
             }
             let message = Arc::new(value);
@@ -167,6 +208,13 @@ pub(super) fn follow(id: u32, game: Option<&str>) {
         peer.grant.revoke();
     }
 }
+// Subscribe before the repeatable-read snapshot is acquired. A commit
+// between reading it and installing the checked grant schedules a recheck.
+pub(super) fn opening(id: u32, game: Option<&str>) {
+    if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
+        peer.opening = game.map(String::from);
+    }
+}
 pub(super) fn chat(id: u32, watch: bool) {
     if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
         peer.chat = peer.member && watch;
@@ -189,6 +237,7 @@ pub(super) fn connect(state: &State, id: u32, identity: &Identity) -> mpsc::Rece
             tx,
             grant: Grant::default(),
             following: None,
+            opening: None,
             chat: false,
             lobby_pending: false,
         },

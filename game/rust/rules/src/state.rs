@@ -4,6 +4,12 @@ use trace7_cards::behavior::{Damage, DamageReport};
 use trace7_entropy::{HANDLE, handles};
 
 impl Piece {
+    pub(crate) fn installs_faceup(&self) -> bool {
+        self.id.card().side == Side::Runner
+            || definition(self.id)
+                .is_some_and(|d| d.modifiers.contains(&cards::Modifier::InstallFaceup))
+    }
+
     pub(crate) fn spend_hosted_credits(&mut self, n: i16) -> Result<()> {
         if n < 0 || n > self.credits {
             return Err("Insufficient hosted credits");
@@ -135,6 +141,15 @@ impl Server {
 }
 
 impl Game {
+    /// Record discard entry separately from trash. Discards and resolving
+    /// operations can enter Archives without a trash event. A later move
+    /// out of Archives must not erase the observation for this turn.
+    pub(crate) fn discard_card(&mut self, p: Piece) {
+        let side = p.id.card().side;
+        self.added_archives |= side == Side::Corp;
+        self.player_mut(side).discard.push(p);
+    }
+
     /// The basic click and any additional clicks for an event or operation.
     pub fn play_clicks(&self, id: PrintId) -> u8 {
         let c = id.card();
@@ -200,6 +215,7 @@ impl Game {
             }
             Condition::Threat(n) => self.runner.points.max(self.corp.points) >= n.into(),
             Condition::RunnerTagged => self.runner.tags > 0,
+            Condition::AnyCentral => self.successful.iter().any(|s| crate::run::central(s)),
             Condition::MinimumTags(n, _) => self.runner.tags >= n,
             Condition::InterferenceLastTurn => self.interference_last_turn,
             Condition::SuccessfulLastTurn => self.successful_last_turn,
@@ -253,6 +269,8 @@ impl Game {
                 .any(|id| cards::effects(*id, Event::CorpAction).next().is_some())
                 .then(Vec::new),
             installed_hq: false,
+            installed_ice: false,
+            added_archives: false,
             corp: Player::registered(Side::Corp, corp, &mut next, min_size)?,
             runner: Player::registered(Side::Runner, runner, &mut next, min_size)?,
             formats,
@@ -496,6 +514,13 @@ impl Game {
         self.prepare_draw(Side::Runner, count, true)
     }
     fn prepare_draw(&mut self, seat: Side, count: usize, shared: bool) -> Result<()> {
+        if seat == Side::Runner && self.runner_state.draw_blocked {
+            return if shared {
+                self.draw(Side::Corp, count)
+            } else {
+                Ok(())
+            };
+        }
         if seat == Side::Runner
             && self.serial > 0
             && count > 0
@@ -684,14 +709,22 @@ impl Game {
             })
             .ok_or("Missing physical copy")
     }
+    pub(crate) fn trash_hosted(&mut self, uid: Uid) -> Result<()> {
+        while let Some(child) = self.rig.iter().find(|p| p.host == Some(uid)).map(|p| p.uid) {
+            self.trash(child)?;
+        }
+        Ok(())
+    }
+
     /// Uninstalling and trashing both remove counters and recursively
     /// trash hosted cards, but only trashing sends the card to discard.
     pub(crate) fn detach(&mut self, uid: Uid) -> Result<Piece> {
         let mut p = self.take(uid)?;
-        while let Some(child) = self.rig.iter().find(|p| p.host == Some(uid)).map(|p| p.uid) {
-            self.trash(child)?;
-        }
+        self.trash_hosted(uid)?;
         p.runner_seen = false;
+        self.runner_state
+            .marked_ice
+            .retain(|&(source, target)| source != uid && target != uid);
         p.host = None;
         p.credits = 0;
         p.credit_spent = false;
@@ -771,6 +804,7 @@ impl Game {
         paid: bool,
     ) -> Result<()> {
         let objective = actor.and_then(|side| self.trash_target(side, uid));
+        let mut first_corp = false;
         if self.rig.iter().any(|p| p.uid == uid && p.faceup) {
             self.trigger(uid, Event::TrashedFromRig)?;
         }
@@ -778,16 +812,10 @@ impl Game {
             && let Some(p) = self.piece(uid)
             && p.id.card().side == Side::Corp
         {
-            let rezzed = p.rezzed;
-            if !self.stolen_this_turn && !self.trashed_corp_this_turn {
-                self.trigger(self.corp.identity.uid, Event::FirstInterference)?;
-            }
+            self.corp_trash_observers(uid)?;
             if !self.trashed_corp_this_turn {
-                runner::notify(self, Event::FirstCorpCardTrashedByRunner)?;
+                first_corp = true;
                 self.trashed_corp_this_turn = true;
-            }
-            if rezzed {
-                self.trigger(uid, Event::TrashedRezzedByRunner)?;
             }
         }
         let grip_or_stack = self
@@ -796,14 +824,16 @@ impl Game {
             .iter()
             .chain(&self.runner.deck)
             .any(|p| p.uid == uid);
-        let installed = self
-            .rig
-            .iter()
-            .find(|p| p.uid == uid)
-            .map(|p| p.id.card().kind);
-        let first_own = actor == Some(Side::Runner)
+        let installed = self.installed().find(|p| p.uid == uid);
+        let own = installed.is_some_and(|p| p.id.card().side == Side::Runner);
+        let program = installed.is_some_and(|p| p.faceup && p.id.card().kind == Kind::Program);
+        let first_rig = actor == Some(Side::Runner)
             && installed.is_some()
+            && !std::mem::replace(&mut self.runner_state.trashed_installed, true);
+        let first_own = actor == Some(Side::Runner)
+            && own
             && self.runner_state.trashed_own.replace(self.serial) != Some(self.serial);
+        self.runner_state.trashed_program |= program;
         let Some(mut p) = self.leave_play(uid)? else {
             return Ok(());
         };
@@ -814,11 +844,17 @@ impl Game {
         }
         p.faceup = reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner;
         p.rezzed = false;
-        self.player_mut(p.id.card().side).discard.push(p);
-        let paid = paid && installed.is_some();
-        if first_own || installed == Some(Kind::Program) || paid {
-            runner::installed_trash(self, installed == Some(Kind::Program), first_own, paid)?;
-        }
+        self.discard_card(p);
+        runner::observe(
+            self,
+            &[
+                first_corp.then_some(Event::FirstCorpCardTrashedByRunner),
+                first_rig.then_some(Event::FirstRigTrash),
+                first_own.then_some(Event::FirstTrashedOwn),
+                program.then_some(Event::InstalledProgramTrashed),
+                (paid && own).then_some(Event::PaidTrash),
+            ],
+        )?;
         if grip_or_stack {
             runner::trashed(self, self.runner.discard.len() - 1)?;
         }

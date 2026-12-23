@@ -51,8 +51,9 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         MandatoryPayment(n) => json!({"end":"conditional","creditLoss":n}),
         CorpPayToContinue(_) => json!({"end":"conditional"}),
         PayOrTrash(_) => json!({"credit":true,"trash":true}),
-        CoreOrEnd => json!({"damage":1,"end":"conditional"}),
+        CoreOrEnd(_) => json!({"damage":1,"end":"conditional"}),
         RunnerGain(n) => json!({"safeToFire":true,"runnerGain":n}),
+        GrantOtherIce | GrantNextIce => return result,
         OnFire(risk) | Dynamic(risk, _) => match risk {
             Risk::None => return result,
             Risk::Credits => json!({"credit":true}),
@@ -94,6 +95,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
                         }
                     }
                     Effect::Tag(_) => risk["tag"] = true.into(),
+                    Effect::PreventRunSpending => risk["noSpend"] = true.into(),
                     Effect::Corp(CorpEffect::LoseRunnerCredits(n)) => {
                         risk["creditLoss"] = (*n).into()
                     }
@@ -124,10 +126,16 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         EndUnlessNetDamage(n) => json!({"end":"unless","damage":n}),
         OptionalAdvance | LoseClicks(_) | Strengthen(_) => return result,
         Tag(_) | TagUnlessPay { .. } => json!({"tag":true}),
+        TrashAll(_) => json!({"trash":true}),
         Trash(rule) => {
             let mut risk = json!({"trash":true});
-            if rule.or_end_run {
-                risk["end"] = "run".into();
+            use trace7_cards::ice::TrashChoice;
+            match rule.alternative {
+                TrashChoice::PayOrEnd => risk["end"] = "unless".into(),
+                TrashChoice::SelectOrEnd | TrashChoice::EndOrTrash | TrashChoice::ThenEnd => {
+                    risk["end"] = "run".into()
+                }
+                _ => (),
             }
             if rule.gain > 0 {
                 risk["credit"] = true.into();
@@ -156,7 +164,7 @@ pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
     use trace7_cards::limits::Usage;
     let mut rows = Vec::new();
     for limit in definition(p.id)?.turn_limits {
-        if limit.owner_turn_only && p.id.card().side != g.active {
+        if !limit.visible(p.id.card().side, g.active) {
             continue;
         }
         let used = match limit.usage {
@@ -177,9 +185,14 @@ pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
                 .as_ref()
                 .is_some_and(|(turn, _)| *turn == g.serial),
             Usage::RunnerDraw => g.runner_state.draw_turn == Some(g.serial),
+            Usage::RunEventPlayed => g.runner_state.played_run == Some(g.serial),
+            Usage::Success(server) => g.successful.iter().any(|s| s == server),
             Usage::EventPlayed => g.runner_state.event_played,
             Usage::EventTrashed => g.runner_state.event_trashed,
             Usage::CorpCardTrashedByRunner => g.trashed_corp_this_turn,
+            Usage::InstalledCorpCardTrashedByRunner => {
+                g.runner_state.trashed_installed_corp == Some(g.serial)
+            }
             Usage::BasicDraw => g.runner_state.drew == Some(g.serial),
         };
         rows.push(json!({"label":limit.label,"used":used}));
@@ -276,6 +289,9 @@ impl Board<'_> {
                 && p.advancement >= threshold
                 && definition(p.id).is_some_and(|d| {
                     d.scoring.is_some_and(|s| s.overadvance.is_some())
+                        || d.triggers
+                            .iter()
+                            .any(|trigger| trigger.on == crate::Event::Advanced)
                         || d.modifiers
                             .iter()
                             .any(|m| matches!(m, Modifier::AgendaPerExcess(_)))
@@ -375,7 +391,11 @@ impl Board<'_> {
         let p = g.player(owner);
         let mut out = json!({
             "deck":p.deck.len(),"other":[],"credits":p.credits,"clicks":p.clicks,
-            "goal":g.goal,"points":p.points,"handSize":limit(g,owner)
+            "goal":g.goal,"points":p.points,"handSize":if owner==Side::Runner {
+                i64::from(runner::grip_limit(g))
+            } else {
+                limit(g,owner) as i64
+            }
         });
         out["identity"] = self.face(&p.identity, Zone::Identity);
         if self.seat == owner
@@ -385,6 +405,9 @@ impl Board<'_> {
             && let Some(cost) = ability.cost.clicks()
         {
             let mut profile = json!({"caption":caption,"clickCost":cost});
+            if let trace7_cards::Cost::ClickAndPay(credits) = ability.cost {
+                profile["creditCost"] = credits.into();
+            }
             if ability.once && p.identity.used == Some(g.serial) {
                 profile["used"] = true.into();
             }

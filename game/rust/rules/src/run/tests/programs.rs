@@ -810,3 +810,93 @@ fn virus_paid_breaks_pay_only_for_selected_rows_after_tag_trigger() {
     assert_eq!(g.piece(uid).unwrap().virus, 1);
     assert!(!active(&g).unwrap().subs[0].broken);
 }
+
+#[test]
+fn hosted_reductions_follow_the_ice_and_respect_its_floor() {
+    let mut g = table();
+    let inner = install(&mut g, "ice_wall");
+    let lot = install(&mut g, "lotus_field");
+    let outer = install(&mut g, "hadrians_wall");
+    let monkey = install(&mut g, "monkeywrench");
+    g.piece_mut(monkey).unwrap().host = Some(outer);
+    assert_eq!(strength(&g, outer), Some(5));
+    assert_eq!(strength(&g, inner), Some(0));
+    assert_eq!(strength(&g, lot), Some(4));
+    let chisel = install(&mut g, "chisel");
+    g.piece_mut(chisel).unwrap().host = Some(outer);
+    g = restore(&g);
+    encounter(&mut g, "hq");
+    assert_eq!(g.piece(chisel).unwrap().virus, 1);
+    assert_eq!(strength(&g, outer), Some(4));
+}
+
+#[test]
+fn zero_on_entry_trashes_the_host_but_reaching_zero_mid_encounter_does_not() {
+    for initial in [0, 1] {
+        let mut g = table();
+        let host = install(&mut g, "ice_wall");
+        let chisel = install(&mut g, "chisel");
+        let p = g.piece_mut(chisel).unwrap();
+        p.host = Some(host);
+        p.virus = initial;
+        g.apply(Action::Run("hq".into())).unwrap();
+        if initial > 0 {
+            pass(&mut g, Window::Displaced);
+            assert!(g.corp.discard.iter().any(|p| p.uid == host));
+            assert!(g.runner.discard.iter().any(|p| p.uid == chisel));
+        } else {
+            pass(&mut g, Window::EncounterIce);
+            assert_eq!(strength(&g, host), Some(0));
+            assert!(g.installed().any(|p| p.uid == host));
+        }
+    }
+}
+
+#[test]
+fn charge_only_after_the_first_activation_against_the_host() {
+    let mut g = table();
+    let host = install(&mut g, "enigma");
+    let cap = install(&mut g, "flux_capacitor");
+    g.piece_mut(cap).unwrap().host = Some(host);
+    let breaker = install(&mut g, "study_guide");
+    g.piece_mut(breaker).unwrap().power = 3;
+    encounter(&mut g, "hq");
+    let pay = Encounter(Choice::Break {
+        uid: breaker,
+        cost: 1,
+        count: 1,
+    });
+    g.apply_break(pay.clone(), &g.uid(host), vec![0]).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(breaker)))
+        .unwrap();
+    assert_eq!(g.piece(breaker).unwrap().power, 4);
+    g.apply(pay).unwrap();
+    assert!(g.runner_pending.is_none());
+}
+
+#[test]
+fn program_recurring_balances_respect_server_and_payment_target() {
+    use crate::pay;
+    let mut g = table();
+    let cev = install(&mut g, "cezve");
+    let par = install(&mut g, "paricia");
+    let mult = install(&mut g, "multithreader");
+    for uid in [cev, par, mult] {
+        g.piece_mut(uid).unwrap().credits = 2;
+    }
+    let asset = install(&mut g, "pad_campaign");
+    let other = install(&mut g, "enigma");
+    let hardware = install(&mut g, "endurance");
+    assert_eq!(pay::ability(&g, mult), 14);
+    assert_eq!(pay::ability(&g, hardware), 12);
+    g.apply(Action::Run("hq".into())).unwrap();
+    assert_eq!(pay::ordinary(&g), 14);
+    assert_eq!(pay::ability(&g, mult), 16);
+    g.run.as_mut().unwrap().access = Some(asset);
+    assert_eq!(pay::trash(&g), 16);
+    g.run.as_mut().unwrap().access = Some(other);
+    assert_eq!(pay::trash(&g), 14);
+    g.run.as_mut().unwrap().server = "remote1".into();
+    assert_eq!(pay::trash(&g), 12);
+}

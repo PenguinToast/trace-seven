@@ -4,7 +4,7 @@
 use super::language::{amount, credits, msg};
 use serde_json::{Map, Value, json};
 use trace7_live::manual::cards::{Condition, Cost, Modifier, definition};
-use trace7_live::manual::{Card, Game, Kind, PrintId, funding, id, printed_cost, view};
+use trace7_live::manual::{Game, Kind, PrintId, funding, id, printed_cost, view};
 
 mod abilities;
 mod breakers;
@@ -68,6 +68,7 @@ fn requirement(c: Condition) -> Option<Value> {
             msg("Play only if the Runner made a successful run during their last turn.")
         }
         Condition::RunnerTagged => msg("The Runner must be tagged."),
+        Condition::AnyCentral => msg("Successful run"),
         Condition::BadPublicity => amount("{0} bad publicity", 1),
         Condition::CreditsBelow(10) => msg("Requires fewer than 10 credits."),
         Condition::CreditsBelow(_) => return None,
@@ -186,9 +187,7 @@ impl Seat<'_> {
         } else if let Some(condition) = self.game.unmet_requirement(rule) {
             requirement(condition)
         } else if rule.modifiers.contains(&Modifier::HostIce)
-            && self.view["servers"]
-                .as_array()
-                .is_some_and(|sites| sites.iter().all(|s| rows(&s["ice"]).is_empty()))
+            && self.game.ice_hosts().next().is_none()
         {
             Some(msg("No eligible ice"))
         } else if c.memory.is_some_and(|m| {
@@ -231,6 +230,13 @@ impl Seat<'_> {
             })
         {
             msg("Installed this turn.")
+        } else if let Some(reason) = self
+            .game
+            .installed()
+            .find(|p| self.game.handle(p) == slot)
+            .and_then(|p| self.game.score_restriction(p))
+        {
+            msg(reason)
         } else if let Some(n) = needed.filter(|&n| n > placed) {
             // The board carries the *effective* advancement requirement.
             let key = if n == 1 {
@@ -247,10 +253,11 @@ impl Seat<'_> {
         self.add(slot, "score", basic("Score", 0, None), reason);
     }
 
-    fn rez(&mut self, slot: &str, print: &Card, server: &Value, index: usize) {
+    fn rez(&mut self, slot: &str, id: PrintId, server: &Value, index: usize) {
         if self.offered(slot, &["rez", "select"]) {
             return;
         }
+        let print = id.card();
         let ice = print.kind == Kind::Ice;
         let run = &self.view["run"];
         let attacked = run["server"] == server["id"];
@@ -263,7 +270,8 @@ impl Seat<'_> {
         } else {
             print.cost
         }
-        .map(|n| n.max(0) as u64);
+        .map(|n| n.max(0));
+        let minimum = price.map(|n| self.game.rez_minimum(id, n));
         let reason = if ice && !approach {
             msg("Only when the Runner approaches this ice.")
         } else if self.phase == "movement" {
@@ -279,16 +287,34 @@ impl Seat<'_> {
                 | "approach-server"
         ) {
             msg("Requires a rez window.")
-        } else if let (Some(n), Some(available)) = (price, self.player["credits"].as_u64())
-            && n > available
+        } else if let Some(Err(reason)) = minimum {
+            msg(reason)
+        } else if let (Some(Ok(n)), Some(available)) = (minimum, self.player["credits"].as_i64())
+            && i64::from(n) > available
         {
-            json!({"key":"Rezzing costs {0}₡. You’re {1}₡ short.","args":{"0":n,"1":n-available}})
+            let key = if matches!(
+                definition(id).and_then(|d| d.rez_cost),
+                Some(trace7_live::manual::cards::rez::Cost::Forfeit {
+                    discount: Some(_),
+                    ..
+                })
+            ) {
+                "Rezzing costs at least {0}₡. You’re {1}₡ short."
+            } else {
+                "Rezzing costs {0}₡. You’re {1}₡ short."
+            };
+            json!({"key":key,"args":{"0":n,"1":i64::from(n)-available}})
         } else if !self.priority {
             msg("Requires priority in a paid ability window.")
         } else {
             return;
         };
-        self.add(slot, "rez", basic("Rez", 0, price), reason);
+        self.add(
+            slot,
+            "rez",
+            basic("Rez", 0, price.map(|n| n as u64)),
+            reason,
+        );
     }
 
     fn installed(&mut self, server: &Value, index: usize, piece: &Value) {
@@ -304,7 +330,7 @@ impl Seat<'_> {
         } else if piece["facedown"] == true
             && matches!(c.kind, Kind::Ice | Kind::Asset | Kind::Upgrade)
         {
-            self.rez(slot, c, server, index);
+            self.rez(slot, print, server, index);
         }
         if (c.kind == Kind::Agenda || rule.advanceable(piece["facedown"] != true))
             && !self.offered(slot, &["advance"])
@@ -370,8 +396,10 @@ impl Seat<'_> {
                 && let Some(reason) = self.view.get("pickHintMessage")
             {
                 let mut terms = basic("Steal", 0, (q.fee > 0).then_some(q.fee as u64));
-                if q.clicks > 0 || q.net > 0 {
-                    let price = if q.net > 0 {
+                if q.clicks > 0 || q.net > 0 || q.trash.is_some() {
+                    let price = if let Some(price) = q.trash {
+                        msg(price)
+                    } else if q.net > 0 {
                         amount("{0} net damage", q.net.into())
                     } else if q.clicks == 1 {
                         msg("spend 1 click")

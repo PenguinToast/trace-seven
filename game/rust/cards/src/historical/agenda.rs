@@ -2,7 +2,8 @@ use crate::behavior::{
     Actions, Branch, Choice, Count, Damage, Decision, Handler, Label, Prompt, Scoring, when,
 };
 use crate::eligibility::Timing;
-use crate::orders::{Amount, Quote, Search};
+use crate::orders::{Amount, Benefit, Counter, Filter, Install, Quote, Rule, Search};
+use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
 use Side::{Corp, Runner};
@@ -59,6 +60,11 @@ pub(crate) const fn cleaners<const BONUS: u8>() -> Definition {
 
 pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
     Definition {
+        reactions: const {
+            &[Reaction::when(Event::ScoredTurnEnded, |f| {
+                f.scored_this_turn()
+            })]
+        },
         triggers: const {
             &[
                 when(Event::Scored, |_| {
@@ -230,7 +236,274 @@ pub(crate) const fn labyrinthine<const POWER: i16>() -> Definition {
     }
 }
 
+const PICK: Effect = selection(Selection::Installed { margin: 0 });
+
+pub(crate) const fn wotan<const COUNT: i16>() -> Definition {
+    const {
+        Definition {
+            triggers: &[
+                when(Event::Scored, counters::<COUNT>),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| g.grant_approached_row())
+                }),
+            ],
+            granted: Some(crate::ice::Row {
+                label: crate::ice::RowLabel::Granted(Key("End the run.")),
+                instruction: Subroutine::EndRun,
+            }),
+            timing: Timing {
+                smart_stop: Some(|w| {
+                    w.approached
+                        .is_some_and(|p| p.card().has_subtype("bioroid"))
+                }),
+                ..Timing::DEFAULT
+            },
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[Effect::Resolve(Event::Activated)],
+                |_| {
+                    let text = Key("[subroutine] End the run.");
+                    Offer {
+                        badge: Badge::Verb(text),
+                        ..Offer::new(text)
+                    }
+                },
+            )
+            .requires(Requirement::ApproachingRezzed("bioroid"))],
+            ..Definition::EMPTY
+        }
+    }
+}
+
+pub(crate) const fn award_bait<const LIMIT: u8>() -> Definition {
+    const {
+        Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Corp),
+                prompt: "Advancement counters",
+                optional: true,
+                purpose: "",
+                destination: Destination::OfferCounters(Counter::Advancement, LIMIT),
+                ..Pick::trash(|t| t.advanceable)
+            })),
+            triggers: &[on(Event::Accessed, PICK)],
+            ..Definition::EMPTY
+        }
+    }
+}
+
+pub(crate) const fn helium<const LIMIT: u8>() -> Definition {
+    const {
+        Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                owner: None,
+                prompt: "Power counters",
+                optional: true,
+                purpose: "",
+                destination: Destination::OfferCounters(Counter::Power, LIMIT),
+                ..Pick::trash(|t| t.power > 0)
+            })),
+            triggers: &[on(Event::Scored, PICK)],
+            ..Definition::EMPTY
+        }
+    }
+}
+
+pub(crate) const fn license<const COUNT: u8>() -> Definition {
+    const {
+        Definition {
+            order_rule: Some(&Rule::Install(Install {
+                filter: Filter::AssetOrUpgrade,
+                prompt: "Install and rez",
+                price: crate::orders::InstallPrice::Free,
+                quote: true,
+                after: Some(|_| Some(Benefit::RezFree)),
+                ..Install::DEFAULT
+            })),
+            triggers: &[on(
+                Event::Scored,
+                order(Orders::InstallSeveral {
+                    origin: Origin::HandOrArchives,
+                    left: COUNT,
+                }),
+            )],
+            ..Definition::EMPTY
+        }
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "remote_enforcement",
+        &Definition {
+            order_rule: Some(&Rule::Install(Install {
+                filter: Filter::Ice,
+                remote: true,
+                purpose: false,
+                prompt: "Install ice",
+                decline: Some("Skip search"),
+                after: Some(|_| Some(Benefit::WaiveRezCredits)),
+                ..Install::DEFAULT
+            })),
+            triggers: &[on(
+                Event::Scored,
+                order(Orders::InstallFrom(Origin::Search)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    ("license_acquisition", &license::<1>()),
+    ("helium_3_deposit", &helium::<2>()),
+    ("award_bait", &award_bait::<2>()),
+    (
+        "hollywood_renovation",
+        &Definition {
+            modifiers: &[Modifier::InstallFaceup],
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Corp),
+                optional: true,
+                prompt: "Place {0}",
+                purpose: "",
+                destination: Destination::Advance(|n| if n >= 6 { 2 } else { 1 }),
+                ..Pick::trash(|t| !t.source && t.advanceable)
+            })),
+            triggers: &[on(Event::Advanced, PICK)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "puppet_master",
+        &Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Corp),
+                optional: true,
+                prompt: "Place {0}",
+                purpose: "",
+                destination: Destination::Advance(|_| 1),
+                ..Pick::trash(|t| t.advanceable)
+            })),
+            triggers: &[on(Event::SuccessfulRun, PICK)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "jumon",
+        &Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Corp),
+                remote_root: true,
+                prompt: "Place {0}",
+                purpose: "",
+                destination: Destination::Advance(|_| 2),
+                ..Pick::trash(|_| true)
+            })),
+            reactions: &[Reaction::when(Event::ScoredTurnEnded, |f| f.has_target())],
+            triggers: &[on(Event::ScoredTurnEnded, PICK)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("project_wotan", &wotan::<3>()),
+    (
+        "improved_tracers",
+        &Definition {
+            modifiers: &[
+                Modifier::IceStrengthOf("tracer", 1),
+                Modifier::SubroutineTraceBonus(1),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "eden_fragment",
+        &Definition {
+            modifiers: &[Modifier::FirstIceInstallFree],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "oaktown_renovation",
+        &Definition {
+            modifiers: &[Modifier::InstallFaceup],
+            triggers: &[when(Event::Advanced, |_| {
+                Decision::Apply(|g| g.gain(Corp, if g.context().advancement >= 5 { 3 } else { 2 }))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "underway_renovation",
+        &Definition {
+            modifiers: &[Modifier::InstallFaceup],
+            triggers: &[when(Event::Advanced, |_| {
+                Decision::Apply(|g| {
+                    let mill = if g.context().advancement >= 4 { 2 } else { 1 };
+                    g.queue(&[Effect::TrashStack(mill)])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "city_works_project",
+        &Definition {
+            modifiers: &[Modifier::InstallFaceup],
+            scoring: Some(&Scoring {
+                overadvance: Some(1),
+                ..Scoring::DEFAULT
+            }),
+            triggers: &[when(Event::AccessedInstalled, |_| {
+                Decision::Apply(|g| g.damage(2 + g.context().advancement, Damage::Meat))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "research_grant",
+        &Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Corp),
+                prompt: "Score",
+                optional: true,
+                purpose: "",
+                destination: Destination::Score,
+                ..Pick::trash(|t| t.same_print && t.can_score)
+            })),
+            triggers: &[on(Event::Scored, PICK)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "project_kusanagi",
+        &Definition {
+            scoring: Some(&Scoring {
+                overadvance: Some(1),
+                ..Scoring::DEFAULT
+            }),
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    g.add_agenda_counters(Corp, (g.context().advancement as i16 - 2).max(0))
+                })
+            })],
+            granted: Some(crate::ice::Row {
+                label: crate::ice::RowLabel::Granted(Key("Do 1 net damage")),
+                instruction: Subroutine::Damage(crate::ice::Hit::net(1)),
+            }),
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Corp),
+                prompt: "Ice",
+                purpose: "",
+                destination: Destination::GrantSubroutine,
+                ..Pick::trash(|t| t.card.kind == trace7_catalog::Kind::Ice)
+            })),
+            abilities: &[action(Cost::Agenda(1), &[PICK], |_| Offer {
+                badge: Badge::Verb(Key("Subroutines")),
+                ..Offer::new(Key("Do 1 net damage"))
+            })
+            .requires(Requirement::DuringRun)],
+            ..Definition::EMPTY
+        },
+    ),
     ("firmware_updates", &firmware::<3>()),
     ("utopia_fragment", &utopia::<2>()),
     ("labyrinthine_servers", &labyrinthine::<2>()),
@@ -388,6 +661,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "viral_weaponization",
         &Definition {
+            reactions: &[Reaction::when(Event::ScoredTurnEnded, |f| {
+                f.scored_this_turn()
+            })],
             triggers: &[
                 when(Event::Scored, |_| {
                     Decision::Apply(|g| g.mark_scored_this_turn(true))

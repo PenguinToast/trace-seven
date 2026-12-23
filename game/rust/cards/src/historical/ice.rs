@@ -115,6 +115,124 @@ const fn trace_end<const BASE: i16>() -> Subroutine {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "data_loop",
+        &Definition {
+            triggers: &[on(Event::Encountered, Effect::StackFromGrip(2))],
+            ..printed(&[TAGGED_END, EndRun])
+        },
+    ),
+    (
+        "nightdancer",
+        &Definition {
+            triggers: &[when(Event::Subroutine, |_| {
+                Decision::Apply(|g| {
+                    g.change_next_clicks(1)?;
+                    g.queue(&[Effect::LoseClicks(Side::Runner, 1)])
+                })
+            })],
+            ..printed(&[OnFire(Risk::None); 2])
+        },
+    ),
+    (
+        "nerine_2_0",
+        &double_bioroid(&[Resolve(&[Effect::Damage(Core, 1), Effect::OptionalDraw(1)]); 2]),
+    ),
+    (
+        "fairchild",
+        &printed(&[
+            pay_end(4),
+            pay_end(4),
+            Trash(TrashTarget {
+                alternative: crate::ice::TrashChoice::PayOrEnd,
+                ..TrashTarget::OWN
+            }),
+            CoreOrEnd(Side::Runner),
+        ]),
+    ),
+    (
+        "bloodletter",
+        &printed(&[Trash(TrashTarget {
+            alternative: crate::ice::TrashChoice::Mill(2),
+            ..TrashTarget::RUNNER_PROGRAM
+        })]),
+    ),
+    (
+        "marker",
+        &Definition {
+            granted: Some(crate::ice::Row {
+                label: crate::ice::RowLabel::Granted(Key("End the run.")),
+                instruction: EndRun,
+            }),
+            ..printed(&[GrantNextIce])
+        },
+    ),
+    (
+        "gyri_labyrinth",
+        &printed(&[Resolve(&[Effect::ReduceGripLimit(2)])]),
+    ),
+    (
+        "lockdown",
+        &printed(&[Resolve(&[Effect::PreventRunnerDraw])]),
+    ),
+    ("rsvp", &printed(&[Resolve(&[Effect::PreventRunSpending])])),
+    (
+        "enforcer_1_0",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::FORFEIT),
+            ..bioroid(&[
+                TRASH_PROGRAM,
+                CORE,
+                Trash(TrashTarget {
+                    target: crate::ice::TrashTarget::Console,
+                    ..TrashTarget::INSTALLED
+                }),
+                TrashAll(crate::ice::TrashTarget::VirtualResource),
+            ])
+        },
+    ),
+    (
+        "tithonium",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::Forfeit {
+                discount: Some(i16::MAX),
+                prompt: "Forfeit an agenda",
+                verb: true,
+            }),
+            modifiers: &[Modifier::CannotHost],
+            triggers: &[on(Event::Rezzed, Effect::TrashHosted)],
+            ..printed(&[
+                TRASH_PROGRAM,
+                TRASH_PROGRAM,
+                Trash(TrashTarget {
+                    alternative: crate::ice::TrashChoice::ThenEnd,
+                    ..TrashTarget::RESOURCE
+                }),
+            ])
+        },
+    ),
+    (
+        "sensei",
+        &Definition {
+            granted: Some(crate::ice::Row {
+                label: crate::ice::RowLabel::Granted(Key("End the run.")),
+                instruction: EndRun,
+            }),
+            ..printed(&[GrantOtherIce])
+        },
+    ),
+    (
+        "archer",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::FORFEIT),
+            ..printed(&[
+                Gain(2),
+                Trash(TrashTarget::PROGRAM),
+                Trash(TrashTarget::PROGRAM),
+                EndRun,
+            ])
+        },
+    ),
+    (
         "bailiff",
         &Definition {
             triggers: &[on(Event::EachBreak, Effect::Gain(1))],
@@ -251,7 +369,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(Ice {
                 break_clicks: 3,
                 break_count: 3,
-                ..ice(&[PayOrTrash(3), PayOrTrash(3), CoreOrEnd])
+                ..ice(&[PayOrTrash(3), PayOrTrash(3), CoreOrEnd(Side::Corp)])
             }),
             ..Definition::EMPTY
         },

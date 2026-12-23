@@ -48,6 +48,13 @@ pub(super) fn link(g: &Game, bid: Bid) -> i16 {
 pub(super) fn begin(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
     let trace = rule(g, source, bid).ok_or("Missing trace")?;
     bid.base = trace.base;
+    if bid.row.is_some() {
+        for modifier in agenda_modifiers(g) {
+            if let Modifier::SubroutineTraceBonus(n) = modifier {
+                bid.base = bid.base.saturating_add(*n);
+            }
+        }
+    }
     if let Some(server) = g.run.as_ref().and_then(|run| g.server(&run.server)) {
         for modifier in server
             .root

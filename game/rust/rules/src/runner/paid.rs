@@ -34,6 +34,11 @@ pub fn paid_abilities(g: &Game, out: &mut Vec<Action>) {
 
 pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let a = ability(g, uid, index).ok_or(INVALID)?;
+    if a.requirement == Some(trace7_cards::ability::Requirement::ProgramTrade)
+        && !g.trashed_program()
+    {
+        return super::interrupt(g, super::Pending::TradeProgram { source: uid, index });
+    }
     if let Some(cost) = price(a) {
         pay::ability_pay(g, uid, cost)?;
     }
@@ -50,6 +55,7 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             g.effects(Runner, uid, a.effects())?;
             return g.trash_as_cost(uid);
         }
+        Cost::Virus(n) => g.piece_mut(uid).ok_or(INVALID)?.virus -= i16::from(n),
         Cost::Power(n) => g.piece_mut(uid).ok_or(INVALID)?.spend_power(n)?,
         Cost::Pay(_) => {}
         _ => return Err(INVALID),

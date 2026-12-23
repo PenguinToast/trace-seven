@@ -207,8 +207,18 @@ impl Command {
             Rez { card } => a["kind"] == "rez" && card.action(v, a),
             Play { card } => a["kind"] == "play" && card.action(v, a),
             Install { card, server } => {
-                (a["kind"] == "play" || a["kind"] == "select" && a["pickPurpose"] == "install")
-                    && card.action(v, a)
+                // An effect may select the copy first and offer only
+                // destinations. Playback records the focused copy in that
+                // case. Never match a server alone or ignore a quoted UID.
+                let target = if a["id"].is_string() || a["card"].is_string() {
+                    (a["kind"] == "play" || a["pickPurpose"] == "install") && card.action(v, a)
+                } else {
+                    a["kind"] == "choice"
+                        && a["pickPurpose"] == "install"
+                        && a["server"].is_string()
+                        && focused(card)
+                };
+                target
                     && server.as_deref()
                         == a["server"]
                             .as_str()

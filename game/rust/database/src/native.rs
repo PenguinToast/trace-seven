@@ -2,8 +2,11 @@
 //! Auxiliary command connections share its lifetime, never its transaction.
 use crate::config;
 use std::{env, time::Duration};
-use tokio::time::{Instant, sleep, timeout};
-use tokio_postgres::{Client, Config, Error, NoTls};
+use tokio::{
+    sync::mpsc,
+    time::{Instant, sleep, timeout},
+};
+use tokio_postgres::{AsyncMessage, Client, Config, Error, NoTls, Notification};
 
 mod rewards;
 mod schema;
@@ -48,10 +51,23 @@ fn enabled(name: &str) -> bool {
     env::var_os(name).is_some_and(|value| !value.is_empty())
 }
 
-async fn primary(config: &Config) -> Setup<Client> {
-    let (db, connection) = config.connect(NoTls).await?;
+async fn primary(config: &Config, notices: Option<mpsc::Sender<Notification>>) -> Setup<Client> {
+    let (db, mut connection) = config.connect(NoTls).await?;
     tokio::spawn(async move {
-        let _ = connection.await;
+        let Some(tx) = notices else {
+            let _ = connection.await;
+            return;
+        };
+        // Never stall the socket driver waiting on a consumer that may
+        // itself be awaiting a query. Overflow ends the listener session,
+        // just like a dropped connection. No missing update is ignored.
+        while let Some(Ok(message)) = std::future::poll_fn(|cx| connection.poll_message(cx)).await {
+            if let AsyncMessage::Notification(notice) = message
+                && tx.try_send(notice).is_err()
+            {
+                break;
+            }
+        }
     });
     let public = enabled("PUBLIC_ORIGIN");
     let row = db.query_one("
@@ -78,10 +94,13 @@ async fn primary(config: &Config) -> Setup<Client> {
 }
 
 pub(super) async fn reader(config: &Config) -> Option<Client> {
-    primary(config).await.ok()
+    primary(config, None).await.ok()
 }
 
-async fn open(wait: Duration) -> Result<Client, String> {
+async fn open(
+    wait: Duration,
+    notices: Option<mpsc::Sender<Notification>>,
+) -> Result<Client, String> {
     let mut config = config::settings()
         .and_then(config::local)
         .ok_or("Set DATABASE_URL to a local PostgreSQL socket or loopback address without TLS.")?;
@@ -94,7 +113,12 @@ async fn open(wait: Duration) -> Result<Client, String> {
             return Err("Timed out waiting for writable PostgreSQL".into());
         }
         // Only opening the connection and checking the primary may retry.
-        match timeout(remaining.min(Duration::from_secs(3)), primary(&config)).await {
+        match timeout(
+            remaining.min(Duration::from_secs(3)),
+            primary(&config, notices.clone()),
+        )
+        .await
+        {
             Ok(Ok(db)) => return Ok(db),
             Ok(Err(e)) if !e.retryable() => return Err(e.message()),
             _ => {}
@@ -106,7 +130,18 @@ async fn open(wait: Duration) -> Result<Client, String> {
 
 /// Open an independent command session after the game has its schema lease.
 pub async fn connect() -> Result<Client, String> {
-    let client = open(Duration::from_secs(5)).await?;
+    auxiliary(None).await
+}
+
+/// A LISTEN session shares command connections' primary, role and schema
+/// checks. Its lifetime is coupled to the receiver of asynchronous messages.
+pub async fn listener() -> Result<(Client, mpsc::Receiver<Notification>), String> {
+    let (tx, rx) = mpsc::channel(1024);
+    Ok((auxiliary(Some(tx)).await?, rx))
+}
+
+async fn auxiliary(notices: Option<mpsc::Sender<Notification>>) -> Result<Client, String> {
+    let client = open(Duration::from_secs(5), notices).await?;
     schema::pin(&client)
         .await
         .map_err(|error| error.message())?;
@@ -131,13 +166,13 @@ pub async fn initialize() -> Result<Client, String> {
     }
     let replica = env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1");
     let public = enabled("PUBLIC_ORIGIN");
+    let mut client = open(Duration::from_secs(90), None).await?;
     if replica && !public {
-        return Err("A replicated game requires PUBLIC_ORIGIN".into());
+        schema::local_replica(&mut client).await
+    } else {
+        schema::bootstrap(&mut client, public, replica).await
     }
-    let mut client = open(Duration::from_secs(90)).await?;
-    schema::bootstrap(&mut client, public, replica)
-        .await
-        .map_err(|error| error.message())?;
+    .map_err(|error| error.message())?;
     Ok(client)
 }
 

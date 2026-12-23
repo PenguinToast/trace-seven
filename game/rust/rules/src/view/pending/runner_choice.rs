@@ -23,11 +23,12 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 GripOrDeckTrash
                 | FirstGripOrStackTrash
                 | PaidTrash
+                | FirstRigTrash
                 | FirstTrashedOwn
                 | FirstEventTrashed
                 | FirstCorpCardTrashedByRunner
                 | InstalledProgramTrashed => Some("trash"),
-                FirstEventPlayed => Some("played"),
+                FirstEventPlayed | FirstRunEventPlayed => Some("played"),
                 Installed | VirusInstalled | HeapProgramInstalled => Some("install"),
                 Scored => Some("score"),
                 Stolen => Some("steal"),
@@ -46,6 +47,12 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
             };
+            if matches!(g.runner_pending, Some(Pending::MarkIce { .. })) {
+                return target(g, p, "select", "markIce");
+            }
+            if matches!(g.runner_pending, Some(Pending::TradeProgram { .. })) {
+                return target(g, p, "select", "trash");
+            }
             if matches!(
                 g.runner_pending,
                 Some(Pending::Return {
@@ -201,7 +208,22 @@ impl Board<'_> {
                 );
                 (q, g.piece(*source))
             }
-            Pending::HeapProgram { source } => (msg("Choose a card to install"), g.piece(*source)),
+            Pending::TradeProgram { source, .. } | Pending::HeapProgram { source } => {
+                let Some(card) = g.piece(*source) else { return };
+                let Some(terms) = crate::definition(card.id).and_then(|d| d.heap_install) else {
+                    return;
+                };
+                let question = if matches!(p, Pending::TradeProgram { .. }) {
+                    if let Some(hint) = terms.trade_hint.map(msg) {
+                        v["pickHint"] = hint.text.into();
+                        v["pickHintMessage"] = hint.fields;
+                    }
+                    nested("Trash a program with {0}", printed(card.id))
+                } else {
+                    msg(terms.prompt)
+                };
+                (question, Some(card))
+            }
             Pending::ProgramSearch { source } => {
                 if runner::programs(g).next().is_none() {
                     let hint = msg("No card can be installed now");
@@ -217,6 +239,10 @@ impl Board<'_> {
                 } else {
                     (msg("Install a program from your stack"), g.piece(*source))
                 }
+            }
+            Pending::MarkIce { source } => {
+                let Some(card) = g.piece(*source) else { return };
+                (nested("Mark ice for {0}", printed(card.id)), Some(card))
             }
             Pending::Mark { source } => (msg("Run your mark?"), g.piece(*source)),
             Pending::TrashReward { source, reward } => {

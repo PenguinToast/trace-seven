@@ -66,14 +66,22 @@ grant to those projections. Signed choices are issued only for live play.
   legal choices in a fresh position. Community attempts pin a published
   edition to the solver. Fifteen of the 54 bundled puzzles currently
   admit a complete solution through the native socket checks.
-* Registry coverage currently includes 969 of 2,709 prints across all editions,
+* Registry coverage currently includes 1,095 of 2,709 prints across all editions,
   including all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
   All 112 compatible pairings of these lists open, including Advanced Anarch.
   The 21 distinct campaign setups and nine guided lesson openings pass the
   comparison against TypeScript. These checks cover the deal. Gameplay,
   public logs, bot strategy and arbitrary interactions need further comparison.
-  Heist, most constructed and historical decks, full puzzle authoring,
-  external delivery and cross-replica coordination still need work.
+  Most constructed and historical decks, full puzzle authoring, Heist
+  gameplay and external delivery still need work.
+* The [Heist dealer](heist/src) owns edition 23 routes, opponents, kits,
+  equipment and placements. The comparison covers 570 routes through HQ
+  (2,280 briefings), including private Corp deals and pinned starting cards.
+  These checks stop at setup.
+* Two local Rust processes can share a PostgreSQL database. They coordinate
+  room membership, table revisions, retries, reconnects and revocations.
+  The [replica check](checkReplicas.mjs) exercises races over real sockets.
+  Public hosting remains gated.
   Unsupported actions fail locally. The native process never shells out to Bun.
 * [Schema setup](database/src/native.rs) prepares fresh local databases and
   verifies existing migration checksums. The three [native tables](database/native.sql)
@@ -191,6 +199,8 @@ Bun and Node from the server's PATH. The client uses Node.
 ```sh
 cargo build --manifest-path rust/Cargo.toml --release --locked -p trace7-server --features native
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node rust/nativeTest.mjs
+node --experimental-strip-types rust/heist/check.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkReplicas.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkTimeline.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkImport.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkLessons.mjs
