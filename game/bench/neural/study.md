@@ -63468,3 +63468,46 @@ restarts. The runner checks the source, model and engine pins and
 resumes from sealed batches. This experiment tests a restricted
 policy for one turn with two-round forecasts. It cannot establish
 the ceiling of unrestricted multi-turn search.
+
+### E1518. Choose across two Runner turns before taking the first action
+
+Keep E1517's learners, 864 starts, real deals, four sampled worlds
+and draws. The extension reads only the precommitted first-stage
+forecasts. For each of the two candidate opening moves keep the
+best first-turn suffix by two-round score. Extend each survivor
+with eight alternatives for the next Runner turn. Consider its
+ordinary choices, substituting the other move at any single choice,
+both early choices, both late choices, or all four. Count voluntary
+main menus separately on each actual turn. Earlier unused choices
+expire even when the intervening Corp ends the game or the Runner
+skips a turn.
+
+Recompute the two ordinary extensions in the same batch as the
+other 14. Forecast to the second subsequent Runner turn and
+maximize mean value across worlds before the opening. On ties
+prefer E1517's original first turn, then ordinary follow-through.
+All eight extensions of the same first turn must produce identical
+values before they can diverge at the next turn. Publish the plan
+before starting the separate real continuations. Neither the
+simulated hidden state nor a simulated action index crosses over.
+
+The primary comparison is **both minus release** against Medium
+and Guarded pooled. Both plays the two-turn plan. Release plays
+the identical first turn and returns to the usual policy on the
+next. Secondary comparisons include the E1517 plan alone (base),
+extending it without revising the first turn (fixed), the first
+one to three opportunities on the next turn, and ordinary play.
+When the extension fails, all arms use the E1517 plan. Keep
+misses and caps. Report Hard separately. Pair all starts for each
+registration and resample both registrations and crossed families.
+The same scenarios guide pruning and extension. Only the separate
+real continuations assess playing strength. This restricted two-turn
+search extends E1517 on the same deals. An independent replication
+would require fresh deals.
+
+Use `two_round_choice.py GRID SHARD --follow` on the CPU for
+a/b and 0/1. Verify source digests and review the pilot independently
+of main scoring. Its ordinary and base arms reproduced all 12
+E1517 control traces across six starts. The dry run also exercised
+second-turn alternatives at all four positions and changes to
+the opening turn. Run `two_round_score.py` on the complete panel.
