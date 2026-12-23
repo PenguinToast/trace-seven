@@ -42,7 +42,7 @@ pub(super) fn owner<'a>(v: &'a Value, row: &Value) -> &'a Value {
 
 // A prior private look advances only the owner's and omniscient cursors.
 // Use the same filtering and link bookkeeping as a move in the live timeline.
-fn private_prefix(t: &mut Table, side: Side) {
+pub(super) fn private_prefix(t: &mut Table, side: Side) {
     use trace7_live::manual::{EventId, Origin, Rule};
     assert!(t.frames.is_empty());
     let mut history = Activity::default();

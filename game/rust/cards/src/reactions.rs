@@ -23,6 +23,9 @@ pub trait Facts {
     fn may_score_installed(&self) -> bool;
     fn has_hq_or_facedown_archive(&self) -> bool;
     fn facedown_archive(&self) -> bool;
+    fn visible_archive_install(&self) -> bool;
+    fn installed_corp_card(&self) -> bool;
+    fn can_offer_run(&self, target: crate::Target) -> bool;
     fn visible_transaction(&self) -> bool;
     fn runner_clicks(&self) -> u8;
     fn lost_click_in_run_last_turn(&self) -> bool;
@@ -35,13 +38,14 @@ pub trait Facts {
     fn power(&self) -> i16;
     fn at_designated_server(&self) -> bool;
     fn agenda(&self) -> i16;
+    fn agenda_counter_income(&self) -> bool;
     fn can_charge(&self) -> bool;
     fn unused_memory(&self) -> i16;
     fn ice_passed(&self) -> usize;
     fn protecting_ice(&self) -> usize;
     fn has_rezzed_protector(&self) -> bool;
     fn can_restore_ice(&self) -> bool;
-    fn installed_ice(&self) -> usize;
+    fn can_exchange_ice(&self) -> bool;
     fn rezzed_ice_count(&self) -> usize;
     fn in_attacked_root(&self) -> bool;
     fn ice_in_hq(&self) -> bool;
@@ -73,6 +77,8 @@ pub trait Facts {
     fn host_rezzed(&self) -> bool;
     fn host_protects_attacked(&self) -> bool;
     fn own_run(&self) -> bool;
+    fn attempted_stop(&self) -> bool;
+    fn attacked_root_size(&self) -> usize;
     fn unused_in_run(&self) -> bool;
     fn encountering_subtype(&self, subtype: &str) -> bool;
     fn fully_broken_by_source(&self) -> bool;
@@ -196,6 +202,9 @@ pub struct Reaction {
     /// Checked at each ordering decision. An earlier resolution can supply
     /// a missing target without creating another triggering occurrence.
     pub available: fn(&dyn Facts) -> bool,
+    /// Only an explicit opt-in lets Smart decline a legal optional payment
+    /// after other instructions have had a chance to make it useful.
+    pub decline_when_unavailable: bool,
     pub hint: fn(&dyn Facts) -> Option<Hint>,
     pub quote: Option<fn(&dyn Facts) -> Quote>,
 }
@@ -219,6 +228,7 @@ impl Reaction {
             event,
             eligible: |_| true,
             available: |_| true,
+            decline_when_unavailable: false,
             hint,
             quote: None,
         }
@@ -239,6 +249,11 @@ impl Reaction {
 
     pub(crate) const fn available_if(mut self, available: fn(&dyn Facts) -> bool) -> Self {
         self.available = available;
+        self
+    }
+
+    pub(crate) const fn decline_when_unavailable(mut self) -> Self {
+        self.decline_when_unavailable = true;
         self
     }
 

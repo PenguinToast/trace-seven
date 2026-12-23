@@ -105,7 +105,7 @@ pub fn targets(g: &Game, target: Target) -> impl Iterator<Item = &str> {
         .filter(move |server| matches_target(g, target, server) && permitted(g, server))
 }
 
-pub(super) fn can_offer(g: &Game, target: Target) -> bool {
+pub(crate) fn can_offer(g: &Game, target: Target) -> bool {
     targets(g, target).any(|id| {
         g.server(id)
             .is_some_and(|s| run::fees::quote(g, s).can_pay(g, false))

@@ -11,8 +11,8 @@ use trace7_cards::{
 
 /// Smart policy may submit a forced answer to a live, legal Corp prompt.
 /// Search windows with information to review remain visible even when the
-/// only remaining action is to close the window. Never choose a side of an
-/// optional dividend, including when there is no publicly known target.
+/// only remaining action is to close the window. Optional decisions belong
+/// to the reaction policy, which requires the card's explicit consent.
 pub(crate) fn automatic_choice(g: &Game, menu: &[Action]) -> bool {
     if g.side != Corp
         || g.phase != crate::Phase::Choice
@@ -1652,7 +1652,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 )
         );
     for uid in std::mem::take(&mut g.selected) {
-        if effect == TrashFromHand {
+        if matches!(effect, TrashFromHand | DiscardAny) {
             g.trash_from_hq(uid)?;
             continue;
         }

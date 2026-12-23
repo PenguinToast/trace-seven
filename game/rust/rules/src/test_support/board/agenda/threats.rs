@@ -3,7 +3,6 @@ use super::{
     Action, Board, Game, Piece, Side, Value, amount, answer, id, installed, json, pick, table,
 };
 use crate::corp_extra::orders::Choice;
-use trace7_cards::Effect;
 
 fn fixture(print: &str) -> Value {
     let mut p = table(json!([]));
@@ -23,25 +22,13 @@ fn play(p: Value, prepare: impl FnOnce(&mut Game)) -> Board {
 }
 
 fn name_kind(b: &mut Board, kind: &str) {
-    let Some(Effect::Inspect(step)) = b.game.prompt.map(|p| p.effect) else {
-        let index = b
-            .game
-            .actions()
-            .iter()
-            .position(|a| matches!(a,Action::CorpChoice(Choice::Type(t)) if t.name()==kind))
-            .unwrap();
-        b.choose_index(index, None);
-        return;
-    };
-    let index = crate::effects::inspect::types(step)
+    let index = b
+        .game
+        .actions()
         .iter()
-        .position(|k| k.name() == kind)
+        .position(|a| matches!(a,Action::CorpChoice(Choice::Type(t)) if t.name()==kind))
         .unwrap();
-    let act = Action::CorpChoice(Choice::Amount(index as i16));
-    b.choose_index(
-        b.game.actions().iter().position(|a| a == &act).unwrap(),
-        None,
-    );
+    b.choose_index(index, None);
 }
 
 fn names(pile: &[Piece]) -> Vec<&'static str> {

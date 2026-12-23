@@ -48,6 +48,10 @@ impl Game {
         self.finish(side, "points", self.result_of(Finish::Other, counter));
     }
 
+    pub(crate) fn win_from_award(&mut self, side: Side, reason: &str, award: Option<EventRef>) {
+        self.finish(side, reason, self.result_of(Finish::Other, award));
+    }
+
     pub(crate) fn exhausted(&mut self, attempted: usize) {
         let result = self.result_of(Finish::FailedDraw(attempted), None);
         self.finish(Side::Runner, "exhaustion", result);

@@ -8,7 +8,21 @@ macro_rules! dividends {
                 rate: $amount,
                 threshold: None,
             }],
-            reactions: &[Reaction::excess_placement()],
+            reactions: &[
+                Reaction::excess_placement(),
+                Reaction::optional(Event::DiscardEnded, |g| {
+                    g.agenda_counter_income()
+                        || match $benefit {
+                            Dividend::InstallFromArchives => {
+                                g.facedown_archive() || g.visible_archive_install()
+                            }
+                            Dividend::Advance(_) => g.installed_corp_card(),
+                            // Shuffling can matter even when the search finds nothing.
+                            Dividend::FindCard | Dividend::FindOperation => true,
+                        }
+                })
+                .decline_when_unavailable(),
+            ],
             triggers: &[
                 crate::behavior::when(Event::Scored, |_| {
                     crate::behavior::Decision::Apply(|g| g.set_excess_counters())

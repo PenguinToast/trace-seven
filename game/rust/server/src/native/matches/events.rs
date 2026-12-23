@@ -250,6 +250,7 @@ impl<'a> Events<'a> {
                 Occurrence::HandToDeck(card)
                 | Occurrence::ToHand { card, .. }
                 | Occurrence::Encountered(card)
+                | Occurrence::EncounterSubtype { ice: card, .. }
                 | Occurrence::RunEnded {
                     via: Some(card), ..
                 }

@@ -145,6 +145,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "alarm_clock",
         &Definition {
+            reactions: &[Reaction::optional(Event::TurnStarted, |g| {
+                g.can_offer_run(Target::Hq)
+            })],
             run_notes: crate::RunNotes {
                 bypasses: &[crate::BypassLimit {
                     label: "First ice bypass",

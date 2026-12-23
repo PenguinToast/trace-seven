@@ -1,7 +1,7 @@
 //! Bridge from an authenticated, physical source into the card API.
 //! Each choice follows the normal action, payment and trigger pipeline.
 use crate::{Action, Effect, Event, Game, Piece, Result, Side, Uid, definition, pay, run};
-use trace7_cards::behavior::{Actions, Branch, Context, Damage, Decision, Stats};
+use trace7_cards::behavior::{Actions, Branch, Context, Damage, Decision, Payment, Stats};
 use trace7_catalog::{Kind, PrintId};
 
 impl Game {
@@ -52,6 +52,7 @@ impl Game {
             .and_then(|card| card.callback(event))
             .ok_or("Unrecognized card instruction")?;
         let facts = Context {
+            attacked_root_size: self.attacked_root_size(),
             approach_bypass_cost: if event == Event::ApproachRezzedIce {
                 self.run
                     .as_ref()
@@ -250,6 +251,11 @@ impl Game {
     }
 
     fn can_pay(&self, side: Side, uid: Uid, branch: &Branch) -> bool {
+        if let Payment::RevealAndTrashRandomHq(count) = branch.payment
+            && (side != Side::Corp || self.corp.hand.len() < usize::from(count))
+        {
+            return false;
+        }
         let price = branch.price;
         let player = self.player(side);
         let credits = match side {
@@ -276,6 +282,7 @@ impl Game {
             event,
             facts,
             game: self,
+            award: None,
         };
         match (decision, answer.map(|(_, action)| action)) {
             (Decision::Done, None) => Ok(()),
@@ -356,6 +363,9 @@ struct Resolution<'a> {
     owner: Side,
     event: Event,
     facts: Context,
+    /// The exact score-area movement of this resolving source. A
+    /// subsequent reaction can produce other receipts before a win check.
+    award: Option<crate::EventRef>,
 }
 
 impl Resolution<'_> {
@@ -383,6 +393,9 @@ impl Resolution<'_> {
             Side::Runner => pay::debit(self.game, price.credits)?,
         }
         self.game.spend(side, price.clicks)?;
+        if let Payment::RevealAndTrashRandomHq(count) = branch.payment {
+            self.game.reveal_and_trash_hq(count)?;
+        }
         (branch.resolve)(self)
     }
 
@@ -893,7 +906,7 @@ impl Actions for Resolution<'_> {
             .count()
             >= count
         {
-            self.game.win(side, reason);
+            self.game.win_from_award(side, reason, self.award);
         }
     }
 
@@ -902,7 +915,8 @@ impl Actions for Resolution<'_> {
         let mut piece = self.detach()?;
         // Adding a card directly does not count as scoring or stealing.
         piece.score_value = Some(points);
-        self.game.add_score_from(piece, side, Some(from))
+        self.award = self.game.add_score_from(piece, side, Some(from))?;
+        Ok(())
     }
 
     fn load_agenda_counters(&mut self, side: Side, amount: i16) -> Result<()> {
@@ -1096,6 +1110,10 @@ impl Actions for Resolution<'_> {
         }
         Ok(())
     }
+    fn prevent_run_end(&mut self) -> Result<()> {
+        crate::prevention::interrupt::prevent_stop(self.game, self.source)
+    }
+
     fn prevent_access(&mut self) -> Result<()> {
         self.game
             .run

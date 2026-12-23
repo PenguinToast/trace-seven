@@ -298,19 +298,22 @@ impl Game {
             .find(|&side| self.player(side).scored.iter().any(|p| p.uid == uid))
     }
 
+    /// Spending a counter can be valuable even when the printed effect
+    /// has no target. Timing and payment must consult the same sources.
+    pub(crate) fn agenda_counter_income(&self) -> impl Iterator<Item = (crate::Uid, i16)> {
+        self.corp_sources().filter_map(|p| {
+            definition(p.id)?.modifiers.iter().find_map(|m| match *m {
+                Modifier::AgendaCounterIncome(n) => Some((p.uid, n)),
+                _ => None,
+            })
+        })
+    }
+
     pub(crate) fn spend_agenda(&mut self, uid: crate::Uid, cost: u8) -> Result<()> {
         let side = self.score_owner(uid).ok_or("Missing scored card")?;
         self.change_agenda_counters(uid, side, -i16::from(cost))?;
         if side == Side::Corp && cost > 0 {
-            let income: Vec<_> = self
-                .corp_sources()
-                .filter_map(|p| {
-                    definition(p.id)?.modifiers.iter().find_map(|m| match *m {
-                        trace7_cards::Modifier::AgendaCounterIncome(n) => Some((p.uid, n)),
-                        _ => None,
-                    })
-                })
-                .collect();
+            let income: Vec<_> = self.agenda_counter_income().collect();
             for (source, per) in income {
                 self.card_gain(
                     source,
@@ -491,6 +494,7 @@ impl Game {
         from_archives: bool,
     ) -> Result<()> {
         self.add_score_from(piece, side, from_archives.then_some(Location::Discard))
+            .map(drop)
     }
 
     pub(crate) fn add_score_from(
@@ -498,9 +502,9 @@ impl Game {
         piece: Piece,
         side: Side,
         from: Option<Location>,
-    ) -> Result<()> {
+    ) -> Result<Option<EventRef>> {
         let uid = piece.uid;
-        self.place_in_score_area(
+        let award = self.place_in_score_area(
             piece,
             side,
             Some(ScoreEntry {
@@ -515,7 +519,7 @@ impl Game {
         if self.has_winning_score(side) {
             self.win(side, "points");
         }
-        Ok(())
+        Ok(award)
     }
 
     pub(crate) fn enter_score_area(

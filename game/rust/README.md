@@ -383,8 +383,9 @@ From `game/`, run `node rust/checkParity.mjs` to check the runtime dependency
 graph, coverage, scripted decisions, print fixtures, Heist and shared
 definitions. The [coverage check](coverage/README.md) requires a reviewed
 native counterpart or explicit disposition for every match scenario,
-engine audit, outcome, amount choice and program install test, including
-generated cases and helper assertions.
+engine audit, outcome, amount choice and program install test. It also
+covers the listed choice, timing, ordering, stats, card pool and achievement
+suites, including generated cases and helper assertions.
 [The graph check](checkEngineDeps.mjs) rejects a runtime
 `serde_json` path from the rules, including paths enabled by the server's
 production features. Build-time catalog readers and the browser presentation

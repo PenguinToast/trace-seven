@@ -171,7 +171,7 @@ pub(crate) enum Then {
     Break(u8),
     Ability(Uid, usize),
     TrashAccess(Uid),
-    Swap(Uid, Uid),
+    Swap(trace7_cards::selection::IceScope, Uid, Uid),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,7 +251,7 @@ pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<
     match then {
         Then::Draw { .. } => g.trigger(source, crate::Event::PaidInstalledViruses),
         Then::Done => Ok(()),
-        Then::Swap(a, b) => super::reactions::swap_ice(g, crate::Side::Runner, a, b),
+        Then::Swap(_, a, b) => super::reactions::swap_ice(g, crate::Side::Runner, a, b),
         Then::TrashAccess(target) => run::trash_after_payment(g, target),
         Then::Break(rows) => run::select(g, source, rows),
         Then::Ability(grantor, index) => run::resume_virus_ability(g, source, grantor, index),
@@ -308,6 +308,10 @@ impl Payment {
     }
 
     fn targets<'a>(&self, g: &'a Game) -> impl Iterator<Item = Uid> + 'a {
+        let allowed = match self.then {
+            Then::Swap(scope, a, b) => g.can_finish_exchange(scope, a, b),
+            _ => true,
+        };
         let candidates = g
             .rig
             .iter()
@@ -335,6 +339,7 @@ impl Payment {
                     .into_iter()
                     .flatten(),
             )
+            .take_while(move |_| allowed)
     }
 
     pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {

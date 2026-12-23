@@ -1,5 +1,6 @@
 use crate::ability::PassCoverage;
 use crate::limits::{TurnLimit, Usage};
+use crate::selection::{ExchangeTerms, IceExchange, IceScope, PartnerPrompt};
 use crate::shared::prelude::*;
 
 fn installed_now(p: &dyn crate::ice::Strength) -> Option<&'static str> {
@@ -39,15 +40,30 @@ pub(crate) const CARDS: crate::Definitions = &[
         "cordyceps",
         &Definition {
             turn_limits: &[TurnLimit::new("Ice swap", Usage::Source)],
+            ice_exchange: Some(&IceExchange {
+                terms: ExchangeTerms {
+                    first: IceScope::ProtectingAttackedServer,
+                    viruses: 1,
+                    once_per_turn: true,
+                },
+                prompt: "Spend 1 virus counter to swap ice?",
+                partner: PartnerPrompt::ByLocation {
+                    rezzed: "Swap with {0} on {1}",
+                    unrezzed: "Swap with {0}",
+                },
+                hint: Some("Pick ice here, then the ice it trades places with."),
+                verb: Some("Swap"),
+                decline: Some("Keep counter"),
+            }),
             triggers: &[
                 on(Event::Installed, Effect::AddVirus(2)),
                 on(
                     Event::SuccessfulCentral,
-                    Effect::Runner(RunnerEffect::SwapForVirus),
+                    Effect::Runner(RunnerEffect::SwapIce),
                 ),
             ],
             reactions: &[Reaction::when(Event::SuccessfulCentral, |f| {
-                !f.used() && f.viruses() > 0 && f.protecting_ice() > 0 && f.installed_ice() >= 2
+                f.can_exchange_ice()
             })],
             ..Definition::EMPTY
         },

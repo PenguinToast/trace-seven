@@ -1,3 +1,4 @@
+use crate::behavior::{Count, Decision, when};
 use crate::shared::prelude::*;
 
 const SIDE_HUSTLE_TARGET: i16 = 6;
@@ -113,14 +114,20 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[Hint::DeferredIncome],
             triggers: &[
                 on(Event::Installed, Effect::Load(1)),
-                on(Event::RunStarted, Effect::Load(1)),
-                on(
-                    Event::RunStarted,
-                    Effect::Runner(RunnerEffect::TakeAndTrashAt {
-                        minimum: SIDE_HUSTLE_TARGET,
-                        draw: 1,
-                    }),
-                ),
+                when(Event::RunStarted, |_| {
+                    Decision::Apply(|g| {
+                        if g.count(Count::SourceCredits) >= SIDE_HUSTLE_TARGET - 1 {
+                            g.queue(&[
+                                Effect::Load(1),
+                                Effect::TakeAll,
+                                Effect::TrashSelf,
+                                Effect::Draw(1),
+                            ])
+                        } else {
+                            g.queue(&[Effect::Load(1)])
+                        }
+                    })
+                }),
             ],
             ..Definition::EMPTY
         },

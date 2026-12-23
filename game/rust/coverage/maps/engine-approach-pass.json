@@ -1,0 +1,365 @@
+[
+  {
+    "ts": "tests/engine/approachPass.test.ts:43",
+    "title": "A Runner shortcut covers one approach and a fresh rez reopens the install and its bluff",
+    "assertions": [
+      "52:3",
+      "60:3",
+      "65:3",
+      "66:3",
+      "70:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "32:3",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::one_approach_only_and_a_new_rez_reopens_the_install_or_its_bluff"
+    ],
+    "digest": "b3b0d985167607f20762ad10"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:43",
+    "title": "A Runner shortcut covers one approach and a fresh rez reopens the install and its bluff",
+    "params": [
+      {
+        "@tests/engine/approachPass.test.ts:45:3": 0
+      },
+      {
+        "@tests/engine/approachPass.test.ts:45:3": 1
+      }
+    ],
+    "assertions": [
+      "46:5",
+      "39:3",
+      "48:5",
+      "49:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::one_approach_only_and_a_new_rez_reopens_the_install_or_its_bluff"
+    ],
+    "digest": "b3b0d985167607f20762ad10"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:43",
+    "title": "A Runner shortcut covers one approach and a fresh rez reopens the install and its bluff",
+    "params": [
+      {
+        "@tests/engine/approachPass.test.ts:53:3": 0
+      },
+      {
+        "@tests/engine/approachPass.test.ts:53:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "55:5",
+      "57:5",
+      "58:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::one_approach_only_and_a_new_rez_reopens_the_install_or_its_bluff"
+    ],
+    "digest": "b3b0d985167607f20762ad10"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:73",
+    "title": "Yagi still gets the same swap window with a real Arissana install or a bluff",
+    "assertions": [
+      "87:5",
+      "88:5",
+      "91:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::yagi_gets_the_same_inward_window_against_hush_or_a_bluff"
+    ],
+    "digest": "1066b1f4b3ecabcabe7ebbd4"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:73",
+    "title": "Yagi still gets the same swap window with a real Arissana install or a bluff",
+    "params": [
+      {
+        "@tests/engine/approachPass.test.ts:92:3": 0
+      },
+      {
+        "@tests/engine/approachPass.test.ts:92:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "94:5",
+      "95:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::yagi_gets_the_same_inward_window_against_hush_or_a_bluff"
+    ],
+    "digest": "1066b1f4b3ecabcabe7ebbd4"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:99",
+    "title": "A plain Corp pass preserves the quoted approach across a restart",
+    "assertions": [
+      "104:3",
+      "106:3",
+      "108:3",
+      "109:3",
+      "112:3",
+      "113:3",
+      "114:3",
+      "116:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "32:3",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::a_plain_inward_pass_keeps_the_quote_across_an_authenticated_restore"
+    ],
+    "digest": "0cbc6799b49fbc3ec20b0cbd"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:99",
+    "title": "A plain Corp pass preserves the quoted approach across a restart",
+    "params": [
+      {
+        "@tests/engine/approachPass.test.ts:111:3": 0
+      },
+      {
+        "@tests/engine/approachPass.test.ts:111:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::a_plain_inward_pass_keeps_the_quote_across_an_authenticated_restore"
+    ],
+    "digest": "0cbc6799b49fbc3ec20b0cbd"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:119",
+    "title": "An intervening rez cancels the Runner pass even when the install options stay the same",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "128:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "32:3",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::an_intervening_asset_rez_cancels_even_an_unchanged_install_quote"
+    ],
+    "digest": "e9b14c1d0d47b66f25608df8"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:131",
+    "title": "A saved pass for a bluff cannot decline a newly available install",
+    "assertions": [
+      "138:3",
+      "139:3",
+      "140:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "32:3",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::a_saved_bluff_cannot_decline_a_newly_available_install"
+    ],
+    "digest": "85f333522a0c3262a88f8203"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:143",
+    "title": "Rez & pass covers only the Corp follow-up and a fresh install reopens Yagi",
+    "assertions": [
+      "150:3",
+      "151:3",
+      "152:3",
+      "155:3",
+      "156:3",
+      "159:3",
+      "162:3",
+      "163:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "32:3",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::rez_pass_applies_only_to_the_followup_before_a_new_install"
+    ],
+    "digest": "87187a8a825900907b7b03fd"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:143",
+    "title": "Rez & pass covers only the Corp follow-up and a fresh install reopens Yagi",
+    "params": [
+      {
+        "@tests/engine/approachPass.test.ts:149:3": 0
+      },
+      {
+        "@tests/engine/approachPass.test.ts:149:3": 1
+      }
+    ],
+    "assertions": [
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::rez_pass_applies_only_to_the_followup_before_a_new_install"
+    ],
+    "digest": "87187a8a825900907b7b03fd"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:166",
+    "title": "Rez & pass spends the last ice rez in its preview, so Rime cannot reopen the Corp window",
+    "assertions": [
+      "177:3",
+      "179:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::emp_consumes_the_last_rez_before_previewing_rime"
+    ],
+    "digest": "ff10129dd6c8ef62671ed26e"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:166",
+    "title": "Rez & pass spends the last ice rez in its preview, so Rime cannot reopen the Corp window",
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      "182:5",
+      "183:5",
+      "187:5",
+      "188:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::emp_consumes_the_last_rez_before_previewing_rime"
+    ],
+    "digest": "ff10129dd6c8ef62671ed26e"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:192",
+    "title": "Manual stops, approach triggers and complicated rezzes cannot be passed by a shortcut",
+    "params": [
+      {
+        "g": {
+          "expression": "empty"
+        }
+      },
+      {
+        "g": {
+          "expression": "trigger"
+        }
+      },
+      {
+        "g": {
+          "expression": "special"
+        }
+      },
+      {
+        "g": {
+          "expression": "plain"
+        }
+      },
+      {
+        "g": {
+          "expression": "held"
+        }
+      },
+      {
+        "g": {
+          "expression": "manual"
+        }
+      },
+      {
+        "g": {
+          "expression": "inward"
+        }
+      }
+    ],
+    "assertions": [
+      "206:5",
+      "208:5",
+      "210:5",
+      "211:5"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::an_unavailable_shortcut_rejects_without_changing_the_position_or_preferences"
+    ],
+    "digest": "3e98ff77f27615734fda5cd0"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:192",
+    "title": "Manual stops, approach triggers and complicated rezzes cannot be passed by a shortcut",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "32:3",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::an_unavailable_shortcut_rejects_without_changing_the_position_or_preferences"
+    ],
+    "digest": "3e98ff77f27615734fda5cd0"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:215",
+    "title": "A boost retained by GameDragon stays available without interrupting an approach shortcut",
+    "assertions": [
+      "219:3",
+      "221:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "32:3",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::a_gamedragon_hosted_boost_stays_available_after_rez"
+    ],
+    "digest": "c1e944f4d19696ddd087c7a5"
+  },
+  {
+    "ts": "tests/engine/approachPass.test.ts:224",
+    "title": "Rez & pass quotes the Rime bluff using the subtypes on the ice with Chromatophores",
+    "assertions": [
+      "234:3",
+      "236:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "39:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timing/approach/cases.rs::chromatophores_on_the_rezzing_ice_preserves_the_rime_bluff"
+    ],
+    "digest": "08efbea4d7c18313169435ea"
+  }
+]

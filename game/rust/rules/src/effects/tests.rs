@@ -1255,6 +1255,7 @@ fn income_and_derez_are_deferred_until_the_last_ice_is_chosen() {
 
 #[test]
 fn protected_copy_is_paid_once_and_unprotected_rig_cards_leave_as_a_group() {
+    use crate::corp_extra::orders::Choice::Type;
     let mut g = table();
     let first = install(&mut g, "akamatsu_mem_chip");
     let second = install(&mut g, "akamatsu_mem_chip");
@@ -1265,7 +1266,7 @@ fn protected_copy_is_paid_once_and_unprotected_rig_cards_leave_as_a_group() {
     operation(&mut g, "game_over");
     let mut programs = restore(&g);
     programs
-        .apply(Action::CorpChoice(corp_extra::orders::Choice::Amount(2)))
+        .apply(Action::CorpChoice(Type(Kind::Program)))
         .unwrap();
     assert_eq!(
         programs.actions(),
@@ -1276,8 +1277,7 @@ fn protected_copy_is_paid_once_and_unprotected_rig_cards_leave_as_a_group() {
     assert!(!programs.rig.iter().any(|p| p.uid == virus));
     assert_eq!(programs.bad_pub, 1);
 
-    g.apply(Action::CorpChoice(corp_extra::orders::Choice::Amount(1)))
-        .unwrap();
+    g.apply(Action::CorpChoice(Type(Kind::Hardware))).unwrap();
     assert_eq!(g.side, Runner);
     let mut save = restore(&g);
     assert!(save.apply(Action::Select(virus)).is_err());
@@ -1297,8 +1297,66 @@ fn protected_copy_is_paid_once_and_unprotected_rig_cards_leave_as_a_group() {
 }
 
 #[test]
+fn saved_type_declarations_follow_the_kind_across_menu_orders_and_reject_stale_values() {
+    use crate::corp_extra::orders::Choice::{Amount, Type};
+    let mut g = table();
+    let resource = install(&mut g, "daily_casts");
+    let hardware = install(&mut g, "akamatsu_mem_chip");
+    g.stolen_last_turn = true;
+    g.successful_last_turn = true;
+    g.runner.hand[0].id = id("daily_casts").unwrap();
+
+    // Standard Procedure puts Resource second. Game Over instead has
+    // Hardware there, and does not offer Agenda at all.
+    let mut gain = restore(&g);
+    operation(&mut gain, "standard_procedure");
+    let option = Action::CorpChoice(Type(Kind::Resource));
+    assert_eq!(gain.actions()[1], option);
+    let saved = serde_json::to_vec(&option).unwrap();
+    let before = gain.corp.credits;
+    gain.apply(option.clone()).unwrap();
+    assert_eq!(gain.corp.credits, before + 2);
+
+    operation(&mut g, "game_over");
+    let mut g = restore(&g);
+    assert_eq!(g.actions()[1], Action::CorpChoice(Type(Kind::Hardware)));
+    let menu = g.actions();
+    let credits = g.runner.credits;
+    for invalid in [Type(Kind::Agenda), Amount(1)] {
+        assert!(g.apply(Action::CorpChoice(invalid)).is_err());
+        assert_eq!(g.actions(), menu);
+        assert_eq!(g.runner.credits, credits);
+        assert_eq!(g.rig.len(), 2);
+    }
+    let answer = serde_json::from_slice(&saved).unwrap();
+    let mut reordered = menu.clone();
+    reordered.reverse();
+    let observation = g.observe(Corp, &reordered).unwrap();
+    for (action, offer) in reordered.iter().zip(&observation.offers) {
+        let Action::CorpChoice(Type(kind)) = action else {
+            panic!("expected a typed declaration")
+        };
+        assert_eq!(offer.mode.as_deref(), Some(kind.name()));
+        assert_eq!(offer.amount, None);
+    }
+    assert_eq!(g.playback_mode(&answer).as_deref(), Some("resource"));
+    let projected = crate::view::action(&g, &answer);
+    assert_eq!(projected["mode"], "resource");
+    assert_eq!(projected["terms"]["detail"]["key"], "{0} card");
+    g.apply(answer).unwrap();
+    assert_eq!(
+        g.actions(),
+        [Action::Select(resource), Action::Answer(false)]
+    );
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == hardware));
+    assert!(g.runner.discard.iter().any(|p| p.uid == resource));
+}
+
+#[test]
 fn type_declarations_resolve_against_actual_grip_and_keep_copy_handles_hidden() {
-    use crate::corp_extra::orders::Choice::Amount;
+    use crate::corp_extra::orders::Choice::{Amount, Type};
     let mut g = table();
     let wall = install(&mut g, "ice_wall");
     g.runner.hand[0].id = id("cleaver").unwrap();
@@ -1307,7 +1365,7 @@ fn type_declarations_resolve_against_actual_grip_and_keep_copy_handles_hidden() 
     let mut pay = restore(&g);
     operation(&mut pay, "focus_group");
     let before = pay.corp.credits;
-    pay.apply(Action::CorpChoice(Amount(0))).unwrap();
+    pay.apply(Action::CorpChoice(Type(Kind::Event))).unwrap();
     assert_eq!(pay.revealed.len(), n + 1);
     assert_eq!(pay.actions().len(), n + 1);
     pay.apply(Action::CorpChoice(Amount(2))).unwrap();
@@ -1319,13 +1377,13 @@ fn type_declarations_resolve_against_actual_grip_and_keep_copy_handles_hidden() 
     let mut gain = restore(&g);
     operation(&mut gain, "standard_procedure");
     let before = gain.corp.credits;
-    gain.apply(Action::CorpChoice(Amount(0))).unwrap();
+    gain.apply(Action::CorpChoice(Type(Kind::Event))).unwrap();
     assert_eq!(gain.corp.credits, before + n as i16 * 2);
 
     let picked = g.runner.hand[1].uid;
     operation(&mut g, "touch_ups");
     g.apply(Action::Select(wall)).unwrap();
-    g.apply(Action::CorpChoice(Amount(0))).unwrap();
+    g.apply(Action::CorpChoice(Type(Kind::Event))).unwrap();
     assert_eq!(g.piece(wall).unwrap().advancement, 2);
     let own = crate::view::view(&g, Corp, &g.actions());
     assert_eq!(own["actions"][0]["id"], "sure_gamble");
@@ -1807,6 +1865,82 @@ fn the_first_stop_can_be_paid_or_prevented_only_once_even_after_reopening() {
     decline.settle().unwrap();
     assert!(decline.run.is_none());
     assert_eq!(decline.corp.hand.len(), hand);
+}
+
+#[test]
+fn empty_hq_can_accept_a_free_stop_but_cannot_pay_for_an_occupied_root() {
+    for occupied in [false, true] {
+        let mut g = table();
+        if occupied {
+            install(&mut g, "manegarm_skunkworks");
+        }
+        let ice = install(&mut g, "ice_wall");
+        g.corp.hand.clear();
+        let play = printed(&mut g, "shred");
+        g.apply(play).unwrap();
+        g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+            .unwrap();
+        run::end_from_card(&mut g, ice).unwrap();
+        g.settle().unwrap();
+        if occupied {
+            assert!(g.run.as_ref().is_some_and(|r| r.prevented_stop));
+            assert!(g.prompt.is_none());
+        } else {
+            assert_eq!(g.side, Corp);
+            assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+            let mut saved = restore(&g);
+            saved.apply(Action::Answer(true)).unwrap();
+            assert!(saved.run.is_none());
+        }
+    }
+}
+
+#[test]
+fn a_stop_reveals_one_hq_batch_for_root_cards_excluding_hosted_ice() {
+    use crate::{Location, Occurrence};
+
+    let mut g = table();
+    let center = install(&mut g, "awakening_center");
+    install(&mut g, "manegarm_skunkworks");
+    let mut hosted = g.corp.deck.pop().unwrap();
+    hosted.id = id("ansel_1_0").unwrap();
+    hosted.host = Some(center);
+    g.server_mut("hq").unwrap().root.push(hosted);
+    let ice = install(&mut g, "ice_wall");
+    g.corp.hand.truncate(2);
+    g.corp.hand[0].id = id("palisade").unwrap();
+    let play = printed(&mut g, "shred");
+    g.apply(play).unwrap();
+    g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+        .unwrap();
+    run::end_from_card(&mut g, ice).unwrap();
+    g.settle().unwrap();
+
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.run.is_none());
+    assert!(g.corp.hand.is_empty());
+    let mut facts = g.activity().events.iter().filter_map(|e| match &e.fact {
+        f @ (Occurrence::Reveal { .. } | Occurrence::Trash { .. }) => Some(f),
+        _ => None,
+    });
+    let Some(Occurrence::Reveal {
+        side: Corp,
+        ids,
+        from: Some(Location::Hand),
+        by_source: false,
+    }) = facts.next()
+    else {
+        panic!("expected a public HQ reveal before any trash")
+    };
+    assert_eq!(ids.len(), 2);
+    for id in ids {
+        assert!(matches!(facts.next(), Some(Occurrence::Trash {
+            card, from: Location::Hand, by: Some(Corp), faceup: true, ..
+        }) if card.print == *id));
+    }
+    assert!(facts.next().is_none());
 }
 
 #[test]

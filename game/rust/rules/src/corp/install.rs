@@ -119,13 +119,27 @@ impl Replacement {
         if self.host.is_some() {
             return Ok(&[]);
         }
-        let site = g.server(&self.server).ok_or("Missing reserved server")?;
-        let incoming = g.piece(self.uid).ok_or("Missing incoming installation")?;
-        Ok(if incoming.id.card().kind == Kind::Ice {
-            &site.ice
-        } else {
-            &site.root
-        })
+        g.installation_row(self.uid, &self.server)
+            .ok_or("Missing reserved installation")
+    }
+
+    /// A bulk choice is made against the original set of offers. Mandatory
+    /// replacements are already reserved. Keep voluntary removals in order.
+    pub(crate) fn place_reviewed(mut self, g: &mut Game, order: Vec<Uid>) -> Result<()> {
+        let mut offered = self
+            .alternatives(g)?
+            .map(|p| p.uid)
+            .collect::<std::collections::HashSet<_>>();
+        for uid in order {
+            if self.selected[..self.mandatory].contains(&uid) {
+                continue;
+            }
+            if !offered.remove(&uid) {
+                return Err(crate::install_plan::INVALID);
+            }
+            self.selected.push(uid);
+        }
+        self.place(g)
     }
 
     fn undiscounted(&self) -> i16 {

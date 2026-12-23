@@ -4,6 +4,8 @@ use crate::{Action, Effect, Event, Game, Source, Uid, corp_extra::orders, pay, r
 use serde::Serialize;
 use trace7_cards::behavior::{Decision, Label};
 
+mod payment;
+
 impl Game {
     /// Amortized over the entire menu. Ordered selections are instructions,
     /// unlike the remaining alternatives in a trigger-order prompt.
@@ -70,17 +72,7 @@ impl Game {
         } else {
             None
         };
-        let steal = if matches!(action, Action::Encounter(run::Choice::Steal)) {
-            self.run
-                .as_ref()
-                .and_then(|r| self.piece(r.access?))
-                .map(|p| {
-                    let q = self.steal_quote(p);
-                    (q.fee, q.clicks, q.net, q.taxes.grip, q.card_cost.is_some())
-                })
-        } else {
-            None
-        };
+        let steal = self.steal_terms(action);
         (
             action,
             source.map(Source::from),
@@ -96,6 +88,20 @@ impl Game {
             steal,
             self.encounter_install_terms(action),
         )
+    }
+
+    fn steal_terms(&self, action: &Action) -> Option<(i16, u8, u8, u8, bool)> {
+        if matches!(action, Action::Encounter(run::Choice::Steal)) {
+            self.run
+                .as_ref()
+                .and_then(|r| self.piece(r.access?))
+                .map(|p| {
+                    let q = self.steal_quote(p);
+                    (q.fee, q.clicks, q.net, q.taxes.grip, q.card_cost.is_some())
+                })
+        } else {
+            None
+        }
     }
 
     /// These prompts select a copy, but also commit to the firing ice,

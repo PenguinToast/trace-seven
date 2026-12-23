@@ -57,16 +57,37 @@ pub fn cause(g: &Game, rule: Interrupt) -> Option<&Piece> {
     })
 }
 
-fn stop(g: &mut Game) -> Option<&mut bool> {
-    g.queue.iter_mut().rev().find_map(|task| match task {
+pub(crate) fn pending_stop(g: &Game) -> bool {
+    g.run.is_some()
+        && g.queue.iter().rev().find_map(|task| match task {
+            Task::ForcedStop { prevented, .. } => Some(!prevented),
+            _ => None,
+        }) == Some(true)
+}
+
+pub(crate) fn prevent_stop(g: &mut Game, source: Uid) -> Result<()> {
+    let card = crate::Source::from(g.piece(source).ok_or("Missing prevention source")?);
+    let ice = cause(g, RemoveToContinue).map(|p| (p.uid, p.id));
+    let stop = g.queue.iter_mut().rev().find_map(|task| match task {
         Task::ForcedStop { prevented, .. } => Some(prevented),
         _ => None,
-    })
+    });
+    *stop.filter(|v| !**v).ok_or("No pending run stop")? = true;
+    g.run
+        .as_mut()
+        .ok_or("Missing interrupted run")?
+        .prevented_stop = true;
+    g.prevent_in_cascade(source, ice.map(|(uid, _)| uid), None);
+    g.record_occurrence(crate::Occurrence::RunEndPrevented {
+        card,
+        against: ice.map(|(_, id)| id),
+    });
+    Ok(())
 }
 
 pub(crate) fn offer(g: &mut Game, source: Uid, rule: Interrupt) -> Result<()> {
     match rule {
-        RemoveToContinue if stop(g).is_none_or(|prevented| *prevented) => Ok(()),
+        RemoveToContinue if !pending_stop(g) => Ok(()),
         TrashToReduce if crate::trace::pending(g).unwrap_or(0) == 0 => Ok(()),
         TrashForTrace if paired_damage(g) == 0 && tags(g) == 0 && g.pending_net() == 0 => Ok(()),
         PreventThreat if paired_damage(g) > 0 && tags(g) > 0 => {
@@ -109,9 +130,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Interrupt, answer: Action) 
         (ChooseThreat, Action::Answer(tag)) => prevent(g, source, tag),
         (_, Action::Answer(false)) => Ok(()),
         (RemoveToContinue, Action::Answer(true)) => {
-            *stop(g).ok_or("No pending run stop")? = true;
-            let ice = cause(g, RemoveToContinue).map(|p| p.uid);
-            g.prevent_in_cascade(source, ice, None);
+            prevent_stop(g, source)?;
             let card = g.detach(source)?;
             g.runner.removed.push(card);
             Ok(())

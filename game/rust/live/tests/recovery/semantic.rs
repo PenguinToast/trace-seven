@@ -31,10 +31,7 @@ pub(super) fn value(g: &Game, action: &Action) -> Value {
         Action::CorpChoice(Corp::Partition(mask) | Corp::ChooseGroup(mask)) => {
             json!(mask.to_string())
         }
-        Action::CorpChoice(Corp::Amount(n)) => match effect {
-            Some(Effect::Inspect(step)) => json!(effects::inspect::types(step)[*n as usize]),
-            _ => json!(n),
-        },
+        Action::CorpChoice(Corp::Amount(n)) => json!(n),
         Action::Runner(Runner::Amount(n)) => {
             let index = *n as usize;
             match (&g.runner_pending, effect) {

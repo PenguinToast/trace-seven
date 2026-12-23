@@ -56,19 +56,20 @@ fn cards(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
         .filter(move |p| rule.is_some_and(|rule| matches(g, source, rule, p)))
 }
 
-/// An authored rig may already contain the result of a rehost instruction.
-/// Check the same target predicate without running install effects or costs.
+/// An authored rig can include both ordinary installs and rehosted copies.
+/// Apply the same eligibility and capacity checks without charging again.
 pub(crate) fn can_attach(g: &Game, source: &Piece, host: &Piece) -> bool {
     source.id.card().side == Runner
         && host.id.card().side == Runner
         && source.faceup
         && host.faceup
         && source.uid != host.uid
-        && definition(source.id)
-            .and_then(|d| d.board_target)
-            .is_some_and(|r| {
-                matches!(r.action, Mode::RehostNonAi { .. }) && matches(g, source.uid, r, host)
-            })
+        && (super::program_hosts::destinations(g, source).any(|(p, _)| p.uid == host.uid)
+            || definition(source.id)
+                .and_then(|d| d.board_target)
+                .is_some_and(|r| {
+                    matches!(r.action, Mode::RehostNonAi { .. }) && matches(g, source.uid, r, host)
+                }))
 }
 
 pub(crate) fn available(g: &Game, source: Uid) -> bool {

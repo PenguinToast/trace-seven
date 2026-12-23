@@ -1,7 +1,8 @@
 //! Type declarations never inspect the grip. Revealing a hand in the log
 //! does not grant ongoing visibility of the individual copies.
 use super::*;
-use crate::effects::inspect::{eligible, types};
+use crate::corp_extra::orders::Choice;
+use crate::effects::inspect::eligible;
 use trace7_cards::selection::Inspection::{self, *};
 
 pub(super) fn focus(step: Inspection) -> bool {
@@ -74,11 +75,11 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, uid: Uid, step: Inspection)
     }
 }
 
-pub(in crate::view) fn amount(g: &Game, n: i16) -> Value {
+pub(in crate::view) fn choice(g: &Game, choice: &Choice) -> Value {
     let Some(Effect::Inspect(step)) = g.prompt.map(|p| p.effect) else {
         return Value::Null;
     };
-    if let PayForAdvancement(max) = step {
+    if let (PayForAdvancement(max), &Choice::Amount(n)) = (step, choice) {
         let preferred = corp::advances_to_score(g, max);
         let mut row = Message {
             fields: json!({"key":"{0}","args":{"0":n.to_string()}}),
@@ -88,7 +89,7 @@ pub(in crate::view) fn amount(g: &Game, n: i16) -> Value {
         row["amountOffer"] = json!({"value":n,"preferred":preferred==Some(n),"pay":n});
         return row;
     }
-    let Some(&kind) = types(step).get(n as usize) else {
+    let &Choice::Type(kind) = choice else {
         return Value::Null;
     };
     if matches!(step, NameInstalled { .. }) {

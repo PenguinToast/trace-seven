@@ -139,8 +139,6 @@ pub enum Task {
         uid: Uid,
         counters: i16,
     },
-    /// Payment has settled. Keep the actual price through additional cost reactions.
-    ContinueStop(Uid),
     RevealPaid {
         source: Uid,
         paid: i16,
@@ -630,6 +628,7 @@ impl Game {
             event,
             Event::SuccessfulRun
                 | Event::OwnRunSuccessful
+                | Event::WouldEndRun
                 | Event::OwnHqAccessCount
                 | Event::AfterAttackedBreach
                 | Event::OwnTargetSuccessful
@@ -1167,11 +1166,6 @@ impl Game {
                     Task::PayPrintedSteal(uid) => run::pay_printed(self, uid)?,
                     Task::CompleteSteal(uid) => run::complete_steal(self, uid)?,
                     Task::CompleteRez { source, cost } => self.pay_rez_price(source, cost)?,
-                    Task::ContinueStop(cause) => {
-                        if self.run.is_some() {
-                            run::after_stop_cost(self, cause)?;
-                        }
-                    }
                     Task::RevealPaid { source, paid } => {
                         if self.corp_targets().any(|p| p.uid == source && !p.rezzed) {
                             self.complete_rez(source, paid)?;
@@ -1506,7 +1500,7 @@ impl Game {
                         .map(Action::Bid),
                 );
             }
-            Effect::PayToStop { .. } | Effect::OfferResourceSearch(Some(_)) => {
+            Effect::OfferResourceSearch(Some(_)) => {
                 out.extend([Action::Answer(true), Action::Answer(false)])
             }
             Effect::OfferResourceSearch(None) | Effect::Wager(Some(_)) => {
@@ -2351,7 +2345,6 @@ impl Game {
             Effect::DelayUntilTurnEnd => self.runner_state.delayed.push(source),
             Effect::Trace(bid) => crate::trace::begin(self, source, bid)?,
             Effect::EncounterIce(uid) => crate::run::encounter_ice(self, uid)?,
-            Effect::PayToStop { .. } => self.ask(Corp, Runner, source, effect)?,
             Effect::OfferResourceSearch(_) => self.ask(Runner, Runner, source, effect)?,
             Effect::Wager(bid) => self.ask(
                 if bid.is_some() { Corp } else { Runner },
@@ -2908,9 +2901,6 @@ impl Game {
                 order::order_stack(self, source, owner, n, uid)?
             }
             (Effect::Aside(step), action) => run::aside::respond(self, source, step, action)?,
-            (Effect::PayToStop { cause, count }, Action::Answer(pay)) => {
-                run::stop_payment(self, cause, count, pay)?
-            }
             (Effect::OfferResourceSearch(None), Action::Answer(virtual_card)) => {
                 use cards::selection::ResourceSubtype::*;
                 let subtype = if virtual_card { Virtual } else { Connection };

@@ -48,14 +48,14 @@ pub(in super::super) fn quote(m: &Match, game: &ManualMatch) -> Option<String> {
     Some(terms(&board::SignedMenu::new(m, game, Runner), game)?.signature)
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Pick {
     card: u32,
     quoted: ArchiveOffer,
     tool: Option<ArchiveTool>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(in super::super) struct Order(Vec<Pick>);
 
 impl Order {
@@ -389,6 +389,7 @@ impl Sequence {
 
 #[cfg(test)]
 mod tests {
+    mod declines;
     use super::super::super::Timing;
     use super::super::{Plan, Request};
     use super::*;
@@ -400,6 +401,10 @@ mod tests {
     }
 
     fn orders(tools: Vec<&str>, discard: &[&str]) -> (Match, ManualMatch, Timing) {
+        position(tools, discard, &[])
+    }
+
+    fn position(tools: Vec<&str>, discard: &[&str], root: &[&str]) -> (Match, ManualMatch, Timing) {
         crate::native::KEY.get_or_init(|| [42; 32]);
         let m: Match = serde_json::from_value(json!({
             "id":"order","title":"Archives","seed":"seed","at":10,
@@ -411,7 +416,7 @@ mod tests {
             "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
                 "deck":["hedge_fund"],"discard":discard},
             "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
-            "rig":tools
+            "rig":tools, "servers":[{"id":"archives","root":root}]
         }))
         .unwrap();
         let timing = Timing::smart();

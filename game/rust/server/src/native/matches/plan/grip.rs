@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use tokio_postgres::Transaction;
 use trace7_live::manual::{Game, GripFollow, GripPump, Occurrence, PrintId, RowId, Source};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(in super::super) struct Selection {
     pub(super) ice: Option<String>,
     pub(super) cards: Vec<String>,

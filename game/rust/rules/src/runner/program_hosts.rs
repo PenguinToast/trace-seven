@@ -305,7 +305,7 @@ pub fn choices<'a>(
 
 /// Removing a host also removes each of its descendants. A bounded walk
 /// accepts ordinary chains without allocating any temporary graph.
-pub(super) fn leaving(g: &Game, p: &Piece, removed: &[Uid], candidate: Option<Uid>) -> bool {
+pub(crate) fn leaving(g: &Game, p: &Piece, removed: &[Uid], candidate: Option<Uid>) -> bool {
     if removed.is_empty() && candidate.is_none() {
         return false;
     }

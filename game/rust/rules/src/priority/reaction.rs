@@ -74,6 +74,17 @@ pub(crate) fn take_reaction(g: &mut Game, menu: &[Action]) -> Result<bool> {
                 {
                     Some(Action::Answer(false))
                 }
+                _ if g.side == prompt.owner
+                    && prompt.event.is_some_and(|event| {
+                        g.piece(prompt.source)
+                            .and_then(|p| crate::definition(g.ability_print(p)))
+                            .and_then(|d| d.reaction(event))
+                            .is_some_and(|rule| rule.decline_when_unavailable)
+                            && !g.trigger_available(prompt.source, event)
+                    }) =>
+                {
+                    Some(Action::Answer(false))
+                }
                 _ => None,
             }
         }

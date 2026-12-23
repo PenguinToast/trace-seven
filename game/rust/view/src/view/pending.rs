@@ -5,7 +5,7 @@ mod pile;
 mod resource;
 use super::*;
 mod runner_choice;
-pub(super) use inspect::amount as inspect_amount;
+pub(super) use inspect::choice as inspect_choice;
 pub(super) use runner_choice::runner_choice;
 use trace7_cards::{CorpEffect, Dividend};
 
@@ -415,11 +415,31 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
         g,
         seat,
         v,
-        &g.order_occurrences()
-            .map(|(uid, _)| uid)
-            .collect::<Vec<_>>(),
+        &g.trigger_order(),
         prompt.effect == Effect::Order(crate::Event::TurnStarted),
     );
+}
+
+/// The reorder control must contain precisely the instructions on the
+/// deciding seat's menu. A held menu can differ from an ordinary Smart one.
+pub fn expose_order<'a>(
+    g: &Game,
+    seat: Side,
+    v: &mut Value,
+    actions: impl Iterator<Item = &'a Action>,
+) {
+    if seat != g.side || g.order_occurrences().next().is_none() {
+        return;
+    }
+    let offered: Vec<_> = actions
+        .filter_map(|action| g.ordered_source(action))
+        .collect();
+    if !offered.is_empty() && offered.len() != g.order_occurrences().count() {
+        let learn = g
+            .prompt
+            .is_some_and(|p| p.effect == Effect::Order(crate::Event::TurnStarted));
+        v["reaction"]["order"] = order_review(g, &offered, learn);
+    }
 }
 
 fn show_order(g: &Game, seat: Side, v: &mut DecisionView, order: &[Uid], learn: bool) {
@@ -1865,9 +1885,6 @@ impl Board<'_> {
                         Effect::Aside(step) => self.aside_prompt(v, step),
                         Effect::TrashProtectingIce(_) => msg("Choose ice"),
                         Effect::RunnerPile(rule) => pile::prompt(g, v, prompt.source, rule),
-                        Effect::PayToStop { count, .. } => {
-                            breach::stop_prompt(g, prompt.source, count)
-                        }
                         Effect::ChooseTags(trace7_cards::selection::TagOffer::Amount(_)) => {
                             msg("How many tags will you remove?")
                         }
@@ -2456,7 +2473,6 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["pickPurpose"] = "jackOut".into();
             row
         }
-        Effect::PayToStop { count, .. } => breach::stop_answer(yes, count),
         Effect::OfferResourceSearch(None) => {
             msg(if yes { "Virtual" } else { "Connection" }).action("choice")
         }

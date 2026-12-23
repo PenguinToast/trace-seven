@@ -54,6 +54,18 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tao_salonga_telepresence_magician",
         &Definition {
+            ice_exchange: Some(&crate::selection::IceExchange {
+                terms: crate::selection::ExchangeTerms {
+                    first: crate::selection::IceScope::Installed,
+                    viruses: 0,
+                    once_per_turn: false,
+                },
+                prompt: "Swap two pieces of ice?",
+                partner: crate::selection::PartnerPrompt::Simple("Choose another piece of ice"),
+                hint: None,
+                verb: None,
+                decline: None,
+            }),
             triggers: &[
                 on(Event::Scored, Effect::Runner(RunnerEffect::SwapIce)),
                 on(Event::Stolen, Effect::Runner(RunnerEffect::SwapIce)),

@@ -1,7 +1,7 @@
 //! Address an opponent decision by its observable context and occurrence.
 //! A physical ice identifier survives reordering. Its position is then
 //! useful to the editor only. Store visits only to authored contexts.
-use super::{Condition, Game, Plan, Result, Side, UNAVAILABLE, solution::Step};
+use super::{BoardChoice, Condition, ManualMatch, Plan, Result, Side, UNAVAILABLE, solution::Step};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use trace7_live::manual::observation::{Observation, Offer};
@@ -168,12 +168,7 @@ impl Plan {
                 .is_some_and(|c| c.line == line && c.next == Some(s.replies.len()))
         }
     }
-    pub(super) fn moment(
-        &self,
-        game: &super::ManualMatch,
-        v: &Value,
-        solver: Side,
-    ) -> Result<Moment> {
+    pub(super) fn moment(&self, game: &ManualMatch, v: &Value, solver: Side) -> Result<Moment> {
         let g = game.trusted_game();
         let seat = game.observation(g.side)?;
         self.address(&seat, v, solver, g.puzzle_approach(g.side))
@@ -239,13 +234,13 @@ impl Plan {
     }
     pub(super) fn choose(
         &mut self,
-        game: &super::ManualMatch,
+        game: &ManualMatch,
         v: &Value,
         revision: i32,
-    ) -> Result<Option<usize>> {
+    ) -> Result<Option<BoardChoice>> {
         let g = game.trusted_game();
         if !self.scripts.iter().any(|s| !s.decisions.is_empty()) {
-            return Ok(self.reply(g, game.menu(g.side), revision));
+            return Ok(self.reply(g, game.menu(g.side), revision).map(Into::into));
         }
         let solver = if g.side.is_corp() {
             Side::Runner
@@ -253,16 +248,17 @@ impl Plan {
             Side::Corp
         };
         let at = self.moment(game, v, solver)?;
-        Ok(self.visit(g, v, at, revision, false))
+        Ok(self.visit(game, v, at, revision, false))
     }
     pub(super) fn visit(
         &mut self,
-        g: &Game,
+        game: &ManualMatch,
         v: &Value,
         at: Moment,
         revision: i32,
         editing: bool,
-    ) -> Option<usize> {
+    ) -> Option<BoardChoice> {
+        let g = game.trusted_game();
         let paths = if let Some(prior) = self.visits.last() {
             prior.candidates.clone()
         } else {
@@ -291,7 +287,11 @@ impl Plan {
                     return None;
                 }
                 let action = match &d.action {
-                    Some(m) => Some(m.resolve(v)?),
+                    Some(m) => {
+                        let choice = m.selection(game, v).ok()?;
+                        choice.check_scripted(game, g.side).ok()?;
+                        Some(choice)
+                    }
                     None => None,
                 };
                 Some((i, action, d.when.is_some()))
@@ -311,18 +311,18 @@ impl Plan {
         let delegate = choices.iter().any(|c| c.2.is_some() && c.3.is_none());
         let picked = choices
             .iter()
-            .find(|c| c.4)
-            .or_else(|| choices.iter().find(|c| c.2.is_some() || delegate));
-        let action = picked.and_then(|c| c.3);
-        let rule = picked.and_then(|c| c.2);
-        let candidates = if picked.is_some() {
-            choices
+            .position(|c| c.4)
+            .or_else(|| choices.iter().position(|c| c.2.is_some() || delegate));
+        let (action, rule, candidates) = if let Some(i) = picked {
+            // Two lines can agree on the end-turn action but discard different copies.
+            let compatible = choices
                 .iter()
-                .filter(|c| c.3 == action)
+                .filter(|c| c.3 == choices[i].3)
                 .map(|c| (c.0, c.1))
-                .collect()
+                .collect();
+            (choices[i].3.take(), choices[i].2, compatible)
         } else {
-            paths
+            (None, None, paths)
         };
         self.visits.push(Visit {
             at,
@@ -373,7 +373,7 @@ mod tests {
                 "move":{"actor":"corp","kind":"choice","answer":true}
             }]})).unwrap().unwrap();
                 let at = plan.address(seat, view, Side::Runner, None).unwrap();
-                plan.visit(g, view, at, 1, false)
+                plan.visit(&game, view, at, 1, false).map(|c| c.index)
             };
 
         let fresh = question(&seat).unwrap();

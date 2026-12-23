@@ -133,13 +133,14 @@ fn settle_to_click(g: &mut Game, smart: bool, committed: &mut u64) -> usize {
             assert!(matches!(g.phase, Phase::Discard | Phase::Run), "{menu:?}");
             menu[0].clone()
         };
-        if g.side == Corp && g.passed && g.movement_queued(Runner) && action == Action::Continue {
-            assert!(smart);
-            *committed += 1;
-        }
         if matches!(automatic, Some(Decision::Pass(_))) {
             g.apply_automatic(action).unwrap();
         } else {
+            if g.side == Corp && g.passed && g.movement_queued(Runner) && action == Action::Continue
+            {
+                assert!(smart);
+                *committed += 1;
+            }
             g.apply(action).unwrap();
         }
     }

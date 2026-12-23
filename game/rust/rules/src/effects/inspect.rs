@@ -1,24 +1,13 @@
 //! A type declaration does not inspect the hidden zone. Bind copies only
 //! after the player commits, and keep unrevealed choices out of the menu.
 use super::*;
-use crate::corp_extra::orders::Choice::Amount;
+use crate::corp_extra::orders::Choice::{Amount, Type};
 use cards::selection::{
     GripMatch,
     Inspection::{self, *},
 };
 
 const INVALID: &str = "Invalid inspection choice";
-
-pub fn types(step: Inspection) -> &'static [Kind] {
-    use Kind::*;
-    match step {
-        Name(GripMatch::Gain(_)) => &[
-            Event, Resource, Program, Hardware, Asset, Ice, Operation, Upgrade, Agenda, Identity,
-        ],
-        NameInstalled { .. } => &[Event, Hardware, Program, Resource, Identity],
-        _ => cards::selection::CARD_TYPES,
-    }
-}
 
 pub fn eligible(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
     g.rig.iter().filter(move |p| {
@@ -59,7 +48,11 @@ pub(super) fn options(g: &Game, step: Inspection, out: &mut Vec<Action>) {
     let amounts = |n| Action::CorpChoice(Amount(n));
     let pick = |p: &Piece| Action::Select(p.uid);
     match step {
-        Name(_) | NameInstalled { .. } => out.extend((0..types(step).len() as i16).map(amounts)),
+        Name(_) | NameInstalled { .. } => out.extend(
+            step.types()
+                .iter()
+                .map(|&kind| Action::CorpChoice(Type(kind))),
+        ),
         AdvanceThenName { .. } => {
             out.extend(g.corp_targets().filter(|p| g.advanceable(p)).map(pick))
         }
@@ -174,8 +167,9 @@ pub(super) fn resume(g: &mut Game, source: Uid, step: Inspection, action: Action
             begin(g, source, Name(next))
         }
         (TrashNamed(_), Action::Select(uid)) => g.trash_by(Corp, uid),
-        (Name(_) | NameInstalled { .. }, Action::CorpChoice(Amount(i))) => {
-            let kind = *types(step).get(i as usize).ok_or(INVALID)?;
+        (Name(_) | NameInstalled { .. }, Action::CorpChoice(Type(kind)))
+            if step.types().contains(&kind) =>
+        {
             if let NameInstalled { price } = step {
                 return begin(g, source, Save { kind, price });
             }

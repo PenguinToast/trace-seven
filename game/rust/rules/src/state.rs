@@ -2300,6 +2300,28 @@ impl Game {
             .collect()
     }
 
+    /// Capture a single public reveal of the entire sample before any
+    /// trash effects resolve. The original instruction remains suspended.
+    pub(crate) fn reveal_and_trash_hq(&mut self, count: u16) -> Result<()> {
+        if usize::from(count) > self.corp.hand.len() {
+            return Err("Not enough cards in HQ.");
+        }
+        let chosen = self.sample_hq(count);
+        if chosen.is_empty() {
+            return Ok(());
+        }
+        let ids = chosen
+            .iter()
+            .map(|&uid| self.piece(uid).map(|p| p.id).ok_or("Missing card in HQ"))
+            .collect::<Result<_>>()?;
+        self.reveal_group(Side::Corp, ids, Some(crate::Location::Hand), false);
+        self.first_corp_reveal();
+        for uid in chosen {
+            self.trash_by(Side::Corp, uid)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn trash_random_hq(&mut self, by: Side, count: u16) -> Result<()> {
         let mut group = ReactionGroup::default();
         for uid in self.sample_hq(count) {

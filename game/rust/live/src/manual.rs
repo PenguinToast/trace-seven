@@ -16,7 +16,7 @@ pub use trace7_rules::{
     Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction, WagerGuess,
     mission::MissionView,
 };
-use trace7_rules::{Deck, definition};
+use trace7_rules::{Deck, Uid, definition};
 pub use trace7_view::view::{self, ability_terms};
 
 /// Read-only balances for seat-visible prices. Payment and eligible sources
@@ -41,6 +41,15 @@ pub struct ManualMatch {
     game: Game,
     menu: Vec<Action>,
     revision: u64,
+}
+
+/// Defaults for new windows, with an optional per-seat start-window override.
+/// The server can keep a consumed hold in effect while applying other changes.
+pub struct WindowPolicy {
+    pub manual: [bool; 2],
+    pub start_smart: Option<[bool; 2]>,
+    pub review_programs: bool,
+    pub always_review_programs: bool,
 }
 
 mod registration;
@@ -82,26 +91,51 @@ impl ManualMatch {
     /// must go through Binding so revision, seed and ancestry are verified.
     pub fn opened(game: Game) -> Self {
         debug_assert_eq!(game.generation, 0);
-        let menu = game.actions();
+        Self::interactive(game)
+    }
+
+    fn interactive(game: Game) -> Self {
         Self {
+            revision: game.generation,
+            menu: game.actions(),
             game,
-            menu,
-            revision: 0,
         }
     }
 
-    /// Preferences only affect the next instruction. Applying them must not
-    /// change the offer or invalidate a choice while its owner is waiting.
     pub fn set_priority(
         &mut self,
         manual_windows: [bool; 2],
         review_programs: bool,
         always_review_programs: bool,
     ) {
-        trace7_rules::run::configure(&mut self.game, manual_windows);
+        self.set_window_policy(WindowPolicy {
+            manual: manual_windows,
+            start_smart: None,
+            review_programs,
+            always_review_programs,
+        });
+    }
+
+    /// Rebuild interactive shortcuts from the same state used on reconnect.
+    /// No priority passes or queued answers are consumed by reconfiguration.
+    pub fn set_window_policy(&mut self, policy: WindowPolicy) {
+        let previous = self.game.manual_windows;
+        let start = self.game.smart_start();
+        trace7_rules::run::configure(&mut self.game, policy.manual);
+        if let Some(smart) = policy.start_smart {
+            self.game.set_start_smart(smart);
+        }
         let runner = &mut self.game.runner_state;
-        runner.review_programs = review_programs;
-        runner.always_review_programs = always_review_programs;
+        runner.review_programs = policy.review_programs;
+        runner.always_review_programs = policy.always_review_programs;
+        let changed = match self.game.phase {
+            Phase::Start => self.game.smart_start() != start,
+            Phase::Run | Phase::End => self.game.manual_windows != previous,
+            _ => false,
+        };
+        if changed {
+            self.menu = self.game.actions();
+        }
     }
 
     pub fn set_manual_funding(&mut self, manual: [bool; 2]) {
@@ -140,6 +174,31 @@ impl ManualMatch {
         Ok(())
     }
 
+    /// Resolve the current install's review offer before committing a reply.
+    /// Even an untargeted review requires an available replacement decision.
+    pub fn review_target(
+        &self,
+        seat: Side,
+        index: usize,
+        target: Option<&str>,
+    ) -> Result<Option<(Uid, Uid)>, &'static str> {
+        const INVALID: &str = "Invalid install plan";
+        if seat != Side::Runner {
+            return Err(INVALID);
+        }
+        let action = self.menu(seat).get(index).ok_or(INVALID)?;
+        let review = self.game.program_review(action).ok_or(INVALID)?;
+        let Some(handle) = target else {
+            return Ok(None);
+        };
+        let old = review
+            .targets
+            .into_iter()
+            .find(|&uid| self.game.uid(uid) == handle)
+            .ok_or(INVALID)?;
+        Ok(Some((review.incoming, old)))
+    }
+
     /// A program replacement requested on an install is a *suggestion*.
     /// Host choice and memory checks still run before the player confirms it.
     pub fn apply_review(
@@ -149,23 +208,10 @@ impl ManualMatch {
         index: usize,
         target: Option<&str>,
     ) -> Result<(), &'static str> {
-        const INVALID: &str = "Invalid install plan";
-        if seat != Side::Runner || self.revision != generation {
-            return Err(INVALID);
+        if self.revision != generation {
+            return Err("Invalid install plan");
         }
-        let action = self.menu(seat).get(index).ok_or(INVALID)?;
-        let review = self.game.program_review(action).ok_or(INVALID)?;
-        let suggested = match target {
-            None => None,
-            Some(handle) => {
-                let old = review
-                    .targets
-                    .into_iter()
-                    .find(|&uid| self.game.uid(uid) == handle)
-                    .ok_or(INVALID)?;
-                Some((review.incoming, old))
-            }
-        };
+        let suggested = self.review_target(seat, index, target)?;
         let runner = &mut self.game.runner_state;
         let prior = (runner.review_programs, runner.program_target);
         if suggested.is_some() {
@@ -293,6 +339,37 @@ impl ManualMatch {
             .collect()
     }
 
+    fn break_selection(
+        &self,
+        seat: Side,
+        index: usize,
+        handles: &[String],
+    ) -> Result<(&Action, Vec<usize>), &'static str> {
+        if seat != Side::Runner {
+            return Err("Invalid or stale input");
+        }
+        let action = self.menu(seat).get(index).ok_or("Invalid or stale input")?;
+        let rows = self.break_rows(handles).ok_or("Invalid or stale input")?;
+        let run = self.game.run.as_ref().ok_or("Invalid or stale input")?;
+        let rows = rows
+            .into_iter()
+            .map(|id| run.row_index(id))
+            .collect::<Option<_>>()
+            .ok_or("Invalid or stale input")?;
+        Ok((action, rows))
+    }
+
+    pub fn check_break(
+        &self,
+        seat: Side,
+        index: usize,
+        ice: &str,
+        handles: &[String],
+    ) -> Result<(), &'static str> {
+        let (action, rows) = self.break_selection(seat, index, handles)?;
+        self.game.check_break_plan(action, ice, rows)
+    }
+
     pub fn apply_break(
         &mut self,
         seat: Side,
@@ -301,22 +378,11 @@ impl ManualMatch {
         ice: &str,
         handles: &[String],
     ) -> Result<(), &'static str> {
-        if seat != Side::Runner || self.revision != generation {
+        if self.revision != generation {
             return Err("Invalid or stale input");
         }
-        let action = self
-            .menu(seat)
-            .get(index)
-            .ok_or("Invalid or stale input")?
-            .clone();
-        let rows = self.break_rows(handles).ok_or("Invalid or stale input")?;
-        let run = self.game.run.as_ref().ok_or("Invalid or stale input")?;
-        let rows = rows
-            .into_iter()
-            .map(|id| run.row_index(id))
-            .collect::<Option<_>>()
-            .ok_or("Invalid or stale input")?;
-        self.menu = self.game.apply_break(action, ice, rows)?;
+        let (action, rows) = self.break_selection(seat, index, handles)?;
+        self.menu = self.game.apply_break(action.clone(), ice, rows)?;
         self.revision = self.game.generation;
         Ok(())
     }
@@ -335,6 +401,28 @@ impl ManualMatch {
         Ok(())
     }
 
+    fn order_actions(&self, seat: Side, indices: &[usize]) -> Result<Vec<Action>, &'static str> {
+        indices
+            .iter()
+            .map(|&i| {
+                self.menu(seat)
+                    .get(i)
+                    .cloned()
+                    .ok_or("Invalid or stale input")
+            })
+            .collect()
+    }
+
+    pub fn check_order(
+        &self,
+        seat: Side,
+        indices: &[usize],
+        plan: TriggerPlan,
+    ) -> Result<(), &'static str> {
+        self.game
+            .check_order(&self.order_actions(seat, indices)?, plan)
+    }
+
     pub fn apply_order(
         &mut self,
         seat: Side,
@@ -345,15 +433,7 @@ impl ManualMatch {
         if self.revision != generation {
             return Err("Invalid or stale input");
         }
-        let actions = indices
-            .iter()
-            .map(|&i| {
-                self.menu(seat)
-                    .get(i)
-                    .cloned()
-                    .ok_or("Invalid or stale input")
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let actions = self.order_actions(seat, indices)?;
         self.menu = self.game.apply_order(&actions, plan)?;
         self.revision = self.game.generation;
         Ok(())

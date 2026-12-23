@@ -455,11 +455,7 @@ fn a_public_type_declaration_precedes_a_private_grip_inspection_even_on_a_miss()
             "servers":[{"id":"remote1","root":[{"id":"ibrahim_salem","rezzed":true}]}]
         }));
         t.step(Action::EndTurn);
-        let slot = trace7_rules::cards::selection::CARD_TYPES
-            .iter()
-            .position(|k| k == kind)
-            .unwrap();
-        let action = Action::CorpChoice(Choice::Amount(slot as i16));
+        let action = Action::CorpChoice(Choice::Type(*kind));
         for _ in 0..12 {
             let menu = t.game.menu(t.game.trusted_game().side);
             if menu.contains(&action) {

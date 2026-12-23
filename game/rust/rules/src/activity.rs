@@ -365,6 +365,11 @@ pub enum Occurrence {
     },
     /// A public declaration of a card type before an ice effect resolves.
     TypeChosen(crate::Kind),
+    /// A public declaration on the encountered ice lasts until that encounter ends.
+    EncounterSubtype {
+        ice: Source,
+        subtype: String,
+    },
     /// These restrictions have no payment event of their own. Record each
     /// declaration at resolution, including what was public at that moment.
     BreaksPrevented {
@@ -413,6 +418,11 @@ pub enum Occurrence {
     },
     BadPublicity(i16),
     DamagePrevented(crate::prevention::Receipt),
+    /// Only a public stop source may be identified to either seat.
+    RunEndPrevented {
+        card: Source,
+        against: Option<PrintId>,
+    },
     Damage {
         kind: DamageType,
         amount: usize,
@@ -1312,7 +1322,12 @@ impl Game {
         }
     }
 
-    pub(crate) fn record_type_grant(&mut self, target: Uid, source: Uid, activated: bool) {
+    pub(crate) fn record_type_grant(
+        &mut self,
+        target: Uid,
+        source: Uid,
+        declaration: Option<&str>,
+    ) {
         if self.activity.is_none() {
             return;
         }
@@ -1326,16 +1341,18 @@ impl Game {
         let Some(target) = self.piece(target).map(Source::from) else {
             return;
         };
-        let origin = self
-            .queue
-            .origin()
-            .filter(|o| activated && o.cause.source() == Some(source));
+        let event = declaration.and_then(|name| {
+            self.record_occurrence(Occurrence::EncounterSubtype {
+                ice: target,
+                subtype: name.to_owned(),
+            })
+        });
         if let Some(activity) = &mut self.activity {
             activity.modifiers.push(ModifierChange::AddType {
                 target,
                 source,
-                origin,
-                receipt: origin.and_then(|_| self.queue.current_parent()),
+                origin: event.map(|e| e.origin),
+                receipt: event.map(|e| e.id),
             });
         }
     }

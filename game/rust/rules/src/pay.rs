@@ -752,8 +752,14 @@ fn surviving_accounts<'a>(
         _ => (&[][..], None),
     };
     accounts(g, purpose).filter(move |a| {
-        !matches!(a.source, Source::Card(uid)
-        if last == Some(uid) || removed.contains(&uid))
+        let Source::Card(uid) = a.source else {
+            return true;
+        };
+        // Replacing a host also removes its entire program tree. Use the
+        // same survivor set as the install quote for manual and saved splits.
+        (removed.is_empty() && last.is_none())
+            || g.piece(uid)
+                .is_some_and(|p| !crate::runner::program_hosts::leaving(g, p, removed, last))
     })
 }
 

@@ -282,27 +282,32 @@ impl Progress {
 }
 
 impl Match {
+    /// Collect evidence in the current branch and return the eligible
+    /// winner, if any. Practice chapters use numeric identifiers.
+    fn collect_rewards(&mut self, g: &Game, before: &Before) -> Option<Side> {
+        if before.finished
+            || self.option("runId") == "lessons"
+            || ["lesson", "chapter", "puzzle"]
+                .iter()
+                .any(|key| !self.option(key).is_null())
+        {
+            return None;
+        }
+        let human = [self.owner(Corp) != "AI", self.owner(Runner) != "AI"];
+        if !self.is_heist() {
+            self.reward_progress.record(g, before, self.revision, human);
+        }
+        g.winner.filter(|s| human[*s as usize])
+    }
+
     pub(super) async fn record_rewards(
         &mut self,
         tx: &Transaction<'_>,
         game: &ManualMatch,
         before: Before,
     ) -> Result<()> {
-        if before.finished
-            || self.option("runId") == "lessons"
-            || ["lesson", "chapter", "puzzle"]
-                .iter()
-                .any(|key| self.option(key).is_string())
-        {
-            return Ok(());
-        }
         let g = game.trusted_game();
-        let human = [self.owner(Corp) != "AI", self.owner(Runner) != "AI"];
-        if !self.is_heist() {
-            self.reward_progress
-                .record(g, &before, self.revision, human);
-        }
-        let Some(side) = g.winner.filter(|s| human[*s as usize]) else {
+        let Some(side) = self.collect_rewards(g, &before) else {
             return Ok(());
         };
         let mut awards: Vec<String> = if self.is_heist() {

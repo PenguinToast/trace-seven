@@ -2,6 +2,35 @@
 //! targeting defending ice still build their lists from the protection row.
 use super::{Game, INVALID, Piece, Result, Uid};
 use crate::Kind;
+use trace7_cards::selection::{ExchangeTerms, IceExchange, IceScope};
+
+impl Game {
+    pub fn ice_exchange(&self, source: Uid) -> Option<&'static IceExchange> {
+        crate::definition(self.piece(source)?.id)?.ice_exchange
+    }
+
+    pub(crate) fn available_exchange(&self, source: Uid) -> Option<ExchangeTerms> {
+        let terms = self.ice_exchange(source)?.terms;
+        targets(self, source, terms, None).next().map(|_| terms)
+    }
+
+    fn exchange_origin(&self, scope: IceScope, uid: Uid) -> bool {
+        match scope {
+            IceScope::Installed => true,
+            IceScope::ProtectingAttackedServer => self
+                .run
+                .as_ref()
+                .and_then(|r| self.server(&r.server))
+                .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid)),
+        }
+    }
+
+    /// An interrupted counter payment has already claimed the turn limit.
+    /// Recheck the two actual slots without selecting a substitute target.
+    pub(in crate::runner) fn can_finish_exchange(&self, scope: IceScope, a: Uid, b: Uid) -> bool {
+        self.exchange_origin(scope, a) && choices(self, Some(a)).any(|uid| uid == b)
+    }
+}
 
 fn pool(g: &Game) -> impl Iterator<Item = &Piece> {
     super::ice(g).chain(
@@ -24,8 +53,64 @@ fn partners(g: &Game, a: &Piece, b: &Piece) -> bool {
     a.uid != b.uid && fits(g, a, b) && fits(g, b, a)
 }
 
+pub(super) fn targets(
+    g: &Game,
+    source: Uid,
+    terms: ExchangeTerms,
+    first: Option<Uid>,
+) -> impl Iterator<Item = Uid> {
+    let eligible = g
+        .ice_exchange(source)
+        .is_some_and(|rule| rule.terms == terms)
+        && g.piece(source).is_some_and(|p| {
+            (!terms.once_per_turn || p.used != Some(g.serial))
+                && (terms.viruses == 0 || g.viruses(p) >= i16::from(terms.viruses))
+        });
+    choices(g, first)
+        .filter(move |uid| eligible && g.exchange_origin(terms.first, first.unwrap_or(*uid)))
+}
+
+pub(super) fn choose(
+    g: &mut Game,
+    source: Uid,
+    terms: ExchangeTerms,
+    first: Option<Uid>,
+    pick: Uid,
+) -> Result<()> {
+    if !targets(g, source, terms, first).any(|uid| uid == pick) {
+        return Err(INVALID);
+    }
+    let Some(a) = first else {
+        return super::ask(
+            g,
+            super::Pending::Swap {
+                source,
+                terms,
+                first: Some(pick),
+            },
+        );
+    };
+    if terms.once_per_turn {
+        g.piece_mut(source).ok_or(INVALID)?.used = Some(g.serial);
+    }
+    if terms.viruses > 0 {
+        // The counter source can be a second decision. Carry both physical
+        // targets through that interrupt and revalidate the slots at payment.
+        use super::super::virus;
+        super::finish(g)?;
+        return virus::spend(
+            g,
+            source,
+            terms.viruses,
+            virus::Then::Swap(terms.first, a, pick),
+        );
+    }
+    swap_ice(g, crate::Side::Runner, a, pick)?;
+    super::finish(g)
+}
+
 /// Never offer a first target if every potential partner is ineligible.
-pub(super) fn choices(g: &Game, first: Option<Uid>) -> impl Iterator<Item = Uid> {
+fn choices(g: &Game, first: Option<Uid>) -> impl Iterator<Item = Uid> {
     let selected = first.and_then(|uid| pool(g).find(|p| p.uid == uid));
     pool(g)
         .filter(move |p| match first {

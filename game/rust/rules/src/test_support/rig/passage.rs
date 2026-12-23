@@ -3,6 +3,8 @@
 use super::*;
 use crate::{Action, Occurrence, Side, run::Window};
 
+mod cordyceps;
+
 fn hidden(name: &str) -> Value {
     json!({"id":name,"rezzed":false})
 }

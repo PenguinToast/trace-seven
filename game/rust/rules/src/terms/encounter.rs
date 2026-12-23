@@ -24,7 +24,7 @@ pub struct BreakTerms {
     pub printed: Vec<usize>,
     pub limit: usize,
     pub max: usize,
-    pump: Option<(i16, i16, i16, u8)>,
+    pub(super) pump: Option<(i16, i16, i16, u8)>,
 }
 
 impl Game {

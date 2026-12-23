@@ -68,48 +68,6 @@ pub(super) fn order(g: &Game, v: &mut DecisionView, side: Side, count: u8) -> Me
     rd_position(g.selected.len() + 1)
 }
 
-fn random_cards(count: u16) -> Message {
-    number(
-        if count == 1 {
-            "{0} random HQ card"
-        } else {
-            "{0} random HQ cards"
-        },
-        count,
-    )
-}
-
-pub(super) fn stop_prompt(g: &Game, source: Uid, count: u16) -> Message {
-    let card = g
-        .piece(source)
-        .map_or_else(|| msg("Run"), |p| printed(p.id));
-    if count == 0 {
-        return nested(
-            "The root is empty. {0} costs you no HQ cards. Let the run end?",
-            card,
-        );
-    }
-    let mut prompt = nested(
-        "Reveal and trash {0} to get past {1}? That’s one card for each in the root.",
-        random_cards(count),
-    );
-    prompt.fields["args"]["1"] = card.fields;
-    prompt
-}
-
-pub(super) fn stop_answer(yes: bool, count: u16) -> Value {
-    let label = if !yes {
-        msg("Let the run continue")
-    } else if count == 0 {
-        msg("Let the run end")
-    } else {
-        nested("Reveal and trash {0}", random_cards(count))
-    };
-    let mut row = label.action("choice");
-    row["answer"] = yes.into();
-    row
-}
-
 pub(super) fn question(g: &Game, v: &mut DecisionView, source: Uid, rule: Instead) -> Message {
     match rule {
         Transfer { .. } | PayToDrain => g

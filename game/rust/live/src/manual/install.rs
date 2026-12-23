@@ -1,11 +1,8 @@
-//! Resolve a bulk replacement on a private copy. Use the same pending
-//! installation and final price checks as one-at-a-time selections.
+//! Resolve the actor's public handles against the original row. The rules
+//! engine validates the ordered physical copies and commits the whole plan.
 use super::*;
 use std::collections::HashMap;
-use trace7_rules::{
-    Result,
-    runner::{Choice, Pending},
-};
+use trace7_rules::{Result, Uid};
 
 const INVALID: &str = "Invalid install plan";
 
@@ -17,74 +14,38 @@ impl ManualMatch {
         index: usize,
         ids: &[String],
     ) -> Result<()> {
-        if seat != self.game.side || generation != self.revision {
+        if generation != self.revision {
             return Err(INVALID);
         }
         let first = self.menu(seat).get(index).ok_or(INVALID)?;
-        let mut next = self.clone();
-        match seat {
-            Side::Runner => next.replace_programs(first, ids)?,
-            Side::Corp => next.replace_server(first, index, ids)?,
-        }
-        *self = next;
+        let order = self.install_removals(seat, first, ids)?;
+        self.menu = self.game.apply_install_plan(first.clone(), order)?;
+        self.revision = self.game.generation;
         Ok(())
     }
 
-    fn replace_programs(&mut self, first: &Action, ids: &[String]) -> Result<()> {
-        let Some(Pending::Memory {
-            incoming,
-            replacing,
-            ..
-        }) = &self.game.runner_pending
-        else {
-            return Err(INVALID);
-        };
-        if !replacing.is_empty() || ids.len() > self.menu.len() {
-            return Err(INVALID);
-        }
-        let mut available = self
-            .menu
-            .iter()
-            .filter_map(|action| match action {
-                Action::Runner(Choice::Replace(uid)) if Some(*uid) != incoming.host => {
-                    Some((self.game.uid(*uid), *uid))
-                }
-                _ => None,
-            })
-            .collect::<HashMap<_, _>>();
-        let order = ids
-            .iter()
-            .map(|id| available.remove(id).ok_or(INVALID))
-            .collect::<Result<Vec<_>>>()?;
-        let expected = order.first().copied().map_or(Choice::Keep, Choice::Replace);
-        if *first != Action::Runner(expected) {
-            return Err(INVALID);
-        }
-        // Resolve once, even if memory would be sufficient after the first
-        // replacement. The ordinary Keep path checks both memory and funding.
-        let Some(Pending::Memory { replacing, .. }) = &mut self.game.runner_pending else {
-            return Err(INVALID);
-        };
-        *replacing = order;
-        self.commit_replacements(Action::Runner(Choice::Keep))
+    pub fn check_install(&self, seat: Side, index: usize, ids: &[String]) -> Result<()> {
+        let first = self.menu(seat).get(index).ok_or(INVALID)?;
+        let order = self.install_removals(seat, first, ids)?;
+        self.game.check_install_plan(first, &order)
     }
 
-    fn replacement_row(&self, uid: u32, server: &str) -> Result<&[Piece]> {
-        let site = self.game.server(server).ok_or(INVALID)?;
-        let incoming = self.game.piece(uid).ok_or(INVALID)?.id.card();
-        Ok(if incoming.kind == Kind::Ice {
-            &site.ice
-        } else {
-            &site.root
-        })
+    fn install_removals(&self, seat: Side, first: &Action, ids: &[String]) -> Result<Vec<Uid>> {
+        match seat {
+            Side::Runner => self.resolve_removals(&self.game.rig, ids),
+            Side::Corp => {
+                let (uid, site, _) = self.game.server_install(first).ok_or(INVALID)?;
+                self.server_removals(uid, site, ids)
+            }
+        }
     }
 
-    /// Resolve the actor's handles against the original row. Playback and
-    /// live commitments must agree on which physical copies were chosen.
-    pub fn server_removals(&self, uid: u32, server: &str, ids: &[String]) -> Result<Vec<u32>> {
-        let row = self.replacement_row(uid, server)?;
-        if row.is_empty() || ids.len() > row.len() {
+    fn resolve_removals(&self, row: &[Piece], ids: &[String]) -> Result<Vec<Uid>> {
+        if ids.len() > row.len() {
             return Err(INVALID);
+        }
+        if ids.is_empty() {
+            return Ok(Vec::new());
         }
         let mut available = row
             .iter()
@@ -95,96 +56,14 @@ impl ManualMatch {
             .collect()
     }
 
-    /// A paid action, an effect with a fixed site and an inward placement
-    /// all select the same underlying row for replacement.
-    pub fn server_install<'a>(&'a self, first: &'a Action) -> Option<(u32, &'a str, i16)> {
-        match first {
-            Action::Install {
-                uid,
-                server: Some(site),
-                cost,
-            } => Some((*uid, site, *cost)),
-            Action::Select(uid) => {
-                let (site, price) = self.game.fixed_ice_install()?;
-                Some((*uid, site, price))
-            }
-            Action::Encounter(trace7_rules::run::Choice::InstallIce(uid)) => {
-                let (site, _) = self.game.inward_ice_install()?;
-                Some((*uid, site, 0))
-            }
-            _ => None,
-        }
+    /// Playback and live commitments agree on the same physical copies.
+    pub fn server_removals(&self, uid: Uid, server: &str, ids: &[String]) -> Result<Vec<Uid>> {
+        let row = self.game.installation_row(uid, server).ok_or(INVALID)?;
+        self.resolve_removals(row, ids)
     }
 
-    fn replace_server(&mut self, first: &Action, index: usize, ids: &[String]) -> Result<()> {
-        let (uid, site, cost) = self.server_install(first).ok_or(INVALID)?;
-        // A direct install may be legal while its bulk review is not.
-        // In particular, the row itself can be the only source of funding.
-        let required = if matches!(first, Action::Install { .. }) {
-            let incoming = self.game.piece(uid).ok_or(INVALID)?;
-            let terms = self.game.server_placement(incoming, site, cost);
-            let quote = terms.server.ok_or(INVALID)?;
-            if ids.len() < quote.minimum as usize {
-                return Err(INVALID);
-            }
-            terms.replaces
-        } else {
-            // Fixed and inward placements install only ice, which never
-            // displaces a mandatory root occupant.
-            Vec::new()
-        };
-        let server = site.to_owned();
-        let row = self.replacement_row(uid, &server)?;
-        let order = self.server_removals(uid, &server, ids)?;
-        if !required.iter().all(|u| order.contains(u)) {
-            return Err(INVALID);
-        }
-        let mandatory_only = required.len() == row.iter().filter(|p| p.host.is_none()).count();
-        if mandatory_only && order.len() != required.len() {
-            return Err(INVALID);
-        }
-        self.apply(Side::Corp, self.revision, index)?;
-        // A row consisting entirely of mandatory replacements was already
-        // committed by the install action. Never answer a later trigger.
-        if mandatory_only {
-            return Ok(());
-        }
-        let plan = self.game.replacement.as_mut().ok_or(INVALID)?;
-        if plan.uid != uid || plan.server != server || plan.selected != required {
-            return Err(INVALID);
-        }
-        let mut optional = order
-            .into_iter()
-            .filter(|u| !required.contains(u))
-            .collect::<Vec<_>>();
-        // Every voluntary removal must be an offered choice. Knowing an
-        // installed handle does not authorize trashing a protected card.
-        let mut available = self
-            .menu
-            .iter()
-            .filter_map(|action| match action {
-                Action::Select(uid) => Some(*uid),
-                _ => None,
-            })
-            .collect::<std::collections::HashSet<_>>();
-        if !optional.iter().all(|uid| available.remove(uid)) {
-            return Err(INVALID);
-        }
-        // The last selection finalizes a depleted row and waives any
-        // outer-layer charge. A separate Keep would still quote the tax.
-        let finish = if available.is_empty() {
-            Action::Select(optional.pop().ok_or(INVALID)?)
-        } else {
-            Action::Answer(false)
-        };
-        plan.selected.extend(optional);
-        self.commit_replacements(finish)
-    }
-
-    fn commit_replacements(&mut self, action: Action) -> Result<()> {
-        self.menu = self.game.apply_and_offer(action)?;
-        self.revision = self.game.generation;
-        Ok(())
+    pub fn server_install<'a>(&'a self, first: &'a Action) -> Option<(Uid, &'a str, i16)> {
+        self.game.server_install(first)
     }
 }
 
@@ -196,7 +75,7 @@ mod tests {
     use super::super::tests::starter;
     use super::*;
     use Side::{Corp, Runner};
-    use trace7_rules::{Uid, run::Window};
+    use trace7_rules::{run::Window, runner::Choice};
 
     fn play(m: &mut ManualMatch, action: Action) {
         let i = m
@@ -302,6 +181,33 @@ mod tests {
         through(&mut m, Some(Window::ApproachIce));
         let r = m.game.run.as_ref().unwrap();
         assert_eq!((r.ice, r.position), (Some(next), 1));
+    }
+
+    #[test]
+    fn an_untrashable_second_layer_rolls_back_the_inward_install_and_its_firing_sequence() {
+        let (mut m, i, [inner, bran, next]) = inward();
+        let ice = &mut m.game.server_mut("rd").unwrap().ice[0];
+        ice.id = id("architect").unwrap();
+        ice.rezzed = true;
+        let selected = [m.game.uid(bran), m.game.uid(inner)];
+        m.begin_recording();
+        let before = m.clone();
+        assert_eq!(
+            m.apply_install(Corp, m.revision(), i, &selected),
+            Err(INVALID)
+        );
+        assert_eq!(m.revision(), before.revision());
+        assert_eq!(m.menu(Corp), before.menu(Corp));
+        assert_eq!(m.game.activity(), before.game.activity());
+        assert_eq!(
+            serde_json::to_value(&m.game).unwrap(),
+            serde_json::to_value(&before.game).unwrap()
+        );
+        // The same instruction can still replace the firing ice alone.
+        m.apply_install(Corp, m.revision(), i, &selected[..1])
+            .unwrap();
+        let ice = &m.game.server("rd").unwrap().ice;
+        assert_eq!(ice.iter().map(|p| p.uid).collect::<Vec<_>>(), [inner, next]);
     }
 
     #[test]

@@ -1011,6 +1011,11 @@ pub(crate) fn interrupt(g: &mut Game, pending: Pending) -> Result<()> {
 
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     pending.retain(|e| {
+        if e.event == Event::WouldEndRun {
+            return crate::prevention::interrupt::pending_stop(g)
+                && (g.run.as_ref().is_some_and(|r| r.source == Some(e.source))
+                    || active(g).any(|p| p.uid == e.source));
+        }
         if e.event == Event::AgendaAccessed {
             return e
                 .target
@@ -1077,7 +1082,10 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
         trigger.deferred = false;
     }
     g.bind_instructions(&mut pending, |t| t.source, |t| &mut t.binding)?;
-    if let Some(id) = g.scheduled(Runner, pending.iter().map(|t| t.binding.id)) {
+    if let Some(id) = g.scheduled(
+        Runner,
+        pending.iter().map(|t| (t.binding.id, t.source, t.event)),
+    ) {
         let index = pending
             .iter()
             .position(|t| t.binding.id == id)
@@ -1212,11 +1220,12 @@ pub(super) fn swap_passed(g: &mut Game, source: Uid) -> Result<()> {
 }
 
 pub(super) fn swap(g: &mut Game, source: Uid) -> Result<()> {
-    if swaps::choices(g, None).next().is_some() {
+    if let Some(terms) = g.available_exchange(source) {
         interrupt(
             g,
             Pending::Swap {
                 source,
+                terms,
                 first: None,
             },
         )
@@ -1429,21 +1438,15 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                     .map(|uid| Action::Runner(Choice::Pick(uid))),
             );
         }
-        Pending::SwapForVirus { first: None, .. } => {
-            if let Some(s) = g.run.as_ref().and_then(|r| g.server(&r.server)) {
-                out.extend(s.ice.iter().map(|p| Action::Runner(Choice::Pick(p.uid))));
-            }
-            out.push(Action::Runner(Choice::Pass));
-        }
-        Pending::SwapForVirus { first: Some(a), .. } => {
+        Pending::Swap {
+            source,
+            terms,
+            first,
+        } => {
             out.extend(
-                ice(g)
-                    .filter(|p| p.uid != *a)
-                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
+                swaps::targets(g, *source, *terms, *first)
+                    .map(|uid| Action::Runner(Choice::Pick(uid))),
             );
-        }
-        Pending::Swap { first, .. } => {
-            out.extend(swaps::choices(g, *first).map(|uid| Action::Runner(Choice::Pick(uid))));
             if first.is_none() {
                 out.push(Action::Runner(Choice::Pass));
             }
@@ -1577,21 +1580,12 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (
             Pending::Swap {
                 source,
-                first: None,
+                terms,
+                first,
             },
             Choice::Pick(uid),
-        ) if swaps::choices(g, None).any(|id| id == *uid) => ask(
-            g,
-            Pending::Swap {
-                source,
-                first: Some(*uid),
-            },
-        ),
-        // Movement already retains the numerical position, regardless of
-        // which physical ice now occupies the passed slot.
-        (Pending::SwapForVirus { first: None, .. } | Pending::SwapPassed { .. }, Choice::Pass) => {
-            finish(g)
-        }
+        ) => swaps::choose(g, source, terms, first, *uid),
+        (Pending::SwapPassed { .. }, Choice::Pass) => finish(g),
         (Pending::SwapAdjacent { ice, .. }, Choice::Pick(other))
             if g.run.as_ref().is_some_and(|r| r.ice == Some(ice))
                 && g.encounter_neighbors().any(|uid| uid == *other) =>
@@ -1601,43 +1595,8 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             g.run.as_mut().ok_or(INVALID)?.position = index + 1;
             finish(g)
         }
-        (
-            Pending::SwapForVirus {
-                source,
-                first: None,
-            },
-            Choice::Pick(a),
-        ) if g
-            .run
-            .as_ref()
-            .and_then(|r| g.server(&r.server))
-            .is_some_and(|s| s.ice.iter().any(|p| p.uid == *a)) =>
-        {
-            ask(
-                g,
-                Pending::SwapForVirus {
-                    source,
-                    first: Some(*a),
-                },
-            )
-        }
-        (
-            Pending::SwapForVirus {
-                source,
-                first: Some(a),
-            },
-            Choice::Pick(b),
-        ) => {
-            g.piece_mut(source).ok_or(INVALID)?.used = Some(g.serial);
-            // Resume the interrupted run before starting a second, possibly
-            // interactive payment. Keep both ice identities through payment.
-            finish(g)?;
-            super::virus::spend(g, source, 1, super::virus::Then::Swap(a, *b))
-        }
-        (
-            Pending::SwapPassed { first: a, .. } | Pending::Swap { first: Some(a), .. },
-            Choice::Pick(b),
-        ) => {
+        // Movement retains the numerical position when the passed ice changes.
+        (Pending::SwapPassed { first: a, .. }, Choice::Pick(b)) => {
             swap_ice(g, crate::Side::Runner, a, *b)?;
             finish(g)
         }

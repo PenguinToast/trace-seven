@@ -6,10 +6,8 @@ fn inspect(b: &mut Board, kind: Kind) {
     let crate::Effect::Inspect(step) = b.game.prompt.unwrap().effect else {
         panic!("expected inspection")
     };
-    let types = crate::effects::inspect::types(step);
-    assert_eq!(types, CARD_TYPES);
-    let slot = types.iter().position(|p| *p == kind).unwrap();
-    explicit(b, Action::CorpChoice(Choice::Amount(slot as i16)));
+    assert_eq!(step.types(), CARD_TYPES);
+    explicit(b, Action::CorpChoice(Choice::Type(kind)));
 }
 
 #[test]

@@ -4,7 +4,10 @@ use Side::{Corp, Runner};
 use serde_json::json;
 
 mod breaker_amounts;
+mod choices;
+mod counter_break_fees;
 mod funding;
+mod group_pick;
 
 fn fixture() -> Match {
     KEY.get_or_init(|| [42; 32]);

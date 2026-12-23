@@ -179,27 +179,47 @@ fn losing_the_last_root_cancels_either_choice_but_not_the_paid_window() {
         let smc = install(&mut g, "self_modifying_code");
         g.runner.deck[0].id = id("leech").unwrap();
         let leech = g.runner.deck[0].uid;
-        g.runner.credits = 0;
-        g.bad_pub = 3;
-        g.apply(Action::Run("remote1".into())).unwrap();
-        pass(&mut g, Window::Movement);
-        g.apply(choice).unwrap();
-        g.apply(ability(source)).unwrap();
-        let mut g = restore(&g);
-        assert!(g.server("remote1").is_none());
-        assert!(g.movement_choice(Runner).is_none());
-        g.apply(Action::Select(target)).unwrap();
-        g.apply(Continue).unwrap();
-        let mut g = restore(&g);
-        assert_eq!(g.side, Runner);
-        assert_eq!(g.window(), Some("movement"));
-        assert!(g.actions().contains(&ability(smc)));
-        assert!(!g.actions().contains(&Encounter(Choice::JackOut)));
-        assert!(g.preview_approach(&Continue).is_none());
-        assert!(view(&g, Runner, &[])["movementChoice"].is_null());
+        let final_window = |mut game: Game| {
+            assert!(game.server("remote1").is_none());
+            assert!(view(&game, Runner, &[]).get("movementChoice").is_none());
+            game.apply(Action::Select(target)).unwrap();
+            game.apply(Continue).unwrap();
+            assert_eq!(game.side, Runner);
+            let v = view(&game, Runner, &game.actions());
+            assert_eq!(v["window"], "movement");
+            assert!(v.get("movementChoice").is_none());
+            let options = v["actions"].as_array().unwrap();
+            assert!(options.iter().any(|a| a["card"] == game.uid(smc)));
+            assert!(!options.iter().any(|a| a["kind"] == "jack-out"));
+            assert!(game.preview_approach(&Continue).is_none());
+            assert!(active(&game).unwrap().approached_servers.is_empty());
+            game
+        };
+        let interrupt = |mut g: Game, bad_pub| {
+            g.runner.credits = 0;
+            g.bad_pub = bad_pub;
+            g.apply(Action::Run("remote1".into())).unwrap();
+            pass(&mut g, Window::Movement);
+            g.apply(choice.clone()).unwrap();
+            g.apply(ability(source)).unwrap();
+            g
+        };
+        let interrupted = interrupt(g.clone(), 2);
+        for current in [restore(&interrupted), interrupted] {
+            let mut game = final_window(current);
+            game.begin_recording();
+            game.apply(Continue).unwrap();
+            assert!(game.run.is_none());
+            assert!(game.successful.is_empty());
+            assert!(game.activity().events.iter().any(|e| matches!(
+                &e.fact, crate::Occurrence::RunEnded {successful: false,
+                stopped: Some((server, RunStop::Rule)), ..} if server=="remote1"
+            )));
+        }
+
         // Taking a paid action cancels the previous pass. Both the search
         // and the installation can still use credits from this run.
-        let mut spend = g.clone();
+        let mut spend = restore(&final_window(interrupt(g, 3)));
         spend.apply(ability(smc)).unwrap();
         let mut spend = restore(&spend);
         spend
@@ -215,9 +235,6 @@ fn losing_the_last_root_cancels_either_choice_but_not_the_paid_window() {
         spend.apply(Continue).unwrap();
         assert!(spend.run.is_none());
         assert!(spend.successful.is_empty());
-        g.apply(Continue).unwrap();
-        assert!(g.run.is_none());
-        assert!(g.successful.is_empty());
     }
 }
 

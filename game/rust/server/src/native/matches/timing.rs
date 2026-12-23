@@ -2,6 +2,10 @@
 //! reconnect or branch change never picks up another table's preferences.
 //! Treat an unrecognized stop as a reason to wait, never as consent to pass.
 mod approach;
+#[cfg(test)]
+mod menus;
+#[cfg(test)]
+mod movement;
 mod preparation;
 pub(super) use approach::Offer;
 
@@ -10,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tokio_postgres::Transaction;
-use trace7_live::manual::Phase;
 use trace7_live::manual::priority::{self, Decision, Mode, Opening, WINDOWS};
+use trace7_live::manual::{Phase, WindowPolicy};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Seat {
@@ -57,6 +61,13 @@ fn valid_mode(side: Side, name: &str, mode: Mode) -> bool {
 }
 
 impl Seat {
+    /// A preparation can cross automatic passes, but expires when its
+    /// owner gets a live paid decision before the quoted window.
+    fn stop(&mut self, opening: Opening) {
+        self.prepared = None;
+        self.opening = (opening != Opening::Policy(Mode::Smart)).then_some(opening);
+    }
+
     fn mode(&self, name: &str) -> Mode {
         self.stops.get(name).copied().unwrap_or_else(|| {
             if name == "payment" && self.manual_funding {
@@ -118,20 +129,20 @@ impl Timing {
 
     fn configure_start(&self, game: &mut ManualMatch, preserve: Option<(Side, bool)>) {
         let runner = &self.0[Side::Runner as usize];
-        game.set_priority(
-            SIDES.map(|side| self.0[side as usize].manual),
-            runner.review_programs,
-            runner.mode("program-install") == Mode::Always,
-        );
-        game.set_smart(
-            runner.smart("movement"),
-            SIDES.map(|side| self.0[side as usize].smart("approach-server")),
-        );
         let mut start = SIDES.map(|side| self.0[side as usize].smart("start-window"));
         if let Some((seat, mode)) = preserve {
             start[seat as usize] = mode;
         }
-        game.set_start_smart(start);
+        game.set_window_policy(WindowPolicy {
+            manual: SIDES.map(|side| self.0[side as usize].manual),
+            start_smart: Some(start),
+            review_programs: runner.review_programs,
+            always_review_programs: runner.mode("program-install") == Mode::Always,
+        });
+        game.set_smart(
+            runner.smart("movement"),
+            SIDES.map(|side| self.0[side as usize].smart("approach-server")),
+        );
         game.set_manual_funding(SIDES.map(|side| {
             let seat = &self.0[side as usize];
             seat.manual || seat.mode("payment") == Mode::Always
@@ -238,18 +249,30 @@ impl Timing {
             .filter_map(move |(i, action)| (all || policy.useful_offer(action)).then_some(i))
     }
 
-    pub(super) fn player_menu(
+    pub(super) fn expose_menu(
         &self,
         game: &ManualMatch,
         side: Side,
+        view: &mut Value,
         offers: &mut [Value],
-    ) -> Value {
+    ) {
         debug_assert_eq!(game.menu(side).len(), offers.len());
-        Value::Array(
+        let mut ordered = Vec::new();
+        let g = game.trusted_game();
+        let ordering = g.order_occurrences().next().is_some();
+        view["actions"] = Value::Array(
             self.player_indices(game, side)
-                .map(|i| offers[i].take())
+                .map(|i| {
+                    if ordering {
+                        ordered.push(&game.menu(side)[i]);
+                    }
+                    offers[i].take()
+                })
                 .collect(),
-        )
+        );
+        if ordering {
+            trace7_live::manual::view::expose_order(g, side, view, ordered.into_iter());
+        }
     }
 
     pub(super) fn pause(&self, game: &ManualMatch, side: Side) -> Option<priority::Pause> {
@@ -382,7 +405,7 @@ impl Timing {
                 // Pause next is spent at a paid window only. It survives
                 // ordinary questions and decisions for the other seat.
                 if window.is_some() {
-                    seat.opening = Some(if seat.hold {
+                    seat.stop(if seat.hold {
                         Opening::Held
                     } else {
                         Opening::Policy(Mode::Always)
@@ -424,8 +447,8 @@ impl Timing {
             }
             match decision {
                 Decision::Stop => {
-                    if window.is_some() && (prepared.is_some() || mode != Mode::Smart) {
-                        self.0[side as usize].opening = Some(if prepared.is_some() {
+                    if window.is_some() {
+                        self.0[side as usize].stop(if prepared.is_some() {
                             Opening::Held
                         } else {
                             Opening::Policy(mode)

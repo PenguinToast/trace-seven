@@ -6,7 +6,8 @@ pub(crate) enum Batch {
     ImplicitPass,
     ReverseGroups,
     Picks(Vec<Uid>),
-    DeclineArchives(Vec<Action>),
+    Install(Vec<Uid>),
+    DeclineArchives(run::Declines),
     Break(run::Batch),
     Order(triggers::Schedule),
 }
@@ -234,6 +235,10 @@ impl Game {
         self.perform(action, Batch::ReverseGroups)
     }
 
+    pub fn check_break_plan(&self, action: &Action, ice: &str, rows: Vec<usize>) -> Result<()> {
+        run::Batch::new(self, action, ice, rows).map(drop)
+    }
+
     pub fn apply_break(
         &mut self,
         action: Action,
@@ -260,11 +265,18 @@ impl Game {
                     && next.phase == Phase::Run
                     && next.window().is_some()
                 {
+                    // Only the Corp's own pass can probe a queued Runner
+                    // choice. An automatic pass inside the Runner's move
+                    // exposes nothing new to its author. Hidden stops and
+                    // skips are handled separately by the timing policy.
+                    if next.side == Corp && next.passed && next.movement_queued(Runner) {
+                        next.disclose();
+                    }
                     priority::record_pass(&mut next);
                 }
                 next.advance(action)?;
             }
-            Batch::DeclineArchives(offers) => next.decline_archives(&offers)?,
+            Batch::DeclineArchives(declines) => next.apply_declines(declines)?,
             Batch::ReverseGroups => {
                 use crate::corp_extra::orders::Choice::Partition;
                 let Action::CorpChoice(Partition(mask)) = action else {
@@ -276,6 +288,7 @@ impl Game {
                     .ok_or("Missing split instructions")?;
                 next.advance(Action::CorpChoice(Partition(split.complement(mask))))?;
             }
+            Batch::Install(order) => next.resolve_install_plan(action, order)?,
             Batch::Picks(picks) => {
                 next.selected.extend(picks);
                 next.advance(action)?;
@@ -862,15 +875,10 @@ impl Game {
     /// rather than depending on presentation order, captions or a wire key.
     pub fn playback_mode(&self, action: &Action) -> Option<String> {
         use crate::corp_extra::orders::Choice;
-        use trace7_cards::selection::Inspection::Name;
-        match (self.prompt?.effect, action) {
-            (Effect::Inspect(step @ Name(_)), Action::CorpChoice(Choice::Amount(i))) => {
-                crate::effects::inspect::types(step)
-                    .get(usize::try_from(*i).ok()?)
-                    .map(|kind| kind.name().to_owned())
-            }
-            (_, Action::CorpChoice(Choice::Type(kind))) => Some(kind.name().to_owned()),
-            (_, Action::CorpChoice(Choice::Partition(mask) | Choice::ChooseGroup(mask))) => {
+        self.prompt?;
+        match action {
+            Action::CorpChoice(Choice::Type(kind)) => Some(kind.name().to_owned()),
+            Action::CorpChoice(Choice::Partition(mask) | Choice::ChooseGroup(mask)) => {
                 Some(mask.to_string())
             }
             _ => None,

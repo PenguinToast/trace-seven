@@ -22,6 +22,28 @@ export function mappedSuites() {
 export const files = readdirSync(root + 'tests', { recursive: true })
   .filter(name => name.endsWith('.ts')).sort().map(name => 'tests/' + name)
 
+// Keep the individual suites here until their whole family is migrated.
+const requiredEngine = new Set([
+  'achievements',
+  'approachPass',
+  'archivesPlan',
+  'archivesPrivacy',
+  'affordableCorpInstalls',
+  'cardPool',
+  'cardStats',
+  'cascades',
+  'choices',
+  'conditionOrder',
+  'corpOrder',
+  'counterBreakFees',
+  'groupPick',
+  'movementChoice',
+  'playerStats',
+  'rewind',
+  'runnerOrder',
+  'programInstall',
+])
+
 // Choose suites from reference sources, independent of their mappings.
 // A newly added registration in any of these families must fail closed.
 export function required(file) {
@@ -30,7 +52,7 @@ export function required(file) {
   if (!file.startsWith('tests/engine/')) return false
   const name = file.slice('tests/engine/'.length, -'.test.ts'.length)
   return /^(audit|outcomes|amount)/.test(name) ||
-    /(Audit|CardOutcomes|Amounts)$/.test(name) || name === 'programInstall'
+    /(Audit|CardOutcomes|Amounts)$/.test(name) || requiredEngine.has(name)
 }
 
 export function inventory({ prepare, select, observed }) {

@@ -147,12 +147,24 @@ eligibility checks to those answers when the window closes. Pin an
 accepted choice until it resolves or an intervening action cancels it.
 [Paired tests](rules/src/priority/differential.rs) compare legal terms,
 observations, draws, random positions, journal entries and outcomes.
-A Corp pass that discloses a queued Runner answer has its own undo barrier.
+An explicit Corp pass that discloses a queued Runner answer has its own
+undo barrier. A pass automated within the Runner's move tells the Runner
+nothing about their own answer. The [timing policy](server/src/native/matches/timing.rs)
+still protects pauses and skips that could reveal a hidden Corp option.
+Changing [window settings](live/src/manual.rs) refreshes affected shortcuts
+from the same position used on reconnect. It consumes no passes, answers
+or randomness. The current window retains any already committed hold.
 
 The total on a full break is a quote. [Break plans](rules/src/run/batch.rs)
 apply each ordinary pump and break in turn. Each activation pays its own
 price, records its own causal events and can suspend for funding or reactions.
 On resume, verify the remaining row identities before the next debit.
+A suspended command also carries a [versioned commitment](rules/src/terms/offer/payment.rs)
+covering the elected command, physical copies, cost and applicable effects.
+[Live recovery](server/src/native/matches/timeline/storage.rs) checks it
+before accepting an allocation. Keep unrelated offers, preferences and
+display order out of that commitment. Playback reads the recorded state
+without validating a new payment.
 A payment split across accounts retains a single receipt and an explicit
 link from each additional debit to the first. Card-defined choices own the
 purpose of a compound price, so a damage buyout can explain both clicks
@@ -228,7 +240,9 @@ these designs illustrate where to find access and scoring behavior.
 | --- | --- |
 | An effect needs the exact copy that caused the event | Use `on_subject` to bind its ID at trigger time. [A Teia](cards/src/liberation/identity.rs) declares its target, price and scoring restriction. The [installer](rules/src/corp_extra/orders.rs) resumes after replacement choices. |
 | A local reaction continues after the Runner trashes its source | Declare the trigger and list its event in `persistent_events` on the [card](cards/src/liberation/upgrade.rs). The [breach](rules/src/run/breach.rs) retains a rezzed, active copy and its original server only if trashed during access. Only those events remain eligible until that run ends. A card observing its own simultaneous removal can also see the other eligible trashes in that [batch](rules/src/triggers/trash.rs), once each. |
-| A swap can target hosted ice | Use the [swap choices](rules/src/runner/reactions/swaps.rs) to validate both destinations. Only rezzed ice meeting the host requirement may enter a hosted slot. Counters and attached programs follow each physical copy. |
+| A swap can target hosted ice | Declare the scope, price, turn limit and prompts in the card's [exchange](cards/src/selection.rs). [Swap choices](rules/src/runner/reactions/swaps.rs) validate both destinations before offering an ice and again before spending a counter. Only rezzed ice meeting the host requirement may enter a hosted slot. |
+| A stored balance changes the next effect | Read the balance in the card's callback. [Side Hustle](cards/src/elevation/resource.rs) queues a deposit, payout, trash and draw at its threshold. Each operation uses the shared resolution queue and retains the original cause. |
+| The opposing player pays a cost to continue an interrupted effect | [Shred](cards/src/elevation/event.rs) chooses the payer, counts root cards and declares both answers. The [payment](rules/src/behavior.rs) binds the amount to the choice, reveals the sample together and trashes those copies. Declining prevents the original run end. |
 | Timing changes with counters or available targets | A [reaction](cards/src/reactions.rs) separates matching the event, availability at resolution, the displayed terms and safe automatic ordering. [Smart timing](rules/src/triggers/ordering.rs) checks all active observers and the combined draw count. Manual timing preserves the player's choice. |
 | A public turn-start question can be answered while passing | Declare the question on the trigger in the card definition. The [turn-start rules](rules/src/start.rs) offer it only for a single eligible source in Smart timing. |
 | A once-per-turn indicator is needed | Declare the label and the usage fact on the card using [turn limits](cards/src/limits.rs). The board projects them only for active copies. |
@@ -289,9 +303,10 @@ decides whether to spend.
 
 For simultaneous triggers, the [server](server/src/native/matches/plan.rs)
 checks every signed key against one menu, seat, branch and revision.
-`orderKeys` supplies a permutation of the whole menu. `pickKeys` can collect
-fixed turn-start income from a subset. Other grouped picks and ambiguous
-repetitions of one physical source are unsupported.
+`orderKeys` supplies a permutation of the pending instructions or all the
+ones currently ready to resolve. If another instruction becomes ready,
+the latter order stops so the player can choose again. `pickKeys` can
+collect fixed turn-start income from a subset.
 
 The [rules](rules/src/triggers/schedule.rs) bind the remaining order to
 physical copies and their current installation. A nested choice pauses a
@@ -302,9 +317,21 @@ The [replay](server/src/native/matches/playback.rs) uses the actor's prior
 board for references, so removing a card during resolution cannot substitute
 another copy. Signed keys stay out of recordings.
 
+An [authored puzzle reply](server/src/native/matches/puzzles/moments.rs)
+keeps the complete command, including ordered discards or an allocation
+for every unassigned account. The [plan](server/src/native/matches/plan.rs)
+checks the current install minimum, program targets, subroutines and
+trigger orders before advancing a script. Two lines that choose the same action with
+different discards can lead to different defenses. Check each line against
+the current decision before combining compatible lines. If a changed grip
+invalidates a scripted discard, the opponent can choose a legal reply
+without committing part of the discarded plan.
+
 For a [bulk server install](live/src/manual/install.rs), resolve the ordered
-handles against the original row. Every voluntary removal must be available
-in the engine. Selecting the final defender can also remove an outer-layer
+handles against the original row. The [rules](rules/src/install_plan.rs)
+validate replacements and commit the whole plan as one decision. An invalid
+later selection leaves earlier targets and payment sources untouched.
+Selecting the final defender can also remove an outer-layer
 tax. The [installer](rules/src/corp/install.rs) prices the surviving layers
 and preserves any additional server charge. An effect that ignores all
 costs can waive that charge. The [recorded move](server/src/native/matches/playback/detail.rs)

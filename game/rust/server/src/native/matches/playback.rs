@@ -49,7 +49,8 @@ pub(super) enum Batch {
 impl Batch {
     pub(super) fn kind(self) -> &'static str {
         match self {
-            Self::Select | Self::SkipFaceup => "select",
+            Self::Select => "select",
+            Self::SkipFaceup => "archives-pass",
             Self::Order => "order",
             Self::Collect => "collect",
         }
@@ -75,6 +76,9 @@ pub(super) struct Group {
 
 #[derive(Clone)]
 enum GroupAction {
+    ArchivesPass {
+        tools: Vec<CardRef>,
+    },
     Collect(u32),
     Order,
     Select {
@@ -196,11 +200,7 @@ impl Group {
     ) -> Option<Self> {
         let mut offers = offers.peekable();
         let mut action = match batch {
-            Batch::SkipFaceup => GroupAction::Select {
-                verb: batch.caption().into(),
-                source: None,
-                purpose: Some("access".into()),
-            },
+            Batch::SkipFaceup => GroupAction::ArchivesPass { tools: Vec::new() },
             Batch::Select => GroupAction::Select {
                 verb: view["pickGroup"]["commit"]
                     .as_str()
@@ -221,22 +221,30 @@ impl Group {
         }
         let mut targets = Vec::with_capacity(offers.size_hint().0);
         for offer in offers {
-            let print = if matches!(batch, Batch::SkipFaceup) {
-                &offer["accessSource"]
-            } else {
-                &offer["id"]
-            };
-            targets.push(visible.reference(&offer["card"], print)?);
+            if let GroupAction::ArchivesPass { tools } = &mut action
+                && offer["accessSource"].is_string()
+            {
+                // A decline names a tool by title. The optional scope is a
+                // separate list of faceup physical copies, including repeats.
+                tools.push(visible.reference(&Value::Null, &offer["accessSource"])?);
+                continue;
+            }
+            targets.push(visible.reference(&offer["card"], &offer["id"])?);
             if let GroupAction::Collect(total) = &mut action {
                 let n = offer["triggerIncome"].as_u64().filter(|n| *n > 0)?;
                 *total = total.checked_add(u32::try_from(n).ok()?)?;
             }
         }
-        (!targets.is_empty()).then_some(Self { targets, action })
+        match &action {
+            GroupAction::ArchivesPass { tools } if tools.is_empty() => None,
+            GroupAction::ArchivesPass { .. } => Some(Self { targets, action }),
+            _ => (!targets.is_empty()).then_some(Self { targets, action }),
+        }
     }
 
     pub(super) fn kind(&self) -> &'static str {
         match self.action {
+            GroupAction::ArchivesPass { .. } => "archives-pass",
             GroupAction::Collect(_) => "collect",
             GroupAction::Order => "order",
             GroupAction::Select { .. } => "select",
@@ -245,10 +253,23 @@ impl Group {
 
     pub(super) fn caption(&self) -> String {
         let (prefix, separator) = match &self.action {
+            GroupAction::ArchivesPass { tools } => {
+                let names = tools
+                    .iter()
+                    .map(|t| t.id.card().title.as_str())
+                    .collect::<Vec<_>>();
+                (
+                    format!("Skip {} on faceup discards this breach", names.join(", ")),
+                    ", ",
+                )
+            }
             GroupAction::Collect(n) => (format!("Collect {n}₡"), ", "),
             GroupAction::Order => ("Resolve in order".to_owned(), " → "),
             GroupAction::Select { verb, .. } => (verb.clone(), ", "),
         };
+        if self.targets.is_empty() {
+            return prefix;
+        }
         let titles = self
             .targets
             .iter()
@@ -258,20 +279,37 @@ impl Group {
     }
 
     pub(super) fn message(&self) -> Value {
+        let names = |cards: &[CardRef], separator: &str| {
+            let mut list = json!({"key":"@join","args":{"separator":separator}});
+            for (i, card) in cards.iter().enumerate() {
+                list["args"][i.to_string()] = trace7_live::manual::view::printed_title(card.id);
+            }
+            list
+        };
         let (prefix, separator) = match &self.action {
+            GroupAction::ArchivesPass { tools } => (
+                json!({"key":"Skip {0} on faceup discards this breach","args":{"0":names(tools,", ")}}),
+                ", ",
+            ),
             GroupAction::Collect(n) => (json!({"key":"Collect {0}₡","args":{"0":n}}), ", "),
             GroupAction::Order => (json!({"key":"Resolve in order"}), " → "),
             GroupAction::Select { verb, .. } => (json!({"key":verb}), ", "),
         };
-        let mut names = json!({"key":"@join","args":{"separator":separator}});
-        for (i, target) in self.targets.iter().enumerate() {
-            names["args"][i.to_string()] = trace7_live::manual::view::printed_title(target.id);
+        if self.targets.is_empty() {
+            return prefix;
         }
-        json!({"key":"@join","args":{"separator":" · ","0":prefix,"1":names}})
+        json!({"key":"@join","args":{"separator":" · ","0":prefix,"1":names(&self.targets,separator)}})
     }
 
     pub(super) fn movement(&self, actor: &str) -> Value {
         match &self.action {
+            GroupAction::ArchivesPass { tools } => {
+                let mut mov = json!({"kind":"archives-pass","actor":actor,"tools":tools});
+                if !self.targets.is_empty() {
+                    mov["targets"] = json!(self.targets);
+                }
+                mov
+            }
             GroupAction::Collect(n) => {
                 json!({"kind":"collect","actor":actor,"credits":n,"targets":self.targets})
             }

@@ -29,7 +29,7 @@ enum Submission<'a> {
     },
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Plan {
     #[default]
     Single,
@@ -218,6 +218,7 @@ impl Choice {
     }
 }
 
+#[derive(PartialEq, Eq)]
 pub(super) struct Choice {
     pub index: usize,
     plan: Plan,
@@ -348,12 +349,7 @@ impl Choice {
             }
             Plan::Discards(ids) => return Self::discard(game, side, index, ids),
             Plan::Funding(parts) => {
-                let Some(Action::Funding(chosen)) = game.menu(side).get(index) else {
-                    return Err(INVALID.into());
-                };
-                let state = game.trusted_game();
-                let pending = state.funding.as_ref().ok_or(INVALID)?;
-                let decisions = pending.plan(state, *chosen, &parts)?;
+                let decisions = Self::funding_decisions(game, side, index, &parts)?;
                 let mut next = game.clone();
                 for amount in decisions {
                     let index = next
@@ -370,7 +366,57 @@ impl Choice {
         Ok(game.apply(side, generation, index)?)
     }
 
-    fn discard(game: &mut ManualMatch, side: Side, index: usize, ids: Vec<String>) -> Result<()> {
+    // Authored opponents may reach a familiar decision with different resources.
+    // Reject a stale script before advancing its cursor or updating AI memory.
+    pub(super) fn check_scripted(&self, game: &ManualMatch, side: Side) -> Result<()> {
+        match &self.plan {
+            Plan::Discards(ids) => {
+                Self::discard_slots(game, side, self.index, ids)?;
+            }
+            Plan::Funding(parts) => {
+                Self::funding_decisions(game, side, self.index, parts)?;
+            }
+            Plan::Review(target) => {
+                game.review_target(side, self.index, target.as_deref())?;
+            }
+            Plan::Install(ids) => game.check_install(side, self.index, ids)?,
+            Plan::Break { ice, subs } => game.check_break(side, self.index, ice, subs)?,
+            Plan::Triggers { indices, kind } => game.check_order(side, indices, *kind)?,
+            // Validated on construction by planned() and group().
+            Plan::Target(_) | Plan::Picks(_) | Plan::Single => {}
+            // Only live controls can request these shortcuts.
+            Plan::Grip(_)
+            | Plan::Archives(_)
+            | Plan::KeepTurnPass
+            | Plan::ReverseGroups
+            | Plan::PassOnApproach => return Err(INVALID.into()),
+        }
+        Ok(())
+    }
+
+    fn funding_decisions(
+        game: &ManualMatch,
+        side: Side,
+        index: usize,
+        parts: &[(String, i16)],
+    ) -> Result<Vec<i16>> {
+        let Some(Action::Funding(chosen)) = game.menu(side).get(index) else {
+            return Err(INVALID.into());
+        };
+        let state = game.trusted_game();
+        Ok(state
+            .funding
+            .as_ref()
+            .ok_or(INVALID)?
+            .plan(state, *chosen, parts)?)
+    }
+
+    fn discard_slots(
+        game: &ManualMatch,
+        side: Side,
+        index: usize,
+        ids: &[String],
+    ) -> Result<(bool, Vec<u32>)> {
         let state = game.trusted_game();
         let action = game.menu(side).get(index).ok_or(INVALID)?;
         let first = match action {
@@ -412,6 +458,11 @@ impl Choice {
             .iter()
             .map(|id| eligible.get(id).copied().ok_or(INVALID))
             .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok((end, slots))
+    }
+
+    fn discard(game: &mut ManualMatch, side: Side, index: usize, ids: Vec<String>) -> Result<()> {
+        let (end, slots) = Self::discard_slots(game, side, index, &ids)?;
         if end {
             game.apply(side, game.revision(), index)?;
         }

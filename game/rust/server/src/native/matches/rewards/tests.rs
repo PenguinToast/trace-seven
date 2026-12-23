@@ -25,7 +25,7 @@ fn step(g: &mut Game, progress: &mut Progress, revision: i32, action: Action) {
     progress.record(g, &before, revision, [true; 2]);
 }
 
-fn play(g: &mut Game, progress: &mut Progress, revision: i32, name: &str) {
+fn play_action(g: &mut Game, name: &str) -> Action {
     let card = if g.active == Corp {
         &mut g.corp.hand[0]
     } else {
@@ -33,11 +33,14 @@ fn play(g: &mut Game, progress: &mut Progress, revision: i32, name: &str) {
     };
     card.id = id(name).unwrap();
     let handle = card.uid;
-    let action = g
-        .actions()
+    g.actions()
         .into_iter()
         .find(|a| matches!(a, Action::Play{uid,..} if *uid == handle))
-        .unwrap();
+        .unwrap_or_else(|| panic!("missing {name} play in {:?}", g.actions()))
+}
+
+fn play(g: &mut Game, progress: &mut Progress, revision: i32, name: &str) {
+    let action = play_action(g, name);
     step(g, progress, revision, action);
 }
 
@@ -171,3 +174,5 @@ fn a_successful_sabotage_needs_exhaustion_on_the_same_branch() {
     p.rewind(1);
     assert!(p.eligible(Runner, Some("exhaustion")).is_empty());
 }
+
+mod achievements;

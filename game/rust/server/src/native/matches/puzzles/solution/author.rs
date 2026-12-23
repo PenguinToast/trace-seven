@@ -168,14 +168,16 @@ impl Editor {
             let at = self.plan.moment(&self.game, &v, self.side)?;
             let revision = self.revision + 1;
             let picked = if self.plan.scripts[0].replies.is_empty() {
-                self.plan.visit(g, &v, at.clone(), revision, true)
+                self.plan.visit(&self.game, &v, at.clone(), revision, true)
             } else {
-                self.plan.reply(g, self.game.menu(actor), revision)
+                self.plan
+                    .reply(g, self.game.menu(actor), revision)
+                    .map(Into::into)
             };
             let rule = self.plan.used(revision);
-            let i = bot::puzzle_decision(&self.game, &mut self.memory, picked)?;
+            let choice = bot::puzzle_decision(&self.game, &mut self.memory, picked)?;
             let actions = v["actions"].as_array().ok_or(INVALID)?;
-            let a = actions.get(i).ok_or(INVALID)?;
+            let a = actions.get(choice.index).ok_or(INVALID)?;
             let selection = actions.iter().any(|a| {
                 [
                     "discardCount",
@@ -220,7 +222,7 @@ impl Editor {
                 }
                 self.steps.push(step);
             }
-            self.apply(actor, i.into(), request)?;
+            self.apply(actor, choice, request)?;
         }
         Ok(())
     }
@@ -373,6 +375,254 @@ pub(in crate::native) fn author_play(request: &Value, mut def: Value) -> Result<
 mod tests {
     use super::*;
     use trace7_live::manual::{CURRENT_CARD_POOL, CURRENT_TIMING};
+
+    fn opponent_opening() -> Value {
+        json!({
+            "id":"draft-opponent", "side":"corp", "active":"runner", "clicks":1, "turns":1,
+            "solutionPool":CURRENT_CARD_POOL, "solutionVersion":CURRENT_TIMING,
+            "target":{"kind":"score","server":"remote1","card":"offworld_office"},
+            "corp":{"identity":"haas_bioroid_precision_design", "credits":5,
+                "hand":["hedge_fund"], "deck":["hedge_fund","maskirovka","offworld_office","hedge_fund"]},
+            "runner":{"identity":"barry_baz_wong_tri_maf_veteran", "credits":5,
+                "hand":vec!["sure_gamble";7], "deck":["unity","endurance","fermenter"]},
+            "servers":[{"id":"hq","ice":["kessleroid"]},{"id":"remote1","ice":["maskirovka"],
+                "root":[{"id":"offworld_office","counters":{"advancement":3}}]}],
+            "moves":[]
+        })
+    }
+
+    fn after_runner_credit(mut def: Value) -> Value {
+        let capture = json!({"mode":"record","capture":true});
+        let opening = author_play(&capture, def.clone()).unwrap();
+        let at = &opening["offer"]["step"]["at"];
+        assert!(at.is_object(), "{:?}", opening["error"]);
+        def["decisions"] = json!([{"at":at,"move":{"actor":"runner","kind":"credit"}}]);
+        def
+    }
+
+    #[test]
+    fn opponent_discards_the_recorded_copies_only_while_the_hand_limit_matches() {
+        let mut def = after_runner_credit(opponent_opening());
+        let capture = json!({"mode":"record","capture":true});
+        let recorded = author_play(&capture, def.clone()).unwrap();
+        let view = &recorded["view"];
+        let end = |v: &Value| {
+            v["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|a| a["kind"] == "end-turn")
+                .unwrap()
+        };
+        let i = end(view);
+        let hand = &view["runner"]["hand"];
+        let discards = json!([hand[0]["uid"], hand[1]["uid"]]);
+        let mut action = encode::record(view, i).unwrap();
+        action["bundle"] =
+            bundle::record(view, i, json!({"discards":discards}).as_object().unwrap()).unwrap();
+        def["decisions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"at":recorded["offer"]["step"]["at"],"move":action}));
+
+        let reviewed = author_play(&json!({"mode":"record"}), def.clone()).unwrap();
+        let discarded = reviewed["view"]["runner"]["discard"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| &p["uid"])
+            .collect::<Vec<_>>();
+        assert_eq!(json!(discarded), discards);
+
+        def["runner"]["hand"].as_array_mut().unwrap().pop();
+        let changed = author_play(&capture, def).unwrap();
+        let step = &changed["offer"]["step"];
+        assert!(step.is_object() && step.get("rule").is_none());
+        let v = &changed["view"];
+        assert_eq!(v["actions"][end(v)]["discardCount"], 1);
+        assert_eq!(v["runner"]["discard"], json!([]));
+    }
+
+    #[test]
+    fn opponent_drops_a_stale_program_review_even_when_the_install_is_still_legal() {
+        let mut def = opponent_opening();
+        def["runner"]["hand"] = json!(["cleaver"]);
+        def["rig"] = json!(["buzzsaw"]);
+        let capture = json!({"mode":"record","capture":true});
+        let opening = author_play(&capture, def.clone()).unwrap();
+        let offer = &opening["offer"];
+        let mut install = offer["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["move"]["kind"] == "install")
+            .unwrap()["move"]
+            .clone();
+        install["bundle"] = json!({"reviewPrograms":true});
+        def["decisions"] = json!([{"at":offer["step"]["at"],"move":install}]);
+        let reviewed = author_play(&capture, def.clone()).unwrap();
+        assert_eq!(reviewed["steps"][0]["rule"], 0);
+        assert!(reviewed["view"]["programInstall"].is_object());
+
+        def["rig"] = json!([]);
+        let stale = author_play(&capture, def).unwrap();
+        assert!(stale["error"].is_null());
+        assert_eq!(stale["offer"]["step"]["at"], offer["step"]["at"]);
+        assert!(stale["offer"]["step"].get("rule").is_none());
+        assert_eq!(stale["view"]["runner"]["credits"], 5);
+        assert_eq!(stale["view"]["runner"]["clicks"], 1);
+        assert!(
+            stale["view"]["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["kind"] == "play"
+                    && a["id"] == "cleaver"
+                    && a["programInstall"].is_null())
+        );
+    }
+
+    #[test]
+    fn opponent_drops_a_server_install_when_the_quoted_minimum_increases() {
+        let mut def = opponent_opening();
+        def["side"] = "runner".into();
+        def["active"] = "corp".into();
+        def["target"]["kind"] = "steal".into();
+        def["corp"]["credits"] = 1.into();
+        def["corp"]["hand"] = json!(["ice_wall"]);
+        def["servers"][0]["ice"] = json!(["kessleroid", "maskirovka"]);
+        let capture = json!({"mode":"record","capture":true});
+        let opening = author_play(&capture, def.clone()).unwrap();
+        let install = |v: &Value| {
+            v["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|a| a["serverInstall"]["server"] == "hq")
+                .unwrap()
+        };
+        let view = &opening["view"];
+        let i = install(view);
+        let hq = view["servers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "hq")
+            .unwrap();
+        assert_eq!(view["actions"][i]["serverInstall"]["minimum"], 1);
+        let mut action = encode::record(view, i).unwrap();
+        let removals = json!({"trashInstalled":[hq["ice"][0]["uid"]]});
+        action["bundle"] = bundle::record(view, i, removals.as_object().unwrap()).unwrap();
+        def["decisions"] = json!([{"at":opening["offer"]["step"]["at"],"move":action}]);
+        let applied = author_play(&capture, def.clone()).unwrap();
+        assert_eq!(applied["steps"][0]["rule"], 0);
+        assert_eq!(applied["view"]["corp"]["credits"], 0);
+        assert_eq!(
+            applied["view"]["corp"]["discard"].as_array().unwrap().len(),
+            1
+        );
+
+        def["corp"]["credits"] = 0.into();
+        let stale = author_play(&capture, def).unwrap();
+        assert!(stale["error"].is_null());
+        assert_eq!(stale["offer"]["step"]["at"], opening["offer"]["step"]["at"]);
+        assert!(stale["offer"]["step"].get("rule").is_none());
+        let v = &stale["view"];
+        assert_eq!(v["actions"][install(v)]["serverInstall"]["minimum"], 2);
+        assert_eq!(v["corp"]["clicks"], 1);
+        assert_eq!(v["corp"]["discard"], json!([]));
+    }
+
+    #[test]
+    fn opponent_payment_preserves_zero_allocations_and_rejects_an_incomplete_total() {
+        let mut def = opponent_opening();
+        def["clicks"] = 2.into();
+        def["runner"]["hand"] = json!(["the_twinning"]);
+        def["rig"] = json!([{"id":"paladin_poemu","counters":{"credit":3}}]);
+        let mut def = after_runner_credit(def);
+        def["solutionVersion"] = 7.into();
+        let capture = json!({"mode":"record","capture":true});
+        let install = author_play(&capture, def.clone()).unwrap();
+        let offer = &install["offer"];
+        let play = offer["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["move"]["kind"] == "install")
+            .unwrap();
+        let mut command = play["move"].clone();
+        for version in [0, 1, CURRENT_TIMING + 1] {
+            command["resumeTiming"] = version.into();
+            assert!(Step::deserialize(&command).is_err());
+        }
+        command["resumeTiming"] = CURRENT_TIMING.into();
+        def["decisions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"at":offer["step"]["at"],"move":command}));
+        let payment = author_play(&capture, def.clone()).unwrap();
+        let view = &payment["view"];
+        assert!(view["funding"].is_object(), "{:?}", payment["error"]);
+        let zero = view["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|a| a["mode"] == 0)
+            .unwrap();
+        let mut pay = encode::record(view, zero).unwrap();
+        let choices = json!({"fundingPlan":[{"source":view["funding"]["sources"][0]["uid"],"amount":0},
+            {"source":"pool","amount":3}]});
+        pay["remaining"] =
+            super::super::payment::record(view, zero, choices.as_object().unwrap()).unwrap();
+        def["decisions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"at":payment["offer"]["step"]["at"],"move":pay}));
+        let mut saved = json!(Plan::load(&def).unwrap().unwrap());
+        let replies = saved["scripts"][0]["decisions"].as_array_mut().unwrap();
+        for reply in replies.iter_mut() {
+            let movement = &mut reply["move"];
+            for value in movement.as_object_mut().unwrap().values_mut() {
+                board::omit_nulls(value);
+            }
+            board::omit_nulls(movement);
+        }
+        assert_eq!(
+            replies[0]["move"],
+            json!({"actor":"runner","kind":"credit"})
+        );
+        assert_eq!(replies[1]["move"], command);
+        assert_eq!(replies[2]["move"], pay);
+        let reviewed = author_play(&json!({"mode":"record"}), def.clone()).unwrap();
+        assert_eq!(reviewed["view"]["runner"]["credits"], 3);
+        assert_eq!(reviewed["steps"][2]["rule"], 2);
+
+        let mut solved = def.clone();
+        let mut result = reviewed;
+        for kind in ["continue", "advance", "score"] {
+            let action = result["view"]["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["kind"] == kind)
+                .unwrap_or_else(|| panic!("missing {kind}"));
+            result = author_play(
+                &json!({"mode":"record","action":{"key":action["key"]}}),
+                solved.clone(),
+            )
+            .unwrap();
+            solved["moves"] = result["moves"].clone();
+        }
+        assert_eq!(result["verified"], true, "{:?}", result["error"]);
+        assert_eq!(result["view"]["winner"], "corp");
+        super::super::tape(&solved, Side::Corp, 0, &json!({})).unwrap();
+
+        def["decisions"][2]["move"]["remaining"][0]["credits"] = 2.into();
+        let stale = author_play(&capture, def).unwrap();
+        assert!(stale["offer"]["step"].get("rule").is_none());
+        assert_eq!(stale["view"]["funding"], view["funding"]);
+        assert_eq!(stale["view"]["runner"]["credits"], 6);
+    }
 
     #[test]
     fn recorded_turn_starts_keep_their_metadata_and_offer_current_previews() {

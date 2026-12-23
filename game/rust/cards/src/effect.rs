@@ -74,10 +74,6 @@ pub enum Effect {
     Psi(Option<i16>),
     /// The bid remains sealed until the opposing player names its parity.
     Wager(Option<i16>),
-    PayToStop {
-        cause: u32,
-        count: u16,
-    },
     OfferResourceSearch(Option<crate::selection::ResourceSubtype>),
     LoseClicks(Side, u8),
     /// Resume the card's own handler by the event that triggered it.
@@ -735,10 +731,6 @@ pub enum RunnerEffect {
     OptionalTrashGain(i16),
     OptionalTrashDraw(u8),
     InstallHardwareOrResource,
-    TakeAndTrashAt {
-        minimum: i16,
-        draw: u8,
-    },
     OptionalAccessCredits,
     MillForDamage,
     GainForLink {
@@ -748,7 +740,6 @@ pub enum RunnerEffect {
     OptionalInstall,
     SwapIce,
     SwapPassedIce,
-    SwapForVirus,
     /// Trash the source as a cost and gain the indicated credits per
     /// virus counter that was hosted immediately before payment.
     CashInVirus(i16),

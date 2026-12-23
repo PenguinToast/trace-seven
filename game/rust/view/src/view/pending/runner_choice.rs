@@ -618,6 +618,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 | InstallationTurnEnded
                 | CreditSpentTurnEnded => Some("turnEnd"),
                 RunStarted | FirstRunStarted | FirstRdRun => Some("runStart"),
+                WouldEndRun => Some("wouldEndRun"),
                 FirstResourceAction => Some("action"),
                 RunnerActionPhaseEnded => Some("actionEnd"),
                 UnsuccessfulRunEnded => Some("runEnd"),
@@ -727,9 +728,11 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             if matches!(g.runner_pending, Some(Pending::Replenish { .. })) {
                 return target(g, p, "select", "");
             }
-            if matches!(g.runner_pending, Some(Pending::SwapForVirus { .. })) {
+            if let Some(Pending::Swap { source, .. }) = g.runner_pending
+                && let Some(key) = g.ice_exchange(source).and_then(|rule| rule.verb)
+            {
                 let mut row = target(g, p, "select", "");
-                let verb = msg("Swap");
+                let verb = msg(key);
                 row["pickVerbMessage"] = verb.fields;
                 return row;
             }
@@ -856,8 +859,11 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
         {
             msg("Continue without running").action("choice")
         }
-        Choice::Pass if matches!(g.runner_pending, Some(Pending::SwapForVirus { .. })) => {
-            let mut row = msg("Keep counter").action("choice");
+        Choice::Pass
+            if let Some(Pending::Swap { source, .. }) = g.runner_pending
+                && let Some(key) = g.ice_exchange(source).and_then(|rule| rule.decline) =>
+        {
+            let mut row = msg(key).action("choice");
             row["mode"] = "decline".into();
             row["defaultDecline"] = false.into();
             row
@@ -1696,10 +1702,25 @@ impl Board<'_> {
                 };
                 (message, source)
             }
-            Pending::Order { .. } => (
-                msg("Resolve which ability first?"),
-                g.archives_order_focus().and_then(|uid| g.piece(uid)),
-            ),
+            Pending::Order { remaining } => {
+                if remaining
+                    .iter()
+                    .all(|t| t.event == crate::Event::WouldEndRun)
+                {
+                    let stop = crate::prevention::interrupt::cause(
+                        g,
+                        trace7_cards::selection::Interrupt::RemoveToContinue,
+                    );
+                    v.selection.hint = Some(stop.map_or_else(
+                        || msg("Only one can prevent this stop."),
+                        |p| nested("Only one can prevent this {0} effect.", printed(p.id)),
+                    ));
+                }
+                (
+                    msg("Resolve which ability first?"),
+                    g.archives_order_focus().and_then(|uid| g.piece(uid)),
+                )
+            }
             Pending::Grip {
                 source,
                 hardware_or_resource,
@@ -1716,33 +1737,32 @@ impl Board<'_> {
                 g.piece(*source),
             ),
             Pending::SwapAdjacent { source, .. } => (msg("Swap"), g.piece(*source)),
-            Pending::SwapForVirus { source, first } => {
-                let prompt = if let Some(uid) = first {
-                    let Some(from) = location(g, *uid) else {
-                        return;
-                    };
-                    if let Some(p) = g.piece(*uid).filter(|p| p.rezzed) {
-                        let mut prompt = nested("Swap with {0} on {1}", printed(p.id));
-                        prompt.fields["args"]["1"] = from.fields;
-                        prompt
-                    } else {
-                        nested("Swap with {0}", from)
+            Pending::Swap { source, first, .. } => {
+                use trace7_cards::selection::PartnerPrompt;
+                let Some(rule) = g.ice_exchange(*source) else {
+                    return;
+                };
+                let prompt = match (first, &rule.partner) {
+                    (None, _) => {
+                        v.selection.hint = rule.hint.map(msg);
+                        msg(rule.prompt)
                     }
-                } else {
-                    let hint = msg("Pick ice here, then the ice it trades places with.");
-                    v.selection.hint = Some(hint);
-                    msg("Spend 1 virus counter to swap ice?")
+                    (Some(_), PartnerPrompt::Simple(key)) => msg(key),
+                    (Some(uid), PartnerPrompt::ByLocation { rezzed, unrezzed }) => {
+                        let Some(from) = location(g, *uid) else {
+                            return;
+                        };
+                        if let Some(p) = g.piece(*uid).filter(|p| p.rezzed) {
+                            let mut prompt = nested(rezzed, printed(p.id));
+                            prompt.fields["args"]["1"] = from.fields;
+                            prompt
+                        } else {
+                            nested(unrezzed, from)
+                        }
+                    }
                 };
                 (prompt, g.piece(*source))
             }
-            Pending::Swap { source, first } => (
-                msg(if first.is_none() {
-                    "Swap two pieces of ice?"
-                } else {
-                    "Choose another piece of ice"
-                }),
-                g.piece(*source),
-            ),
             Pending::Virus {
                 source,
                 target,

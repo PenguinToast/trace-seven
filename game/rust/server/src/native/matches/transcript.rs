@@ -860,6 +860,16 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             );
             return;
         }
+        Fact::EncounterSubtype { ice, subtype } => {
+            let kind = if subtype == "next" { "NEXT" } else { subtype };
+            let effect = json!({"key":"{card} gains {types} this encounter",
+                "args":{"card":title(*ice),"types":language::msg(kind)}});
+            return w.record(
+                entry,
+                row("ice", Some(Side::Corp), attributed(effect, origin)),
+                json!({"kind":"subtype","uid":w.uid(*ice)}),
+            );
+        }
         Fact::Reveal {
             side,
             ids,
@@ -918,6 +928,22 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             let line = row("other", Some(Side::Corp), attributed(message, origin));
             w.record(entry, line, json!({"kind":"effect","type":"badPub"}));
             return w.resource(entry, Side::Corp, "badPub", *delta, None, false);
+        }
+        Fact::RunEndPrevented { card, against } => {
+            let effect = match against {
+                Some(id) => {
+                    json!({"key":"Prevented {card} from ending the run","args":{"card":printed_title(*id)}})
+                }
+                None => language::msg("Prevented the run from ending"),
+            };
+            let side = card.print.card().side;
+            let event = json!({
+                "kind":"prevent","side":side,"id":card.print.name(),"uid":w.uid(*card),
+                "intercept":"endRun","effectMessage":effect,
+            });
+            let message =
+                json!({"key":"@join","args":{"0":title(*card),"1":effect,"separator":" · "}});
+            (row("other", Some(side), message), event)
         }
         Fact::DamagePrevented(prevention) => {
             let card = prevention.card;

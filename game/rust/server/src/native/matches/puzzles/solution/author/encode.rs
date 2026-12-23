@@ -122,7 +122,12 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
                 selected
             }
             "choice" => {
-                let mut choice = json!({"kind":"choice","answer":a["answer"],"purpose":a["pickPurpose"],"source":focus()});
+                let source = if a["mode"] == "skip-faceup" {
+                    Some(json!({"id":a["accessSource"].as_str()?}))
+                } else {
+                    focus()
+                };
+                let mut choice = json!({"kind":"choice","answer":a["answer"],"purpose":a["pickPurpose"],"source":source});
                 if a["mode"].is_number() {
                     choice["amount"] = a["mode"].clone();
                 } else if a["server"].is_string() {

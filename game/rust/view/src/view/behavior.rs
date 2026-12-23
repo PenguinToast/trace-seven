@@ -75,6 +75,12 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
                 fields: json!({"key":key,"args":{"0":subject.fields,"1":source.fields}}),
             }
         }
+        Prompt::MessageAndSource(key, text) => {
+            let subject = Message::from_text(text, g.piece(uid).map(|p| p.id));
+            Message {
+                fields: json!({"key":key,"args":{"0":subject.fields,"1":title().fields}}),
+            }
+        }
         Prompt::NumberAndSource(key, n) => {
             let source = title();
             Message {

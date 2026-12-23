@@ -13,7 +13,7 @@ mod funding;
 mod message;
 mod outcome;
 mod pending;
-pub use pending::{psi_result, trace_result};
+pub use pending::{expose_order, psi_result, trace_result};
 mod prevention;
 mod run_fee;
 mod seat;

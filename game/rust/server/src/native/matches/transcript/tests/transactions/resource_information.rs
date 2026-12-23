@@ -12,6 +12,7 @@ use trace7_rules::{
 mod equipment_audit;
 mod identity_outcomes;
 mod runner_cards;
+mod runner_order;
 mod runner_outcomes;
 
 const VIEWERS: [&str; 4] = ["corp", "runner", "public", "omni"];

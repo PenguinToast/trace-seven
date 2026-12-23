@@ -177,17 +177,7 @@ fn skip(b: &mut Board) -> bool {
 
 fn named_kind(b: &mut Board, kind: crate::Kind) {
     use crate::corp_extra::orders::Choice;
-    let action = if let Some(trace7_cards::Effect::Inspect(step)) = b.game.prompt.map(|p| p.effect)
-    {
-        let i = crate::effects::inspect::types(step)
-            .iter()
-            .position(|&k| k == kind)
-            .unwrap();
-        Choice::Amount(i as i16)
-    } else {
-        Choice::Type(kind)
-    };
-    exact(b, Action::CorpChoice(action));
+    exact(b, Action::CorpChoice(Choice::Type(kind)));
 }
 
 fn offered(b: &Board, uid: Uid) -> Option<usize> {

@@ -441,7 +441,10 @@ impl Game {
             return Ok(());
         };
         self.bind_instructions(&mut remaining, |t| t.source, |t| &mut t.binding)?;
-        let selected = self.scheduled(Corp, remaining.iter().map(|t| t.binding.id));
+        let selected = self.scheduled(
+            Corp,
+            remaining.iter().map(|t| (t.binding.id, t.source, t.event)),
+        );
         let index = selected
             .and_then(|id| remaining.iter().position(|t| t.binding.id == id))
             .or_else(|| (remaining.len() == 1).then_some(0));
@@ -506,6 +509,10 @@ impl Game {
 
     pub fn ordered_event(&self, action: &Action) -> Option<Event> {
         self.ordered_instruction(action).map(|t| t.event)
+    }
+
+    pub fn ordered_source(&self, action: &Action) -> Option<Uid> {
+        self.ordered_instruction(action).map(|t| t.source)
     }
 
     /// A repeated reaction may name a newly drawn card only for the

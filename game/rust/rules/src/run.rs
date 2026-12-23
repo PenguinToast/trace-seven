@@ -27,6 +27,7 @@ pub(crate) mod archive_host;
 mod archives;
 mod breach;
 pub mod instructions;
+pub(crate) use archives::Declines;
 pub use archives::{ArchiveOffer, ArchiveTool};
 pub mod replacement;
 pub(crate) use breach::aside;
@@ -1756,11 +1757,6 @@ pub fn apply(g: &mut Game, a: Action) -> Result<()> {
     if phase.paid().is_some() {
         if a == Action::Continue {
             if g.passed {
-                // A Corp pass exposing the Runner's private choice cannot
-                // be undone independently after learning that choice.
-                if g.side == Side::Corp && g.movement_queued(Side::Runner) {
-                    g.disclose();
-                }
                 g.passed = false;
                 g.side = Side::Runner;
                 g.runner_state.damage_window = false;
@@ -1922,82 +1918,48 @@ impl Run {
     }
 }
 
-/// Only the encountered ice's own subroutines are affected. Jacking out,
-/// other cards and an unprotected nested encounter can still end the run.
-/// Attempting to end a run consumes the first opportunity even if the
-/// Corp cannot pay. Jacking out and unsuccessful attacks bypass this hook.
-pub(crate) fn after_prohibition(g: &mut Game, cause: Uid) -> Result<()> {
-    let r = active(g)?;
-    if !r.stopped_once
-        && !r.off_run()
-        && let Some(p) = r.source.and_then(|uid| g.piece(uid))
-        && definition(p.id).is_some_and(|d| d.run_notes.first_stop_price.is_some())
-    {
-        let source = p.uid;
-        let count = g.server(&r.server).map_or(0, |site| site.root.len());
-        current(g)?.stopped_once = true;
-        if count > g.corp.hand.len() {
-            current(g)?.prevented_stop = true;
-            return Ok(());
-        }
-        let count = u16::try_from(count).map_err(|_| "Too many cards in the attacked root")?;
-        return g.ask(
-            Side::Corp,
-            Side::Runner,
-            source,
-            Effect::PayToStop { cause, count },
-        );
+impl Game {
+    pub(crate) fn attacked_root_size(&self) -> usize {
+        self.run
+            .as_ref()
+            .and_then(|r| self.server(&r.server))
+            .map_or(0, |site| site.root_cards().count())
     }
-    after_stop_cost(g, cause)
 }
 
-pub(crate) fn stop_payment(g: &mut Game, cause: Uid, count: u16, pay: bool) -> Result<()> {
-    if !pay {
-        current(g)?.prevented_stop = true;
-        return Ok(());
-    }
-    if usize::from(count) > g.corp.hand.len() {
-        return Err("Not enough cards in HQ.");
-    }
-    let chosen = g.sample_hq(count);
-    for &uid in &chosen {
-        let print = g.piece(uid).ok_or("Missing card in HQ")?.id;
-        g.reveal_by_corp(print);
-    }
-    // No observer sees a partially sampled hand. Finish the stop only
-    // once all trash triggers have completed, even across a checkpoint.
-    g.queue.push(crate::effects::Task::ContinueStop(cause));
-    for uid in chosen {
-        g.trash_by(Side::Corp, uid)?;
-    }
-    Ok(())
-}
-
+/// A Corp attempt creates a single simultaneous interruption window. Capture
+/// first-attempt reactions before consuming that opportunity, even when a
+/// different instruction prevents the stop. Jacking out bypasses this path.
 pub(crate) fn end_from_card(g: &mut Game, source: Uid) -> Result<()> {
+    use crate::runner::{self, Trigger};
     let r = active(g)?;
     if r.ice == Some(source) && r.phase == Window::Fire && r.subroutine_end_prevented() {
-        Ok(())
-    } else {
-        after_prohibition(g, source)
+        return Ok(());
     }
-}
-
-/// Paid run stops and subroutines share this interrupt. Natural completion
-/// and a Runner's choice to jack out never enter this path.
-pub(crate) fn after_stop_cost(g: &mut Game, source: Uid) -> Result<()> {
-    if !g
-        .piece(source)
+    if g.piece(source)
         .is_some_and(|p| p.id.card().side == Side::Runner)
-        && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::WouldEndRun))
     {
-        g.queue.push(crate::effects::Task::ForcedStop {
-            source,
-            prevented: false,
-        });
-        crate::runner::notify(g, Event::WouldEndRun)
-    } else {
-        finish_by(g, source)
+        return finish_by(g, source);
     }
+    let mut pending: Vec<_> = runner::active(g)
+        .filter_map(|p| Trigger::new(g, p, Event::WouldEndRun, None))
+        .collect();
+    if !r.off_run() {
+        if let Some(p) = r.source.and_then(|uid| g.piece(uid))
+            && !pending.iter().any(|e| e.source == p.uid)
+        {
+            pending.extend(Trigger::new(g, p, Event::WouldEndRun, None));
+        }
+        current(g)?.stopped_once = true;
+    }
+    if pending.is_empty() {
+        return finish_by(g, source);
+    }
+    g.queue.push(crate::effects::Task::ForcedStop {
+        source,
+        prevented: false,
+    });
+    runner::queue_observers(g, pending)
 }
 
 fn lock_access(g: &mut Game, source: Uid) -> Result<()> {

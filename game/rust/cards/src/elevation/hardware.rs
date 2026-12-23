@@ -14,9 +14,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 on(Event::DiscardEnded, Effect::TrashHosted),
             ],
-            reactions: &[Reaction::optional(Event::ZeroCreditInstall, |g| {
-                g.has_stack()
-            })],
+            reactions: &[
+                Reaction::optional(Event::ZeroCreditInstall, |g| g.has_stack()),
+                Reaction::optional(Event::DiscardEnded, |g| g.held_count() > 0),
+            ],
             ..Definition::EMPTY
         },
     ),

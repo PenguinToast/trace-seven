@@ -106,6 +106,8 @@ pub struct Stats {
 
 #[derive(Clone, Copy)]
 pub struct Context {
+    /// Installed root cards on the attacked server, excluding hosted cards.
+    pub attacked_root_size: usize,
     /// Names of face-down ice are never exposed to a card's offer.
     pub encountered: Option<(u32, PrintId)>,
     pub approach_bypass_cost: Option<i16>,
@@ -277,6 +279,7 @@ pub trait Actions {
     fn trash_encountered_ice(&mut self) -> Result;
     fn return_encountered_ice(&mut self) -> Result;
     fn prevent_access(&mut self) -> Result;
+    fn prevent_run_end(&mut self) -> Result;
     fn skip_next_subroutines(&mut self, count: u8) -> Result;
 }
 
@@ -409,6 +412,7 @@ pub enum Payment {
     Ordinary,
     Ability,
     AvoidDamage { kind: Damage, amount: u8 },
+    RevealAndTrashRandomHq(u16),
 }
 
 pub struct Branch {
@@ -439,6 +443,11 @@ impl Branch {
         self
     }
 
+    pub fn revealing_and_trashing_hq(mut self, amount: u16) -> Self {
+        self.payment = Payment::RevealAndTrashRandomHq(amount);
+        self
+    }
+
     pub fn ability_payment(&self) -> bool {
         matches!(self.payment, Payment::Ability)
     }
@@ -461,6 +470,7 @@ pub enum Prompt {
     Message(Text),
     NumberAndSource(&'static str, usize),
     CardAndSource(&'static str, PrintId),
+    MessageAndSource(&'static str, Text),
     PayToTrigger,
     Source,
 }

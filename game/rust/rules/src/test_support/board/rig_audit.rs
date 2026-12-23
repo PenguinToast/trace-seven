@@ -15,6 +15,7 @@ use runner::Choice as Pick;
 use trace7_cards::behavior::Damage;
 
 mod cards;
+mod ordering;
 mod outcomes;
 mod prevention;
 mod runs;

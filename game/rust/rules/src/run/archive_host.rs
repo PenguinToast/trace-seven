@@ -143,6 +143,7 @@ pub(crate) fn resume(g: &mut Game, target: Uid) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    mod privacy;
     use super::*;
     use crate::{
         Action, id,

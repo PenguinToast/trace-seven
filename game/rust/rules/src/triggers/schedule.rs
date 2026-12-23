@@ -48,6 +48,10 @@ impl Slot {
 pub struct Schedule {
     owner: Side,
     remaining: Vec<Slot>,
+    /// A player can arrange the currently usable instructions while others
+    /// wait for a target. A newly usable instruction invalidates that plan.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    ready_only: bool,
 }
 
 impl Schedule {
@@ -94,26 +98,33 @@ impl Schedule {
 impl Game {
     /// Authorize against one immutable, live menu. Never resolve a signed
     /// slot as an ordinary target, or identify repeated occurrences by title.
-    pub fn apply_order(&mut self, selected: &[Action], plan: TriggerPlan) -> Result<Vec<Action>> {
+    fn order_batch(&self, selected: &[Action], plan: TriggerPlan) -> Result<Batch> {
         if plan == TriggerPlan::Collect
-            && let Some(first @ Action::Encounter(crate::run::Choice::SkipFaceup(_))) =
-                selected.first()
+            && let Some(Action::Encounter(crate::run::Choice::SkipFaceup(_))) = selected.first()
         {
-            return self.perform(
-                first.clone(),
-                crate::turns::Batch::DeclineArchives(selected.to_vec()),
-            );
+            return self.archive_declines(selected).map(Batch::DeclineArchives);
         }
         let income = plan == TriggerPlan::Collect;
-        let first = selected.first().ok_or(INVALID)?;
+        if selected.is_empty() {
+            return Err(INVALID);
+        }
         let offered = self.actions();
         // Joint declines and other shortcuts are not pending effects.
-        let required = offered
-            .iter()
-            .filter(|a| self.order_binding(a).is_some())
-            .count();
-        if required < 2 || (!income && selected.len() != required) {
+        let required = offered.iter().filter_map(|a| self.order_binding(a)).count();
+        let ready_only = !income && selected.len() != required;
+        if required < 2 {
             return Err(INVALID);
+        }
+        if ready_only {
+            // Only windows offering a filtered order support this shortcut.
+            // Run and rig windows still require their entire instruction set.
+            let ready = self
+                .order_occurrences()
+                .filter(|&(uid, event)| self.trigger_available(uid, event))
+                .count();
+            if ready < 2 || selected.len() != ready {
+                return Err(INVALID);
+            }
         }
         let mut seen = HashSet::new();
         let mut slots = Vec::with_capacity(selected.len());
@@ -122,7 +133,9 @@ impl Game {
                 return Err(INVALID);
             }
             let (instruction, uid, event) = self.order_binding(action).ok_or(INVALID)?;
-            if !seen.insert(instruction) {
+            if !seen.insert(instruction)
+                || (ready_only && !event.is_some_and(|e| self.trigger_available(uid, e)))
+            {
                 return Err(INVALID);
             }
             let p = self.piece(uid).ok_or(INVALID)?;
@@ -153,11 +166,21 @@ impl Game {
         // The ordinary answer consumes the first source. The remaining
         // sources share its rollback boundary, even if an effect fails.
         slots.remove(0);
-        let plan = Schedule {
+        Ok(Batch::Order(Schedule {
             owner: self.side,
             remaining: slots,
-        };
-        let menu = self.perform(first.clone(), Batch::Order(plan))?;
+            ready_only,
+        }))
+    }
+
+    pub fn check_order(&self, selected: &[Action], plan: TriggerPlan) -> Result<()> {
+        self.order_batch(selected, plan).map(drop)
+    }
+
+    pub fn apply_order(&mut self, selected: &[Action], plan: TriggerPlan) -> Result<Vec<Action>> {
+        let batch = self.order_batch(selected, plan)?;
+        let income = plan == TriggerPlan::Collect && matches!(batch, Batch::Order(_));
+        let menu = self.perform(selected[0].clone(), batch)?;
         // A group of fixed payouts must stop at a fresh question.
         if income {
             self.queue
@@ -185,7 +208,7 @@ impl Game {
     pub(crate) fn scheduled(
         &mut self,
         owner: Side,
-        live: impl Iterator<Item = InstructionId>,
+        live: impl Iterator<Item = (InstructionId, Uid, Event)>,
     ) -> Option<InstructionId> {
         if !matches!(self.queue.last(), Some(Task::Scheduled(plan)) if plan.owner == owner) {
             return None;
@@ -193,7 +216,13 @@ impl Game {
         let Task::Scheduled(mut plan) = self.queue.pop()? else {
             return None;
         };
-        let instruction = plan.next(self, live)?;
+        let ready_only = plan.ready_only;
+        let instruction = plan.next(
+            self,
+            live.filter_map(|(id, uid, event)| {
+                (!ready_only || self.trigger_available(uid, event)).then_some(id)
+            }),
+        )?;
         if !plan.is_empty() {
             self.queue.push(Task::Scheduled(plan));
         }

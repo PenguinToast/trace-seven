@@ -364,10 +364,8 @@ fn offer(g: &Game, a: &Action) -> Value {
             row
         }
         Prevent(_) => Value::Null,
-        CorpChoice(crate::corp_extra::orders::Choice::Amount(n))
-            if matches!(g.prompt.map(|p| p.effect), Some(Effect::Inspect(_))) =>
-        {
-            pending::inspect_amount(g, *n)
+        CorpChoice(choice) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Inspect(_))) => {
+            pending::inspect_choice(g, choice)
         }
         CorpChoice(choice) => corp::choice(g, choice),
         Keep => msg("Keep hand").action("keep"),

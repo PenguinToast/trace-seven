@@ -6,6 +6,11 @@ use super::{
 };
 use crate::{PrintId, cards::Modifier, pay};
 
+pub(crate) struct Declines {
+    titles: Vec<PrintId>,
+    cards: Vec<Uid>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
 pub struct ArchiveTool {
     pub source: Uid,
@@ -304,7 +309,7 @@ impl Game {
         }
     }
 
-    pub(crate) fn decline_archives(&mut self, selected: &[Action]) -> Result<()> {
+    pub(crate) fn archive_declines(&self, selected: &[Action]) -> Result<Declines> {
         let mut titles = Vec::new();
         let mut cards = Vec::new();
         let menu = self.actions();
@@ -342,6 +347,10 @@ impl Game {
                 _ => None,
             }));
         }
+        Ok(Declines { titles, cards })
+    }
+
+    pub(crate) fn apply_declines(&mut self, Declines { titles, cards }: Declines) -> Result<()> {
         let r = current(self)?;
         r.continuing_picks = false;
         for id in titles {

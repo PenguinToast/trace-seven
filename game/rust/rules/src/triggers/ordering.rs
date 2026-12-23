@@ -39,6 +39,19 @@ impl Facts for Context<'_> {
     fn facedown_archive(&self) -> bool {
         self.game.corp.discard.iter().any(|p| !p.faceup)
     }
+    fn visible_archive_install(&self) -> bool {
+        self.game
+            .corp
+            .discard
+            .iter()
+            .any(|p| p.faceup && self.game.install_destinations(p).next().is_some())
+    }
+    fn installed_corp_card(&self) -> bool {
+        self.game.corp_targets().next().is_some()
+    }
+    fn can_offer_run(&self, target: trace7_cards::Target) -> bool {
+        crate::runner::can_offer_run(self.game, target)
+    }
     fn has_hq_or_facedown_archive(&self) -> bool {
         !self.game.corp.hand.is_empty() || self.game.corp.discard.iter().any(|p| !p.faceup)
     }
@@ -97,6 +110,10 @@ impl Facts for Context<'_> {
         self.source.agenda
     }
 
+    fn agenda_counter_income(&self) -> bool {
+        self.game.agenda_counter_income().next().is_some()
+    }
+
     fn can_charge(&self) -> bool {
         self.game.rig.iter().any(|p| p.power > 0)
     }
@@ -105,8 +122,8 @@ impl Facts for Context<'_> {
         crate::runner::unused_memory(self.game)
     }
 
-    fn installed_ice(&self) -> usize {
-        self.game.servers.iter().map(|s| s.ice.len()).sum()
+    fn can_exchange_ice(&self) -> bool {
+        self.game.available_exchange(self.source.uid).is_some()
     }
 
     fn rezzed_ice_count(&self) -> usize {
@@ -312,6 +329,12 @@ impl Facts for Context<'_> {
             .run
             .as_ref()
             .is_some_and(|run| run.source == Some(self.source.uid))
+    }
+    fn attempted_stop(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| r.stopped_once)
+    }
+    fn attacked_root_size(&self) -> usize {
+        self.game.attacked_root_size()
     }
     fn unused_in_run(&self) -> bool {
         self.game

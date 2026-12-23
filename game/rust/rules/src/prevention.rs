@@ -666,19 +666,15 @@ impl Game {
         // Repeat work is queued below damage reactions, even when a reaction
         // itself opens a new decision or causes another damage batch.
         let before = self.queue.len();
-        let report = if pending.remaining == 0 {
-            Default::default()
-        } else {
-            let selected: &[Uid] = pending
-                .selection
-                .as_ref()
-                .map_or(chosen.as_slice(), |selection| &selection.cards);
-            let (report, hit) = self.suffer_damage_with(
-                pending.remaining,
-                pending.kind,
-                selected,
-                pending.formula,
-            )?;
+        // A fully prevented hit still resolves under its original cause.
+        // Only suffered damage fires listeners or moves cards out of grip.
+        let selected: &[Uid] = pending
+            .selection
+            .as_ref()
+            .map_or(chosen.as_slice(), |selection| &selection.cards);
+        let (report, hit) =
+            self.suffer_damage_with(pending.remaining, pending.kind, selected, pending.formula)?;
+        if pending.remaining > 0 {
             if self.winner.is_some() {
                 return Ok(());
             }
@@ -712,8 +708,7 @@ impl Game {
                 })?;
                 self.queue.defer_last(before);
             }
-            report
-        };
+        }
         match pending.after {
             After::Ice { row } => {
                 run::after_damage(self, pending.source.ok_or("Missing ice")?, row, &report)?

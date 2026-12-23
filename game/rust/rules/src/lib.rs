@@ -17,6 +17,7 @@ mod disclosure;
 mod eligibility;
 pub mod heist;
 mod held;
+mod install_plan;
 mod interchangeable;
 mod lockdown;
 pub mod mission;

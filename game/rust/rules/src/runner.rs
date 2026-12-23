@@ -48,6 +48,7 @@ pub use install::{
 };
 pub(crate) use reactions::{agenda_accessed, bypassed};
 pub(crate) use returns::has_install;
+pub(crate) use routes::can_offer as can_offer_run;
 pub use routes::{choose_run, targets};
 
 use crate::{
@@ -570,16 +571,13 @@ pub enum Pending {
         source: Uid,
         first: Uid,
     },
-    SwapForVirus {
-        source: Uid,
-        first: Option<Uid>,
-    },
     SwapAdjacent {
         source: Uid,
         ice: Uid,
     },
     Swap {
         source: Uid,
+        terms: trace7_cards::selection::ExchangeTerms,
         first: Option<Uid>,
     },
     Route {
@@ -1090,6 +1088,17 @@ pub(crate) fn subtype_choice(name: &'static str) -> Action {
     Action::Runner(Choice::Subtype(name.into()))
 }
 
+fn grant_encounter_subtype(g: &mut Game, source: Uid, ice: Uid, name: &'static str) -> Result<()> {
+    let run = g
+        .run
+        .as_mut()
+        .filter(|r| r.ice == Some(ice))
+        .ok_or(INVALID)?;
+    run.added_types.push((source, ice, name.into()));
+    g.record_type_grant(ice, source, Some(name));
+    Ok(())
+}
+
 fn class_choices(types: &[trace7_cards::Class]) -> impl Iterator<Item = Action> + '_ {
     types.iter().filter_map(|c| c.subtype()).map(subtype_choice)
 }
@@ -1307,7 +1316,6 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             | Pending::Grip { .. }
             | Pending::MarkIce { .. }
             | Pending::SwapPassed { .. }
-            | Pending::SwapForVirus { .. }
             | Pending::SwapAdjacent { .. }
             | Pending::Swap { .. } => reactions::options(g, pending, out),
             Pending::ShuffleCopy { .. }
@@ -1397,7 +1405,6 @@ pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
             | Pending::SpendVirus(_)
             | Pending::MarkIce { .. }
             | Pending::SwapAdjacent { .. }
-            | Pending::SwapForVirus { first: Some(_), .. }
             | Pending::Swap { first: Some(_), .. }
             | Pending::Charge {
                 optional: false, ..
@@ -1602,7 +1609,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     let class = chosen_class(&PAINT_TYPES, select)?;
                     if !g.runner_state.painted.contains(&(ice, class)) {
                         g.runner_state.painted.push((ice, class));
-                        g.record_type_grant(ice, source, true);
+                        g.record_type_grant(ice, source, None);
                     }
                     finish(g)
                 }
@@ -1612,15 +1619,13 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 let Choice::Subtype(name) = choice else {
                     return Err(INVALID);
                 };
-                if !g.ice_subtypes().contains(&name.as_ref()) {
-                    return Err(INVALID);
-                }
-                let run = g.run.as_mut().ok_or(INVALID)?;
-                if run.ice != Some(ice) {
-                    return Err(INVALID);
-                }
-                run.added_types.push((source, ice, name.clone()));
-                g.record_type_grant(ice, source, true);
+                let subtype = g
+                    .ice_subtypes()
+                    .iter()
+                    .copied()
+                    .find(|ty| *ty == name.as_ref())
+                    .ok_or(INVALID)?;
+                grant_encounter_subtype(g, source, ice, subtype)?;
                 finish(g)
             }
             Pending::Reward { source } => {
@@ -1972,7 +1977,6 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             | Pending::Grip { .. }
             | Pending::MarkIce { .. }
             | Pending::SwapPassed { .. }
-            | Pending::SwapForVirus { .. }
             | Pending::SwapAdjacent { .. }
             | Pending::Swap { .. } => reactions::resume(g, pending, choice),
             Pending::ShuffleCopy { .. }
@@ -2544,13 +2548,10 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             )
         }
         RunnerEffect::AddEncounterSubtype(class) => {
-            let Some(run) = g.run.as_mut() else {
+            let Some(ice) = g.run.as_ref().and_then(|run| run.ice) else {
                 return Ok(());
             };
-            let Some(ice) = run.ice else { return Ok(()) };
-            let name = class.subtype().ok_or(INVALID)?;
-            run.added_types.push((uid, ice, name.into()));
-            Ok(())
+            grant_encounter_subtype(g, uid, ice, class.subtype().ok_or(INVALID)?)
         }
         RunnerEffect::DeclareClass(types) => {
             interrupt(g, Pending::DeclareClass { source: uid, types })
@@ -2622,23 +2623,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::OptionalAccessCredits => reactions::access_credits(g, uid),
         RunnerEffect::OptionalInstall => reactions::grip(g, uid, false),
         RunnerEffect::InstallHardwareOrResource => reactions::grip(g, uid, true),
-        RunnerEffect::TakeAndTrashAt { minimum, draw } => {
-            if p.credits >= minimum {
-                g.effects(
-                    Runner,
-                    uid,
-                    &[Effect::TakeAll, Effect::TrashSelf, Effect::Draw(draw)],
-                )?;
-            }
-            Ok(())
-        }
-        RunnerEffect::SwapForVirus => interrupt(
-            g,
-            Pending::SwapForVirus {
-                source: uid,
-                first: None,
-            },
-        ),
         RunnerEffect::SwapPassedIce => reactions::swap_passed(g, uid),
         RunnerEffect::SwapIce => reactions::swap(g, uid),
         RunnerEffect::ApproachBypass(accepted) => {

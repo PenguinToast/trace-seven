@@ -331,7 +331,7 @@ impl Match {
                 side,
                 game.menu(side),
             );
-            view["actions"] = timing.player_menu(game, side, &mut offers);
+            timing.expose_menu(game, side, &mut view, &mut offers);
         }
         if self.winner.is_none()
             && let Some(hints) = hints::explain(&view, game.trusted_game())

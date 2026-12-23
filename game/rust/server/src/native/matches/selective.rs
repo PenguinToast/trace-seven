@@ -22,12 +22,36 @@ pub(super) fn position(
         hq["ice"] = json!([ice, "interrupt_0"]);
         hq["root"] = json!([{"id":"midway_station_grid","rezzed":true}]);
     }
+    let setup = puzzle(hq, rig, credits, overclock);
+    let mut game = ManualMatch::from_puzzle(&setup).unwrap();
+    if overclock {
+        game.set_manual_funding([false, true]);
+    }
+    approach(game, ice, overclock)
+}
+
+pub(super) fn midway(ice: &str, rig: Value, credits: i16, archived: bool) -> ManualMatch {
+    let hq = json!({"id":"hq","ice":[ice],"root":[{"id":"midway_station_grid","rezzed":true}]});
+    let mut setup = puzzle(hq, rig, credits, false);
+    let mut game = if archived {
+        setup["solutionPool"] = 8.into();
+        setup["solutionVersion"] = 10.into();
+        ManualMatch::from_recorded_puzzle(&setup)
+    } else {
+        ManualMatch::from_puzzle(&setup)
+    }
+    .unwrap();
+    game.set_manual_funding([false, true]);
+    approach(game, ice, false)
+}
+
+fn puzzle(hq: Value, rig: Value, credits: i16, overclock: bool) -> Value {
     let event = if overclock {
         "overclock"
     } else {
         "sure_gamble"
     };
-    let mut game = ManualMatch::from_puzzle(&json!({
+    json!({
         "id":"quoted", "side":"runner", "clicks":3,
         "target":{"kind":"steal","card":"offworld_office"},
         "corp":{"identity":"the_syndicate_profit_over_principle","credits":6,
@@ -35,11 +59,10 @@ pub(super) fn position(
         "runner":{"identity":"the_catalyst_convention_breaker","credits":credits,
                   "hand":[event],"deck":["creative_commission"]},
         "rig":rig, "servers":[hq]
-    }))
-    .unwrap();
-    if overclock {
-        game.set_manual_funding([false, true]);
-    }
+    })
+}
+
+fn approach(mut game: ManualMatch, ice: &str, overclock: bool) -> ManualMatch {
     for _ in 0..40 {
         let g = game.trusted_game();
         let actor = g.side;

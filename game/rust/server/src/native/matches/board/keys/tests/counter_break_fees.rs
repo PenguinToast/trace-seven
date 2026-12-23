@@ -1,0 +1,227 @@
+//! The counter-only unit tests cover legal amounts and exact debits.
+//! Submit the browser's authenticated choices and verify that both seats
+//! can also follow each individual break after the next payment resumes.
+use super::*;
+use crate::native::matches::{
+    board,
+    events::{Events, Slots},
+    plan::Request,
+    selective::{binding, midway, restore},
+};
+use serde_json::Value;
+use trace7_live::manual::Activity;
+
+fn revolver() -> Value {
+    json!({"id":"revolver","counters":{"power":3}})
+}
+
+fn offer(m: &Match, game: &ManualMatch, accept: impl Fn(&Value) -> bool) -> Value {
+    let menu = board::menu(m, game, Runner);
+    menu.iter()
+        .find(|v| accept(v))
+        .unwrap_or_else(|| panic!("no choice in {menu:?}"))
+        .clone()
+}
+
+fn plan(game: &ManualMatch, offer: &Value, indices: &[usize]) -> Value {
+    let view = board::view(game, Runner);
+    let target = offer.get("breakQuote").unwrap_or(&offer["paidSub"]);
+    let ice = view["servers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["ice"].as_array().unwrap())
+        .find(|i| i["uid"] == target["ice"])
+        .unwrap();
+    let rows = indices
+        .iter()
+        .map(|&i| ice["subs"][i]["rowId"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    let key = offer["key"].as_str().unwrap();
+    json!({"key":format!("break/{key}"), "breakPlan":{"ice":ice["uid"],"subs":rows}})
+}
+
+fn play(m: &mut Match, game: &mut ManualMatch, request: &Value) -> Vec<Value> {
+    let choice = Request::parse(Runner, request)
+        .unwrap()
+        .resolve(m, game, Runner)
+        .unwrap();
+    let menu = board::menu(m, game, Runner);
+    let kind = menu[choice.index]["kind"].as_str().unwrap();
+    let slots = Slots::capture(game);
+    game.begin_recording();
+    choice.apply(game, Runner).unwrap();
+    m.head += 1;
+
+    let at = binding(game);
+    let (bytes, _) = at
+        .save_step(game, game.trusted_game().activity(), None)
+        .unwrap();
+    let frame = at.open_step(&bytes, None).unwrap();
+    let (saved, activity) = at.resume_step::<Activity>(&frame).unwrap();
+    *game = saved;
+    let mut events = Events::derive(game, &activity);
+    events.bind_slots(&slots);
+    let [corp, runner] = [Corp, Runner].map(|seat| {
+        let mut view = board::view(game, seat);
+        events.project(game, seat, Runner, kind, &mut view);
+        view["events"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| e["kind"] == "run" && e["break"].is_object())
+            .map(|e| e["break"].clone())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(corp, runner);
+    corp
+}
+
+fn activate(m: &mut Match, game: &mut ManualMatch, offer: &Value) -> Vec<Value> {
+    play(m, game, &json!({"key":offer["key"]}))
+}
+
+fn full(a: &Value) -> bool {
+    a["dynamic"] == "auto-pump-and-break"
+}
+
+#[test]
+fn a_scripted_break_cannot_commit_an_affordable_prefix_of_an_unaffordable_plan() {
+    let m = fixture();
+    for credits in [1, 2] {
+        let game = midway("rototurret", json!([revolver()]), credits, false);
+        let one = offer(&m, &game, |v| v["abilityMode"] == "power");
+        let request = plan(&game, &one, &[0, 1]);
+        let choice = Request::parse(Runner, &request)
+            .unwrap()
+            .resolve(&m, &game, Runner)
+            .unwrap();
+        assert_eq!(choice.check_scripted(&game, Runner).is_ok(), credits == 2);
+        let g = game.trusted_game();
+        assert_eq!(g.runner.credits, credits);
+        assert_eq!(g.rig[0].power, 3);
+    }
+}
+
+#[test]
+fn both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice() {
+    for automatic in [false, true] {
+        let mut m = fixture();
+        let game = midway(
+            "rototurret",
+            json!([revolver(), {"id":"ghost_runner","counters":{"credit":1}}]),
+            2,
+            false,
+        );
+        let action = if automatic {
+            let all = offer(&m, &game, full);
+            assert_eq!(all["creditCost"], 2);
+            json!({"key":all["key"]})
+        } else {
+            let one = offer(&m, &game, |v| v["abilityMode"] == "power");
+            assert_eq!(one["creditCost"], 1);
+            plan(&game, &one, &[0, 1])
+        };
+        let mut game = restore(&game);
+        assert!(play(&mut m, &mut game, &action).is_empty());
+        for mode in [0, 1] {
+            assert_eq!(game.view(Runner).unwrap()["funding"]["cost"], 1);
+            let payment = offer(&m, &game, |v| v["mode"] == mode);
+            let events = activate(&mut m, &mut game, &payment);
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0]["source"]["id"], "revolver");
+            assert_eq!(events[0]["indices"], json!([mode]));
+        }
+        let g = game.trusted_game();
+        assert_eq!(g.runner.credits, 1);
+        assert_eq!(g.rig[0].power, 1);
+        assert!(
+            g.runner
+                .discard
+                .iter()
+                .any(|p| p.id.name() == "ghost_runner")
+        );
+    }
+}
+
+#[test]
+fn the_previous_power_key_expires_after_e3_spends_the_last_credit() {
+    let mut m = fixture();
+    let mut game = midway(
+        "tsurugi",
+        json!([revolver(), "e3_feedback_implants"]),
+        4,
+        false,
+    );
+    let pump = offer(&m, &game, |v| v["dynamic"] == "pump");
+    activate(&mut m, &mut game, &pump);
+    let power = offer(&m, &game, |v| v["abilityMode"] == "power");
+    let original = plan(&game, &power, &[0, 2]);
+    let stale = plan(&game, &power, &[2]);
+    let events = play(&mut m, &mut game, &original);
+    assert_eq!(events[0]["indices"], json!([0]));
+    assert_eq!(game.trusted_game().runner.credits, 1);
+    let e3 = offer(&m, &game, |v| v["answer"] == true);
+    let interrupt = plan(&game, &e3, &[1]);
+    let events = play(&mut m, &mut game, &interrupt);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["source"]["id"], "e3_feedback_implants");
+    assert_eq!(events[0]["indices"], json!([1]));
+    assert!(
+        Request::parse(Runner, &stale)
+            .unwrap()
+            .resolve(&m, &game, Runner)
+            .is_err()
+    );
+    assert_eq!(game.trusted_game().runner.credits, 0);
+    assert_eq!(game.trusted_game().rig[0].power, 2);
+}
+
+#[test]
+fn audrey_projects_one_break_batch_per_selected_virus_payment_after_restore() {
+    let mut m = fixture();
+    let mut game = midway(
+        "spiderweb",
+        json!([
+            {"id":"audrey_v2","counters":{"virus":2}}, {"id":"hivemind","counters":{"virus":1}}
+        ]),
+        2,
+        false,
+    );
+    let pump = offer(&m, &game, |v| v["gripPump"].is_number());
+    assert!(pump["gripBreak"].is_null());
+    activate(&mut m, &mut game, &pump);
+    let card = offer(&m, &game, |v| v["pickPurpose"] == "trash");
+    activate(&mut m, &mut game, &card);
+    let all = offer(&m, &game, full);
+    assert_eq!(all["creditCost"], 2);
+    assert_eq!(all["breakCounter"]["count"], 2);
+    assert!(activate(&mut m, &mut game, &all).is_empty());
+    for (source, batch) in [("audrey_v2", json!([0, 1])), ("hivemind", json!([2]))] {
+        let payment = offer(&m, &game, |v| v["id"] == source);
+        let events = activate(&mut m, &mut game, &payment);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["source"]["id"], "audrey_v2");
+        assert_eq!(events[0]["indices"], batch);
+    }
+    let g = game.trusted_game();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!((g.rig[0].virus, g.rig[1].virus), (1, 0));
+}
+
+#[test]
+fn an_older_pool_signs_and_resumes_the_current_total_price() {
+    let mut m = fixture();
+    let game = midway("rototurret", json!([revolver()]), 2, true);
+    assert_eq!(game.trusted_game().pool_version, 8);
+    let all = offer(&m, &game, full);
+    assert_eq!(all["creditCost"], 2);
+    let mut game = restore(&game);
+    assert_eq!(offer(&m, &game, full), all);
+    let events = activate(&mut m, &mut game, &all);
+    assert_eq!(events.len(), 2);
+    let g = game.trusted_game();
+    assert_eq!(g.pool_version, 8);
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.rig[0].power, 1);
+}

@@ -918,17 +918,47 @@ fn retained_breakers_fund_the_install_after_program_replacement() {
 
 #[test]
 fn run_start_threshold_pays_out_and_trashes_before_drawing() {
+    use crate::{Occurrence, Pool};
     let mut g = table();
     let uid = play(&mut g, "side_hustle");
     assert_eq!(g.piece(uid).unwrap().credits, 1);
     advance(&mut g);
     g.piece_mut(uid).unwrap().credits = 5;
     let (hand, credits) = (g.runner.hand.len(), g.runner.credits);
+    g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     assert_eq!(g.runner.hand.len(), hand + 1);
     assert_eq!(g.runner.credits, credits + 6);
     assert_eq!(g.runner.discard.last().unwrap().uid, uid);
     assert!(g.run.is_some());
+    let effects: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter(|e| match &e.fact {
+            Occurrence::Credits(t) => {
+                matches!(t.pool, Pool::Payout { card, .. } if card.uid == uid)
+            }
+            Occurrence::Trash { card, .. } => card.uid == uid,
+            Occurrence::Draw { side: Runner, .. } => true,
+            _ => false,
+        })
+        .collect();
+    assert_eq!(effects.len(), 3);
+    let Occurrence::Credits(payout) = &effects[0].fact else {
+        panic!("missing payout")
+    };
+    assert_eq!(payout.delta, 6);
+    assert!(matches!(payout.pool, Pool::Payout { remaining: 0, .. }));
+    assert!(matches!(effects[1].fact, Occurrence::Trash { .. }));
+    assert!(matches!(effects[2].fact, Occurrence::Draw { .. }));
+    let cause = effects[0].origin;
+    assert_eq!(cause.cause.source().unwrap().uid, uid);
+    assert!(
+        effects
+            .iter()
+            .all(|e| e.origin.invocation == cause.invocation)
+    );
 }
 
 #[test]

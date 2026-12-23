@@ -37,6 +37,14 @@ impl ManualMatch {
         out.clear();
         write_offer(&self.game, action, out);
     }
+
+    /// Persist only the elected commitment, independently of live menu
+    /// identity and presentation fields.
+    pub fn write_payment_v1(&self, out: impl Write) -> Option<()> {
+        let terms = self.game.payment_v1()?;
+        ciborium::into_writer(&terms, out).expect("typed payment commitment");
+        Some(())
+    }
 }
 
 /// Private previews of paid windows use the exact same encoding as live
@@ -180,20 +188,19 @@ impl Binding<'_> {
             Mode::Playback => p.game.bind_recording(self.seed, self.formats),
         }
         .map_err(|_| Failure::Unsupported)?;
-        let mut menu = Vec::new();
-        if matches!(mode, Mode::Resume) && p.game.winner.is_none() {
-            menu = p.game.actions();
-            if menu.is_empty() {
+        let game = if matches!(mode, Mode::Resume) && p.game.winner.is_none() {
+            let live = ManualMatch::interactive(*p.game);
+            if live.menu.is_empty() {
                 return Err(Failure::Corrupt);
             }
-        }
-        Ok((
+            live
+        } else {
             ManualMatch {
                 game: *p.game,
-                menu,
+                menu: Vec::new(),
                 revision: p.decision,
-            },
-            p.annotation,
-        ))
+            }
+        };
+        Ok((game, p.annotation))
     }
 }

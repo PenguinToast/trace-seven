@@ -84,6 +84,9 @@ impl Board<'_> {
             }
         }
         decision.write(&mut out);
+        if let Some(menu) = menu {
+            expose_order(g, seat, &mut out, menu.iter());
+        }
         out
     }
 

@@ -3,7 +3,7 @@
 use super::super::tests::starter;
 use super::*;
 use Side::{Corp, Runner};
-use trace7_rules::{Uid, runner::memory};
+use trace7_rules::runner::{Choice, Pending, memory};
 
 const SEED: &str = "program-reviews";
 
@@ -360,6 +360,41 @@ fn a_program_cannot_replace_its_only_host_even_in_manual_windows() {
         assert!(board(&m, Runner)["programInstall"].is_null());
         assert!(installed(&m, incoming));
         assert_eq!(m.game.piece(incoming).unwrap().host, Some(host));
+    }
+}
+
+#[test]
+fn an_install_cannot_spend_hosted_credits_that_leave_with_the_replaced_program() {
+    let mut m = table(&["muse", "sahasrara"], &["cleaver"]);
+    let host = m.game.rig[0].uid;
+    let bank = m.game.rig[1].uid;
+    m.game.rig[1].host = Some(host);
+    m.game.rig[1].credits = 2;
+    let incoming = m.game.runner.hand[0].uid;
+    m.game.runner.credits = 3;
+    m.set_manual_funding([false, true]);
+    m.menu = m.game.actions();
+    let i = install(&m, incoming);
+    m.apply_review(Runner, m.revision(), i, None).unwrap();
+
+    // Keeping the host leaves an actual payment choice.
+    let mut keep = reopen(&m);
+    replace(&mut keep, &[]);
+    assert!(keep.game.funding.is_some());
+    assert!(installed(&keep, bank));
+
+    // Naming the host is sufficient. The child isn't an available account
+    // even when the Runner doesn't name that program separately.
+    for selected in [&[host][..], &[host, bank][..]] {
+        let mut branch = reopen(&m);
+        replace(&mut branch, selected);
+        assert!(
+            branch.game.funding.is_none(),
+            "{selected:?} unexpectedly offered a split"
+        );
+        assert!(installed(&branch, incoming));
+        assert!(trashed(&branch, host) && trashed(&branch, bank));
+        assert_eq!(branch.game.runner.credits, 0);
     }
 }
 

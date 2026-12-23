@@ -147,8 +147,8 @@ fn compare(case: Case, out: &mut impl Write) -> TestResult {
                     if let Some(control) = &case.control {
                         control.submit(m, &game, &mut timing, &mut views, choices.as_slice())?;
                     }
-                } else if let Some(offers) = views[by as usize]["actions"].as_array_mut() {
-                    views[by as usize]["actions"] = timing.player_menu(&game, by, offers);
+                } else if let Some(offers) = views[by as usize]["actions"].take().as_array_mut() {
+                    timing.expose_menu(&game, by, &mut views[by as usize], offers);
                 }
                 offsets = views;
                 let mut frames = offsets.clone();

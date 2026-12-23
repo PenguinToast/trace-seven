@@ -8,6 +8,65 @@ pub(crate) const CARDS: crate::Definitions = &[
         "shred",
         &Definition {
             play: &[Effect::StartRun(Run::ANY)],
+            reactions: &[Reaction {
+                quote: Some(|g| {
+                    use crate::reactions::Quote;
+                    let n = g.attacked_root_size();
+                    if n == 0 {
+                        return Quote::text("Empty root. The Corp can end the run for free.");
+                    }
+                    if n > g.hq_size() {
+                        return Quote::text("Too few HQ cards for the Corp to pay. Keep running.");
+                    }
+                    let key = if n == 1 {
+                        "To end the run, Corp must reveal and trash {0} random card from HQ."
+                    } else {
+                        "To end the run, Corp must reveal and trash {0} random cards from HQ."
+                    };
+                    Quote {
+                        parts: smallvec::smallvec![Number(key, n as i32)],
+                        income: None,
+                        review: None,
+                    }
+                }),
+                ..Reaction::when(Event::WouldEndRun, |g| g.own_run() && !g.attempted_stop())
+            }],
+            triggers: &[when(Event::WouldEndRun, |ctx| {
+                use crate::ability::Text::Nested;
+                let Ok(n) = u16::try_from(ctx.attacked_root_size) else {
+                    return Decision::Apply(|g| g.prevent_run_end());
+                };
+                let (prompt, pay) = if n == 0 {
+                    (
+                        Prompt::Message(Source(
+                            "The root is empty. {0} costs you no HQ cards. Let the run end?",
+                        )),
+                        Key("Let the run end"),
+                    )
+                } else {
+                    let unit = if n == 1 {
+                        "{0} random HQ card"
+                    } else {
+                        "{0} random HQ cards"
+                    };
+                    (
+                        Prompt::MessageAndSource(
+                            "Reveal and trash {0} to get past {1}? That’s one card for each in the root.",
+                            Number(unit, n.into()),
+                        ),
+                        Nested("Reveal and trash {0}", unit, Some(n.into())),
+                    )
+                };
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt,
+                    yes: Branch::new(Answer::AnswerWith(pay), |_| Ok(()))
+                        .revealing_and_trashing_hq(n),
+                    no: Branch::new(Answer::AnswerWith(Key("Let the run continue")), |g| {
+                        g.prevent_run_end()
+                    }),
+                })
+            })],
             run_notes: crate::RunNotes {
                 first_stop_price: Some("First Corp stop"),
                 ..crate::RunNotes::CHOOSE

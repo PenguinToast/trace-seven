@@ -12,6 +12,7 @@ pub(crate) const fn campaign_order<const AMOUNT: i16, const DRAW: u8>() -> crate
         event: crate::Event::TurnStarted,
         eligible: |g| g.credits() > 0,
         available: |_| true,
+        decline_when_unavailable: false,
         hint: |g| {
             if g.credits() > AMOUNT {
                 return Some(Hint::FIXED);

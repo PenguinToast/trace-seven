@@ -72,7 +72,8 @@
       43
     ],
     "rust": [
-      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break"
+      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice"
     ],
     "digest": "0e0206cac4f24ac2325b0c16"
   },
@@ -84,7 +85,8 @@
       49
     ],
     "rust": [
-      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break"
+      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice"
     ],
     "params": [
       {
@@ -116,7 +118,8 @@
       56
     ],
     "rust": [
-      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break"
+      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice"
     ],
     "params": [
       {
@@ -158,7 +161,8 @@
       87
     ],
     "rust": [
-      "rules/src/run/tests/programs/fees.rs::extra_break_payment_stops_the_unaffordable_counter_plan"
+      "rules/src/run/tests/programs/fees.rs::extra_break_payment_stops_the_unaffordable_counter_plan",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::the_previous_power_key_expires_after_e3_spends_the_last_credit"
     ],
     "digest": "67bfad8117c3c9b01138039a"
   },
@@ -177,7 +181,8 @@
       97
     ],
     "rust": [
-      "rules/src/run/tests/programs/fees.rs::audited_virus_batches_reopen_with_distinct_targets"
+      "rules/src/run/tests/programs/fees.rs::audited_virus_batches_reopen_with_distinct_targets",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::audrey_projects_one_break_batch_per_selected_virus_payment_after_restore"
     ],
     "digest": "433f3a42f37088efdfe37835"
   },
@@ -189,7 +194,8 @@
       20
     ],
     "rust": [
-      "rules/src/run/tests/programs/fees.rs::audited_virus_batches_reopen_with_distinct_targets"
+      "rules/src/run/tests/programs/fees.rs::audited_virus_batches_reopen_with_distinct_targets",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::audrey_projects_one_break_batch_per_selected_virus_payment_after_restore"
     ],
     "params": [
       {
@@ -255,7 +261,8 @@
       20
     ],
     "rust": [
-      "rules/src/run/tests/programs/fees.rs::archived_full_break_quotes_the_actual_cost_after_resume"
+      "rules/src/run/tests/programs/fees.rs::archived_full_break_quotes_the_actual_cost_after_resume",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::an_older_pool_signs_and_resumes_the_current_total_price"
     ],
     "change": "New activations on an earlier pool now quote both Midway charges up front and pay each charge once.",
     "digest": "03331087147a81409b1bf969"

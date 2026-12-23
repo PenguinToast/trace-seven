@@ -208,14 +208,10 @@ fn touch_ups_can_stop_after_shuffling_one_of_two_eligible_programs() {
     if b.game.actions().contains(&Action::Select(wall)) {
         select(&mut b, wall);
     }
-    let Some(crate::Effect::Inspect(step)) = b.game.prompt.map(|p| p.effect) else {
-        panic!("missing inspection")
-    };
-    let program = crate::effects::inspect::types(step)
-        .iter()
-        .position(|&kind| kind == crate::Kind::Program)
-        .unwrap();
-    exact(&mut b, Action::CorpChoice(Choice::Amount(program as i16)));
+    exact(
+        &mut b,
+        Action::CorpChoice(Choice::Type(crate::Kind::Program)),
+    );
     select(&mut b, mimic);
     decline(&mut b);
     assert_eq!(piece(&b, wall).advancement, 2);

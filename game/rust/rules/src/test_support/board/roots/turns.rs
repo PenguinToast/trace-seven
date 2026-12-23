@@ -235,14 +235,7 @@ fn prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_tar
                 let choice = if predict {
                     Choice::Predict(kind)
                 } else {
-                    let crate::Effect::Inspect(step) = b.game.prompt.unwrap().effect else {
-                        panic!("missing type declaration")
-                    };
-                    let slot = crate::effects::inspect::types(step)
-                        .iter()
-                        .position(|k| *k == kind)
-                        .unwrap();
-                    Choice::Amount(slot as i16)
+                    Choice::Type(kind)
                 };
                 choose_action(&mut b, Action::CorpChoice(choice));
             } else {

@@ -1125,7 +1125,7 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         .is_some_and(|r| r.phase == Window::SelectAccess)
     {
         if let Choice::SkipFaceup(_) = choice {
-            return g.decline_archives(&[Action::Encounter(choice)]);
+            return g.apply_declines(g.archive_declines(&[Action::Encounter(choice)])?);
         }
         if g.can_order_archives() {
             current(g)?.continuing_picks = true;

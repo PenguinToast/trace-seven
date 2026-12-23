@@ -17,6 +17,8 @@ use tokio_postgres::{GenericClient, Row, Transaction, types::ToSql};
 use trace7_live::manual::{Activity, MAX_DELTAS};
 
 mod cache;
+#[cfg(test)]
+mod payment_tests;
 mod totals;
 
 /// A stored action is interpreted against its actual parent, even across
@@ -70,7 +72,7 @@ struct Facts<C = Command, A = Activity> {
     activity: Option<A>,
     /// Only pending funding has consent that must survive a rules upgrade.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    payment: Option<u128>,
+    payment: Option<PaymentGuard>,
     seek: Offsets,
 }
 
@@ -95,17 +97,20 @@ fn action(decision: Option<&Decision>) -> (Side, &str) {
     decision.map_or((Side::Corp, "opening"), |d| (d.by, d.kind()))
 }
 
-fn payment_guard(game: &ManualMatch) -> Option<u128> {
-    let g = game.trusted_game();
-    let action = g.funding.as_ref()?.committed_action()?;
-    let mut digest = sha2::Sha256::default();
-    // Same named terms as ordinary clicks, including the physical
-    // activation source. Never hash the order of the surrounding menu.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct PaymentGuard {
+    version: u8,
+    digest: u128,
+}
+
+fn payment_guard(game: &ManualMatch) -> Option<PaymentGuard> {
     use sha2::Digest;
-    trace7_live::manual::write_offer(g, action, &mut digest);
-    Some(u128::from_be_bytes(
-        digest.finalize()[..16].try_into().unwrap(),
-    ))
+    let mut digest = sha2::Sha256::default();
+    game.write_payment_v1(&mut digest)?;
+    Some(PaymentGuard {
+        version: 1,
+        digest: u128::from_be_bytes(digest.finalize()[..16].try_into().unwrap()),
+    })
 }
 
 fn boards(game: &ManualMatch) -> [Value; 2] {

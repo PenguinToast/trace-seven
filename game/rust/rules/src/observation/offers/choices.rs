@@ -140,6 +140,7 @@ impl Offer {
             }
             OrderPart(uid, _) => self.target(b, *uid),
             SkipWindow { .. } => self.mode("decline"),
+            Type(kind) => self.mode(kind.name()),
             Amount(amount) => self.amount = Some((*amount).into()),
             Pay(n) => {
                 self.mode("pay");

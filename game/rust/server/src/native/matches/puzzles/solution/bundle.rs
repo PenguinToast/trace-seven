@@ -129,7 +129,11 @@ pub(super) fn record(view: &Value, index: usize, plan: &Map<String, Value>) -> O
 }
 
 impl Step {
-    pub(super) fn selection(&self, game: &ManualMatch, view: &Value) -> Result<BoardChoice> {
+    pub(in super::super) fn selection(
+        &self,
+        game: &ManualMatch,
+        view: &Value,
+    ) -> Result<BoardChoice> {
         let index = self.index(view).ok_or(UNAVAILABLE)?;
         if let super::Command::Pay { remaining, .. } = &self.command {
             if self.bundle.is_some() {
@@ -148,7 +152,7 @@ impl Step {
             .map(
                 |copy| copy.resolve(view),
                 |m| {
-                    if m.get("bundle").is_some() {
+                    if m.get("bundle").is_some() || m.get("resumeTiming").is_some() {
                         return None;
                     }
                     Step::deserialize(m).ok()?.resolve(view)
@@ -218,4 +222,56 @@ fn a_recorded_encounter_order_resolves_each_duplicate_copy_against_the_new_offer
         panic!("lost the ordered group");
     };
     assert_eq!(keys, ["8.2", "8.0", "8.1"]);
+}
+
+#[test]
+fn archives_bundle_round_trips_tool_titles_and_both_identical_discards_without_live_keys() {
+    use serde_json::json;
+    let mut view = json!({
+        "side":"runner",
+        "corp":{"discard":[
+            {"id":"hedge_fund","uid":"a"},{"id":"hedge_fund","uid":"b"},
+            {"id":"project_atlas","uid":"c"},{"id":"offworld_office","uid":"d"}
+        ]},
+        "actions":[
+            {"kind":"choice","mode":"skip-faceup","accessSource":"archives_interface","key":"5.0"},
+            {"kind":"choice","mode":"skip-faceup","accessSource":"film_critic","key":"5.1"},
+            {"kind":"choice","pickPurpose":"access","id":"hedge_fund","card":"a","key":"5.2"},
+            {"kind":"choice","pickPurpose":"access","id":"hedge_fund","card":"b","key":"5.3"},
+            {"kind":"choice","pickPurpose":"access","id":"project_atlas","card":"c","key":"5.4"},
+            {"kind":"choice","pickPurpose":"access","id":"offworld_office","card":"d","key":"5.5"}
+        ]
+    });
+    let plan = json!({"pickKeys":["5.0","5.1","5.2","5.3","5.4"]});
+    let recorded = record(&view, 0, plan.as_object().unwrap()).unwrap();
+    assert!(!recorded.to_string().contains("5."));
+    let bundle: Selection = serde_json::from_value(recorded).unwrap();
+    for (i, a) in view["actions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        a["key"] = format!("9.{i}").into();
+        a["labelMessage"] = json!({"key":"reworded"});
+    }
+    view["actions"].as_array_mut().unwrap().reverse();
+    let resolve = |v: &Value| {
+        bundle.map(
+            |copy| copy.resolve(v),
+            |m| {
+                let i = Step::deserialize(m).ok()?.resolve(v)?;
+                v["actions"][i]["key"].as_str().map(str::to_owned)
+            },
+        )
+    };
+    let Some(Selection::PickKeys(keys)) = resolve(&view) else {
+        panic!("lost the portable decline")
+    };
+    assert_eq!(keys, ["9.0", "9.1", "9.2", "9.3", "9.4"]);
+    let mut stale = view.clone();
+    stale["actions"][5]["accessSource"] = "film_critic".into();
+    assert!(resolve(&stale).is_none());
+    view["corp"]["discard"][1]["id"] = "offworld_office".into();
+    assert!(resolve(&view).is_none());
 }

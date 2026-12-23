@@ -160,7 +160,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             for modifier in d.modifiers {
                 if let trace7_cards::Modifier::FirstEncounterSubtype(class) = *modifier {
                     g.runner_state.painted.push((uid, class));
-                    g.record_type_grant(uid, g.runner.identity.uid, false);
+                    g.record_type_grant(uid, g.runner.identity.uid, None);
                 }
             }
         }

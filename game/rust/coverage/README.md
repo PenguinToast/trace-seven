@@ -27,6 +27,7 @@ to repeat it locally.
 | Engine outcomes | 188 | 1,218 | 3,292 |
 | Additional audits and card outcomes | 155 | 4,762 | 10,592 |
 | Amount choices and program installs | 48 | 93 | 612 |
+| Choices, timing, ordering, stats, card pools and achievements | 115 | 4,058 | 5,281 |
 
 These groups include explicit changes to resumed gameplay and timing.
 The remaining suites permit open work. A mapping records what a native

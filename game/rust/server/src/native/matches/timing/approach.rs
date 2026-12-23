@@ -148,6 +148,9 @@ impl Timing {
 }
 
 #[cfg(test)]
+mod cases;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use Side::{Corp, Runner};

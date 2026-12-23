@@ -1,6 +1,6 @@
 //! Only the acting seat may supply an observation. The server additionally
 //! authorizes registered list knowledge and a private sample for Skirmish.
-use super::{ManualMatch, Match, Point, Result, Side};
+use super::{ManualMatch, Match, Point, Result, Side, plan::Choice};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use trace7_ai::{Context, List, Memory};
@@ -10,18 +10,19 @@ use trace7_live::manual::{id, observation::Observation};
 pub(super) use trace7_ai::choose;
 
 /// Scripted replies advance the same seat-limited memory as free choices.
-/// A scripted index is authoritative even if the policy would pick differently.
+/// Only its first offer affects policy memory. Keep the full selection for play.
 fn decide(
     view: &Observation,
     saved: &Memory,
     ctx: Context<'_>,
-    scripted: Option<usize>,
-) -> Result<trace7_ai::Decision> {
-    if let Some(index) = scripted {
-        let memory = trace7_ai::memory_after(view, saved, ctx, index)?;
-        Ok(trace7_ai::Decision { index, memory })
+    scripted: Option<Choice>,
+) -> Result<(Choice, Memory)> {
+    if let Some(choice) = scripted {
+        let memory = trace7_ai::memory_after(view, saved, ctx, choice.index)?;
+        Ok((choice, memory))
     } else {
-        trace7_ai::decide(view, saved, ctx)
+        let next = trace7_ai::decide(view, saved, ctx)?;
+        Ok((next.index.into(), next.memory))
     }
 }
 
@@ -30,21 +31,20 @@ fn decide(
 pub(super) fn puzzle_decision(
     game: &ManualMatch,
     memory: &mut Memory,
-    scripted: Option<usize>,
-) -> Result<usize> {
+    scripted: Option<Choice>,
+) -> Result<Choice> {
     let visible = game.observation(game.trusted_game().side)?;
     let ctx = Context {
         level: 2,
         ..Default::default()
     };
-    let next = decide(&visible, memory, ctx, scripted)?;
-    *memory = next.memory;
-    Ok(next.index)
+    let (choice, next) = decide(&visible, memory, ctx, scripted)?;
+    *memory = next;
+    Ok(choice)
 }
 
-#[derive(Debug)]
 pub(super) struct Plan {
-    pub index: usize,
+    pub choice: Choice,
     pub memory: Option<Box<Memory>>,
 }
 
@@ -91,7 +91,7 @@ impl Match {
         let visible = game.observation(side)?;
         if let Some(index) = self.guided_bot(&visible)? {
             return Ok(Plan {
-                index,
+                choice: index.into(),
                 memory: point.memory.clone(),
             });
         }
@@ -121,10 +121,10 @@ impl Match {
         let choose = || decide(&visible, saved, ctx, scripted);
         #[cfg(feature = "native-metrics")]
         let choose = || crate::native::metrics::game::thought(self, side, choose);
-        let next = choose()?;
+        let (choice, memory) = choose()?;
         Ok(Plan {
-            index: next.index,
-            memory: Some(Box::new(next.memory)),
+            choice,
+            memory: Some(Box::new(memory)),
         })
     }
 }

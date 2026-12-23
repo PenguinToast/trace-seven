@@ -1,7 +1,7 @@
 //! Authored opponent plans are separate from the recorded solver moves.
 //! Resolve an authored reply against the current legal menu, or leave
 //! unscripted decisions to Architect on its own seat-limited projection.
-use super::{ARCHIVE, ManualMatch, Match, Point, Result, Side};
+use super::{ARCHIVE, ManualMatch, Match, Point, Result, Side, plan::Choice as BoardChoice};
 use crate::native::puzzles::lines;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -407,18 +407,19 @@ pub(super) fn init(m: &mut Match) -> Result<()> {
 }
 
 impl Match {
-    pub(super) fn puzzle_reply(&mut self, game: &ManualMatch) -> Result<Option<usize>> {
+    pub(super) fn puzzle_reply(&mut self, game: &ManualMatch) -> Result<Option<BoardChoice>> {
         let Some(plan) = &mut self.puzzle_plan else {
             return Ok(None);
         };
         let revision = self.revision.checked_add(1).ok_or(ARCHIVE)?;
         if plan.scripts.iter().any(|s| !s.decisions.is_empty()) {
             // Authored scripts can match a localized prompt key.
-            let view = game.acting_view(game.trusted_game().side).ok_or(ARCHIVE)?;
+            let side = game.trusted_game().side;
+            let view = solution::with_modes(game, side, game.acting_view(side).ok_or(ARCHIVE)?);
             plan.choose(game, &view, revision)
         } else {
             let g = game.trusted_game();
-            Ok(plan.reply(g, game.menu(g.side), revision))
+            Ok(plan.reply(g, game.menu(g.side), revision).map(Into::into))
         }
     }
     pub(super) fn puzzle_branch(&mut self, to: i32, restart: bool) -> Result<()> {

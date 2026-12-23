@@ -4,6 +4,7 @@ use super::*;
 use crate::native::matches::{
     receipts::Anchors,
     selective::{binding, encounter},
+    timing::Timing,
 };
 use trace7_live::manual::{
     Action, Activity, RunChoice,
@@ -14,6 +15,7 @@ use trace7_live::manual::{
 mod agenda_audit;
 mod asset_audit;
 mod avoidance;
+mod cascades;
 mod gain_audit;
 mod history_links;
 mod ice_identity;
@@ -25,6 +27,7 @@ mod program_install;
 mod resource_information;
 mod roots;
 mod runner_events;
+mod stat_changes;
 
 struct Frame {
     seats: [Value; 2],
@@ -44,6 +47,7 @@ impl Frame {
 
 struct Table {
     game: ManualMatch,
+    timing: Option<Timing>,
     frames: Vec<Frame>,
     links: [Anchors; 2],
     tracks: Option<Box<crate::native::matches::timeline::Tracks>>,
@@ -53,6 +57,7 @@ impl Table {
     fn new(game: ManualMatch) -> Self {
         Self {
             game,
+            timing: None,
             frames: Vec::new(),
             links: Default::default(),
             tracks: None,
@@ -60,6 +65,13 @@ impl Table {
     }
     fn position(data: Value) -> Self {
         Self::new(ManualMatch::from_puzzle(&data).unwrap())
+    }
+    /// Capture policy passes in the same checkpoint as the move that caused
+    /// them, as the live timeline does when comparing old and new stats.
+    fn smart(&mut self) {
+        let policy = Timing::smart();
+        policy.configure(&mut self.game);
+        self.timing = Some(policy);
     }
     fn apply(&mut self, a: Action) {
         self.apply_in(a, binding(&self.game));
@@ -77,6 +89,9 @@ impl Table {
         let slots = Slots::capture(game);
         game.begin_recording();
         game.apply(actor, game.revision(), i).unwrap();
+        if let Some(policy) = &mut self.timing {
+            policy.settle_move(game, Some(actor)).unwrap();
+        }
         at.step = game.revision() as u32;
         let (_, frame) = at
             .save_step(game, game.trusted_game().activity(), None)
@@ -124,6 +139,8 @@ impl Table {
                 "resources",
                 "events",
                 "clickChanges",
+                "statChanges",
+                "archivesRevealed",
                 "logMessages",
                 "log",
             ] {

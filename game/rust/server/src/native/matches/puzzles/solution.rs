@@ -17,7 +17,7 @@ const UNAVAILABLE: &str = "This puzzle has no demonstration.";
 
 /// Only for resolving and recording portable actions. Use the normal
 /// projection for every frame sent to a seat or to a replay viewer.
-fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Value {
+pub(super) fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Value {
     if let Some(rows) = view["actions"].as_array_mut() {
         for (row, action) in rows.iter_mut().zip(game.menu(side)) {
             if row["kind"] == "choice"
@@ -73,9 +73,27 @@ pub(super) fn current_ice(view: &Value) -> Option<&Value> {
         .find(|ice| ice["uid"] == uid)
 }
 
+/// Historical puzzle authors could update timing while extending an older line.
+/// Retain the marker on round-trip. Every move resolves under current rules.
+fn resume_timing<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<u8>, D::Error> {
+    match u8::deserialize(d)? {
+        version @ 2..=trace7_live::manual::CURRENT_TIMING => Ok(Some(version)),
+        _ => Err(serde::de::Error::custom("Invalid puzzle timing version")),
+    }
+}
+
 #[derive(serde::Serialize, Deserialize)]
 pub(super) struct Step {
     pub(super) actor: Side,
+    #[serde(
+        rename = "resumeTiming",
+        default,
+        deserialize_with = "resume_timing",
+        skip_serializing_if = "Option::is_none"
+    )]
+    resume_timing: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     bundle: Option<bundle::Selection>,
     credits: Option<i16>,
@@ -350,7 +368,13 @@ impl Command {
                 answer,
             } => {
                 a["kind"] == "choice"
-                    && source.as_ref().is_none_or(focused)
+                    && source.as_ref().is_none_or(|s| {
+                        if mode.as_deref() == Some("skip-faceup") {
+                            s.matches(v, &a["accessSource"], &Value::Null)
+                        } else {
+                            focused(s)
+                        }
+                    })
                     && purpose.as_deref() == a["pickPurpose"].as_str()
                     && *answer == a["answer"].as_bool()
                     && match (amount, server, mode) {
@@ -653,14 +677,14 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
                 Some(p) => p.choose(&game, &view, rev)?,
                 None => None,
             };
-            let i = bot::puzzle_decision(&game, &mut memory, selected)?;
+            let choice = bot::puzzle_decision(&game, &mut memory, selected)?;
             let label = if actor.is_corp() {
                 "Corp decision"
             } else {
                 "Runner decision"
             };
             (
-                i.into(),
+                choice,
                 json!({"kind":"private","actor":actor}),
                 label.into(),
             )

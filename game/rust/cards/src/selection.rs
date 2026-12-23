@@ -63,6 +63,42 @@ pub struct BoardTarget {
     pub unavailable: &'static str,
 }
 
+/// The first selection can be limited to defending ice. In either case,
+/// its partner must be legal in both ice locations, including host slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IceScope {
+    Installed,
+    ProtectingAttackedServer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExchangeTerms {
+    pub first: IceScope,
+    pub viruses: u8,
+    pub once_per_turn: bool,
+}
+
+/// Only the terms and selected copy are needed to resume an exchange.
+/// Localized instructions stay on the printed card.
+#[derive(Debug)]
+pub struct IceExchange {
+    pub terms: ExchangeTerms,
+    pub prompt: &'static str,
+    pub partner: PartnerPrompt,
+    pub hint: Option<&'static str>,
+    pub verb: Option<&'static str>,
+    pub decline: Option<&'static str>,
+}
+
+#[derive(Debug)]
+pub enum PartnerPrompt {
+    Simple(&'static str),
+    ByLocation {
+        rezzed: &'static str,
+        unrezzed: &'static str,
+    },
+}
+
 /// An effect may restrict a search more than a normal install. Some
 /// programs must retain their ordinary ice attachment instead of hosting.
 #[derive(Clone, Copy, Debug)]
@@ -369,8 +405,8 @@ pub const CARD_TYPES: &[trace7_catalog::Kind] = {
     ]
 };
 
-/// Type declarations are menu indexes. Only after a declaration does
-/// the effect bind actual copies from the grip, HQ, or the installed rig.
+/// A declaration identifies a card kind. Only then can the effect bind
+/// actual copies from the grip, HQ or installed rig.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Inspection {
     /// Choose one kind, then reveal the grip to both players.
@@ -398,6 +434,23 @@ pub enum Inspection {
         kind: trace7_catalog::Kind,
         price: i16,
     },
+}
+
+impl Inspection {
+    /// Presentation order may differ, even when two declarations accept
+    /// exactly the same kinds. Persist the selected kind itself.
+    pub fn types(self) -> &'static [trace7_catalog::Kind] {
+        use trace7_catalog::Kind::*;
+        match self {
+            Self::Name(GripMatch::Gain(_)) => &[
+                Event, Resource, Program, Hardware, Asset, Ice, Operation, Upgrade, Agenda,
+                Identity,
+            ],
+            Self::NameInstalled { .. } => &[Event, Hardware, Program, Resource, Identity],
+            Self::Name(_) => CARD_TYPES,
+            _ => &[],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

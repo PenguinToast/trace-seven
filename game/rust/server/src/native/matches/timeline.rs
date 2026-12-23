@@ -566,7 +566,7 @@ impl Match {
         // commits the new memory. A failed or stale choice drops it.
         point.memory = plan.memory;
         let side = game.trusted_game().side;
-        self.advance(tx, game, &point, side, Input::Move(plan.index.into()))
+        self.advance(tx, game, &point, side, Input::Move(plan.choice))
             .await
     }
 

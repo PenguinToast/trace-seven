@@ -1,6 +1,6 @@
 //! A recommendation operates on an existing decision. It cannot grant
 //! permission, waive a cost, or add a target to the underlying offer.
-use crate::{Action, Game, Phase, Side, run, runner};
+use crate::{Action, Event, Game, Phase, Side, Uid, run, runner};
 
 pub struct Automation<'a> {
     game: &'a Game,
@@ -17,12 +17,27 @@ impl Automation<'_> {
         !self.game.manual_windows[seat as usize]
     }
 
+    /// A prior choice can supply a missing target. Defer the source on the
+    /// Smart menu, but keep it in the rules' pending list. A timing change on
+    /// an already open order must never strand the player with no choices.
+    fn useful_order(&self, uid: Uid, event: Event) -> bool {
+        let g = self.game;
+        g.trigger_available(uid, event)
+            || g.order_occurrences()
+                .filter(|&(id, e)| g.trigger_available(id, e))
+                .nth(1)
+                .is_none()
+    }
+
     /// An optional spend may be legal with no productive target. The
     /// player menu can omit it in Smart mode, without changing the decision
     /// seen by a bot, a saved answer, or an explicit hold.
     /// Only the owner sees this menu. Public timing must use the separate
     /// concealed-target check in `smart_ability`.
     pub fn useful_offer(&self, action: &Action) -> bool {
+        if let Some(t) = self.game.ordered_instruction(action) {
+            return self.useful_order(t.source, t.event);
+        }
         let Action::Ability { uid, index } = *action else {
             return true;
         };
