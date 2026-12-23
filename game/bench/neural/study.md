@@ -64234,3 +64234,25 @@ tests passed. Require identical prefixes, identical inputs
 at the intervention and identical complete traces whenever
 the actions agree. On restart verify completed batches and
 retain every published preview.
+
+### E1532. Verify which intended clicks reached actual play
+
+Use `intent_score.py` once all four E1531 shards finish. Hash
+the ordered file names and their content digests before and
+after scoring. Require all 288 preview and continuation
+receipts, all registered starts, each common miss and all eight
+arms. Rebuild the choices and check whether each change of
+trajectory agrees with the recorded opportunity. Count a cap
+as zero wins. For the sensitivity bounds let differing capped
+trajectories take either outcome. Keep shared histories paired.
+
+The 13 contrasts include opening alone versus plain, then six
+per window. These are named versus release and rank, rank
+versus release, named versus plain and best opening, and
+release versus best opening. Use 10,000 draws with the whole
+registration as a unit and check crossed deck families. Retain
+the fitted scenario gain as a selection diagnostic only. A
+rehearsal with the disjoint six-start pilot passed all contrasts
+after fixing the scorer to pass the original preview into the
+join check. All 66 focused checks passed. The main panel is
+still running.

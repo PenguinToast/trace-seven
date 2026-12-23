@@ -1336,6 +1336,8 @@ support a matched comparison.
 - E1531 tests whether a Runner can plan a specific action
   for a later click. It compares following that proposal
   with releasing and switching by rank on the same menus.
+- E1532 checks the paired actions and outcomes of every
+  scheduled E1531 game before estimating the effect of a plan.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
