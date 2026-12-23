@@ -1,8 +1,9 @@
 //! Render the same offer that affordability checks and execution consume.
 use super::*;
+use crate::view::message::draw_warning;
 use trace7_cards::{
     Event,
-    behavior::{Damage, Decision, Detail, Label, Prompt},
+    behavior::{Damage, Decision, Detail, Label, ModeWarning, Prompt},
 };
 
 pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut Value) -> Message {
@@ -11,6 +12,16 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut Value) -> Messa
             .map_or_else(|| msg("this card"), |p| printed(p.id))
     };
     let prompt = match g.decision_for(uid, event) {
+        Ok(Decision::AssignServer) => {
+            let Some(assignment) = g.piece(uid).and_then(|p| definition(p.id)?.assignment) else {
+                return title();
+            };
+            return msg(if g.phase == Phase::Start {
+                assignment.preview
+            } else {
+                assignment.prompt
+            });
+        }
         Ok(Decision::Name { hint, .. }) => {
             v["naming"] = hint.name().into();
             return msg("Name a card");
@@ -19,6 +30,31 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut Value) -> Messa
         _ => return title(),
     };
     match prompt.prompt {
+        Prompt::OneMode(warnings) => {
+            let source = g.piece(uid).map(|p| p.id);
+            let mut rows = Vec::with_capacity(2);
+            for (branch, warning) in [prompt.yes, prompt.no].into_iter().zip(warnings) {
+                let Label::Mode { id, label, .. } = branch.label else {
+                    return title();
+                };
+                let label = Message::from_text(label, source);
+                let mut row = json!({
+                    "mode": id, "label": label.text, "labelMessage": label.fields, "taken": 0
+                });
+                let warning = match warning {
+                    Some(ModeWarning::Draw(n)) => draw_warning(g, n),
+                    Some(ModeWarning::NoTags) if g.runner.tags == 0 => Some(msg("No tags")),
+                    _ => None,
+                };
+                if let Some(warning) = warning {
+                    row["warning"] = warning.text.into();
+                    row["warningMessage"] = warning.fields;
+                }
+                rows.push(row);
+            }
+            v["effectChoices"] = json!({"step":1,"limit":1,"rows":rows});
+            msg("Choose one effect")
+        }
         Prompt::Message(text) => Message::from_text(text, g.piece(uid).map(|p| p.id)),
         Prompt::Source => title(),
         Prompt::NumberAndSource(key, n) => {
@@ -56,6 +92,40 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
                 "effect": Message::from_text(*effect, print).fields,
                 "cost": Message::from_text(*cost, print).fields,
             });
+            row
+        }
+        Label::PreventForClicks {
+            clicks,
+            kind,
+            amount,
+        } => {
+            let cost = number(
+                if clicks == 1 {
+                    "Lose {0} click"
+                } else {
+                    "Lose {0} clicks"
+                },
+                clicks,
+            );
+            let name = match kind {
+                Damage::Core => "core",
+                Damage::Meat => "meat",
+                Damage::Net => "net",
+            };
+            let terms = json!({
+                "cost":cost.fields,
+                "effect":number("Prevent {0}",amount).fields,
+                "prevention":{"amount":amount,"avoids":name},
+            });
+            let mut row = cost.action("choice");
+            row["answer"] = yes.into();
+            row["terms"] = terms;
+            row
+        }
+        Label::PurposeChoice(purpose, label) => {
+            let mut row = Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice");
+            row["answer"] = yes.into();
+            row["pickPurpose"] = purpose.into();
             row
         }
         Label::AnswerWith(label) => {

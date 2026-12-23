@@ -17,6 +17,7 @@ fn sites<'a>(
     p: &'a Piece,
 ) -> impl Iterator<Item = (&'a str, i16)> + 'a {
     g.install_destinations(p)
+        .filter(move |(id, cost)| g.affordable_site(id, spec.price.fee(*cost)))
         .filter(|(id, _)| !spec.remote || !run::central(id))
         .filter(move |(id, _)| {
             !spec.except_attacked || g.run.as_ref().is_none_or(|r| *id != r.server)

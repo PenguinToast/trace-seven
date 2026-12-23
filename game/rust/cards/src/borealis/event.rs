@@ -3,6 +3,14 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "deep_dive",
+        &Definition {
+            requires: &[Condition::AllCentrals],
+            play: &[Effect::Aside(crate::selection::Aside::FromTop(8))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "concerto",
         &Definition {
             run_notes: crate::RunNotes::CHOOSE,
@@ -107,7 +115,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             requires: &[Condition::StoleThisTurn],
             play: &[
                 Effect::Runner(RunnerEffect::ReturnCorpCard),
-                Effect::Runner(RunnerEffect::OptionalRun),
+                Effect::Runner(RunnerEffect::OptionalRun(crate::Target::Any)),
             ],
             ..Definition::EMPTY
         },

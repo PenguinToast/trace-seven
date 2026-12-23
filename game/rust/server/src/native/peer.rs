@@ -2,6 +2,7 @@
 //! snapshots and subscriptions can authorize a subsequent delivery.
 use super::{
     Identity, Request, State, account, audience, commands,
+    opponent::{Speed, Timers},
     registry::{self, Event},
     rooms,
 };
@@ -23,6 +24,8 @@ struct Peer {
     id: u32,
     identity: Identity,
     connection: String,
+    initial_speed: Speed,
+    timers: Timers,
     network: String,
     in_lobby: bool,
     lobby_hash: Option<u64>,
@@ -114,6 +117,8 @@ impl Peer {
             id,
             identity,
             connection,
+            initial_speed: Speed::read(&frame),
+            timers: Timers::default(),
             network: request.client.network,
             in_lobby: false,
             lobby_hash: None,
@@ -393,6 +398,7 @@ impl Peer {
 
     fn deliver(&mut self, output: &Value) {
         if let Some(snapshot) = output.get("snapshot") {
+            self.timers.schedule(&self.identity.owner, snapshot);
             // Each owner's tabs use seat snapshots to refresh their game
             // lists. A background game cannot replace the active board's
             // pointer grants, revision or spectator perspective.
@@ -445,6 +451,7 @@ impl Peer {
             }
         };
         match op {
+            "playSpeed" => registry::set_speed(self.id, Speed::read(&frame)),
             "inspect" if frame["watch"] == true => {
                 self.preview = frame["room"]
                     .as_str()
@@ -467,6 +474,7 @@ impl Peer {
                 self.follow(None);
                 self.watching = frame["match"].as_str().map(String::from);
                 self.board(&update.value);
+                self.timers.schedule(&self.identity.owner, &update.value);
             }
             "adminSpectate" => {
                 self.watching = None;
@@ -514,6 +522,32 @@ impl Peer {
         true
     }
 
+    async fn opponent(&mut self, id: String, revision: i32) -> bool {
+        match commands::opponent(&self.state, self.client(), &id, revision).await {
+            Ok(Some(update)) => {
+                registry::deliver(&self.state, update, &self.identity.owner, self.id, "bot");
+            }
+            Ok(None) => {} // A competing tab or replica already advanced it.
+            Err(commands::Error::Expired) => {
+                self.revoked();
+                return false;
+            }
+            Err(commands::Error::Message(_)) => {
+                // Never disclose a private AI error or pause a newer offer.
+                // Reopening the board schedules a fresh authorized retry.
+                let request = json!({"match":id});
+                if let Ok(mut board) =
+                    commands::read_snapshot(&self.state, &self.client(), "watch", &request).await
+                    && board.value["brief"]["revision"] == revision
+                {
+                    board.value["botError"] = "Opponent paused. Retry the decision.".into();
+                    self.deliver(&json!({"snapshot":board.value}));
+                }
+            }
+        }
+        true
+    }
+
     async fn listen(
         &mut self,
         rx: &mut mpsc::UnboundedReceiver<Bytes>,
@@ -532,6 +566,9 @@ impl Peer {
                 }
                 Some(event) = notifications.recv() => {
                     if !self.event(event,false).await || !self.subscriptions(false).await {return;}
+                }
+                (id,revision) = self.timers.next() => {
+                    if !self.opponent(id,revision).await {return;}
                 }
                 _ = tokio::time::sleep_until(self.expiry) => {
                     let Ok(db) = self.state.games.acquire().await else {return};
@@ -583,7 +620,7 @@ pub(super) async fn serve(
                 .unwrap_or(false),
         };
         if joined {
-            let notifications = registry::connect(&state, id, &peer.identity);
+            let notifications = registry::connect(&state, id, &peer.identity, peer.initial_speed);
             peer.listen(&mut rx, notifications).await;
             peer.subscriptions(true).await;
             if let Some(cluster) = lease {

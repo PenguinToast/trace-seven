@@ -212,27 +212,23 @@ impl Timing {
             || key.starts_with("stop/")
     }
 
-    pub(super) async fn change(
-        &mut self,
-        tx: &Transaction<'_>,
-        m: &Match,
-        side: Side,
-        key: &str,
-    ) -> Result<()> {
+    /// Apply a private stop in memory. The editor and demonstrations can
+    /// change the current position without writing account preferences.
+    pub(super) fn update(&mut self, side: Side, key: &str) -> Result<Option<Value>> {
         let seat = &mut self.0[side as usize];
         let patch = match key {
             "review-programs" if side == Side::Runner => {
                 seat.review_programs = !seat.review_programs;
-                return Ok(());
+                return Ok(None);
             }
             "funding" => {
                 seat.manual_funding = seat.mode("payment") != Mode::Always;
                 seat.stops.remove("payment");
-                return Ok(());
+                return Ok(None);
             }
             "hold" => {
                 seat.hold = !seat.hold;
-                return Ok(());
+                return Ok(None);
             }
             "windows" => {
                 seat.manual = !seat.manual;
@@ -257,6 +253,30 @@ impl Timing {
                 }
                 json!({(name):mode})
             }
+        };
+        Ok(Some(patch))
+    }
+
+    pub(super) fn paused(&self, side: Side, key: &str) -> Option<bool> {
+        let seat = &self.0[side as usize];
+        match key {
+            "hold" => Some(seat.hold),
+            "windows" => Some(seat.manual),
+            "review-programs" if side == Side::Runner => Some(seat.review_programs),
+            "funding" => Some(seat.mode("payment") == Mode::Always),
+            _ => None,
+        }
+    }
+
+    pub(super) async fn change(
+        &mut self,
+        tx: &Transaction<'_>,
+        m: &Match,
+        side: Side,
+        key: &str,
+    ) -> Result<()> {
+        let Some(patch) = self.update(side, key)? else {
+            return Ok(());
         };
         if m.option("runId") == "lessons" || m.option("puzzle").is_string() {
             return Ok(());

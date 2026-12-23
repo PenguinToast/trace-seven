@@ -10,6 +10,24 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "isolation",
+        &Definition {
+            requires: &[Condition::InstalledKind(trace7_catalog::Kind::Resource)],
+            pay_extra: &[Effect::TrashAsCost(trace7_catalog::Kind::Resource)],
+            play: &[Effect::Gain(7)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "spec_work",
+        &Definition {
+            requires: &[Condition::InstalledKind(trace7_catalog::Kind::Program)],
+            pay_extra: &[Effect::TrashAsCost(trace7_catalog::Kind::Program)],
+            play: &[Effect::Gain(4), Effect::Draw(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "harmony_ar_therapy",
         &Definition {
             play: &[Effect::RunnerPile(RunnerPile::RecycleDifferent(5))],

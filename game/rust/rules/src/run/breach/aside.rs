@@ -1,0 +1,198 @@
+//! Public cards set aside from R&D. Access costs and access abilities are
+//! the same as in a breach. This never starts a run or spends run credits.
+use super::*;
+use trace7_cards::selection::Aside;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Access {
+    cards: Vec<Uid>,
+    first: Option<Uid>,
+    pub(super) current: Option<Uid>,
+    pub(super) grip: Option<Payment>,
+}
+
+impl Game {
+    pub(crate) fn accessed_card(&self) -> Option<Uid> {
+        self.run
+            .as_ref()
+            .and_then(|r| r.access)
+            .or_else(|| self.runner_state.aside.as_ref()?.current)
+    }
+
+    pub(crate) fn aside_pieces(&self) -> impl Iterator<Item = &Piece> {
+        self.corp
+            .resolving
+            .iter()
+            .filter(|p| self.is_set_aside(p.uid))
+    }
+
+    pub(crate) fn is_set_aside(&self, uid: Uid) -> bool {
+        if self.runner_state.held_install.contains(&uid) {
+            return true;
+        }
+        self.runner_state
+            .aside
+            .as_ref()
+            .is_some_and(|s| s.cards.contains(&uid))
+    }
+
+    pub(crate) fn aside_second(&self) -> bool {
+        self.runner_state
+            .aside
+            .as_ref()
+            .is_some_and(|s| s.first.is_some())
+    }
+    pub(crate) fn aside_grip(&self) -> Option<(u8, &[Uid])> {
+        let p = self.runner_state.aside.as_ref()?.grip.as_ref()?;
+        Some((p.count, &p.selected))
+    }
+}
+
+fn choices(g: &Game) -> impl Iterator<Item = Uid> {
+    let first = g.runner_state.aside.as_ref().and_then(|s| s.first);
+    g.aside_pieces()
+        .map(|p| p.uid)
+        .filter(move |uid| Some(*uid) != first)
+}
+
+pub(crate) fn options(g: &Game, step: Aside, out: &mut Vec<Action>) {
+    match step {
+        Aside::Pick => {
+            out.extend(choices(g).map(Action::Select));
+            if g.aside_second() {
+                out.push(Action::Answer(false));
+            }
+        }
+        Aside::Access => card_options(g, out),
+        Aside::Grip => {
+            if let Some(payment) = g.runner_state.aside.as_ref().and_then(|s| s.grip.as_ref()) {
+                out.extend(payment.remaining(&g.runner.hand).map(Action::Select));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn finish(g: &mut Game) -> Result<()> {
+    let mut returned = false;
+    let set = g
+        .runner_state
+        .aside
+        .take()
+        .ok_or("Missing set-aside cards")?;
+    for uid in set.cards {
+        if let Some(i) = g.corp.resolving.iter().position(|p| p.uid == uid) {
+            let mut p = g.corp.resolving.remove(i);
+            p.faceup = false;
+            p.runner_seen = false;
+            g.rotate(&mut p);
+            g.corp.deck.push(p);
+            returned = true;
+        }
+    }
+    if returned {
+        g.shuffle(Side::Corp);
+    }
+    Ok(())
+}
+
+pub(crate) fn advance(g: &mut Game, source: Uid, step: Aside) -> Result<()> {
+    match step {
+        Aside::FromTop(n) => {
+            if g.run.is_some() || g.runner_state.aside.is_some() {
+                return Err("Already accessing cards");
+            }
+            let mut cards = Vec::new();
+            for mut p in g.corp.deck.drain(..usize::from(n).min(g.corp.deck.len())) {
+                p.faceup = true;
+                cards.push(p.uid);
+                g.corp.resolving.push(p);
+            }
+            if cards.is_empty() {
+                return Ok(());
+            }
+            g.runner_state.aside = Some(Access {
+                cards,
+                first: None,
+                current: None,
+                grip: None,
+            });
+            g.ask(
+                Side::Runner,
+                Side::Runner,
+                source,
+                Effect::Aside(Aside::Pick),
+            )
+        }
+        Aside::Resume => {
+            if g.runner.clicks > 0 && choices(g).next().is_some() {
+                g.ask(
+                    Side::Runner,
+                    Side::Runner,
+                    source,
+                    Effect::Aside(Aside::Pick),
+                )
+            } else {
+                finish(g)
+            }
+        }
+        Aside::Access => {
+            let uid = g.accessed_card().ok_or("Missing access")?;
+            if g.aside_pieces().any(|p| p.uid == uid) {
+                g.ask(
+                    Side::Runner,
+                    Side::Runner,
+                    source,
+                    Effect::Aside(Aside::Access),
+                )
+            } else {
+                finish_access(g, uid)
+            }
+        }
+        Aside::Finish => finish(g),
+        Aside::Grip | Aside::Pick => Err("Missing grip decision"),
+    }
+}
+
+pub(crate) fn respond(g: &mut Game, source: Uid, step: Aside, a: Action) -> Result<()> {
+    match (step, a) {
+        (Aside::Pick, Action::Select(uid)) if choices(g).any(|id| id == uid) => {
+            let state = g
+                .runner_state
+                .aside
+                .as_mut()
+                .ok_or("Missing set-aside cards")?;
+            state.current = Some(uid);
+            let next = if state.first.is_some() {
+                g.spend(Side::Runner, 1)?;
+                Aside::Finish
+            } else {
+                state.first = Some(uid);
+                Aside::Resume
+            };
+            // Resolve the accessed card before quoting the steal or trash.
+            g.effects(
+                Side::Runner,
+                source,
+                &[Effect::Aside(Aside::Access), Effect::Aside(next)],
+            )?;
+            g.trigger(uid, Event::Accessed)?;
+            g.trigger(uid, Event::AccessedOutsideArchives)
+        }
+        (Aside::Pick, Action::Answer(false)) if g.aside_second() => finish(g),
+        (Aside::Access, Action::Encounter(choice)) => apply(g, choice),
+        (Aside::Grip, Action::Select(uid)) => {
+            select(g, uid)?;
+            if g.aside_grip().is_some() {
+                g.ask(
+                    Side::Runner,
+                    Side::Runner,
+                    source,
+                    Effect::Aside(Aside::Grip),
+                )?;
+            }
+            Ok(())
+        }
+        _ => Err("Invalid set-aside choice"),
+    }
+}

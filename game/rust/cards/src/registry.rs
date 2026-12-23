@@ -19,7 +19,9 @@ const CYCLES: &[Cycle] = &[
 struct Registry {
     by_print: Box<[Option<&'static Definition>]>,
     before_approach: Vec<PrintId>,
+    purge_defenses: Vec<PrintId>,
     before_steal: Vec<PrintId>,
+    preventable_damage: Vec<PrintId>,
 }
 
 fn register(
@@ -72,10 +74,19 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     let before_steal = trace7_catalog::prints()
         .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.before_steal))
         .collect();
+    let preventable_damage = trace7_catalog::prints()
+        .filter(|id| {
+            by_print[id.index()].is_some_and(|rule| rule.timing.preventable_damage.is_some())
+        })
+        .collect();
     Registry {
-        by_print: by_print.into_boxed_slice(),
+        preventable_damage,
         before_approach,
+        purge_defenses: trace7_catalog::prints()
+            .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.purge_bluff))
+            .collect(),
         before_steal,
+        by_print: by_print.into_boxed_slice(),
     }
 });
 
@@ -92,7 +103,7 @@ impl Definition {
                     .iter()
                     .filter_map(|other| other.mode)
                     .all(|other| (mode.id.is_none() || other.id != mode.id)
-                        && other.order != mode.order),
+                        && (mode.order.is_none() || other.order != mode.order)),
                 "Duplicate ability mode or order for {name}"
             );
         }
@@ -147,10 +158,18 @@ pub fn definition(id: PrintId) -> Option<&'static Definition> {
     REGISTRY.by_print[id.index()]
 }
 
+pub fn purge_defenses() -> &'static [PrintId] {
+    &REGISTRY.purge_defenses
+}
+
 pub fn before_approach_defenses() -> &'static [PrintId] {
     &REGISTRY.before_approach
 }
 
 pub fn before_steal_defenses() -> &'static [PrintId] {
     &REGISTRY.before_steal
+}
+
+pub fn preventable_damage() -> &'static [PrintId] {
+    &REGISTRY.preventable_damage
 }

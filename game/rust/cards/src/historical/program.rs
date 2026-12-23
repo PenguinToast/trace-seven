@@ -117,7 +117,227 @@ const fn cerberus(class: Class) -> Definition {
     }
 }
 
+const GROW_VIRUS: crate::Trigger = when(Event::SuccessfulRun, |_| {
+    Decision::Choose(Choice {
+        side: Side::Runner,
+        prompt: Prompt::Message(Key("Place 1 virus counter here.")),
+        yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(1)),
+        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+    })
+});
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "takobi",
+        &Definition {
+            triggers: &[when(Event::FullBreakObserved, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Text::Wrapped(
+                        "+{0}",
+                        &Text::Count("{n} power counter", 1),
+                    )),
+                    yes: Branch::new(SelectionLabel::Answer, |g| {
+                        g.queue(&[Effect::Runner(RunnerEffect::Power(1))])
+                    }),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            abilities: &[encounter(
+                Cost::Power(2),
+                Encounter::BoostBreaker {
+                    amount: 3,
+                    allow_ai: false,
+                },
+                |_| Offer::new(Number("+{0} strength", 3)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "plague",
+        &Definition {
+            reactions: &[Reaction::when(Event::SuccessfulRun, |g| {
+                g.at_designated_server()
+            })],
+            triggers: &[
+                on(
+                    Event::Installed,
+                    Effect::Runner(RunnerEffect::DesignateServer),
+                ),
+                when(Event::SuccessfulRun, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Text::Wrapped(
+                            "+{0}",
+                            &Text::Count("{n} virus counters", 2),
+                        )),
+                        yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(2)),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "puffer",
+        &Definition {
+            modifiers: &[Modifier::MemoryPerPower(1)],
+            breaker: Some(fixed(Class::Sentry, 1, 1, 2, 1)),
+            strength: Some(|p| p.power()),
+            abilities: &[click(&[Effect::Runner(RunnerEffect::AdjustPower)], |_| {
+                Offer {
+                    badge: Badge::Verb(Key("Counter")),
+                    ..Offer::new(Key("Power counters"))
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "parasite",
+        &Definition {
+            modifiers: &[
+                Modifier::HostIce,
+                Modifier::HostRezzedIce,
+                Modifier::TrashHostAtStrength(0),
+            ],
+            modify_strength: Some(|t| if t.host { -t.viruses } else { 0 }),
+            triggers: &[
+                on(
+                    Event::HostThreshold,
+                    Effect::Runner(RunnerEffect::CheckHost),
+                ),
+                on(Event::TurnStarted, Effect::AddVirus(1)),
+                on(Event::TurnStarted, Effect::Runner(RunnerEffect::CheckHost)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "trypano",
+        &Definition {
+            modifiers: &[Modifier::HostIce, Modifier::TrashHostAtViruses(5)],
+            triggers: &[
+                on(
+                    Event::HostThreshold,
+                    Effect::Runner(RunnerEffect::CheckHost),
+                ),
+                when(Event::TurnStarted, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Text::Wrapped(
+                            "+{0}",
+                            &Text::Count("{n} virus counter", 1),
+                        )),
+                        yes: Branch::new(SelectionLabel::Answer, |g| {
+                            g.change_virus(1)?;
+                            g.queue(&[Effect::Runner(RunnerEffect::CheckHost)])
+                        }),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "incubator",
+        &Definition {
+            triggers: &[on(Event::TurnStarted, Effect::AddVirus(1))],
+            abilities: &[crate::ability::cash_out(
+                Cost::ClickAndTrash(1),
+                |c| Effect::Runner(RunnerEffect::TransferViruses(c.physical_viruses)),
+                |_| Offer {
+                    quick: Some(Quick::Trash),
+                    badge: Badge::Verb(Key("Move")),
+                    ..Offer::new(Key("Move virus counters"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "imp",
+        &Definition {
+            triggers: &[on(Event::Installed, Effect::AddVirus(2))],
+            modifiers: &[Modifier::AccessTrashWithVirus],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hemorrhage",
+        &Definition {
+            triggers: &[on(Event::SuccessfulRun, Effect::AddVirus(1))],
+            abilities: &[action(
+                Cost::ClickVirus(2),
+                &[Effect::Corp(CorpEffect::TrashFromHand)],
+                |_| Offer {
+                    quick: Some(Quick::Spend),
+                    badge: Badge::Verb(Text::Spaced(&Key("HQ"), &Text::Opaque("{0}", "−1"))),
+                    ..Offer::new(Key("Trash from HQ"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "yusuf",
+        &Definition {
+            triggers: &[GROW_VIRUS],
+            abilities: &[
+                encounter(
+                    Cost::AnyInstalledVirus,
+                    Encounter::BreakType {
+                        class: Class::Barrier,
+                        count: 1,
+                    },
+                    |_| Offer {
+                        badge: Badge::Hidden,
+                        ..Offer::new(Number("Break {0}", 1))
+                    },
+                ),
+                action(
+                    Cost::AnyInstalledVirus,
+                    &[Effect::Runner(RunnerEffect::Boost(1))],
+                    |_| Offer {
+                        badge: Badge::Hidden,
+                        ..Offer::new(Number("+{0} strength", 1))
+                    },
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "musaazi",
+        &Definition {
+            triggers: &[GROW_VIRUS],
+            abilities: &[
+                encounter(
+                    Cost::AnyInstalledVirus,
+                    Encounter::BreakType {
+                        class: Class::Sentry,
+                        count: 1,
+                    },
+                    |_| Offer {
+                        badge: Badge::Hidden,
+                        ..Offer::new(Number("Break {0}", 1))
+                    },
+                ),
+                action(
+                    Cost::AnyInstalledVirus,
+                    &[Effect::Runner(RunnerEffect::Boost(1))],
+                    |_| Offer {
+                        badge: Badge::Hidden,
+                        ..Offer::new(Number("+{0} strength", 1))
+                    },
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "hivemind",
         &Definition {
@@ -446,7 +666,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::MarkIce))],
             bypass: Some(crate::ice::Bypass {
                 subtypes: &[],
-                marked: true,
+                target: crate::ice::BypassTarget::ChosenIce,
                 once: false,
                 cost: crate::ice::BypassCost::PerSubroutine(1),
                 prompt: crate::ice::BypassPrompt::AmountAndIce("Pay {0}₡ to bypass {1}?"),

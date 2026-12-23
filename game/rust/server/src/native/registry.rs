@@ -1,7 +1,7 @@
 //! Recipient directory. Keep each critical section synchronous and bounded.
 //! Notifications carry an intended owner or a refresh hint. No client
 //! command can select a destination for board or account data.
-use super::{Identity, State, Update, audience, cluster::Change, pointers::Grant};
+use super::{Identity, State, Update, audience, cluster::Change, opponent::Speed, pointers::Grant};
 use bytes::Bytes;
 use serde_json::{Value, json};
 use std::{
@@ -9,6 +9,7 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 pub(super) enum Event {
     Lobby,
@@ -22,6 +23,8 @@ pub(super) enum Event {
 
 struct Recipient {
     owner: String,
+    speed: Speed,
+    speed_at: Instant,
     member: bool,
     tx: mpsc::Sender<Event>,
     grant: Grant,
@@ -32,6 +35,23 @@ struct Recipient {
 }
 
 static PEERS: LazyLock<Mutex<HashMap<u32, Recipient>>> = LazyLock::new(Mutex::default);
+pub(super) fn set_speed(id: u32, speed: Speed) {
+    if let Some(p) = PEERS.lock().unwrap().get_mut(&id) {
+        p.speed = speed;
+        p.speed_at = Instant::now();
+    }
+}
+
+pub(super) fn speed(owner: &str) -> Speed {
+    PEERS
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|p| p.owner == owner)
+        .max_by_key(|p| p.speed_at)
+        .map(|p| p.speed)
+        .unwrap_or_default()
+}
 pub(super) fn online(owner: &str) -> bool {
     PEERS
         .lock()
@@ -239,7 +259,12 @@ pub(super) fn start_refresh(id: u32) {
         peer.lobby_pending = false;
     }
 }
-pub(super) fn connect(state: &State, id: u32, identity: &Identity) -> mpsc::Receiver<Event> {
+pub(super) fn connect(
+    state: &State,
+    id: u32,
+    identity: &Identity,
+    speed: Speed,
+) -> mpsc::Receiver<Event> {
     let (tx, notifications) = mpsc::channel(32);
     let member = identity.user.is_some();
     let first = member && !online(&identity.owner);
@@ -247,6 +272,8 @@ pub(super) fn connect(state: &State, id: u32, identity: &Identity) -> mpsc::Rece
         id,
         Recipient {
             owner: identity.owner.clone(),
+            speed,
+            speed_at: Instant::now(),
             member,
             tx,
             grant: Grant::default(),

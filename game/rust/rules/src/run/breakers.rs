@@ -10,6 +10,10 @@ use trace7_cards::{Breaker, Class, Cost, Modifier, Pump, ability::Encounter as I
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct History {
     pub(super) bonuses: Vec<(Uid, i16)>,
+    /// A bonus granted by another card does not inherit the duration of
+    /// the receiving breaker's printed pump.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) encounter_bonus: Vec<(Uid, i16)>,
     targets: Vec<(Uid, Uid)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     used: Vec<Uid>,
@@ -24,10 +28,18 @@ pub(crate) struct History {
 
 impl History {
     pub(crate) fn strengthen(&mut self, uid: Uid, amount: i16) -> Result<()> {
-        if let Some((_, n)) = self.bonuses.iter_mut().find(|(source, _)| *source == uid) {
+        Self::grant(&mut self.bonuses, uid, amount)
+    }
+
+    pub(crate) fn encounter_bonus(&mut self, uid: Uid, amount: i16) -> Result<()> {
+        Self::grant(&mut self.encounter_bonus, uid, amount)
+    }
+
+    fn grant(bonuses: &mut Vec<(Uid, i16)>, uid: Uid, amount: i16) -> Result<()> {
+        if let Some((_, n)) = bonuses.iter_mut().find(|(source, _)| *source == uid) {
             *n = n.checked_add(amount).ok_or("Strength limit")?;
         } else {
-            self.bonuses.push((uid, amount));
+            bonuses.push((uid, amount));
         }
         Ok(())
     }
@@ -130,7 +142,7 @@ fn stealth_pump(g: &Game, p: &Piece, out: &mut Vec<Action>) {
                     r.phase == Window::EncounterIce
                         && r.ice
                             .and_then(|id| g.piece(id))
-                            .is_some_and(|ice| d.breaker.is_some_and(|b| matches(ice, b.class)))
+                            .is_some_and(|ice| d.breaker.is_some_and(|b| matches(g, ice, b.class)))
                 }))
             && crate::pay::stealth(g, p.uid) > 0
         {
@@ -198,6 +210,13 @@ impl trace7_cards::BreakTarget for Position<'_> {
 }
 
 impl Game {
+    pub fn boost_targets(&self, allow_ai: bool) -> impl Iterator<Item = &Piece> {
+        self.rig.iter().filter(move |p| {
+            let print = p.id.card();
+            p.faceup && print.has_subtype("icebreaker") && (allow_ai || !print.has_subtype("ai"))
+        })
+    }
+
     pub fn all_subroutines_broken(&self) -> bool {
         self.run.as_ref().is_some_and(|run| {
             run.ice
@@ -212,7 +231,7 @@ impl Game {
         self.run.as_ref().is_some_and(|run| {
             run.ice
                 .and_then(|id| self.piece(id))
-                .is_some_and(|ice| matches(ice, class))
+                .is_some_and(|ice| matches(self, ice, class))
                 && !run.subs.is_empty()
                 && run.subs.iter().all(|s| s.broken && s.by == Some(source))
         })
@@ -257,10 +276,10 @@ impl Game {
         // On dual-subtype ice a fixed pair takes priority over the
         // alternative activation that breaks one row for the same price.
         let primary = breaker(self, p.id)?;
-        if primary.fixed_batch && matches(ice, primary.class) {
+        if primary.fixed_batch && matches(self, ice, primary.class) {
             return None;
         }
-        (reason.is_none() && matches(ice, b.class)).then_some(b)
+        (reason.is_none() && matches(self, ice, b.class)).then_some(b)
     }
 
     /// Restriction for this printed interface in the current encounter.
@@ -284,10 +303,10 @@ impl Game {
     }
 }
 
-fn matches(p: &Piece, class: Class) -> bool {
+fn matches(g: &Game, p: &Piece, class: Class) -> bool {
     class
         .subtype()
-        .is_none_or(|target| p.id.card().subtypes.iter().any(|s| s == target))
+        .is_none_or(|target| g.ice_has_type(p, target))
 }
 
 pub(super) fn live(s: &Sub) -> bool {
@@ -329,7 +348,7 @@ impl<'a> Target<'a> {
         let limit = g.break_limits(p.uid).total;
         if self.left == 0
             || limit == 0
-            || !matches(self.ice, b.class)
+            || !matches(g, self.ice, b.class)
             || b.break_count == 0
             || g.breaker_restriction(p).is_some()
         {
@@ -454,6 +473,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                 continue;
             }
             let affordable = match a.cost {
+                Cost::AnyInstalledVirus => g.rig.iter().any(|q| q.faceup && q.virus > 0),
                 Cost::Virus(n) => g.viruses(p) >= i16::from(n),
                 Cost::Power(n) => p.power >= i16::from(n),
                 Cost::TakeTags(n) => g.runner.tags.checked_add(n).is_some(),
@@ -466,13 +486,23 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             }
             let can_break = target.left > 0 && g.break_limits(p.uid).total > 0;
             let legal = match interaction {
-                Interaction::Bypass(class) => matches(ice, class) && can_bypass(g, ice_uid),
+                Interaction::BreakType { class, .. } => {
+                    can_break
+                        && matches(g, ice, class)
+                        && strength(g, p.uid).is_some_and(|s| s >= target.strength)
+                }
+                Interaction::GrantSubtype => true,
+                Interaction::BoostBreaker { allow_ai, .. } => {
+                    g.boost_targets(allow_ai).next().is_some()
+                }
+                Interaction::Bypass(class) => matches(g, ice, class) && can_bypass(g, ice_uid),
                 Interaction::Derez(class) => {
-                    matches(ice, class) && strength(g, p.uid).is_some_and(|s| s >= target.strength)
+                    matches(g, ice, class)
+                        && strength(g, p.uid).is_some_and(|s| s >= target.strength)
                 }
                 Interaction::Interface(_) | Interaction::Sweep => {
                     can_break
-                        && card.breaker.is_some_and(|b| matches(ice, b.class))
+                        && card.breaker.is_some_and(|b| matches(g, ice, b.class))
                         && strength(g, p.uid).is_some_and(|s| s >= target.strength)
                         && g.breaker_restriction(p).is_none()
                 }
@@ -496,7 +526,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
         }
     }
     let ice_break = left > 0 && g.break_limits(ice_uid).total > 0;
-    let blocked = g.bioroid_lock == Some(g.serial) && ice.id.card().has_subtype("bioroid");
+    let blocked = g.bioroid_lock == Some(g.serial) && g.ice_has_type(ice, "bioroid");
     if !blocked && d.break_clicks > 0 && ice_break && g.runner.clicks >= d.break_clicks {
         out.push(Action::Encounter(Choice::ClickBreak(d.break_clicks)));
     }
@@ -555,7 +585,7 @@ pub(super) fn on_encounter(g: &mut Game, ice: Uid) -> Result<()> {
         let Some(d) = definition(p.id) else { continue };
         for modifier in d.modifiers {
             if let Modifier::EncounterBoostPerSubroutine(class) = *modifier
-                && matches(ice, class)
+                && matches(g, ice, class)
             {
                 boosts.push(p.uid);
             }
@@ -610,13 +640,17 @@ pub(super) fn pump(g: &mut Game, uid: Uid, cost: i16, n: i16) -> Result<()> {
         crate::pay::ability_pay(g, uid, cost)?;
     }
     g.passed = false;
+    apply_boost(g, uid, n);
+    Ok(())
+}
+
+pub(crate) fn apply_boost(g: &mut Game, uid: Uid, n: i16) {
     let retained = long_pump(g, uid);
     if let Some(r) = &mut g.run
         && (r.phase == Window::EncounterIce || retained)
     {
         boost(r, uid, n);
     }
-    Ok(())
 }
 
 pub(super) fn long_pump(g: &Game, uid: Uid) -> bool {
@@ -626,8 +660,8 @@ pub(super) fn long_pump(g: &Game, uid: Uid) -> bool {
 }
 
 fn used(r: &mut Run, uid: Uid, b: Breaker) {
-    if b.trash_after_run && !r.used_breakers.contains(&uid) {
-        r.used_breakers.push(uid);
+    if b.trash_after_run && !r.trash_on_end.contains(&uid) {
+        r.trash_on_end.push(uid);
     }
 }
 
@@ -760,12 +794,8 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 .ok_or("Missing breaker")?;
             let n = spend.checked_div(b.pump_cost).unwrap_or_default() * amount(g, b.pump);
             crate::pay::ability_pay(g, uid, cost)?;
-            let batches = active(g)?
-                .subs
-                .iter()
-                .filter(|s| live(s))
-                .count()
-                .div_ceil(usize::from(b.break_count));
+            let broken = active(g)?.subs.iter().filter(|s| live(s)).count();
+            let batches = broken.div_ceil(usize::from(b.break_count));
             pay_interface(g, uid, b.payment, batches)?;
             let r = current(g)?;
             if n > 0 {
@@ -775,6 +805,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 break_row(row, uid);
             }
             used(r, uid, b);
+            g.record_occurrence(crate::Occurrence::Broken(broken));
             after_activation(g, uid, batches, 0, 0)?;
         }
         (EncounterIce, Encounter(Choice::Alternate { uid, cost })) => {
@@ -838,6 +869,9 @@ fn after_activation(
     broken: u8,
     printed: u8,
 ) -> Result<()> {
+    if broken > 0 {
+        g.record_occurrence(crate::Occurrence::Broken(usize::from(broken)));
+    }
     if let Some(ice) = active(g)?.ice {
         if !std::mem::replace(&mut current(g)?.breaks.activated, true) {
             crate::runner::notify_host(g, Event::FirstHostBreak, ice)?;
@@ -875,7 +909,28 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     if ability.once {
         p.used = Some(serial);
     }
+    // A target choice must not spend a power counter until a legal target is confirmed.
+    if let (Cost::Power(cost), Interaction::BoostBreaker { amount, allow_ai }) =
+        (ability.cost, interaction)
+    {
+        return crate::runner::interrupt(
+            g,
+            crate::runner::Pending::BoostBreaker {
+                source: uid,
+                cost,
+                amount,
+                allow_ai,
+            },
+        );
+    }
     match ability.cost {
+        Cost::AnyInstalledVirus => {
+            return crate::runner::virus::spend_any(
+                g,
+                uid,
+                crate::runner::virus::Then::Ability(index),
+            );
+        }
         Cost::Virus(n) => {
             return crate::runner::virus::spend(
                 g,
@@ -919,6 +974,16 @@ pub(crate) fn resume_virus_ability(g: &mut Game, uid: Uid, index: usize) -> Resu
 
 fn interact(g: &mut Game, uid: Uid, target: Uid, interaction: Interaction) -> Result<()> {
     match interaction {
+        Interaction::BoostBreaker { .. } => return Err("Expected a paid strength target"),
+        Interaction::GrantSubtype => {
+            return crate::runner::interrupt(
+                g,
+                crate::runner::Pending::ChooseSubtype {
+                    source: uid,
+                    ice: target,
+                },
+            );
+        }
         Interaction::Sweep => {
             let mut limits = g.break_limits(uid);
             let mut count = 0;
@@ -937,7 +1002,9 @@ fn interact(g: &mut Game, uid: Uid, target: Uid, interaction: Interaction) -> Re
             after_activation(g, uid, 1, count, printed)?;
         }
         Interaction::ManualBreak(_) => select(g, uid, 1)?,
-        Interaction::Break { count: n, .. } | Interaction::Interface(n) => {
+        Interaction::BreakType { count: n, .. }
+        | Interaction::Break { count: n, .. }
+        | Interaction::Interface(n) => {
             select(g, uid, n)?;
         }
         Interaction::TrashIce { .. } => g.trash_encountered_ice()?,
@@ -954,6 +1021,7 @@ fn interact(g: &mut Game, uid: Uid, target: Uid, interaction: Interaction) -> Re
             let r = current(g)?;
             r.bypassed = Some(target);
             r.open(Window::Displaced);
+            crate::runner::bypassed(g)?;
         }
         Interaction::Weaken(n) | Interaction::WeakenIfStrong(n) => current(g)?.weakened += n,
     }

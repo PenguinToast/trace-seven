@@ -3,6 +3,47 @@
 use super::*;
 use trace7_cards::selection::RunnerPile::{self, *};
 
+impl Board<'_> {
+    pub(super) fn aside_prompt(
+        &self,
+        v: &mut Value,
+        step: trace7_cards::selection::Aside,
+    ) -> Message {
+        use trace7_cards::selection::Aside;
+        let g = self.g;
+        if step == Aside::Pick {
+            let hint = if !g.aside_second() && g.aside_pieces().nth(1).is_some() {
+                number(
+                    "A second access costs {0} click. Cards left here shuffle back into R&D.",
+                    1,
+                )
+            } else {
+                msg("Cards left here shuffle back into R&D.")
+            };
+            v["pickHint"] = hint.text.into();
+            v["pickHintMessage"] = hint.fields;
+            return msg(if g.aside_second() {
+                "Spend one click to access a second card?"
+            } else {
+                "Access one of the set-aside cards"
+            });
+        }
+        let Some(card) = g.accessed_card().and_then(|uid| g.piece(uid)) else {
+            return msg("Access");
+        };
+        v["focus"] = self.face(card, Zone::Revealed);
+        v["focus"]["otherZone"] = "aside".into();
+        if let Some((count, selected)) = g.aside_grip() {
+            let hint = nested("Pay this cost to trash {0}.", printed(card.id));
+            v["pickHint"] = hint.text.into();
+            v["pickHintMessage"] = hint.fields;
+            v["pickProgress"] = json!({"limit":count,"picked":selected.iter().map(|id|g.uid(*id)).collect::<Vec<_>>()});
+            return number("Trash {0} cards from your grip", count);
+        }
+        nested("Access · {0}", printed(card.id))
+    }
+}
+
 pub(super) fn focus(rule: RunnerPile) -> bool {
     matches!(rule, Look(_))
 }

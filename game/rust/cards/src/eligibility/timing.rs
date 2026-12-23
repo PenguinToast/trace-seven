@@ -2,21 +2,29 @@ use trace7_catalog::Side;
 
 /// Evaluate the public board only if a paid option needs this information.
 pub trait RunnerTiming {
+    fn trojan_before_encounter(&self) -> bool;
+    fn emergency_credits(&self, window: &str, source: trace7_catalog::PrintId, amount: i16)
+    -> bool;
     fn can_trash_first_corp_card(&self) -> bool;
     fn demands_clicks(&self, window: &str) -> bool;
+    fn purge_before(&self, window: &str) -> bool;
     fn stack_read(&self, window: &str) -> bool;
     fn turn_start_threat(&self) -> bool;
     fn charge_at_start(&self) -> bool;
     fn encounter_effect(&self) -> bool;
+    fn hidden_install_window(&self, window: &str) -> bool;
     fn heap_install_window(&self, window: &str) -> bool;
+    fn grip_install_window(&self, window: &str) -> bool;
 }
 
 /// Smart timing must never depend on private targets in HQ. This is a
 /// separate input from paid eligibility so even an unpayable ability can
 /// keep a bluff open without exposing whether a replacement exists.
 pub struct Window<'a> {
+    pub source: trace7_catalog::PrintId,
     pub name: &'a str,
     pub active: Side,
+    pub face: u8,
     pub mode: Option<&'static str>,
     pub runner: &'a dyn RunnerTiming,
     pub stack: usize,
@@ -30,10 +38,14 @@ pub struct Window<'a> {
     pub unprotected_root: bool,
     pub early_advance: bool,
     pub root_occupied: bool,
+    pub used: bool,
+    pub other_hidden_root: bool,
+    pub other_advanceable_root: bool,
     pub can_advance_ice: bool,
     pub approached: Option<trace7_catalog::PrintId>,
     pub server: Option<&'a str>,
     pub at_server: bool,
+    pub success_blocked: bool,
     pub occupied: bool,
     pub has_ice_ahead: bool,
     pub hq: usize,
@@ -42,6 +54,7 @@ pub struct Window<'a> {
     pub agenda: i16,
     pub tags: u8,
     pub passed_tag: bool,
+    pub passed_removal: bool,
     pub broken_subroutine: bool,
     pub advanced_ice_ahead: bool,
     pub approach_cards: usize,
@@ -57,6 +70,7 @@ pub enum Pass {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
+    pub before_rez: bool,
     /// A hidden root may change the next approach. Preserve the same
     /// paid window for every hidden card in an eligible public pool.
     pub before_approach: bool,
@@ -70,8 +84,12 @@ pub struct Timing {
     pub smart_bluff: Option<Stop>,
     pub reads_stack: Option<Stop>,
     pub threatens_start: Option<Stop>,
+    /// An otherwise lethal operation can be prevented by a fixed payment.
+    pub preventable_damage: Option<(usize, i16)>,
     /// A purge before the next trigger changes its outcome.
     pub purge_at_start: Option<fn(viruses: i16, host_rezzed: bool) -> bool>,
+    pub purge_at_response: Option<i16>,
+    pub purge_bluff: bool,
     /// A charge at this exact counter count changes a start-of-turn effect.
     pub charge_at_start: Option<i16>,
     /// Passing a usable response can suppress repeated stops until the
@@ -81,6 +99,7 @@ pub struct Timing {
 
 impl Timing {
     pub const DEFAULT: Self = Self {
+        before_rez: false,
         before_approach: false,
         uses_advancement_at_start: false,
         before_steal: false,
@@ -90,7 +109,10 @@ impl Timing {
         smart_bluff: None,
         reads_stack: None,
         threatens_start: None,
+        preventable_damage: None,
         purge_at_start: None,
+        purge_at_response: None,
+        purge_bluff: false,
         charge_at_start: None,
         on_pass: None,
     };

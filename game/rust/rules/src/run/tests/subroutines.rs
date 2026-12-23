@@ -2,6 +2,39 @@ use super::*;
 use trace7_cards::Subroutine;
 
 #[test]
+fn immune_ice_cannot_fund_a_replacement_but_a_free_install_can_cover_it() {
+    let mut g = table();
+    let protected = install(&mut g, "architect");
+    g.corp.credits = 0;
+    g.corp.deck[0].id = id("palisade").unwrap();
+    let incoming = g.corp.deck[0].uid;
+    g.corp.hand[0].id = id("tithe").unwrap();
+    let mut paid = Vec::new();
+    g.install_options(&g.corp.hand[0], &mut paid);
+    assert!(!paid.iter().any(|a| matches!(
+        a, Action::Install { server: Some(s), .. } if s == "hq"
+    )));
+    g.trash_installed(Some(Corp), protected).unwrap();
+    assert_eq!(g.server("hq").unwrap().ice.len(), 1);
+
+    g.apply(Action::Run("hq".into())).unwrap();
+    while g.actions().contains(&Continue) {
+        g.apply(Continue).unwrap();
+    }
+    g.apply(Action::Select(incoming)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Install {
+        uid: incoming,
+        server: Some("hq".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert_eq!(g.server("hq").unwrap().ice.len(), 2);
+    assert_eq!(g.corp.credits, 0);
+    assert!(g.actions().contains(&Action::Select(g.corp.hand[0].uid)));
+}
+
+#[test]
 fn copied_rows_fire_in_pairs_and_only_the_originals_count_as_printed() {
     let mut g = table();
     let target = install(&mut g, "tithe");

@@ -46,6 +46,7 @@ impl Pending {
         let rule = definition(p.id)?.prevention?;
         let mut offer = rule(Facts {
             kind: self.kind,
+            during_run: g.run.is_some(),
             first: self.first,
             remaining: self.remaining,
             power: p.power,

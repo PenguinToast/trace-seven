@@ -20,6 +20,7 @@ pub(super) fn handles(op: &str) -> bool {
     matches!(
         op,
         "puzzles"
+            | "puzzleAuthorPlay"
             | "communityPuzzle"
             | "communityPuzzles"
             | "puzzleStats"
@@ -118,6 +119,14 @@ pub(super) async fn handle(
     op: &str,
     p: &Value,
 ) -> Result<Update, String> {
+    if op == "puzzleAuthorPlay" {
+        let puzzle = drafts::author_input(p)?;
+        let value = super::matches::author_play(p, puzzle)?;
+        return Ok(Update {
+            value,
+            ..Update::default()
+        });
+    }
     if matches!(op, "savePuzzleDraft" | "publishPuzzle") {
         return drafts::write(tx, identity, op, p).await;
     }

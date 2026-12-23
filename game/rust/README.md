@@ -1,10 +1,10 @@
 # Rust backend
 
-The [launcher](../../play) defaults to a Rust listener and Rust save codec
-with a Node compatibility worker running the existing TypeScript game.
-Use this mode for existing saves, Heist and full card coverage. Both local
-Rust modes start without Bun. The independent native engine is opt-in during
-migration. The Kubernetes release still launches TypeScript.
+The [launcher](../../play) defaults to the native Rust server and rules
+engine. The browser build uses Node. Neither Node nor Bun is required by
+the running Rust server. The hybrid server remains available for
+comparison and for saves and card interactions still awaiting migration.
+The Kubernetes release still launches TypeScript.
 
 See the [performance comparison](PERFORMANCE.md) for measurements of cold
 loads, two-seat delivery and persistence. The [engine checks](MANUAL.md)
@@ -22,17 +22,18 @@ binary needs the game files and PostgreSQL at runtime. Start it from
 
 | Command | Use |
 | --- | --- |
-| `TRACE7_BACKEND=native ./play` | Optimized Rust server and game engine, no Bun |
+| `./play` or `TRACE7_BACKEND=native ./play` | Optimized Rust server and game engine, no Bun |
 | `TRACE7_BACKEND=native-dev ./play` | Incremental Rust development build |
-| `./play` or `TRACE7_BACKEND=rust ./play` | Optimized Rust listener and Node worker |
+| `TRACE7_BACKEND=rust ./play` | Optimized Rust listener and Node worker |
 | `TRACE7_BACKEND=rust-dev ./play` | Incremental hybrid development build |
 | `TRACE7_BACKEND=rust TRACE7_STORAGE_FORMAT=json ./play` | Hybrid writer using v3 compressed JSON |
 | `TRACE7_BACKEND=typescript ./play` | Reference listener on a v3-only database |
 
-The launcher selects the Cargo features. For an incremental server build
-from `game/rust/`, run `cargo build --locked -p trace7-server --features native`.
-A plain workspace build without the feature still produces the hybrid listener
-for the worker comparison suite.
+From `game/rust/`, run `cargo build --locked -p trace7-server` for an
+incremental native build. This includes notification support. For a
+hybrid-only binary and the matching worker codec, use
+`cargo build --locked --no-default-features -p trace7-server -p trace7-codec`.
+The launcher sets the runtime selector as well.
 
 ## Native server
 
@@ -56,7 +57,7 @@ grant to those projections. Signed choices are issued only for live play.
   metadata are still incomplete.
 * The native server covers local accounts, room play, Skirmish, chat, scoped
   spectating, rematches, undo and consent, logs, replays, match history, player
-  cards, puzzle listings and comments, private draft setup, bug reports,
+  cards, puzzle listings, comments, recording and publication, bug reports,
   admin directories and authorized admin spectating and playback.
   The [campaign selector](server/src/native/rooms/campaign.rs)
   supports Second Shift, including journal branches. Guided lessons use
@@ -64,10 +65,23 @@ grant to those projections. Signed choices are issued only for live play.
   [Built-in puzzles](server/src/native/rooms/puzzle.rs) use pinned definitions.
   The server keeps solver progress and checks a demonstration against the
   legal choices in a fresh position. Community attempts pin a published
-  edition to the solver. Fifteen of the 54 bundled puzzles currently
-  admit a complete solution through the native socket checks.
-* Registry coverage currently includes 1,288 of 2,709 prints across all editions,
-  including 62 of 187 identities and all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
+  edition to the solver. [The socket comparison](checkPuzzles.mjs)
+  reports each of the 54 bundled puzzles separately. It checks openings,
+  demonstrations, player moves, scorecards, replay and undo. Pass
+  `--strict` to fail on unsupported starting positions too.
+* The [puzzle editor](server/src/native/matches/puzzles/solution/author.rs)
+  replays the supplied line from a fresh setup. It binds choices to the
+  displayed position and verifies recorded moves against the current menu.
+  The publication check repeats verification on the locked draft and
+  checks all lines before rotating an edition. The editor and demonstration
+  player resolve [grouped decisions](server/src/native/matches/puzzles/solution/bundle.rs)
+  against the original menu. A selected copy uses a zone, one-based slot
+  and the visible print. The author’s transient keys never enter a published
+  line. Archives tool combinations and some hosted positions remain open.
+  Run `./postgres run node --experimental-strip-types rust/checkAuthor.mjs --debug`
+  from `game/` to check the private editor and publication grants.
+* Registry coverage currently includes 1,380 of 2,709 prints across all editions,
+  including 72 of 187 identities and all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
   All 112 compatible pairings of these lists open, including Advanced Anarch.
   The 21 distinct campaign setups and nine guided lesson openings pass the
   comparison against TypeScript. These checks cover the deal. Gameplay,
@@ -80,12 +94,11 @@ grant to those projections. Signed choices are issued only for live play.
   They also compare scouting reports, responses and trial offers.
   [Opening comparisons](heist/openings.mjs) run the real engines through
   mulligans on a separate set of 384 deals, with both seats compared.
-  In the 1,288-print build, 104 deals opened and matched across 454
-  seat projections. The other 280 deals require missing cards. The
-  [socket check](checkHeist.mjs) also exercises setup on a private database.
-  The driver reports missing prints separately. Pass `--require-all` to
-  fail on missing coverage. The server validates a continuation against
-  the latest signed position. Unregistered decks still block some routes.
+  The 1,380-print build opens every deal in this suite. The combined
+  parity check requires all 384 and compares 1,728 seat views.
+  The [socket check](checkHeist.mjs) exercises setup and recovery on a
+  private database. The server validates a continuation against the
+  latest signed position. Further deals can still require missing prints.
 * Two local Rust processes can share a PostgreSQL database. They coordinate
   room membership, table revisions, retries, reconnects and revocations.
   The [replica check](checkReplicas.mjs) exercises races over real sockets,
@@ -149,8 +162,12 @@ cross-server synchronization exists.
 [The timeline](server/src/native/matches/timeline/storage.rs) records the
 authoritative game, timing settings, timestamp, actor, command and its
 arguments. A small [resolution journal](rules/src/activity.rs) captures
-actual draws and credit transactions. Milling also shrinks a deck, and
-paying and gaining the same amount can leave the balance unchanged.
+draws, credit transactions, plays, installs, agenda acquisitions, and
+subroutines fired or broken. Milling also shrinks a deck, and paying and
+gaining the same amount can leave the balance unchanged. For an authorized
+finished game, [scorecards](server/src/native/matches/timeline/storage/totals.rs)
+fold these events, basic actions and each step’s run history over the
+authenticated branch. Changing branches invalidates the previous request.
 
 [Seat boards](server/src/native/matches/board.rs), spectator views, action
 captions, logs, receipts and replays are derived on demand. Resolve
@@ -215,6 +232,7 @@ env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-stri
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkImport.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkLessons.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkAuthor.mjs
 ```
 
 The lesson check covers the authored sequence of choices and separate

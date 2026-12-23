@@ -27,7 +27,13 @@ pub(crate) fn fits(p: &Piece, site: &str) -> bool {
     let kind = p.id.card().kind;
     matches!(kind, Kind::Asset | Kind::Agenda | Kind::Ice | Kind::Upgrade)
         && (site == "hq"
-            || !definition(p.id).is_some_and(|d| d.modifiers.contains(&cards::Modifier::HqOnly)))
+            || !definition(p.id).is_some_and(|d| {
+                d.modifiers.contains(&cards::Modifier::HqOnly)
+                    || (site != "rd" && d.modifiers.contains(&cards::Modifier::HqOrRdOnly))
+            }))
+        && (run::central(site)
+            || !definition(p.id)
+                .is_some_and(|d| d.modifiers.contains(&cards::Modifier::CentralOnly)))
         && (!run::central(site)
             || !(exclusive(kind)
                 || definition(p.id)
@@ -55,7 +61,11 @@ impl Replacement {
     }
 
     fn choose(self, g: &mut Game) -> Result<()> {
-        if self.row(g)?.len() == self.selected.len() {
+        if self
+            .row(g)?
+            .iter()
+            .all(|p| self.selected.contains(&p.uid) || p.immune_to_trash())
+        {
             return self.place(g);
         }
         g.phase = Phase::Replace;
@@ -159,12 +169,24 @@ impl Replacement {
         }
         g.phase = self.resume;
         g.side = self.side;
+        g.record_occurrence(crate::Occurrence::Installed(Corp));
         g.trigger_rezzed_roots(Event::CorpInstalled)?;
         if g.piece(self.uid)
             .is_some_and(|p| p.id.card().kind == Kind::Ice)
         {
             g.installed_ice = true;
             g.trigger_rezzed_roots(Event::IceInstalled)?;
+        } else if !g.installed_roots.contains(&self.server) {
+            g.installed_roots.push(self.server.clone());
+            let event = Event::FirstRootInstallHere;
+            let sources = g
+                .server(&self.server)
+                .into_iter()
+                .flat_map(|s| &s.root)
+                .filter(|p| p.rezzed && g.matches_trigger(p, event))
+                .map(|p| p.uid)
+                .collect::<Vec<_>>();
+            g.order_triggers(event, sources, Vec::new())?;
         }
         g.remote_install_event(self.uid, &self.server)?;
         if from_hq {
@@ -256,15 +278,26 @@ impl Game {
             return false;
         };
         if card.id.card().kind == Kind::Ice {
-            site.ice.is_empty()
+            site.ice.iter().all(Piece::immune_to_trash)
         } else {
             site.root.is_empty()
         }
     }
 
+    // Only removable ice can be trashed to reduce the install fee. Callers
+    // apply discounts first, including effects which waive the whole fee.
+    pub(crate) fn affordable_site(&self, id: &str, fee: i16) -> bool {
+        fee <= self.corp.credits
+            || self.server(id).is_some_and(|s| {
+                s.ice.iter().filter(|p| !p.immune_to_trash()).count() as i16
+                    >= fee - self.corp.credits
+            })
+    }
+
     pub(crate) fn install_options(&self, p: &Piece, out: &mut Vec<Action>) {
         out.extend(
             self.install_destinations(p)
+                .filter(|(id, cost)| self.affordable_site(id, *cost))
                 .map(|(server, cost)| Action::Install {
                     uid: p.uid,
                     server: Some(server.to_owned()),
@@ -362,7 +395,7 @@ impl Game {
         let Ok(row) = plan.row(self) else { return };
         out.extend(
             row.iter()
-                .filter(|p| !plan.selected.contains(&p.uid))
+                .filter(|p| !p.immune_to_trash() && !plan.selected.contains(&p.uid))
                 .map(|p| Action::Select(p.uid)),
         );
         if self.corp.credits >= plan.cost() {

@@ -35,7 +35,7 @@ fn redirect_enters_hq_inside_existing_ice_and_uses_the_destination_toll() {
     assert_eq!(active(&g).unwrap().server, "hq");
     assert_eq!(passed_count(&g), 0);
     g.apply(Encounter(Choice::Pay(5))).unwrap();
-    assert_eq!(g.successful, ["hq"]);
+    assert_eq!(g.successful.servers(), ["hq"]);
     assert_eq!(active(&g).unwrap().total, 2); // HQ plus the rezzed root
 }
 

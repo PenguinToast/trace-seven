@@ -21,7 +21,7 @@ enum Submission<'a> {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-enum Plan {
+pub(super) enum Plan {
     #[default]
     Single,
     KeepTurnPass,
@@ -46,7 +46,7 @@ enum Plan {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-enum Target {
+pub(super) enum Target {
     Run(String),
     Host(String),
 }
@@ -206,47 +206,82 @@ impl<'a> Request<'a> {
         let plan = match self.submission {
             Submission::Direct(plan) => plan,
             Submission::Group { keys, kind } => {
-                // selection binds the first key. Authenticate every other key
-                // against this same seat, branch, head and original menu.
-                let menu = game.menu(side);
-                if keys.len() > menu.len() {
+                // The envelope binds the first key. Authenticate every other
+                // choice against the same seat, branch, head and menu.
+                if keys.len() > game.menu(side).len() {
                     return Err(INVALID.into());
                 }
-                let mut seen = std::collections::HashSet::with_capacity(keys.len());
-                let mut indices = Vec::with_capacity(keys.len());
-                for (step, key) in keys.iter().enumerate() {
-                    let i = if step == 0 {
-                        index
-                    } else {
-                        board::authorize(m, game, side, key.as_str().ok_or(INVALID)?)?
-                    };
-                    if !seen.insert(i) {
-                        return Err(INVALID.into());
-                    }
-                    indices.push(i);
+                let mut indices = vec![index];
+                for key in keys.iter().skip(1) {
+                    indices.push(board::authorize(
+                        m,
+                        game,
+                        side,
+                        key.as_str().ok_or(INVALID)?,
+                    )?);
                 }
-                if let Some(left) = game.trusted_game().picks_remaining() {
-                    if kind != TriggerPlan::Collect || indices.is_empty() || indices.len() > left {
-                        return Err(INVALID.into());
-                    }
-                    // Bind each authenticated action to its physical copy.
-                    // The actor's own prior board supplies replay references.
-                    let mut picks = Vec::with_capacity(indices.len());
-                    for i in indices {
-                        let Action::Select(uid) = menu[i] else {
-                            return Err(INVALID.into());
-                        };
-                        picks.push(uid);
-                    }
-                    Plan::Picks(picks)
-                } else {
-                    Plan::Triggers { indices, kind }
-                }
+                Plan::group(game, side, index, indices, kind)?
             }
         };
+        if matches!(plan, Plan::KeepTurnPass) && !m.allow_turn_pass() {
+            return Err("Cannot keep that pass.".into());
+        }
+        let choice = Choice::planned(game, side, index, plan)?;
+        if matches!(choice.plan, Plan::Target(_))
+            && m.option("lesson").is_string()
+            && m.option("unguided") != true
+        {
+            return Ok(index.into());
+        }
+        Ok(choice)
+    }
+}
+
+impl Plan {
+    pub(super) fn group(
+        game: &ManualMatch,
+        side: Side,
+        index: usize,
+        indices: Vec<usize>,
+        kind: TriggerPlan,
+    ) -> Result<Self> {
+        let menu = game.menu(side);
+        let mut seen = std::collections::HashSet::new();
+        if indices.first() != Some(&index)
+            || indices.iter().any(|&i| i >= menu.len() || !seen.insert(i))
+        {
+            return Err(INVALID.into());
+        }
+        if let Some(left) = game.trusted_game().picks_remaining() {
+            if kind != TriggerPlan::Collect || indices.len() > left {
+                return Err(INVALID.into());
+            }
+            let mut picks = Vec::with_capacity(indices.len());
+            for i in indices {
+                let Action::Select(uid) = menu[i] else {
+                    return Err(INVALID.into());
+                };
+                picks.push(uid);
+            }
+            Ok(Self::Picks(picks))
+        } else {
+            Ok(Self::Triggers { indices, kind })
+        }
+    }
+}
+
+impl Choice {
+    pub(super) fn planned(
+        game: &ManualMatch,
+        side: Side,
+        index: usize,
+        plan: Plan,
+    ) -> Result<Self> {
+        if index >= game.menu(side).len() {
+            return Err(INVALID.into());
+        }
         if matches!(plan, Plan::KeepTurnPass)
-            && (!m.allow_turn_pass()
-                || game.menu(side)[index] != Action::Continue
+            && (game.menu(side)[index] != Action::Continue
                 || !game.trusted_game().can_keep_turn_pass())
         {
             return Err("Cannot keep that pass.".into());
@@ -256,9 +291,6 @@ impl<'a> Request<'a> {
                 game.trusted_game(),
                 &game.menu(side)[index],
             ))?;
-            if m.option("lesson").is_string() && m.option("unguided") != true {
-                return Ok(index.into());
-            }
         }
         Ok(Choice { index, plan })
     }

@@ -11,7 +11,8 @@ import { puzzles } from '../puzzles/index.ts'
 import { puzzleChoice } from '../puzzles/moves.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { getPuzzleStats } from '../server/puzzleStats.ts'
-import { localServer, session, testDB } from '../tests/server/testServer.ts'
+import { localServer, testDB } from '../tests/server/testServer.ts'
+import { soloSession } from './soloSession.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
 const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' +
@@ -42,7 +43,7 @@ function checkOpening(p, { brief, view, decklist, undo, opponentDecklist }) {
 }
 
 async function solve(db, solver, match, p) {
-  const { watch, move } = session(match)
+  const { watch, move } = soloSession(match)
   const opening = await watch(solver)
   for (const key of ['puzzlePlan', 'puzzleDefinition', 'moves', 'puzzleOpeningThrough', 'seed', 'alternatives']) {
     assert.equal(opening[key], undefined)
@@ -57,6 +58,9 @@ async function solve(db, solver, match, p) {
   const final = await watch(solver)
   assert.equal(final.brief.winner, p.side)
   assert.equal(final.brief.solved, true)
+  const request = { match, branch: final.brief.branch }
+  const totals = await solver.send('matchTotals', request)
+  if (p.target?.kind === 'score' || p.target?.kind === 'steal') assert.ok(totals[p.side].agendas > 0)
   assert.ok(final.brief.puzzleSolvedAt)
   assert.ok(final.undo)
   const counts = async () => (await getPuzzleStats(db, [p.id]))[p.id]
@@ -64,6 +68,7 @@ async function solve(db, solver, match, p) {
   const tape = await solver.send('replay', { match, perspective: p.side })
   assert.equal(tape.views.at(-1).winner, p.side)
   await move(solver, 'undo')
+  await assert.rejects(solver.send('matchTotals', request), /replay changed/)
   const retry = await watch(solver)
   assert.equal(retry.brief.winner, undefined)
   assert.equal(retry.brief.solved, true)
@@ -72,7 +77,7 @@ async function solve(db, solver, match, p) {
 }
 
 async function play(solver, match, p) {
-  const { watch, stamp } = session(match)
+  const { watch, stamp } = soloSession(match)
   for (const step of p.moves) {
     const current = await watch(solver)
     const { action, plan } = puzzleChoice(current.view, step, p.id)
@@ -127,7 +132,7 @@ test('pinned attempt ownership, retry accounting and restart deadline', { skip: 
   const [match, duplicate] = await Promise.all([create(a), create(b)])
   assert.equal(duplicate, match)
   const restart = p => p.send('solo', { puzzle, restartPuzzle: match })
-  const s = session(match)
+  const s = soloSession(match)
   await assert.rejects(s.watch(other), /Table unavailable/)
   await assert.rejects(other.send('puzzleSolution', { match }), /Table unavailable/)
   const { rows: [{ data }] } = await db.query('SELECT data FROM native_matches WHERE id=$1', [match])
@@ -159,7 +164,7 @@ test('pinned attempt ownership, retry accounting and restart deadline', { skip: 
   assert.notEqual(next, match)
   assert.equal(next, retry)
   assert.equal(await restart(a), next)
-  assert.equal((await session(next).watch(a)).brief.winner, undefined)
+  assert.equal((await soloSession(next).watch(a)).brief.winner, undefined)
   assert.ok((await s.watch(a)).brief.winner)
   assert.equal((await counts()).players, 1)
 })
@@ -189,7 +194,7 @@ test('edition grants apply to a new deal and a withdrawal leaves only the solver
     p.send('solo', { puzzle, puzzleKey, puzzleAuthor: 'impostor', puzzleDefinition: {}, solved: true })))
   assert.equal(match, duplicate)
   assert.notEqual(match, ownerMatch)
-  const s = session(match)
+  const s = soloSession(match)
   const opening = await s.watch(solver)
   assert.equal(opening.brief.title, position.title)
   assert.equal(opening.brief.puzzle, puzzle)

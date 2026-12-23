@@ -9,7 +9,8 @@ import { drawOpponent } from '../heist/corp.ts'
 import { openerFor } from '../heist/kits.ts'
 import { emptyCollection, heistEdition, jobName, planHeist, supplyFor } from '../heist/model.ts'
 import { heistDeal } from '../heist/setup.ts'
-import { localServer, session, testDB } from '../tests/server/testServer.ts'
+import { localServer, testDB } from '../tests/server/testServer.ts'
+import { soloSession } from './soloSession.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
 const socket = game + '.postgres'
@@ -86,7 +87,7 @@ test('Heist entry, partial redraw, recovery, abandonment and fresh deal', { time
   assert.equal((await data.db.query('SELECT 1 FROM native_matches')).rowCount, 0)
 
   const match = await start()
-  const { watch, stamp, move } = session(match)
+  const { watch, stamp, move } = soloSession(match)
   const initial = await watch(player)
   const first = await reference(data.db, match)
   first.compare(initial)
@@ -136,7 +137,7 @@ test('Heist entry, partial redraw, recovery, abandonment and fresh deal', { time
   const reset = await reference(data.db, retry, first.heist.corp, sideboard)
   assert(reset.draw !== first.draw)
   assert.notEqual(reset.heist.corp, first.heist.corp)
-  const returned = session(retry)
+  const returned = soloSession(retry)
   const fresh = await returned.watch(player)
   reset.compare(fresh)
   assert(fresh.brief.at > initial.brief.at)

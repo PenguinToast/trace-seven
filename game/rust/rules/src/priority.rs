@@ -49,6 +49,28 @@ fn hidden_root(cards: &[Piece]) -> bool {
 // Only inspect public facts. A pause for a potential rez must look the same
 // for a concealed agenda and an asset, even if the Corp has no credits.
 fn board_stop(g: &Game, side: Side, window: &str) -> bool {
+    let id = &g.runner.identity;
+    if side == Side::Runner
+        && id.used != Some(g.serial)
+        && definition(id.id)
+            .and_then(|d| d.timing.smart_bluff)
+            .is_some_and(|bluff| bluff(&window_facts(g, id, window)))
+    {
+        return true;
+    }
+    if side == Side::Corp
+        && g.servers.iter().any(|s| hidden_root(&s.root))
+        && g.purge_before(window)
+        && trace7_catalog::Scope::solo(g.pool_version, &g.formats[0], &g.formats[1]).is_ok_and(
+            |pool| {
+                trace7_cards::purge_defenses()
+                    .iter()
+                    .any(|&print| pool.defense(print, g.corp.identity.id))
+            },
+        )
+    {
+        return true;
+    }
     // A swap may be impossible given the actual types in HQ. Offer the
     // same timing stop regardless, so the opponent cannot infer them.
     if side == Side::Corp
@@ -123,8 +145,10 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         })
         .sum();
     Window {
+        source: p.id,
         name,
         active: g.active,
+        face: p.face,
         mode: None,
         runner: g,
         stack: g.runner.deck.len(),
@@ -133,7 +157,11 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
             .run
             .as_ref()
             .is_some_and(|r| crate::run::central(&r.server))
-            && !g.successful.iter().any(|s| crate::run::central(s)),
+            && !g
+                .successful
+                .servers()
+                .iter()
+                .any(|s| crate::run::central(s)),
         may_steal: name == "approach-server"
             && g.run
                 .as_ref()
@@ -148,6 +176,8 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 .iter()
                 .any(|s| s.ice.is_empty() && s.root.iter().any(|q| q.uid == p.uid)),
         server: site.map(|s| s.id.as_str()),
+        success_blocked: name == "approach-server"
+            && g.run.as_ref().is_some_and(|r| r.success_blocked(g)),
         at_server: site.is_some_and(|s| s.root.iter().chain(&s.ice).any(|q| p.uid == q.uid)),
         early_advance: name == "start-window"
             && g.active == Side::Corp
@@ -155,6 +185,14 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 p.rezzed && definition(p.id).is_some_and(|d| d.timing.uses_advancement_at_start)
             }),
         root_occupied: site.is_some_and(|s| !s.root.is_empty()),
+        used: p.used == Some(g.serial),
+        other_hidden_root: name == "end-window"
+            && crate::corp_extra::orders::local_roots(g, p.uid, false)
+                .any(|other| !other.rezzed && !other.faceup),
+        other_advanceable_root: name == "end-window"
+            && crate::corp_extra::orders::local_roots(g, p.uid, true)
+                .next()
+                .is_some(),
         approached: crate::corp_extra::selection::approached(g)
             .and_then(|uid| g.piece(uid))
             .filter(|p| p.rezzed)
@@ -173,6 +211,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         agenda: p.agenda,
         tags: g.runner.tags,
         passed_tag: g.run.as_ref().is_some_and(|r| r.passed_tag),
+        passed_removal: g.run.as_ref().is_some_and(|r| r.passed_removal),
         advanced_ice_ahead: name == "approach-ice"
             && g.run
                 .as_ref()
@@ -203,6 +242,95 @@ pub(crate) fn charge_before(g: &Game, p: &Piece) -> bool {
 }
 
 impl RunnerTiming for Game {
+    fn trojan_before_encounter(&self) -> bool {
+        self.run
+            .as_ref()
+            .and_then(|r| r.ice)
+            .and_then(|uid| self.piece(uid))
+            .is_some_and(|ice| {
+                self.trojans().any(|p| {
+                    p.host != Some(ice.uid)
+                        && (ice.rezzed || definition(p.id).is_some_and(|d| d.timing.before_rez))
+                })
+            })
+    }
+    fn purge_before(&self, window: &str) -> bool {
+        match window {
+            "initiation" if self.run.as_ref().is_some_and(|r| r.position > 0) => {
+                self.has_purge_effect()
+            }
+            "approach-server" => self.has_purge_effect(),
+            "response" if self.active == Side::Runner && self.runner.clicks > 0 => {
+                self.rig.iter().any(|p| {
+                    p.faceup
+                        && definition(p.id)
+                            .and_then(|d| d.timing.purge_at_response)
+                            .is_some_and(|n| self.viruses(p) >= n)
+                })
+            }
+            "start-window" if self.active == Side::Runner => self.rig.iter().any(|p| {
+                p.faceup
+                    && definition(p.id)
+                        .and_then(|d| d.timing.purge_at_start)
+                        .is_some_and(|check| {
+                            check(
+                                self.viruses(p),
+                                p.host
+                                    .and_then(|uid| self.piece(uid))
+                                    .is_some_and(|t| t.rezzed),
+                            )
+                        })
+            }),
+            _ => false,
+        }
+    }
+
+    fn emergency_credits(
+        &self,
+        window: &str,
+        source: trace7_catalog::PrintId,
+        amount: i16,
+    ) -> bool {
+        match window {
+            "approach-server" => crate::run::needs_access_credits(self),
+            "approach-ice" => self.encounter_effect() && crate::pay::ordinary(self) < 3,
+            "response"
+                if self.active == Side::Corp
+                    && self.corp.clicks > 0
+                    && !self.corp.hand.is_empty() =>
+            {
+                let Ok(scope) = trace7_catalog::Scope::solo(
+                    self.pool_version,
+                    &self.formats[0],
+                    &self.formats[1],
+                ) else {
+                    return false;
+                };
+                let money = crate::pay::ordinary(self);
+                let possible = self
+                    .rig
+                    .iter()
+                    .filter(|p| p.id == source && p.faceup && !self.suppressed(p.uid))
+                    .count() as i16
+                    * amount;
+                let cost = trace7_cards::preventable_damage()
+                    .iter()
+                    .filter_map(|&id| {
+                        let d = definition(id)?;
+                        let (n, fee) = d.timing.preventable_damage?;
+                        (self.runner.hand.len() < n
+                            && self.corp.credits >= id.card().cost.unwrap_or_default()
+                            && scope.has(id)
+                            && self.unmet_requirement(d).is_none())
+                        .then_some(fee)
+                    })
+                    .max()
+                    .unwrap_or_default();
+                cost > money && cost <= money + possible
+            }
+            _ => false,
+        }
+    }
     fn demands_clicks(&self, window: &str) -> bool {
         let Some(run) = &self.run else { return false };
         let demands = |p: &Piece| {
@@ -262,6 +390,26 @@ impl RunnerTiming for Game {
                     .and_then(|d| d.timing.reads_stack)
                     .is_some_and(|check| check(&window_facts(self, p, window)))
             })
+    }
+
+    fn grip_install_window(&self, window: &str) -> bool {
+        !self.runner.hand.is_empty()
+            && self.run.as_ref().is_some_and(|r| {
+                matches!(window, "approach-ice" | "approach-server")
+                    || (!r.successful && self.server(&r.server).is_none())
+            })
+    }
+
+    fn hidden_install_window(&self, window: &str) -> bool {
+        match self.run.as_ref() {
+            None => matches!(window, "start-window" | "response"),
+            Some(r) => {
+                (!r.successful && self.server(&r.server).is_none())
+                    || window == "approach-server"
+                    || (window == "approach-ice"
+                        && r.ice.and_then(|u| self.piece(u)).is_some_and(|p| p.rezzed))
+            }
+        }
     }
 
     fn heap_install_window(&self, window: &str) -> bool {
@@ -366,21 +514,26 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
 }
 
 pub(crate) fn record_pass(g: &mut Game) {
-    if g.side != Side::Corp {
-        return;
-    }
     let Some(window) = g.window() else { return };
-    let response = g
-        .servers
-        .iter()
-        .flat_map(|s| &s.root)
-        .filter(|p| p.rezzed && !g.suppressed(p.uid))
-        .find_map(|p| {
-            let on_pass = definition(p.id)?.timing.on_pass?;
-            on_pass(&window_facts(g, p, window))
-        });
+    let responses = |p: &Piece| {
+        let on_pass = definition(p.id)?.timing.on_pass?;
+        on_pass(&window_facts(g, p, window))
+    };
+    let response = if g.side == Side::Runner {
+        crate::runner::active(g).find_map(responses)
+    } else {
+        g.servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed && !g.suppressed(p.uid))
+            .find_map(responses)
+    };
     if let (Some(Pass::UntilNextTag), Some(r)) = (response, &mut g.run) {
-        r.passed_tag = true;
+        if g.side == Side::Runner {
+            r.passed_removal = true;
+        } else {
+            r.passed_tag = true;
+        }
     }
 }
 

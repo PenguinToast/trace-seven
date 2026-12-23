@@ -1,9 +1,17 @@
 use crate::eligibility::Timing;
+use crate::run::BypassLimit;
 use crate::shared::prelude::*;
 
 const JOY_RIDE_DRAW: u8 = 5;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "the_price",
+        &Definition {
+            play: &[Effect::TrashStackAndInstall { count: 4, discount: 3 }],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "bahia_bands",
         &Definition {
@@ -38,6 +46,56 @@ pub(crate) const CARDS: crate::Definitions = &[
                 draw_on_success: JOY_RIDE_DRAW,
                 ..Run::ANY
             })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "s_dobrado",
+        &Definition {
+            run_notes: crate::RunNotes {
+                bypasses: &[
+                    BypassLimit { label: "First ice bypass", threat: 0, click_prompt: None },
+                    BypassLimit { label: "Second ice bypass", threat: 4,
+                        click_prompt: Some((1, "Spend 1 click to bypass {0}?")) },
+                ],
+                ..crate::RunNotes::CHOOSE
+            },
+            play: &[Effect::StartRun(Run { target: Target::Central, ..Run::ANY })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "trick_shot",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            reactions: &[Reaction::fixed(Event::SuccessfulRun)],
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                credits: 4,
+                store_on_success: 2,
+                extra_access: AccessCount::Extra(1),
+                follow_up:Some(crate::FollowUp::Remote),
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "spree",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            timing: Timing {
+                smart_stop: Some(|w|w.name=="approach-ice" && w.runner.trojan_before_encounter()),
+                ..Timing::DEFAULT
+            },
+            play: &[Effect::Runner(RunnerEffect::Power(3)),Effect::StartRun(Run::ANY)],
+            abilities:&[action(Cost::Power(1),&[Effect::RehostTrojan],|_|Offer {
+                label:Label::Custom(Key("Spend 1 power counter to move an installed trojan")),
+                badge:Badge::Hidden,
+                cost:Some(crate::ability::Text::Count("{n} power counter",1)),
+                cue:Some("host"),
+                ..Offer::new(Key("Host 1 installed trojan program on a piece of ice protecting the attacked server"))
+            }).requires(Requirement::RehostTrojan)],
             ..Definition::EMPTY
         },
     ),

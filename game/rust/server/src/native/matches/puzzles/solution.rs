@@ -1,7 +1,14 @@
 //! A demonstration starts from the authored position with its own bot and
 //! priority state. It cannot see live player choices, deck order or progress.
 use super::super::{Timing, board, bot, playback};
+mod author;
+mod bundle;
+mod locations;
+use super::super::plan::{self, Choice as BoardChoice};
+use locations::{location, slot_of};
+mod controls;
 use super::{ManualMatch, Plan, PrintId, Result, Side};
+pub(in crate::native) use author::author_play;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -9,47 +16,11 @@ const UNAVAILABLE: &str = "This puzzle has no demonstration.";
 
 /// Puzzle references name a print and, only for duplicate copies, a one-based
 /// location in the solver's board. Never look up a supplied live handle.
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Print {
     id: PrintId,
     uid: Option<String>,
-}
-
-fn location<'a>(view: &'a Value, path: &str) -> Option<&'a Value> {
-    fn slot(s: &str) -> Option<usize> {
-        if s.starts_with('0') || !s.bytes().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        s.parse::<usize>().ok()?.checked_sub(1)
-    }
-    let mut parts = path.split(".hosted.");
-    let (name, position) = parts.next()?.rsplit_once('.')?;
-    let index = slot(position)?;
-    let mut face = match name {
-        "rig" => &view["rig"][index],
-        "grip" => &view["runner"]["hand"][index],
-        "heap" => &view["runner"]["discard"][index],
-        "hq" => &view["corp"]["hand"][index],
-        "archives" => &view["corp"]["discard"][index],
-        "encounter" if index == 0 => &view["run"]["temporaryIce"],
-        _ => match name.split_once('.')? {
-            (seat @ ("corp" | "runner"), "identity") if index == 0 => &view[seat]["identity"],
-            (seat @ ("corp" | "runner"), zone @ ("scored" | "other")) => &view[seat][zone][index],
-            (server, zone @ ("root" | "ice")) => {
-                let site = view["servers"]
-                    .as_array()?
-                    .iter()
-                    .find(|s| s["id"] == server)?;
-                &site[zone][index]
-            }
-            _ => return None,
-        },
-    };
-    for child in parts {
-        face = &face["hosted"][slot(child)?];
-    }
-    face["uid"].is_string().then_some(face)
 }
 
 impl Print {
@@ -65,7 +36,10 @@ impl Print {
     }
 }
 
-fn current_ice(view: &Value) -> Option<&Value> {
+pub(super) fn current_ice(view: &Value) -> Option<&Value> {
+    if view["run"]["temporaryIce"].is_object() {
+        return Some(&view["run"]["temporaryIce"]);
+    }
     let uid = view["run"]["ice"].as_str()?;
     view["servers"]
         .as_array()?
@@ -74,9 +48,11 @@ fn current_ice(view: &Value) -> Option<&Value> {
         .find(|ice| ice["uid"] == uid)
 }
 
-#[derive(Deserialize)]
-struct Step {
-    actor: Side,
+#[derive(serde::Serialize, Deserialize)]
+pub(super) struct Step {
+    pub(super) actor: Side,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bundle: Option<bundle::Selection>,
     credits: Option<i16>,
     clicks: Option<u8>,
     #[serde(flatten)]
@@ -85,7 +61,7 @@ struct Step {
 
 // Only interpret fields belonging to the recorded command. In particular,
 // an amount, mode or subroutine index cannot silently turn into a pass.
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 enum Command {
     Advance {
@@ -105,6 +81,29 @@ enum Command {
         server: Option<String>,
     },
     EndTurn {},
+    Pause {
+        when: controls::Pause,
+        enabled: bool,
+    },
+    Timing {
+        window: String,
+        policy: String,
+    },
+    CancelOrder {},
+    Purge {},
+    RemoveTag {},
+    JackOut {},
+    Expend {
+        card: Print,
+    },
+    Bid {
+        contest: String,
+        source: Option<Print>,
+    },
+    Pay {
+        account: String,
+        source: Option<Print>,
+    },
     Credit {},
     Draw {},
     Run {
@@ -113,6 +112,7 @@ enum Command {
     Pass {},
     Approach {
         server: String,
+        ice: Option<Print>,
     },
     Steal {
         card: Print,
@@ -134,6 +134,7 @@ enum Command {
     },
     Ability {
         source: Print,
+        target: Option<Print>,
         mode: Option<String>,
         index: Option<usize>,
     },
@@ -141,6 +142,10 @@ enum Command {
         source: Option<Print>,
         purpose: Option<String>,
         targets: [Target; 1],
+    },
+    Subtypes {
+        source: Option<Print>,
+        types: Vec<String>,
     },
     Subroutine {
         ice: Print,
@@ -154,7 +159,7 @@ enum Command {
     },
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Target {
     Card(Print),
@@ -187,6 +192,24 @@ impl Target {
             }
         }
     }
+}
+
+fn approaching(v: &Value) -> Option<&Value> {
+    let position = usize::try_from(v["run"]["position"].as_u64()?)
+        .ok()?
+        .checked_sub(2)?;
+    v["servers"]
+        .as_array()?
+        .iter()
+        .find(|s| s["id"] == v["run"]["server"])?["ice"]
+        .get(position)
+}
+
+fn payment_source(v: &Value) -> Option<&Value> {
+    v["funding"]["sources"]
+        .as_array()?
+        .iter()
+        .find(|s| s.get("assigned").is_none())
 }
 
 impl Command {
@@ -225,7 +248,41 @@ impl Command {
                             .or(a["fixedServer"].as_str())
                             .or(a["serverInstall"]["server"].as_str())
             }
+            Pause { .. } | Timing { .. } | CancelOrder {} => false,
             EndTurn {} => a["kind"] == "end-turn",
+            JackOut {} => a["kind"] == "jack-out",
+            RemoveTag {} => a["kind"] == "remove-tag",
+            Purge {} => a["kind"] == "purge",
+            Expend { card } => a["kind"] == "expend" && card.action(v, a),
+            Bid { contest, source } => {
+                a["kind"] == "choice"
+                    && a["mode"].is_number()
+                    && source.as_ref().is_none_or(focused)
+                    && match contest.as_str() {
+                        "psi" => !v["psiBid"].is_null(),
+                        "trace" => !v["traceBid"].is_null(),
+                        _ => false,
+                    }
+            }
+            Pay { account, source } => {
+                a["kind"] == "choice"
+                    && a["mode"].is_number()
+                    && payment_source(v).is_some_and(|s| {
+                        if s["kind"] != *account {
+                            return false;
+                        }
+                        match source {
+                            None => matches!(account.as_str(), "run" | "pool"),
+                            Some(p) => {
+                                account == "card"
+                                    && p.uid
+                                        .as_deref()
+                                        .and_then(|path| location(v, path))
+                                        .is_some_and(|f| p.matches(v, &f["id"], &s["uid"]))
+                            }
+                        }
+                    })
+            }
             Credit {} => a["kind"] == "credit",
             Draw {} => a["kind"] == "draw",
             Run { server } => {
@@ -233,10 +290,21 @@ impl Command {
                     || (a["pickPurpose"] == "run" && a["mode"] == *server)
             }
             Pass {} => a["kind"] == "continue",
-            Approach { server } => a["kind"] == "continue" && v["run"]["server"] == *server,
+            Approach { server, ice } => {
+                a["kind"] == "continue"
+                    && v["run"]["server"] == *server
+                    && v["phase"] == "movement"
+                    && v["window"].is_null()
+                    && ice.as_ref().is_none_or(|p| {
+                        approaching(v).is_some_and(|q| p.matches(v, &q["id"], &q["uid"]))
+                    })
+            }
             Steal { card } => a["access"] == "steal" && access(card),
             Leave { card } => a["access"] == "leave" && access(card),
             Trash { card, source } => {
+                if a["kind"] == "trash-resource" {
+                    return source.is_none() && card.action(v, a);
+                }
                 a["access"] == "trash"
                     && access(card)
                     && match source {
@@ -266,13 +334,30 @@ impl Command {
             }
             Ability {
                 source,
+                target,
                 mode,
                 index,
             } => {
                 let offered = a["abilityMode"]
                     .as_str()
+                    .or_else(|| (a["dynamic"] == "pump").then_some("pump"))
                     .or_else(|| a["breakCount"].is_number().then_some("break"));
-                a["kind"] == "ability"
+                let subject = a.get("target").or_else(|| a.get("triggerSubject"));
+                if let Some(p) = target {
+                    let Some(uid) = subject else { return false };
+                    let Some(f) = p.uid.as_deref().and_then(|key| location(v, key)) else {
+                        return false;
+                    };
+                    if !p.matches(v, &f["id"], uid) {
+                        return false;
+                    }
+                } else if subject.is_some() {
+                    return false;
+                }
+                matches!(
+                    a["kind"].as_str(),
+                    Some("ability" | "runner-ability" | "dynamic-ability")
+                ) && a["dynamic"] != "auto-pump-and-break"
                     && source.action(v, a)
                     && mode.as_deref() == offered
                     && *index == a["abilityIndex"].as_u64().map(|n| n as usize)
@@ -287,14 +372,32 @@ impl Command {
                     && purpose.as_deref() == a["pickPurpose"].as_str()
                     && target.matches(v, a)
             }
+            Subtypes { source, types } => {
+                let message = &a["message"];
+                source.as_ref().is_none_or(focused)
+                    && !types.is_empty()
+                    && match message["kind"].as_str() {
+                        Some("iceType") => types.len() == 1 && message["type"] == types[0],
+                        Some("iceTypes") => message["types"]
+                            .as_array()
+                            .is_some_and(|v| v.iter().eq(types)),
+                        _ => false,
+                    }
+            }
             Subroutine { ice, index, effect } => {
                 let Some(live) = current_ice(v) else {
                     return false;
                 };
                 let row = &live["subs"][*index];
                 a["kind"] == "choice"
-                    && a["subIndex"] == *index
-                    && effect == "break"
+                    && match effect.as_str() {
+                        "break" => a["subIndex"] == *index && a["pickPurpose"] != "fireSub",
+                        "fire" => {
+                            a["pickPurpose"] == "fireSub"
+                                && a.get("subIndex").unwrap_or(&a["mode"]) == index
+                        }
+                        _ => false,
+                    }
                     && ice.matches(v, &live["id"], &live["uid"])
                     && row["broken"] == false
                     && row["fired"] == false
@@ -327,7 +430,11 @@ impl Command {
 }
 
 impl Step {
-    fn resolve(&self, v: &Value) -> Option<usize> {
+    pub(super) fn resolve(&self, v: &Value) -> Option<usize> {
+        self.bundle.is_none().then(|| self.index(v)).flatten()
+    }
+
+    fn index(&self, v: &Value) -> Option<usize> {
         if v["side"] != self.actor.name() {
             return None;
         }
@@ -336,6 +443,11 @@ impl Step {
             .iter()
             .enumerate()
             .filter(|(_, a)| {
+                if matches!(self.command, Command::Bid { .. } | Command::Pay { .. }) {
+                    return self.credits.is_some_and(|n| n >= 0 && a["mode"] == n)
+                        && self.clicks.is_none()
+                        && self.command.matches(v, a);
+                }
                 self.credits.is_none_or(|n| {
                     a["creditCost"]
                         .as_i64()
@@ -374,6 +486,17 @@ fn frame(
 }
 
 pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Result<Value> {
+    replay(def, side, line, Some(request))
+}
+
+/// Private publication and editor checks must follow the specified defense
+/// to its stopping point. Public demonstrations always show a winning line.
+pub(super) fn verify(def: &Value, side: Side, line: usize) -> Result<()> {
+    replay(def, side, line, None).map(|_| ())
+}
+
+fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Result<Value> {
+    let request = playback.unwrap_or(&Value::Null);
     let mut game = ManualMatch::from_puzzle(def)?;
     let mut timing = Timing::puzzle(def)?;
     timing.configure(&mut game);
@@ -381,7 +504,8 @@ pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Res
     let mut plan = Plan::load(def)?;
     let mut lines = super::lines(def).enumerate();
     let selected = lines.clone().nth(line).ok_or(UNAVAILABLE)?;
-    let (line, script) = if selected.1["defense"] == true {
+    let defense = selected.1["defense"] == true && playback.is_none();
+    let (line, script) = if selected.1["defense"] == true && !defense {
         lines
             .find(|(_, p)| p["defense"] != true)
             .ok_or(UNAVAILABLE)?
@@ -418,27 +542,43 @@ pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Res
         remaining = remaining
             .checked_sub(scratch.len())
             .ok_or("This puzzle is too large. Shorten the solution, notes or card lists.")?;
-        stream.position(latest)?;
+        if playback.is_some() {
+            stream.position(latest)?;
+        }
         if game.trusted_game().winner.is_some() {
             break;
         }
         let actor = game.trusted_game().side;
+        if defense && actor == side && used == moves.len() {
+            break;
+        }
         let view = game.acting_view(actor).ok_or(UNAVAILABLE)?;
         rev += 1;
         if rev as usize > moves.len() + 100 {
             return Err(UNAVAILABLE.into());
         }
-        let (i, movement, label) = if actor == side {
+        let (choice, movement, label) = if actor == side {
             let movement = moves.get(used).ok_or(UNAVAILABLE)?;
             let step = Step::deserialize(movement).map_err(|_| UNAVAILABLE)?;
-            let i = step.resolve(&view).ok_or(UNAVAILABLE)?;
             used += 1;
-            let label = board::caption(&view["actions"][i]);
-            (i, movement.clone(), label)
+            if controls::apply(&step, &mut timing, &mut game)? {
+                latest = frame(
+                    &game,
+                    side,
+                    rev,
+                    movement.clone(),
+                    "Timing preference".into(),
+                )?;
+                continue;
+            }
+            let choice = step.selection(&game, &view)?;
+            let label = board::caption(&view["actions"][choice.index]);
+            (choice, movement.clone(), label)
         } else {
-            let selected = plan
-                .as_mut()
-                .and_then(|p| p.reply(game.trusted_game(), game.menu(actor), rev));
+            let selected = match plan.as_mut() {
+                Some(p) => p.choose(&game, &view, rev)?,
+                None => None,
+            };
             let i = match selected {
                 Some(i) => i,
                 None => bot::choose(&view, 2)?,
@@ -448,16 +588,28 @@ pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Res
             } else {
                 "Runner decision"
             };
-            (i, json!({"kind":"private","actor":actor}), label.into())
+            (
+                i.into(),
+                json!({"kind":"private","actor":actor}),
+                label.into(),
+            )
         };
         timing.configure(&mut game);
-        game.apply(actor, game.revision(), i)
+        let offer = &view["actions"][choice.index];
+        choice
+            .apply(&mut game, actor, offer)
             .map_err(|_| UNAVAILABLE)?;
         timing.settle(&mut game)?;
         latest = frame(&game, side, rev, movement, label)?;
     }
-    if game.trusted_game().winner != Some(side) || used != moves.len() {
+    if (game.trusted_game().winner == Some(side)) == defense
+        || used != moves.len()
+        || plan.as_ref().is_some_and(|p| !p.reached(line))
+    {
         return Err(UNAVAILABLE.into());
+    }
+    if playback.is_none() {
+        return Ok(Value::Null);
     }
     stream.finish()
 }

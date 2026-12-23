@@ -9,12 +9,26 @@ use std::borrow::Cow;
 pub enum GripInstall {
     Resources,
     Equipment,
+    Any,
+    ProgramsDuringRun,
 }
 
 impl GripInstall {
     pub fn optional(self, pool_version: u8) -> bool {
         self == Self::Equipment && pool_version < 6
     }
+}
+
+/// Resolve one access outside a run, followed by an optional second
+/// access. Follow-up instructions are saved alongside ordinary effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Aside {
+    FromTop(u8),
+    Pick,
+    Access,
+    Grip,
+    Resume,
+    Finish,
 }
 
 /// Preserve the printed order and disclosure rules for a Runner pile.

@@ -97,6 +97,28 @@ impl Game {
         Ok(())
     }
 
+    /// A rezzed root card observes the server its ice physically protects.
+    /// Redirects and forced encounters may be on a different server.
+    pub(crate) fn trigger_ice_roots(&mut self, ice: Uid, event: Event) -> Result<()> {
+        let Some(site) = self
+            .servers
+            .iter()
+            .find(|s| s.ice.iter().any(|p| p.uid == ice))
+        else {
+            return Ok(());
+        };
+        let observers = site
+            .root
+            .iter()
+            .filter(|p| p.rezzed && self.matches_trigger(p, event))
+            .map(|p| p.uid)
+            .collect::<Vec<_>>();
+        for source in observers.into_iter().rev() {
+            self.trigger_on(source, event, Some(ice))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn trigger_rezzed_roots(&mut self, event: Event) -> Result<()> {
         let sources: Vec<_> = self
             .servers
@@ -150,17 +172,19 @@ impl Game {
             .iter()
             .flat_map(|s| s.root.iter().chain(&s.ice))
             .filter(|p| p.rezzed && p.uid != uid);
-        let agendas = self
-            .corp
-            .scored
-            .iter()
-            .filter(|_| self.active == Side::Runner);
+        let agendas = self.corp.scored.iter().filter(|p| {
+            self.active == Side::Runner || self.matches_trigger(p, FirstCorpCardTrashedByRunner)
+        });
         for card in std::iter::once(&self.corp.identity)
             .chain(roots)
             .chain(agendas)
             .chain(departing)
         {
-            let event = if first_installed && self.matches_trigger(card, FirstInstalledCorpTrash) {
+            let event = if !self.trashed_corp_this_turn
+                && self.matches_trigger(card, FirstCorpCardTrashedByRunner)
+            {
+                FirstCorpCardTrashedByRunner
+            } else if first_installed && self.matches_trigger(card, FirstInstalledCorpTrash) {
                 FirstInstalledCorpTrash
             } else if first_interference && self.matches_trigger(card, FirstInterference) {
                 FirstInterference

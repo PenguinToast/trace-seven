@@ -48,6 +48,10 @@ impl Account {
             stealth: false,
         }
     }
+    pub(super) fn installed(self, g: &Game) -> bool {
+        matches!(self.source, Source::Card(uid) if g.rig.iter().any(|p| p.uid == uid))
+    }
+
     pub fn name(self, g: &Game) -> String {
         match self.source {
             Source::Run => "run".into(),
@@ -60,6 +64,7 @@ impl Account {
         purpose: Purpose,
         target: Option<PrintId>,
         server: Option<&str>,
+        successful: bool,
     ) -> Option<Self> {
         if !p.faceup || p.credits <= 0 {
             return None;
@@ -101,9 +106,24 @@ impl Account {
                 AbilityCredits(_) if matches!(kind, Some(Kind::Program | Kind::Hardware)) => {
                     a.recurring = true
                 }
-                CompanionCredits {
-                    ability, run_only, ..
-                } if kind == Some(*ability) && (!run_only || server.is_some()) => a.upkeep = true,
+                CompanionCredits { spend, .. } => {
+                    use trace7_cards::CompanionSpend;
+                    if !match spend {
+                        CompanionSpend::AfterSuccess => successful,
+                        CompanionSpend::Event => purpose == Purpose::PlayEvent,
+                        CompanionSpend::NonConnectionInstall => {
+                            matches!(purpose, Purpose::Install(id) if !id.card().has_subtype("connection"))
+                        }
+                        CompanionSpend::ProgramAbilityDuringRun => {
+                            server.is_some()
+                                && kind == Some(Kind::Program)
+                                && matches!(purpose, Purpose::Ability(_) | Purpose::Stealth(_))
+                        }
+                    } {
+                        continue;
+                    }
+                    a.upkeep = true;
+                }
                 RunCredits if server.is_some() => a.empty = true,
                 _ => continue,
             }
@@ -197,6 +217,7 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
                         purpose,
                         target,
                         g.run.as_ref().map(|r| r.server.as_str()),
+                        g.run.as_ref().is_some_and(|r| r.successful),
                     )
                 }),
         )
@@ -273,30 +294,41 @@ pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, b
     for (i, a) in accounts.iter().enumerate() {
         ask |= a.empty && owed >= a.total && split[i] >= a.total - 1;
     }
-    ask |= companion_rewards(g, accounts, &split).next().is_some();
+    ask |= accounts.iter().any(|a| {
+        missed_rewards(g, *a, accounts, split.iter().copied())
+            .next()
+            .is_some()
+    });
     (split, ask)
 }
 
 /// Offer the bonus only when no proposed or committed credit would earn it.
 /// An assigned source is never reconsidered on a later payment screen.
-pub(crate) fn companion_rewards<'a>(
+pub(super) fn missed_rewards<'a>(
     g: &'a Game,
+    source: Account,
     sources: &[Account],
-    split: &[i16],
+    payment: impl Iterator<Item = i16>,
 ) -> impl Iterator<Item = PrintId> + 'a {
-    let missed = g.runner_state.companion != Some(g.serial)
-        && sources.iter().any(|a| a.companion)
-        && !sources
-            .iter()
-            .zip(split)
-            .any(|(a, &n)| n > 0 && a.companion);
-    let candidates: &[Piece] = if missed { &g.rig } else { &[] };
+    let mut companion = source.companion && g.runner_state.companion != Some(g.serial);
+    let mut installed = !g.runner_state.installed_spend && source.installed(g);
+    if companion || installed {
+        for (a, _) in sources.iter().zip(payment).filter(|(_, n)| *n > 0) {
+            companion &= !a.companion;
+            installed &= !a.installed(g);
+        }
+    }
+    let candidates: &[Piece] = if companion || installed { &g.rig } else { &[] };
     candidates
         .iter()
         .filter(move |p| {
             p.faceup
-                && p.used != Some(g.serial)
-                && definition(p.id).is_some_and(|d| d.modifiers.contains(&CompanionReward))
+                && definition(p.id).is_some_and(|d| {
+                    (companion
+                        && p.used != Some(g.serial)
+                        && d.modifiers.contains(&CompanionReward))
+                        || (installed && d.modifiers.contains(&InstalledSpendReward))
+                })
         })
         .map(|p| p.id)
 }

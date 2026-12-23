@@ -14,6 +14,7 @@ fn counter(piece: &Value, name: &str) -> i16 {
 
 fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
     let (name, key, n) = match cost {
+        Cost::AnyInstalledVirus => return missing_counter(piece, Cost::Virus(1)),
         Cost::Virus(n) | Cost::ClickVirus(n) => (
             "virus",
             if n == 1 {
@@ -82,7 +83,23 @@ impl Seat<'_> {
             return None;
         }
         Some(match requirement {
+            Requirement::AllCentrals => {
+                msg("Requires a successful run on each central server this turn.")
+            }
             Requirement::OwnTurn => msg("Only during your turn."),
+            Requirement::RehostTrojan => {
+                if !self
+                    .game
+                    .run
+                    .as_ref()
+                    .and_then(|r| self.game.server(&r.server))
+                    .is_some_and(|s| !s.ice.is_empty())
+                {
+                    msg("No eligible ice")
+                } else {
+                    msg("Requires an installed trojan.")
+                }
+            }
             Requirement::Advancement(n) => {
                 let unit = if n == 1 {
                     "{n} advancement counter"
@@ -99,9 +116,22 @@ impl Seat<'_> {
                 };
                 json!({"key":"Requires {0} on this card.","args":{"0":{"key":unit,"args":{"n":n}}}})
             }
+            Requirement::Face(_) => return None,
             Requirement::Untagged => msg("The Runner must be untagged."),
             Requirement::Tagged => msg("The Runner must be tagged."),
             Requirement::DuringRun => msg("Only during a run."),
+            Requirement::DuringOtherRun => msg("Only during a run on another server."),
+            Requirement::GripInstall(
+                trace7_live::manual::cards::selection::GripInstall::ProgramsDuringRun,
+                _,
+            ) => {
+                if self.game.run.is_none() {
+                    msg("Only during a run.")
+                } else {
+                    msg("No eligible program")
+                }
+            }
+            Requirement::GripInstall(_, _) => msg("No card can be installed now"),
             Requirement::BrokenSubroutine => msg("Requires a broken subroutine on this ice."),
             Requirement::DuringLocalRun => msg("Only during a run on this server."),
             Requirement::RunTarget(reason) => {
@@ -113,6 +143,20 @@ impl Seat<'_> {
             }
             Requirement::InstalledIce => msg("Unrezzed ice"),
             Requirement::MoveUpgrade => msg("No rezzed upgrade can move."),
+            Requirement::OtherRoot { advanceable: true } => {
+                msg("No eligible card to advance in this server’s root.")
+            }
+            Requirement::OtherRoot { advanceable: false } => msg("No eligible cards"),
+            Requirement::Threat(n) => amount("Requires Threat {0}.", n as u64),
+            Requirement::OncePerRunAtThreat { minimum, .. } => {
+                if self.view["run"].is_null() {
+                    msg("Only during a run.")
+                } else if !self.game.requirement_met(source, Requirement::OncePerRun) {
+                    msg("Already used this run.")
+                } else {
+                    amount("Requires Threat {0}.", minimum as u64)
+                }
+            }
             Requirement::OncePerRun if self.view["run"].is_null() => msg("Only during a run."),
             Requirement::OncePerRun => msg("once per run"),
             Requirement::AdvancementTarget(
@@ -198,13 +242,15 @@ impl Seat<'_> {
                     return Some(msg("Cannot break with this ability"));
                 }
             }
-            Some(Encounter::Interface(_) | Encounter::Sweep) => {
+            Some(Encounter::Interface(_) | Encounter::Sweep | Encounter::BreakType { .. }) => {
                 let ice = self.encountered_ice()?;
-                let (_, id) = printed(ice)?;
-                let class = definition(print)?.breaker?.class;
+                let class = match a.encounter() {
+                    Some(Encounter::BreakType { class, .. }) => class,
+                    _ => definition(print)?.breaker?.class,
+                };
                 if class
                     .subtype()
-                    .is_some_and(|kind| !id.card().has_subtype(kind))
+                    .is_some_and(|kind| !super::breakers::has_type(ice, kind))
                 {
                     return Some(msg("Wrong ice subtype."));
                 }
@@ -252,7 +298,7 @@ impl Seat<'_> {
                 let (_, id) = printed(ice)?;
                 if class
                     .subtype()
-                    .is_some_and(|kind| !id.card().has_subtype(kind))
+                    .is_some_and(|kind| !super::breakers::has_type(ice, kind))
                 {
                     return Some(msg("Wrong ice subtype."));
                 }
@@ -267,7 +313,12 @@ impl Seat<'_> {
                     return Some(amount("Requires strength {0}.", ice["strength"].as_u64()?));
                 }
             }
-            Some(Encounter::Weaken(_)) | None => {}
+            Some(Encounter::BoostBreaker { allow_ai, .. }) => {
+                if self.game.boost_targets(allow_ai).next().is_none() {
+                    return Some(msg("No eligible card"));
+                }
+            }
+            Some(Encounter::GrantSubtype | Encounter::Weaken(_)) | None => {}
         }
         // Counter and payment checks precede target availability. A once-per-turn
         // click ability checks usage before quoting its additional credit cost.
@@ -343,6 +394,14 @@ impl Seat<'_> {
                 .map_or_else(|| counter(piece, "virus"), |p| self.game.viruses(p));
             let Some(reason) = target
                 .or_else(|| match a.cost {
+                    Cost::TrashGrip if self.game.runner.hand.is_empty() => {
+                        Some(json!({"key":"{0} is empty.","args":{"0":{"key":"Grip"}}}))
+                    }
+                    Cost::AnyInstalledVirus
+                        if self.game.rig.iter().any(|p| p.faceup && p.virus > 0) =>
+                    {
+                        None
+                    }
                     Cost::Virus(n) | Cost::ClickVirus(n) if viruses >= i16::from(n) => None,
                     _ => missing_counter(piece, a.cost),
                 })
@@ -360,6 +419,7 @@ impl Seat<'_> {
                     trashed_program: self.game.trashed_program(),
                     credits: counter(piece, "credit"),
                     viruses,
+                    physical_viruses: counter(piece, "virus"),
                     power: counter(piece, "power"),
                     advancement: counter(piece, "advancement"),
                     installed_hq: self.game.installed_hq,
@@ -374,6 +434,7 @@ impl Seat<'_> {
                 a.encounter(),
                 Some(
                     Encounter::Break { .. }
+                        | Encounter::BreakType { .. }
                         | Encounter::Interface(_)
                         | Encounter::Sweep
                         | Encounter::ManualBreak(_)
@@ -384,14 +445,16 @@ impl Seat<'_> {
             if let Some((name, _)) = mode {
                 hint["abilityMode"] = name.into();
             }
-            if let Some(mode) = a.mode {
-                hint["abilityOrder"] = mode.order.into();
+            if let Some(order) = a.mode.and_then(|mode| mode.order) {
+                hint["abilityOrder"] = order.into();
             }
             if can_highlight && ice.is_string() {
                 if is_break {
                     hint["encounterBreak"] = ice.clone();
-                } else if matches!(a.encounter(), Some(Encounter::Weaken(_)))
-                    && matches!(a.cost, Cost::Virus(_))
+                } else if matches!(
+                    a.encounter(),
+                    Some(Encounter::GrantSubtype | Encounter::Weaken(_))
+                ) && matches!(a.cost, Cost::Virus(_))
                 {
                     hint["encounterAbility"] = ice.clone();
                 }

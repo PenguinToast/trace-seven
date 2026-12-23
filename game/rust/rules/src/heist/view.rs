@@ -48,7 +48,7 @@ impl Game {
                 if attempt.tracks_central_runs() {
                     view["centralRuns"] = ["hq", "rd", "archives"]
                         .into_iter()
-                        .filter(|s| self.successful.iter().any(|site| site == s))
+                        .filter(|s| self.successful.servers().iter().any(|site| site == s))
                         .map(Value::from)
                         .collect();
                 }

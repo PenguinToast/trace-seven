@@ -3,7 +3,7 @@
 use super::*;
 use trace7_cards::{
     Ability, Cost,
-    ability::{Badge, Counters, Encounter, Label, Offer, Quick},
+    ability::{Badge, Counters, Encounter, Label, Offer, PumpOffer, Quick},
 };
 
 fn pair(key: &str, first: &str, a: &Message, second: &str, b: &Message) -> Message {
@@ -19,7 +19,7 @@ fn pair(key: &str, first: &str, a: &Message, second: &str, b: &Message) -> Messa
 }
 
 /// Shared by enabled and disabled modes. A label is never an action key.
-pub fn ability_mode(ability: &Ability) -> Option<(&'static str, u8)> {
+pub fn ability_mode(ability: &Ability) -> Option<(&'static str, Option<u8>)> {
     let mode = ability.mode?;
     Some((mode.id?, mode.order))
 }
@@ -68,7 +68,7 @@ fn price(cost: Cost) -> Message {
             };
             plus(clicks(1), counter(key, n))
         }
-        Cost::TrashAndAdvance(0) => msg("Trash this card"),
+        Cost::TrashAndAdvance(0) | Cost::TrashAfterSelection => msg("Trash this card"),
         Cost::TrashAndAdvance(n) => {
             let key = if n == 1 {
                 "{n} advancement counter"
@@ -85,6 +85,8 @@ fn price(cost: Cost) -> Message {
         Cost::TrashAndPay(n) => plus(number("Pay {0}₡", n), msg("trash this card")),
         Cost::RemoveTag => number("Remove {0} tag", 1),
         Cost::TrashTarget => msg("Trash"),
+        Cost::TrashGrip => msg("Trash a card from the grip"),
+        Cost::AnyInstalledVirus => price(Cost::Virus(1)),
         Cost::Virus(n) => {
             let key = if n == 1 {
                 "{n} virus counter"
@@ -123,7 +125,20 @@ impl Terms {
         let mut cost = quote
             .cost
             .map(render)
-            .unwrap_or_else(|| price(ability.cost));
+            .unwrap_or_else(|| match ability.cost {
+                Cost::Power(n) if print.card().side == Side::Corp => nested(
+                    "Spend {0}",
+                    counter(
+                        if n == 1 {
+                            "{n} power counter"
+                        } else {
+                            "{n} power counters"
+                        },
+                        n,
+                    ),
+                ),
+                _ => price(ability.cost),
+            });
         if ability.requirement == Some(trace7_cards::ability::Requirement::ProgramTrade)
             && !counters.trashed_program
         {
@@ -164,6 +179,9 @@ impl Terms {
     }
 
     fn fields(&self, cost: Cost) -> Value {
+        if matches!(self.quote.quick, Some(Quick::SpendOnce)) {
+            return json!({"effect":self.effect.fields});
+        }
         let mut fields = json!({"effect":self.effect.fields,"cost":self.cost.fields});
         if let Some(detail) = &self.detail {
             fields["detail"] = detail.fields.clone();
@@ -253,7 +271,9 @@ impl Terms {
             row["dynamic"] = dynamic.into();
         }
         match ability.cost {
-            Cost::Pay(amount) | Cost::Stealth(amount) if amount > 0 => {
+            Cost::Pay(amount) | Cost::Stealth(amount)
+                if amount > 0 && print.card().side == Side::Runner =>
+            {
                 row["creditCost"] = amount.into()
             }
             Cost::Click(1) if ability.single_click && terms.get("boardPrice").is_none() => {
@@ -273,6 +293,10 @@ impl Terms {
             (Some(Quick::SpendForCredits), _) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":terms["boardPrice"]["counter"]});
             }
+            (Some(Quick::SpendOnce), Cost::Virus(n)) => {
+                row["quickAbility"] = json!({"spend":{"type":"virus","count":n}});
+                return (row, self.cost.text);
+            }
             (Some(Quick::Spend), Cost::Virus(n)) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":{"type":"virus","count":n}})
             }
@@ -290,21 +314,124 @@ pub fn ability_terms(ability: &Ability, print: PrintId, counters: Counters) -> V
     Terms::new(ability, print, counters).fields(ability.cost)
 }
 
+fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
+    row["dynamic"] = "pump".into();
+    let active = g
+        .run
+        .as_ref()
+        .filter(|r| r.phase == crate::run::Window::EncounterIce);
+    if active.is_none() {
+        if matches!(pump, PumpOffer::Stored) {
+            return;
+        }
+        let detail = msg("expires immediately");
+        row["terms"]["detail"] = detail.fields.clone();
+        let label = Message {
+            text: row["label"].as_str().unwrap_or_default().into(),
+            fields: row["labelMessage"].take(),
+        }
+        .join(" · ", detail);
+        row["label"] = label.text.into();
+        row["labelMessage"] = label.fields;
+    }
+    let can_help = encounter::pump_can_help(g, p);
+    // A benefit from trashing a grip card only affects ordering of the
+    // Runner's own menu. It must never change public priority or targeting.
+    let benefits = matches!(pump, PumpOffer::Grip(_))
+        && g.runner
+            .hand
+            .iter()
+            .any(|card| g.matches_trigger(card, trace7_cards::Event::GripOrDeckTrash));
+    if !can_help && !benefits && !crate::run::combined_movement(g) {
+        row["secondary"] = true.into();
+    }
+    let PumpOffer::Grip(amount) = pump else {
+        return;
+    };
+    row["gripPump"] = amount.into();
+    let Some(run) = active else { return };
+    let Some(ice) = run.ice else { return };
+    let Some(b) = crate::run::breaker(g, p.id) else {
+        return;
+    };
+    let trace7_cards::ice::BreakPayment::Virus(n) = b.payment else {
+        return;
+    };
+    let counters = g.viruses(p) / i16::from(n);
+    if counters == 0 {
+        if !benefits {
+            row["secondary"] = true.into();
+        }
+        return;
+    }
+    if !can_help {
+        return;
+    }
+    let diff = crate::run::strength(g, ice).unwrap_or_default()
+        - crate::run::strength(g, p.uid).unwrap_or_default();
+    let cards = (diff - 1) / amount + 1;
+    if cards as usize <= g.runner.hand.len() {
+        let max = usize::from(b.break_count) * counters as usize;
+        let quoted = encounter::quote(
+            g,
+            run,
+            p.uid,
+            json!({"ice":g.uid(ice),"boost":0,"price":0,
+            "per":b.break_count,"cards":cards,"breakCounter":{"type":"virus","count":n}}),
+            max,
+        );
+        if quoted["max"].as_u64().is_some_and(|x| x > 0) {
+            row["gripBreak"] = quoted;
+        }
+    }
+}
+
 pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece) -> Value {
     let counters = g.ability_counters(p);
-    let (mut row, price) = Terms::new(ability, p.id, counters).row(ability, p.id);
+    let terms = Terms::new(ability, p.id, counters);
+    let offer = terms.quote;
+    let (mut row, price) = terms.row(ability, p.id);
+    if let Some(pump) = offer.pump {
+        pump_offer(g, p, pump, &mut row);
+    }
+    if matches!(ability.cost, Cost::Virus(_)) && g.viruses(p) > p.virus {
+        row.as_object_mut().unwrap().remove("quickAbility");
+    }
     if let Some(mode) = ability.mode {
         if let Some(name) = mode.id {
             row["abilityMode"] = name.into();
         }
-        row["abilityOrder"] = mode.order.into();
+        if let Some(order) = mode.order {
+            row["abilityOrder"] = order.into();
+        }
     }
-    if let Some(Encounter::Break { count, .. } | Encounter::Interface(count)) = ability.encounter()
+    if let Some(
+        Encounter::BreakType { count, .. }
+        | Encounter::Break { count, .. }
+        | Encounter::Interface(count),
+    ) = ability.encounter()
         && let Some(r) = &g.run
         && let Some(ice) = r.ice
     {
         let mut count = usize::from(count);
         let mut credits = 0;
+        if matches!(ability.encounter(), Some(Encounter::BreakType { .. })) {
+            count = count
+                .min(g.break_limits(p.uid).total)
+                .min(r.subs.iter().filter(|s| !s.broken && !s.fired).count());
+            let effect = number(
+                if count == 1 {
+                    "Break {0}"
+                } else {
+                    "Break up to {0}"
+                },
+                count as i16,
+            );
+            let cost = self::price(ability.cost);
+            let terms = json!({"effect":effect.fields,"cost":cost.fields});
+            row = effect.join(" · ", cost).action("ability");
+            row["terms"] = terms;
+        }
         if let Cost::Stealth(n) = ability.cost {
             count = count
                 .min(g.break_limits(p.uid).total)

@@ -7,6 +7,7 @@ mod cluster;
 mod commands;
 mod matches;
 pub(super) use matches::import::import_cli;
+mod opponent;
 mod peer;
 mod pointers;
 mod pool;

@@ -381,3 +381,44 @@ fn missed_companion_reward_is_private_and_consumed_once_per_payment_or_install()
     assert_eq!(g.piece(companion).unwrap().credits, 0);
     assert_eq!(g.piece(console).unwrap().used, Some(g.serial));
 }
+
+#[test]
+fn a_success_only_companion_cannot_use_its_own_credits_for_upkeep() {
+    let mut g = table();
+    let uid = loaded(&mut g, "fencer_fueno", 3);
+    g.runner.credits = 0;
+    let mut end = g.clone();
+    g.apply(Action::Run("hq".into())).unwrap();
+    assert_eq!(ordinary(&g), 0);
+    g.run.as_mut().unwrap().successful = true;
+    let mut g = restore(&g);
+    debit(&mut g, 2).unwrap();
+    assert_eq!(g.piece(uid).unwrap().credits, 1);
+
+    runner::turn_end(&mut end).unwrap();
+    end.settle().unwrap();
+    assert!(end.runner.discard.iter().any(|p| p.uid == uid));
+    assert!(end.prompt.is_none());
+}
+
+#[test]
+fn companion_accounts_observe_the_payment_purpose_and_forced_end_of_turn_cost() {
+    let mut g = table();
+    let maemi = loaded(&mut g, "mystic_maemi", 2);
+    let poemu = loaded(&mut g, "paladin_poemu", 3);
+    g.runner.credits = 0;
+    assert_eq!(ordinary(&g), 0);
+    assert_eq!(install(&g, crate::id("cleaver").unwrap()), 3);
+    assert_eq!(install(&g, crate::id("professional_contacts").unwrap()), 0);
+    assert_eq!(event(&g), 2);
+    event_pay(&mut g, 1).unwrap();
+    assert_eq!(g.piece(maemi).unwrap().credits, 1);
+
+    runner::turn_end(&mut g).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(maemi)))
+        .unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == maemi));
+    assert!(g.rig.iter().any(|p| p.uid == poemu));
+}

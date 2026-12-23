@@ -8,6 +8,23 @@ fn installed_now(p: &dyn crate::ice::Strength) -> Option<&'static str> {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "pelangi",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Add ice subtype", Usage::Source)],
+            triggers: &[on(Event::Installed, Effect::AddVirus(2))],
+            abilities: &[
+                encounter(Cost::Virus(1), Encounter::GrantSubtype, |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Verb(Key("Add type")),
+                    quick: Some(Quick::SpendOnce),
+                    ..Offer::new(Key("Spend a virus counter to add an ice subtype"))
+                })
+                .once(),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "chisel",
         &Definition {
             modifiers: &[Modifier::HostIce],
@@ -77,7 +94,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::StealthPump(2)],
             bypass: Some(crate::ice::Bypass {
                 subtypes: &["sentry"],
-                marked: false,
+                target: crate::ice::BypassTarget::Any,
                 once: true,
                 cost: crate::ice::BypassCost::Stealth(2),
                 prompt: crate::ice::BypassPrompt::Ice("Pay 2 stealth credits to bypass {0}?"),

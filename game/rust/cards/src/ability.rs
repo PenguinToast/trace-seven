@@ -11,13 +11,15 @@ use serde::{Deserialize, Serialize};
 pub struct AbilityMode {
     /// Combined legacy actions may have display order without an explicit choice key.
     pub id: Option<&'static str>,
-    pub order: u8,
+    pub order: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cost {
     ClickPower(u8),
     ClickVirus(u8),
+    AnyInstalledVirus,
+    TrashGrip,
     ClickAdvance(u8),
     ClickAgenda(u8),
     ClickRemoveTag,
@@ -33,6 +35,8 @@ pub enum Cost {
     TrashAndPay(i16),
     RemoveTag,
     TrashTarget,
+    /// Pay after choosing the mandatory target, before placing counters.
+    TrashAfterSelection,
     Click(u8),
     Virus(u8),
     RemoveSelf,
@@ -66,15 +70,22 @@ impl Cost {
 /// if several modes use the same price or share part of their effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Requirement {
+    AllCentrals,
     RunnerScoredCard,
     OwnTurn,
     Untagged,
     Tagged,
     DuringRun,
+    GripInstall(crate::selection::GripInstall, i16),
     BrokenSubroutine,
     DuringLocalRun,
+    DuringOtherRun,
+    Face(u8),
     RunTarget(&'static str),
     OncePerRun,
+    Threat(i16),
+    OtherRoot { advanceable: bool },
+    OncePerRunAtThreat { minimum: i16, label: &'static str },
     MoveUpgrade,
     ApproachingRezzed(&'static str),
     InstalledIce,
@@ -91,6 +102,7 @@ pub enum Requirement {
     Stack,
     CanCharge,
     CanSwap,
+    RehostTrojan,
     Virus(u8),
     Advancement(u8),
 }
@@ -119,6 +131,15 @@ pub enum Encounter {
     Sweep,
     /// A non-repeatable interface. It has no multi-activation board plan.
     ManualBreak(fn(&trace7_catalog::Card, i16) -> bool),
+    GrantSubtype,
+    BoostBreaker {
+        amount: i16,
+        allow_ai: bool,
+    },
+    BreakType {
+        class: crate::Class,
+        count: u8,
+    },
     Weaken(i16),
     TrashIce {
         maximum: i16,
@@ -181,13 +202,24 @@ impl Ability {
         self.single_click = false;
         self.mode = Some(AbilityMode {
             id: Some(id),
-            order,
+            order: Some(order),
+        });
+        self
+    }
+
+    pub(crate) const fn named(mut self, id: &'static str) -> Self {
+        self.mode = Some(AbilityMode {
+            id: Some(id),
+            order: None,
         });
         self
     }
 
     pub(crate) const fn ordered(mut self, order: u8) -> Self {
-        self.mode = Some(AbilityMode { id: None, order });
+        self.mode = Some(AbilityMode {
+            id: None,
+            order: Some(order),
+        });
         self
     }
 
@@ -278,6 +310,7 @@ pub struct Counters {
     pub runner_resource: bool,
     pub credits: i16,
     pub viruses: i16,
+    pub physical_viruses: i16,
     pub installed_hq: bool,
     pub advancement: i16,
     pub power: i16,
@@ -294,12 +327,14 @@ pub enum Text {
     Join(&'static Self, &'static Self),
     Spaced(&'static Self, &'static Self),
     Nested(&'static str, &'static str, Option<i32>),
+    Wrapped(&'static str, &'static Self),
     Number(&'static str, i32),
     Count(&'static str, i32),
     Signed(&'static str, i32),
     Numbers(&'static str, i32, i32),
     WithNumber(&'static str, &'static Text, i32),
     Source(&'static str),
+    Alias(&'static str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -324,7 +359,17 @@ pub enum Quick {
     TrashAndPay,
     Spend,
     SpendForCredits,
+    SpendOnce,
     Trash,
+}
+
+/// Strength offers have different lifetimes even when they share the
+/// pump action on the board.
+#[derive(Clone, Copy, Debug)]
+pub enum PumpOffer {
+    Encounter,
+    Grip(i16),
+    Stored,
 }
 
 /// Public terms shared by selectable and disabled actions. Keep translation
@@ -342,6 +387,7 @@ pub struct Offer {
     pub stores: Option<&'static str>,
     pub quick: Option<Quick>,
     pub dynamic: Option<&'static str>,
+    pub pump: Option<PumpOffer>,
 }
 
 impl Offer {
@@ -358,6 +404,7 @@ impl Offer {
             stores: None,
             quick: None,
             dynamic: None,
+            pump: None,
         }
     }
 

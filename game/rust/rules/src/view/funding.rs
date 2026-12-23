@@ -30,7 +30,6 @@ pub(super) fn prompt(g: &Game, pending: &Pending, view: &mut Value) {
         "args":{"0":{"key":credits,"args":{"n":cost}},"1":source.fields,"2":total}
     });
     let suggestions = pending.suggested(g);
-    let rewards = pending.rewards(g, &suggestions);
     let sources = pending
         .sources
         .iter()
@@ -39,8 +38,11 @@ pub(super) fn prompt(g: &Game, pending: &Pending, view: &mut Value) {
             let mut row = match a.source {
                 Source::Card(uid) => {
                     let mut card = json!({"kind":"card","uid":g.uid(uid),"recurring":a.recurring});
-                    if i >= index && !rewards.is_empty() && a.companion {
-                        card["rewards"] = json!(rewards);
+                    if i >= index {
+                        let rewards = pending.rewards(g, *a, &suggestions);
+                        if !rewards.is_empty() {
+                            card["rewards"] = json!(rewards);
+                        }
                     }
                     if a.stealth {
                         card["stealth"] = true.into();

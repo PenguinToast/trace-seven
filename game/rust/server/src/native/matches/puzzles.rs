@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 use trace7_live::manual::{Action, Game, PrintId};
 
+mod moments;
 mod solution;
+pub(in crate::native) use solution::author_play;
 
 /// A public address identifies a publication, not a shuffle seed. Only
 /// authenticated community snapshots carry an author and a separate seed.
@@ -42,6 +44,38 @@ pub(super) fn solution(m: &Match, side: Side, p: &Value) -> Result<Value> {
     solution::tape(definition, side, line, p)
 }
 
+pub(in crate::native) fn check_scripts(def: &Value, publish: bool) -> Result<()> {
+    let side = Side::deserialize(&def["side"]).map_err(|_| UNAVAILABLE)?;
+    Plan::load(def)?;
+    if publish && lines(def).all(|l| l["defense"] == true) {
+        return Err(UNAVAILABLE.into());
+    }
+    for (index, script) in lines(def).enumerate() {
+        if index != 0
+            && script.as_object().is_none_or(|o| {
+                o.keys().any(|k| {
+                    !matches!(
+                        k.as_str(),
+                        "moves" | "defense" | "preferWhen" | "decisions" | "replies"
+                    )
+                })
+            })
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        for movement in script["moves"].as_array().ok_or(UNAVAILABLE)? {
+            let s = solution::Step::deserialize(movement).map_err(|_| UNAVAILABLE)?;
+            if s.actor != side {
+                return Err(UNAVAILABLE.into());
+            }
+        }
+        if publish {
+            solution::verify(def, side, index)?;
+        }
+    }
+    Ok(())
+}
+
 const UNAVAILABLE: &str = "This puzzle's opponent plan is unavailable.";
 
 #[derive(Serialize, Deserialize)]
@@ -52,6 +86,8 @@ struct Plan {
     // At most one entry per published reply. Rewind drops only the
     // entries from the abandoned branch, never the opening tie-break.
     history: Vec<Cursor>,
+    #[serde(default)]
+    visits: Vec<moments::Visit>,
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone)]
@@ -66,6 +102,8 @@ struct Cursor {
 struct Script {
     #[serde(default)]
     replies: Vec<Reply>,
+    #[serde(default)]
+    decisions: Vec<moments::Decision>,
     prefer_when: Option<Condition>,
     #[serde(default)]
     defense: bool,
@@ -244,36 +282,36 @@ impl Plan {
     fn load(def: &Value) -> Result<Option<Self>> {
         let mut scripts = vec![];
         for item in lines(def) {
-            // Current built-ins use turn/click scripts. Other editions
-            // with recorded moments need their own contextual matching.
-            if item
-                .get("decisions")
-                .is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty))
-            {
-                return Err(UNAVAILABLE.into());
-            }
             let script = Script::deserialize(item).map_err(|_| UNAVAILABLE)?;
-            if script
-                .replies
-                .iter()
-                .any(|r| def["side"] == r.action.actor().name())
+            if !script.decisions.iter().all(|d| d.valid(&def["side"]))
+                || script
+                    .replies
+                    .iter()
+                    .any(|r| def["side"] == r.action.actor().name())
             {
                 return Err(UNAVAILABLE.into());
             }
             scripts.push(script);
         }
-        if !scripts.iter().any(|s| !s.replies.is_empty()) {
+        let decisions = scripts.iter().any(|s| !s.decisions.is_empty());
+        let replies = scripts.iter().any(|s| !s.replies.is_empty());
+        if decisions && replies {
+            return Err(UNAVAILABLE.into());
+        }
+        if !decisions && !replies {
             return Ok(None);
         }
         Ok(Some(Self {
             scripts,
             tie_break: 0,
             history: Vec::new(),
+            visits: Vec::new(),
         }))
     }
 
     fn selected(&self) -> usize {
-        self.history.last().map_or(self.tie_break, |step| step.line)
+        self.recorded_line()
+            .unwrap_or_else(|| self.history.last().map_or(self.tie_break, |step| step.line))
     }
     fn select(&self, g: &Game, menu: &[Action]) -> Option<(usize, usize)> {
         let mut fallback = None;
@@ -341,6 +379,7 @@ impl Plan {
             self.tie_break = (self.selected() + 1) % self.scripts.len();
         }
         self.history.retain(|step| step.revision <= to);
+        self.retain_visits(to);
     }
 }
 
@@ -362,17 +401,15 @@ impl Match {
             return Ok(None);
         };
         let g = game.trusted_game();
-        if g.active != g.side || g.phase_name() != "action" {
-            return Ok(None);
-        }
         let mut plan = Plan::deserialize(&*stored).map_err(|_| ARCHIVE)?;
-        let prior = plan.history.len();
-        let choice = plan.reply(
-            g,
-            game.menu(g.side),
-            self.revision.checked_add(1).ok_or(ARCHIVE)?,
-        );
-        if prior != plan.history.len() {
+        let prior = plan.history.len() + plan.visits.len();
+        let revision = self.revision.checked_add(1).ok_or(ARCHIVE)?;
+        let choice = if plan.scripts.iter().any(|s| !s.decisions.is_empty()) {
+            plan.choose(game, &game.acting_view(g.side).ok_or(ARCHIVE)?, revision)?
+        } else {
+            plan.reply(g, game.menu(g.side), revision)
+        };
+        if prior != plan.history.len() + plan.visits.len() {
             *stored = json!(plan);
         }
         Ok(choice)

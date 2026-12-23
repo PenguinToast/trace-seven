@@ -53,7 +53,8 @@ const cases = [...chapters, ...exercises].map(({ corp, runner, mission, fullGame
   seed: key ? lessons[key].seed : 'campaign-coverage', corp, runner,
   ...scenarioFor({ mission, fullGame, setup: key ? lessons[key].setup : undefined }),
 }))
-const probe = spawnSync('cargo', ['run', '--locked', '--quiet', '-p', 'trace7-live',
+const binary = process.env.TRACE7_COVERAGE_DRIVER
+const probe = spawnSync(binary || 'cargo', binary ? [] : ['run', '--locked', '--quiet', '-p', 'trace7-live',
   '--features', 'manual', '--example', 'coverage'], {
   cwd: new URL('.', import.meta.url),
   input: JSON.stringify({ prints, formats: formatIds, decks: registrations, cases }),

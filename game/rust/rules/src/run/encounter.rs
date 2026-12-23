@@ -5,6 +5,33 @@ use super::*;
 use trace7_cards::ice::{AfterDamage, Penalty};
 use trace7_cards::{Ice, Subroutine, ice::Row};
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Assignment {
+    pub source: Uid,
+    pub site: String,
+    pub spent: bool,
+}
+
+impl Game {
+    pub(crate) fn assigned_sub(&self, ice: Uid) -> Option<crate::PrintId> {
+        let r = self.run.as_ref()?;
+        if r.ice != Some(ice)
+            || !matches!(
+                r.phase,
+                Window::EncounterIce | Window::Fire | Window::Bypass
+            )
+        {
+            return None;
+        }
+        r.assigned.iter().find_map(|source| {
+            self.rig
+                .iter()
+                .find(|p| p.uid == *source && p.faceup)
+                .map(|p| p.id)
+        })
+    }
+}
+
 pub(super) fn ice(g: &Game) -> Result<(Uid, Ice)> {
     let uid = active(g)?.ice.ok_or("Missing ice")?;
     let p = g.piece(uid).ok_or("Ice left play")?;
@@ -35,14 +62,85 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             ..Sub::default()
         })
         .collect();
-    let r = current(g)?;
+    let r = g.run.as_mut().ok_or("Missing run")?;
+    r.assigned.clear();
+    for assignment in &mut g.runner_state.assignments {
+        if assignment.site == r.server && !assignment.spent {
+            assignment.spent = true;
+            r.assigned.push(assignment.source);
+        }
+    }
     r.subs = rows;
+    r.encounters = r.encounters.saturating_add(1);
     r.full_break_triggered = false;
     r.trash_limit_reached = false;
     r.breaks.skip = std::mem::take(&mut r.breaks.skip_next);
     r.breaks.blocked = std::mem::take(&mut r.breaks.block_next);
     r.jack_until_encounter = false;
     r.open(Window::EncounterIce);
+    if let Some(spec) = active(g)?
+        .source
+        .and_then(|id| g.piece(id))
+        .and_then(|p| definition(p.id))
+        .and_then(|d| d.run_notes.automatic)
+        && routes::can_bypass(g, uid)
+    {
+        use trace7_cards::BypassAt;
+        let r = active(g)?;
+        let matched = match spec {
+            BypassAt::FirstEncounter => r.encounters == 1,
+            BypassAt::Innermost => g
+                .server(&r.server)
+                .and_then(|s| s.ice.first())
+                .is_some_and(|p| p.uid == uid),
+        };
+        if matched {
+            return routes::pass_bypassed(g, uid);
+        }
+    }
+    if let Some(rule) = g.run_bypass()
+        && routes::can_bypass(g, uid)
+    {
+        let Some((cost, _)) = rule.click_prompt else {
+            return routes::pass_bypassed(g, uid);
+        };
+        if g.runner.clicks >= cost {
+            let source = active(g)?.source.ok_or("Missing run event")?;
+            return g.ask(Side::Runner, Side::Runner, source, Effect::ClickToBypass);
+        }
+    }
+    ordinary_encounter(g, uid)
+}
+
+impl Game {
+    pub(crate) fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
+        let r = self.run.as_ref()?;
+        let p = self.piece(r.source?)?;
+        let limits = definition(p.id)?.run_notes.bypasses;
+        limits
+            .get(usize::from(r.encounters.checked_sub(1)?))
+            .filter(|l| self.stats().threat >= l.threat)
+    }
+
+    pub(crate) fn answer_bypass(&mut self, yes: bool) -> Result<()> {
+        let uid = active(self)?.ice.ok_or("Missing ice")?;
+        if !yes {
+            return ordinary_encounter(self, uid);
+        }
+        let (cost, _) = self
+            .run_bypass()
+            .and_then(|l| l.click_prompt)
+            .ok_or("Missing bypass offer")?;
+        self.runner.clicks = self
+            .runner
+            .clicks
+            .checked_sub(cost)
+            .ok_or("Cannot pay for bypass")?;
+        routes::pass_bypassed(self, uid)
+    }
+}
+
+fn ordinary_encounter(g: &mut Game, uid: Uid) -> Result<()> {
     if routes::offer_bypass(g, uid)? {
         return Ok(());
     }
@@ -51,7 +149,14 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 
 pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
     breakers::on_encounter(g, uid)?;
-    g.trigger(uid, Event::Encountered)?;
+    if g.piece(uid)
+        .is_some_and(|p| g.matches_trigger(p, Event::Encountered))
+    {
+        current(g)?.encounter_prevented = false;
+        g.queue.push(crate::effects::Task::EncounterAbility(uid));
+        crate::runner::notify_on(g, Event::BeforeEncounterAbility, Some(uid))?;
+    }
+    crate::runner::notify_on(g, Event::EncounteredIce, Some(uid))?;
     crate::runner::notify_host(g, Event::HostEncountered, uid)
 }
 
@@ -65,6 +170,7 @@ impl Run {
     }
 
     pub(super) fn movement(&mut self, passed: Option<Uid>) {
+        self.added_types.clear();
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
         if passed.is_some() {
             self.passed += 1;
@@ -227,6 +333,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         boosts.retain(|(uid, _)| long_pump(g, *uid));
         let r = current(g)?;
         r.boosts = boosts;
+        r.breaks.encounter_bonus.clear();
         r.weakened = 0;
         let source = r.subs.first().and_then(|row| row.by);
         r.movement(installed.then_some(uid));
@@ -254,7 +361,18 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         let p = g.piece_mut(source).ok_or("Missing run event")?;
         p.power = p.power.checked_add(1).ok_or("Power counter limit")?;
     }
+    g.record_occurrence(crate::Occurrence::Fired);
     use Subroutine::*;
+    if let Some(id) = g.assigned_sub(uid)
+        && let Some(rule) = definition(id).and_then(|d| d.assignment)
+    {
+        current(g)?.subs[index].replacement = Some(id);
+        return g.damage_from(
+            uid,
+            usize::from(rule.net),
+            trace7_cards::behavior::Damage::Net,
+        );
+    }
     let p = g.piece(uid).ok_or("Missing ice")?;
     let instruction = live_subroutines(g, p)
         .nth(index)

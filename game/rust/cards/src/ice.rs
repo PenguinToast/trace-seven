@@ -24,13 +24,32 @@ pub struct Defense {
     pub rows: usize,
 }
 
+/// An installed source may replace every unbroken subroutine of the
+/// first encounter at a chosen server. Selection expires at the turn boundary.
+#[derive(Debug)]
+pub struct Assignment {
+    pub prompt: &'static str,
+    pub preview: &'static str,
+    pub alias: &'static str,
+    pub label: &'static str,
+    pub replacement: &'static str,
+    pub net: u8,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Bypass {
     pub subtypes: &'static [&'static str],
-    pub marked: bool,
+    pub target: BypassTarget,
     pub once: bool,
     pub cost: BypassCost,
     pub prompt: BypassPrompt,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum BypassTarget {
+    Any,
+    ChosenIce,
+    MarkedServer,
 }
 
 #[derive(Clone, Copy, Debug)]

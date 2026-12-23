@@ -159,6 +159,44 @@ fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
 }
 
 #[test]
+fn core_damage_and_trash_reactions_share_one_restorable_order() {
+    let mut g = table();
+    let drive = crate::test_support::install(&mut g, "buffer_drive");
+    let esa = g.runner.identity.uid;
+    g.runner.identity.id = crate::id("esa_afontov_eco_insurrectionist").unwrap();
+    g.runner.deck.extend(g.runner.hand.drain(2..));
+    g.runner.hand[0].id = crate::id("finality").unwrap();
+    g.runner.hand[1].id = crate::id("strike_fund").unwrap();
+    let event = g.runner.hand[0].uid;
+    let fund = g.runner.hand[1].uid;
+    let credits = g.runner.credits;
+
+    g.apply(Action::Play {
+        uid: event,
+        cost: 2,
+    })
+    .unwrap();
+    let order = |uid| Action::Runner(Pick::Order(uid));
+    assert_eq!(g.actions(), [order(fund), order(drive), order(esa)]);
+    g.apply(order(fund)).unwrap();
+    g.apply(Action::Runner(Pick::Confirm(true))).unwrap();
+    assert_eq!(g.runner.credits, credits);
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [order(drive), order(esa)]);
+    assert_eq!(crate::view::action(&g, &order(esa))["trigger"], "damage");
+
+    g.apply(order(drive)).unwrap();
+    answer(&mut g, Choice::Card(fund));
+    assert_eq!(g.runner.deck.last().unwrap().uid, fund);
+    assert!(g.run.is_none());
+    answer(&mut g, Choice::Accept);
+    answer(&mut g, Choice::Decline);
+    assert_eq!(g.runner.hand.len(), 1);
+    assert_eq!(g.corp.discard.len(), 2);
+    assert_eq!(g.run.as_ref().unwrap().source, Some(event));
+}
+
+#[test]
 fn damage_recovery_is_limited_to_the_first_batch_and_preserves_stack_order() {
     let mut g = table();
     crate::test_support::install(&mut g, "buffer_drive");

@@ -6,11 +6,54 @@ use crate::{Action, Game, Kind, Phase, Piece, Result, Side, Uid, definition};
 use serde::{Deserialize, Serialize};
 use trace7_cards::{Effect, Event, effects};
 
+mod visits;
+pub use visits::Visits;
 mod batch;
 pub(crate) use batch::Batch;
 mod breach;
+pub(crate) use breach::aside;
+pub(crate) use breach::trash_with_virus;
 mod breakers;
+pub(crate) use breakers::apply_boost as boost;
+
+/// Stable public menu order, shared with the card-pool manifest (v5+).
+pub(crate) const ICE_TYPES: &[&str] = &[
+    "barrier",
+    "code gate",
+    "sentry",
+    "bioroid",
+    "ap",
+    "destroyer",
+    "observer",
+    "harmonic",
+    "mythic",
+    "trap",
+    "tracer",
+    "advertisement",
+    "ambush",
+    "deep net",
+    "deflector",
+    "expendable",
+    "grail",
+    "liability",
+    "morph",
+    "next",
+    "psi",
+];
+
+impl Game {
+    pub fn ice_has_type(&self, ice: &Piece, subtype: &str) -> bool {
+        ice.id.card().has_subtype(subtype)
+            || self.run.as_ref().is_some_and(|run| {
+                run.added_types.iter().any(|&(_, uid, index)| {
+                    ice.uid == uid && ICE_TYPES.get(usize::from(index)).copied() == Some(subtype)
+                })
+            })
+    }
+}
+
 mod encounter;
+pub(crate) use encounter::Assignment;
 mod events;
 pub(crate) mod fees;
 mod grants;
@@ -24,9 +67,9 @@ mod targets;
 #[cfg(test)]
 mod tests;
 mod toll;
-pub(crate) use breach::viewed_access;
 pub use breach::{StealQuote, access_visible, finish_access};
 pub(crate) use breach::{complete_steal, pay_printed};
+pub(crate) use breach::{needs_access_credits, viewed_access};
 pub(crate) use breakers::{BreakPlan, break_plan, resume_virus_ability, select};
 pub use breakers::{breaker, pump_options};
 pub(crate) use encounter::after_damage;
@@ -160,11 +203,14 @@ pub enum Choice {
     Steal,
     Trash(i16),
     TrashWithGrip { uid: Uid, count: u8 },
+    TrashWithVirus(Uid),
     Order(Uid),
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Sub {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement: Option<crate::PrintId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub granted: bool,
     pub broken: bool,
@@ -185,10 +231,15 @@ enum RunEvent {
     Trash,
     Income(i16),
     BuyAccess(i16),
+    FollowUp,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Run {
+    /// A run-end trigger can start another run before the remaining
+    /// reactions, including the Corp's, have finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    suspended: Option<Box<Run>>,
     pub server: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) breach_target: Option<trace7_cards::Central>,
@@ -198,6 +249,12 @@ pub struct Run {
     pub credits: i16,
     pub ice: Option<Uid>,
     pub successful: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) prevent_success: bool,
+    /// Capture at breach. Moving or trashing the source during an access
+    /// cannot expand this breach, and only the physical source is exempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) one_other: Option<(Uid, crate::PrintId)>,
     pub subs: Vec<Sub>,
     pub access: Option<Uid>,
     pub index: usize,
@@ -213,6 +270,12 @@ pub struct Run {
     pub card_types: Vec<(Uid, Kind)>,
     #[serde(default)]
     pub passed_tag: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub passed_removal: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub encounters: u16,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) assigned: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ice_rezzes_left: Option<u8>,
     /// An attempted tag, even when the first tag was avoided entirely.
@@ -234,11 +297,15 @@ pub struct Run {
     pub(crate) installing: Option<Uid>,
     spec: trace7_cards::Run,
     boosts: Vec<(Uid, i16)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) added_types: Vec<(Uid, Uid, u8)>,
     weakened: i16,
     breaking: Option<breakers::Selection>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) breaks: breakers::History,
-    used_breakers: Vec<Uid>,
+    pub(crate) trash_on_end: Vec<Uid>,
+    #[serde(default)]
+    pub(crate) encounter_prevented: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     deferred: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -263,6 +330,8 @@ pub struct Run {
     /// A breach observer matched at entry. A steal or access trash cancels it.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     clean_breach: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) breached_target: bool,
     /// A cap on the whole breach leaves both central and root choices open.
     pub access_limit: Option<usize>,
     choices: Vec<Choice>,
@@ -302,6 +371,10 @@ impl Run {
             .resolving
             .iter()
             .find(|p| p.uid == source && p.credits > 0)
+    }
+
+    pub(crate) fn follow_up_target(&self) -> Option<trace7_cards::Target> {
+        self.spec.follow_up.map(trace7_cards::FollowUp::target)
     }
 
     fn open(&mut self, phase: Window) {
@@ -388,7 +461,13 @@ pub fn start(
     source: Option<Uid>,
     spec: trace7_cards::Run,
 ) -> Result<()> {
-    if g.run.is_some() {
+    if let Some(r) = &g.run
+        && !(r.phase == Window::RunEnd
+            && r.source == source
+            && r.spec
+                .follow_up
+                .is_some_and(|next| next.target() == spec.target))
+    {
         return Err("Already running");
     }
     let position = g.server(server).ok_or("Missing server")?.ice.len();
@@ -438,7 +517,9 @@ pub(crate) fn enter(
     g.phase = Phase::Run;
     g.side = Side::Runner;
     g.passed = false;
+    let suspended = g.run.take().map(Box::new);
     g.run = Some(Run {
+        suspended,
         server: server.to_owned(),
         breach_target: None,
         source,
@@ -448,6 +529,8 @@ pub(crate) fn enter(
         credits,
         ice: None,
         successful: false,
+        prevent_success: false,
+        one_other: None,
         subs: Vec::new(),
         access: None,
         index: 0,
@@ -465,6 +548,9 @@ pub(crate) fn enter(
         copies: 0,
         next_copies: 0,
         passed_tag: false,
+        passed_removal: false,
+        encounters: 0,
+        assigned: Vec::new(),
         ice_rezzes_left: None,
         tag_attempted: false,
         manual: g.manual_windows[Side::Runner as usize],
@@ -477,10 +563,12 @@ pub(crate) fn enter(
         install_source: trace7_cards::ice::InstallFrom::Hq,
         installing: None,
         boosts: Vec::new(),
+        added_types: Vec::new(),
         weakened: 0,
         breaking: None,
         breaks: breakers::History::default(),
-        used_breakers: Vec::new(),
+        trash_on_end: Vec::new(),
+        encounter_prevented: false,
         deferred: Vec::new(),
         activated: Vec::new(),
         passed_ice: Vec::new(),
@@ -493,6 +581,7 @@ pub(crate) fn enter(
         bypassed: None,
         single_access: false,
         clean_breach: false,
+        breached_target: false,
         access_limit: None,
         choices: Vec::new(),
         pending: Vec::new(),
@@ -508,9 +597,29 @@ pub(crate) fn enter(
     crate::heist::systems::run_start(g)?;
     // The active player resolves their run-start effects before the
     // defender. Queue the defender first so a Runner choice can suspend.
-    if g.ran.len() == 1 {
-        g.trigger_rezzed_roots(Event::FirstRunStarted)?;
+    let first = g.ran.len() == 1;
+    let attacked = &g.run.as_ref().ok_or("Missing run")?.server;
+    let mut sources = Vec::new();
+    let mut observers = Vec::new();
+    for site in &g.servers {
+        for card in site.root.iter().filter(|p| p.rezzed) {
+            if &site.id == attacked && g.matches_trigger(card, Event::RunStarted) {
+                sources.push(card.uid);
+            } else if first && g.matches_trigger(card, Event::FirstRunStarted) {
+                sources.push(card.uid);
+                observers.push((card.uid, Event::FirstRunStarted));
+            }
+        }
     }
+    if first {
+        for card in &g.corp.scored {
+            if g.matches_trigger(card, Event::FirstRunStarted) {
+                sources.push(card.uid);
+                observers.push((card.uid, Event::FirstRunStarted));
+            }
+        }
+    }
+    g.order_triggers(Event::RunStarted, sources, observers)?;
     crate::runner::run_start(g)
 }
 
@@ -543,6 +652,10 @@ impl Game {
         } else {
             trace7_cards::steal_fee(p.id)
         };
+        self.steal_price(printed.saturating_add(imposed), p.advancement)
+    }
+
+    fn steal_price(&self, base: i16, advancement: i16) -> i16 {
         self.servers
             .iter()
             .flat_map(|s| &s.root)
@@ -550,20 +663,18 @@ impl Game {
             .chain(&self.corp.scored)
             .filter_map(|source| definition(source.id))
             .flat_map(|d| d.modifiers)
-            .fold(
-                printed.saturating_add(imposed),
-                |price, modifier| match modifier {
-                    trace7_cards::Modifier::StealTaxPerAdvancement(n) => {
-                        price.saturating_add(n.saturating_mul(p.advancement))
-                    }
-                    trace7_cards::Modifier::StealTax(n) => price.saturating_add(*n),
-                    _ => price,
-                },
-            )
+            .fold(base, |price, modifier| match modifier {
+                trace7_cards::Modifier::StealTaxPerAdvancement(n) => {
+                    price.saturating_add(n.saturating_mul(advancement))
+                }
+                trace7_cards::Modifier::StealTax(n) => price.saturating_add(*n),
+                _ => price,
+            })
     }
 
     pub(crate) fn runner_trash_blocked(&self, p: &Piece) -> bool {
-        self.run.as_ref().is_some_and(|r| r.locked)
+        p.immune_to_trash()
+            || self.run.as_ref().is_some_and(|r| r.locked)
             || (p.rezzed
                 && !self.suppressed(p.uid)
                 && definition(p.id).is_some_and(|d| {
@@ -664,9 +775,7 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
     let phase = active(g)?.phase;
     if phase.paid().is_some() {
         if a == Action::Continue {
-            if g.side == Side::Corp {
-                crate::priority::record_pass(g);
-            }
+            crate::priority::record_pass(g);
             if g.passed {
                 g.passed = false;
                 g.side = Side::Runner;
@@ -878,10 +987,19 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         }
         Success | RunEnd if !r.pending.is_empty() => resolve(g, r.pending[0].uid)?,
         Success if g.server(&r.server).is_none() => finish(g)?,
+        Success if !r.successful => begin_breach(g)?,
         Success => {
             // Corp triggers follow the Runner's success group and precede access.
             let mut sources = Vec::new();
             let mut observers = Vec::new();
+            if g.matches_trigger(&g.corp.identity, Event::SuccessfulRun) {
+                sources.push(g.corp.identity.uid);
+            } else if central(&r.server)
+                && g.matches_trigger(&g.corp.identity, Event::SuccessfulCentral)
+            {
+                sources.push(g.corp.identity.uid);
+                observers.push((g.corp.identity.uid, Event::SuccessfulCentral));
+            }
             if g.successful.len() == 1
                 && g.matches_trigger(&g.corp.identity, Event::FirstSuccessfulRun)
             {
@@ -896,13 +1014,19 @@ pub fn resume(g: &mut Game) -> Result<bool> {
                     Event::SuccessfulRunElsewhere
                 };
                 for p in &site.root {
-                    if (p.rezzed || (p.faceup && p.id.card().kind == Kind::Agenda))
-                        && g.matches_trigger(p, event)
-                    {
-                        sources.push(p.uid);
-                        if !local {
-                            observers.push((p.uid, event));
-                        }
+                    if !(p.rezzed || p.faceup && p.id.card().kind == Kind::Agenda) {
+                        continue;
+                    }
+                    let matched = if g.matches_trigger(p, event) {
+                        event
+                    } else if central(&r.server) && g.matches_trigger(p, Event::SuccessfulCentral) {
+                        Event::SuccessfulCentral
+                    } else {
+                        continue;
+                    };
+                    sources.push(p.uid);
+                    if matched != Event::SuccessfulRun {
+                        observers.push((p.uid, matched));
                     }
                 }
             }
@@ -930,8 +1054,12 @@ pub fn resume(g: &mut Game) -> Result<bool> {
             g.side = Side::Corp;
         }
         RunEnd => {
-            g.run = None;
-            g.after_action()?;
+            g.run = current(g)?.suspended.take().map(|r| *r);
+            if g.run.is_none() {
+                g.after_action()?;
+            } else {
+                g.side = Side::Runner;
+            }
         }
         _ => return Ok(false),
     }

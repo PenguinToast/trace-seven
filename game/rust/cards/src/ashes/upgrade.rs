@@ -1,7 +1,72 @@
 use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::orders::modes::{Benefit, Count, Menu, Progress};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "tranquility_home_grid",
+        &Definition {
+            modifiers: &[Modifier::RemoteOnly],
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Install bonus",
+                crate::limits::Usage::RootInstall,
+            )],
+            order_rule: Some(&crate::orders::Rule::Modes(Menu {
+                count: Count::One,
+                rows: &[("gain", Benefit::Credits(2)), ("draw", Benefit::Draw(1))],
+                install: None,
+                public_trigger: Some(Event::FirstRootInstallHere),
+            })),
+            triggers: &[on(
+                Event::FirstRootInstallHere,
+                order(Orders::Modes(Progress::First)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reduced_service",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                smart_rez: Some(|w| {
+                    w.name == "end-window" && w.active == Side::Corp && w.corp_credits > 0
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            modifiers: &[Modifier::RunTollPerPower {
+                credits: 2,
+                clicks: 0,
+            }],
+            triggers: &[
+                on(Event::Rezzed, order(Orders::ChooseAmount)),
+                on(
+                    Event::SuccessfulCentral,
+                    Effect::Corp(CorpEffect::ChangePower(-1)),
+                ),
+            ],
+            reactions: &[Reaction::fixed(Event::SuccessfulCentral).only_if(|p| p.power() > 0)],
+            amount: Some(&crate::orders::Amount {
+                play_cost: false,
+                confirm_zero: true,
+                numeric: true,
+                prompt: |_| Some(Key("Pay for power counters")),
+                purpose: "",
+                limit: |b| b.credits.min(4),
+                preferred: |b, _| {
+                    let extra =
+                        (b.runner_credits - b.run_fee).div_euclid(b.run_fee_per_power.max(1));
+                    extra.saturating_add(1).clamp(0, b.credits.min(4))
+                },
+                quote: |_, n| crate::orders::Quote {
+                    label: None,
+                    pay: Some(n),
+                    remove_tags: 0,
+                    then: smallvec::smallvec![Effect::Corp(CorpEffect::ChangePower(n))],
+                },
+            }),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "cold_site_server",
         &Definition {

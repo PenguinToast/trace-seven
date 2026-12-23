@@ -6,6 +6,8 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { campaign } from './campaign.mjs'
+import { advanceTotals, finishTotals } from '../engine/matchStats.ts'
+import { playedMove } from '../engine/playbackMove.ts'
 import { library } from '../lists.ts'
 import { rival } from '../protocol.ts'
 import { lessonStep } from '../server/model.ts'
@@ -13,7 +15,8 @@ import { deal } from '../server/recording.ts'
 import { course } from '../story/course.ts'
 import { getChapter } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
-import { localServer, session, testDB } from '../tests/server/testServer.ts'
+import { localServer, testDB } from '../tests/server/testServer.ts'
+import { soloSession } from './soloSession.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
 const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' +
@@ -60,10 +63,11 @@ test('native scripted lessons match the TypeScript course', { timeout: 90000 }, 
     const lesson = lessons[key]
     const table = reference(exercise)
     const original = deal(table)
+    let stats = advanceTotals(undefined, original.project(side), { kind: 'opening' })
     const p = await server.peer(key.toLowerCase())
     try {
       const match = await p.send('solo', { runId: 'lessons', lesson: key, side, level: 0, opponentSteps: true })
-      const { watch, stamp } = session(match)
+      const { watch, stamp } = soloSession(match)
       let s = await watch(p)
       assert.equal(s.brief.lesson, key)
       for (const [pos, cue] of lesson.steps.entries()) {
@@ -92,9 +96,17 @@ test('native scripted lessons match the TypeScript course', { timeout: 90000 }, 
           } else await p.send('opponentNext', stamp(s))
           s = await watch(p)
         } else assert.ok(s.step > pos && (cue.prelude || acting !== side))
-        original.apply(acting, action.key, plan(cue.keep, v))
+        const choice = plan(cue.keep, v)
+        const move = playedMove(v, action.key, choice)
+        original.apply(acting, action.key, choice)
+        stats = advanceTotals(stats, original.project(side), move)
       }
       assert.equal(s.brief.winner, original.winner)
+      if (s.brief.winner) {
+        assert.ok(s.brief.totalsPending)
+        const result = await p.send('matchTotals', { match, branch: s.brief.branch })
+        assert.deepEqual(result, finishTotals(stats))
+      }
       assert.ok(!s.openHands && !s.instruction)
     } finally { p.ws.close() }
   })
@@ -115,7 +127,18 @@ test('campaign journal selects the trusted seat, decks and goal on each path', {
       chapter, flags, level: 0, runId: 'campaign', side: rival(side), opponentSteps: true,
       mission: 'client-overrides-ignored', enemy: 'invalid',
     })
-    const { brief, view, decklist } = await session(match).watch(player)
+    const { brief, view, decklist } = await soloSession(match).watch(player)
+    if (i === 0) {
+      const attempt = { runId: 'campaign', chapter }
+      assert.equal((await player.send('chapterAttempt', attempt)).id, match)
+      assert.equal(await player.send('chapterAttempt', { ...attempt, runId: 'different' }), null)
+      const rival = await server.peer('outsider')
+      try {
+        assert.equal(await rival.send('chapterAttempt', attempt), null)
+      } finally {
+        rival.ws.close()
+      }
+    }
     assert.equal(brief.side, side)
     assert.equal(brief.title, getChapter(chapter, flags).title)
     assert.equal(brief.mission, mission)

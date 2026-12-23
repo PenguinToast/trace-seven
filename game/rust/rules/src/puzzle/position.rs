@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 const FIRST_TURN: u32 = 5;
-const UNSUPPORTED: &str = "This puzzle needs rules unavailable in this version.";
+pub(super) const UNSUPPORTED: &str = "This puzzle needs rules unavailable in this version.";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -191,11 +191,7 @@ impl Seat {
 
 impl Position {
     pub fn decks(&self) -> Result<[Deck; 2]> {
-        if !self.flags.is_empty()
-            || !self.abilities_used.is_empty()
-            || self.turns == 0
-            || self.target.count == 0
-        {
+        if !self.abilities_used.is_empty() || self.turns == 0 || self.target.count == 0 {
             return Err(UNSUPPORTED);
         }
         let table = self
@@ -258,6 +254,7 @@ impl Position {
                     .push(slot.install(&mut corp, solver_serial - 2)?);
             }
         }
+        super::history::restore(&mut g, &self.flags)?;
         if !corp.is_empty() || !runner.is_empty() {
             return Err("Incomplete puzzle placement");
         }

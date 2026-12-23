@@ -102,15 +102,20 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
     }
 }
 
+pub(super) fn reveal_top(g: &mut Game, uid: Uid) -> Result<crate::PrintId> {
+    let mut p = g.take(uid)?;
+    let id = p.id;
+    g.revealed.push(id);
+    g.rotate(&mut p);
+    g.runner.hand.push(p);
+    Ok(id)
+}
+
 pub(super) fn reveal_run(g: &mut Game, source: Uid) -> Result<()> {
     let mut spec = cards::Run::ANY;
     if let Some(uid) = g.runner.deck.first().map(|p| p.uid) {
-        let mut p = g.take(uid)?;
-        g.revealed.push(p.id);
-        spec.credits = p.id.card().cost.unwrap_or(0);
+        spec.credits = reveal_top(g, uid)?.card().cost.unwrap_or(0);
         g.piece_mut(source).ok_or("Missing run event")?.credits = spec.credits;
-        g.rotate(&mut p);
-        g.runner.hand.push(p);
     }
     runner::choose_run(g, source, spec)
 }

@@ -3,6 +3,13 @@ use crate::{Definition, Event};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 
+/// A numbered, localized access menu. The first entry spends no counters.
+#[derive(Clone, Copy, Debug)]
+pub struct AccessAmounts {
+    pub prompt: &'static str,
+    pub amounts: &'static [&'static str],
+}
+
 /// Interface restrictions inspect the encountered ice. They gate breaks
 /// and planned boosts, never the standalone strength ability.
 pub trait BreakTarget {
@@ -20,13 +27,31 @@ pub type Restriction = fn(&dyn BreakTarget) -> Option<&'static str>;
 /// Presentation and play timing belong to the source, independently of
 /// the run's targets, credits and other instructions saved in checkpoints.
 #[derive(Clone, Copy, Debug)]
+pub struct BypassLimit {
+    pub label: &'static str,
+    pub threat: i16,
+    /// Without a price the bypass is automatic.
+    pub click_prompt: Option<(u8, &'static str)>,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct RunNotes {
+    pub automatic: Option<BypassAt>,
+    pub bypasses: &'static [BypassLimit],
     pub server_prompt: &'static str,
     pub redirect: Option<&'static Redirect>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum BypassAt {
+    FirstEncounter,
+    Innermost,
+}
+
 impl RunNotes {
     pub const STANDARD: Self = Self {
+        automatic: None,
+        bypasses: &[],
         server_prompt: "Choose a server to run",
         redirect: None,
     };
@@ -45,6 +70,10 @@ pub struct Run {
     pub rez_tax: i16,
     pub credits: i16,
     pub draw_on_success: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up: Option<FollowUp>,
+    #[serde(default)]
+    pub store_on_success: i16,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub power_on_fire: bool,
     #[serde(default)]
@@ -64,6 +93,8 @@ impl Run {
         rez_tax: 0,
         credits: 0,
         draw_on_success: 0,
+        store_on_success: 0,
+        follow_up: None,
         power_on_fire: false,
         gain_after_success: 0,
         gain_after: 0,
@@ -74,10 +105,27 @@ impl Run {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FollowUp {
+    Remote,
+    RepeatRd { gain: i16 },
+}
+
+impl FollowUp {
+    pub fn target(self) -> Target {
+        match self {
+            Self::Remote => Target::Remote,
+            Self::RepeatRd { .. } => Target::Rd,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Target {
     Archives,
     Any,
     HqOrRd,
+    Central,
+    WithUnrezzedIce,
     Protected,
     Hq,
     UnrunCentral,
@@ -158,6 +206,8 @@ impl Redirect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Access {
     None,
+    Bottom,
+    UnusedMemory(u8),
     Extra(u8),
     Virus,
 }

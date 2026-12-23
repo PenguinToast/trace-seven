@@ -14,6 +14,74 @@ fn shared<'a>(g: &'a Game, p: &Piece) -> Option<&'a Piece> {
     })
 }
 
+/// Only a rezzed host can be weak because of its strength. A counter
+/// threshold on the installed program can also remove hidden ice.
+pub(super) fn vulnerable_host(g: &Game, source: &Piece) -> Option<Uid> {
+    let uid = source.host?;
+    if !source.faceup {
+        return None;
+    }
+    let eligible = modifiers(source).iter().any(|m| match *m {
+        Modifier::TrashHostAtStrength(max) => {
+            g.piece(uid).is_some_and(|p| p.rezzed)
+                && run::strength(g, uid).is_some_and(|strength| strength <= max)
+        }
+        Modifier::TrashHostAtViruses(min) => g.viruses(source) >= min,
+        _ => false,
+    });
+    if !eligible {
+        return None;
+    }
+    let ice = g
+        .servers
+        .iter()
+        .flat_map(|site| &site.ice)
+        .find(|p| p.uid == uid)?;
+    (!g.runner_trash_blocked(ice) && g.trash_grip(ice) == 0).then_some(uid)
+}
+
+pub(super) fn check_host(g: &mut Game, source: Uid) -> Result<()> {
+    // Other trigger orders may already have removed, protected or
+    // strengthened the host. Re-evaluate immediately before trashing.
+    if let Some(host) = g
+        .rig
+        .iter()
+        .find(|p| p.uid == source)
+        .and_then(|p| vulnerable_host(g, p))
+    {
+        run::before_paid_trash(g, host);
+        g.trash_installed(Some(Runner), host)?;
+    }
+    Ok(())
+}
+
+pub(super) fn programs(g: &Game) -> impl Iterator<Item = &Piece> {
+    g.rig.iter().filter(|p| {
+        p.faceup && p.id.card().kind == Kind::Program && p.id.card().has_subtype("virus")
+    })
+}
+
+pub(super) fn transfer(g: &mut Game, source: Uid, count: i16) -> Result<()> {
+    let target = {
+        let mut candidates = programs(g);
+        let Some(uid) = candidates.next().map(|p| p.uid) else {
+            return Ok(());
+        };
+        (candidates.next().is_none() && !g.manual_windows[Runner as usize]).then_some(uid)
+    };
+    if let Some(uid) = target {
+        place(g, uid, count)
+    } else {
+        interrupt(g, Pending::TransferViruses { source, count })
+    }
+}
+
+pub(super) fn place(g: &mut Game, target: Uid, count: i16) -> Result<()> {
+    let p = g.piece_mut(target).ok_or(INVALID)?;
+    p.virus = p.virus.checked_add(count).ok_or("Counter limit")?;
+    Ok(())
+}
+
 impl Game {
     pub fn viruses(&self, p: &Piece) -> i16 {
         p.virus + shared(self, p).map_or(0, |s| s.virus)
@@ -36,12 +104,15 @@ pub(crate) enum Then {
     Done,
     Break(u8),
     Ability(usize),
+    TrashAccess(Uid),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Payment {
     pub source: Uid,
     count: u8,
+    #[serde(default)]
+    any_installed: bool,
     then: Then,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) batch: Option<run::Batch>,
@@ -72,6 +143,7 @@ pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<
                 Pending::SpendVirus(Box::new(Payment {
                     source,
                     count,
+                    any_installed: false,
                     then,
                     batch: None,
                 })),
@@ -86,19 +158,58 @@ pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<
     debit(g, source, own.min(n))?;
     match then {
         Then::Done => Ok(()),
+        Then::TrashAccess(target) => run::trash_with_virus(g, target),
         Then::Break(rows) => run::select(g, source, rows),
         Then::Ability(index) => run::resume_virus_ability(g, source, index),
     }
 }
 
+/// A cost payable from any installed card is a physical counter choice.
+/// Do not count a shared virus twice, or charge a particular pool first.
+pub(crate) fn spend_any(g: &mut Game, source: Uid, then: Then) -> Result<()> {
+    let payment = Payment {
+        source,
+        count: 1,
+        any_installed: true,
+        then,
+        batch: None,
+    };
+    let only = {
+        let mut targets = payment.targets(g);
+        let first = targets.next().ok_or(INVALID)?;
+        (targets.next().is_none() && !g.manual_windows[Runner as usize]).then_some(first)
+    };
+    if let Some(target) = only {
+        debit(g, target, 1)?;
+        spend(g, source, 0, then)
+    } else {
+        interrupt(g, Pending::SpendVirus(Box::new(payment)))
+    }
+}
+
 impl Payment {
     fn targets<'a>(&self, g: &'a Game) -> impl Iterator<Item = Uid> + 'a {
-        g.piece(self.source).into_iter().flat_map(|p| {
+        let candidates = g
+            .rig
+            .iter()
+            .filter(|p| p.faceup && p.virus > 0)
+            .map(|p| p.uid);
+        let local = g.piece(self.source).into_iter().flat_map(|p| {
             std::iter::once(p)
                 .chain(shared(g, p))
                 .filter(|q| q.virus > 0)
                 .map(|q| q.uid)
-        })
+        });
+        (!self.any_installed)
+            .then_some(local)
+            .into_iter()
+            .flatten()
+            .chain(
+                self.any_installed
+                    .then_some(candidates)
+                    .into_iter()
+                    .flatten(),
+            )
     }
 
     pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {

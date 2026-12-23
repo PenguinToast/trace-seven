@@ -4,6 +4,41 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "arissana_rocha_nahu_street_artist",
+        &Definition {
+            identity_caption: Some("Install a program"),
+            turn_limits: &[TurnLimit::new("Once per turn", Usage::Source)],
+            timing: crate::eligibility::Timing {
+                smart_bluff: Some(|w| w.runner.grip_install_window(w.name)),
+                smart_stop: Some(|w| w.runner.grip_install_window(w.name)),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            abilities: &[action(
+                Cost::Pay(0),
+                &[Effect::Runner(RunnerEffect::DiscountInstall {
+                    review_target: true,
+                    cards: crate::selection::GripInstall::ProgramsDuringRun,
+                    amount: 0,
+                })],
+                |_| Offer {
+                    label: Label::Custom(Key(
+                        "Install a program during the run · Only trojans stay",
+                    )),
+                    detail: Some(Key("Trash at run end unless it’s a trojan")),
+                    cue: Some("install"),
+                    cost: Some(Key("Install cost")),
+                    ..Offer::new(Key("Install a program from your grip"))
+                },
+            )
+            .once()
+            .requires(Requirement::GripInstall(
+                crate::selection::GripInstall::ProgramsDuringRun,
+                0,
+            ))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "a_teia_ip_recovery",
         &Definition {
             turn_limits: &[TurnLimit::new("Second install", Usage::Source)],

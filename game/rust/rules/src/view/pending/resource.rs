@@ -3,7 +3,7 @@ use super::*;
 use crate::resource::{Choice, Pending, Question::*};
 use trace7_cards::Response;
 
-fn hint(v: &mut Value, m: Message) {
+pub(super) fn hint(v: &mut Value, m: Message) {
     v["pickHint"] = m.text.into();
     v["pickHintMessage"] = m.fields;
 }

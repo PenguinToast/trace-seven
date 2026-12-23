@@ -183,6 +183,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "measured_response",
         &Definition {
+            timing: crate::eligibility::Timing {
+                preventable_damage: Some((4, 8)),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             requires: &[Condition::Threat(4), Condition::SuccessfulLastTurn],
             triggers: &[when(Event::Played, |ctx| {
                 Decision::Choose(Choice {

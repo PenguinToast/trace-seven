@@ -8,6 +8,19 @@ use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    ("transport_monopoly",&Definition{
+        scoring:Some(&Scoring::CORP_EFFECT),
+        turn_limits:&[TurnLimit::new("Prevent run success",Usage::Source)],
+        timing:Timing{
+            smart_stop:Some(|w|w.name=="approach-server" && !w.success_blocked),
+            ..Timing::DEFAULT
+        },
+        triggers:&[when(Event::Scored, |_|Decision::Apply(|g|g.add_agenda_counters(Side::Corp,2)))],
+        abilities:&[action(Cost::Agenda(1),&[Effect::Corp(CorpEffect::PreventSuccess)],|_|Offer{
+            badge:Badge::Verb(Key("Prevent")), ..Offer::new(Key("Prevent successful run"))
+        }).once().requires(Requirement::DuringRun)],
+        ..Definition::EMPTY
+    }),
     ("false_lead", &Definition {
         scoring:Some(&Scoring::CORP_EFFECT),
         timing:Timing {

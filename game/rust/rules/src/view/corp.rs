@@ -58,7 +58,11 @@ pub(super) fn prompt(
         SelectCards(PayTrash) => source
             .and_then(|p| {
                 let (_, prompt) = definition(p.id)?.steal_trash?;
-                Some(nested(prompt, printed(p.id)))
+                Some(if prompt.contains("{0}") {
+                    nested(prompt, printed(p.id))
+                } else {
+                    msg(prompt)
+                })
             })
             .unwrap_or_else(|| msg("Trash")),
         SelectCards(TagToPreventTrash) => nested(
@@ -210,6 +214,9 @@ pub(super) fn prompt(
             }
             _ => "Add a card to HQ",
         }),
+        TrashFromHand if source.is_some_and(|p| p.id.card().side == Side::Runner) => {
+            msg("Choose cards to trash")
+        }
         TrashFromHand => msg("Trash from HQ"),
         DiscardAny => {
             if let Some(n) = source.and_then(|p| {
@@ -339,6 +346,50 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
     match choice {
         Choice::Mode(index) => modes::choice(g, *index),
         Choice::Done => modes::done(g),
+        Choice::Gain(n) => {
+            let effect = number("Gain {0}₡", *n);
+            let terms = json!({"effect":effect.fields,"creditGain":true});
+            let mut row = encounter::mode(effect, "gain");
+            row["terms"] = terms;
+            row
+        }
+        Choice::Different => {
+            let effect = msg("Take a different action");
+            let detail = nested("Costs {0} less", number("{0}[click]", 1));
+            let mut row = encounter::mode(
+                Message {
+                    text: format!("{} · {}", effect.text, detail.text),
+                    fields: json!({"key":"{effect} · {detail}","args":{"effect":effect.fields,"detail":detail.fields}}),
+                },
+                "action",
+            );
+            row["terms"] = json!({"effect":effect.fields,"detail":detail.fields});
+            row
+        }
+        Choice::Decline => encounter::mode(msg("Decline"), "decline"),
+        Choice::Server(central) => {
+            let index = usize::from(crate::corp_extra::orders::central_face(*central) - 1);
+            let Some(face) = g.corp.identity.id.card().faces.get(index) else {
+                return Value::Null;
+            };
+            let effect = message::title(&face.title);
+            let detail = server(central.id());
+            let terms = json!({"effect":effect.fields,"detail":detail.fields});
+            let mut row = effect.join(" · ", detail).action("choice");
+            row["mode"] = central.id().into();
+            row["terms"] = terms;
+            row
+        }
+        Choice::Revealed(uid) => {
+            let Some(p) = g.runner.hand.iter().find(|p| p.uid == *uid) else {
+                return Value::Null;
+            };
+            let mut row = printed(p.id).action("choice");
+            row["id"] = p.id.name().into();
+            row["cardPick"] = true.into();
+            row["pickByTitle"] = true.into();
+            row
+        }
         Choice::Type(kind) => msg(&format!("{kind:?}")).action("choice"),
         Choice::Predict(kind) => encounter::mode(msg(kind.name()), kind.name()),
         Choice::Restrict(class) => msg(class.subtype().unwrap_or("Ice")).action("choice"),
@@ -447,7 +498,20 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             });
             let preferred = *n == (printed.preferred)(budget, &mut agendas);
             // Short unpriced menus use direct buttons (engine/amounts.ts).
-            if let Some(pay) = quote.pay {
+            if budget.run_fee_per_power > 0 && quote.pay.is_some() {
+                let credits = format!("{n}₡");
+                row["labelMessage"] = json!({"key":"{0}","args":{"0":credits}});
+                row["label"] = credits.into();
+                if (printed.limit)(budget) >= 4 {
+                    let fee = budget
+                        .run_fee
+                        .saturating_add(budget.run_fee_per_power.saturating_mul(*n));
+                    let detail = msg("Run cost").join(" ", number("+{0}₡", fee));
+                    let preview = number("Pay {0}₡", *n).join(" · ", detail);
+                    row["amountOffer"] =
+                        json!({"value":n,"preferred":preferred,"preview":preview.fields});
+                }
+            } else if let Some(pay) = quote.pay {
                 row["amountOffer"] = json!({"value":n,"preferred":preferred,"pay":pay});
             } else if preferred && (printed.limit)(budget) >= 4 {
                 row["amountOffer"] = json!({"value":n,"preferred":true});
@@ -474,7 +538,7 @@ fn instruction(
         Modes(_) => msg("Choose one effect"),
         ShuffleOneFromHq => msg("Choose 1 card in HQ to shuffle into R&D"),
         BlockBreaks => msg("Choose ice subtypes"),
-        Move => nested("Move {0}?", name()),
+        Move { .. } => nested("Move {0}?", name()),
         MoveUpgrade => msg("Move to which root?"),
         ChooseUpgrade => {
             hint("Choose its new server next. The upgrade stays rezzed.");
@@ -573,6 +637,20 @@ fn instruction(
             .and_then(|(a, budget)| (a.prompt)(budget))
             .map_or_else(name, |text| Message::from_text(text, source.map(|p| p.id))),
         ReturnResource => msg("Return a resource to the top of the stack"),
+        DistinctReward { actions, .. } => number("After {0} different actions", actions),
+        SecretCentral => match rule() {
+            Some(trace7_cards::orders::Rule::SecretCentral { prompt, .. }) => msg(prompt),
+            _ => msg("Choose a server"),
+        },
+        TrashTopToRecover => nested(
+            "Trash {0} from R&D?",
+            g.corp
+                .deck
+                .first()
+                .map_or_else(|| msg("this card"), |p| printed(p.id)),
+        ),
+        RevealCentral => msg("Choose a server"),
+        TrashRevealedType => msg("Trash a revealed card"),
         ChooseCardType if g.pool_version < 6 => msg("Choose a Runner card type"),
         ChooseCardType => msg("Choose a card type"),
         Predict(_) => match rule() {

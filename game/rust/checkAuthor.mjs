@@ -1,0 +1,117 @@
+// Exercise the signed server boundary and the native editor. A private schema
+// isolates publications, comments and solver attempts from checkout saves.
+// ./postgres run node --experimental-strip-types rust/checkAuthor.mjs --debug
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+import { localServer, testDB } from '../tests/server/testServer.ts'
+import { puzzleAuthorPlay } from '../server/puzzleAuthorPlay.ts'
+
+const game = fileURLToPath(new URL('../', import.meta.url))
+const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' +
+  Buffer.from(game + '.postgres').toString('hex').replace(/../g, '%$&')
+if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local)
+  throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
+process.env.TRACE7_SERVER = resolve(game, 'rust/target', process.argv.includes('--debug') ? 'debug' : 'release', 'trace7-server')
+
+function position() {
+  return {
+    id: 'office-close', title: 'Office Close', side: 'corp', turns: 1, clicks: 1,
+    art: 'offworld_office', difficulty: 1, intel: [],
+    target: { kind: 'score', card: 'offworld_office', server: 'remote1' },
+    corp: { identity: 'the_syndicate_profit_over_principle', credits: 5,
+      deck: ['hedge_fund'], hand: ['hedge_fund'] },
+    runner: { identity: 'the_catalyst_convention_breaker', credits: 5, deck: ['unity'] },
+    servers: [{ id: 'remote1', root: [{id: 'offworld_office', counters: {advancement: 3}}] }],
+    rig: [], moves: [], hints: ['', ''], insight: '',
+  }
+}
+
+test('only a server-verified line can produce a public or link-only edition', async t => {
+  const db = await testDB(t)
+  const { peer } = await localServer(t, { TRACE7_BACKEND: '', PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
+  const author = await peer('author')
+  const reader = await peer('reader')
+  const multi = position()
+  multi.turns = 2
+  multi.corp.hand = ['ping', ...Array(8).fill('hedge_fund')]
+  multi.servers[0].ice = ['maskirovka', 'maskirovka']
+  const editor = action => author.send('puzzleAuthorPlay', { mode: 'record', puzzle: multi, action })
+  const openBoard = await editor()
+  const iceAt = output => output.view.servers.find(s => s.id === 'remote1').ice
+  const second = iceAt(openBoard)[1].uid
+  const install = openBoard.view.actions.find(a => a.id === 'ping' && a.server === 'remote1')
+  const placed = await editor({ key: install.key, plan: { trashInstalled: [second] } })
+  assert.equal(placed.validCount, 1, JSON.stringify(placed.error))
+  const pick = placed.moves[0].bundle.trashInstalled[0]
+  assert.deepEqual(pick, { slot: 'remote1.ice.2', id: 'maskirovka' })
+  assert.equal(iceAt(placed)[0].uid, iceAt(openBoard)[0].uid)
+  multi.moves = placed.moves
+  const again = await editor()
+  assert.deepEqual(iceAt(again), iceAt(placed))
+  assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle: multi }).validCount, 1)
+  const end = again.view.actions.find(a => a.kind === 'end-turn')
+  const discards = again.view.corp.hand.slice(-end.discardCount).map(c => c.uid)
+  assert.ok(discards.length > 1)
+  const invalid = await editor({ key: end.key, plan: { discards: discards.slice(1) } })
+  assert.ok(invalid.error)
+  assert.deepEqual(invalid.moves, multi.moves)
+  const done = await editor({ key: end.key, plan: { discards } })
+  assert.equal(done.validCount, 2, JSON.stringify(done.error))
+  assert.equal(new Set(done.moves[1].bundle.discards.map(c => c.slot)).size, discards.length)
+  multi.servers[0].ice[1] = 'tithe'
+  assert.equal((await editor()).validCount, 0)
+  const puzzle = position()
+  const send = (op, p) => author.send(op, p)
+  const record = key => send('puzzleAuthorPlay', { puzzle, mode: 'record', ...(key && {action: {key}}) })
+  const edit = await send('puzzleAuthorPlay', { puzzle, mode: 'edit' })
+  const initial = await record()
+  for (const side of ['runner', 'corp']) {
+    assert.deepEqual(edit.view[side].deckOrder, puzzle[side].deck)
+    assert.equal(initial.view[side].deckOrder, undefined)
+  }
+  const paused = await record('hold')
+  assert.deepEqual(paused.moves, [{kind:'pause', actor:'corp', when:'next', enabled:true}])
+  const resumed = await send('puzzleAuthorPlay', { puzzle: {...puzzle, moves:paused.moves}, mode:'record' })
+  assert.equal(resumed.validCount, 1, JSON.stringify(resumed.error))
+  assert.equal(initial.validCount, 0)
+  puzzle.solutionVersion = initial.solutionVersion
+  const current = v => ({ draft: v.id, revision: v.revision })
+  const publish = (v, visibility) => send('publishPuzzle', { ...current(v), visibility })
+  const created = await send('savePuzzleDraft', { puzzle })
+  await assert.rejects(publish(created, 'public'))
+  const find = (value, kind) => value.view.actions.find(a => a.kind === kind).key
+  const advance = find(initial, 'advance')
+  const step = await record(advance)
+  puzzle.moves = step.moves
+  const stale = await record(advance)
+  assert.equal(stale.validCount, 1)
+  assert.ok(stale.error)
+  const finish = await record(find(step, 'score'))
+  assert.equal(finish.verified, true, JSON.stringify(finish.error))
+  puzzle.moves = finish.moves
+  // A recording must be portable between the editor and real game. Exercise
+  // the existing independent reader against the emitted commands as well.
+  assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle }).verified, true)
+  const saved = await send('savePuzzleDraft', { ...current(created), puzzle })
+  const linked = await publish(saved, 'link')
+  const edition = linked.publication.id
+  const open = key => reader.send('communityPuzzle', { puzzle: edition, ...(key && { puzzleKey:key }) })
+  await assert.rejects(open())
+  const listing = await open(linked.publication.key)
+  for (const field of ['moves','alternatives','replies','decisions','corp','runner'])
+    assert.equal(listing[field], undefined)
+  const publicCopy = await publish(linked, 'public')
+  assert.equal(publicCopy.publication.id, edition)
+  await open()
+  const locked = await publish(publicCopy, 'link')
+  assert.notEqual(locked.publication.key, linked.publication.key)
+  await assert.rejects(open(linked.publication.key))
+  const changed = await send('savePuzzleDraft', { ...current(locked), puzzle: { ...puzzle, title: 'Last Click' } })
+  const next = await publish(changed, 'link')
+  assert.notEqual(next.publication.id, edition)
+  await assert.rejects(open(locked.publication.key))
+  await publish(next, 'private')
+  await assert.rejects(reader.send('communityPuzzle', { puzzle: next.publication.id, puzzleKey: next.publication.key }))
+})

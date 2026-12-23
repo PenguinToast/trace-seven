@@ -43,6 +43,7 @@ impl Game {
                     } = a.cost
                         && clicks <= self.corp.clicks
                         && cost <= credits
+                        && self.meets_requirements(p, a)
                     {
                         out.push(Action::Ability { uid: p.uid, index });
                     }
@@ -308,6 +309,7 @@ impl Game {
         for source in observers.into_iter().rev() {
             self.trigger_on(source, Event::CardRezzed, Some(uid))?;
         }
+        self.trigger_ice_roots(uid, Event::IceRezzedHere)?;
         self.trigger(uid, Event::Rezzed)
     }
     pub fn steal(&mut self, uid: Uid) -> Result<()> {
@@ -358,6 +360,7 @@ impl Game {
         agenda.faceup = true;
         agenda.clear_advancement();
         self.enter_score_area(agenda, seat, from_archives)?;
+        self.record_occurrence(crate::Occurrence::Agenda(seat));
         if let Some(raid) = &mut self.heist {
             raid.agenda(uid, seat);
         }

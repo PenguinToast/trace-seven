@@ -21,11 +21,35 @@ pub enum Choice {
     Amount(i16),
     Predict(Kind),
     Type(Kind),
+    Revealed(Uid),
+    Server(cards::Central),
+    Gain(i16),
+    Different,
+    Decline,
     MoveTo(String),
     Restrict(cards::Class),
     SearchPile(Option<Origin>),
     HandOrBottom(bool),
     Shuffle,
+}
+
+pub(crate) fn central_face(server: cards::Central) -> u8 {
+    match server {
+        cards::Central::Hq => 1,
+        cards::Central::Rd => 2,
+        cards::Central::Archives => 3,
+    }
+}
+
+pub(crate) fn local_roots(
+    g: &Game,
+    source: Uid,
+    advanceable: bool,
+) -> impl Iterator<Item = &Piece> {
+    site(g, source)
+        .into_iter()
+        .flat_map(|s| &s.root)
+        .filter(move |p| p.uid != source && (!advanceable || g.advanceable(p)))
 }
 
 fn site(g: &Game, source: Uid) -> Option<&crate::Server> {
@@ -74,8 +98,22 @@ fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
 
 pub(crate) fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
     let printed = definition(g.piece(source)?.id)?.amount?;
+    let rate = definition(g.piece(source)?.id)?
+        .modifiers
+        .iter()
+        .find_map(|m| match m {
+            trace7_cards::Modifier::RunTollPerPower { credits, .. } => Some(*credits),
+            _ => None,
+        })
+        .unwrap_or(0);
     let budget = Budget {
         power: g.piece(source)?.power,
+        run_fee: if rate == 0 {
+            0
+        } else {
+            site(g, source).map_or(0, |s| crate::run::fees::quote(g, s).credits)
+        },
+        run_fee_per_power: rate,
         credits: g.corp.credits,
         bad_pub: i16::from(g.bad_pub),
         tags: g.runner.tags.into(),
@@ -205,10 +243,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             }
         }
         ChooseUpgrade => out.extend(movable_upgrades(g).map(|p| Select(p.uid))),
-        Move | MoveUpgrade => {
+        Move { .. } | MoveUpgrade => {
             if let Some(p) = site(g, source).and_then(|_| g.piece(source)) {
                 out.extend(other_roots(g, p).map(|s| CorpChoice(Choice::MoveTo(s.id.clone()))));
-                if order == Move {
+                if matches!(order, Move { optional: true }) {
                     out.push(Answer(false));
                 }
             }
@@ -241,8 +279,20 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             out.extend([false, true].map(|bottom| CorpChoice(Choice::HandOrBottom(bottom))))
         }
         AdvanceLocal => {
-            if let Some(s) = site(g, source) {
-                out.extend(s.ice.iter().chain(&s.root).map(|p| Select(p.uid)));
+            use trace7_cards::orders::LocalCards::*;
+            let Some(Rule::AdvanceLocal { targets, .. }) = printed(g, source) else {
+                return;
+            };
+            match targets {
+                IceAndRoot => {
+                    if let Some(s) = site(g, source) {
+                        out.extend(s.ice.iter().chain(&s.root).map(|p| Select(p.uid)));
+                    }
+                }
+                OtherRoot | AdvanceableRoot => out.extend(
+                    local_roots(g, source, matches!(targets, AdvanceableRoot))
+                        .map(|p| Select(p.uid)),
+                ),
             }
         }
         ReturnResource => out.extend(
@@ -251,6 +301,38 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .filter(|p| p.faceup && p.id.card().kind == Kind::Resource)
                 .map(|p| Select(p.uid)),
         ),
+        DistinctReward { credits, .. } => {
+            out.push(CorpChoice(Choice::Gain(credits)));
+            let resumed = g.prompt.as_ref().map_or(g.phase, |d| d.resume);
+            if !matches!(resumed, crate::Phase::End | crate::Phase::Discard) {
+                out.push(CorpChoice(Choice::Different));
+            }
+            if g.pool_version >= 6 {
+                out.push(CorpChoice(Choice::Decline));
+            }
+        }
+        SecretCentral => {
+            use cards::Central::*;
+            out.extend([Hq, Rd, Archives].map(|id| CorpChoice(Choice::Server(id))));
+        }
+        TrashRevealedType => {
+            if let Some(&(_, kind)) = g
+                .run
+                .as_ref()
+                .and_then(|r| r.card_types.iter().find(|(uid, _)| *uid == source))
+            {
+                out.extend(
+                    g.runner
+                        .hand
+                        .iter()
+                        .filter(|p| p.id.card().kind == kind)
+                        .map(|p| CorpChoice(Choice::Revealed(p.uid))),
+                );
+                if !out.is_empty() {
+                    out.push(Answer(false));
+                }
+            }
+        }
         ChooseCardType => {
             use Kind::*;
             let kinds: &[Kind] = if g.pool_version < 6 {
@@ -405,13 +487,28 @@ pub(super) fn apply(
             }),
         ) => return install_at(g, by, uid, server),
         (AdvanceLocal, Some(Select(uid))) => {
-            let Some(Rule::AdvanceLocal { cost, counters, .. }) = printed(g, source) else {
+            let Some(Rule::AdvanceLocal {
+                cost,
+                counters,
+                trash,
+                ..
+            }) = printed(g, source)
+            else {
                 return Err("Missing advancement terms");
             };
             let amount = counters(g.installed_hq);
             g.pay(Corp, *cost)?;
-            g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
-            g.piece_mut(uid).ok_or(missing)?.advancement += amount;
+            if *trash {
+                g.queue.push(crate::effects::Task::AdvanceInstalled {
+                    uid,
+                    counters: amount,
+                });
+                crate::run::before_paid_trash(g, source);
+                g.trash_by(Corp, source)?;
+            } else {
+                g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
+                g.piece_mut(uid).ok_or(missing)?.advancement += amount;
+            }
         }
         (Place(n) | PlaceOn { count: n, .. }, Some(Select(uid))) => {
             g.piece_mut(uid).ok_or(missing)?.advancement += i16::from(n)
@@ -437,10 +534,11 @@ pub(super) fn apply(
         (PlaceCounters(counter, max), Some(CorpChoice(Choice::Amount(n))))
             if (0..=i16::from(max)).contains(&n) =>
         {
-            let card = g.piece_mut(source).ok_or(missing)?;
             match counter {
-                cards::orders::Counter::Power => card.power += n,
-                cards::orders::Counter::Advancement => card.advancement += n,
+                cards::orders::Counter::Power => g.add_power(source, n)?,
+                cards::orders::Counter::Advancement => {
+                    g.piece_mut(source).ok_or(missing)?.advancement += n
+                }
             }
         }
         (ChooseAmount, None) => {
@@ -481,7 +579,7 @@ pub(super) fn apply(
                 g.corp.hand.push(p);
             }
         }
-        (Move | MoveUpgrade, Some(CorpChoice(Choice::MoveTo(destination)))) => {
+        (Move { .. } | MoveUpgrade, Some(CorpChoice(Choice::MoveTo(destination)))) => {
             let p = g.take(source)?;
             g.server_mut(&destination).ok_or(missing)?.root.push(p);
             g.trigger(source, crate::Event::UpgradeMoved)?;
@@ -511,6 +609,50 @@ pub(super) fn apply(
             return arrange(g, source, n);
         }
         (DrawIfBare(_), Some(Answer(true))) => g.draw(Corp, 1)?,
+        (DistinctReward { credits, .. }, Some(CorpChoice(Choice::Gain(_)))) => {
+            g.card_gain(source, Corp, credits)?;
+        }
+        (DistinctReward { .. }, Some(CorpChoice(Choice::Decline))) => {}
+        (DistinctReward { credits, .. }, Some(CorpChoice(Choice::Different))) => {
+            g.gain_clicks(Corp, 1)?;
+            g.side = Corp;
+            g.phase = crate::Phase::Action;
+            g.combined = true;
+            g.different_action = true;
+            if g.actions().is_empty() {
+                g.corp.clicks -= 1;
+                g.different_action = false;
+                g.card_gain(source, Corp, credits)?;
+                g.after_action()?;
+            }
+        }
+        (SecretCentral, Some(CorpChoice(Choice::Server(id)))) => g.secret_server = Some(id),
+        (RevealCentral, None) => {
+            let server = g.secret_server.take().unwrap_or(cards::Central::Hq);
+            g.corp.identity.face = central_face(server);
+            if g.run.as_ref().is_some_and(|r| r.server == server.id()) && !g.corp.deck.is_empty() {
+                return ask(g, source, TrashTopToRecover);
+            }
+        }
+        (TrashTopToRecover, Some(Answer(true))) => {
+            let uid = g.corp.deck.first().ok_or("Missing R&D card")?.uid;
+            g.enqueue(
+                Corp,
+                source,
+                Some(crate::Event::SuccessfulCentral),
+                &[Effect::Corp(CorpEffect::ToHq(
+                    cards::orders::Search::Recover,
+                ))],
+            );
+            g.trash_installed(None, uid)?;
+        }
+        (TrashRevealedType, None) => {
+            // Reveal the grip even if the declared type is absent. The menu
+            // identifies prints rather than disclosing private hand handles.
+            g.revealed.extend(g.runner.hand.iter().map(|p| p.id));
+            return ask(g, source, order);
+        }
+        (TrashRevealedType, Some(CorpChoice(Choice::Revealed(uid)))) => g.trash(uid)?,
         (ChooseCardType, Some(CorpChoice(Choice::Type(kind)))) => {
             let r = g.run.as_mut().ok_or("Missing encounter")?;
             r.card_types.retain(|&(uid, _)| uid != source);

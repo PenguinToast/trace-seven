@@ -1,6 +1,6 @@
 use crate::behavior::{
     Branch, Choice, Context, Count, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms,
-    Prompt, when,
+    ModeWarning, Prompt, when,
 };
 use crate::orders::{Benefit, Install, Rule};
 use crate::shared::prelude::*;
@@ -93,7 +93,7 @@ fn mindscaping(ctx: &Context) -> Decision {
     const DAMAGE_CAP: u8 = 3;
     Decision::Choose(Choice {
         side: Side::Corp,
-        prompt: Prompt::Message(Key("Choose one effect")),
+        prompt: Prompt::OneMode([Some(ModeWarning::Draw(DRAW)), Some(ModeWarning::NoTags)]),
         yes: Branch::new(
             ChoiceLabel::Mode {
                 id: "gain-4-credits-draw-2-return-1-to-r-d",

@@ -220,6 +220,89 @@ fn sample() -> Value {
     })
 }
 
+fn author_sample() -> Value {
+    let mut p = sample();
+    p["flags"] = json!({});
+    p["runner"]["identity"] = json!("the_catalyst_convention_breaker");
+    p["corp"]["identity"] = json!("the_syndicate_profit_over_principle");
+    p
+}
+
+#[test]
+fn author_replays_an_exact_prefix_and_rejects_a_stale_or_forged_win() {
+    fn record(p: &Value, key: Option<&str>) -> Value {
+        let mut request = json!({"mode":"record","puzzle":p,"includeLog":true});
+        if let Some(k) = key {
+            request["action"] = json!({"key":k});
+        }
+        let pos = drafts::author_input(&request).unwrap();
+        super::super::matches::author_play(&request, pos).unwrap()
+    }
+    fn choice<'a>(out: &'a Value, kind: &str) -> &'a str {
+        out["view"]["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["kind"] == kind)
+            .unwrap_or_else(|| panic!("no {kind} in {}", out["view"]["actions"]))["key"]
+            .as_str()
+            .unwrap()
+    }
+    let mut p = author_sample();
+    p["servers"] =
+        json!([{"id":"remote1","root":[{"id":"offworld_office","counters":{"advancement":3}}]}]);
+    p["intel"] = json!([]);
+    p["rig"] = json!([]);
+    p["corp"]["deck"] = json!(["hedge_fund"]);
+    let start = record(&p, None);
+    assert_eq!(start["validCount"], 0);
+    let key = choice(&start, "advance");
+    let first = record(&p, Some(key));
+    assert_eq!(first["moves"][0]["kind"], "advance", "{first}");
+    assert_eq!(first["states"][0]["corp"], 5);
+    p["moves"] = first["moves"].clone();
+    let stale = record(&p, Some(key));
+    assert_eq!(stale["validCount"], 1);
+    assert!(stale["error"]["key"].is_string());
+    let done = record(&p, Some(choice(&first, "score")));
+    assert_eq!(done["verified"], true, "{done}");
+    assert_eq!(done["view"]["winner"], "corp");
+    p["moves"] = done["moves"].clone();
+    super::super::matches::check_scripts(&p, true).unwrap();
+    p["moves"][0]["credits"] = 999.into();
+    assert!(super::super::matches::check_scripts(&p, true).is_err());
+    assert_eq!(record(&p, None)["verified"], false);
+}
+
+#[test]
+fn author_can_capture_an_opponent_reply_and_replay_only_at_the_same_moment() {
+    let mut p = author_sample();
+    p["active"] = json!("runner");
+    p["runner"]["hand"] = json!(["sure_gamble"]);
+    p["rig"] = json!([]);
+    p["servers"] =
+        json!([{"id":"remote1","root":[{"id":"offworld_office","counters":{"advancement":3}}]}]);
+    p["intel"] = json!([]);
+    p["corp"]["deck"] = json!(["hedge_fund", "hedge_fund"]);
+    let request = json!({"mode":"record","capture":true});
+    let capture = |p: &Value| super::super::matches::author_play(&request, p.clone()).unwrap();
+    let first = capture(&p);
+    let offer = &first["offer"];
+    assert_eq!(offer["step"]["at"]["phase"], "action", "{first}");
+    let credit = offer["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["move"]["kind"] == "credit")
+        .unwrap();
+    p["decisions"] = json!([{"at":offer["step"]["at"],"move":credit["move"]}]);
+    let again = capture(&p);
+    assert_eq!(again["steps"][0]["rule"], 0, "{again}");
+    assert_eq!(again["view"]["runner"]["credits"], 6);
+    p["decisions"][0]["at"]["occurrence"] = 2.into();
+    assert_eq!(capture(&p)["offer"]["step"]["at"]["occurrence"], 1);
+}
+
 #[test]
 fn setup_requires_typed_cards_zones_and_inventory() {
     let puzzle = sample();
@@ -335,12 +418,15 @@ async fn drafts(mut db: tokio_postgres::Client) {
     .unwrap();
     assert_eq!(edited["publication"]["current"], false);
     let rev = edited["revision"].clone();
+    // A current revision does not authorize replacing the puzzle identity.
+    let mut replacement = sample();
+    replacement["id"] = json!("draft-12-346");
     assert!(
         command(
             &tx,
             &author,
             "savePuzzleDraft",
-            json!({"draft":id,"revision":rev,"puzzle":sample()})
+            json!({"draft":id,"revision":rev,"puzzle":replacement})
         )
         .await
         .is_err()

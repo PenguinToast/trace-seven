@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/game"
 
 native=false
-export TRACE7_BACKEND="${TRACE7_BACKEND:-rust}"
+export TRACE7_BACKEND="${TRACE7_BACKEND:-native}"
 case "$TRACE7_BACKEND" in
   native) native=true; profile=release ;;
   native-dev) native=true; profile=dev ;;
@@ -31,10 +31,10 @@ fi
 
 target=${CARGO_TARGET_DIR:-"$PWD/rust/target"}
 if "$native"; then
-  set -- -p trace7-server --features native
+  set -- -p trace7-server --features native-push
 else
   # Compatibility worker and its matching Rust save codec.
-  set -- -p trace7-server -p trace7-codec
+  set -- --no-default-features -p trace7-server -p trace7-codec
 fi
 cargo build --manifest-path rust/Cargo.toml --locked --profile "$profile" --target-dir "$target" "$@"
 if [ "$profile" = dev ]; then profile=debug; fi

@@ -10,11 +10,15 @@ struct Context<'a> {
 
 impl Facts for Context<'_> {
     fn successful_here_last_turn(&self) -> bool {
-        self.game.successful_servers_last_turn.iter().any(|id| {
-            self.game
-                .server(id)
-                .is_some_and(|s| s.root.iter().any(|p| p.uid == self.source.uid))
-        })
+        self.game
+            .successful_servers_last_turn
+            .servers()
+            .iter()
+            .any(|id| {
+                self.game
+                    .server(id)
+                    .is_some_and(|s| s.root.iter().any(|p| p.uid == self.source.uid))
+            })
     }
 
     fn has_hq_or_facedown_archive(&self) -> bool {
@@ -25,6 +29,9 @@ impl Facts for Context<'_> {
         self.game.corp.hand.len() == self.game.hand_limit(crate::Side::Corp)
     }
 
+    fn runner_clicks(&self) -> u8 {
+        self.game.runner.clicks
+    }
     fn runner_credits(&self) -> i16 {
         self.game.runner.credits
     }
@@ -35,6 +42,16 @@ impl Facts for Context<'_> {
 
     fn viruses(&self) -> i16 {
         self.game.viruses(self.source)
+    }
+
+    fn at_designated_server(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| {
+            self.game
+                .runner_state
+                .designated
+                .iter()
+                .any(|(uid, site)| *uid == self.source.uid && *site == r.server)
+        })
     }
 
     fn power(&self) -> i16 {
@@ -146,6 +163,24 @@ impl Facts for Context<'_> {
             .any(|p| p.host == Some(self.source.uid))
     }
 
+    fn distinct_actions(&self, count: usize) -> bool {
+        self.game.repeats.as_ref().is_some_and(|actions| {
+            actions.len() == count
+                && actions
+                    .iter()
+                    .enumerate()
+                    .all(|(i, key)| !actions[..i].contains(key))
+        })
+    }
+
+    fn operation_played(&self) -> bool {
+        self.game.operation_played
+    }
+
+    fn attacked(&self, id: &str) -> bool {
+        self.game.run.as_ref().is_some_and(|r| r.server == id)
+    }
+
     fn action_count(&self) -> usize {
         self.game.action_count()
     }
@@ -178,11 +213,32 @@ impl Facts for Context<'_> {
         self.game.corp.hand.len()
     }
 
+    fn all_centrals(&self) -> bool {
+        self.game.all_centrals()
+    }
+    fn threat(&self) -> i16 {
+        self.game.stats().threat
+    }
+    fn can_install_from_heap(&self) -> bool {
+        crate::runner::heap_installable(self.game, self.source.uid)
+    }
+    fn accessed_this_turn(&self) -> bool {
+        self.game.accessed_turn == Some(self.game.serial)
+    }
+
+    fn face(&self) -> u8 {
+        self.source.face
+    }
+
     fn resolved_subroutine(&self) -> bool {
         self.game
             .run
             .as_ref()
             .is_some_and(|r| r.resolved_subroutine)
+    }
+
+    fn breached_target(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| r.breached_target)
     }
 
     fn used(&self) -> bool {

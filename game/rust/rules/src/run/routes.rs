@@ -235,10 +235,18 @@ fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
     let Some(rule) = definition(p.id).and_then(|d| d.bypass) else {
         return false;
     };
-    if (rule.once && p.used == Some(g.serial))
-        || (rule.marked && !g.runner_state.marked_ice.contains(&(p.uid, Some(ice.uid))))
-        || (!rule.subtypes.is_empty()
-            && !rule.subtypes.iter().any(|s| ice.id.card().has_subtype(s)))
+    use trace7_cards::ice::BypassTarget;
+    let applies = match rule.target {
+        BypassTarget::Any => true,
+        BypassTarget::ChosenIce => g.runner_state.marked_ice.contains(&(p.uid, Some(ice.uid))),
+        BypassTarget::MarkedServer => g
+            .run
+            .as_ref()
+            .is_some_and(|r| g.runner_state.mark.as_ref() == Some(&r.server)),
+    };
+    if !applies
+        || (rule.once && p.used == Some(g.serial))
+        || (!rule.subtypes.is_empty() && !rule.subtypes.iter().any(|s| g.ice_has_type(ice, s)))
     {
         return false;
     }
@@ -270,7 +278,8 @@ pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
     r.bypassed = Some(uid);
     r.movement(Some(uid));
     g.trigger(uid, Event::PassedIce)?;
-    crate::runner::notify_host(g, Event::HostPassed, uid)
+    crate::runner::notify_host(g, Event::HostPassed, uid)?;
+    crate::runner::bypassed(g)
 }
 
 pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
@@ -374,6 +383,7 @@ fn continue_breach(g: &mut Game) -> Result<()> {
         crate::runner::rd_access(g)?;
     } else if run.breach_server() == "hq" {
         crate::runner::notify(g, Event::HqAccessCount)?;
+        crate::runner::notify(g, Event::HqBreach)?;
     } else if run.breach_server() == "archives" {
         // Reveal the whole batch before any response can interrupt access.
         // Already public cards and later discards aren't part of this event.

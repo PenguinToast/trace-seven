@@ -85,6 +85,12 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let source = g.piece(uid).ok_or("Missing ability source")?;
     let cash_out = ability.cash_out_effect(g.ability_counters(source));
     match ability.cost {
+        Cost::Pay(n) => g.pay(Corp, n)?,
+        Cost::Power(n) => g
+            .piece_mut(uid)
+            .ok_or("Missing power source")?
+            .spend_power(n)?,
+        Cost::TrashAfterSelection => {}
         Cost::TrashAndAdvance(n) => {
             if n > 0 {
                 g.piece_mut(uid)
@@ -137,7 +143,25 @@ pub mod orders;
 pub(crate) mod selection;
 
 impl Game {
+    pub(crate) fn has_purge_effect(&self) -> bool {
+        self.runner.identity.virus > 0
+            || self.corp.identity.virus > 0
+            || self.installed().any(|p| p.virus > 0)
+            || self
+                .rig
+                .iter()
+                .any(|p| p.faceup && self.matches_trigger(p, Event::Purged))
+            || (!self.purged
+                && self
+                    .corp
+                    .scored
+                    .iter()
+                    .any(|p| self.matches_trigger(p, Event::Purged)))
+    }
+
     pub(crate) fn purge(&mut self) -> Result<()> {
+        self.runner.identity.virus = 0;
+        self.corp.identity.virus = 0;
         for p in self.rig.iter_mut().chain(
             self.servers
                 .iter_mut()
@@ -395,6 +419,10 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             ShuffleFromHand(_) | Recycle(_) | ShuffleUpToFromHand(_)
         );
     for uid in std::mem::take(&mut g.selected) {
+        if effect == TrashFromHand {
+            g.trash_from_hq(uid)?;
+            continue;
+        }
         let mut p = g.take(uid)?;
         p.faceup = false;
         g.rotate(&mut p);
@@ -477,6 +505,7 @@ pub(crate) fn apply(
             }
         }
         EndRun => crate::run::finish(g)?,
+        PreventSuccess => g.run.as_mut().ok_or("Missing run")?.prevent_success = true,
         Purge => g.purge()?,
         ClearPower => {
             g.piece_mut(source)

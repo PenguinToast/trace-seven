@@ -86,6 +86,9 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
                 use trace7_cards::{CorpEffect, Effect};
                 match effect {
                     Effect::Gain(_) => risk["credit"] = true.into(),
+                    Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::InstallFrom(
+                        trace7_cards::Origin::Top(n),
+                    ))) => risk["installFrom"] = format!("rd{n}").into(),
                     Effect::Corp(CorpEffect::SelectCards(trace7_cards::Selection::Installed {
                         ..
                     })) if definition(id).and_then(|d| d.target()).is_some_and(|t| {
@@ -178,6 +181,21 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
     result
 }
 
+pub(super) fn displayed_sub(g: &Game, ice: &Piece, i: usize, row: trace7_cards::ice::Row) -> Value {
+    let replacement = g
+        .run
+        .as_ref()
+        .filter(|r| r.ice == Some(ice.uid))
+        .and_then(|r| r.subs.get(i))
+        .and_then(|sub| sub.replacement.or_else(|| g.assigned_sub(ice.uid)))
+        .and_then(|id| definition(id)?.assignment);
+    let Some(rule) = replacement else {
+        return subroutine(ice.id, row);
+    };
+    let label = nested(rule.label, super::message::title(rule.alias));
+    json!({"label":label.text,"labelMessage":label.fields,"subEffect":{"damage":rule.net,"replacement":rule.replacement}})
+}
+
 pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
     use trace7_cards::limits::Usage;
     let mut rows = Vec::new();
@@ -186,6 +204,24 @@ pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
             continue;
         }
         let used = match limit.usage {
+            Usage::ServerAssignment => {
+                let Some(assigned) = g
+                    .runner_state
+                    .assignments
+                    .iter()
+                    .find(|item| item.source == p.uid && g.server(&item.site).is_some())
+                else {
+                    continue;
+                };
+                assigned.spent
+                    && !g.run.as_ref().is_some_and(|r| {
+                        r.assigned.contains(&p.uid)
+                            && matches!(
+                                r.phase,
+                                run::Window::EncounterIce | run::Window::Fire | run::Window::Bypass
+                            )
+                    })
+            }
             Usage::System => crate::heist::systems::spent(g, p.id),
             Usage::FirstAgenda => g.stolen_this_turn || g.scored_this_turn,
             Usage::Companion => g.runner_state.companion == Some(g.serial),
@@ -201,16 +237,28 @@ pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
             Usage::TagRemoved => g.removed_tag,
             Usage::AgendaOpCredit => g.agenda_op_credit,
             Usage::Source => p.used == Some(g.serial),
+            Usage::RootInstall => g.servers.iter().any(|s| {
+                g.installed_roots.contains(&s.id) && s.root.iter().any(|q| q.uid == p.uid)
+            }),
             Usage::Tag => g.received_tag,
             Usage::CoreDamage => g.runner_state.first_core == Some(g.serial),
             Usage::Purge => g.purged,
             Usage::StealOrTrash => g.stolen_this_turn || g.trashed_corp_this_turn,
             Usage::SuccessfulMark => g.runner_state.mark_success,
+            Usage::InstalledVirus => g.runner_state.installed_virus,
+            Usage::MarkRunEnded => g.runner_state.mark_run_ended,
+            Usage::InstalledSpend => g.runner_state.installed_spend,
             Usage::SuccessfulRun => !g.successful.is_empty(),
-            Usage::SuccessfulCentral => g.successful.iter().any(|s| crate::run::central(s)),
+            Usage::SuccessfulCentral => g
+                .successful
+                .servers()
+                .iter()
+                .any(|s| crate::run::central(s)),
             Usage::RunStarted => !g.ran.is_empty(),
+            Usage::OperationOnReverse if p.face == 0 => continue,
+            Usage::OperationOnReverse => g.operation_played,
             Usage::DoubleOperation => g.played_double == Some(g.serial),
-            Usage::Run(server) => g.ran.iter().any(|s| s == server),
+            Usage::Run(server) => g.ran.servers().iter().any(|s| s == server),
             Usage::Breach(server) => g.breached.iter().any(|s| s == server),
             Usage::ProgramInstall => g.runner_state.installed_program == Some(g.serial),
             Usage::GripOrStackTrash => g
@@ -218,9 +266,10 @@ pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
                 .first_trash
                 .as_ref()
                 .is_some_and(|(turn, _)| *turn == g.serial),
+            Usage::ClickGainedDuringRun => g.run_click_gains() > 0,
             Usage::RunnerDraw => g.runner_state.draw_turn == Some(g.serial),
             Usage::RunEventPlayed => g.runner_state.played_run == Some(g.serial),
-            Usage::Success(server) => g.successful.iter().any(|s| s == server),
+            Usage::Success(server) => g.successful.servers().iter().any(|s| s == server),
             Usage::EventPlayed => g.runner_state.event_played,
             Usage::EventTrashed => g.runner_state.event_trashed,
             Usage::CorpCardTrashedByRunner => g.trashed_corp_this_turn,
@@ -315,6 +364,12 @@ impl Board<'_> {
         } else if !p.faceup && (installed || c.side == Side::Corp && zone == Zone::Discard) {
             f["facedown"] = true.into();
         }
+        if p.face > 0 {
+            f["face"] = p.face.into();
+            if let Some(face) = c.faces.get(usize::from(p.face - 1)) {
+                f["title"] = face.title.as_str().into();
+            }
+        }
         if c.kind == Kind::Agenda {
             let threshold = g.requirement(p);
             f["advancement"] = threshold.into();
@@ -351,6 +406,14 @@ impl Board<'_> {
                 f["scoreEffect"] = active.into();
             }
         }
+        if let Some(r) = g.run.as_ref().filter(|r| r.source == Some(p.uid))
+            && let Some(d) = definition(p.id)
+            && !d.run_notes.bypasses.is_empty()
+        {
+            f["runLimits"]=d.run_notes.bypasses.iter().enumerate()
+                .filter(|(_,limit)|g.stats().threat>=limit.threat)
+                .map(|(index,limit)|json!({"label":limit.label,"used":usize::from(r.encounters)>index})).collect();
+        }
         // Visibility alone does not activate text on an unrezzed card.
         let active = matches!(zone, Zone::Identity | Zone::CorpScored)
             || (installed && !suppressed && (p.faceup || p.rezzed));
@@ -359,6 +422,24 @@ impl Board<'_> {
             && let Some(limits) = turn_limits(g, p)
         {
             f["turnLimits"] = limits;
+        }
+        if active
+            && let Some(r) = g
+                .run
+                .as_ref()
+                .filter(|r| !r.single_access && r.phase != run::Window::RunEnd)
+            && let Some(d) = definition(p.id)
+        {
+            for a in d.abilities {
+                if let Some(trace7_cards::ability::Requirement::OncePerRunAtThreat {
+                    minimum,
+                    label,
+                }) = a.requirement
+                    && g.stats().threat >= minimum
+                {
+                    f["runLimits"] = json!([{"label":label, "used":r.activated.contains(&p.uid)}]);
+                }
+            }
         }
         if !installed {
             return f;
@@ -397,7 +478,7 @@ impl Board<'_> {
             f["iceTypes"] = Value::Array(
                 ["barrier", "code gate", "sentry"]
                     .into_iter()
-                    .filter(|t| c.has_subtype(t))
+                    .filter(|t| g.ice_has_type(p, t))
                     .map(Value::from)
                     .collect(),
             );
@@ -407,7 +488,7 @@ impl Board<'_> {
                 .enumerate()
                 .map(|(i, sub)| {
                     let status = live.and_then(|r| r.subs.get(i));
-                    let mut row = subroutine(p.id, sub);
+                    let mut row = displayed_sub(g, p, i, sub);
                     row["broken"] = status.is_some_and(|s| s.broken).into();
                     row["fired"] = status.is_some_and(|s| s.fired).into();
                     row
@@ -437,6 +518,7 @@ impl Board<'_> {
             && let Some(d) = definition(p.identity.id)
             && let Some(caption) = d.identity_caption
             && let Some(ability) = d.abilities.first()
+            && !matches!(ability.requirement, Some(trace7_cards::ability::Requirement::Face(face)) if p.identity.face != face)
         {
             let cost = ability.cost.clicks().unwrap_or(0);
             let mut profile = json!({"caption":caption,"clickCost":cost});
@@ -452,7 +534,16 @@ impl Board<'_> {
             p.removed
                 .iter()
                 .map(|p| (p, "removed"))
-                .chain(p.resolving.iter().map(|p| (p, "resolving")))
+                .chain(p.resolving.iter().map(|p| {
+                    (
+                        p,
+                        if self.g.is_set_aside(p.uid) {
+                            "aside"
+                        } else {
+                            "resolving"
+                        },
+                    )
+                }))
                 .map(|(piece, zone)| {
                     let mut face = self.face(piece, Zone::Revealed);
                     face["otherZone"] = zone.into();

@@ -85,14 +85,29 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
             quote_targets(g, &mut row, d.play);
         }
         if row["runTargets"].as_array().is_some_and(Vec::is_empty)
-            && d.play.iter().any(|e| matches!(e, Effect::StartRun(spec) if spec.target == trace7_cards::Target::Protected))
+            && let Some(reason) = d.play.iter().find_map(|e| {
+                let Effect::StartRun(spec) = e else {
+                    return None;
+                };
+                match spec.target {
+                    trace7_cards::Target::Protected => Some("No server has ice."),
+                    trace7_cards::Target::WithUnrezzedIce => {
+                        Some("No affordable server for this run")
+                    }
+                    _ => None,
+                }
+            })
         {
-            let clicks=number("{0}[click]",g.play_clicks(p.id));
-            let paid=if cost > 0 {
-                Message { text: format!("{} + {cost}₡",clicks.text),
-                    fields: json!({"key":"{first} + {second}","args":{"first":clicks.fields,"second":number("{0}₡",cost).fields}}) }
-            } else {clicks};
-            let warning = msg("No server has ice.").join("\n",nested("You’ll still spend {0}.",paid));
+            let clicks = number("{0}[click]", g.play_clicks(p.id));
+            let paid = if cost > 0 {
+                Message {
+                    text: format!("{} + {cost}₡", clicks.text),
+                    fields: json!({"key":"{first} + {second}","args":{"first":clicks.fields,"second":number("{0}₡",cost).fields}}),
+                }
+            } else {
+                clicks
+            };
+            let warning = msg(reason).join("\n", nested("You’ll still spend {0}.", paid));
             row["secondary"] = true.into();
             row["playWarning"] = warning.text.into();
             row["playWarningMessage"] = warning.fields;
@@ -179,7 +194,7 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
         if let Some(site) = g.server(id) {
             let ice = p.id.card().kind == Kind::Ice;
             let pile = if ice { &site.ice } else { &site.root };
-            if !pile.is_empty() {
+            if !pile.is_empty() && !pile.iter().any(Piece::immune_to_trash) {
                 let minimum = (cost - g.corp.credits).max(0);
                 row["serverInstall"] =
                     json!({"server":id,"zone":if ice{"ice"}else{"root"},"minimum":minimum});
@@ -230,8 +245,11 @@ fn install_runner(g: &Game, p: &Piece, row: &mut Value, direct: bool) {
                 Value::Array(targets.map(|q| Value::from(g.handle(q))).collect());
         }
         if direct && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce)) {
-            row["iceHosts"] =
-                Value::Array(g.ice_hosts().map(|p| Value::from(g.handle(p))).collect());
+            row["iceHosts"] = Value::Array(
+                g.ice_hosts_for(p.id)
+                    .map(|p| Value::from(g.handle(p)))
+                    .collect(),
+            );
         }
     }
 }
@@ -287,11 +305,17 @@ pub fn action(g: &Game, a: &Action) -> Value {
         return prevention::action(g, batch, a);
     }
     let mut row = offer(g, a);
-    if g.phase == Phase::Start {
+    if matches!(g.phase, Phase::Start | Phase::End) {
         if *a == Action::Continue && g.can_keep_turn_pass() {
             row["keepTurnPass"] = true.into();
         }
-        if matches!(a, Action::CorpChoice(_) | Action::Answer(_)) && g.start_question().is_some() {
+        if matches!(
+            a,
+            Action::CorpChoice(_)
+                | Action::Answer(_)
+                | Action::Runner(crate::runner::Choice::Assign(_))
+        ) && g.start_question().is_some()
+        {
             row["earlyAnswer"] = true.into();
         }
     }
@@ -356,7 +380,9 @@ fn offer(g: &Game, a: &Action) -> Value {
         EndTurn => {
             let mut row = msg("End turn").action("end-turn");
             let count = remaining();
-            if count > 0 {
+            // An action-phase-end trigger can still affect the grip or its
+            // limit. Wait for the actual discard step before quoting a batch.
+            if count > 0 && !g.skip_discard && !g.has_end_action_observer() {
                 row["discardCount"] = count.into();
             }
             row
@@ -408,7 +434,7 @@ fn offer(g: &Game, a: &Action) -> Value {
         Purge => {
             let mut row = msg("Purge virus counters · 3 clicks").action("purge");
             row["clickCost"] = 3.into();
-            if !g.installed().any(|p| p.virus > 0) {
+            if !g.has_purge_effect() {
                 row["emptyPurge"] = true.into();
             }
             row

@@ -6,6 +6,105 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "deep_data_mining",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                extra_access: AccessCount::UnusedMemory(4),
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mars_for_martians",
+        &Definition {
+            requires: &[Condition::FirstAction],
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    let n = g.count(Count::InstalledResourceSubtype("clan"));
+                    g.queue(&[Effect::Draw(n as u8), Effect::GainPerTag])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "high_stakes_job",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                target: Target::WithUnrezzedIce,
+                gain_after_success: 12,
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "inside_job",
+        &Definition {
+            run_notes: crate::RunNotes {
+                automatic: Some(crate::run::BypassAt::FirstEncounter),
+                ..crate::RunNotes::CHOOSE
+            },
+            play: &[Effect::StartRun(Run::ANY)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "spear_phishing",
+        &Definition {
+            run_notes: crate::RunNotes {
+                automatic: Some(crate::run::BypassAt::Innermost),
+                ..crate::RunNotes::CHOOSE
+            },
+            play: &[Effect::StartRun(Run::ANY)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "showing_off",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                extra_access: AccessCount::Bottom,
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ive_had_worse",
+        &Definition {
+            play: &[Effect::Draw(3)],
+            triggers: &[on(Event::NetOrMeatDamageTrash, Effect::Draw(3))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "data_breach",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                follow_up: Some(crate::FollowUp::RepeatRd { gain: 0 }),
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mobius",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                follow_up: Some(crate::FollowUp::RepeatRd { gain: 4 }),
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "amped_up",
         &Definition {
             play: &[Effect::GainClicks(3), Effect::DamageCost(Damage::Core, 1)],
@@ -43,6 +142,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "career_fair",
         &Definition {
             play: &[Effect::Runner(RunnerEffect::DiscountInstall {
+                review_target: false,
                 cards: GripInstall::Resources,
                 amount: 3,
             })],
@@ -195,6 +295,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "modded",
         &Definition {
             play: &[Effect::Runner(RunnerEffect::DiscountInstall {
+                review_target: false,
                 cards: GripInstall::Equipment,
                 amount: 3,
             })],

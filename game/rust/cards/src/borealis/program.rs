@@ -12,7 +12,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             break_mode: Some(crate::ability::AbilityMode {
                 id: Some("power"),
-                order: 0,
+                order: Some(0),
             }),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(6)))],
             reactions: &[Reaction::fixed(Event::Installed)],
@@ -125,7 +125,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     cue: Some("charge"),
                     stores: Some("power"),
                     label: Label::Custom(Key("Pay 2 credits to place 1 power counter")),
-                    dynamic: Some("pump"),
+                    pump: Some(crate::ability::PumpOffer::Stored),
                     ..Offer::new(Key("Add 1 power counter"))
                 },
             )],

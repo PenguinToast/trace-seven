@@ -87,7 +87,7 @@ impl Strength for Context<'_> {
             .servers
             .iter()
             .flat_map(|s| &s.ice)
-            .filter(|p| p.rezzed && p.id.card().has_subtype(subtype))
+            .filter(|p| p.rezzed && self.game.ice_has_type(p, subtype))
             .count() as i16
     }
     fn hand(&self) -> usize {
@@ -176,13 +176,27 @@ pub(crate) fn with_sources(
         None if rule.strength.is_some() => 0,
         None => return None,
     };
+    // The board lists the card's own contribution before external
+    // modifiers, including the HQ finale's grid shift.
+    if let Some(bonus) = rule.strength {
+        let ctx = Context { game: g, card };
+        let own = bonus(&ctx);
+        total += own;
+        if let Some(label) = rule.ice.and_then(|ice| ice.server_label)
+            && let Some(site) = ctx.server()
+        {
+            observe(Source::Server(label(own), &site.id), own);
+        } else if own != 0 {
+            observe(Source::Printed, own);
+        }
+    }
     if rule.ice.is_some()
         && let Some(site) = (Context { game: g, card }).server()
     {
         for source in &g.corp.scored {
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
                 if let Modifier::IceStrengthOf(subtype, n) = modifier
-                    && card.id.card().has_subtype(subtype)
+                    && g.ice_has_type(card, subtype)
                 {
                     total += *n;
                     observe(Source::Card(source.id), *n);
@@ -208,19 +222,16 @@ pub(crate) fn with_sources(
     if g.heist.is_some() {
         total += crate::heist::systems::strength(g, card, &mut observe);
     }
-    if let Some(bonus) = rule.strength {
-        let ctx = Context { game: g, card };
-        let own = bonus(&ctx);
-        total += own;
-        if let Some(label) = rule.ice.and_then(|ice| ice.server_label)
-            && let Some(site) = ctx.server()
-        {
-            observe(Source::Server(label(own), &site.id), own);
-        } else if own != 0 {
-            observe(Source::Printed, own);
-        }
-    }
     if let Some(run) = &g.run {
+        if let Some(&(_, n)) = run
+            .breaks
+            .encounter_bonus
+            .iter()
+            .find(|(id, _)| *id == card.uid)
+        {
+            observe(Source::Encounter, n);
+            total += n;
+        }
         if let Some(&(_, n)) = run.breaks.bonuses.iter().find(|(id, _)| *id == card.uid) {
             observe(Source::Run, n);
             total += n;

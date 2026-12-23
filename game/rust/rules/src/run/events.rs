@@ -7,12 +7,51 @@ impl RunEvent {
         match self {
             Self::Emit(event) => Some(event),
             Self::Source => Some(Event::SuccessfulRun),
+            Self::FollowUp => Some(Event::OwnRunEnded),
             _ => None,
         }
     }
 }
 
 impl Run {
+    fn follows(&self, g: &Game) -> bool {
+        match self.spec.follow_up {
+            Some(trace7_cards::FollowUp::RepeatRd { .. }) => self.successful && self.server == "rd",
+            Some(trace7_cards::FollowUp::Remote) => g.has_run_target(trace7_cards::Target::Remote),
+            None => false,
+        }
+    }
+
+    pub(super) fn root_modifier<'a>(
+        &self,
+        g: &'a Game,
+        modifier: trace7_cards::Modifier,
+    ) -> Option<&'a Piece> {
+        g.server(&self.server)?.root.iter().find(|p| {
+            p.rezzed
+                && !g.suppressed(p.uid)
+                && definition(p.id).is_some_and(|d| d.modifiers.contains(&modifier))
+        })
+    }
+
+    pub(crate) fn success_blocked(&self, g: &Game) -> bool {
+        self.prevent_success
+            || self
+                .root_modifier(g, trace7_cards::Modifier::SuppressSuccess)
+                .is_some()
+    }
+
+    /// A redirected run does not grant a reward for the original server.
+    pub(super) fn success_target(&self) -> bool {
+        use trace7_cards::Target::*;
+        match self.spec.target {
+            Rd => self.server == "rd",
+            Hq => self.server == "hq",
+            Archives => self.server == "archives",
+            HqOrRd => matches!(self.server.as_str(), "rd" | "hq"),
+            _ => true,
+        }
+    }
     /// An order applies only to the particular group that offered it.
     pub(super) fn replace_pending(&mut self, pending: Vec<Trigger>) {
         self.schedule = None;
@@ -70,13 +109,23 @@ pub(super) fn automatic_success(g: &Game, run: &Run) -> bool {
 
 pub(super) fn success(g: &mut Game) -> Result<()> {
     let run = active(g)?;
+    if run.success_blocked(g) {
+        // Reaching a server still starts a normal breach. Neither side
+        // receives its successful-run reactions or rewards.
+        let run = current(g)?;
+        run.open(Window::Success);
+        run.replace_pending(Vec::new());
+        return Ok(());
+    }
     let mut pending = Vec::new();
     let identity = &g.runner.identity;
     let first_mark =
         !g.runner_state.mark_success && g.runner_state.mark.as_deref() == Some(run.server.as_str());
-    let first_archives = run.server == "archives" && !g.successful.iter().any(|s| s == "archives");
-    let first_hq = run.server == "hq" && !g.successful.iter().any(|server| server == "hq");
-    let first_central = central(&run.server) && !g.successful.iter().any(|s| central(s));
+    let first_archives =
+        run.server == "archives" && !g.successful.servers().iter().any(|s| s == "archives");
+    let first_hq =
+        run.server == "hq" && !g.successful.servers().iter().any(|server| server == "hq");
+    let first_central = central(&run.server) && !g.successful.servers().iter().any(|s| central(s));
     // Follow active-card order. An installed run source keeps its rig slot,
     // while a resolving event follows the rig.
     let event_source = run
@@ -115,7 +164,10 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
                 });
             }
         }
-        if (run.spec.draw_on_success > 0 || run.spec.take_on_success > 0)
+        if (run.spec.draw_on_success > 0
+            || run.spec.take_on_success > 0
+            || run.spec.store_on_success > 0)
+            && run.success_target()
             && run.source == Some(p.uid)
         {
             pending.push(Trigger {
@@ -130,6 +182,17 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         pending.push(Trigger {
             uid: source.uid,
             event: RunEvent::Emit(Event::OwnRunSuccessful),
+        });
+    }
+    if let Some(trace7_cards::FollowUp::RepeatRd { gain }) =
+        run.suspended.as_ref().and_then(|r| r.spec.follow_up)
+        && run.server == "rd"
+        && gain > 0
+        && let Some(uid) = run.source
+    {
+        pending.push(Trigger {
+            uid,
+            event: RunEvent::Income(gain),
         });
     }
     let server = run.server.clone();
@@ -174,8 +237,16 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             event: RunEvent::Emit(Event::CentralAccessEnded),
         });
     }
+    let first_mark_end = !g.runner_state.mark_run_ended
+        && g.runner_state.mark.as_deref() == Some(run.server.as_str());
     for p in g.rig.iter().filter(|p| p.faceup) {
-        if run.used_breakers.contains(&p.uid) {
+        if first_mark_end && g.matches_trigger(p, Event::FirstMarkRunEnded) {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::FirstMarkRunEnded),
+            });
+        }
+        if run.trash_on_end.contains(&p.uid) {
             pending.push(Trigger {
                 uid: p.uid,
                 event: RunEvent::Trash,
@@ -196,6 +267,14 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             event: RunEvent::Emit(Event::OwnRunEnded),
         });
     }
+    if run.follows(g)
+        && let Some(uid) = run.source
+    {
+        pending.push(Trigger {
+            uid,
+            event: RunEvent::FollowUp,
+        });
+    }
     if income > 0
         && let Some(uid) = run.source
     {
@@ -214,20 +293,36 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
     // Match now, before a Runner run-end ability changes the tag count.
     // Resolve only after all of the active player's abilities have finished.
     let mut corp_end = Vec::new();
-    if successful {
-        let event = Event::SuccessfulRunEnded;
-        for p in g.servers.iter().flat_map(|s| &s.root) {
-            if p.rezzed && g.matches_trigger(p, event) {
-                corp_end.push(Trigger {
-                    uid: p.uid,
-                    event: RunEvent::Emit(event),
-                });
-            }
+    for site in &g.servers {
+        let local = site.id == run.server;
+        if !local && !successful {
+            continue;
+        }
+        for p in site.root.iter().filter(|p| p.rezzed) {
+            let local_event = if successful {
+                Event::SuccessfulRunEndedHere
+            } else {
+                Event::FailedRunEndedHere
+            };
+            let event = if local && g.matches_trigger(p, local_event) {
+                local_event
+            } else if successful && g.matches_trigger(p, Event::SuccessfulRunEnded) {
+                Event::SuccessfulRunEnded
+            } else {
+                continue;
+            };
+            corp_end.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(event),
+            });
         }
     }
     if run.index > 0 {
         g.accessed_turn = Some(g.serial);
     }
+    // Even a failed run consumes the first occurrence. Redirected breaches
+    // still refer to the server the Runner attacked.
+    g.runner_state.mark_run_ended |= first_mark_end;
     let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
     crate::heist::systems::run_end(g)?;
     let run = current(g)?;
@@ -235,6 +330,8 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
     run.corp_end = corp_end;
     run.credits = 0;
     run.boosts.clear();
+    run.breaks.encounter_bonus.clear();
+    run.added_types.clear();
     run.weakened = 0;
     run.replace_pending(pending);
     g.side = Side::Runner;
@@ -264,8 +361,17 @@ pub(super) fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
         }
         RunEvent::Trash => g.trash_by(Side::Runner, uid),
         RunEvent::Income(n) => g.effects(Side::Runner, uid, &[Effect::Gain(n)]),
+        RunEvent::FollowUp => {
+            if active(g)?.follows(g) {
+                g.ask(Side::Runner, Side::Runner, uid, Effect::FollowUpRun)?;
+            }
+            Ok(())
+        }
         RunEvent::Source => {
             let spec = run.spec;
+            if spec.store_on_success > 0 {
+                g.effects(Side::Runner, uid, &[Effect::Load(spec.store_on_success)])?;
+            }
             // Queue is a stack. Run the draw before collecting counters.
             if spec.take_on_success > 0 {
                 g.effects(Side::Runner, uid, &[Effect::Take(spec.take_on_success)])?;

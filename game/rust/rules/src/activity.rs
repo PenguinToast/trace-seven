@@ -4,6 +4,19 @@
 use crate::{Game, Side};
 use serde::{Deserialize, Serialize};
 
+/// A play can resolve and leave play, or an installed card or scored
+/// agenda can immediately be trashed or forfeited. Likewise the encounter
+/// may have ended by the time a decision is committed. Retain only those
+/// occurrences that snapshots and command intent cannot reliably recover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Occurrence {
+    Installed(Side),
+    Played(Side),
+    Agenda(Side),
+    Broken(usize),
+    Fired,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pool {
     Credits,
@@ -37,6 +50,8 @@ pub struct Activity {
     pub mandatory_draw: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub transactions: Vec<Transaction>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub occurrences: Vec<Occurrence>,
 }
 
 impl Activity {
@@ -44,14 +59,24 @@ impl Activity {
         drawn: [0; 2],
         mandatory_draw: false,
         transactions: Vec::new(),
+        occurrences: Vec::new(),
     };
 
     pub fn is_empty(&self) -> bool {
-        self.drawn == [0; 2] && !self.mandatory_draw && self.transactions.is_empty()
+        self.drawn == [0; 2]
+            && !self.mandatory_draw
+            && self.transactions.is_empty()
+            && self.occurrences.is_empty()
     }
 }
 
 impl Game {
+    pub(crate) fn record_occurrence(&mut self, event: Occurrence) {
+        if let Some(activity) = &mut self.activity {
+            activity.occurrences.push(event);
+        }
+    }
+
     pub fn begin_recording(&mut self) {
         self.activity = Some(Activity::EMPTY);
     }

@@ -11,9 +11,96 @@ fn pass(g: &mut Game, until: Window) {
         if active(g).is_ok_and(|r| r.phase == until) {
             return;
         }
-        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap_or_else(|err| {
+            panic!(
+                "{err} while continuing to {until:?} from {:?} with {:?}",
+                g.phase,
+                g.actions()
+            )
+        });
     }
     panic!("Never reached {until:?}")
+}
+
+#[test]
+fn second_run_reuses_the_remainder_after_the_first_run_ends_and_restores() {
+    let mut g = table();
+    let card = g.corp.hand.pop().unwrap();
+    g.servers.push(crate::Server {
+        id: "remote1".into(),
+        root: vec![card],
+        ice: vec![],
+    });
+    g.runner.hand[0].id = id("trick_shot").unwrap();
+    let uid = g.runner.hand[0].uid;
+    g.apply(Action::Play { uid, cost: 1 }).unwrap();
+    pass(&mut g, Window::Access);
+    assert_eq!(g.piece(uid).unwrap().credits, 6);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.run.as_ref().unwrap().phase, Window::RunEnd);
+    assert_eq!(available(&g), g.runner.credits);
+    g.apply(Action::Answer(true)).unwrap();
+    if g.runner_pending.is_some() {
+        g.apply(Action::Runner(crate::runner::Choice::Run("remote1".into())))
+            .unwrap();
+    }
+    let mut g = restore(&g);
+    assert_eq!(available(&g), g.runner.credits + 6);
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    assert!(g.run.is_none());
+    assert_eq!(g.ran.servers(), ["rd", "remote1"]);
+    assert_eq!(g.runner.discard[0].uid, uid);
+}
+
+#[test]
+fn central_event_bypasses_the_first_encounter_then_asks_once_for_a_click() {
+    let mut g = table();
+    install(&mut g, "palisade");
+    install(&mut g, "ice_wall");
+    g.corp.points = 4;
+    g.runner.hand[0].id = id("s_dobrado").unwrap();
+    let uid = g.runner.hand[0].uid;
+    g.apply(Action::Play { uid, cost: 2 }).unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+        .unwrap();
+    for _ in 0..12 {
+        if g.prompt.is_some() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    let mut g = restore(&g);
+    assert_eq!(active(&g).unwrap().encounters, 2);
+    assert_eq!(g.runner.clicks, 3);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.clicks, 2);
+    assert_eq!(active(&g).unwrap().passed, 2);
+}
+
+#[test]
+fn rehosting_waits_to_spend_the_counter_and_keeps_the_trojans_counters() {
+    let mut g = table();
+    let ice = install(&mut g, "palisade");
+    let trojan = install(&mut g, "botulus");
+    install(&mut g, "tranquilizer");
+    g.piece_mut(trojan).unwrap().virus = 2;
+    g.runner.hand[0].id = id("spree").unwrap();
+    let uid = g.runner.hand[0].uid;
+    g.apply(Action::Play { uid, cost: 0 }).unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+        .unwrap();
+    pass(&mut g, Window::ApproachIce);
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 3);
+    g.apply(Action::Select(trojan)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.piece(uid).unwrap().power, 2);
+    g.apply(Action::Select(ice)).unwrap();
+    assert_eq!(g.piece(trojan).unwrap().host, Some(ice));
+    assert_eq!(g.piece(trojan).unwrap().virus, 2);
 }
 
 #[test]
@@ -1023,4 +1110,219 @@ fn only_a_success_after_an_actual_subroutine_spends_the_identity_limit() {
     let discarded = g.corp.discard.last().unwrap();
     assert!(!discarded.faceup);
     assert_ne!(discarded.handle, old);
+}
+
+#[test]
+fn assignment_is_private_until_both_pass_then_replaces_only_one_encounter() {
+    use crate::runner::Choice::Assign;
+    let mut g = table();
+    let source = install(&mut g, "tsakhia_bankhar_gantulga");
+    install(&mut g, "palisade");
+    g.manual_windows = [true, false];
+    g.begin_turn(Runner).unwrap();
+    let mut declined = g.clone();
+    declined.apply(Action::Runner(Assign(None))).unwrap();
+    g.apply(Action::Runner(Assign(Some("hq".into())))).unwrap();
+    assert_eq!(
+        crate::view::view(&g, Corp, &g.actions()),
+        crate::view::view(&declined, Corp, &declined.actions())
+    );
+    let mut g = restore(&g);
+    g.apply(Continue).unwrap();
+    assert_eq!(g.runner_state.assignments[0].source, source);
+    g.manual_windows = [true; 2];
+    start(&mut g, "hq", None, trace7_cards::Run::ANY).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let hand = g.runner.hand.len();
+    let mut g = restore(&g);
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.runner.hand.len(), hand - 1);
+    let r = active(&g).unwrap();
+    assert_eq!(r.subs[0].replacement, Some(g.piece(source).unwrap().id));
+    // A second approach at this same server uses the printed instruction.
+    encounter::enter(&mut g).unwrap();
+    assert!(active(&g).unwrap().assigned.is_empty());
+}
+
+#[test]
+fn mark_bypass_costs_the_resource_only_if_accepted() {
+    let mut g = table();
+    let uid = install(&mut g, "backstitching");
+    install(&mut g, "palisade");
+    g.runner_state.mark = Some("rd".into());
+    let mut off_mark = g.clone();
+    off_mark.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut off_mark, Window::EncounterIce);
+    g.runner_state.mark = Some("hq".into());
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Bypass);
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert!(declined.rig.iter().any(|p| p.uid == uid));
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+}
+
+#[test]
+fn private_stack_peek_survives_restoring_the_optional_reveal() {
+    let mut g = table();
+    g.runner.identity.id = id("muslihat_multifarious_marketeer").unwrap();
+    let top = id("cleaver").unwrap();
+    g.runner.deck[0].id = top;
+    let hand = g.runner.hand.len();
+    crate::runner::start(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner_look, [(Runner, top)]);
+    assert!(g.revealed.is_empty());
+    let runner = crate::view::view(&g, Runner, &g.actions());
+    let other = crate::view::view(&g, Corp, &[]);
+    assert_eq!(runner["reaction"]["source"], g.runner.identity.id.name());
+    assert_eq!(other["reaction"], runner["reaction"]);
+    assert_eq!(runner["focus"]["id"], top.name());
+    assert!(!other.to_string().contains(top.name()));
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.runner.deck[0].id, top);
+    assert!(declined.revealed.is_empty());
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.revealed, [top]);
+    assert_eq!(g.runner.hand.len(), hand + 1);
+}
+
+#[test]
+fn identity_flip_checks_access_this_turn_then_updates_link_and_start_effects_together() {
+    let mut g = table();
+    g.runner.identity.id = id("hoshiko_shiro_untold_protagonist").unwrap();
+    let cash = g.runner.credits;
+    let grip = g.runner.hand.len();
+    crate::runner::start(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), grip);
+    g.accessed_turn = Some(g.serial);
+    crate::runner::turn_end(&mut g).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.runner.credits, cash + 2);
+    assert_eq!(crate::runner::link(&g), 1);
+    assert!(crate::runner::identity_has_subtype(&g, "digital"));
+    g.serial += 2;
+    crate::runner::start(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), grip + 1);
+    assert_eq!(g.runner.credits, cash + 1);
+    crate::runner::turn_end(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(crate::runner::link(&g), 0);
+    assert_eq!(g.runner.identity.face, 0);
+}
+
+#[test]
+fn identity_discount_enables_install_and_meat_damage_is_due_after_the_card_enters_play() {
+    let mut g = table();
+    g.runner.identity.id = id("topan_ormas_leader").unwrap();
+    let source = g.runner.identity.uid;
+    g.runner.hand[0].id = id("cleaver").unwrap();
+    let uid = g.runner.hand[0].uid;
+    let grip = g.runner.hand.len();
+    g.runner.credits = g.runner.hand[0].id.card().cost.unwrap() - 2;
+    let play = Action::Ability {
+        uid: source,
+        index: 0,
+    };
+    g.apply(play.clone()).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Runner(crate::runner::Choice::Pick(uid)))
+        .unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.runner.clicks, 3);
+    assert_eq!(g.runner.hand.len(), grip - 2);
+    assert_eq!(g.runner.discard.len(), 1);
+    assert!(g.rig.iter().any(|p| p.uid == uid));
+    assert_eq!(g.runner.identity.used, Some(g.serial));
+}
+
+#[test]
+fn free_install_commits_only_one_set_aside_card_and_returns_the_rest() {
+    use crate::runner::Choice::{Amount, Pick};
+    let mut g = table();
+    let chest = install(&mut g, "the_wizards_chest");
+    g.phase = crate::Phase::Response;
+    g.runner.credits = 0;
+    let activate = Action::Ability {
+        uid: chest,
+        index: 0,
+    };
+    assert!(!g.actions().contains(&activate));
+    g.successful = ["hq", "archives", "rd"].map(String::from).into();
+    let n = g.runner.deck.len();
+    let chosen = g.runner.deck[1].uid;
+    g.runner.deck[1].id = id("cleaver").unwrap();
+    g.runner.deck[3].id = id("buzzsaw").unwrap();
+    g.apply(activate).unwrap();
+    g.apply(Action::Runner(Amount(1))).unwrap();
+    assert_eq!(g.runner.deck.len(), n - 4);
+    assert_eq!(g.runner_state.held_install.len(), 4);
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Pick(chosen))).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == chosen));
+    assert_eq!(g.runner.deck.len(), n - 1);
+    assert!(g.runner.resolving.is_empty());
+    assert!(!g.runner_state.free_install);
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(crate::runner::printed_cost(&g, id("cleaver").unwrap()), 3);
+}
+
+#[test]
+fn encounter_prevention_cancels_only_the_intrinsic_instruction_and_spends_remaining_power_on_net_damage()
+ {
+    let mut g = table();
+    let shield = install(&mut g, "airbladex_jsrf_ed");
+    let ice = install(&mut g, "mestnichestvo");
+    g.piece_mut(ice).unwrap().advancement = 1;
+    g.piece_mut(shield).unwrap().power = 3;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(g.side, Runner);
+    let mut allow = restore(&g);
+    allow.apply(Action::Answer(false)).unwrap();
+    assert_eq!(allow.side, Corp);
+    assert_eq!(allow.piece(shield).unwrap().power, 3);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.piece(shield).unwrap().power, 2);
+    assert!(g.prompt.is_none());
+    assert!(active(&g).unwrap().subs.iter().all(|s| !s.broken));
+    let grip = g.runner.hand.len();
+    g.damage(3, trace7_cards::behavior::Damage::Net).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Prevent(2)).unwrap();
+    assert_eq!(g.runner.hand.len(), grip - 1);
+    assert!(g.runner.discard.iter().any(|p| p.uid == shield));
+}
+
+#[test]
+fn click_bypass_uses_its_own_runs_first_encounter_and_opens_the_heap_install_window() {
+    use crate::runner::Choice::Confirm;
+    let mut g = table();
+    let clock = install(&mut g, "alarm_clock");
+    install(&mut g, "palisade");
+    g.corp.points = 3;
+    let mut card = g.runner.deck.pop().unwrap();
+    card.id = id("jeitinho").unwrap();
+    card.faceup = true;
+    let replacement = card.uid;
+    g.runner.discard.push(card);
+    crate::runner::start(&mut g).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Runner(Confirm(true))).unwrap();
+    assert_eq!(active(&g).unwrap().source, Some(clock));
+    pass(&mut g, Window::EncounterIce);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.clicks, 2);
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Confirm(true))).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == replacement));
+    assert_eq!(g.runner.clicks, 1);
+    assert_eq!(active(&g).unwrap().passed, 1);
 }

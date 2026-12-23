@@ -9,10 +9,12 @@ pub trait Facts {
     fn successful_here_last_turn(&self) -> bool;
     fn hq_at_limit(&self) -> bool;
     fn has_hq_or_facedown_archive(&self) -> bool;
+    fn runner_clicks(&self) -> u8;
     fn runner_credits(&self) -> i16;
     fn credits(&self) -> i16;
     fn viruses(&self) -> i16;
     fn power(&self) -> i16;
+    fn at_designated_server(&self) -> bool;
     fn agenda(&self) -> i16;
     fn can_charge(&self) -> bool;
     fn unused_memory(&self) -> i16;
@@ -36,11 +38,20 @@ pub trait Facts {
     fn grip_size(&self) -> usize;
     fn has_mark(&self) -> bool;
     fn action_count(&self) -> usize;
+    fn distinct_actions(&self, count: usize) -> bool;
+    fn operation_played(&self) -> bool;
+    fn attacked(&self, id: &str) -> bool;
     fn observes(&self, change: Change) -> bool;
     fn corp_credits(&self) -> i16;
     fn advancement(&self) -> i16;
     fn used(&self) -> bool;
     fn resolved_subroutine(&self) -> bool;
+    fn breached_target(&self) -> bool;
+    fn face(&self) -> u8;
+    fn accessed_this_turn(&self) -> bool;
+    fn all_centrals(&self) -> bool;
+    fn threat(&self) -> i16;
+    fn can_install_from_heap(&self) -> bool;
     fn agenda_op_credit(&self) -> bool;
     fn hq_size(&self) -> usize;
 }

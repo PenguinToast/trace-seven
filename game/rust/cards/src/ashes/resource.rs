@@ -1,9 +1,27 @@
+use crate::CompanionSpend;
+use crate::behavior::{Branch, Choice, Decision, Label, Price, Prompt, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 const CASTS_PAYOUT: i16 = 2;
 const DREAMNET_DRAW: u8 = 1;
-const TAKA_UPKEEP: i16 = 3;
+const COMPANION_UPKEEP: i16 = 3;
+
+const COMPANION: Definition = Definition {
+    reactions: &[
+        Reaction::fixed(Event::TurnStarted),
+        Reaction::fixed(Event::Stolen),
+        Reaction::when(Event::DiscardEnded, |g| g.credits() >= COMPANION_UPKEEP),
+    ],
+    ai: &[Hint::RunFunding],
+    ..Definition::EMPTY
+};
+const fn companion_credits(spend: CompanionSpend) -> Modifier {
+    Modifier::CompanionCredits {
+        spend,
+        upkeep: COMPANION_UPKEEP,
+    }
+}
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -70,23 +88,76 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "trickster_taka",
         &Definition {
-            reactions: &[
-                Reaction::fixed(Event::TurnStarted),
-                Reaction::fixed(Event::Stolen),
-                Reaction::when(Event::DiscardEnded, |g| g.credits() >= TAKA_UPKEEP),
-            ],
-            ai: &[Hint::RunFunding],
-            modifiers: &[Modifier::CompanionCredits {
-                ability: trace7_catalog::Kind::Program,
-                run_only: true,
-                upkeep: TAKA_UPKEEP,
-            }],
+            modifiers: &[companion_credits(CompanionSpend::ProgramAbilityDuringRun)],
             triggers: &[
                 on(Event::TurnStarted, Effect::Load(1)),
                 on(Event::Stolen, Effect::Load(1)),
                 on(Event::DiscardEnded, Effect::CompanionUpkeep),
             ],
-            ..Definition::EMPTY
+            ..COMPANION
+        },
+    ),
+    (
+        "paladin_poemu",
+        &Definition {
+            ai: &[],
+            modifiers: &[companion_credits(CompanionSpend::NonConnectionInstall)],
+            triggers: &[
+                on(Event::TurnStarted, Effect::Load(1)),
+                on(Event::Stolen, Effect::Load(1)),
+                on(
+                    Event::DiscardEnded,
+                    Effect::Runner(RunnerEffect::TrashInstalled),
+                ),
+            ],
+            ..COMPANION
+        },
+    ),
+    (
+        "mystic_maemi",
+        &Definition {
+            ai: &[],
+            modifiers: &[companion_credits(CompanionSpend::Event)],
+            triggers: &[
+                on(Event::TurnStarted, Effect::Load(1)),
+                on(Event::Stolen, Effect::Load(1)),
+                when(Event::DiscardEnded, |ctx| {
+                    if ctx.stats.grip == 0 {
+                        return Decision::Apply(|g| g.trash_source());
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(crate::ability::Text::Source(
+                            "Trash a random grip card to keep {0}?",
+                        )),
+                        yes: Branch::new(Label::Optional, |g| g.trash_random_grip()),
+                        no: Branch::new(Label::Optional, |g| g.trash_source()),
+                    })
+                }),
+            ],
+            ..COMPANION
+        },
+    ),
+    (
+        "fencer_fueno",
+        &Definition {
+            modifiers: &[companion_credits(CompanionSpend::AfterSuccess)],
+            triggers: &[
+                on(Event::TurnStarted, Effect::Load(1)),
+                on(Event::Stolen, Effect::Load(1)),
+                when(Event::DiscardEnded, |ctx| {
+                    if ctx.stats.runner_credits < 1 {
+                        return Decision::Apply(|g| g.trash_source());
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::NumberAndSource("Pay {0} credit to keep {1}?", 1),
+                        yes: Branch::new(Label::Optional, |_| Ok(())).paying(Price::credits(1)),
+                        no: Branch::new(Label::Optional, |g| g.trash_source()),
+                    })
+                }),
+            ],
+            ..COMPANION
         },
     ),
 ];

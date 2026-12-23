@@ -251,6 +251,7 @@ impl Game {
         self.generation = generation;
         self.revealed.clear();
         self.corp_look.clear();
+        self.runner_look.clear();
         Ok(())
     }
 }

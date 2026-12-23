@@ -4,6 +4,12 @@ use trace7_cards::behavior::{Damage, DamageReport};
 use trace7_entropy::{HANDLE, handles};
 
 impl Piece {
+    pub(crate) fn immune_to_trash(&self) -> bool {
+        self.rezzed
+            && definition(self.id)
+                .is_some_and(|d| d.modifiers.contains(&trace7_cards::Modifier::ImmuneToTrash))
+    }
+
     pub(crate) fn issued(uid: Uid, id: PrintId) -> Self {
         Piece {
             uid,
@@ -12,6 +18,7 @@ impl Piece {
             score_value: None,
             host: None,
             runner_seen: false,
+            face: 0,
             faceup: id.card().kind == Kind::Identity,
             rezzed: false,
             advancement: 0,
@@ -201,6 +208,12 @@ impl Game {
             .filter(|p| p.faceup && matches!(p.id.card().kind, Kind::Hardware | Kind::Program))
     }
 
+    pub(crate) fn all_centrals(&self) -> bool {
+        ["hq", "rd", "archives"]
+            .iter()
+            .all(|id| self.successful.servers().iter().any(|server| server == id))
+    }
+
     /// The order of printed restrictions determines which failure to display.
     pub fn unmet_requirement(&self, d: &cards::Definition) -> Option<cards::Condition> {
         use cards::Condition;
@@ -218,16 +231,19 @@ impl Game {
                 .is_some_and(|turn| turn.checked_add(1) == Some(self.serial)),
             Condition::StoleLastTurn(_) => self.stolen_last_turn,
             Condition::FirstAction => !self.acted,
-            Condition::AllCentrals => ["hq", "rd", "archives"]
-                .iter()
-                .all(|id| self.successful.iter().any(|server| server == id)),
+            Condition::AllCentrals => self.all_centrals(),
             Condition::OtherCardInHq => self.corp.hand.len() >= 2,
+            Condition::InstalledKind(kind) => self.pay_targets(kind).next().is_some(),
             Condition::HardwareOrProgramInstalled => {
                 self.installed_hardware_or_programs().next().is_some()
             }
             Condition::Threat(n) => self.runner.points.max(self.corp.points) >= n.into(),
             Condition::RunnerTagged => self.runner.tags > 0,
-            Condition::AnyCentral => self.successful.iter().any(|s| crate::run::central(s)),
+            Condition::AnyCentral => self
+                .successful
+                .servers()
+                .iter()
+                .any(|s| crate::run::central(s)),
             Condition::MinimumTags(n, _) => self.runner.tags >= n,
             Condition::InterferenceLastTurn => self.interference_last_turn,
             Condition::SuccessfulLastTurn => self.successful_last_turn,
@@ -276,12 +292,17 @@ impl Game {
         Ok(Self {
             activity: None,
             heist: None,
+            operation_played: false,
+            different_action: false,
+            secret_server: None,
             repeats: corp
                 .copies
                 .iter()
+                .chain(std::iter::once(&corp.identity))
                 .any(|id| cards::effects(*id, Event::CorpAction).next().is_some())
                 .then(Vec::new),
             installed_hq: false,
+            installed_roots: Vec::new(),
             removed_tag: false,
             agenda_op_credit: false,
             installed_ice: false,
@@ -324,11 +345,11 @@ impl Game {
             scoring_blocked: false,
             advance_blocked: false,
             skip_discard: false,
-            ran: Vec::new(),
+            ran: Default::default(),
             breached: Vec::new(),
-            successful: Vec::new(),
+            successful: Default::default(),
             successful_last_turn: false,
-            successful_servers_last_turn: Vec::new(),
+            successful_servers_last_turn: Default::default(),
             ran_last_turn: false,
             stolen_last_turn: false,
             acted: false,
@@ -362,6 +383,7 @@ impl Game {
             revealed: Vec::new(),
             archives_revealed: Vec::new(),
             corp_look: Vec::new(),
+            runner_look: Vec::new(),
             pool_version: trace7_catalog::CURRENT_CARD_POOL,
         })
     }
@@ -675,9 +697,26 @@ impl Game {
         }
         Ok(())
     }
+    pub(crate) fn run_click_gains(&self) -> u8 {
+        self.runner_state
+            .run_clicks
+            .filter(|&(turn, _)| turn == self.serial)
+            .map_or(0, |(_, n)| n)
+    }
     pub(crate) fn gain_clicks(&mut self, side: Side, count: u8) -> Result<()> {
         let player = self.player_mut(side);
         player.clicks = player.clicks.checked_add(count).ok_or("Click limit")?;
+        // A multi-click grant counts once, across all runs this turn.
+        if side == Side::Runner
+            && count > 0
+            && self
+                .run
+                .as_ref()
+                .is_some_and(|r| !r.single_access && r.phase != crate::run::Window::RunEnd)
+        {
+            self.runner_state.run_clicks =
+                Some((self.serial, self.run_click_gains().saturating_add(1)));
+        }
         Ok(())
     }
     pub fn win(&mut self, side: Side, reason: &str) {
@@ -731,19 +770,14 @@ impl Game {
             self.runner.discard.push(p);
         }
         if amount > 0 {
-            self.runner_state.damage_hits = self.runner_state.damage_hits.saturating_add(1);
-            if runner::genetics(self, self.runner_state.damage_hits) {
-                runner::notify(self, Event::GeneticsDamage)?;
-            }
+            runner::trash_reactions(self, start, Some(kind))?;
         }
-        if core && amount > 0 && self.runner_state.first_core != Some(self.serial) {
-            self.runner_state.first_core = Some(self.serial);
-            self.trigger(self.runner.identity.uid, Event::FirstCore)?;
-        }
-        runner::trashed(self, start)?;
         Ok(report)
     }
     pub(crate) fn take(&mut self, uid: Uid) -> Result<Piece> {
+        if let Some(run) = &mut self.run {
+            run.trash_on_end.retain(|&id| id != uid);
+        }
         let Self {
             corp,
             runner,
@@ -791,6 +825,9 @@ impl Game {
         p.runner_seen = false;
         // A vanished target leaves a consumed choice. Reinstalling the same
         // piece does not restore the link to its prior instance.
+        self.runner_state
+            .designated
+            .retain(|(source, _)| *source != uid);
         self.runner_state.marked_ice.retain_mut(|(source, target)| {
             if *target == Some(uid) {
                 *target = None;
@@ -851,7 +888,39 @@ impl Game {
         Ok(price)
     }
 
+    /// Access abilities pay before choosing any of their own costs. Direct
+    /// and batch trash effects instead pay when each target is considered.
+    /// Trashing from HQ is a Corp action. Keep the card facedown in
+    /// Archives and allow reactions to observe it before it leaves HQ.
+    pub(crate) fn trash_from_hq(&mut self, uid: Uid) -> Result<()> {
+        self.trash_card(Some(Side::Corp), uid, false, false)
+    }
+
+    pub(crate) fn trash_accessed(&mut self, uid: Uid) -> Result<()> {
+        self.trash_card(Some(Side::Runner), uid, true, false)
+    }
+
+    fn payable_trash(&mut self, actor: Option<Side>, uid: Uid) -> Result<bool> {
+        if actor == Some(Side::Runner)
+            && let Some(p) = self.piece(uid)
+            && p.id.card().side == Side::Corp
+        {
+            if self.runner_trash_blocked(p) {
+                return Ok(false);
+            }
+            let n = self.trash_grip(p);
+            if usize::from(n) > self.runner.hand.len() {
+                return Ok(false);
+            }
+            self.return_random_grip(n)?;
+        }
+        Ok(true)
+    }
+
     pub(crate) fn trash_by(&mut self, actor: Side, uid: Uid) -> Result<()> {
+        if !self.payable_trash(Some(actor), uid)? {
+            return Ok(());
+        }
         self.trash_card(Some(actor), uid, true, false)
     }
 
@@ -866,6 +935,9 @@ impl Game {
     /// Replacement and bulk trash do not expose an unrezzed Corp card.
     /// A trash during access instead carries its own disclosure.
     pub(crate) fn trash_installed(&mut self, actor: Option<Side>, uid: Uid) -> Result<()> {
+        if !self.payable_trash(actor, uid)? {
+            return Ok(());
+        }
         self.trash_card(actor, uid, false, false)
     }
 
@@ -876,6 +948,9 @@ impl Game {
         reveal: bool,
         paid: bool,
     ) -> Result<()> {
+        if actor.is_some() && self.piece(uid).is_some_and(Piece::immune_to_trash) {
+            return Ok(());
+        }
         let objective = actor.and_then(|side| self.trash_target(side, uid));
         if actor == Some(Side::Corp) && self.corp.hand.iter().any(|p| p.uid == uid) {
             self.trigger(self.corp.identity.uid, Event::CorpTrashedFromHq)?;
@@ -914,6 +989,15 @@ impl Game {
             && own
             && self.runner_state.trashed_own.replace(self.serial) != Some(self.serial);
         self.runner_state.trashed_program |= program;
+        // Replacing an installation and rule-driven cleanup have no acting
+        // player. A source must still be active after the card leaves play.
+        let local_trash = if corp_installed && actor.is_some() {
+            self.servers
+                .iter()
+                .position(|site| site.root.iter().chain(&site.ice).any(|p| p.uid == uid))
+        } else {
+            None
+        };
         let tracked = self.heist.as_ref().is_some_and(|raid| raid.tracked(uid));
         let Some(mut p) = self.leave_play(uid)? else {
             return Ok(());
@@ -926,7 +1010,20 @@ impl Game {
         p.faceup = reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner;
         p.rezzed = false;
         let trashed_corp = actor == Some(Side::Runner) && p.id.card().side == Side::Corp;
+        let hardware = actor == Some(Side::Runner) && p.id.card().kind == Kind::Hardware;
         self.discard_from(p, tracked);
+        if let Some(index) = local_trash {
+            let event = Event::InstalledCorpTrashHere;
+            let observers = self.servers[index]
+                .root
+                .iter()
+                .filter(|p| p.rezzed && !self.suppressed(p.uid) && self.matches_trigger(p, event))
+                .map(|p| p.uid)
+                .collect::<Vec<_>>();
+            for source in observers {
+                self.trigger(source, event)?;
+            }
+        }
         runner::observe(
             self,
             &[
@@ -936,6 +1033,7 @@ impl Game {
                 program.then_some(Event::InstalledProgramTrashed),
                 corp_installed.then_some(Event::InstalledCorpTrashed),
                 trashed_corp.then_some(Event::RunnerTrashedCorp),
+                hardware.then_some(Event::RunnerTrashedHardware),
                 (paid && own).then_some(Event::PaidTrash),
             ],
         )?;

@@ -38,11 +38,14 @@ impl Game {
             .and_then(|card| card.callback(event))
             .ok_or("Unrecognized card instruction")?;
         let facts = Context {
+            face: piece.face,
+            available: self.trigger_available(uid, event),
             stats: self.stats(),
             viruses: self.viruses(piece),
             cannot_pay_tag: self.cannot_pay_tag(),
             can_jack_out: self.run.as_ref().is_some_and(|r| !r.jack_locked()),
             can_bypass: event == Event::Encountered && run::can_bypass(self, uid),
+            breached_target: self.run.as_ref().is_some_and(|r| r.breached_target),
             advancement: if event == Event::Scored {
                 piece.scored_advancement
             } else {
@@ -50,6 +53,8 @@ impl Game {
             }
             .max(0) as usize,
             skip_ineffective: respondent.is_none() && !self.manual_windows[owner as usize],
+            rezzed: piece.rezzed,
+            effective_purge: event == Event::Accessed && self.has_purge_effect(),
         };
         let decision = hook(&facts);
         // The controller can ask the other seat to pay. Never let a stale
@@ -57,7 +62,7 @@ impl Game {
         if let Some(seat) = respondent {
             let expected = match &decision {
                 Decision::Choose(choice) => choice.side,
-                Decision::Name { .. } => owner,
+                Decision::Name { .. } | Decision::AssignServer => owner,
                 _ => return Err("No pending choice for this card"),
             };
             if expected != seat {
@@ -69,6 +74,12 @@ impl Game {
 
     pub(crate) fn public_question(&self, uid: Uid, event: Event) -> bool {
         use trace7_cards::behavior::Label;
+        if self.active == Side::Runner && event == Event::TurnStarted {
+            return matches!(
+                self.card_instruction(uid, event, Side::Runner, None),
+                Ok((_, Decision::AssignServer))
+            );
+        }
         let Ok((_, Decision::Choose(choice))) = self.card_instruction(uid, event, Side::Corp, None)
         else {
             return false;
@@ -89,7 +100,16 @@ impl Game {
         };
         if preview {
             return self
-                .card_instruction(uid, event, Side::Corp, None)
+                .card_instruction(
+                    uid,
+                    event,
+                    if event == Event::TurnStarted {
+                        self.active
+                    } else {
+                        Side::Corp
+                    },
+                    None,
+                )
                 .map(|(_, decision)| decision);
         }
         let prompt = self
@@ -102,6 +122,11 @@ impl Game {
 
     pub(crate) fn card_options(&self, uid: Uid, event: Event, out: &mut Vec<Action>) {
         match self.decision_for(uid, event) {
+            Ok(Decision::AssignServer) => {
+                let assign = |site| Action::Runner(crate::runner::Choice::Assign(site));
+                out.extend(self.servers.iter().map(|s| assign(Some(s.id.clone()))));
+                out.push(assign(None));
+            }
             Ok(Decision::Choose(choice)) => {
                 for yes in [true, false] {
                     if self.can_pay(choice.side, uid, choice.branch(yes)) {
@@ -149,6 +174,24 @@ impl Game {
         };
         match (decision, answer.map(|(_, action)| action)) {
             (Decision::Done, None) => Ok(()),
+            (Decision::AssignServer, None) => context.game.ask(owner, owner, source, effect),
+            (Decision::AssignServer, Some(Action::Runner(crate::runner::Choice::Assign(site)))) => {
+                if let Some(site) = site {
+                    if context.game.server(&site).is_none() {
+                        return Err("No such server");
+                    }
+                    context
+                        .game
+                        .runner_state
+                        .assignments
+                        .push(crate::run::Assignment {
+                            source,
+                            site,
+                            spent: false,
+                        });
+                }
+                Ok(())
+            }
             (Decision::Apply(run), None) => run(&mut context),
             (Decision::Name { .. }, None) => context.game.ask(owner, owner, source, effect),
             (Decision::Name { then, .. }, Some(Action::Name(id))) => then(&mut context, id),
@@ -214,6 +257,18 @@ impl Resolution<'_> {
 }
 
 impl Actions for Resolution<'_> {
+    fn flip(&mut self) -> Result<u8> {
+        let p = self
+            .game
+            .piece_mut(self.source)
+            .ok_or("Missing double-sided card")?;
+        if p.id.card().faces.len() != 1 || p.face > 1 {
+            return Err("Expected a double-sided card");
+        }
+        p.face ^= 1;
+        Ok(p.face)
+    }
+
     fn context(&self) -> Context {
         self.facts
     }
@@ -263,6 +318,16 @@ impl Actions for Resolution<'_> {
 
     fn trash_source(&mut self) -> Result<()> {
         self.game.trash_by(self.owner, self.source)
+    }
+
+    fn trash_random_grip(&mut self) -> Result<()> {
+        let count = self.game.runner.hand.len();
+        if count == 0 {
+            return Err("Empty grip");
+        }
+        let index = self.game.random(count);
+        self.game
+            .trash_by(self.owner, self.game.runner.hand[index].uid)
     }
 
     fn trash_attacked_root(&mut self) -> Result<()> {
@@ -320,6 +385,7 @@ impl Actions for Resolution<'_> {
         };
         let n =
             match what {
+                ClickGainsDuringRuns => usize::from(game.run_click_gains()),
                 Hq => game.corp.hand.len(),
                 FaceupArchiveTypes => game
                     .corp
@@ -358,6 +424,15 @@ impl Actions for Resolution<'_> {
                 ProtectsCentral => usize::from(game.servers.iter().any(|s| {
                     crate::run::central(&s.id) && s.ice.iter().any(|p| p.uid == self.source)
                 })),
+                InstalledResourceSubtype(subtype) => game
+                    .rig
+                    .iter()
+                    .filter(|p| {
+                        p.faceup
+                            && p.id.card().kind == crate::Kind::Resource
+                            && p.id.card().has_subtype(subtype)
+                    })
+                    .count(),
                 InstalledRunnerSubtype(subtype) => game
                     .rig
                     .iter()
@@ -490,6 +565,26 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
+    fn scored_victory(
+        &mut self,
+        side: Side,
+        count: usize,
+        matches: fn(trace7_catalog::PrintId) -> bool,
+        reason: &'static str,
+    ) {
+        if self
+            .game
+            .player(side)
+            .scored
+            .iter()
+            .filter(|p| matches(p.id))
+            .count()
+            >= count
+        {
+            self.game.win(side, reason);
+        }
+    }
+
     fn add_to_score(&mut self, side: Side, points: i16) -> Result<()> {
         let from_archives = self.game.corp.discard.iter().any(|p| p.uid == self.source);
         let mut piece = self.detach()?;
@@ -543,6 +638,12 @@ impl Actions for Resolution<'_> {
         }
     }
 
+    fn runner_look(&mut self, owner: Side) -> Option<(Uid, trace7_catalog::PrintId)> {
+        let top = self.game.player(owner).deck.first()?;
+        let (uid, print) = (top.uid, top.id);
+        self.game.runner_look.push((owner, print));
+        Some((uid, print))
+    }
     fn shuffle_and_top(&mut self, side: Side) -> Option<trace7_catalog::PrintId> {
         self.game.shuffle(side);
         self.game.player(side).deck.first().map(|p| p.id)
@@ -648,6 +749,13 @@ impl Actions for Resolution<'_> {
         card.faceup = false;
         self.game.rotate(&mut card);
         self.game.player_mut(card.id.card().side).hand.push(card);
+        Ok(())
+    }
+
+    fn change_ice_strength(&mut self, delta: i16) -> Result<()> {
+        let run = self.game.run.as_mut().ok_or("No run in progress")?;
+        let uid = run.ice.ok_or("No encountered ice")?;
+        run.strengthen(uid, delta);
         Ok(())
     }
 

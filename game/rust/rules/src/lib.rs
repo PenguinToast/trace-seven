@@ -4,7 +4,7 @@ pub use trace7_cards as cards;
 #[cfg(test)]
 mod access;
 mod activity;
-pub use activity::{Activity, Pool, Transaction};
+pub use activity::{Activity, Occurrence, Pool, Transaction};
 mod behavior;
 mod bonus;
 mod corp;
@@ -56,6 +56,9 @@ pub struct Piece {
     pub host: Option<Uid>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub runner_seen: bool,
+    /// Zero denotes the printed front. Additional faces follow catalog order.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub face: u8,
     #[serde(default, skip_serializing_if = "is_default")]
     pub rezzed: bool,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -211,8 +214,13 @@ pub struct Game {
     pub runner_state: runner::State,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) repeats: Option<Vec<corp::history::Repeat>>,
+    pub(crate) operation_played: bool,
+    pub(crate) different_action: bool,
+    pub(crate) secret_server: Option<cards::Central>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub installed_hq: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) installed_roots: Vec<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) removed_tag: bool,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -250,11 +258,11 @@ pub struct Game {
     pub advance_blocked: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub skip_discard: bool,
-    pub ran: Vec<String>,
+    pub ran: run::Visits,
     pub breached: Vec<String>,
-    pub successful: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub successful_servers_last_turn: Vec<String>,
+    pub successful: run::Visits,
+    #[serde(default, skip_serializing_if = "run::Visits::is_empty")]
+    pub successful_servers_last_turn: run::Visits,
     pub successful_last_turn: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub ran_last_turn: bool,
@@ -322,6 +330,8 @@ pub struct Game {
     /// Only the Corp transcript may include these prints.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub corp_look: Vec<PrintId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runner_look: Vec<(Side, PrintId)>,
 }
 
 /// Runtime secret. Never encode it or display it in a state dump.

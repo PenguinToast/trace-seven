@@ -15,6 +15,8 @@ pub struct Menu {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Count {
+    /// A single untitled card choice, with or without terms on each offer.
+    One,
     TwoDifferent,
     /// One mandatory choice with another rezzed asset, several optional
     /// choices otherwise. Fix the limit before resolving the first benefit.
@@ -28,6 +30,8 @@ pub enum Count {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Benefit {
+    /// Labeled choices omit the richer payment and benefit ribbons.
+    Labeled(crate::ability::Text, &'static [crate::Effect]),
     Credits(i16),
     Draw(u8),
     Clicks(u8),

@@ -1,10 +1,110 @@
-use crate::behavior::{Decision, when};
+use crate::behavior::{Branch, Choice, Count, Decision, Label as SelectionLabel, Prompt, when};
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "audrey_v2",
+        &Definition {
+            triggers: &[on(Event::AccessTrash, Effect::AddVirus(1))],
+            reactions: &[Reaction::fixed(Event::AccessTrash)],
+            breaker: Some(Breaker {
+                payment: crate::ice::BreakPayment::Virus(1),
+                ..fixed(Class::Any, 0, 2, 0, 0)
+            }),
+            abilities: &[action(
+                Cost::TrashGrip,
+                &[Effect::Runner(RunnerEffect::Boost(3))],
+                |_| Offer {
+                    label: Label::Custom(Key("Trash 1 grip card for +3 strength")),
+                    pump: Some(crate::ability::PumpOffer::Grip(3)),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("+{0} strength", 3))
+                },
+            )
+            .ordered(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "pressure_spike",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 1, 1, 2, 3)),
+            abilities: &[action(
+                Cost::Pay(2),
+                &[Effect::Runner(RunnerEffect::Boost(9))],
+                |_| Offer {
+                    label: Label::Custom(Key("Pay 2 credits for +9 strength")),
+                    cost: Some(Number("{0}₡", 2)),
+                    badge: Badge::Hidden,
+                    pump: Some(crate::ability::PumpOffer::Encounter),
+                    ..Offer::new(Number("+{0} strength", 9))
+                },
+            )
+            .named("threat-pump")
+            .requires(Requirement::OncePerRunAtThreat {
+                minimum: 4,
+                label: "+9 strength",
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "coalescence",
+        &Definition {
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
+            reactions: &[Reaction::fixed(Event::Installed)],
+            timing: crate::eligibility::Timing {
+                smart_stop: Some(|w| {
+                    w.name != "response" && w.runner.emergency_credits(w.name, w.source, 2)
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            abilities: &[action(Cost::Power(1), &[Effect::Gain(2)], |_| Offer {
+                label: Label::Custom(Key("Spend 1 power counter to gain 2 credits")),
+                quick: Some(Quick::SpendForCredits),
+                ..Offer::gain(2)
+            })
+            .requires(Requirement::OwnTurn)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "pichacao",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                before_rez: true,
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            modifiers: &[Modifier::HostIce],
+            turn_limits: &[TurnLimit::new(
+                "Click without returning to grip",
+                Usage::ClickGainedDuringRun,
+            )],
+            triggers: &[when(Event::HostPassed, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Source("Gain 1 click from {0}?")),
+                    yes: Branch::new(SelectionLabel::Answer, |g| {
+                        g.gain_clicks(Side::Runner, 1)?;
+                        if g.count(Count::ClickGainsDuringRuns) > 1 {
+                            g.return_to_hand()?;
+                        }
+                        Ok(())
+                    }),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "saci",
         &Definition {
+            timing: crate::eligibility::Timing {
+                before_rez: true,
+                ..crate::eligibility::Timing::DEFAULT
+            },
             modifiers: &[Modifier::HostIce],
             triggers: &[
                 on(Event::HostRezzed, Effect::Gain(3)),
@@ -18,7 +118,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             bypass: Some(crate::ice::Bypass {
                 subtypes: &["ap", "destroyer", "observer"],
-                marked: false,
+                target: crate::ice::BypassTarget::Any,
                 once: false,
                 cost: crate::ice::BypassCost::Trash,
                 prompt: crate::ice::BypassPrompt::Source("Trash {0} to bypass this ice?"),
@@ -34,7 +134,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::fixed(Event::FullBreak)],
             bypass: Some(crate::ice::Bypass {
                 subtypes: &["barrier"],
-                marked: false,
+                target: crate::ice::BypassTarget::Any,
                 once: false,
                 cost: crate::ice::BypassCost::Power(3),
                 prompt: crate::ice::BypassPrompt::Question(

@@ -20,6 +20,7 @@ pub struct Changes {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Bonuses {
+    pub reverse_identity: Option<(i16, &'static [&'static str])>,
     pub changes: Option<fn(Facts) -> Changes>,
     pub opening_hand: usize,
     pub starting_credits: i16,
@@ -30,6 +31,7 @@ pub struct Bonuses {
 
 impl Bonuses {
     pub const NONE: Self = Self {
+        reverse_identity: None,
         changes: None,
         opening_hand: 0,
         starting_credits: 0,

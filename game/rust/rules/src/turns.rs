@@ -37,6 +37,13 @@ impl Game {
         {
             return r.phase.decision();
         }
+        if self.phase == Phase::Choice
+            && self.prompt.is_some_and(|p| {
+                p.effect == trace7_cards::Effect::Aside(trace7_cards::selection::Aside::Access)
+            })
+        {
+            return "access";
+        }
         self.phase.name()
     }
 
@@ -141,7 +148,9 @@ impl Game {
                 if p.clicks == 0 {
                     out.push(Action::EndTurn);
                 }
-                if self.combined {
+                if self.different_action {
+                    out.retain(|action| self.unused_action(action));
+                } else if self.combined {
                     self.paid(self.side, &mut out);
                 }
             }
@@ -177,6 +186,7 @@ impl Game {
         let mut next = self.clone();
         next.revealed.clear();
         next.corp_look.clear();
+        next.runner_look.clear();
         match batch {
             Batch::Single => next.advance(action)?,
             Batch::Picks(picks) => {
@@ -214,6 +224,10 @@ impl Game {
             let forced = match menu.as_slice() {
                 [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
                     runner::forced(self, *uid)
+                }
+                [Action::Runner(runner::Choice::Resource(runner::resource::Choice::Card(_)))] => {
+                    matches!(self.runner_pending.as_ref(), Some(runner::Pending::Resource(p))
+                        if matches!(p.question, runner::resource::Question::Recover { top:true }))
                 }
                 [Action::Select(_)] if self.phase == Phase::Run => {
                     self.run.as_ref().is_some_and(|r| {
@@ -266,7 +280,7 @@ impl Game {
         if self.phase == Phase::Runner {
             return runner::resolve(self, &action);
         }
-        if self.phase == Phase::Start && action != Action::Continue {
+        if matches!(self.phase, Phase::Start | Phase::End) && action != Action::Continue {
             if let Some(question) = self.start_question()
                 && let Some(answer) = question.queue(self, &action)
             {
@@ -327,6 +341,14 @@ impl Game {
             Action::Continue => self.pass()?,
             Action::EndTurn => {
                 self.player_mut(seat).clicks = 0;
+                let event = if seat == Corp {
+                    Event::CorpActionPhaseEnded
+                } else {
+                    Event::RunnerActionPhaseEnded
+                };
+                if self.matches_trigger(&self.corp.identity, event) {
+                    self.trigger(self.corp.identity.uid, event)?;
+                }
                 self.discard_step()?;
                 if seat == Corp {
                     self.scored_reactions(Event::ScoredActionPhaseEnded, true)?;
@@ -404,7 +426,10 @@ impl Game {
         if let Some(history) = &mut self.repeats {
             history.clear();
         }
+        self.operation_played = false;
+        self.different_action = false;
         self.installed_hq = false;
+        self.installed_roots.clear();
         self.removed_tag = false;
         self.agenda_op_credit = false;
         self.installed_ice = false;
@@ -430,8 +455,12 @@ impl Game {
         self.runner_state.damage_hits = 0;
         self.runner_state.damage_attempts = 0;
         self.runner_state.ice_rezzed = false;
+        self.runner_state.assignments.clear();
         self.runner_state.event_played = false;
         self.runner_state.mark_success = false;
+        self.runner_state.installed_virus = false;
+        self.runner_state.mark_run_ended = false;
+        self.runner_state.installed_spend = false;
         self.runner_state.event_trashed = false;
         self.runner_state.trashed_installed = false;
         self.runner_state.trashed_program = false;
@@ -469,11 +498,11 @@ impl Game {
                     self.queue.push(effects::Task::MandatoryDraw);
                     runner::notify(self, Event::OpponentTurnStarted)?;
                     self.corp_start_triggers()?;
-                    self.resolve_start_answer()?;
                 } else {
                     self.queue_corp_observers();
                     runner::start(self)?;
                 }
+                self.resolve_start_answer()?;
             }
             Phase::Response => self.phase = Phase::Action,
             Phase::End => {
@@ -481,6 +510,10 @@ impl Game {
                 // active side or expiring this turn's flags.
                 self.queue.push(effects::Task::EndTurn);
                 runner::turn_end(self)?;
+                if self.active == Runner {
+                    self.secret_server = None;
+                    self.trigger(self.corp.identity.uid, Event::RunnerTurnEnded)?;
+                }
                 if self.active == Corp {
                     let scored: Vec<_> = self
                         .corp
@@ -501,6 +534,7 @@ impl Game {
                         self.trigger(self.corp.identity.uid, Event::EndWithFacedownArchives)?;
                     }
                 }
+                self.resolve_start_answer()?;
             }
             _ => return Err("No paid window"),
         }

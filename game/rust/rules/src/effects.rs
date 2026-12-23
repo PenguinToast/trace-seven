@@ -8,6 +8,7 @@ mod pile;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
+    EncounterAbility(Uid),
     RunnerPlayed(Uid),
     PayTrade {
         source: Uid,
@@ -38,6 +39,11 @@ pub enum Task {
         observers: Vec<(Uid, Event)>,
     },
     RunnerAfter(runner::After),
+    InstallFromTrash {
+        source: Uid,
+        candidates: Vec<Uid>,
+        discount: i16,
+    },
     DiscountedInstall {
         source: Uid,
         amount: i16,
@@ -45,6 +51,10 @@ pub enum Task {
     PayPrintedSteal(Uid),
     CompleteSteal(Uid),
     CompleteScore(Uid),
+    AdvanceInstalled {
+        uid: Uid,
+        counters: i16,
+    },
     CompleteRez {
         source: Uid,
         cost: i16,
@@ -78,7 +88,7 @@ pub struct Prompt {
     /// have the very same instruction as a trigger on the same card.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event: Option<Event>,
-    resume: Phase,
+    pub(crate) resume: Phase,
     priority: Side,
 }
 
@@ -86,6 +96,9 @@ impl Prompt {
     /// A single public, mandatory target may skip review in Smart timing.
     /// Hidden choices, trash costs and optional targets retain their menus.
     pub(super) fn forced_target(&self, g: &Game) -> bool {
+        if self.effect == Effect::Aside(cards::selection::Aside::Pick) && !g.aside_second() {
+            return true;
+        }
         if matches!(self.effect, Effect::StackFromGrip(_)) {
             return true;
         }
@@ -108,6 +121,9 @@ impl Prompt {
         matches!(
             self.effect,
             Effect::AdvancePrevious(_)
+                | Effect::RehostTrojan
+                | Effect::ChooseHost(_)
+                | Effect::RunnerPile(cards::selection::RunnerPile::RecoverOne)
                 | Effect::ToGrip(cards::selection::ToGrip::Installed {
                     optional: false,
                     ..
@@ -155,6 +171,7 @@ impl Game {
         }
         card.faceup = true;
         self.player_mut(owner).resolving.push(card);
+        self.record_occurrence(crate::Occurrence::Played(owner));
         self.queue.push(Task::FinishPlay {
             owner,
             source,
@@ -165,6 +182,12 @@ impl Game {
         }
         self.effects(owner, source, rule.play)?;
         self.trigger(source, Event::Played)?;
+        if owner == Corp
+            && !std::mem::replace(&mut self.operation_played, true)
+            && self.matches_trigger(&self.corp.identity, Event::FirstOperation)
+        {
+            self.trigger(self.corp.identity.uid, Event::FirstOperation)?;
+        }
         if owner == Runner {
             if rule.pay_extra.is_empty() {
                 runner::played(self, source)?;
@@ -197,6 +220,27 @@ impl Game {
                 effect,
             }));
     }
+    /// A charge and a printed placement both check the card after adding
+    /// counters. A single placement opens at most one reaction window.
+    pub(crate) fn add_power(&mut self, uid: Uid, amount: i16) -> Result<()> {
+        if amount < 0 {
+            return Err("Invalid power placement");
+        }
+        let card = self.piece_mut(uid).ok_or("Missing power target")?;
+        card.power = card
+            .power
+            .checked_add(amount)
+            .ok_or("Power counter limit")?;
+        if amount > 0
+            && self
+                .piece(uid)
+                .is_some_and(|p| self.matches_trigger(p, Event::PowerAdded))
+        {
+            self.trigger(uid, Event::PowerAdded)?;
+        }
+        Ok(())
+    }
+
     pub fn trigger(&mut self, source: Uid, event: Event) -> Result<()> {
         self.trigger_on(source, event, None)
     }
@@ -300,6 +344,7 @@ impl Game {
             && let Some(run) = &mut self.run
         {
             run.passed_tag = false;
+            run.passed_removal = false;
         }
         if n != 0 && !std::mem::replace(&mut self.received_tag, true) {
             self.trigger(self.corp.identity.uid, Event::FirstTag)?;
@@ -365,6 +410,23 @@ impl Game {
                             }
                         }
                     }
+                    Task::EncounterAbility(ice) => {
+                        if self
+                            .run
+                            .as_ref()
+                            .is_some_and(|r| r.ice == Some(ice) && !r.encounter_prevented)
+                            && self.piece(ice).is_some_and(|p| p.rezzed)
+                        {
+                            self.trigger(ice, Event::Encountered)?;
+                        }
+                    }
+                    Task::InstallFromTrash {
+                        source,
+                        candidates,
+                        discount,
+                    } => {
+                        runner::install_from_trash(self, source, candidates, discount)?;
+                    }
                     Task::DiscountedInstall { source, amount } => {
                         runner::discount(self, source, amount)?
                     }
@@ -378,6 +440,13 @@ impl Game {
                     } => self.order_triggers(event, sources, observers)?,
                     Task::TraceBids { source, bid } => crate::trace::offer(self, source, bid)?,
                     Task::CompleteScore(uid) => self.award(uid, Corp)?,
+                    Task::AdvanceInstalled { uid, counters } => {
+                        if self.installed().any(|p| p.uid == uid) {
+                            self.piece_mut(uid)
+                                .ok_or("Missing advancement target")?
+                                .advancement += counters;
+                        }
+                    }
                     Task::PayPrintedSteal(uid) => run::pay_printed(self, uid)?,
                     Task::CompleteSteal(uid) => run::complete_steal(self, uid)?,
                     Task::CompleteRez { source, cost } => self.rez(source, cost)?,
@@ -395,7 +464,12 @@ impl Game {
                         }
                     }
                     Task::CheckMission => self.resolve_mission(),
-                    Task::CorpAction => self.trigger_rezzed_roots(Event::CorpAction)?,
+                    Task::CorpAction => {
+                        self.trigger_rezzed_roots(Event::CorpAction)?;
+                        if self.matches_trigger(&self.corp.identity, Event::CorpAction) {
+                            self.trigger(self.corp.identity.uid, Event::CorpAction)?;
+                        }
+                    }
                     Task::EndTurn => {
                         self.check_mission(Some(self.active));
                         self.check_puzzle_expiry();
@@ -442,6 +516,9 @@ impl Game {
             if resource::full_break(self)? {
                 continue;
             }
+            if runner::enforce_hosts(self)? {
+                continue;
+            }
             if runner::enforce_memory(self) {
                 return Ok(());
             }
@@ -475,6 +552,12 @@ impl Game {
         self.phase = Phase::Choice;
         Ok(())
     }
+    pub(crate) fn pay_targets(&self, kind: Kind) -> impl Iterator<Item = &Piece> {
+        self.rig
+            .iter()
+            .filter(move |p| p.faceup && p.id.card().kind == kind)
+    }
+
     fn eligible_previous(&self) -> impl Iterator<Item = &Piece> {
         self.servers
             .iter()
@@ -497,6 +580,9 @@ impl Game {
             Effect::RezPayment(cost) => self.rez_payments(prompt.source, cost, out),
             Effect::ToGrip(rule) => grip::options(self, rule, out),
             Effect::RunnerPile(rule) => pile::options(self, rule, out),
+            Effect::Aside(step) => run::aside::options(self, step, out),
+            Effect::RehostTrojan => out.extend(self.trojans().map(|p| Action::Select(p.uid))),
+            Effect::ChooseHost(_) => out.extend(self.attacked_ice().map(|p| Action::Select(p.uid))),
             Effect::Trace(_) => {
                 out.extend((0..=crate::trace::budget(self, self.side)).map(Action::Bid))
             }
@@ -517,6 +603,9 @@ impl Game {
             }
             Effect::AdvancePrevious(_) => {
                 out.extend(self.eligible_previous().map(|p| Action::Select(p.uid)))
+            }
+            Effect::TrashAsCost(kind) => {
+                out.extend(self.pay_targets(kind).map(|p| Action::Select(p.uid)))
             }
             Effect::TrashProgramOrHardware => out.extend(
                 self.installed_hardware_or_programs()
@@ -544,19 +633,33 @@ impl Game {
     fn instruction(&mut self, owner: Side, source: Uid, effect: Effect) -> Result<()> {
         let missing = "Missing effect source";
         match effect {
+            Effect::SetFace(face) => {
+                self.piece_mut(source)
+                    .ok_or("Missing double-sided card")?
+                    .face = face
+            }
             Effect::Gain(n) => self.card_gain(source, owner, n)?,
+            Effect::GainPerTag => self.card_gain(source, owner, i16::from(self.runner.tags))?,
             Effect::GainClicks(n) => self.gain_clicks(owner, n)?,
             Effect::Draw(n) => self.draw(owner, n.into())?,
             Effect::DrawTogether(n) => self.draw_together(n.into())?,
             Effect::ExtraCentralAccess(n) => {
                 self.central_extra_access = self.central_extra_access.saturating_add(u16::from(n));
             }
-            Effect::TrashStack(n) => {
+            Effect::TrashStack(n) | Effect::TrashStackAndInstall { count: n, .. } => {
                 let start = self.runner.discard.len();
                 let count = self.runner.deck.len().min(usize::from(n));
                 for mut card in self.runner.deck.drain(..count) {
                     card.faceup = true;
                     self.runner.discard.push(card);
+                }
+                if let Effect::TrashStackAndInstall { discount, .. } = effect {
+                    let candidates = self.runner.discard[start..].iter().map(|p| p.uid).collect();
+                    self.queue.push(Task::InstallFromTrash {
+                        source,
+                        candidates,
+                        discount,
+                    });
                 }
                 runner::trashed(self, start)?;
             }
@@ -593,7 +696,26 @@ impl Game {
             }
             Effect::ToGrip(rule) => grip::begin(self, source, rule)?,
             Effect::RunnerPile(rule) => pile::begin(self, source, rule)?,
+            Effect::Aside(step) => run::aside::advance(self, source, step)?,
             Effect::RevealToFundRun => pile::reveal_run(self, source)?,
+            Effect::OfferTopToGrip(top) => {
+                if self.runner.deck.first().is_some_and(|p| p.uid == top) {
+                    self.ask(Runner, Runner, source, effect)?;
+                }
+            }
+            Effect::RehostTrojan => self.ask(Runner, owner, source, effect)?,
+            Effect::PreventEncounter(power) => {
+                if self.run.as_ref().is_some_and(|r| !r.encounter_prevented)
+                    && self
+                        .piece(source)
+                        .is_some_and(|p| p.power >= i16::from(power))
+                {
+                    self.ask(Runner, owner, source, effect)?;
+                }
+            }
+            Effect::ClickToBypass | Effect::FollowUpRun | Effect::ChooseHost(_) => {
+                return Err("No run choice pending");
+            }
             Effect::DrawPerPower => {
                 let n = self.piece(source).ok_or(missing)?.power;
                 if n > 0 {
@@ -654,6 +776,12 @@ impl Game {
                 if self.eligible_previous().next().is_some() {
                     self.ask(owner, owner, source, effect)?;
                 }
+            }
+            Effect::TrashAsCost(kind) => {
+                if self.pay_targets(kind).next().is_none() {
+                    return Err("Missing additional cost");
+                }
+                self.ask(Runner, owner, source, effect)?;
             }
             Effect::TrashProgramOrHardware => {
                 if self.installed_hardware_or_programs().next().is_some() {
@@ -766,9 +894,45 @@ impl Game {
                     }
                 }
             }
+            (Effect::RehostTrojan, Action::Select(uid)) => {
+                self.piece_mut(source)
+                    .ok_or("Missing event")?
+                    .spend_power(1)?;
+                self.ask(Runner, Runner, source, Effect::ChooseHost(uid))?;
+            }
+            (Effect::ChooseHost(trojan), Action::Select(uid)) => {
+                self.piece_mut(trojan).ok_or("Missing trojan")?.host = Some(uid);
+            }
+            (Effect::PreventEncounter(power), Action::Answer(yes)) => {
+                if yes {
+                    self.run
+                        .as_mut()
+                        .ok_or("Missing encounter")?
+                        .encounter_prevented = true;
+                    let p = self.piece_mut(source).ok_or("Missing prevention source")?;
+                    p.spend_power(power)?;
+                    if p.power == 0 {
+                        self.trash_by(Runner, source)?;
+                    }
+                }
+            }
+            (Effect::OfferTopToGrip(top), Action::Answer(true)) => {
+                if self.runner.deck.first().map(|p| p.uid) != Some(top) {
+                    return Err("The top of the stack changed");
+                }
+                pile::reveal_top(self, top)?;
+            }
+            (Effect::OfferTopToGrip(_), Action::Answer(false)) => (),
+            (Effect::ClickToBypass, Action::Answer(yes)) => self.answer_bypass(yes)?,
+            (Effect::FollowUpRun, Action::Answer(yes)) => {
+                if yes {
+                    self.follow_up_run(source)?
+                }
+            }
             (Effect::RezPayment(cost), payment) => self.settle_rez(source, cost, payment)?,
             (Effect::ToGrip(rule), action) => grip::resolve(self, source, rule, action)?,
             (Effect::RunnerPile(rule), action) => pile::resolve(self, source, rule, action)?,
+            (Effect::Aside(step), action) => run::aside::respond(self, source, step, action)?,
             (Effect::Trace(bid), Action::Bid(n)) => {
                 crate::trace::commit(self, source, bid, respondent, n)?
             }
@@ -807,6 +971,7 @@ impl Game {
                 self.piece_mut(uid).ok_or("Missing target")?.advancement += i16::from(n)
             }
             (Effect::TrashProgramOrHardware, Action::Select(uid)) => self.trash_by(Corp, uid)?,
+            (Effect::TrashAsCost(_), Action::Select(uid)) => self.trash_as_cost(uid)?,
             (Effect::GainOrDraw { credits, cards, .. }, Action::Both(gain_first)) => {
                 let mut pair = [Effect::Gain(credits), Effect::Draw(cards)];
                 if !gain_first {

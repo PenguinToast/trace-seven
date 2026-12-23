@@ -20,6 +20,7 @@ impl Game {
             trashed_program: self.trashed_program(),
             credits: p.credits,
             viruses: self.viruses(p),
+            physical_viruses: p.virus,
             installed_hq: self.installed_hq,
             power: p.power,
             advancement: p.advancement,
@@ -30,16 +31,31 @@ impl Game {
 
     pub fn requirement_met(&self, source: &Piece, requirement: Requirement) -> bool {
         match requirement {
+            Requirement::AllCentrals => self.all_centrals(),
             Requirement::OwnTurn => self.active == source.id.card().side,
+            Requirement::RehostTrojan => {
+                self.run
+                    .as_ref()
+                    .is_some_and(|r| r.source == Some(source.uid))
+                    && self.attacked_ice().next().is_some()
+                    && self.trojans().next().is_some()
+            }
             Requirement::Advancement(n) => source.advancement >= i16::from(n),
             Requirement::Virus(n) => self.viruses(source) >= i16::from(n),
+            Requirement::Face(face) => source.face == face,
             Requirement::Untagged => self.runner.tags == 0,
             Requirement::Tagged => self.runner.tags > 0,
             Requirement::DuringRun => self.run.is_some(),
+            Requirement::GripInstall(cards, amount) => {
+                crate::runner::has_install(self, cards, amount)
+            }
             Requirement::BrokenSubroutine => self
                 .run
                 .as_ref()
                 .is_some_and(|r| r.subs.iter().any(|s| s.broken)),
+            Requirement::DuringOtherRun => {
+                self.run.is_some() && !self.requirement_met(source, Requirement::DuringLocalRun)
+            }
             Requirement::DuringLocalRun => self
                 .run
                 .as_ref()
@@ -60,6 +76,16 @@ impl Game {
             Requirement::ApproachingRezzed(kind) => corp_extra::selection::approached(self)
                 .and_then(|uid| self.piece(uid))
                 .is_some_and(|p| p.rezzed && p.id.card().has_subtype(kind)),
+            Requirement::OtherRoot { advanceable } => {
+                corp_extra::orders::local_roots(self, source.uid, advanceable)
+                    .next()
+                    .is_some()
+            }
+            Requirement::Threat(n) => self.stats().threat >= n,
+            Requirement::OncePerRunAtThreat { minimum, .. } => {
+                self.stats().threat >= minimum
+                    && self.requirement_met(source, Requirement::OncePerRun)
+            }
             Requirement::OncePerRun => self
                 .run
                 .as_ref()
@@ -132,9 +158,14 @@ impl Game {
             (Side::Corp, Cost::Advancement(n) | Cost::TrashAndAdvance(n)) => {
                 source.advancement >= i16::from(n)
             }
-            (Side::Corp, Cost::TrashTarget) => true,
+            (Side::Corp, Cost::TrashTarget | Cost::TrashAfterSelection) => true,
+            (Side::Corp, Cost::Pay(n)) => n > 0 && self.corp.credits >= n,
             (Side::Corp, Cost::RemoveTag) => self.runner.tags > 0,
-            (Side::Runner, Cost::Power(n)) => source.power >= i16::from(n),
+            (Side::Runner, Cost::AnyInstalledVirus) => {
+                self.rig.iter().any(|p| p.faceup && p.virus > 0)
+            }
+            (Side::Runner, Cost::TrashGrip) => !self.runner.hand.is_empty(),
+            (_, Cost::Power(n)) => source.power >= i16::from(n),
             (Side::Runner, Cost::Virus(n)) => self.viruses(source) >= i16::from(n),
             (Side::Runner, Cost::Pay(n) | Cost::TrashAndPay(n)) => {
                 n == 0 || (n > 0 && n <= pay::ability(self, source.uid))

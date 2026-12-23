@@ -138,8 +138,8 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 .map(|p| Action::Select(p.uid)),
         ),
         PayTrash => {
-            if let Some(rule) = target(g, source) {
-                out.extend(installed(g, source, rule, 0).map(|p| Action::Select(p.uid)));
+            if let Some(p) = g.piece(source) {
+                out.extend(trash_targets(g, p).map(|p| Action::Select(p.uid)));
             }
         }
         Installed { margin } => {
@@ -239,6 +239,27 @@ pub(crate) fn target(g: &Game, source: Uid) -> Option<&'static Target> {
     definition(g.piece(source)?.id)?.target()
 }
 
+pub(crate) fn grip_cost(p: &Piece) -> bool {
+    matches!(
+        definition(p.id).and_then(|d| d.order_rule),
+        Some(trace7_cards::orders::Rule::TrashFromGrip)
+    )
+}
+
+fn trash_targets<'a>(g: &'a Game, p: &Piece) -> impl Iterator<Item = &'a Piece> {
+    let source = p.uid;
+    let grip = if grip_cost(p) {
+        &g.runner.hand[..]
+    } else {
+        &[][..]
+    };
+    grip.iter().chain(
+        target(g, source)
+            .into_iter()
+            .flat_map(move |rule| installed(g, source, rule, 0)),
+    )
+}
+
 pub(crate) fn has_target(g: &Game, p: &Piece) -> bool {
     target(g, p.uid).is_some_and(|t| installed(g, p.uid, t, 0).next().is_some())
 }
@@ -269,6 +290,7 @@ fn installed<'a>(
         .filter(move |p| {
             let card = p.id.card();
             target.owner.is_none_or(|s| s == card.side)
+                && (!matches!(target.destination, Destination::Trash) || !p.immune_to_trash())
                 && (target.eligible)(Candidate {
                     card,
                     source: p.uid == source,
@@ -478,8 +500,8 @@ pub(crate) fn apply(
             g.trash_installed(Some(Corp), uid)
         }
         (PayTrash, Some(Select(uid))) => {
-            let rule = target(g, source).ok_or("Missing cost target rule")?;
-            if !installed(g, source, rule, 0).any(|p| p.uid == uid) {
+            let card = g.piece(source).ok_or("Missing cost source")?;
+            if !trash_targets(g, card).any(|p| p.uid == uid) {
                 return Err("Invalid cost target");
             }
             g.trash_as_cost(uid)

@@ -98,7 +98,7 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
     use Response::*;
     match e {
         DigitalOrLink { link, gain } => {
-            if g.runner.identity.id.card().has_subtype("digital") || super::link(g) >= link {
+            if super::identity_has_subtype(g, "digital") || super::link(g) >= link {
                 g.gain(crate::Side::Runner, gain)?;
             }
             Ok(())
@@ -187,6 +187,7 @@ pub(crate) fn full_break(g: &mut Game) -> Result<bool> {
         return Ok(false);
     }
     // The queue unwinds in reverse order, active player's abilities first.
+    g.trigger_ice_roots(ice, Event::FullBreakHere)?;
     g.trigger_on(ice, Event::FullBreak, source)?;
     super::reactions::full_break(g, source)?;
     Ok(true)

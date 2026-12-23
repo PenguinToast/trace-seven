@@ -26,10 +26,13 @@ pub mod trace;
 pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
 pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
 pub use run::{
-    Access, ApproachOffer, BreakTarget, Central, Redirect, RedirectOption, Run, RunNotes, Target,
+    Access, AccessAmounts, ApproachOffer, BreakTarget, BypassAt, BypassLimit, Central, FollowUp,
+    Redirect, RedirectOption, Run, RunNotes, Target,
 };
 mod shared;
-pub use registry::{before_approach_defenses, before_steal_defenses, definition};
+pub use registry::{
+    before_approach_defenses, before_steal_defenses, definition, preventable_damage, purge_defenses,
+};
 pub mod selection;
 pub use orders::{Orders, Origin};
 pub use selection::Selection;
@@ -80,6 +83,7 @@ pub struct Definition {
     pub identity_caption: Option<&'static str>,
     pub turn_limits: &'static [limits::TurnLimit],
     pub run_notes: RunNotes,
+    pub access_amounts: Option<&'static AccessAmounts>,
     pub ai: &'static [ai::Hint],
     pub reactions: &'static [reactions::Reaction],
     pub observes: fn(reactions::Change, &dyn reactions::Facts) -> bool,
@@ -116,6 +120,7 @@ pub struct Definition {
     pub breaker_target: Option<run::Restriction>,
     pub break_mode: Option<ability::AbilityMode>,
     pub bypass: Option<ice::Bypass>,
+    pub assignment: Option<&'static ice::Assignment>,
     pub power_purchase: Option<ice::PowerPurchase>,
     pub alternate_break: Option<ice::Alternate>,
     pub advanceable: bool,
@@ -143,6 +148,7 @@ impl Definition {
         identity_caption: None,
         turn_limits: &[],
         run_notes: RunNotes::STANDARD,
+        access_amounts: None,
         ai: &[],
         reactions: &[],
         observes: |_, _| false,
@@ -176,6 +182,7 @@ impl Definition {
         breaker_target: None,
         break_mode: None,
         bypass: None,
+        assignment: None,
         power_purchase: None,
         alternate_break: None,
         advanceable: false,
@@ -208,6 +215,7 @@ pub enum Condition {
     UnsuccessfulLastTurn,
     MinimumTags(u8, &'static str),
     HardwareOrProgramInstalled,
+    InstalledKind(trace7_catalog::Kind),
     StoleThisTurn,
     InterferenceLastTurn,
     RunnerTagged,
@@ -231,6 +239,7 @@ pub enum Event {
     RunnerTagged,
     Purged,
     IceInstalled,
+    FullBreakObserved,
     FirstFullBreakObserved,
     Activated,
     AccessedOutsideArchives,
@@ -238,6 +247,7 @@ pub enum Event {
     Played,
     CardRezzed,
     FirstRemoteInstall,
+    FirstRootInstallHere,
     RemoteCreated,
     CorpInstalled,
     RunnerCreditAction,
@@ -246,10 +256,18 @@ pub enum Event {
     PaidTrash,
     OpponentTurnStarted,
     FirstRunStarted,
+    IceRezzedHere,
+    SuccessfulRunEndedHere,
+    FailedRunEndedHere,
+    FullBreakHere,
     FirstInterference,
     TrashedRezzedByRunner,
     InstalledOutsideHq,
     CorpAction,
+    CorpActionPhaseEnded,
+    RunnerActionPhaseEnded,
+    RunnerTurnEnded,
+    FirstOperation,
     InstallationTurnEnded,
     FirstCore,
     FirstGripOrStackTrash,
@@ -263,6 +281,7 @@ pub enum Event {
     CorpBasicCreditOrDraw,
     CorpCardTrashedByRunner,
     FirstInstalledCorpTrash,
+    InstalledCorpTrashHere,
     TagAvoided,
     RunnerRemovedTag,
     FirstTagRemoved,
@@ -276,6 +295,7 @@ pub enum Event {
     FirstFullBreak,
     FirstRdRun,
     RdBreach,
+    HqBreach,
     HqAccessCount,
     RdAccessCount,
     RdMultiAccess,
@@ -310,6 +330,7 @@ pub enum Event {
     SuccessfulCentral,
     SuccessfulHq,
     SuccessfulRd,
+    HostThreshold,
     HostEncountered,
     HostPassed,
     Exposed,
@@ -334,19 +355,32 @@ pub enum Event {
     /// Persists for this run if the upgrade is trashed during access.
     RunEndedWithSteal,
     Encountered,
+    EncounteredIce,
+    BeforeEncounterAbility,
     EncounterEndedAfterBreak,
     Break,
     EachBreak,
     EachPrintedBreak,
     FirstProgramInstalled,
     FirstCompanion,
+    FirstInstalledSpend,
     HeapProgramInstalled,
+    SponsoredInstall,
     VirusInstalled,
+    FirstVirusInstalled,
+    EquipmentInstalled,
+    HardwareInstalled,
+    RunnerTrashedHardware,
+    PowerAdded,
     FirstAccessTrash,
+    AccessTrash,
     GripOrDeckTrash,
+    NetOrMeatDamageTrash,
+    BypassFromHeap,
     FirstHqSuccess,
     FirstArchivesSuccess,
     FirstMarkSuccess,
+    FirstMarkRunEnded,
     FirstCentralSuccess,
     CentralAccessEnded,
     ScoredFromServer,
@@ -427,6 +461,14 @@ impl Definition {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CompanionSpend {
+    ProgramAbilityDuringRun,
+    AfterSuccess,
+    Event,
+    NonConnectionInstall,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Modifier {
     RunTax {
         hq: i16,
@@ -451,10 +493,17 @@ pub enum Modifier {
     StealCreditsHere(i16),
     StealClicksHere(u8),
     StealNetHere(u8),
+    StealGripHere(u8),
+    TrashGrip(u8),
     AdvancementHere(i16),
     NoBypassHere,
     NoExposeHere,
     HqOnly,
+    HqOrRdOnly,
+    CentralOnly,
+    RezDiscountAfterAgenda(i16),
+    SuppressSuccess,
+    LimitOtherAccess,
     StealTaxPerAdvancement(i16),
     SubroutineTraceBonus(i16),
     InstallFaceup,
@@ -473,6 +522,7 @@ pub enum Modifier {
     CannotLower,
     NoBypass,
     MemoryWaivedAtLink(i16),
+    MemoryPerPower(i16),
     OwnTrashDiscount {
         activation: i16,
         pump: i16,
@@ -502,9 +552,9 @@ pub enum Modifier {
     RunCredits,
     DiscountAfterHq(i16),
     CompanionReward,
+    InstalledSpendReward,
     CompanionCredits {
-        ability: trace7_catalog::Kind,
-        run_only: bool,
+        spend: CompanionSpend,
         upkeep: i16,
     },
     TrashCredits(i16),
@@ -549,6 +599,9 @@ pub enum Modifier {
     SuccessfulRunDiscount(i16),
     FirstDraw(u8),
     HostIce,
+    HostRezzedIce,
+    TrashHostAtStrength(i16),
+    TrashHostAtViruses(i16),
     CannotHost,
     BreakWithCredits(i16),
     BreakWhileUntagged,
@@ -568,9 +621,11 @@ pub enum Modifier {
     AgendaPerExcess(i16),
     CannotScoreOnInstallTurn,
     OnlyFracter,
+    ImmuneToTrash,
     CannotRunnerTrash,
     SuccessfulBreakDiscount(i16),
     AccessTrashWithGrip(u8),
+    AccessTrashWithVirus,
 }
 
 const fn on_print(on: Event, bind: fn(PrintId) -> Option<Effect>) -> Trigger {

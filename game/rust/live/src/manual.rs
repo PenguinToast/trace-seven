@@ -7,7 +7,7 @@ pub use trace7_rules::{
     Action, Card, Game, Kind, Phase, PrintId, Side, TriggerPlan, card, cards, id, priority,
     runner::printed_cost, view::ability_terms,
 };
-pub use trace7_rules::{Activity, Pool, Transaction};
+pub use trace7_rules::{Activity, Occurrence, Pool, Transaction};
 use trace7_rules::{Deck, definition};
 
 /// Read-only balances for seat-visible prices. Payment and eligible sources

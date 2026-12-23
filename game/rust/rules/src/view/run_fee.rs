@@ -81,7 +81,7 @@ pub(super) fn action(g: &Game, id: &str) -> Value {
     row
 }
 
-pub(crate) fn prompt(g: &Game, id: &str) -> Message {
+pub(super) fn prompt(g: &Game, id: &str) -> Message {
     let Some(site) = g.server(id) else {
         return msg("Run");
     };

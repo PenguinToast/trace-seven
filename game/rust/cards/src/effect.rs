@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Effect {
+    SetFace(u8),
     /// A printed rez payment, with the pre-exchange price locked in.
     RezPayment(i16),
     TrashHosted,
@@ -24,6 +25,7 @@ pub enum Effect {
     /// The Runner selects one of the top n+1 cards before drawing n.
     BottomBeforeDraw(u16),
     Gain(i16),
+    GainPerTag,
     GainClicks(u8),
     Draw(u8),
     LoseClick,
@@ -81,6 +83,14 @@ pub enum Effect {
     ToGrip(crate::selection::ToGrip),
     RunnerPile(crate::selection::RunnerPile),
     RevealToFundRun,
+    OfferTopToGrip(u32),
+    ClickToBypass,
+    PreventEncounter(u8),
+    FollowUpRun,
+    RehostTrojan,
+    TrashAsCost(trace7_catalog::Kind),
+    ChooseHost(u32),
+    Aside(crate::selection::Aside),
     DrawPerPower,
     ReturnInstalled(u32),
     ShuffleHandAndDiscard,
@@ -109,6 +119,11 @@ pub enum Effect {
     /// Remove one power counter, then resolve the Emptied ability on the last one.
     Countdown,
     TrashStack(u8),
+    /// Offer an installation from this batch only, after its trash triggers.
+    TrashStackAndInstall {
+        count: u8,
+        discount: i16,
+    },
     DrawTogether(u8),
     RevealRdTop,
     BottomBeforeSharedDraw(u16),
@@ -152,6 +167,7 @@ pub enum CorpEffect {
         tags: u8,
     },
     EndRun,
+    PreventSuccess,
     LoseRunnerCredits(i16),
     OptionalTrashTrojan,
     SpendDividend(Dividend),
@@ -214,6 +230,12 @@ pub enum Response {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RunnerEffect {
+    TrashInstalled,
+    Boost(i16),
+    TransferViruses(i16),
+    CheckHost,
+    DesignateServer,
+    AdjustPower,
     Response(Response),
     TopFromHeap,
     Charge {
@@ -221,11 +243,14 @@ pub enum RunnerEffect {
     },
     InstallThenCharge(i16),
     DiscountInstall {
+        review_target: bool,
         cards: crate::selection::GripInstall,
         amount: i16,
     },
     SearchProgram,
+    SetAsideInstall(u8),
     InstallProgramFromHeap,
+    OfferHeapInstall,
     MarkIce,
     LimitIceRezzes(u8),
     BuyPower,
@@ -237,7 +262,7 @@ pub enum RunnerEffect {
     ChooseModes,
     Power(i16),
     ReturnForDiscount,
-    OptionalRun,
+    OptionalRun(crate::Target),
     ReturnCorpCard,
     IdentifyMark,
     OptionalRunMark,

@@ -58,8 +58,10 @@ pub(crate) fn mode_warning(g: &Game, option: &OptionText) -> Option<&'static str
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum After {
+    ShuffleHeld,
     Modes(Modes),
     ChargeInstalled { source: Uid, target: Uid },
+    ExpireProgram { target: Uid },
     CountAccess,
 }
 
@@ -76,12 +78,24 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             }
             interrupt(g, Pending::Modes(progress))
         }
+        After::ExpireProgram { target } => {
+            if let Some(run) = &mut g.run
+                && g.rig
+                    .iter()
+                    .any(|p| p.uid == target && !p.id.card().has_subtype("trojan"))
+                && !run.trash_on_end.contains(&target)
+            {
+                run.trash_on_end.push(target);
+            }
+            Ok(())
+        }
         After::ChargeInstalled { source, target } => {
             if g.rig.iter().any(|p| p.uid == target && p.power > 0) {
                 interrupt(g, Pending::ChargeInstalled { source, target })?;
             }
             Ok(())
         }
+        After::ShuffleHeld => super::set_aside::shuffle(g),
         After::CountAccess => {
             if run::remaining(g) >= 2 {
                 notify(g, Event::RdMultiAccess)?;
@@ -134,13 +148,10 @@ pub(super) fn charge(g: &mut Game, source: Uid, optional: bool) -> Result<()> {
 }
 
 fn add_power(g: &mut Game, uid: Uid) -> Result<()> {
-    let p = g
-        .rig
-        .iter_mut()
-        .find(|p| p.uid == uid && p.power > 0)
-        .ok_or(INVALID)?;
-    p.power = p.power.checked_add(1).ok_or(INVALID)?;
-    Ok(())
+    if !g.rig.iter().any(|p| p.uid == uid && p.power > 0) {
+        return Err(INVALID);
+    }
+    g.add_power(uid, 1)
 }
 
 /// Resolve all optional counter spends before checking any abilities
@@ -149,6 +160,12 @@ pub fn rd_access(g: &mut Game) -> Result<()> {
     g.queue.push(Task::RunnerAfter(After::CountAccess));
     notify(g, Event::RdAccessCount)?;
     notify(g, Event::RdBreach)
+}
+
+fn numbered_access(g: &Game, uid: Uid) -> bool {
+    g.piece(uid)
+        .and_then(|p| definition(p.id)?.access_amounts)
+        .is_some()
 }
 
 pub(super) fn access(g: &mut Game, source: Uid, limit: u8) -> Result<()> {
@@ -188,6 +205,32 @@ pub(super) fn shuffle_copy(g: &mut Game, source: Uid) -> Result<()> {
     interrupt(g, Pending::ShuffleCopy { source })
 }
 
+pub(crate) fn heap_installable(g: &Game, uid: Uid) -> bool {
+    g.runner.clicks > 0
+        && g.runner.discard.iter().any(|p| {
+            p.uid == uid && install::eligible(g, p) && install::cost(g, p) <= pay::install(g, p.id)
+        })
+}
+
+pub(crate) fn install_from_trash(
+    g: &mut Game,
+    source: Uid,
+    mut candidates: Vec<Uid>,
+    discount: i16,
+) -> Result<()> {
+    g.runner_state.install_discount = discount;
+    candidates.retain(|uid| {
+        g.runner.discard.iter().any(|p| {
+            p.uid == *uid && install::eligible(g, p) && install::cost(g, p) <= pay::install(g, p.id)
+        })
+    });
+    if candidates.is_empty() {
+        g.runner_state.install_discount = 0;
+        return Ok(());
+    }
+    interrupt(g, Pending::HeapBatch { source, candidates })
+}
+
 pub(super) fn install_from_heap(g: &mut Game, source: Uid) -> Result<()> {
     let terms = g
         .piece(source)
@@ -221,7 +264,21 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             out.extend(matching_copies(g, *source).map(pick));
             out.push(Action::Runner(Choice::Pass));
         }
+        Pending::InstallFromHeap { source } => {
+            if heap_installable(g, *source) {
+                out.push(Action::Runner(Choice::Confirm(true)));
+            }
+            out.push(Action::Runner(Choice::Confirm(false)));
+        }
         Pending::HeapProgram { .. } => out.extend(heap_programs(g).map(pick)),
+        Pending::HeapBatch { candidates, .. } => {
+            out.extend(
+                candidates
+                    .iter()
+                    .map(|uid| Action::Runner(Choice::Pick(*uid))),
+            );
+            out.push(Action::Runner(Choice::Pass));
+        }
         Pending::ProgramSearch { .. } => {
             let mut eligible = programs(g).collect::<Vec<_>>();
             eligible.sort_by_key(|p| p.id.name());
@@ -234,7 +291,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 out.push(Action::Runner(Choice::Pass));
             }
         }
-        Pending::AccessPower { cost, .. } if *cost > 1 => {
+        Pending::AccessPower { source, cost } if *cost > 1 || numbered_access(g, *source) => {
             out.extend((0..=i16::from(*cost)).map(|n| Action::Runner(Choice::Amount(n))));
         }
         Pending::AccessPower { cost, .. } if *cost > 0 => {
@@ -275,8 +332,30 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)
         }
         (Pending::ShuffleCopy { .. }, Choice::Pass) => finish(g),
-        (Pending::HeapProgram { .. }, Choice::Pick(uid)) => {
-            if !heap_programs(g).any(|p| p.uid == *uid) {
+        (Pending::InstallFromHeap { .. }, Choice::Confirm(false)) => finish(g),
+        (Pending::InstallFromHeap { source }, Choice::Confirm(true))
+            if heap_installable(g, source) =>
+        {
+            let piece = g.take(source)?;
+            g.runner.clicks -= 1;
+            g.runner_state.heap_install = Some(source);
+            install::begin(g, piece)
+        }
+        (Pending::HeapBatch { .. }, Choice::Pass) => {
+            g.runner_state.install_discount = 0;
+            finish(g)
+        }
+        (
+            pending @ (Pending::HeapProgram { .. } | Pending::HeapBatch { .. }),
+            Choice::Pick(uid),
+        ) => {
+            let valid = match pending {
+                Pending::HeapBatch { candidates, .. } => {
+                    candidates.contains(uid) && g.runner.discard.iter().any(|p| p.uid == *uid)
+                }
+                _ => heap_programs(g).any(|p| p.uid == *uid),
+            };
+            if !valid {
                 return Err(INVALID);
             }
             let piece = g.take(*uid)?;
@@ -307,13 +386,15 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)
         }
         (Pending::AccessPower { source, cost }, Choice::Amount(n))
-            if cost > 1 && (0..=i16::from(cost)).contains(n) =>
+            if (cost > 1 || numbered_access(g, source)) && (0..=i16::from(cost)).contains(n) =>
         {
             g.piece_mut(source).ok_or(INVALID)?.spend_power(*n as u8)?;
             run::extra_access(g, *n as usize)?;
             finish(g)
         }
-        (Pending::AccessPower { source, cost }, Choice::Confirm(yes)) if cost <= 1 => {
+        (Pending::AccessPower { source, cost }, Choice::Confirm(yes))
+            if cost <= 1 && !numbered_access(g, source) =>
+        {
             if *yes {
                 let p = g.piece_mut(source).ok_or(INVALID)?;
                 p.spend_power(cost)?;

@@ -41,23 +41,43 @@ pub(crate) fn sources<'a>(
     g: &'a Game,
     site: &'a crate::Server,
 ) -> impl Iterator<Item = (crate::PrintId, Price)> + 'a {
-    site.root
-        .iter()
-        .filter(|p| p.rezzed && !g.suppressed(p.uid))
-        .filter_map(|p| {
-            let mut price = Price::default();
-            for modifier in definition(p.id)?.modifiers {
-                if let Modifier::RunTollPerPower { credits, clicks } = modifier {
-                    price.add(Price {
-                        credits: p.power.saturating_mul(*credits),
-                        clicks: u8::try_from(p.power)
-                            .unwrap_or(u8::MAX)
-                            .saturating_mul(*clicks),
-                    });
+    let identity = &g.corp.identity;
+    let identity_fees = definition(identity.id)
+        .into_iter()
+        .flat_map(|d| d.modifiers)
+        .filter_map(move |m| {
+            let Modifier::RunTax { hq, remote } = m else {
+                return None;
+            };
+            let credits = if identity.face == 0 && site.id == "hq" {
+                *hq
+            } else if identity.face != 0 && !central(&site.id) {
+                *remote
+            } else {
+                return None;
+            };
+            (credits > 0 && !g.suppressed(identity.uid))
+                .then_some((identity.id, Price { credits, clicks: 0 }))
+        });
+    identity_fees.chain(
+        site.root
+            .iter()
+            .filter(|p| p.rezzed && !g.suppressed(p.uid))
+            .filter_map(|p| {
+                let mut price = Price::default();
+                for modifier in definition(p.id)?.modifiers {
+                    if let Modifier::RunTollPerPower { credits, clicks } = modifier {
+                        price.add(Price {
+                            credits: p.power.saturating_mul(*credits),
+                            clicks: u8::try_from(p.power)
+                                .unwrap_or(u8::MAX)
+                                .saturating_mul(*clicks),
+                        });
+                    }
                 }
-            }
-            (!price.free()).then_some((p.id, price))
-        })
+                (!price.free()).then_some((p.id, price))
+            }),
+    )
 }
 
 pub(crate) fn quote(g: &Game, site: &crate::Server) -> Price {

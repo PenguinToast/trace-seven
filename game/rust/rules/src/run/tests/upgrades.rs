@@ -250,3 +250,280 @@ fn a_public_agenda_earns_only_the_first_advance_bonus_and_spends_for_another_ser
     assert_eq!(g.runner.hand.len(), hand - 1);
     assert_eq!(g.piece(target).unwrap().advancement, 1);
 }
+
+#[test]
+fn run_initiation_charges_precede_bad_publicity_and_repeat_after_paying_for_the_event() {
+    use crate::runner::Choice as Pick;
+    let mut g = table();
+    g.bad_pub = 3;
+    let cold = install(&mut g, "cold_site_server");
+    g.piece_mut(cold).unwrap().power = 2;
+    g.runner.clicks = 2;
+    let run = Action::Run("hq".into());
+    assert!(!g.actions().contains(&run));
+    g.runner.clicks = 3;
+    g.runner.credits = 1;
+    assert!(!g.actions().contains(&run));
+    assert!(g.actions().contains(&Action::Run("rd".into())));
+    let event = g.runner.hand[0].uid;
+    let mut denied = restore(&g);
+    start(&mut denied, "hq", Some(event), trace7_cards::Run::ANY).unwrap();
+    assert_eq!(denied.actions(), [Action::Runner(Pick::Pass)]);
+    denied.apply(Action::Runner(Pick::Pass)).unwrap();
+    assert!(denied.run.is_none());
+    assert_eq!(denied.runner.credits, 1);
+
+    g.runner.credits = 2;
+    let terms = crate::view::action(&g, &run);
+    assert_eq!(terms["clickCost"], 3);
+    assert_eq!(terms["creditCost"], 2);
+    let mut chosen = restore(&g);
+    start(&mut chosen, "hq", Some(event), trace7_cards::Run::ANY).unwrap();
+    let mut accepted = restore(&chosen);
+    chosen.apply(Action::Runner(Pick::Confirm(false))).unwrap();
+    assert!(chosen.run.is_none());
+    assert_eq!(chosen.runner.clicks, 3);
+    accepted.apply(Action::Runner(Pick::Confirm(true))).unwrap();
+    assert_eq!(accepted.runner.credits, 0);
+    assert_eq!(accepted.runner.clicks, 1);
+    assert_eq!(active(&accepted).unwrap().credits, 3);
+    g.apply(run).unwrap();
+    assert_eq!(g.runner.clicks, 0);
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(active(&g).unwrap().credits, 3);
+}
+
+#[test]
+fn successful_centrals_remove_one_counter_from_each_active_toll_in_any_root() {
+    let mut g = table();
+    let service = roots::remote(&mut g, "remote1", &[("reduced_service", true)])[0];
+    let credits = g.corp.credits;
+    g.trigger(service, crate::Event::Rezzed).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Amount(2),
+    ))
+    .unwrap();
+    assert_eq!(g.corp.credits, credits - 2);
+    let fee = |g: &Game| fees::quote(g, g.server("remote1").unwrap()).credits;
+    assert_eq!(fee(&g), 4);
+    let mut g = restore(&g);
+    run_hq(&mut g);
+    pass(&mut g, Window::Access);
+    assert_eq!(fee(&g), 2);
+}
+
+#[test]
+fn moving_a_grid_offers_only_the_first_advancement_and_transfers_the_strength_bonus() {
+    use crate::corp_extra::orders::Choice as Move;
+    let mut g = table();
+    let grid = install(&mut g, "isaac_liberdade");
+    let old = install(&mut g, "palisade");
+    g.piece_mut(old).unwrap().advancement = 1;
+    let [fresh, advanced] =
+        roots::remote(&mut g, "remote1", &[("palisade", true), ("palisade", true)])[..]
+    else {
+        unreachable!()
+    };
+    g.piece_mut(advanced).unwrap().advancement = 1;
+    let old_strength = strength(&g, old).unwrap();
+    let new_strength = strength(&g, fresh).unwrap();
+    g.trigger(grid, crate::Event::TurnEnded).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::CorpChoice(Move::MoveTo("remote1".into())))
+        .unwrap();
+    assert_eq!(strength(&g, old), Some(old_strength - 2));
+    assert_eq!(strength(&g, advanced), Some(new_strength + 2));
+    assert_eq!(g.actions(), [Action::Select(fresh), Action::Answer(false)]);
+    let mut g = restore(&g);
+    g.apply(Action::Select(fresh)).unwrap();
+    assert_eq!(strength(&g, fresh), Some(new_strength + 2));
+}
+
+#[test]
+fn access_payments_return_to_the_proper_seat_and_prevention_consumes_all_remaining_clicks() {
+    let mut g = table();
+    let uid = roots::remote(&mut g, "remote1", &[("mr_hendrik", false)])[0];
+    let pool = g.corp.credits;
+    g.apply(Action::Run("remote1".into())).unwrap();
+    pass(&mut g, Window::Access);
+    assert_eq!(g.side, Corp);
+    assert_eq!(active(&g).unwrap().access, Some(uid));
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.corp.credits, pool - 2);
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(decline.runner.core, 1);
+    assert!(decline.runner.clicks > 0);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.core, 0);
+    assert_eq!(g.runner.clicks, 0);
+}
+
+#[test]
+fn a_rezzed_purge_upgrade_damages_even_when_the_optional_purge_is_declined() {
+    let mut g = table();
+    let virus = install(&mut g, "fermenter");
+    g.piece_mut(virus).unwrap().virus = 2;
+    roots::remote(&mut g, "remote1", &[("mavirus", true)]);
+    g.apply(Action::Run("remote1".into())).unwrap();
+    pass(&mut g, Window::Access);
+    let hand = g.runner.hand.len();
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(decline.piece(virus).unwrap().virus, 2);
+    assert_eq!(decline.runner.hand.len(), hand - 1);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.piece(virus).unwrap().virus, 0);
+    assert_eq!(g.runner.hand.len(), hand - 1);
+}
+
+#[test]
+fn random_grip_cost_is_paid_once_per_access_before_tools_and_kept_for_the_later_steal() {
+    let mut g = table();
+    for p in &mut g.corp.hand {
+        p.id = id("offworld_office").unwrap();
+    }
+    let daniela = install(&mut g, "daniela_jorge_inacio");
+    let tool = install(&mut g, "carnivore");
+    run_hq(&mut g);
+    pass(&mut g, Window::SelectAccess);
+    g.apply(Encounter(Choice::Root(daniela))).unwrap();
+    let ability = Encounter(Choice::TrashWithGrip {
+        uid: tool,
+        count: 2,
+    });
+    let mut short = g.clone();
+    short.runner.hand.truncate(1);
+    assert_eq!(short.actions(), [Encounter(Choice::Leave)]);
+    assert!(
+        short
+            .trash_shortfall(id("daniela_jorge_inacio").unwrap())
+            .is_some()
+    );
+    assert!(view(&short, Corp, &[])["pickHint"].is_null());
+    let mut choose = restore(&g);
+    let before = choose.runner.deck.len();
+    choose.apply(ability).unwrap();
+    assert_eq!(choose.runner.hand.len(), 3);
+    assert_eq!(choose.runner.deck.len(), before + 2);
+    for _ in 0..2 {
+        let uid = choose
+            .runner
+            .hand
+            .iter()
+            .map(|p| p.uid)
+            .find(|uid| choose.actions().contains(&Action::Select(*uid)))
+            .unwrap();
+        choose.apply(Action::Select(uid)).unwrap();
+    }
+    assert_eq!(choose.runner.hand.len(), 1);
+    assert!(!choose.actions().contains(&Encounter(Choice::Steal)));
+    assert!(
+        choose
+            .steal_shortfall(id("offworld_office").unwrap())
+            .is_some()
+    );
+
+    let trash = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Trash(_))))
+        .unwrap();
+    g.apply(trash).unwrap();
+    assert_eq!(g.runner.hand.len(), 3);
+    let mut resumed = restore(&g);
+    for game in [&mut g, &mut resumed] {
+        game.apply(Encounter(Choice::Steal)).unwrap();
+        assert_eq!(game.runner.hand.len(), 1);
+        assert_eq!(game.runner.deck.len(), before + 4);
+    }
+    assert_eq!(
+        g.runner.deck.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        resumed
+            .runner
+            .deck
+            .iter()
+            .map(|p| p.uid)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn suppressed_success_still_breaches_and_only_the_limiting_upgrade_is_exempt() {
+    let mut g = table();
+    let flagship = install(&mut g, "flagship");
+    let other = install(&mut g, "hokusai_grid");
+    let before = g.runner.hand.len();
+    run_hq(&mut g);
+    pass(&mut g, Window::SelectAccess);
+    assert!(g.successful.is_empty());
+    assert_eq!(g.runner.hand.len(), before);
+    assert!(g.actions().contains(&Encounter(Choice::Central)));
+    let mut first = restore(&g);
+    first.apply(Encounter(Choice::Root(other))).unwrap();
+    first.apply(Encounter(Choice::Leave)).unwrap();
+    assert_eq!(active(&first).unwrap().access, Some(flagship));
+    first.apply(Encounter(Choice::Leave)).unwrap();
+    assert!(first.run.is_none());
+
+    g.apply(Encounter(Choice::Root(flagship))).unwrap();
+    let trash = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Trash(_))))
+        .unwrap();
+    g.apply(trash).unwrap();
+    let mut g = restore(&g);
+    assert!(g.actions().contains(&Encounter(Choice::Central)));
+    g.apply(Encounter(Choice::Root(other))).unwrap();
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    assert!(g.run.is_none());
+}
+
+#[test]
+fn selecting_another_root_for_advancement_pays_the_cost_and_preserves_server_scope() {
+    let mut g = table();
+    g.side = Corp;
+    g.active = Corp;
+    g.corp.clicks = 3;
+    let roots = roots::remote(
+        &mut g,
+        "remote1",
+        &[
+            ("calibration_testing", true),
+            ("vladisibirsk_city_grid", true),
+            ("offworld_office", false),
+        ],
+    );
+    let _ = roots::remote(&mut g, "remote2", &[("offworld_office", false)]);
+    let agenda = roots[2];
+    let grid = roots[1];
+    let source = roots[0];
+    g.phase = Phase::Response;
+    let pay = Action::Ability {
+        uid: grid,
+        index: 0,
+    };
+    g.piece_mut(grid).unwrap().advancement = 1;
+    assert!(!g.actions().contains(&pay));
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.actions(), [Action::Select(grid), Action::Select(agenda)]);
+    let mut g = restore(&g);
+    g.apply(Action::Select(grid)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == source));
+    assert_eq!(g.piece(grid).unwrap().advancement, 2);
+    g.apply(pay.clone()).unwrap();
+    if g.actions() == [Action::Select(agenda)] {
+        g.apply(Action::Select(agenda)).unwrap();
+    }
+    assert_eq!(g.piece(grid).unwrap().advancement, 0);
+    assert_eq!(g.piece(agenda).unwrap().advancement, 2);
+    g.piece_mut(grid).unwrap().advancement = 2;
+    assert!(!g.actions().contains(&pay));
+}

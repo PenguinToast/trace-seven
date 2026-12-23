@@ -5,6 +5,21 @@ use crate::shared::prelude::*;
 
 const SWAP_DISCOUNT: i16 = 3;
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "devil_charm",
+        &Definition {
+            triggers: &[when(Event::EncounteredIce, |_| Decision::Choose(Choice {
+                side: Side::Runner,
+                prompt: Prompt::Message(Source("Remove {0} to reduce ice strength by 6 this run?")),
+                yes: Branch::new(Label::Answer, |g| {
+                    g.remove_from_game()?;
+                    g.change_ice_strength(-6)
+                }),
+                no: Branch::new(Label::Answer, |_| Ok(())),
+            }))],
+            ..Definition::EMPTY
+        },
+    ),
     ("keiko", &Definition {
         modifiers: &[Modifier::Memory(2),Modifier::CompanionReward],
         turn_limits: &[TurnLimit::new("Companion credit", Usage::Companion)],

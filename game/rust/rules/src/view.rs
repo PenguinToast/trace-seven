@@ -67,6 +67,7 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
         v["mission"] = mission;
     }
     if !g.runner_state.marked_ice.is_empty()
+        || g.secret_server.is_some()
         || g.run.as_ref().is_some_and(|r| !r.card_types.is_empty())
     {
         let mut choices = Vec::new();
@@ -127,6 +128,15 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
                     "value":value.text,"valueMessage":value.fields}));
             }
         }
+        if seat == Side::Corp
+            && let Some(central) = g.secret_server
+            && let Some(trace7_cards::orders::Rule::SecretCentral { hint, .. }) =
+                definition(g.corp.identity.id).and_then(|d| d.order_rule)
+        {
+            let p = &g.corp.identity;
+            choices.push(json!({"source":g.handle(p), "id":p.id,
+                "server":central.id(), "effect":hint, "effectMessage":msg(hint).fields}));
+        }
         if !choices.is_empty() {
             v["choices"] = choices.into();
         }
@@ -185,7 +195,7 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
             v["centralRuns"] = Value::Array(
                 ["hq", "rd", "archives"]
                     .iter()
-                    .filter(|k| g.successful.iter().any(|s| s == **k))
+                    .filter(|k| g.successful.servers().iter().any(|s| s == **k))
                     .map(|k| (*k).into())
                     .collect(),
             );

@@ -102,7 +102,7 @@ fn remote_cost_is_paid_only_once_and_the_root_is_blank_through_rez_and_success()
         g.apply(Continue).unwrap();
     }
     assert!(g.run.is_none());
-    assert_eq!(g.successful, ["remote1"]);
+    assert_eq!(g.successful.servers(), ["remote1"]);
     assert!(g.server("remote1").is_none());
     assert!(g.trashed_corp_this_turn);
     assert_eq!(
@@ -145,7 +145,7 @@ fn prevented_trash_does_not_restore_an_access_ability() {
     let mut g = restore(&g);
     let grip = g.runner.hand.len();
     pass(&mut g, Window::Access);
-    assert_eq!(g.successful, ["remote1"]);
+    assert_eq!(g.successful.servers(), ["remote1"]);
     assert_eq!(g.runner.hand.len(), grip);
     assert_eq!(g.server("remote1").unwrap().root[0].uid, root);
     assert!(!g.trashed_corp_this_turn);

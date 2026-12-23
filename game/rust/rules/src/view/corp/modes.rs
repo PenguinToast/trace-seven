@@ -5,6 +5,7 @@ use crate::corp_extra::orders::{
     install,
     modes::{limit, menu, visible},
 };
+use crate::view::message::draw_warning;
 use trace7_cards::{
     ability::Text,
     orders::modes::{
@@ -15,6 +16,7 @@ use trace7_cards::{
 
 fn label(benefit: Benefit, source: &Piece) -> Message {
     match benefit {
+        Labeled(text, _) => Message::from_text(text, Some(source.id)),
         Credits(n) => number("Gain {0}₡", n),
         Draw(1) => msg("Draw 1 card"),
         Draw(n) => number("Draw {0} cards", n),
@@ -59,6 +61,9 @@ pub(super) fn choice(g: &Game, index: u8) -> Value {
     else {
         return Value::Null;
     };
+    if matches!(benefit, Labeled(..)) {
+        return label(benefit, source).action("choice");
+    }
     let mut row = encounter::mode(label(benefit, source), id);
     let effect = &row["labelMessage"];
     row["terms"] = match benefit {
@@ -71,18 +76,6 @@ pub(super) fn choice(g: &Game, index: u8) -> Value {
 }
 
 fn warning(g: &Game, menu: &'static Menu, benefit: Benefit) -> Option<Message> {
-    let draw = |n: u8| {
-        (g.corp.deck.len() < usize::from(n)).then(|| {
-            Message::from_text(
-                Text::Numbers(
-                    "{0} left in R&D · drawing {1} risks defeat",
-                    g.corp.deck.len() as i32,
-                    i32::from(n),
-                ),
-                None,
-            )
-        })
-    };
     match benefit {
         Install { empty, .. }
             if !g.corp.hand.iter().any(|p| {
@@ -93,8 +86,8 @@ fn warning(g: &Game, menu: &'static Menu, benefit: Benefit) -> Option<Message> {
         {
             Some(msg(empty))
         }
-        Draw(n) => draw(n),
-        DrawThenShuffle(_) => draw(1),
+        Draw(n) => draw_warning(g, n),
+        DrawThenShuffle(_) => draw_warning(g, 1),
         Advance(_)
             if !g
                 .installed()
@@ -121,6 +114,12 @@ pub(super) fn prompt(g: &Game, v: &mut Value, source: &Piece, progress: Progress
     }).collect::<Vec<_>>();
     v["effectChoices"] = json!({"step":progress.step(),"rows":rows});
     let (limit, prompt) = match (menu.count, progress) {
+        (Count::One, _) => {
+            if let Some(object) = v.as_object_mut() {
+                object.remove("effectChoices");
+            }
+            return printed(source.id);
+        }
         (Count::MoreIfOnlyAsset { one, many, .. }, _) => {
             let count = limit(g, source.uid, progress).unwrap_or(1);
             let prompt = if count == 1 {

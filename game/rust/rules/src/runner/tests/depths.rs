@@ -310,3 +310,82 @@ fn even_a_free_forced_install_reviews_an_existing_console_before_replacement() {
     g.apply(pick).unwrap();
     assert!(g.runner.discard.iter().any(|p| p.uid == old));
 }
+
+#[test]
+fn a_charge_and_an_equipment_install_can_both_finish_the_same_payout() {
+    let mut g = table();
+    let source = install(&mut g, "environmental_testing");
+    install(&mut g, "daeg_first_net_cat");
+    let credits = g.runner.credits;
+    g.add_power(source, 3).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.credits, credits);
+
+    let mut charged = restore(&g);
+    notify(&mut charged, Event::Stolen).unwrap();
+    charged.settle().unwrap();
+    let mut charged = restore(&charged);
+    charged.apply(Pick(Choice::Pick(source))).unwrap();
+    assert_eq!(charged.runner.credits, credits + 9);
+
+    play(&mut g, "t400_memory_diamond");
+    let cost = id("t400_memory_diamond").unwrap().card().cost.unwrap();
+    assert_eq!(g.runner.credits, credits - cost + 9);
+    for state in [g, charged] {
+        assert!(state.runner.discard.iter().any(|p| p.uid == source));
+    }
+}
+
+#[test]
+fn first_spend_from_an_installed_card_earns_a_single_optional_access() {
+    let mut g = table();
+    let twinning = install(&mut g, "the_twinning");
+    let companion = install(&mut g, "mystic_maemi");
+    g.piece_mut(companion).unwrap().credits = 2;
+    g.runner.credits = 0;
+    for _ in 0..2 {
+        pay::event_pay(&mut g, 1).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.piece(twinning).unwrap().power, 1);
+    }
+    for server in ["hq", "rd"] {
+        let mut run = restore(&g);
+        run.apply(Action::Run(server.into())).unwrap();
+        pass_run(&mut run);
+        assert_eq!(
+            run.actions(),
+            [Pick(Choice::Amount(0)), Pick(Choice::Amount(1))]
+        );
+        let mut run = restore(&run);
+        run.apply(Pick(Choice::Amount(1))).unwrap();
+        assert_eq!(run.piece(twinning).unwrap().power, 0);
+        assert_eq!(run.run.as_ref().unwrap().total, 2);
+    }
+}
+
+#[test]
+fn first_run_on_mark_consumes_the_payout_even_if_it_fails() {
+    let mut g = table();
+    install(&mut g, "info_bounty");
+    g.runner_state.mark = Some("hq".into());
+    let before = g.runner.credits;
+    for blocked in [true, false] {
+        let mut branch = g.clone();
+        if blocked {
+            install(&mut branch, "palisade");
+        }
+        branch.apply(Action::Run("hq".into())).unwrap();
+        pass_run(&mut branch);
+        let expected = before + if blocked { 0 } else { 2 };
+        assert_eq!(branch.runner.credits, expected);
+        advance(&mut branch);
+        if blocked {
+            branch.server_mut("hq").unwrap().ice[0].rezzed = false;
+            branch.corp.credits = 0;
+        }
+        let mut second = restore(&branch);
+        second.apply(Action::Run("hq".into())).unwrap();
+        pass_run(&mut second);
+        assert_eq!(second.runner.credits, expected);
+    }
+}

@@ -2,7 +2,7 @@ export const sides = ['corp', 'runner']
 const fields = [
   'side', 'turn', 'active', 'decision', 'phase', 'window', 'winner', 'winCondition',
   'corp', 'runner', 'servers', 'rig', 'actions', 'focus', 'prompt', 'promptMessage',
-  'earlyChoice', 'traceBid', 'reaction', 'run', 'runSource', 'accessing', 'centralRuns', 'successfulRun', 'lastSuccessfulRun',
+  'earlyChoice', 'effectChoices', 'traceBid', 'reaction', 'run', 'runSource', 'accessing', 'centralRuns', 'successfulRun', 'lastSuccessfulRun',
   'manualWindows', 'manualFunding', 'holding', 'stops', 'reviewPrograms', 'programInstall',
   'pickHint', 'pickHintMessage', 'funding', 'naming', 'puzzleCount', 'heist',
 ]

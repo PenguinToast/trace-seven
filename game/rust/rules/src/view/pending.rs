@@ -140,7 +140,9 @@ fn current_reaction(g: &Game, seat: Side, v: &mut Value) {
             }
             return;
         }
-        Effect::RunnerPile(trace7_cards::selection::RunnerPile::RecoverOne) => {
+        Effect::ClickToBypass
+        | Effect::FollowUpRun
+        | Effect::RunnerPile(trace7_cards::selection::RunnerPile::RecoverOne) => {
             if let Some(p) = g.runner.resolving.iter().find(|p| p.uid == prompt.source) {
                 v["reaction"] = json!({"source":p.id.name()});
             }
@@ -170,10 +172,12 @@ fn current_reaction(g: &Game, seat: Side, v: &mut Value) {
                 .chain(&g.runner.scored)
                 .chain(g.corp.discard.iter().filter(|_| prompt.event.is_some()))
                 .chain(g.rig.iter().filter(|_| {
-                    matches!(
-                        prompt.effect,
-                        Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)
-                    )
+                    (prompt.event == Some(crate::Event::TurnStarted)
+                        && prompt.owner == Side::Runner)
+                        || matches!(
+                            prompt.effect,
+                            Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)
+                        )
                 }));
             if let Some(source) = public.find(|p| p.uid == prompt.source && (p.faceup || p.rezzed))
             {
@@ -319,6 +323,23 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             return row;
         }
+        Some(Effect::RehostTrojan) => {
+            let mut row = target(g, p, "select", "");
+            row["pickVerb"] = "Move".into();
+            row["pickVerbMessage"] = msg("Move").fields;
+            return row;
+        }
+        Some(Effect::ChooseHost(_)) => return target(g, p, "select", "hostOnIce"),
+        Some(Effect::Aside(trace7_cards::selection::Aside::Pick)) => {
+            let mut row = target(g, p, "select", "");
+            row["pickVerb"] = "Access".into();
+            row["pickVerbMessage"] = msg("Access").fields;
+            row["pickByTitle"] = true.into();
+            return row;
+        }
+        Some(Effect::Aside(trace7_cards::selection::Aside::Grip)) => {
+            return target(g, p, "select", "trash");
+        }
         Some(Effect::RunnerPile(rule)) => return pile::option(g, p, rule),
         Some(Effect::ToGrip(rule)) => {
             let mut row = target(g, p, "select", "");
@@ -428,6 +449,22 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 target: trace7_cards::orders::Placement::AdvanceableIce,
                 ..
             }) => "",
+            CorpEffect::Orders(AdvanceLocal)
+                if g.prompt
+                    .and_then(|p| g.piece(p.source))
+                    .and_then(|p| definition(p.id))
+                    .is_some_and(|d| {
+                        matches!(
+                            d.order_rule,
+                            Some(trace7_cards::orders::Rule::AdvanceLocal {
+                                targets: trace7_cards::orders::LocalCards::OtherRoot,
+                                ..
+                            })
+                        )
+                    }) =>
+            {
+                ""
+            }
             CorpEffect::Orders(AdvanceLocal | Place(_) | PlaceOn { .. } | Distribute(_)) => {
                 "advance"
             }
@@ -563,7 +600,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
         },
         Some(Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)) => "discard",
         Some(Effect::AdvancePrevious(_)) => "advance",
-        Some(Effect::TrashProgramOrHardware) => "trash",
+        Some(Effect::TrashAsCost(_) | Effect::TrashProgramOrHardware) => "trash",
         Some(Effect::OptionalRezIce | Effect::SelectRezIce(_) | Effect::RezFree) => "",
         _ => match g.run.as_ref().map(|r| r.phase) {
             Some(run::Window::OtherRoot) => "access",
@@ -630,7 +667,7 @@ impl Board<'_> {
     pub fn decision(&self, v: &mut Value) {
         let g = self.g;
         match g.phase {
-            Phase::Start => {
+            Phase::Start | Phase::End => {
                 if let Some(q) = g.start_question()
                     && let Some(p) = g.piece(q.source)
                 {
@@ -683,10 +720,18 @@ impl Board<'_> {
                         return;
                     }
                     let source = match prompt.effect {
+                        Effect::OfferTopToGrip(top) => {
+                            g.runner.deck.first().filter(|p| p.uid == top)
+                        }
+                        Effect::Corp(CorpEffect::Orders(
+                            trace7_cards::Orders::TrashTopToRecover,
+                        )) => g.corp.deck.first(),
                         Effect::Trace(bid) if bid.row.is_none() => None,
+                        Effect::Aside(_) => None,
+                        Effect::RehostTrojan | Effect::ChooseHost(_) => None,
                         Effect::RunnerPile(rule) if !pile::focus(rule) => None,
                         Effect::Corp(CorpEffect::ToHq(trace7_cards::orders::Search::Recover)) => {
-                            None
+                            (prompt.source == g.corp.identity.uid).then_some(&g.corp.identity)
                         }
                         Effect::Corp(CorpEffect::SelectCards(
                             trace7_cards::Selection::TopOfDeck,
@@ -807,6 +852,77 @@ impl Board<'_> {
                                 }),
                             )
                         }
+                        Effect::FollowUpRun
+                            if g.follow_up_target() == Some(trace7_cards::Target::Rd) =>
+                        {
+                            msg("Run R&D again?")
+                        }
+                        Effect::FollowUpRun => {
+                            let Some(p) = source else {
+                                return;
+                            };
+                            let key = "Run a remote server? {0} has {1}₡ left.";
+                            let label = printed(p.id);
+                            Message {
+                                text: key
+                                    .replace("{0}", &label.text)
+                                    .replace("{1}", &p.credits.to_string()),
+                                fields: json!({"key":key,"args":{"0":label.fields,"1":p.credits}}),
+                            }
+                        }
+                        Effect::OfferTopToGrip(_) => {
+                            let Some(p) = source else { return };
+                            nested("Reveal {0} and add it to your grip?", printed(p.id))
+                        }
+                        Effect::PreventEncounter(_) => {
+                            let Some(ice) = g
+                                .run
+                                .as_ref()
+                                .and_then(|r| r.ice)
+                                .and_then(|uid| g.piece(uid))
+                            else {
+                                return;
+                            };
+                            let key = "Prevent the encounter ability on {0}? {1}";
+                            let name = printed(ice.id);
+                            let note = msg("This does not break subroutines.");
+                            Message {
+                                text: key.replace("{0}", &name.text).replace("{1}", &note.text),
+                                fields: json!({"key":key, "args":{"0":name.fields, "1":note.fields}}),
+                            }
+                        }
+                        Effect::ClickToBypass => {
+                            let Some((_, key)) =
+                                g.run_bypass().and_then(|limit| limit.click_prompt)
+                            else {
+                                return;
+                            };
+                            let Some(ice) = g
+                                .run
+                                .as_ref()
+                                .and_then(|r| r.ice)
+                                .and_then(|uid| g.piece(uid))
+                            else {
+                                return;
+                            };
+                            nested(key, printed(ice.id))
+                        }
+                        Effect::RehostTrojan => {
+                            let Some(run) = g.run.as_ref() else {
+                                return;
+                            };
+                            let hint = msg("Then choose its host. The trojan keeps its counters.");
+                            v["pickHint"] = hint.text.into();
+                            v["pickHintMessage"] = hint.fields;
+                            nested("Move a trojan to ice on {0}", server(&run.server))
+                        }
+                        Effect::ChooseHost(uid) => {
+                            let Some(p) = g.piece(uid) else {
+                                return;
+                            };
+                            nested("Host {0} on which ice?", printed(p.id))
+                        }
+                        Effect::Aside(step) => self.aside_prompt(v, step),
                         Effect::RunnerPile(rule) => pile::prompt(g, v, prompt.source, rule),
                         Effect::ToGrip(rule) => {
                             use trace7_cards::selection::ToGrip::*;
@@ -846,6 +962,9 @@ impl Board<'_> {
                         Effect::Corp(effect) => corp::prompt(g, v, effect, source),
                         Effect::Resolve(event) => behavior::question(g, prompt.source, event, v),
                         Effect::AdvancePrevious(_) => msg("Place 2 advancement counters"),
+                        Effect::TrashAsCost(kind) => {
+                            nested("Trash an installed {0}", msg(kind.name()))
+                        }
                         Effect::TrashProgramOrHardware => {
                             msg(trace7_cards::ice::Trash::INSTALLED.prompt())
                         }
@@ -871,7 +990,7 @@ impl Board<'_> {
 }
 
 pub(super) fn start_intent(g: &Game, seat: Side, v: &mut Value) {
-    if seat != Side::Corp {
+    if seat != g.active {
         return;
     }
     let Some(answer) = &g.start_answer else {
@@ -881,6 +1000,7 @@ pub(super) fn start_intent(g: &Game, seat: Side, v: &mut Value) {
         return;
     };
     let row = match &answer.selection {
+        Action::Runner(choice) => runner_choice(g, choice),
         Action::CorpChoice(choice) => corp::choice(g, choice),
         Action::Answer(yes) => answer
             .question
@@ -916,7 +1036,7 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
     use trace7_cards::Orders::Move;
     let mut row = msg("Decline").action("choice");
     row["mode"] = "decline".into();
-    if effect == Orders(Move) {
+    if matches!(effect, Orders(Move { optional: true })) {
         row["pickPurpose"] = "moveUpgrade".into();
     } else {
         row["defaultDecline"] = true.into();
@@ -1041,6 +1161,11 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["pickPurpose"] = "forfeit".into();
             row
         }
+        Effect::Corp(Orders(trace7_cards::Orders::TrashRevealedType)) => {
+            let mut row = msg("Decline").action("choice");
+            row["mode"] = "decline".into();
+            row
+        }
         Effect::Corp(SelectCards(TagToPreventTrash)) => actions::answer(yes),
         Effect::Corp(Orders(DrawIfBare(_))) => {
             let mut row = actions::answer(yes);
@@ -1050,6 +1175,25 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         Effect::Corp(SelectCards(JackOut { .. })) => {
             let mut row = actions::answer(yes);
             row["pickPurpose"] = "jackOut".into();
+            row
+        }
+        Effect::FollowUpRun if g.follow_up_target() == Some(trace7_cards::Target::Remote) => {
+            let mut sites = runner::targets(g, trace7_cards::Target::Remote);
+            let label = if !yes {
+                msg("Skip second run")
+            } else if let (Some(site), None) = (sites.next(), sites.next()) {
+                nested("Run {0}", server(site))
+            } else {
+                msg("Choose remote")
+            };
+            let mut row = label.action("choice");
+            row["answer"] = yes.into();
+            row
+        }
+        Effect::Aside(trace7_cards::selection::Aside::Pick) => {
+            let mut row = msg("Keep click").action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = false.into();
             row
         }
         Effect::RunnerPile(rule) => pile::decline(rule),
@@ -1073,7 +1217,24 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["defaultDecline"] = false.into();
             row
         }
-        Effect::CompanionUpkeep | Effect::Corp(OptionalTagForCredits { .. }) => {
+        Effect::PreventEncounter(n) => {
+            let last = g
+                .piece(prompt.source)
+                .is_some_and(|p| p.power == i16::from(n));
+            let mut row = msg(if !yes {
+                "Let it resolve"
+            } else if last {
+                "Spend last power · trash"
+            } else {
+                "Spend 1 power"
+            })
+            .action("choice");
+            row["answer"] = yes.into();
+            row
+        }
+        Effect::ClickToBypass
+        | Effect::CompanionUpkeep
+        | Effect::Corp(OptionalTagForCredits { .. }) => {
             let mut row = actions::answer(yes);
             row["pickPurpose"] = "optional".into();
             row
@@ -1131,7 +1292,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         Effect::OptionalRezIce
         | Effect::SelectRezIce(_)
         | Effect::Corp(
-            Orders(DerezWithSource | Move | Predict(_) | AddAgenda(_))
+            Orders(DerezWithSource | Move { optional: true } | Predict(_) | AddAgenda(_))
             | SelectCards(
                 TrashFromHq
                 | TrashOrReveal

@@ -65,6 +65,7 @@ fn allowed_guest(op: &str) -> bool {
             | "opponentNext"
             | "openMatches"
             | "matchHistory"
+            | "matchTotals"
             | "chapterAttempt"
             | "replayLink"
             | "setReplayLink"
@@ -82,11 +83,24 @@ fn allowed_guest(op: &str) -> bool {
     )
 }
 
-fn cost(op: &str) -> u32 {
+fn cost(op: &str, p: &Value) -> u32 {
     match op {
+        "puzzleAuthorPlay" if p["mode"] == "record" => {
+            let puzzle = &p["puzzle"];
+            let line = match p["line"].as_u64() {
+                Some(n @ 1..=7) => &puzzle["alternatives"][n as usize - 1],
+                _ => puzzle,
+            };
+            let count = p
+                .get("moves")
+                .unwrap_or(&line["moves"])
+                .as_array()
+                .map_or(0, Vec::len);
+            2 + (count / 20).min(20) as u32
+        }
         "solo" | "rewind" | "rematch" | "swapRematch" | "history" | "replay" | "linkedReplay" => 20,
         "followLobby" | "lobbyChat" | "spectate" | "spectatorChat" | "setPlayerPrivacy" => 5,
-        "setJoinPush" | "spectatorLog" | "publishPuzzle" | "puzzleSolution" => 20,
+        "setJoinPush" | "spectatorLog" | "publishPuzzle" | "puzzleSolution" | "matchTotals" => 20,
         "followSpectators" | "puzzles" | "communityPuzzles" | "puzzleDrafts"
         | "postPuzzleComment" => 5,
         "playerCard" | "previewPlayerCard" | "adminDirectory" | "adminSpectate" => 5,
@@ -209,6 +223,42 @@ async fn handle(
     }
 }
 
+async fn authorize_write(tx: &Transaction<'_>, who: &Identity) -> Result<()> {
+    tx.query_one("SELECT pg_advisory_xact_lock_shared(hashtextextended(current_schema() || ':account:' || $1,0))",&[&who.owner]).await?;
+    if !account::valid(tx, who).await {
+        return Err(Error::Expired);
+    }
+    Ok(())
+}
+
+pub(super) async fn opponent(
+    state: &State,
+    client: Client<'_>,
+    id: &str,
+    revision: i32,
+) -> Result<Option<Update>> {
+    let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
+    let tx = db.transaction().await?;
+    authorize_write(&tx, client.identity).await?;
+    if client.disconnected.load(Ordering::Acquire) {
+        return Err(Error::Expired);
+    }
+    let Some(update) = matches::opponent(&tx, id, &client.identity.owner, revision)
+        .await
+        .map_err(Error::Message)?
+    else {
+        return Ok(None);
+    };
+    if client.disconnected.load(Ordering::Acquire) || !account::valid(&tx, client.identity).await {
+        return Err(Error::Expired);
+    }
+    if let Some(cluster) = &state.cluster {
+        cluster.publish(&tx, &update).await?;
+    }
+    tx.commit().await?;
+    Ok(Some(update))
+}
+
 pub(super) async fn dispatch(
     state: &State,
     client: Client<'_>,
@@ -241,7 +291,7 @@ pub(super) async fn dispatch(
     if who.user.is_none() && !allowed_guest(op) {
         return Err("Sign in to use this feature.".into());
     }
-    if state.public && !state.requests.lock().unwrap().take(owner, cost(op)) {
+    if state.public && !state.requests.lock().unwrap().take(owner, cost(op, p)) {
         return Err("Too many requests. Please wait.".into());
     }
     if p.get("name")
@@ -262,6 +312,7 @@ pub(super) async fn dispatch(
                 | "puzzleSolution"
                 | "openMatches"
                 | "matchHistory"
+                | "matchTotals"
                 | "roomDefaults"
                 | "joinPushStatus"
                 | "adminDirectory"
@@ -270,6 +321,7 @@ pub(super) async fn dispatch(
                 | "communityPuzzle"
                 | "puzzleComments"
                 | "puzzleStats"
+                | "puzzleAuthorPlay"
                 | "puzzleDrafts"
                 | "puzzleDraft"
                 | "playerCard"
@@ -288,10 +340,7 @@ pub(super) async fn dispatch(
     }
     let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
     let tx = db.transaction().await?;
-    tx.query_one("SELECT pg_advisory_xact_lock_shared(hashtextextended(current_schema() || ':account:' || $1,0))",&[owner]).await?;
-    if !account::valid(&tx, who).await {
-        return Err(Error::Expired);
-    }
+    authorize_write(&tx, who).await?;
     if op == "adminCloseReport" {
         reports::require_admin(&tx, who).await?;
     }

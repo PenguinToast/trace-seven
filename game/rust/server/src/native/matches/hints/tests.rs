@@ -40,11 +40,10 @@ fn success_expires_for_carmen_but_not_last_turn_operations() {
             "hand":[{"uid":"program","id":"carmen"}]}
     });
     for (successful, price) in [(false, 5), (true, 3)] {
-        game.successful = if successful {
-            vec!["hq".into()]
-        } else {
-            Vec::new()
-        };
+        game.successful.clear();
+        if successful {
+            game.successful.push("hq".into());
+        }
         let row = &explain(&view, &game).unwrap()["program"][0];
         assert_eq!(row["reason"], short(credits(price), credits(1)));
         assert_eq!(row["terms"]["cost"]["args"]["1"], credits(price));
@@ -220,7 +219,14 @@ fn runner_payment_and_strength_use_only_disclosed_run_values() {
     assert!(explain(&view, &game).is_none());
     let top = game.corp.deck.first_mut().unwrap();
     top.id = id("nico_campaign").unwrap();
-    game.run.as_mut().unwrap().access = Some(top.uid);
+    let active = top.uid;
+    for _ in 0..16 {
+        if game.run.as_ref().and_then(|r| r.access) == Some(active) {
+            break;
+        }
+        game.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(game.run.as_ref().and_then(|r| r.access), Some(active));
     let hints = explain(&view, &game).unwrap();
     assert_eq!(hints["focus"][0]["access"], "trash");
     assert_eq!(hints["focus"][0]["reason"]["args"]["1"], 1);

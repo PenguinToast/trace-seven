@@ -1,12 +1,11 @@
-//! Private drafts only. A recording depends on its historical action menu.
+//! Drafts and immutable publications. A recording depends on its action menu.
 //! Never advance its timing or pool without replaying every branch.
 use super::*;
 use serde_json::json;
 
 const INVALID_PUZZLE: &str = "Invalid puzzle";
 const MISSING: &str = "This puzzle is no longer available.";
-const PUBLICATION_UNAVAILABLE: &str =
-    "Publishing requires puzzle solution verification, which is unavailable on this server.";
+const INCOMPLETE: &str = "Complete the puzzle and record a winning solution before sharing.";
 const CHANGED: &str = "This draft changed. Reopen it before saving.";
 pub(super) const TIMING: u64 = 11;
 pub(super) const POOL: u64 = 10;
@@ -80,6 +79,48 @@ fn normalized(p: &Value) -> Result<Value, String> {
     Ok(puzzle)
 }
 
+/// The setup has its own schema. Validate scripts against their own
+/// bounded replay reader, keeping their arrays out of the setup parser.
+pub(super) fn author_input(request: &Value) -> Result<Value, String> {
+    let mut puzzle = normalized(request)?;
+    if let Some(line) = request.get("moves").filter(|a| !a.is_null()) {
+        puzzle["moves"] = line.clone();
+    }
+    if puzzle.get("moves").is_none() {
+        puzzle["moves"] = json!([]);
+    }
+    check_format(&puzzle)?;
+    migrate(&mut puzzle);
+    Ok(puzzle)
+}
+
+fn check_format(puzzle: &Value) -> Result<(), String> {
+    let lines: Vec<_> = lines(puzzle).collect();
+    if lines.len() > 8
+        || puzzle.get("alternatives").is_some_and(|a| !a.is_array())
+        || lines.iter().any(|line| {
+            !line["moves"].as_array().is_some_and(|a| a.len() <= 300)
+                || (line.get("replies").is_some() && line.get("decisions").is_some())
+                || ["decisions", "replies"].iter().any(|k| {
+                    line.get(k)
+                        .is_some_and(|v| !v.as_array().is_some_and(|a| a.len() <= 400))
+                })
+        })
+    {
+        return Err(INVALID_PUZZLE.into());
+    }
+    let mut setup = puzzle.clone();
+    let parts = setup.as_object_mut().ok_or(INVALID_PUZZLE)?;
+    for key in ["decisions", "replies", "alternatives", "preferWhen"] {
+        parts.remove(key);
+    }
+    setup["moves"] = json!([]);
+    if !super::setup::valid(&setup) {
+        return Err(INVALID_PUZZLE.into());
+    }
+    super::super::matches::check_scripts(puzzle, false).map_err(|_| INVALID_PUZZLE.into())
+}
+
 fn validate(puzzle: &Value, old: Option<&Value>) -> Result<(), String> {
     // Reopen and edit existing descriptions without changing any private
     // position, opponent script or historical choice. Never discard a
@@ -97,12 +138,71 @@ fn validate(puzzle: &Value, old: Option<&Value>) -> Result<(), String> {
             return Ok(());
         }
     }
-    if recording(puzzle) || old.is_some_and(recording) {
-        return Err("Editing recorded puzzle lines is unavailable on this server.".into());
+    check_format(puzzle)
+}
+
+/// Lock the private row before checking its solution. A new edition has a
+/// new address and key. Visibility changes on the same edition retain its
+/// discussion, but never revive a key after it has been withdrawn.
+async fn publish(
+    tx: &Transaction<'_>,
+    id: &str,
+    row: &tokio_postgres::Row,
+    visibility: &str,
+) -> Result<(), String> {
+    let prior = row
+        .try_get::<_, Option<&str>>("edition")
+        .map_err(db_error)?;
+    let current: bool = row.try_get("current_edition").map_err(db_error)?;
+    let mut edition = None;
+    let mut key = None;
+    if visibility != "private" {
+        let definition: Value = row.try_get("definition").map_err(db_error)?;
+        if definition["title"]
+            .as_str()
+            .is_none_or(|t| t.trim().is_empty())
+        {
+            return Err("Add a title to your puzzle.".into());
+        }
+        check_format(&definition)?;
+        if listing::summary(&definition).is_none() {
+            return Err("Check the starting intel.".into());
+        }
+        super::super::matches::check_scripts(&definition, true).map_err(|_| INCOMPLETE)?;
+        edition = if current {
+            prior.map(str::to_owned)
+        } else {
+            let row = tx
+                .query_one("SELECT 'user-'||gen_random_uuid()::text", &[])
+                .await
+                .map_err(db_error)?;
+            Some(row.try_get(0).map_err(db_error)?)
+        };
+        if visibility == "link" {
+            if current {
+                key = row.try_get("link_key").map_err(db_error)?;
+            }
+            if key.is_none() {
+                key = Some(super::super::matches::random::<32>()?);
+            }
+        }
     }
-    if !super::setup::valid(puzzle) {
-        return Err(INVALID_PUZZLE.into());
+    if let Some(old) = prior
+        && edition.as_deref() != Some(old)
+    {
+        tx.execute("DELETE FROM puzzle_comments WHERE puzzle=$1", &[&old])
+            .await
+            .map_err(db_error)?;
     }
+    tx.execute(
+        "UPDATE puzzle_drafts SET published_at=CASE WHEN $2::text IS NULL THEN NULL
+        WHEN edition=$2 AND link_key IS NOT DISTINCT FROM $3::text THEN published_at ELSE now() END,
+        published=CASE WHEN $2 IS NULL THEN NULL ELSE definition END, edition=$2,link_key=$3,
+        revision=revision+1,updated=now() WHERE id=$1",
+        &[&id, &edition, &key],
+    )
+    .await
+    .map_err(db_error)?;
     Ok(())
 }
 
@@ -141,14 +241,17 @@ pub(super) async fn write(
         return Err("Sign in to use this feature.".into());
     }
     let owner = &who.owner;
-    let withdraw = op == "publishPuzzle";
-    if withdraw {
-        match p["visibility"].as_str() {
-            Some("private") => {}
-            Some("link" | "public") => return Err(PUBLICATION_UNAVAILABLE.into()),
-            _ => return Err(INVALID.into()),
-        }
-    } else if p.get("draft").is_none() {
+    let visibility = if op == "publishPuzzle" {
+        Some(
+            p["visibility"]
+                .as_str()
+                .filter(|v| matches!(*v, "private" | "link" | "public"))
+                .ok_or(INVALID)?,
+        )
+    } else {
+        None
+    };
+    if visibility.is_none() && p.get("draft").is_none() {
         let id = create(tx, owner, p).await?;
         let value = confirmed(tx, who, &json!({"id":id,"revision":1})).await?;
         return Ok(Update {
@@ -159,9 +262,10 @@ pub(super) async fn write(
     let id = identifier(&p["draft"]).ok_or(INVALID)?;
     let row = tx
         .query_opt(
-            "SELECT CASE WHEN NOT $3 THEN definition END AS definition,revision,edition
+            "SELECT definition,revision,edition,link_key,
+             (edition IS NOT NULL AND published IS NOT DISTINCT FROM definition) AS current_edition
              FROM puzzle_drafts WHERE id=$1 AND owner=$2 FOR UPDATE",
-            &[&id, owner, &withdraw],
+            &[&id, owner],
         )
         .await
         .map_err(db_error)?
@@ -170,23 +274,8 @@ pub(super) async fn write(
     if integer(&p["revision"]) != Some(i64::from(rev)) {
         return Err(CHANGED.into());
     }
-    if withdraw {
-        // Withdrawal must work even for a legacy or incomplete recording.
-        if let Some(edition) = row
-            .try_get::<_, Option<&str>>("edition")
-            .map_err(db_error)?
-        {
-            tx.execute("DELETE FROM puzzle_comments WHERE puzzle=$1", &[&edition])
-                .await
-                .map_err(db_error)?;
-        }
-        tx.execute(
-            "UPDATE puzzle_drafts SET published_at=NULL,published=NULL,edition=NULL,
-            link_key=NULL,revision=revision+1,updated=now() WHERE id=$1",
-            &[&id],
-        )
-        .await
-        .map_err(db_error)?;
+    if let Some(visibility) = visibility {
+        publish(tx, id, &row, visibility).await?;
     } else {
         let old: Value = row.try_get("definition").map_err(db_error)?;
         let mut puzzle = normalized(p)?;

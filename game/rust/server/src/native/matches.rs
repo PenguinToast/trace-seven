@@ -15,6 +15,7 @@ mod perspective;
 mod plan;
 mod playback;
 mod puzzles;
+pub(super) use puzzles::{author_play, check_scripts};
 mod receipts;
 pub(super) mod spectator;
 mod store;
@@ -48,7 +49,7 @@ const ARCHIVE: &str = "Unable to read this recording.";
 const DAY: u64 = 86_400_000;
 type Result<T> = std::result::Result<T, String>;
 
-fn random<const N: usize>() -> Result<String> {
+pub(super) fn random<const N: usize>() -> Result<String> {
     let mut buffer = [0; N];
     getrandom::fill(&mut buffer).map_err(|_| "Randomness unavailable")?;
     Ok(URL_SAFE_NO_PAD.encode(buffer))
@@ -281,6 +282,9 @@ impl Match {
                 "step"
             });
         }
+        if self.winner.is_some() {
+            result["brief"]["totalsPending"] = true.into();
+        }
         spectator::player_settings(self, &mut result);
         self.instructions(&mut result, point, side);
         self.chat_lines(&mut result, self.owner(side));
@@ -361,16 +365,28 @@ pub(super) async fn create(
     title: &str,
     settings: &Value,
 ) -> Result<String> {
-    create_with_opening(tx, seats, title, settings, None).await
+    let (m, _, _) = deal(tx, seats, title, settings, None).await?;
+    Ok(m.id)
 }
 
-pub(super) async fn create_with_opening(
+pub(super) async fn start_solo(
     tx: &Transaction<'_>,
     seats: &Value,
     title: &str,
     settings: &Value,
     raid: Option<heist::Opening>,
-) -> Result<String> {
+) -> Result<Update> {
+    let (m, game, point) = deal(tx, seats, title, settings, raid).await?;
+    Ok(m.publish(&game, &point, json!(m.id), true))
+}
+
+async fn deal(
+    tx: &Transaction<'_>,
+    seats: &Value,
+    title: &str,
+    settings: &Value,
+    raid: Option<heist::Opening>,
+) -> Result<(Match, ManualMatch, Point)> {
     let guest = SIDES.iter().any(|side| {
         let player = &seats[side.name()];
         player["owner"] != "AI" && player["account"] != true
@@ -421,13 +437,11 @@ pub(super) async fn create_with_opening(
     m.track(&game);
     m.insert(tx).await?;
     let mut point = m.record(tx, &game, -1, None, None, timing).await?;
-    if m.bot_turn(&game) || m.option("lesson").is_string() {
+    if m.option("lesson").is_string() {
         m.prelude(tx, &mut game, &mut point).await?;
-        m.automate(tx, &mut game, &mut point, false).await?;
         m.persist(tx).await?;
-        m.save_puzzle_progress(tx, None).await?;
     }
-    Ok(m.id)
+    Ok((m, game, point))
 }
 
 pub(super) fn handles(op: &str) -> bool {
@@ -439,6 +453,7 @@ pub(super) fn handles(op: &str) -> bool {
             | "puzzleSolution"
             | "openMatches"
             | "matchHistory"
+            | "matchTotals"
             | "chapterAttempt"
             | "replay"
             | "replayLink"
@@ -472,18 +487,29 @@ pub(super) async fn handle(
         .ok_or(UNAVAILABLE)?;
     let read = matches!(
         op,
-        "watch" | "history" | "replay" | "log" | "puzzleSolution"
+        "watch" | "history" | "replay" | "log" | "puzzleSolution" | "matchTotals"
     );
     if op == "abandonHeist" {
         heist::check_abandon(tx, &identity.owner, id, p).await?;
     }
     let Some(mut m) = Match::find(tx, id, &identity.owner, !read).await? else {
-        if read && op != "puzzleSolution" {
+        if matches!(op, "watch" | "history" | "replay" | "log") {
             return legacy::read(tx, &identity.owner, op, p).await.map(reply);
         }
         return Err(UNAVAILABLE.into());
     };
     let side = m.seat(&identity.owner)?;
+    if op == "matchTotals" {
+        if identity.user.is_none() && m.owner(side.other()) != "AI" {
+            return Err(UNAVAILABLE.into());
+        }
+        if m.winner.is_none() || p["branch"] != m.branch {
+            return Err("The replay changed. Open the match again.".into());
+        }
+        let totals = m.match_totals(tx).await?;
+        m.check_recording()?;
+        return Ok(reply(totals));
+    }
     if op == "puzzleSolution" {
         return puzzles::solution(&m, side, p).map(reply);
     }
@@ -546,7 +572,6 @@ pub(super) async fn handle(
             m.rewind_guide(target);
             m.branch += 1;
             m.track(&game);
-            m.automate(tx, &mut game, &mut point, false).await?;
         }
         "move" => {
             let request = request.ok_or(INVALID)?;
@@ -591,7 +616,6 @@ pub(super) async fn handle(
                 Input::Move(request.resolve(&m, &game, side)?)
             };
             point = m.advance(tx, &mut game, &point, side, choice).await?;
-            m.automate(tx, &mut game, &mut point, false).await?;
         }
         "rewind" | "answer" => {
             if let Some(target) = m.rewind(tx, op, side, p, &point).await? {
@@ -604,10 +628,10 @@ pub(super) async fn handle(
                 if let Some(last) = m.settings.get_mut("lastRewind") {
                     last["turn"] = m.score["turn"].clone();
                 }
-                m.automate(tx, &mut game, &mut point, false).await?;
             }
         }
         "opponentNext" | "opponentSteps" if m.owner(side.other()) == "AI" && m.winner.is_none() => {
+            value = Some(Value::Null);
             if op == "opponentSteps" {
                 m.settings.insert(
                     "opponentSteps".into(),
@@ -616,9 +640,10 @@ pub(super) async fn handle(
             } else if p["revision"] != m.revision || !m.bot_turn(&game) || m.paused_from().is_none()
             {
                 return Err(STALE.into());
+            } else {
+                m.settings.remove("opponentMove");
+                point = m.play_opponent(tx, &mut game, &point).await?;
             }
-            m.automate(tx, &mut game, &mut point, op == "opponentNext")
-                .await?;
         }
         "chat" => value = Some(m.chat(identity, Some(side), p)?),
         _ => return Err(INVALID.into()),
@@ -632,6 +657,42 @@ pub(super) async fn handle(
         before.0 != m.winner.is_some()
             || (m.option("room").is_string() && before.1 != m.activity() / 60_000),
     ))
+}
+
+/// A timer is only a hint. Validate the seat, pace and revision again under
+/// the row lock, then plan and commit exactly one current choice.
+pub(super) async fn opponent(
+    tx: &Transaction<'_>,
+    id: &str,
+    owner: &str,
+    revision: i32,
+) -> Result<Option<Update>> {
+    let Some(mut m) = Match::find(tx, id, owner, true).await? else {
+        return Ok(None);
+    };
+    let side = m.seat(owner)?;
+    if m.revision != revision
+        || m.winner.is_some()
+        || m.option("room").is_string()
+        || m.owner(side.other()) != "AI"
+        || m.paused_from().is_some()
+    {
+        return Ok(None);
+    }
+    let (mut game, prior) = m.position(tx, m.head).await?;
+    if !m.bot_turn(&game) {
+        return Ok(None);
+    }
+    let progress = m.puzzle_progress();
+    let point = m.play_opponent(tx, &mut game, &prior).await?;
+    m.persist(tx).await?;
+    m.save_puzzle_progress(tx, progress).await?;
+    Ok(Some(m.publish(
+        &game,
+        &point,
+        Value::Null,
+        m.winner.is_some(),
+    )))
 }
 
 pub(super) async fn refreshed(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Update> {

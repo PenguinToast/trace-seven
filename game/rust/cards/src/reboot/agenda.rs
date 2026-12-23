@@ -6,6 +6,15 @@ use crate::trace::{Bid, Trace};
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_mindmap_optimization",
+        &Definition {
+            requirement: Some(|s| -i16::from(s.grip <= 2 && s.core > 0)),
+            order_rule: Some(&crate::orders::Rule::TrashFromGrip),
+            steal_trash: Some(("Trash a card from the grip", "Trash a card from the grip")),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "reboot_project_ares",
         &crate::historical::agenda::ares::<2>(),
     ),

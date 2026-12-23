@@ -146,8 +146,11 @@ impl Batch {
                 let a = definition(g.piece(uid).ok_or(INVALID)?.id)
                     .and_then(|d| d.abilities.get(index))
                     .ok_or(INVALID)?;
-                let Some(Interaction::Break { count, .. } | Interaction::Interface(count)) =
-                    a.encounter()
+                let Some(
+                    Interaction::BreakType { count, .. }
+                    | Interaction::Break { count, .. }
+                    | Interaction::Interface(count),
+                ) = a.encounter()
                 else {
                     return Err(INVALID);
                 };

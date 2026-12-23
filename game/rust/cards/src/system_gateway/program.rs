@@ -98,6 +98,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fermenter",
         &Definition {
+            timing: Timing {
+                purge_at_response: Some(2),
+                ..Timing::DEFAULT
+            },
             reactions: &[
                 Reaction::fixed(Event::Installed),
                 Reaction::fixed(Event::TurnStarted)

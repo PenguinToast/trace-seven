@@ -22,6 +22,11 @@ fn counter(kind: &str, n: u8) -> Value {
     json!({"key":key,"args":{"n":n}})
 }
 
+pub(super) fn has_type(ice: &Value, kind: &str) -> bool {
+    rows(&ice["iceTypes"]).iter().any(|t| t == kind)
+        || printed(ice).is_some_and(|(_, id)| id.card().has_subtype(kind))
+}
+
 impl Seat<'_> {
     fn stealth_boost(&mut self, slot: &str, breaker: Breaker, amount: i16) {
         if rows(&self.view["actions"])
@@ -38,11 +43,8 @@ impl Seat<'_> {
             terms["cue"] = "weaken".into();
             if self.phase != "encounter-ice" {
                 reason = Some(msg("Only while encountering ice."));
-            } else if let Some((_, ice)) = self.encountered_ice().and_then(printed)
-                && breaker
-                    .class
-                    .subtype()
-                    .is_some_and(|ty| !ice.card().has_subtype(ty))
+            } else if let Some(ice) = self.encountered_ice()
+                && breaker.class.subtype().is_some_and(|ty| !has_type(ice, ty))
             {
                 reason = Some(msg("Wrong ice subtype."));
             }
@@ -140,13 +142,9 @@ impl Seat<'_> {
             });
         }
         let ice = self.encountered_ice()?;
-        let (slot, print) = printed(ice)?;
+        let (slot, _) = printed(ice)?;
         if let Interface::Program(target) = ability {
-            if target
-                .class
-                .subtype()
-                .is_some_and(|s| !print.card().has_subtype(s))
-            {
+            if target.class.subtype().is_some_and(|s| !has_type(ice, s)) {
                 return blocked(msg("Wrong ice subtype."));
             }
             if let Some((handle, id)) = printed(piece)
@@ -276,7 +274,9 @@ impl Seat<'_> {
             && let Some(mode) = printed(piece).and_then(|(_, id)| definition(id)?.break_mode)
         {
             hint["abilityMode"] = mode.id.into();
-            hint["abilityOrder"] = mode.order.into();
+            if let Some(order) = mode.order {
+                hint["abilityOrder"] = order.into();
+            }
         }
         if let Some(ice) = encounter {
             hint["encounterBreak"] = ice.into();

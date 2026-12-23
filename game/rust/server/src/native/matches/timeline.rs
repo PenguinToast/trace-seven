@@ -148,6 +148,62 @@ impl Command {
     }
 }
 
+/// A transient transcript uses the live decision renderer. In particular
+/// the author can change seats between offers without revealing a private
+/// choice from the previous seat.
+pub(super) struct PendingLog {
+    prior: [Value; 2],
+    decision: Decision,
+    chance: u64,
+    credits: i16,
+}
+
+impl PendingLog {
+    pub(super) fn begin(game: &mut ManualMatch, actor: Side, index: usize) -> Result<Self> {
+        let prior = SIDES.map(|s| board::view(game, s));
+        let choice = super::plan::Choice::from(index);
+        let decision =
+            Command::select(&choice, game.menu(actor))?.describe(actor, game, &prior, None)?;
+        let state = game.trusted_game();
+        let chance = state.random_index;
+        let credits = state.player(actor).credits;
+        game.begin_recording();
+        Ok(Self {
+            prior,
+            decision,
+            chance,
+            credits,
+        })
+    }
+    pub(super) fn finish(mut self, game: &ManualMatch, logs: &mut [Vec<Value>; 2]) {
+        self.decision.finish(game, self.chance, self.credits);
+        let by = self.decision.by;
+        let kind = self.decision.kind();
+        let boards = SIDES.map(|s| board::view(game, s));
+        let events = super::events::Events::derive(
+            game,
+            by,
+            kind,
+            Some(&self.prior),
+            &boards,
+            game.trusted_game().activity(),
+        );
+        for viewer in SIDES {
+            let i = viewer as usize;
+            let lines = super::transcript::lines(
+                game,
+                viewer,
+                by,
+                kind,
+                self.decision.caption(viewer),
+                &boards[i],
+                &events,
+            );
+            logs[i].extend(lines.into_iter().map(|line| json!({"key":line})));
+        }
+    }
+}
+
 impl Decision {
     /// A queued answer is private until resolved. The persisted command
     /// remains intact even when the public history only shows a pass.
@@ -327,44 +383,25 @@ impl Match {
     pub(super) fn bot_turn(&self, game: &ManualMatch) -> bool {
         self.winner.is_none() && self.owner(game.trusted_game().side) == "AI"
     }
-    pub(super) async fn automate(
+    pub(super) async fn play_opponent(
         &mut self,
         tx: &Transaction<'_>,
         game: &mut ManualMatch,
-        point: &mut Point,
-        mut single: bool,
-    ) -> Result<()> {
-        // A bounded batch keeps a malicious or cyclic choice from holding the
-        // transaction. Persist a stepped decision if a human needs to resume.
-        for _ in 0..128 {
-            if !self.bot_turn(game) {
-                return Ok(());
-            }
-            if !single && self.paused_from().is_some() {
-                return Ok(());
-            }
-            let side = game.trusted_game().side;
-            let view = game.acting_view(side).ok_or(INVALID)?;
-            let planned = if self.option("puzzle").is_string() {
-                self.puzzle_reply(game)?
-            } else {
-                self.guided_bot(&view)?
-            };
-            let i = match planned {
-                Some(i) => i,
-                None => bot::choose(&view, self.option("level").as_u64().unwrap_or(1) as u8)?,
-            };
-            *point = self
-                .advance(tx, game, point, side, Input::Move(i.into()))
-                .await?;
-            single = false;
-        }
-        self.settings.insert("opponentSteps".into(), true.into());
-        self.settings.insert(
-            "opponentMove".into(),
-            json!({"from":point.parent,"at":self.revision}),
-        );
-        Ok(())
+        point: &Point,
+    ) -> Result<Point> {
+        let side = game.trusted_game().side;
+        let view = game.acting_view(side).ok_or(INVALID)?;
+        let planned = if self.option("puzzle").is_string() {
+            self.puzzle_reply(game)?
+        } else {
+            self.guided_bot(&view)?
+        };
+        let i = match planned {
+            Some(i) => i,
+            None => bot::choose(&view, self.option("level").as_u64().unwrap_or(1) as u8)?,
+        };
+        self.advance(tx, game, point, side, Input::Move(i.into()))
+            .await
     }
 
     pub(super) fn can_take_back(&self, point: &Point, side: Side) -> bool {

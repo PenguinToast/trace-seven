@@ -4,6 +4,7 @@
 use super::{Choice, INVALID, Pending, active, ask, finish, install};
 use crate::{Action, Effect, Event, Game, Piece, Result, Side::Runner, Uid, effects::Task};
 use serde::{Deserialize, Serialize};
+use trace7_cards::behavior::Damage;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Trigger {
@@ -39,7 +40,12 @@ impl Trigger {
 
 pub(super) fn run_start(g: &mut Game) -> Result<()> {
     let first_rd = g.run.as_ref().is_some_and(|r| r.server == "rd")
-        && g.ran.iter().filter(|s| s.as_str() == "rd").count() == 1;
+        && g.ran
+            .servers()
+            .iter()
+            .filter(|s| s.as_str() == "rd")
+            .count()
+            == 1;
     let pending = active(g)
         .filter_map(|p| {
             Trigger::new(g, p, Event::RunStarted, None).or_else(|| {
@@ -92,6 +98,16 @@ pub fn notify(g: &mut Game, event: Event) -> Result<()> {
     notify_on(g, event, None)
 }
 
+pub(crate) fn bypassed(g: &mut Game) -> Result<()> {
+    let pending = g
+        .runner
+        .discard
+        .iter()
+        .filter_map(|p| Trigger::new(g, p, Event::BypassFromHeap, None))
+        .collect();
+    queue(g, pending)
+}
+
 pub(crate) fn notify_host(g: &mut Game, event: Event, host: Uid) -> Result<()> {
     let pending = active(g)
         .filter(|p| p.host == Some(host))
@@ -132,6 +148,7 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>) -> Result<()> {
             }
             pending.extend(Trigger::new(g, p, Event::FullBreak, source));
         }
+        pending.extend(Trigger::new(g, p, Event::FullBreakObserved, source));
         if first {
             pending.extend(Trigger::new(g, p, Event::FirstFullBreakObserved, source));
         }
@@ -142,14 +159,27 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>) -> Result<()> {
 pub(super) fn installed(g: &mut Game, uid: Uid, first_program: bool) -> Result<()> {
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
     let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
+    let first_virus = virus && !std::mem::replace(&mut g.runner_state.installed_virus, true);
+    let equipment = matches!(
+        p.id.card().kind,
+        crate::Kind::Program | crate::Kind::Hardware
+    );
     let from_heap = g.runner_state.heap_install.take() == Some(uid);
     let companion = p.id.card().has_subtype("companion")
         && g.runner_state.companion.replace(g.serial) != Some(g.serial);
-    if !first_program && !virus && !from_heap && !companion {
+    let sponsor = g
+        .runner_state
+        .sponsored_install
+        .take()
+        .filter(|&(_, target)| target == uid);
+    if !equipment && !from_heap && !companion && sponsor.is_none() {
         return g.trigger(uid, Event::Installed);
     }
     let mut pending = Vec::new();
     pending.extend(Trigger::new(g, p, Event::Installed, Some(uid)));
+    if let Some(sponsor) = sponsor.and_then(|(source, _)| g.piece(source)) {
+        pending.extend(Trigger::new(g, sponsor, Event::SponsoredInstall, Some(uid)));
+    }
     for q in active(g) {
         if companion {
             pending.extend(Trigger::new(g, q, Event::FirstCompanion, Some(uid)));
@@ -162,6 +192,15 @@ pub(super) fn installed(g: &mut Game, uid: Uid, first_program: bool) -> Result<(
         }
         if virus {
             pending.extend(Trigger::new(g, q, Event::VirusInstalled, Some(uid)));
+        }
+        if first_virus {
+            pending.extend(Trigger::new(g, q, Event::FirstVirusInstalled, Some(uid)));
+        }
+        if equipment {
+            pending.extend(Trigger::new(g, q, Event::EquipmentInstalled, Some(uid)));
+        }
+        if p.id.card().kind == crate::Kind::Hardware {
+            pending.extend(Trigger::new(g, q, Event::HardwareInstalled, Some(uid)));
         }
     }
     queue(g, pending)
@@ -203,6 +242,20 @@ pub(crate) fn observe(g: &mut Game, events: &[Option<Event>]) -> Result<()> {
 /// The whole damage or trash batch moves before any reaction can
 /// interrupt it. Trigger order is the order the physical cards moved.
 pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
+    trash_reactions(g, start, None)
+}
+
+pub(crate) fn trash_reactions(g: &mut Game, start: usize, damage: Option<Damage>) -> Result<()> {
+    // Match the damage and every card it trashed in one timing window.
+    // Record occurrences before matching so all observers see the same facts.
+    let first_core = damage == Some(Damage::Core)
+        && g.runner_state.first_core.replace(g.serial) != Some(g.serial);
+    let genetics = if damage.is_some() {
+        g.runner_state.damage_hits = g.runner_state.damage_hits.saturating_add(1);
+        super::genetics(g, g.runner_state.damage_hits)
+    } else {
+        false
+    };
     let first = start < g.runner.discard.len()
         && g.runner_state
             .first_trash
@@ -219,6 +272,9 @@ pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
     let mut pending = Vec::new();
     for (index, p) in g.runner.discard[start..].iter().enumerate() {
         pending.extend(Trigger::new(g, p, Event::GripOrDeckTrash, None));
+        if matches!(damage, Some(Damage::Net | Damage::Meat)) {
+            pending.extend(Trigger::new(g, p, Event::NetOrMeatDamageTrash, None));
+        }
         if !g.runner_state.event_trashed && p.id.card().kind == crate::Kind::Event {
             g.runner_state.event_trashed = true;
             pending.extend(
@@ -231,10 +287,42 @@ pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
             );
         }
     }
+    // The damage occurrence follows the trash occurrences, in active-card
+    // order. Previously resolving a trash response could skip this choice.
+    if first_core || genetics {
+        for source in active(g) {
+            if first_core {
+                pending.extend(Trigger::new(g, source, Event::FirstCore, None));
+            }
+            if genetics {
+                pending.extend(Trigger::new(g, source, Event::GeneticsDamage, None));
+            }
+        }
+    }
     queue(g, pending)
 }
 
-fn queue(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
+fn host_conditions(g: &Game) -> impl Iterator<Item = Trigger> + '_ {
+    g.rig.iter().filter_map(|p| {
+        let host = super::virus::vulnerable_host(g, p)?;
+        Trigger::new(g, p, Event::HostThreshold, Some(host))
+    })
+}
+
+/// Strength can fall in a paid window without an event being emitted.
+pub(crate) fn enforce_hosts(g: &mut Game) -> Result<bool> {
+    let pending: Vec<_> = host_conditions(g).collect();
+    if pending.is_empty() {
+        return Ok(false);
+    }
+    queue(g, pending)?;
+    Ok(true)
+}
+
+fn queue(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
+    if !pending.iter().any(|e| e.event == Event::HostThreshold) {
+        pending.extend(host_conditions(g));
+    }
     match pending.as_slice() {
         [] => Ok(()),
         [t] => t.resolve(g),
@@ -255,7 +343,18 @@ pub(crate) fn interrupt(g: &mut Game, pending: Pending) -> Result<()> {
 
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     pending.retain(|e| {
-        if e.event == Event::GripOrDeckTrash {
+        if e.event == Event::HostThreshold {
+            return g
+                .rig
+                .iter()
+                .find(|p| p.uid == e.source)
+                .and_then(|p| super::virus::vulnerable_host(g, p))
+                .is_some();
+        }
+        if matches!(
+            e.event,
+            Event::GripOrDeckTrash | Event::NetOrMeatDamageTrash | Event::BypassFromHeap
+        ) {
             g.runner.discard.iter().any(|p| p.uid == e.source)
         } else {
             active(g).any(|p| p.uid == e.source)

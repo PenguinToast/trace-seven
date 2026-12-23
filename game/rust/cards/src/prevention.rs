@@ -12,6 +12,7 @@ pub struct Facts {
     pub funds: i16,
     pub copies: usize,
     pub access: bool,
+    pub during_run: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

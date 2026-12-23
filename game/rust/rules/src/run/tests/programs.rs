@@ -13,6 +13,127 @@ fn encounter(g: &mut Game, server: &str) {
 }
 
 #[test]
+fn granted_strength_does_not_take_a_long_pump_duration() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let support = install(&mut g, "takobi");
+    let target = install(&mut g, "gordian_blade");
+    let ai = install(&mut g, "mayfly");
+    g.piece_mut(support).unwrap().power = 2;
+    encounter(&mut g, "hq");
+    let base = strength(&g, target).unwrap();
+    g.apply(Action::Ability {
+        uid: support,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.piece(support).unwrap().power, 2);
+    let mut g = restore(&g);
+    let pick = |uid| Action::Runner(runner::Choice::Pick(uid));
+    assert!(!g.actions().contains(&pick(ai)));
+    g.apply(pick(target)).unwrap();
+    assert_eq!(g.piece(support).unwrap().power, 0);
+    assert_eq!(strength(&g, target), Some(base + 3));
+    let clear = full(&g, target).unwrap();
+    g.apply(clear).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.piece(support).unwrap().power, 1);
+    pass(&mut g, Window::Movement);
+    assert_eq!(strength(&g, target), Some(base));
+}
+
+#[test]
+fn power_adjustment_changes_both_program_strength_and_memory() {
+    let mut g = table();
+    let uid = install(&mut g, "puffer");
+    let base = strength(&g, uid).unwrap();
+    let choose = |n| Action::Runner(runner::Choice::Amount(n));
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert!(!g.actions().contains(&choose(-1)));
+    g.apply(choose(1)).unwrap();
+    assert_eq!(runner::memory(&g), 2);
+    assert_eq!(strength(&g, uid), Some(base + 1));
+    while g.phase != crate::Phase::Action {
+        g.apply(Continue).unwrap();
+    }
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let mut g = restore(&g);
+    g.apply(choose(-1)).unwrap();
+    assert_eq!(runner::memory(&g), 1);
+    assert_eq!(strength(&g, uid), Some(base));
+}
+
+#[test]
+fn installed_designation_only_triggers_on_the_same_server_until_detach() {
+    let mut g = table();
+    let uid = install(&mut g, "plague");
+    g.trigger(uid, crate::Event::Installed).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    assert!(
+        !g.actions()
+            .contains(&Action::Runner(runner::Choice::Assign(None)))
+    );
+    g.apply(Action::Runner(runner::Choice::Assign(Some("rd".into()))))
+        .unwrap();
+    for site in ["hq", "rd"] {
+        let mut copy = g.clone();
+        start(&mut copy, site, None, trace7_cards::Run::ANY).unwrap();
+        assert_eq!(
+            copy.matches_trigger(copy.piece(uid).unwrap(), crate::Event::SuccessfulRun),
+            site == "rd"
+        );
+    }
+    g.trash(uid).unwrap();
+    assert!(g.runner_state.designated.is_empty());
+}
+
+#[test]
+fn host_install_contract_and_shared_virus_strength_are_rechecked() {
+    let mut g = table();
+    let live = install(&mut g, "ice_wall");
+    let hidden = install(&mut g, "enigma");
+    g.piece_mut(hidden).unwrap().rezzed = false;
+    let parasite = crate::id("parasite").unwrap();
+    assert_eq!(
+        g.ice_hosts_for(parasite).map(|p| p.uid).collect::<Vec<_>>(),
+        [live]
+    );
+    assert_eq!(g.ice_hosts_for(crate::id("trypano").unwrap()).count(), 2);
+    let uid = install(&mut g, "parasite");
+    g.piece_mut(uid).unwrap().host = Some(live);
+    let shared = install(&mut g, "hivemind");
+    assert_eq!(strength(&g, live), Some(1));
+    g.piece_mut(shared).unwrap().virus = 1;
+    let mut g = restore(&g);
+    g.settle().unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == live && p.faceup));
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+    assert!(g.rig.iter().any(|p| p.uid == shared));
+    assert_eq!(g.server("hq").unwrap().ice[0].uid, hidden);
+}
+
+#[test]
+fn optional_virus_growth_at_threshold_preserves_unrezzed_ice_privacy() {
+    let mut g = table();
+    let host = install(&mut g, "enigma");
+    g.piece_mut(host).unwrap().rezzed = false;
+    let uid = install(&mut g, "trypano");
+    let program = g.piece_mut(uid).unwrap();
+    program.host = Some(host);
+    program.virus = 4;
+    runner::start(&mut g).unwrap();
+    g.settle().unwrap();
+    let mut no = restore(&g);
+    no.apply(Action::Answer(false)).unwrap();
+    assert_eq!(no.piece(uid).unwrap().virus, 4);
+    let mut yes = restore(&g);
+    yes.apply(Action::Answer(true)).unwrap();
+    assert!(yes.corp.discard.iter().any(|p| p.uid == host && !p.faceup));
+    assert!(yes.runner.discard.iter().any(|p| p.uid == uid));
+}
+
+#[test]
 fn event_and_ice_discounts_combine_independently_of_install_discounts() {
     let mut g = table();
     let id = crate::id("tailgate").unwrap();
@@ -344,7 +465,7 @@ fn breaking_can_prevent_access_without_preventing_a_successful_run() {
     while g.run.is_some() {
         g.apply(Continue).unwrap();
     }
-    assert_eq!(g.successful, ["hq"]);
+    assert_eq!(g.successful.servers(), ["hq"]);
     assert_eq!(g.breached, ["hq"]);
 }
 
@@ -1191,6 +1312,69 @@ fn hosted_income_checks_the_physical_ice_at_pass_and_the_attacked_server_at_succ
 }
 
 #[test]
+fn second_click_gain_during_runs_returns_the_program_to_grip() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let uid = install(&mut g, "pichacao");
+    g.piece_mut(uid).unwrap().host = Some(ice);
+    g.gain_clicks(Runner, 2).unwrap();
+    g.piece_mut(ice).unwrap().rezzed = false;
+    g.apply(Action::Run("hq".into())).unwrap();
+    assert_eq!(g.run_click_gains(), 0);
+    let mut first = g.clone();
+    g.gain_clicks(Runner, 2).unwrap();
+    assert_eq!(g.run_click_gains(), 1);
+    for game in [&mut first, &mut g] {
+        for _ in 0..10 {
+            if game.actions().contains(&Action::Answer(true)) {
+                break;
+            }
+            game.apply(Continue).unwrap();
+        }
+        let before = game.runner.clicks;
+        *game = restore(game);
+        game.apply(Action::Answer(true)).unwrap();
+        assert_eq!(game.runner.clicks, before + 1);
+    }
+    assert!(first.rig.iter().any(|p| p.uid == uid));
+    assert!(
+        g.runner
+            .hand
+            .iter()
+            .any(|p| p.uid == uid && p.host.is_none())
+    );
+}
+
+#[test]
+fn subtype_choice_follows_the_encounter_across_save_and_enables_a_new_interface() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let program = install(&mut g, "pelangi");
+    g.piece_mut(program).unwrap().virus = 2;
+    let killer = install(&mut g, "carmen");
+    encounter(&mut g, "hq");
+    assert!(full(&g, killer).is_none());
+    let add = Action::Ability {
+        uid: program,
+        index: 0,
+    };
+    g.apply(add.clone()).unwrap();
+    let mut g = restore(&g);
+    let choose = |index| Action::Runner(runner::Choice::Amount(index));
+    assert_eq!(g.actions().len(), 21);
+    assert_eq!(action(&g, &choose(0))["message"]["present"], true);
+    assert_eq!(action(&g, &choose(2))["message"]["type"], "sentry");
+    g.apply(choose(2)).unwrap();
+    assert_eq!(g.piece(program).unwrap().virus, 1);
+    assert!(!g.actions().contains(&add));
+    let mut g = restore(&g);
+    assert!(g.ice_has_type(g.piece(ice).unwrap(), "sentry"));
+    g.apply(full(&g, killer).unwrap()).unwrap();
+    pass(&mut g, Window::Movement);
+    assert!(!g.ice_has_type(g.piece(ice).unwrap(), "sentry"));
+}
+
+#[test]
 fn host_rez_and_derez_income_waits_for_the_selected_ice() {
     let mut g = table();
     let ice = install(&mut g, "ice_wall");
@@ -1371,6 +1555,154 @@ fn blocked_exposure_withholds_identity_and_only_clean_breaches_grow_strength() {
     let mut g = restore(&g);
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert_eq!(g.piece(uid).unwrap().virus, 1);
+}
+
+#[test]
+fn printed_threat_pump_costs_two_once_a_run_and_does_not_replace_a_normal_pump() {
+    let mut g = table();
+    install(&mut g, "hadrians_wall");
+    let uid = install(&mut g, "pressure_spike");
+    let boost = Action::Ability { uid, index: 0 };
+    encounter(&mut g, "hq");
+    assert!(!g.actions().contains(&boost));
+    g.corp.points = 4;
+    let before = g.runner.credits;
+    let base = strength(&g, uid).unwrap();
+    assert!(g.actions().contains(&boost));
+    let offered = action(&g, &boost);
+    assert_eq!(offered["abilityMode"], "threat-pump");
+    assert!(offered.get("abilityOrder").is_none());
+    g.apply(boost.clone()).unwrap();
+    let g = restore(&g);
+    assert_eq!(strength(&g, uid), Some(base + 9));
+    assert_eq!(g.runner.credits, before - 2);
+    assert!(!g.actions().contains(&boost));
+    assert!(g.actions().contains(&Encounter(Choice::Pump {
+        uid,
+        cost: 2,
+        amount: 3
+    })));
+}
+
+#[test]
+fn trashing_grip_cards_for_strength_does_not_spend_the_virus_to_break() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let uid = install(&mut g, "audrey_v2");
+    g.piece_mut(uid).unwrap().virus = 1;
+    encounter(&mut g, "hq");
+    let before = strength(&g, uid).unwrap();
+    let boost = Action::Ability { uid, index: 0 };
+    assert_eq!(action(&g, &boost)["gripPump"], 3);
+    let chosen = g.runner.hand[0].uid;
+    g.apply(boost).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(chosen)))
+        .unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == chosen));
+    assert_eq!(strength(&g, uid), Some(before + 3));
+    assert_eq!(g.piece(uid).unwrap().virus, 1);
+    g.apply(full(&g, uid).unwrap()).unwrap();
+    assert!(active(&g).unwrap().subs.iter().all(|s| s.broken));
+    assert_eq!(g.piece(uid).unwrap().virus, 0);
+}
+
+#[test]
+fn strength_and_break_each_use_one_physical_virus_from_the_selected_program() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let uid = install(&mut g, "yusuf");
+    let other = install(&mut g, "cache");
+    g.piece_mut(other).unwrap().virus = 2;
+    g.piece_mut(uid).unwrap().virus = 1;
+    encounter(&mut g, "hq");
+    let before = strength(&g, uid).unwrap();
+    g.apply(Action::Ability { uid, index: 1 }).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(other)))
+        .unwrap();
+    assert_eq!(strength(&g, uid), Some(before + 1));
+    assert_eq!(g.piece(other).unwrap().virus, 1);
+    g.apply_break(Action::Ability { uid, index: 0 }, &g.uid(ice), vec![0])
+        .unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(uid))).unwrap();
+    assert_eq!(g.piece(other).unwrap().virus, 1);
+    assert_eq!(g.piece(uid).unwrap().virus, 0);
+    assert!(active(&g).unwrap().subs[0].broken);
+}
+
+#[test]
+fn access_trash_with_a_shared_virus_resumes_before_revealing_the_discard() {
+    let mut g = table();
+    install(&mut g, "cybersolutions_mem_chip");
+    let source = install(&mut g, "imp");
+    let pool = install(&mut g, "hivemind");
+    let observer = install(&mut g, "audrey_v2");
+    for uid in [source, pool] {
+        g.piece_mut(uid).unwrap().virus = 1;
+    }
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    let active = g.accessed_card().unwrap();
+    let use_virus = Encounter(Choice::TrashWithVirus(source));
+    let row = action(&g, &use_virus);
+    assert_eq!(row["access"], "trash");
+    assert_eq!(row["accessSource"], "imp");
+    g.apply(use_virus.clone()).unwrap();
+    assert_eq!(g.accessed_card(), Some(active));
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(pool))).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == active && p.faceup));
+    assert_eq!(g.piece(source).unwrap().virus, 1);
+    assert_eq!(g.piece(pool).unwrap().virus, 0);
+    assert_eq!(g.piece(observer).unwrap().virus, 1);
+    for _ in 0..6 {
+        if g.actions().contains(&Action::Run("rd".into())) {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    assert!(!g.actions().contains(&use_virus));
+}
+
+#[test]
+fn shared_virus_payment_precedes_the_corp_private_hq_trash() {
+    let mut g = table();
+    let uid = install(&mut g, "hemorrhage");
+    let pool = install(&mut g, "hivemind");
+    g.piece_mut(uid).unwrap().virus = 1;
+    g.piece_mut(pool).unwrap().virus = 1;
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(g.side, Corp);
+    let mut g = restore(&g);
+    let target = g.corp.hand[0].uid;
+    let old = g.uid(target);
+    g.apply(Action::Select(target)).unwrap();
+    assert_eq!(g.piece(pool).unwrap().virus, 0);
+    assert_eq!(g.piece(uid).unwrap().virus, 0);
+    assert!(g.corp.discard.iter().any(|p| p.uid == target && !p.faceup));
+    assert_ne!(g.uid(target), old);
+}
+
+#[test]
+fn moving_counters_after_trashing_uses_the_source_actual_balance() {
+    let mut g = table();
+    let uid = install(&mut g, "incubator");
+    let pool = install(&mut g, "hivemind");
+    let target = install(&mut g, "cache");
+    g.piece_mut(uid).unwrap().virus = 3;
+    g.piece_mut(pool).unwrap().virus = 2;
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let mut g = restore(&g);
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+    g.apply(Action::Runner(runner::Choice::Pick(target)))
+        .unwrap();
+    assert_eq!(g.piece(target).unwrap().virus, 3);
+    assert_eq!(g.piece(pool).unwrap().virus, 2);
+    assert_eq!(g.viruses(g.piece(target).unwrap()), 5);
 }
 
 #[test]

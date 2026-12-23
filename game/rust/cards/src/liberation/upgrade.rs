@@ -1,3 +1,4 @@
+use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Price, Prompt, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -6,12 +7,56 @@ fn counters(installed_in_hq: bool) -> i16 {
     if installed_in_hq { 2 } else { 3 }
 }
 
-const MOVE_AT_END: crate::Trigger = on(Event::TurnEnded, order(Orders::Move));
+const MOVE_AT_END: crate::Trigger = on(Event::TurnEnded, order(Orders::Move { optional: true }));
 fn before_turn_end(w: &crate::eligibility::Window<'_>) -> bool {
     w.name == "end-window" && w.active == Side::Corp
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "angelique_garza_correa",
+        &Definition {
+            abilities: &[action(
+                Cost::Expend {
+                    clicks: 1,
+                    credits: 1,
+                },
+                &[Effect::Damage(Damage::Meat, 1)],
+                |_| Offer {
+                    label: Label::Custom(Key("Expend for 1 meat damage")),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Do 1 meat damage"))
+                },
+            )
+            .requires(Requirement::Threat(3))],
+            triggers: &[when(Event::AccessedInstalled, |ctx| {
+                if !ctx.rezzed || ctx.stats.corp_credits < 2 {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Pay 2₡ to do 2 meat damage?")),
+                    yes: Branch::new(
+                        Answer::PurposeChoice("optional", Number("Pay {0}₡", 2)),
+                        |g| g.damage(2, Damage::Meat),
+                    )
+                    .paying(Price::credits(2)),
+                    no: Branch::new(
+                        Answer::PurposeChoice("optional", Key("Skip damage")),
+                        |_| Ok(()),
+                    ),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "daniela_jorge_inacio",
+        &Definition {
+            modifiers: &[Modifier::TrashGrip(2), Modifier::StealGripHere(2)],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "vovo_ozetti",
         &Definition {
@@ -54,9 +99,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             turn_limits: &[TurnLimit::new("Place advancement counters", Usage::Source)],
             triggers: &[crate::Trigger::question(
                 Event::TurnStarted,
-                CorpEffect::Orders(Orders::Move),
+                CorpEffect::Orders(Orders::Move { optional: true }),
             )],
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
+                trash: false,
+                targets: crate::orders::LocalCards::IceAndRoot,
                 cost: PRICE,
                 counters,
                 prompt: "Place advancement counters",

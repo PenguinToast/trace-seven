@@ -84,3 +84,33 @@ fn solver_can_use_final_paid_window_before_deadline() {
     assert_eq!(g.winner, Some(Corp));
     assert_eq!(g.reason.as_deref(), Some("turnEnded"));
 }
+
+#[test]
+fn authored_history_preserves_counts_without_inventing_destinations_or_firing_triggers() {
+    let mut g = position(json!({"kind":"steal","server":"hq"}));
+    let before = g.runner.credits;
+    history::restore(
+        &mut g,
+        &std::collections::BTreeMap::from([
+            ("lastSteal".into(), 1),
+            ("success:rd".into(), 2),
+            ("success".into(), 3),
+            ("ran:rd".into(), 1),
+            ("runs".into(), 4),
+            ("mark:rd".into(), 1),
+            ("action:draw".into(), 1),
+            ("action:event".into(), 1),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(g.ran.len(), 4);
+    assert_eq!(g.ran.servers(), ["rd", "rd"]);
+    assert_eq!(g.successful.len(), 3);
+    assert_eq!(g.successful.servers(), ["rd", "rd"]);
+    assert!(g.runner_state.mark_success && g.runner_state.mark_run_ended);
+    assert!(g.stolen_last_turn && g.interference_last_turn);
+    assert!(g.runner_state.event_played);
+    assert_eq!(g.runner_state.drew, Some(g.serial));
+    assert_eq!(g.runner.credits, before);
+    assert!(g.queue.is_empty());
+}

@@ -12,6 +12,14 @@ node --experimental-strip-types rust/rules/sweep.mjs
 node --experimental-strip-types rust/cards/reboot.mjs
 ```
 
+To compare the whole registry, published setups, Heist deals and both
+seats while building the server, run
+`CARGO_BUILD_JOBS=2 node rust/checkParity.mjs` from `game/`.
+The command builds the drivers and native server together so Cargo
+uses the same dependency features for all four targets. It reports each
+comparison even when a previous one fails. It uses the local Cargo
+cache and needs the dependencies downloaded first.
+
 [The catalog comparison](rules/sweep.mjs) asks the compiled Rust registry
 for every supported print. It compares both seats in prepared positions
 and after a matching play, score, ability or run where available. The
@@ -19,8 +27,8 @@ variants include an empty and occupied rig, varied decks, alternate
 ability modes, counters on installed cards, accesses and firing ice.
 Pass a card type or print ID to narrow the comparison.
 
-The 1,288-print snapshot matched 10,894 seat views in these fixtures. A
-separate 154 scripted scenarios matched 2,326 views. Each match covers
+The 1,380-print snapshot exercises 11,488 seat views in these fixtures. A
+separate 162 scripted scenarios matched 2,896 views. Each match covers
 the choices actually reached. Check new branches and card interactions
 explicitly before treating a rule as complete.
 

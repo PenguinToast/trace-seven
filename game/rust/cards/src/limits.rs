@@ -46,8 +46,10 @@ impl TurnLimit {
 pub enum Usage {
     /// A system can spend an ordinal even while its card is offline.
     System,
+    ServerAssignment,
     /// The individual copy, including optional abilities spent on acceptance.
     Source,
+    RootInstall,
     InstalledSource,
     FirstAdvancement,
     FirstAgenda,
@@ -58,8 +60,12 @@ pub enum Usage {
     SuccessfulRun,
     SuccessfulCentral,
     SuccessfulMark,
+    InstalledVirus,
+    MarkRunEnded,
+    InstalledSpend,
     RunStarted,
     DoubleOperation,
+    OperationOnReverse,
     Run(&'static str),
     Breach(&'static str),
     ProgramInstall,
@@ -68,6 +74,7 @@ pub enum Usage {
     AgendaOpCredit,
     GripOrStackTrash,
     RunnerDraw,
+    ClickGainedDuringRun,
     BasicDraw,
     EventPlayed,
     RunEventPlayed,

@@ -252,6 +252,24 @@ impl Discard<'_> {
     }
 }
 
+/// Compose a board selection for a caller that has a separate key and
+/// plan. An unrecognized field can never degrade to an unqualified click.
+pub fn with_plan(key: &str, plan: &Fields) -> Option<Value> {
+    if plan.len() != 1 {
+        return None;
+    }
+    let field = plan.keys().next()?;
+    let mut frame = plan.clone();
+    let wire = if field == "trashInstalled" {
+        key.to_owned()
+    } else {
+        let (token, _, _) = PREFIXES.iter().find(|(_, name, _)| *name == field)?;
+        format!("{token}/{key}")
+    };
+    frame.insert("key".into(), wire.into());
+    Some(Value::Object(frame))
+}
+
 /// Validate the complete set of known plan fields from a socket frame.
 /// Ignore unrelated protocol metadata (connection ID, branch, etc.).
 pub fn selection(runner: bool, frame: &Value) -> Option<&str> {

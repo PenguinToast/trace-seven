@@ -171,6 +171,29 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         _ => return Err("Unknown replay perspective".into()),
     };
     let mut out = json!({"actions":[],"log":captions(views, full)?});
+    // The rules engine omits a private declaration from the other
+    // player's annotation. Never infer publicity from the source card.
+    let annotations = |seat: usize| -> Result<&[Value], String> {
+        match views[seat].get("choices") {
+            None => Ok(&[]),
+            Some(rows) => rows
+                .as_array()
+                .map(Vec::as_slice)
+                .ok_or_else(|| INVALID.into()),
+        }
+    };
+    let (first, second) = (annotations(0)?, annotations(1)?);
+    let choices: Vec<_> = if full {
+        first
+            .iter()
+            .chain(second.iter().filter(|p| !first.contains(p)))
+            .collect()
+    } else {
+        first.iter().filter(|p| second.contains(p)).collect()
+    };
+    if !choices.is_empty() {
+        out["choices"] = json!(choices);
+    }
     // The Corp annotation of a raid contains only public progress. Use
     // the Runner's learned reports exclusively for authorized full views.
     let raid = if full { runner } else { corp };
@@ -264,6 +287,25 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secret_server_never_appears_on_public_or_opponent_boards() {
+        let mut seats = recording();
+        seats[0]["choices"] = json!([{"server":"archives"},{"card":"ice"}]);
+        seats[1]["choices"] = json!([{"card":"ice"}]);
+        for view in ["corp", "omni"] {
+            assert_eq!(
+                project(&seats, view).unwrap()["choices"],
+                seats[0]["choices"]
+            );
+        }
+        for view in ["public", "runner"] {
+            assert_eq!(
+                project(&seats, view).unwrap()["choices"],
+                seats[1]["choices"]
+            );
+        }
+    }
 
     #[test]
     fn public_heist_history_preserves_progress_but_never_adds_runner_reports() {

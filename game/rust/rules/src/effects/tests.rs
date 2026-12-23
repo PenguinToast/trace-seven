@@ -15,6 +15,47 @@ fn printed(g: &mut Game, name: &str) -> Action {
 }
 
 #[test]
+fn discounted_install_only_offers_physical_cards_from_the_current_trash_batch() {
+    let mut g = table();
+    let play = printed(&mut g, "the_price");
+    let mut old = g.runner.deck.pop().unwrap();
+    old.id = id("cleaver").unwrap();
+    old.faceup = true;
+    let prior = old.uid;
+    g.runner.discard.push(old);
+    g.runner.deck[0].id = id("cleaver").unwrap();
+    let fresh = g.runner.deck[0].uid;
+    let choice = |uid| Action::Runner(runner::Choice::Pick(uid));
+    g.apply(play).unwrap();
+    let mut saved = restore(&g);
+    assert!(!saved.actions().contains(&choice(prior)));
+    let credits = saved.runner.credits;
+    saved.apply(choice(fresh)).unwrap();
+    assert!(saved.rig.iter().any(|p| p.uid == fresh));
+    assert_eq!(saved.runner.credits, credits);
+    assert_eq!(saved.runner_state.install_discount, 0);
+    g.apply(Action::Runner(runner::Choice::Pass)).unwrap();
+    assert_eq!(g.runner_state.install_discount, 0);
+    assert!(g.runner.discard.iter().any(|p| p.uid == fresh));
+}
+
+#[test]
+fn smart_timing_requires_confirmation_before_paying_a_single_trash_cost() {
+    let mut g = table();
+    g.manual_windows = [false; 2];
+    let target = install(&mut g, "telework_contract");
+    let event = printed(&mut g, "isolation");
+    let menu = g.apply_and_offer(event).unwrap();
+    assert_eq!(menu, [Action::Select(target)]);
+    assert!(g.rig.iter().any(|p| p.uid == target));
+    let mut saved = restore(&g);
+    let before = saved.runner.credits;
+    saved.apply(Action::Select(target)).unwrap();
+    assert!(saved.rig.is_empty());
+    assert_eq!(saved.runner.credits, before + 7);
+}
+
+#[test]
 fn heap_recycling_rejects_duplicate_titles_and_resumes_a_distinct_batch() {
     let mut g = table();
     let play = printed(&mut g, "harmony_ar_therapy");
@@ -40,6 +81,57 @@ fn heap_recycling_rejects_duplicate_titles_and_resumes_a_distinct_batch() {
     assert_eq!(g.runner.deck.len(), before + 2);
     assert_eq!(g.runner.discard.len(), 2);
     assert_eq!(g.runner.removed[0].id, id("harmony_ar_therapy").unwrap());
+}
+
+#[test]
+fn set_aside_access_restores_the_entire_choice_without_starting_a_run() {
+    let mut g = table();
+    g.successful = ["hq", "rd", "archives"].map(String::from).into();
+    let event = printed(&mut g, "deep_dive");
+    let deck_len = g.corp.deck.len();
+    let first = g.corp.deck[0].uid;
+    let agenda = g.corp.deck[1].uid;
+    g.corp.deck[1].id = id("offworld_office").unwrap();
+    let menu = g.apply_and_offer(event).unwrap();
+    let aside = crate::view::view(&g, Corp, &menu);
+    assert!(aside["actions"].as_array().unwrap().is_empty());
+    assert_eq!(aside["corp"]["other"][1]["otherZone"], "aside");
+    assert_eq!(aside["corp"]["other"][1]["id"], "offworld_office");
+    let menu = g.apply_and_offer(Action::Select(first)).unwrap();
+    let face = crate::view::view(&g, Runner, &menu);
+    assert_eq!(face["phase"], "access");
+    assert_eq!(face["focus"]["otherZone"], "aside");
+    assert!(face.get("run").is_none());
+    g.apply(Action::Encounter(run::Choice::Leave)).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Select(first)));
+    let mut declined = g.clone();
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.corp.deck.len(), deck_len);
+    assert_eq!(declined.runner.clicks, 3);
+    g.apply(Action::Select(agenda)).unwrap();
+    assert_eq!(g.runner.clicks, 2);
+    let mut g = restore(&g);
+    g.apply(Action::Encounter(run::Choice::Steal)).unwrap();
+    assert_eq!(g.corp.deck.len(), deck_len - 1);
+    assert!(g.corp.resolving.is_empty());
+    assert!(g.runner_state.aside.is_none());
+    assert_eq!(g.runner.scored[0].uid, agenda);
+    assert!(g.ran.is_empty());
+    assert_eq!(g.successful.len(), 3);
+}
+
+#[test]
+fn only_net_or_meat_damage_triggers_the_discarded_event() {
+    use cards::behavior::Damage;
+    for (damage, draw) in [(Damage::Net, 3), (Damage::Meat, 3), (Damage::Core, 0)] {
+        let mut g = table();
+        g.runner.hand.truncate(1);
+        g.runner.hand[0].id = id("ive_had_worse").unwrap();
+        g.suffer_damage(1, damage).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.runner.hand.len(), draw);
+    }
 }
 
 #[test]

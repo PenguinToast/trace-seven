@@ -23,8 +23,20 @@ pub enum Placement {
 }
 
 #[derive(Debug)]
+pub enum LocalCards {
+    IceAndRoot,
+    OtherRoot,
+    AdvanceableRoot,
+}
+
+#[derive(Debug)]
 pub enum Rule {
+    SecretCentral {
+        prompt: &'static str,
+        hint: &'static str,
+    },
     SearchSubtypes(&'static [&'static str]),
+    TrashFromGrip,
     CardType {
         effect: &'static str,
     },
@@ -42,6 +54,8 @@ pub enum Rule {
         effects: &'static [Effect],
     },
     AdvanceLocal {
+        targets: LocalCards,
+        trash: bool,
         cost: i16,
         counters: fn(bool) -> i16,
         prompt: &'static str,
@@ -196,6 +210,9 @@ pub struct Reordered {
 #[derive(Clone, Copy)]
 pub struct Budget {
     pub power: i16,
+    /// The currently attacked location can have several contributing fees.
+    pub run_fee: i16,
+    pub run_fee_per_power: i16,
     pub credits: i16,
     pub bad_pub: i16,
     pub tags: i16,
@@ -275,7 +292,9 @@ pub enum Orders {
     Recover(i16),
     InstallFrom(Origin),
     ReturnResource,
-    Move,
+    Move {
+        optional: bool,
+    },
     ChooseUpgrade,
     MoveUpgrade,
     ChooseCentral,
@@ -284,7 +303,15 @@ pub enum Orders {
     PlaceRevealed,
     AdvanceLocal,
     Predict(i16),
+    SecretCentral,
+    RevealCentral,
+    TrashTopToRecover,
     ChooseCardType,
+    TrashRevealedType,
+    DistinctReward {
+        actions: u8,
+        credits: i16,
+    },
     Reveal(i16),
     Look(u8),
     Arrange(u8),

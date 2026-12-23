@@ -2,6 +2,7 @@ use crate::behavior::{
     Actions, Branch, Choice, Count, Damage, Decision, Handler, Label, Prompt, Scoring, when,
 };
 use crate::eligibility::Timing;
+use crate::orders::modes::{Benefit::Labeled, Count as Modes, Menu, Progress};
 use crate::orders::{Amount, Benefit, Counter, Filter, Install, Quote, Rule, Search};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
@@ -355,6 +356,33 @@ pub(crate) const fn ares<const BASE: usize>() -> Definition {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "advanced_concept_hopper",
+        &Definition {
+            order_rule: Some(&Rule::Modes(Menu {
+                count: Modes::One,
+                rows: &[
+                    ("draw", Labeled(Key("Draw"), &[Effect::Draw(1)])),
+                    ("gain", Labeled(Number("Gain {0}₡", 1), &[Effect::Gain(1)])),
+                    ("decline", Labeled(Key("Decline"), &[])),
+                ],
+                install: None,
+                public_trigger: Some(Event::FirstRunStarted),
+            })),
+            triggers: &[on(
+                Event::FirstRunStarted,
+                order(Orders::Modes(Progress::First)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ar_enhanced_security",
+        &Definition {
+            triggers: &[on(Event::FirstCorpCardTrashedByRunner, Effect::Tag(1))],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "unorthodox_predictions",
         &Definition {

@@ -11,6 +11,7 @@ import { decks } from '../catalog.ts'
 import { playbackVersion, replaySignIn } from '../protocol.ts'
 import { clusterChannel } from '../server/clusterEvents.ts'
 import { localServer, nextPush, nextRevision, peerSeat, session, testDB, viewingClosed } from '../tests/server/testServer.ts'
+import { soloSession } from './soloSession.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
 const socket = game + '.postgres'
@@ -148,6 +149,36 @@ async function replayLinks(db, match, corp, runner, viewer, guest) {
   assert.equal((await watch(corp)).brief.replayRevealed, true)
 }
 
+async function lessonOnTwoReplicas(local, remote) {
+  const match = await local.send('solo', {
+    side: 'runner', runId: 'lessons', lesson: 'runnerIntro', level: 0, opponentSteps: true,
+  })
+  const { stamp, watch, move } = soloSession(match)
+  const tabs = [local, remote]
+  await Promise.all(tabs.map(watch))
+  const pauses = () => tabs.map(tab => nextPush(tab.ws, ({ snapshot: s }) =>
+    s?.brief.id === match && s.opponentSteps === 'paused' ? s : undefined))
+  // Both sockets schedule the same reply. One move commits, and the other
+  // timer must respect the resulting checkpoint.
+  const first = pauses()
+  await move(local, 'keep')
+  const [install, mirrored] = await Promise.all(first)
+  assert.deepEqual(install, mirrored)
+  assert.equal(install.view.corp.clicks, 2)
+  assert.equal(install.view.servers.find(s => s.id === 'hq').ice[0].id, undefined)
+  await remote.send('playSpeed', { playSpeed: 'quick' })
+  assert.deepEqual(await watch(local), install)
+  const next = pauses()
+  const id = randomUUID()
+  assert.deepEqual(await Promise.all(tabs.map(tab => tab.send('opponentNext', stamp(install), id))), [null, null])
+  const [draw, copy] = await Promise.all(next)
+  assert.deepEqual(draw, copy)
+  assert.equal(draw.view.corp.clicks, 1)
+  assert.equal(draw.view.corp.hand.length, install.view.corp.hand.length + 1)
+  await assert.rejects(remote.send('opponentNext', stamp(install)))
+  assert.deepEqual(await watch(local), draw)
+}
+
 test('two independent loopback replicas deliver seat-specific moves and revoke remote sessions',
   { timeout: 45000 }, async t => {
     const isolated = await testDB(t)
@@ -270,6 +301,7 @@ test('two independent loopback replicas deliver seat-specific moves and revoke r
     assert.deepEqual(leaked, [])
 
     await replayLinks(db, match, resumed, runner, unseated, await left.browserGuest('', 'a'))
+    await lessonOnTwoReplicas(resumed, secondDevice)
 
     const revoked = once(runner.ws, 'close')
     const origin = new URL(left.url()).origin

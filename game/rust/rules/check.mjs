@@ -17,10 +17,11 @@ function deck(list) {
 }
 
 const requests = [], expected = []
-function record(format, seed, plan, { corpFixture, manual = false } = {}) {
+function record(format, seed, plan, { corpFixture, runnerFixture, manual = false } = {}) {
   const lists = sides.map(s => decks[format + '-' + s])
   // An isolated stack forces particular draws, independent of shuffling.
   if (corpFixture) lists[0] = { ...lists[0], cards: { [corpFixture]: 34 } }
+  if (runnerFixture) lists[1] = { ...lists[1], cards: { [runnerFixture]: 34 } }
   const game = new Match(seed, ...lists)
   if (manual) for (const side of sides) game.applyTiming({ side, settings: { manualWindows: true } })
   follow({seed, format, manual, decks: lists.map(deck)}, game, plan, corpFixture)
@@ -92,6 +93,31 @@ for (const manual of [false, true]) {
       ...corpTurn, 'select', ...passes, ...payout, 'draw', ...passes)
   }
   record('starter', 'nico', plan, { corpFixture: 'nico_campaign', manual })
+  // The first encounter on the chosen server changes the subroutine to
+  // damage. On a second run the same ice ends the run as printed.
+  const runHq = a => a.kind === 'run' && a.server === 'hq'
+  const nextTurn = ['end-turn', ...passes, ...passes, ...passes]
+  record('starter', 'bankhar', [
+    'keep', 'keep', ...passes, ...passes, a => install(a) && a.server === 'hq',
+    ...passes, ...gain, ...gain, ...nextTurn,
+    install, ...passes, ...gain, ...gain, ...gain, ...nextTurn,
+    ...gain, ...gain, ...gain, 'end-turn', 'select', ...passes, ...passes,
+    a => a.mode === 'hq', ...passes, runHq, ...passes, ...(manual ? ['continue'] : []),
+    'rez', ...passes, 'continue', ...(manual ? ['continue'] : []), ...passes,
+    'continue', ...passes, 'choice', ...passes, runHq, ...passes, ...passes,
+    'continue', ...(manual ? ['continue'] : []), ...passes,
+  ], { corpFixture: 'palisade', runnerFixture: 'tsakhia_bankhar_gantulga', manual })
+  // A single public trigger can be answered early in Smart timing. After
+  // returning its source to HQ the public activation and remaining modes
+  // survive, but the new handle must be private to the Corp.
+  for (const corpFixture of ['wall_to_wall', 'phat_gioan_baotixita', 'daily_quest']) {
+    const modes = corpFixture === 'wall_to_wall'
+      ? ['return', 'gain', 'draw'].map(mode => a => a.mode === mode) : []
+    record('starter', 'wall2', [
+      'keep', 'keep', ...passes, ...passes, ...campaign, ...gain, ...gain,
+      'end-turn', ...passes, ...runnerTurn, ...passes, ...modes, ...passes,
+    ], { corpFixture, manual })
+  }
 }
 // Approach a facedown installation and access it without rezzing.
 record('starter', 'starter', [

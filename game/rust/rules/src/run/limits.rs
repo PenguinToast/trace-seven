@@ -47,11 +47,10 @@ impl Game {
             return BreakLimits::OPEN;
         };
         if run.breaks.blocked
-            || self.blocked_breaks.iter().any(|class| {
-                class
-                    .subtype()
-                    .is_some_and(|s| ice.id.card().has_subtype(s))
-            })
+            || self
+                .blocked_breaks
+                .iter()
+                .any(|class| class.subtype().is_some_and(|s| self.ice_has_type(ice, s)))
         {
             return BreakLimits::blocked("Breaking is prevented.", false);
         }

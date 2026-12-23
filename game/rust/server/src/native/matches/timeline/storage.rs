@@ -11,6 +11,8 @@ use serde_json::Value;
 use tokio_postgres::{Row, Transaction};
 use trace7_live::manual::{Activity, MAX_DELTAS};
 
+mod totals;
+
 /// A stored action is interpreted against its actual parent, even across
 /// a checkpoint or rewind. No offer, label, card reference or board is saved.
 #[derive(Serialize, Deserialize)]

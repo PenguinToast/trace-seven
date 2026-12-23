@@ -103,20 +103,26 @@ pub struct Stats {
 
 #[derive(Clone, Copy)]
 pub struct Context {
+    pub face: u8,
+    pub available: bool,
     pub stats: Stats,
     pub advancement: usize,
     pub viruses: i16,
     pub cannot_pay_tag: bool,
     pub can_jack_out: bool,
     pub can_bypass: bool,
+    pub breached_target: bool,
     /// Smart timing can skip an ineffective offer only before it is shown.
     pub skip_ineffective: bool,
+    pub rezzed: bool,
+    pub effective_purge: bool,
 }
 
 /// Facts evaluated on demand by a resolving card, after costs and any
 /// earlier instructions. Asking for a count never exposes the cards.
 #[derive(Clone, Copy)]
 pub enum Count {
+    ClickGainsDuringRuns,
     Hq,
     FaceupArchiveTypes,
     FaceupAgendas,
@@ -131,6 +137,7 @@ pub enum Count {
     RezzedAssetsHere,
     ProtectsCentral,
     InstalledRunnerSubtype(&'static str),
+    InstalledResourceSubtype(&'static str),
     RezzedIce,
     RezzedIceOf(&'static str),
     RezzedSubtype(&'static str),
@@ -146,6 +153,7 @@ pub enum Count {
 /// resulting triggers. A card never receives the underlying position.
 pub trait Actions {
     fn context(&self) -> Context;
+    fn flip(&mut self) -> Result<u8>;
     /// Read the source's current location after intervening effects.
     fn in_unprotected_root(&self) -> bool;
     /// Queue a sequence in printed order under this source and controller.
@@ -156,6 +164,7 @@ pub trait Actions {
     fn damage_and_repeat_on_hit(&mut self, amount: usize, kind: Damage, named: PrintId) -> Result;
     fn reveal_source(&mut self) -> Result;
     fn trash_source(&mut self) -> Result;
+    fn trash_random_grip(&mut self) -> Result;
     /// Snapshot the attacked server at resolution, then apply one trash batch.
     fn trash_attacked_root(&mut self) -> Result;
     fn tag(&mut self, count: u8) -> Result;
@@ -178,6 +187,13 @@ pub trait Actions {
     fn trash_runner_type(&mut self, kind: trace7_catalog::Kind, subtypes: &[&str]) -> Result;
     fn mark_scored_this_turn(&mut self, pending: bool) -> Result;
     fn add_to_score(&mut self, side: Side, points: i16) -> Result;
+    fn scored_victory(
+        &mut self,
+        side: Side,
+        count: usize,
+        matches: fn(PrintId) -> bool,
+        reason: &'static str,
+    );
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result;
     fn add_counters_to_agendas(&mut self, side: Side, count: u8) -> Result;
     fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result;
@@ -185,8 +201,11 @@ pub trait Actions {
     /// Shuffle without exposing the order. The physical top card is
     /// returned only when the printed effects need its value.
     fn shuffle_and_top(&mut self, side: Side) -> Option<PrintId>;
+    /// Peek privately and leave the deck unchanged.
+    fn runner_look(&mut self, owner: Side) -> Option<(u32, PrintId)>;
     fn lose_credits(&mut self, side: Side, amount: i16) -> i16;
     fn remove_from_game(&mut self) -> Result;
+    fn change_ice_strength(&mut self, delta: i16) -> Result;
     fn return_to_hand(&mut self) -> Result;
     fn mark_used(&mut self) -> Result;
     fn claim_first_advance(&mut self) -> bool;
@@ -237,6 +256,7 @@ impl Naming {
 
 pub enum Decision {
     Done,
+    AssignServer,
     Apply(Handler),
     Choose(Choice),
     Name {
@@ -301,7 +321,14 @@ impl Branch {
     }
 }
 
+pub enum ModeWarning {
+    Draw(u8),
+    NoTags,
+}
+
 pub enum Prompt {
+    /// Display both labeled branches with any warnings in choice order.
+    OneMode([Option<ModeWarning>; 2]),
     Message(Text),
     NumberAndSource(&'static str, usize),
     PayToTrigger,
@@ -311,6 +338,12 @@ pub enum Prompt {
 pub enum Label {
     Answer,
     AnswerWith(Text),
+    PurposeChoice(&'static str, Text),
+    PreventForClicks {
+        clicks: u8,
+        kind: Damage,
+        amount: u8,
+    },
     AnswerTerms {
         effect: &'static Text,
         cost: &'static Text,

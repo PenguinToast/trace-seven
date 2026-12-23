@@ -26,6 +26,15 @@ impl Game {
 
     pub fn root_rez_cost(&self, p: &Piece) -> Option<i16> {
         let mut price = p.id.card().cost?;
+        if (self.scored_this_turn || self.stolen_this_turn)
+            && let Some(rule) = crate::definition(p.id)
+        {
+            for modifier in rule.modifiers {
+                if let Modifier::RezDiscountAfterAgenda(amount) = *modifier {
+                    price -= amount;
+                }
+            }
+        }
         for m in self.local_modifiers(p, false) {
             match m {
                 Modifier::RootRezDiscountHere(n) => price -= n,

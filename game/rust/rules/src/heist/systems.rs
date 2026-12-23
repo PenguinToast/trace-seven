@@ -496,19 +496,30 @@ pub(crate) fn strength(
             }
         }
     }
+    // Report general bonuses before remote-only ones, independent of the
+    // order in which the Corp acquired systems during this raid.
+    let mut remote = None;
     for p in active(g, Corp) {
         if let Threat::IceStrength {
             remote_only,
             amount,
         } = p.text.threat
-            && (!remote_only
-                || g.servers
-                    .iter()
-                    .any(|s| !central(&s.id) && s.ice.iter().any(|p| p.uid == card.uid)))
         {
-            add(Card(p.print), amount);
-            total += amount;
+            if remote_only {
+                remote = Some((p.print, amount));
+            } else {
+                add(Card(p.print), amount);
+                total += amount;
+            }
         }
+    }
+    if let Some((print, amount)) = remote
+        && g.servers
+            .iter()
+            .any(|s| !central(&s.id) && s.ice.iter().any(|p| p.uid == card.uid))
+    {
+        add(Card(print), amount);
+        total += amount;
     }
     total
 }

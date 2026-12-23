@@ -417,9 +417,7 @@ impl SoloDeal {
         };
         let title = self.title.unwrap_or_else(|| format!("Skirmish · {name}"));
         let seats = BTreeMap::from([(self.side, player), (self.side.other(), bot)]);
-        let game =
-            matches::create_with_opening(tx, &json!(seats), &title, &self.options, opening).await?;
-        Ok(changed(game.into()))
+        matches::start_solo(tx, &json!(seats), &title, &self.options, opening).await
     }
 }
 

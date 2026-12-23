@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
+default = ["native-push"]
 native-push = ["native", "dep:p256"]
 native = [
     "dep:trace7-heist", "dep:trace7-command", "dep:trace7-archive", "dep:trace7-live", "dep:trace7-formats", "dep:trace7-entropy",

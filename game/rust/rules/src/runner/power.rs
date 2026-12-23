@@ -58,8 +58,7 @@ pub(super) fn resume(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
     };
     if n > 0 {
         pay::ability_pay(g, source, n)?;
-        let p = g.piece_mut(source).ok_or(INVALID)?;
-        p.power = p.power.checked_add(n).ok_or(INVALID)?;
+        g.add_power(source, n)?;
     }
     finish(g)
 }

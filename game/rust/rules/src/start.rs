@@ -59,18 +59,50 @@ impl Game {
     }
 
     pub(super) fn start_question(&self) -> Option<Question> {
-        if self.phase != Phase::Start
-            || self.active != Corp
-            || self.side != Corp
-            || self.start_answer.is_some()
-            || !self.smart_start()
-            || self.kept_start()
-        {
+        if self.side != self.active || self.start_answer.is_some() {
             return None;
         }
-        let mut sources = self.corp_start_sources();
-        let p = sources.next()?;
-        if sources.next().is_some() || !self.trigger_available(p.uid, Event::TurnStarted) {
+        if self.phase == Phase::End {
+            // Only a single guaranteed public question may be answered now.
+            // The queued reply stays private until all priority passes finish.
+            let p = &self.corp.identity;
+            if self.active != Corp
+                || self.manual_windows[Corp as usize]
+                || !self.matches_trigger(p, Event::DiscardEnded)
+                || !self.trigger_available(p.uid, Event::DiscardEnded)
+            {
+                return None;
+            }
+            let mut triggers = definition(p.id)?
+                .triggers
+                .iter()
+                .filter(|t| t.on == Event::DiscardEnded);
+            let effect = triggers.next()?.public_question()?;
+            return triggers.next().is_none().then_some(Question {
+                source: p.uid,
+                effect: Some(effect),
+            });
+        }
+        if self.phase != Phase::Start || !self.smart_start() || self.kept_start() {
+            return None;
+        }
+        let p = if self.active == Corp {
+            let mut sources = self.corp_start_sources();
+            let source = sources.next()?;
+            if sources.next().is_some() {
+                return None;
+            }
+            source
+        } else {
+            let mut sources =
+                crate::runner::active(self).filter(|p| self.matches_trigger(p, Event::TurnStarted));
+            let source = sources.next()?;
+            if sources.next().is_some() {
+                return None;
+            }
+            source
+        };
+        if !self.trigger_available(p.uid, Event::TurnStarted) {
             return None;
         }
         let mut triggers = definition(p.id)?
@@ -102,9 +134,8 @@ impl Game {
         // A paid intervention can suspend at a different prompt. The
         // interrupted answer is then only a private notice to the actor.
         if !answer.interrupted
-            && (self.phase != Phase::Start
-                || self.active != Corp
-                || self.side == Corp
+            && (!matches!(self.phase, Phase::Start | Phase::End)
+                || self.side == self.active
                 || !self.passed
                 || !answer.options.contains(&answer.selection)
                 || self.piece(answer.question.source).is_none())
@@ -133,16 +164,21 @@ impl Game {
         if answer.interrupted {
             return Ok(());
         }
+        let event = if self.phase == Phase::End {
+            Event::DiscardEnded
+        } else {
+            Event::TurnStarted
+        };
         self.settle()?;
-        if self.side == Corp
+        if self.side == self.active
             && self.prompt.is_some_and(|prompt| {
                 prompt.source == answer.question.source
-                    && prompt.event == Some(Event::TurnStarted)
+                    && prompt.event == Some(event)
                     && prompt.effect
                         == answer
                             .question
                             .effect
-                            .map_or(Effect::Resolve(Event::TurnStarted), Effect::Corp)
+                            .map_or(Effect::Resolve(event), Effect::Corp)
             })
             && self.actions() == answer.options
         {

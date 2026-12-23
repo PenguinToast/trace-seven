@@ -61,6 +61,11 @@ fn requirement(c: Condition) -> Option<Value> {
         }
         Condition::StoleLastTurn(reason) => msg(reason),
         Condition::OtherCardInHq => msg("Not enough cards in HQ."),
+        Condition::InstalledKind(kind) => msg(if kind.name() == "program" {
+            "Requires an installed program."
+        } else {
+            "Requires an installed resource."
+        }),
         Condition::HardwareOrProgramInstalled => {
             msg("Requires an installed program or piece of hardware.")
         }
@@ -187,7 +192,7 @@ impl Seat<'_> {
         } else if let Some(condition) = self.game.unmet_requirement(rule) {
             requirement(condition)
         } else if rule.modifiers.contains(&Modifier::HostIce)
-            && self.game.ice_hosts().next().is_none()
+            && self.game.ice_hosts_for(print).next().is_none()
         {
             Some(msg("No eligible ice"))
         } else if c.memory.is_some_and(|m| {
@@ -442,16 +447,9 @@ impl Seat<'_> {
         {
             return;
         }
-        if let Some(cost) = self
-            .game
-            .access_trash_cost(print)
-            .and_then(|n| u64::try_from(n).ok())
-            && let Ok(available) = u64::try_from(funding::trash(self.game))
-            && cost > available
-        {
-            let reason =
-                json!({"key":"Trash costs {0}₡ · {1}₡ available.","args":{"0":cost,"1":available}});
-            let terms = basic("Trash", 0, Some(cost));
+        if let Some((cost, reason)) = self.game.trash_shortfall(print) {
+            let mut terms = basic("Trash", 0, None);
+            terms["cost"] = cost;
             self.hints.insert(
                 slot.into(),
                 json!([{"access":"trash","terms":terms,"reason":reason}]),

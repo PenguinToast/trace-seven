@@ -8,6 +8,19 @@ const CHOSEN_HIT: Subroutine = Subroutine::Damage(Hit {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "engram_flush",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::CardType {
+                effect: "Each grip reveal on this ice lets the Corp trash 1 card of this type.",
+            }),
+            triggers: &[on(Event::Encountered, order(Orders::ChooseCardType))],
+            ice: Some(ice(
+                &[Subroutine::Resolve(&[order(Orders::TrashRevealedType)]); 2],
+            )),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "saisentan",
         &Definition {
             order_rule: Some(&crate::orders::Rule::CardType {

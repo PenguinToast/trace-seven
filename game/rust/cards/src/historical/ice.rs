@@ -115,6 +115,21 @@ const fn trace_end<const BASE: i16>() -> Subroutine {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "architect",
+        &Definition {
+            modifiers: &[Modifier::ImmuneToTrash],
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                prompt: "Install a card",
+                price: crate::orders::InstallPrice::WaiveCredits,
+                ..crate::orders::Install::DEFAULT
+            })),
+            ..printed(&[
+                Resolve(&[order(Orders::InstallFrom(Origin::Top(5)))]),
+                Install(InstallFrom::HqOrArchives),
+            ])
+        },
+    ),
+    (
         "hortum",
         &Definition {
             advanceable: true,

@@ -2,6 +2,19 @@
 //! A print title is a card argument. It is never a translation key.
 use super::*;
 
+pub(super) fn draw_warning(g: &Game, n: u8) -> Option<Message> {
+    (g.corp.deck.len() < usize::from(n)).then(|| {
+        Message::from_text(
+            trace7_cards::ability::Text::Numbers(
+                "{0} left in R&D · drawing {1} risks defeat",
+                g.corp.deck.len() as i32,
+                i32::from(n),
+            ),
+            None,
+        )
+    })
+}
+
 pub(super) struct Message {
     pub text: String,
     pub fields: Value,
@@ -28,7 +41,7 @@ pub(super) fn alias(id: PrintId) -> Message {
         .map_or_else(|| printed(id), title)
 }
 
-fn title(title: &str) -> Message {
+pub(super) fn title(title: &str) -> Message {
     Message {
         text: title.into(),
         fields: json!({"key":"@card","args":{"0":title}}),
@@ -90,6 +103,7 @@ impl Message {
             Text::Spaced(first, second) => {
                 Self::from_text(*first, source).join(" ", Self::from_text(*second, source))
             }
+            Text::Wrapped(key, arg) => nested(key, Self::from_text(*arg, source)),
             Text::Nested(key, inner, arg) => {
                 nested(key, arg.map_or_else(|| msg(inner), |n| number(inner, n)))
             }
@@ -111,6 +125,7 @@ impl Message {
                     .replace("{1}", &b.to_string()),
                 fields: json!({"key":key,"args":{"0":a,"1":b}}),
             },
+            Text::Alias(key) => nested(key, source.map_or_else(|| msg("this card"), alias)),
             Text::Source(key) => nested(key, source.map_or_else(|| msg("this card"), printed)),
             Text::Signed(key, n) => {
                 let signed = format!("{n:+}");

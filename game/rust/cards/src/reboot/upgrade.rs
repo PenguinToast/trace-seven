@@ -3,6 +3,16 @@ use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_phlegethon",
+        &Definition {
+            triggers: &[on(
+                Event::RunStarted,
+                Effect::Damage(crate::behavior::Damage::Net, 2),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "reboot_oaktown_grid",
         &Definition {
             timing: crate::historical::upgrade::THREATENED,

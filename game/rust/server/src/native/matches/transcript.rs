@@ -78,6 +78,14 @@ pub(super) fn lines(
                 "Opponent decision".into()
             });
         }
+        for (pile, print) in &state.runner_look {
+            log.push(if viewer == Side::Runner {
+                let zone = if *pile == Side::Corp { "R&D" } else { "stack" };
+                format!("Top of {zone} · {}", print.card().title)
+            } else {
+                "Opponent decision".into()
+            });
+        }
         for print in &state.revealed {
             let c = print.card();
             log.push(format!("{} reveals {}", c.side.name(), c.title));

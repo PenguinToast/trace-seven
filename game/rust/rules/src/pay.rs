@@ -47,6 +47,7 @@ pub(crate) fn install_credit(g: &Game, p: &crate::Piece, id: crate::PrintId) -> 
         Purpose::Install(id),
         None,
         g.run.as_ref().map(|r| r.server.as_str()),
+        g.run.as_ref().is_some_and(|r| r.successful),
     )
     .map_or(0, |a| a.total)
 }
@@ -186,17 +187,20 @@ impl Pending {
     pub(crate) fn suggested(&self, g: &Game) -> Vec<i16> {
         suggest(g, &self.sources[self.assigned.len()..], self.owed()).0
     }
-    pub(crate) fn rewards(&self, g: &Game, suggested: &[i16]) -> Vec<crate::PrintId> {
-        let assigned = self.assigned.len();
-        if self
-            .sources
-            .iter()
-            .zip(&self.assigned)
-            .any(|(a, &n)| n > 0 && a.companion)
-        {
-            return Vec::new();
+    pub(crate) fn rewards(
+        &self,
+        g: &Game,
+        account: Account,
+        suggested: &[i16],
+    ) -> Vec<crate::PrintId> {
+        let split = self.assigned.iter().chain(suggested).copied();
+        let mut rewards = Vec::new();
+        for id in accounts::missed_rewards(g, account, &self.sources, split) {
+            if !rewards.contains(&id) {
+                rewards.push(id);
+            }
         }
-        accounts::companion_rewards(g, &self.sources[assigned..], suggested).collect()
+        rewards
     }
 
     fn bounds(&self) -> std::ops::RangeInclusive<i16> {
@@ -413,6 +417,7 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     g.funding = None;
     let mut emptied = Vec::new();
     let mut companion = false;
+    let mut installed = false;
     for (a, n) in sources.into_iter().zip(used) {
         if n == 0 {
             continue;
@@ -425,6 +430,7 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
             Source::Pool => g.pay(Runner, n)?,
             Source::Card(uid) => {
                 companion |= a.companion;
+                installed |= a.installed(g);
                 g.piece_mut(uid).ok_or(INVALID)?.spend_hosted_credits(n)?;
                 g.record_payment(Runner, crate::Pool::Hosted, n);
                 if a.empty && n == a.total {
@@ -433,8 +439,17 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
             }
         }
     }
-    if companion && g.runner_state.companion.replace(g.serial) != Some(g.serial) {
-        crate::runner::notify(g, crate::Event::FirstCompanion)?;
+    if installed {
+        let first_installed = !std::mem::replace(&mut g.runner_state.installed_spend, true);
+        let first_companion =
+            companion && g.runner_state.companion.replace(g.serial) != Some(g.serial);
+        crate::runner::observe(
+            g,
+            &[
+                first_installed.then_some(crate::Event::FirstInstalledSpend),
+                first_companion.then_some(crate::Event::FirstCompanion),
+            ],
+        )?;
     }
     for uid in emptied {
         g.trash_by(Runner, uid)?;

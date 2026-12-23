@@ -5,6 +5,24 @@ use crate::{Action, Game, Piece, Result, Side::Runner, Uid, run};
 use trace7_cards::{Run, Target};
 
 impl Game {
+    pub(crate) fn follow_up_target(&self) -> Option<Target> {
+        self.run.as_ref()?.follow_up_target()
+    }
+
+    pub(crate) fn follow_up_run(&mut self, source: Uid) -> Result<()> {
+        let target = self.follow_up_target().ok_or(INVALID)?;
+        let credits = self.piece(source).ok_or(INVALID)?.credits;
+        choose_run(
+            self,
+            source,
+            Run {
+                target,
+                credits,
+                ..Run::ANY
+            },
+        )
+    }
+
     pub fn has_run_target(&self, target: Target) -> bool {
         targets(self, target).next().is_some()
     }
@@ -13,11 +31,24 @@ impl Game {
 fn eligible(g: &Game, target: Target, server: &str) -> bool {
     match target {
         Target::Any => true,
-        Target::Remote => !run::central(server),
+        Target::WithUnrezzedIce => g
+            .server(server)
+            .is_some_and(|s| s.ice.iter().any(|p| !p.rezzed)),
+        Target::Central => run::central(server),
+        Target::Remote => {
+            !run::central(server)
+                && (!g
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.phase == run::Window::RunEnd)
+                    || g.server(server)
+                        .is_some_and(|s| run::fees::quote(g, s).can_pay(g, false)))
+        }
         Target::Protected => g.server(server).is_some_and(|s| !s.ice.is_empty()),
         Target::HqOrRd => matches!(server, "hq" | "rd"),
         Target::UnrunCentral => {
-            matches!(server, "hq" | "rd" | "archives") && !g.ran.iter().any(|id| id == server)
+            matches!(server, "hq" | "rd" | "archives")
+                && !g.ran.servers().iter().any(|id| id == server)
         }
         Target::Rd => server == "rd",
         Target::Archives => server == "archives",
@@ -30,6 +61,13 @@ pub fn targets(g: &Game, target: Target) -> impl Iterator<Item = &str> {
         .iter()
         .map(|s| s.id.as_str())
         .filter(move |server| eligible(g, target, server))
+}
+
+pub(super) fn can_offer(g: &Game, target: Target) -> bool {
+    targets(g, target).any(|id| {
+        g.server(id)
+            .is_some_and(|s| run::fees::quote(g, s).can_pay(g, false))
+    })
 }
 
 pub fn choose_run(g: &mut Game, source: Uid, spec: Run) -> Result<()> {
@@ -113,6 +151,15 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             let position = site.ice.len();
             run::fees::quote(g, site).pay(g)?;
             run::enter(g, &server, position, Some(source), spec)
+        }
+        (Pending::RunToll { .. }, Choice::Confirm(false) | Choice::Pass)
+            if g.run
+                .as_ref()
+                .is_some_and(|r| r.phase == run::Window::RunEnd) =>
+        {
+            g.phase = crate::Phase::Run;
+            g.side = Runner;
+            Ok(())
         }
         (Pending::RunToll { .. }, Choice::Confirm(false) | Choice::Pass) => super::finish(g),
         (Pending::Route { source, spec }, Choice::Run(server))

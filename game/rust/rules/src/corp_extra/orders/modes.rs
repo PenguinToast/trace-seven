@@ -92,7 +92,7 @@ pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, index: u8) -
                 total,
             })
         }
-        (Count::TwoDifferent, Progress::AfterFirst(_)) => None,
+        (Count::One, Progress::First) | (Count::TwoDifferent, Progress::AfterFirst(_)) => None,
         (_, Progress::First) => Some(Progress::AfterFirst(index)),
         (Count::RepeatPerDefendedRemote(_), Progress::Repeating { mut taken, total }) => {
             *taken.get_mut(slot).ok_or(INVALID)? += 1;
@@ -105,6 +105,7 @@ pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, index: u8) -
     }
     use Benefit::*;
     match *benefit {
+        Labeled(_, effects) => g.effects(Corp, source, effects),
         ReturnSource => g.return_to_hand(source).map(|_| ()),
         AdvanceIce(_) => {
             g.enqueue(

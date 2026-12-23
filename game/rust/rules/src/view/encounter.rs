@@ -17,6 +17,92 @@ fn alternate_target(r: &run::Run) -> Option<&'static str> {
     })
 }
 
+fn return_grip(count: u8) -> Option<Message> {
+    (count > 0).then(|| number("return {0} random cards", count))
+}
+
+fn grip_reason(verb: &str, sources: &[PrintId], count: u8, short: bool) -> Option<Message> {
+    let source = sources
+        .iter()
+        .map(|&id| printed(id))
+        .reduce(|a, b| a.join(", ", b))?;
+    let action = msg(verb);
+    if short {
+        Some(Message {
+            text: format!(
+                "Can’t {verb} · {} requires {count} cards in your grip.",
+                source.text
+            ),
+            fields: json!({"key":"Can’t {0} · {1} requires {2} cards in your grip.",
+                "args":{"0":action.fields,"1":source.fields,"2":count}}),
+        })
+    } else {
+        let cost = number("{0} random cards from your grip", count);
+        Some(Message {
+            text: format!(
+                "{} · To {verb}, put {} on the bottom of your stack.",
+                source.text, cost.text
+            ),
+            fields: json!({"key":"{0} · To {1}, put {2} on the bottom of your stack.",
+                "args":{"0":source.fields,"1":action.fields,"2":cost.fields}}),
+        })
+    }
+}
+
+fn trash_terms(g: &Game, p: &Piece, cost: i16) -> Option<Message> {
+    let count = g.trash_grip(p);
+    let short = usize::from(count) > g.runner.hand.len();
+    let available = crate::pay::trash(g);
+    let grip = if count > 0 {
+        grip_reason("trash", &[p.id], count, short)
+    } else {
+        None
+    };
+    let price = (cost > available).then(|| {
+        Message::from_text(
+            trace7_cards::ability::Text::Numbers(
+                "Trash costs {0}₡ · {1}₡ available.",
+                cost.into(),
+                available.into(),
+            ),
+            None,
+        )
+    });
+    grip.into_iter().chain(price).reduce(|a, b| a.join(" ", b))
+}
+
+impl Game {
+    /// Disabled actions are projected only after the active Runner has
+    /// seen the matching card. Do not inspect another copy by its title.
+    pub fn trash_shortfall(&self, expected: PrintId) -> Option<(Value, Value)> {
+        let r = self.run.as_ref()?;
+        if self.side != Side::Runner
+            || self.phase != Phase::Run
+            || r.locked
+            || r.phase != Window::Access
+        {
+            return None;
+        }
+        let p = run::viewed_access(self, Side::Runner)?;
+        if p.id != expected
+            || self.runner_trash_blocked(p)
+            || self.corp.discard.iter().any(|q| q.uid == p.uid)
+        {
+            return None;
+        }
+        let cost = self.trash_cost(p)?;
+        let count = self.trash_grip(p);
+        let short = usize::from(count) > self.runner.hand.len();
+        if !short && cost <= crate::pay::trash(self) {
+            return None;
+        }
+        let reason = trash_terms(self, p, cost)?;
+        let price =
+            Message::series(std::iter::once(number("{0}₡", cost)).chain(return_grip(count)))?;
+        Some((price.fields, reason.fields))
+    }
+}
+
 fn steal_clicks(n: u8) -> Message {
     if n == 1 {
         msg("spend 1 click")
@@ -53,6 +139,7 @@ impl run::StealQuote {
             }),
             (self.fee > 0).then(|| number("{0}₡", self.fee)),
             self.printed_price(),
+            return_grip(self.taxes.grip),
         ]
         .into_iter()
         .flatten()
@@ -131,51 +218,61 @@ impl Board<'_> {
                 r.breach_server()
             };
             v["accessing"] = json!({"id":p.id.name(),"from":from,"index":r.index});
-            if !r.single_access && r.access_limit.is_none() {
+            if !r.single_access && r.access_limit.is_none() && r.one_other.is_none() {
                 v["accessing"]["total"] = r.total.into();
             }
             if self.seat == g.side && g.phase == Phase::Run && r.phase == Window::Access {
-                if let Some(q) = g.steal_shortfall(p.id) {
-                    let mut hint = Message::from_text(
-                        trace7_cards::ability::Text::Numbers(
-                            "Can’t steal · need {0}₡ · {1}₡ available.",
-                            q.fee.into(),
-                            q.available.into(),
-                        ),
-                        None,
+                if self.seat == Side::Runner && p.id.card().kind == Kind::Agenda && !r.locked {
+                    let q = g.steal_quote(p);
+                    let count = q.taxes.grip;
+                    let grip = grip_reason(
+                        "steal",
+                        &q.taxes.grip_sources,
+                        count,
+                        usize::from(count) > g.runner.hand.len(),
                     );
-                    if q.clicks > g.runner.clicks
+                    let money = (q.fee > q.available).then(|| {
+                        Message::from_text(
+                            trace7_cards::ability::Text::Numbers(
+                                "Can’t steal · need {0}₡ · {1}₡ available.",
+                                q.fee.into(),
+                                q.available.into(),
+                            ),
+                            None,
+                        )
+                    });
+                    let missing = q.clicks > g.runner.clicks
                         || q.missing_target
-                        || usize::from(q.net) > g.runner.hand.len()
-                    {
-                        let required = if let Some(label) = q.printed_price() {
+                        || q.net > 0
+                            && usize::from(q.net) + usize::from(count) > g.runner.hand.len();
+                    let extra = missing.then(|| {
+                        if let Some(label) = q.printed_price() {
                             nested("Can’t steal · you must {0}.", label)
                         } else {
                             nested(
                                 "Additional cost · {0}",
                                 Message::series(q.prices()).expect("unpaid cost"),
                             )
-                        };
-                        hint = if q.fee > q.available {
-                            hint.join(" ", required)
-                        } else {
-                            required
-                        };
+                        }
+                    });
+                    if let Some(hint) = grip
+                        .into_iter()
+                        .chain(money)
+                        .chain(extra)
+                        .reduce(|a, b| a.join(" ", b))
+                    {
+                        v["pickHint"] = hint.text.into();
+                        v["pickHintMessage"] = hint.fields;
                     }
-                    v["pickHint"] = hint.text.into();
-                    v["pickHintMessage"] = hint.fields;
                 }
                 if self.seat == Side::Runner
                     && let Some(cost) = g.trash_cost(p)
                     && !g.runner_trash_blocked(p)
                     && !g.corp.discard.iter().any(|q| q.uid == p.uid)
+                    && let Some(hint) = trash_terms(g, p, cost)
                 {
-                    let available = crate::pay::trash(g);
-                    if cost > available {
-                        v["pickHint"] =
-                            format!("Trash costs {cost}₡ · {available}₡ available.").into();
-                        v["pickHintMessage"] = json!({"key":"Trash costs {0}₡ · {1}₡ available.","args":{"0":cost,"1":available}});
-                    }
+                    v["pickHint"] = hint.text.into();
+                    v["pickHintMessage"] = hint.fields;
                 }
                 if r.single_access
                     && p.id.card().kind == Kind::Agenda
@@ -292,9 +389,16 @@ impl Board<'_> {
                     question.prompt(v);
                 }
             }
-            Window::SelectAccess => server(r.breach_server())
-                .join(" · ", msg("Choose a card to access"))
-                .prompt(v),
+            Window::SelectAccess => {
+                server(r.breach_server())
+                    .join(" · ", msg("Choose a card to access"))
+                    .prompt(v);
+                if let Some((_, source)) = r.one_other {
+                    let hint = nested("{0} limits you to 1 other card.", printed(source));
+                    v["pickHint"] = hint.text.into();
+                    v["pickHintMessage"] = hint.fields;
+                }
+            }
             Window::Break => {
                 if let Some(ice) = r.ice.and_then(|uid| g.piece(uid)) {
                     nested("Break a subroutine · {0}", printed(ice.id)).prompt(v);
@@ -480,6 +584,22 @@ fn break_count(per: u8) -> u16 {
     if per == u8::MAX { 999 } else { u16::from(per) }
 }
 
+pub(super) fn pump_can_help(g: &Game, p: &Piece) -> bool {
+    g.run
+        .as_ref()
+        .filter(|r| r.phase == Window::EncounterIce)
+        .and_then(|r| r.ice)
+        .and_then(|uid| g.piece(uid))
+        .is_some_and(|ice| {
+            run::strength(g, p.uid) < run::strength(g, ice.uid)
+                && g.breaker_restriction(p).is_none()
+                && g.break_limits(p.uid).total > 0
+                && g.preferred_break(p)
+                    .or_else(|| run::breaker(g, p.id))
+                    .is_some_and(|b| b.class.subtype().is_none_or(|t| g.ice_has_type(ice, t)))
+        })
+}
+
 fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
     if amount < 0 {
         let effect = number("This ice gets −{0} strength this encounter", -amount);
@@ -557,24 +677,7 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
     } else {
         row["creditCost"] = cost.into();
     }
-    let can_help = g
-        .run
-        .as_ref()
-        .filter(|r| r.phase == Window::EncounterIce)
-        .and_then(|r| r.ice)
-        .and_then(|uid| g.piece(uid))
-        .is_some_and(|ice| {
-            run::strength(g, p.uid) < run::strength(g, ice.uid)
-                && g.breaker_restriction(p).is_none()
-                && g.break_limits(p.uid).total > 0
-                && g.preferred_break(p)
-                    .or_else(|| run::breaker(g, p.id))
-                    .is_some_and(|b| {
-                        b.class
-                            .subtype()
-                            .is_none_or(|t| ice.id.card().has_subtype(t))
-                    })
-        });
+    let can_help = pump_can_help(g, p);
     if can_help
         && !stealth_only
         && let Some(r) = &g.run
@@ -641,7 +744,9 @@ fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
     if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
         row["breakMode"] = mode.id.into();
         row["abilityMode"] = mode.id.into();
-        row["abilityOrder"] = mode.order.into();
+        if let Some(order) = mode.order {
+            row["abilityOrder"] = order.into();
+        }
     }
     row["terms"] = terms;
     row["breakCount"] = count.into();
@@ -774,7 +879,137 @@ pub(super) fn mode(label: Message, id: &str) -> Value {
     row
 }
 
+fn access_action(g: &Game, a: Choice) -> Value {
+    use Choice::*;
+    match a {
+        TrashWithVirus(uid) => {
+            let Some(p) = g.piece(uid) else {
+                return Value::Null;
+            };
+            let grip = g
+                .accessed_card()
+                .and_then(|target| g.piece(target))
+                .map_or(0, |target| g.trash_grip(target));
+            let label = msg("Trash this card").join(" · ", number("{0} virus", 1));
+            let mut row = Message::series(std::iter::once(label).chain(return_grip(grip)))
+                .expect("trash tool")
+                .action("choice");
+            row["access"] = "trash".into();
+            row["accessSource"] = p.id.name().into();
+            row["accessUid"] = g.handle(p).into();
+            let verb = Message::series(std::iter::once(msg("Trash")).chain(return_grip(grip)))
+                .expect("trash verb");
+            row["pickVerbMessage"] = verb.fields;
+            row["pickVerb"] = verb.text.into();
+            row
+        }
+        TrashWithGrip { uid, count } => {
+            let Some(p) = g.piece(uid) else {
+                return Value::Null;
+            };
+            let target = g.accessed_card().and_then(|uid| g.piece(uid));
+            let locked = target.is_some_and(|p| g.runner_trash_blocked(p));
+            let grip = target.map_or(0, |p| g.trash_grip(p));
+            let label = if locked {
+                "{0} · trash 2 cards from grip only"
+            } else {
+                "{0} · trash 2 cards from grip to trash this card"
+            };
+            let mut row = Message::series(
+                std::iter::once(nested(label, printed(p.id))).chain(return_grip(grip)),
+            )
+            .expect("trash tool")
+            .action("choice");
+            row["access"] = if locked { "ability" } else { "trash" }.into();
+            row["accessSource"] = p.id.name().into();
+            row["accessUid"] = g.handle(p).into();
+            if !locked {
+                let verb = msg(&format!("Trash this + {count} from grip"));
+                let verb = Message::series(std::iter::once(verb).chain(return_grip(grip)))
+                    .expect("trash verb");
+                row["pickVerbMessage"] = verb.fields;
+                row["pickVerb"] = verb.text.into();
+            }
+            row
+        }
+        TrashToDraw { uid, count } => {
+            let Some(p) = g.piece(uid) else {
+                return Value::Null;
+            };
+            let grip = g
+                .accessed_card()
+                .and_then(|uid| g.piece(uid))
+                .map_or(0, |p| g.trash_grip(p));
+            let label = nested(
+                &format!("Trash {{0}} to trash this card and draw {count}"),
+                printed(p.id),
+            );
+            let mut row = Message::series(std::iter::once(label).chain(return_grip(grip)))
+                .expect("trash tool")
+                .action("choice");
+            row["access"] = "trash".into();
+            row["accessSource"] = p.id.name().into();
+            row["accessUid"] = g.handle(p).into();
+            let verb = msg(&format!("Trash both · draw {count}"));
+            let verb = Message::series(std::iter::once(verb).chain(return_grip(grip)))
+                .expect("trash verb");
+            row["pickVerbMessage"] = verb.fields;
+            row["pickVerb"] = verb.text.into();
+            row
+        }
+        Leave | Steal | Trash(_) => {
+            let (mut row, kind) = match a {
+                Leave => (msg("Leave card").action("choice"), "leave"),
+                Steal => {
+                    let Some(p) = g.accessed_card().and_then(|uid| g.piece(uid)) else {
+                        return Value::Null;
+                    };
+                    let q = g.steal_quote(p);
+                    let cost = q.fee;
+                    let title = nested("Steal {0}", printed(p.id));
+                    let label = Message::series(std::iter::once(title).chain(q.prices()))
+                        .expect("steal label");
+                    let mut row = label.action("choice");
+                    row["creditCost"] = cost.into();
+                    if cost > 0 && crate::pay::ordinary(g) == g.runner.credits {
+                        row["poolAfter"] = (g.runner.credits - cost).into();
+                    }
+                    (row, "steal")
+                }
+                Trash(cost) => {
+                    let grip = g
+                        .accessed_card()
+                        .and_then(|uid| g.piece(uid))
+                        .map_or(0, |p| g.trash_grip(p));
+                    let mut row = Message::series(
+                        [msg("Trash"), number("{0}₡", cost)]
+                            .into_iter()
+                            .chain(return_grip(grip)),
+                    )
+                    .expect("trash price")
+                    .action("choice");
+                    row["creditCost"] = cost.into();
+                    if cost > 0
+                        && crate::pay::trash(g) == g.runner.credits
+                        && cost <= g.runner.credits
+                    {
+                        row["poolAfter"] = (g.runner.credits - cost).into();
+                    }
+                    (row, "trash")
+                }
+                _ => unreachable!(),
+            };
+            row["access"] = kind.into();
+            row
+        }
+        _ => Value::Null,
+    }
+}
+
 pub(super) fn choice(g: &Game, a: Choice) -> Value {
+    if g.run.is_none() && g.accessed_card().is_some() {
+        return access_action(g, a);
+    }
     use Choice::*;
     if let Pump { uid, cost, amount } = a {
         return g
@@ -867,7 +1102,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             let Some(sub) = run::live_subroutines(g, ice).nth(i) else {
                 return Value::Null;
             };
-            let mut row = cards::subroutine(ice.id, sub);
+            let mut row = cards::displayed_sub(g, ice, i, sub);
             row["kind"] = "choice".into();
             row["subIndex"] = i.into();
             row
@@ -1050,77 +1285,12 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["pickPurpose"] = "access".into();
             row
         }
-        TrashWithGrip { uid, count } => {
-            let Some(p) = g.piece(uid) else {
-                return Value::Null;
-            };
-            let label = if r.locked {
-                "{0} · trash 2 cards from grip only"
-            } else {
-                "{0} · trash 2 cards from grip to trash this card"
-            };
-            let mut row = nested(label, printed(p.id)).action("choice");
-            row["access"] = if r.locked { "ability" } else { "trash" }.into();
-            row["accessSource"] = p.id.name().into();
-            row["accessUid"] = g.handle(p).into();
-            if !r.locked {
-                let verb = format!("Trash this + {count} from grip");
-                row["pickVerbMessage"] = msg(&verb).fields;
-                row["pickVerb"] = verb.into();
-            }
-            row
-        }
-        TrashToDraw { uid, count } => {
-            let Some(p) = g.piece(uid) else {
-                return Value::Null;
-            };
-            let mut row = nested(
-                &format!("Trash {{0}} to trash this card and draw {count}"),
-                printed(p.id),
-            )
-            .action("choice");
-            row["access"] = "trash".into();
-            row["accessSource"] = p.id.name().into();
-            row["accessUid"] = g.handle(p).into();
-            let verb = format!("Trash both · draw {count}");
-            row["pickVerbMessage"] = msg(&verb).fields;
-            row["pickVerb"] = verb.into();
-            row
-        }
-        Leave | Steal | Trash(_) => {
-            let (mut row, kind) = match a {
-                Leave => (msg("Leave card").action("choice"), "leave"),
-                Steal => {
-                    let Some(p) = r.access.and_then(|uid| g.piece(uid)) else {
-                        return Value::Null;
-                    };
-                    let q = g.steal_quote(p);
-                    let cost = q.fee;
-                    let title = nested("Steal {0}", printed(p.id));
-                    let label = Message::series(std::iter::once(title).chain(q.prices()))
-                        .expect("steal label");
-                    let mut row = label.action("choice");
-                    row["creditCost"] = cost.into();
-                    if cost > 0 && crate::pay::ordinary(g) == g.runner.credits {
-                        row["poolAfter"] = (g.runner.credits - cost).into();
-                    }
-                    (row, "steal")
-                }
-                Trash(cost) => {
-                    let mut row = actions::priced("choice", msg("Trash"), cost);
-                    if cost > 0
-                        && crate::pay::trash(g) == g.runner.credits
-                        && cost <= g.runner.credits
-                    {
-                        row["poolAfter"] = (g.runner.credits - cost).into();
-                    }
-                    (row, "trash")
-                }
-                _ => unreachable!(),
-            };
-            row["access"] = kind.into();
-            row
-        }
+        TrashWithVirus(_)
+        | TrashWithGrip { .. }
+        | TrashToDraw { .. }
+        | Leave
+        | Steal
+        | Trash(_) => access_action(g, a),
         Order(uid) => {
             let Some((_, event)) = r.pending_order().find(|(id, _)| *id == uid) else {
                 return Value::Null;
