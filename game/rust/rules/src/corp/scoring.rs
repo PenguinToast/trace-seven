@@ -61,6 +61,18 @@ enum AgendaCounters {
     Change(i16),
 }
 
+impl crate::Player {
+    // An exchange moves the card with its points and forfeit restriction.
+    // Other non-agendas added as points can still pay this cost.
+    pub(crate) fn forfeitable_agendas(&self) -> impl Iterator<Item = &Piece> {
+        self.scored.iter().filter(|p| p.forfeitable())
+    }
+
+    pub(crate) fn can_forfeit(&self) -> bool {
+        self.forfeitable_agendas().next().is_some()
+    }
+}
+
 impl Game {
     pub fn scoring_lock(&self, target: crate::Uid) -> Option<&crate::ScoreLock> {
         self.score_locks
@@ -104,10 +116,6 @@ impl Game {
             declaration: self.piece(source).filter(|_| announce).map(Source::from),
             scope: crate::ScoreScope::Score,
         });
-    }
-
-    pub(crate) fn forfeitable_agendas(&self) -> impl Iterator<Item = &Piece> {
-        self.corp.scored.iter().filter(|p| p.forfeitable())
     }
 
     /// Assets and other cards added as points still count for scoring and
@@ -278,9 +286,11 @@ impl Game {
         };
         let side = self.score_owner(first).ok_or("Missing forfeited card")?;
         for (i, &uid) in uids.iter().enumerate() {
-            if self.score_owner(uid) != Some(side)
-                || uids[..i].contains(&uid)
-                || !self.piece(uid).is_some_and(Piece::forfeitable)
+            if uids[..i].contains(&uid)
+                || !self
+                    .player(side)
+                    .forfeitable_agendas()
+                    .any(|p| p.uid == uid)
             {
                 return Err("Invalid forfeiture");
             }

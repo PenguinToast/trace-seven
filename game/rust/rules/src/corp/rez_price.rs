@@ -85,11 +85,17 @@ impl Game {
         };
         let (raw, minimum) = match p.id.card().kind {
             Kind::Ice => self.ice_rez_cost_with(p, &mut collect)?,
-            Kind::Asset | Kind::Upgrade => (self.root_rez_cost_with(p, &mut collect)?, 0),
+            Kind::Asset | Kind::Upgrade => {
+                (i32::from(self.root_rez_cost_with(p, &mut collect)?), 0)
+            }
             _ => return None,
         };
-        let quote =
-            crate::terms::PriceQuote::checked(p.uid, base, raw - base + minimum, minimum, parts);
+        // A per-subroutine fee can exceed the credit range even if every
+        // ordinary cost is waived. Such a price cannot be offered.
+        let minimum = i16::try_from(minimum).ok()?;
+        i16::try_from(raw.max(0) + i32::from(minimum)).ok()?;
+        let adjustment = raw - i32::from(base) + i32::from(minimum);
+        let quote = crate::terms::PriceQuote::checked(p.uid, base, adjustment, minimum, parts);
         debug_assert!(quote.is_ok(), "{quote:?}");
         quote.ok()
     }
@@ -121,8 +127,9 @@ impl Game {
                     .into_iter()
                     .flat_map(|d| d.modifiers)
                     .filter_map(move |m| {
-                        let term =
-                            IceAdjustment::corporation(*m, || i16::from(self.effective_tags()))?;
+                        let term = IceAdjustment::corporation(*m, || {
+                            trace7_cards::tag_amount(self.effective_tags())
+                        })?;
                         Some((source, term))
                     })
             })
@@ -140,13 +147,13 @@ impl Game {
         term.amount(
             budget,
             |subtype| self.ice_has_type(ice, subtype),
-            || run::live_subroutines(self, ice).count() as i16,
+            || run::live_subroutines(self, ice).count(),
         )
     }
     pub(crate) fn rig_ice_rez_tax(
         &self,
         ice: &Piece,
-        additional: &mut i16,
+        additional: &mut i32,
         mut contribute: impl FnMut(Option<Uid>, i16),
     ) -> i16 {
         let mut tax = 0;
@@ -164,7 +171,9 @@ impl Game {
                     n
                 }
                 Some(Change::Additional(n)) => {
-                    *additional += n;
+                    *additional = additional.saturating_add(n);
+                    // A larger fee rules out a quote before it is rendered.
+                    let Ok(n) = i16::try_from(n) else { continue };
                     n
                 }
                 None => continue,
@@ -193,45 +202,82 @@ impl Game {
         Some(if discount == i16::MAX {
             0
         } else {
-            (cost - discount).max(0) + extra
+            i16::try_from((cost - i32::from(discount)).max(0).saturating_add(extra)).ok()?
         })
     }
 
     pub(crate) fn modified_ice_rez_cost(&self, card: &Piece) -> Option<i16> {
         self.ice_rez_cost_with(card, |_, _| {})
-            .map(|(cost, _)| cost.max(0))
+            .map(|(cost, _)| crate::bounded_stat(cost.max(0)))
     }
 
     fn ice_rez_cost_with(
         &self,
         card: &Piece,
         mut contribute: impl FnMut(Option<Uid>, i16),
-    ) -> Option<(i16, i16)> {
+    ) -> Option<(i32, i32)> {
         let adjustment = self
             .ice_text(card)?
             .rez_adjustment
             .map_or(0, |cost| cost(&run::IceContext::new(self, card)));
         contribute(Some(card.uid), adjustment);
         let (tax, additional) = self.ice_rez_tax_with(card, &mut contribute);
-        let mut price = card.id.card().cost? + tax + adjustment;
+        // Independent reductions can exceed the credit range. Keep the
+        // full signed sum until the quote verifies every contribution.
+        let mut price = i32::from(card.id.card().cost?) + i32::from(tax) + i32::from(adjustment);
         if self.heist.is_some() {
             for (source, discount) in crate::heist::systems::ice_discounts(self) {
                 contribute(Some(source), -discount);
-                price -= discount;
+                price -= i32::from(discount);
             }
         }
         for (source, m) in self.local_modifier_sources(card, true) {
             if let cards::Modifier::IceRezDiscountHere(n) = m {
                 contribute(Some(source.uid), -n);
-                price -= n;
+                price -= i32::from(n);
             }
         }
         for (source, term) in self.corp_ice_modifiers() {
             if let Some(Change::Price(amount)) = self.ice_price_change(card, term) {
                 contribute(Some(source.uid), amount);
-                price += amount;
+                price += i32::from(amount);
             }
         }
         Some((price, additional))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{install, table};
+
+    #[test]
+    fn stacked_tag_discounts_cannot_wrap_or_reduce_the_additional_rez_payment() {
+        let mut g = table();
+        let first = install(&mut g, "watchdog");
+        install(&mut g, "watchdog");
+        let fee = install(&mut g, "hernando_cortez");
+        let ice = install(&mut g, "ice_wall");
+        g.piece_mut(ice).unwrap().rezzed = false;
+        g.corp.credits = 10;
+        let source = |uid| Some(Source::from(g.piece(uid).unwrap()));
+        let expected = [(source(fee), 1), (source(first), -1)];
+
+        for tags in [1, 256, 16_386, u16::MAX] {
+            g.runner.tags = tags;
+            let card = g.piece(ice).unwrap();
+            assert_eq!(g.modified_ice_rez_cost(card), Some(0));
+            assert_eq!(g.ice_rez_cost(card), Some(1));
+            assert_eq!(g.discounted_ice_rez_cost(card, 3), Some(1));
+            let quote = g.rez_quote(card).unwrap();
+            assert_eq!((quote.base, quote.paid, quote.added), (1, 1, 1));
+            assert_eq!(quote.parts, expected);
+        }
+
+        g.runner_state.ice_rezzed = true;
+        let card = g.piece(ice).unwrap();
+        assert_eq!(g.ice_rez_cost(card), Some(2));
+        assert_eq!(g.rez_quote(card).unwrap().parts, [expected[0]]);
     }
 }

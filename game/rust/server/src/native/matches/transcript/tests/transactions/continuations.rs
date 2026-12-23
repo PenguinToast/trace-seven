@@ -232,7 +232,7 @@ fn a_nested_encounter_returns_to_the_original_copy_with_one_reveal() {
         });
         let g = t.game.trusted_game();
         assert_eq!(g.runner.hand.len(), if runner == 1 { 5 } else { 4 });
-        assert_eq!(g.runner.tags, u8::from(runner != 1));
+        assert_eq!(g.runner.tags, u16::from(runner != 1));
         assert_eq!((g.corp.credits, g.runner.credits), (19, 20 - runner));
         assert_eq!(hits(&t, "runner", "psi").len(), 1);
     }

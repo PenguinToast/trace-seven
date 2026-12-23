@@ -58,7 +58,7 @@ pub(super) fn install(
 
 pub(super) fn tags(
     side: Side,
-    delta: i16,
+    delta: i32,
     via: Option<Source>,
     basic: Option<i16>,
     purpose: Option<trace7_live::manual::TagPurpose>,

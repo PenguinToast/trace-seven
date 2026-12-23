@@ -363,7 +363,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             strength: Some(|p| if p.tagged() { 2 } else { 0 }),
             triggers: &[crate::behavior::when(Event::Subroutine, |_| {
                 crate::behavior::Decision::Apply(|g| {
-                    g.gain(Side::Corp, i16::from(g.context().stats.tags))
+                    g.gain(Side::Corp, crate::tag_amount(g.context().stats.tags))
                 })
             })],
             ice: Some(ice(&[

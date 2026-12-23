@@ -584,19 +584,26 @@ fn credit_resources(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
         Pool::Credits => "credits",
         Pool::Run => "runCredits",
         Pool::Hosted { card, .. } => {
-            w.resource(entry, t.side, "storedCredits", t.delta, Some(card), true);
+            w.resource(
+                entry,
+                t.side,
+                "storedCredits",
+                t.delta.into(),
+                Some(card),
+                true,
+            );
             return;
         }
         Pool::Payout { card, .. } => {
             let pool_first = style(w.named(card).map(|_| card)).pool_first;
             if pool_first {
-                w.resource(entry, t.side, "credits", t.delta, None, false);
+                w.resource(entry, t.side, "credits", t.delta.into(), None, false);
             }
             w.resource(
                 entry,
                 card.print.card().side,
                 "storedCredits",
-                -t.delta,
+                -i32::from(t.delta),
                 Some(card),
                 false,
             );
@@ -606,7 +613,7 @@ fn credit_resources(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
             "credits"
         }
     };
-    w.resource(entry, t.side, pool, t.delta, None, t.is_payment());
+    w.resource(entry, t.side, pool, t.delta.into(), None, t.is_payment());
 }
 
 fn fact(
@@ -1075,7 +1082,7 @@ fn fact(
             let message = json!({"key":key,"args":{"counter":{"key":"{n} bad publicity","args":{"n":delta.unsigned_abs()}}}});
             let line = row("other", Some(Side::Corp), attributed(message, origin));
             w.record(entry, line, json!({"kind":"effect","type":"badPub"}));
-            return w.resource(entry, Side::Corp, "badPub", *delta, None, false);
+            return w.resource(entry, Side::Corp, "badPub", i32::from(*delta), None, false);
         }
         Fact::RunEndPrevented { card, .. } | Fact::EncounterAbilityPrevented { card, .. } => {
             let (intercept, effect) = match &entry.fact {
@@ -1277,7 +1284,7 @@ fn fact(
                     entry,
                     Side::Runner,
                     "runCredits",
-                    i16::from(*bad_publicity),
+                    i32::from(*bad_publicity),
                     None,
                     false,
                 );
@@ -2169,7 +2176,7 @@ fn counter(
             entry,
             card.print.card().side,
             "storedCredits",
-            delta,
+            delta.into(),
             Some(card),
             false,
         );

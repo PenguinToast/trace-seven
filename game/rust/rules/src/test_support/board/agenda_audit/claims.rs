@@ -140,10 +140,10 @@ pub(super) fn first_run_event(accept: bool) {
     b.card("the_makers_eye");
     boolean(&mut b, accept);
     super::super::roots::finish(&mut b);
-    assert_eq!(b.game.runner.tags, u8::from(accept));
+    assert_eq!(b.game.runner.tags, u16::from(accept));
     b.card("corroder");
     assert_eq!(b.game.phase, Phase::Action);
-    assert_eq!(b.game.runner.tags, u8::from(accept));
+    assert_eq!(b.game.runner.tags, u16::from(accept));
 }
 
 #[test]

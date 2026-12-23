@@ -10,6 +10,8 @@ use serde_json::json;
 fn first_tag_reveals_the_trigger_but_only_the_corp_chooses_the_reward() {
     let mut g = table();
     g.corp.identity.id = crate::id("nbn_reality_plus").unwrap();
+    // The first tag this turn can cross 255 in a long game.
+    g.runner.tags = 255;
     let uid = install(&mut g, "drago_ivanov");
     g.active = Corp;
     g.side = Corp;
@@ -21,6 +23,7 @@ fn first_tag_reveals_the_trigger_but_only_the_corp_chooses_the_reward() {
     let corp = view(&g, Corp, &menu);
     let runner = view(&g, Runner, &menu);
     for seat in [&corp, &runner] {
+        assert_eq!(seat["runner"]["tags"], 256);
         assert_eq!(seat["reaction"], json!({"source":"nbn_reality_plus"}));
         assert_eq!(seat["servers"][0]["root"][0]["counters"]["advancement"], 0);
     }

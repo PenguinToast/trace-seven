@@ -219,7 +219,7 @@ impl Total {
             Self::Actions => g.corp.clicks.into(),
             Self::Publicity => g.bad_pub.into(),
             Self::Wallet => g.runner.credits,
-            Self::Tags => g.runner.tags.into(),
+            Self::Tags => g.runner.tags.try_into().unwrap(),
             Self::Core => g.runner.core.into(),
             Self::Grip => g.runner.hand.len() as i16,
             // Terminal operations can already have started the next turn.

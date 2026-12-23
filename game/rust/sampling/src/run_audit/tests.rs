@@ -343,6 +343,18 @@ fn run_event_freezes_the_original_click_credits_and_grip_before_payment() {
     assert!(before.rd_known_top.is_none());
 }
 
+#[test]
+fn a_steal_can_cross_the_255_tag_boundary_during_a_run() {
+    let mut p = setup(json!([{"id":"remote1","root":["tomorrows_headline"]}]));
+    p.both(|game| game.runner.tags = 255);
+    p.run("remote1");
+    let [run] = p.runs() else { panic!() };
+    assert_eq!(run.steals, 1);
+    assert_eq!(before(run).tags, 255);
+    assert_eq!(run.after.as_ref().unwrap().tags, 256);
+    assert_eq!(p.game.runner.tags, 256);
+}
+
 // neuralRunAudit:174
 #[test]
 fn automatically_resolved_archives_cards_count_as_accesses() {

@@ -498,9 +498,9 @@ impl Game {
                     .is_some()
             }
             Condition::NoLockdown => self.lockdown().is_none(),
-            Condition::CanForfeit => !self.corp.scored.is_empty(),
+            Condition::CanForfeit => self.corp.can_forfeit(),
             Condition::CanForfeitOrReplace => {
-                !self.corp.scored.is_empty() || self.forfeit_substitutes().next().is_some()
+                self.corp.can_forfeit() || self.forfeit_substitutes().next().is_some()
             }
             Condition::ResourceInstalledLastTurn => self
                 .runner_state
@@ -549,7 +549,7 @@ impl Game {
                 .iter()
                 .any(|s| crate::run::central(s)),
             Condition::MinimumLink(n, _) => runner::link(self) >= n,
-            Condition::MinimumTags(n, _) => self.effective_tags() >= n,
+            Condition::MinimumTags(n, _) => self.effective_tags() >= u16::from(n),
             Condition::InterferenceLastTurn => self.interference_last_turn,
             Condition::SuccessfulLastTurn => self.successful_last_turn,
             Condition::CreditsBelow(n) => self.corp.credits < n,
@@ -2980,7 +2980,9 @@ impl Game {
     }
 
     pub(crate) fn trash_corp_cost(&mut self, uid: Uid) -> Result<()> {
-        self.trash_card(Some(Side::Corp), uid, true, TrashCause::Cost)
+        // A cost does not reveal a hidden card. The move itself preserves
+        // the visibility of faceup and rezzed cards in Archives.
+        self.trash_card(Some(Side::Corp), uid, false, TrashCause::Cost)
     }
 
     pub(crate) fn has_heap_replacement(&self) -> bool {
@@ -3641,7 +3643,8 @@ impl Game {
             central_trash.then_some(Event::CorpTrashedDuringCentralRun),
             trashed_corp.then_some(Event::RunnerTrashedCorp),
             hardware.then_some(Event::RunnerTrashedHardware),
-            (cause == TrashCause::Cost && own).then_some(Event::PaidTrash),
+            (cause == TrashCause::Cost && own && actor == Some(Side::Runner))
+                .then_some(Event::PaidTrash),
         ];
         // A cost observer reacts to this physical copy. First-occurrence
         // bonuses sharing the window have no selected target.

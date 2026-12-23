@@ -130,6 +130,12 @@ fn near_win(player: &Player, points: i64) -> bool {
     player.points + points >= player.goal
 }
 
+/// Forecasts include signed costs and gains. Return to the card rules'
+/// counter range without wrapping at either end.
+fn card_tags(total: i64) -> u16 {
+    total.clamp(0, i64::from(u16::MAX)) as u16
+}
+
 /// Lazily scored for exactly one observed decision. A tactical plan can
 /// finish without scoring the ordinary action menu. Expert search can
 /// still request that menu without rescoring it or changing the pilot.

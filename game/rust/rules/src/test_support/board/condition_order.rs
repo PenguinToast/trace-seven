@@ -349,6 +349,9 @@ fn valentina_only_offers_tag_removal_while_tagged_and_decline_stays_distinct() {
         exact(&mut b, if tags == 1 { remove } else { decline });
         finish(&mut b);
         assert_eq!(b.game.runner.tags, 0);
-        assert_eq!(b.game.runner.credits, credits + i16::from(tags));
+        assert_eq!(
+            b.game.runner.credits,
+            credits + i16::try_from(tags).unwrap()
+        );
     }
 }

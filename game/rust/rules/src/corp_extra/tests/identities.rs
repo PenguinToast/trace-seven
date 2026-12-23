@@ -200,7 +200,7 @@ fn optional_faceup_install_does_not_rez_and_the_damage_precedes_stealing() {
             g.apply(Action::Continue).unwrap();
         }
         assert_eq!(g.runner.hand.len(), grip - damage);
-        assert_eq!(g.runner.tags, u8::from(damage > 0));
+        assert_eq!(g.runner.tags, u16::from(damage > 0));
         assert!(g.runner.scored.is_empty());
     }
 }

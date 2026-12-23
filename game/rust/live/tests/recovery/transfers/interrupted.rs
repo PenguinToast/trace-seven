@@ -48,7 +48,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         1140 => {
             // The initial payment has already been taken and two direct
             // accesses are owed. Do not charge the runner again on restore.
-            let count = u8::try_from(selection.get("n").unwrap().as_i64().unwrap()).unwrap();
+            let count = u16::try_from(selection.get("n").unwrap().as_i64().unwrap()).unwrap();
             let r = g.run.as_mut().unwrap();
             assert_eq!(r.server, "rd");
             assert_eq!(r.source, Some(pick("p")));

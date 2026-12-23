@@ -23,7 +23,7 @@ pub enum Finish {
         kind: DamageType,
         amount: usize,
         grip: usize,
-        tags: u8,
+        tags: u16,
     },
     HandSize(i16),
     Other,

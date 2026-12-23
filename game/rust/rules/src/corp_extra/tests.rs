@@ -156,6 +156,51 @@ fn sprint_restores_a_partially_chosen_pair_and_shuffles_once() {
 }
 
 #[test]
+fn tech_startup_trashes_itself_as_the_corp_before_searching() {
+    let mut g = corp();
+    let source = install(&mut g, "tech_startup");
+    g.corp.deck[0].id = id("team_sponsorship").unwrap();
+    let asset = g.corp.deck[0].uid;
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.activity().events.iter().any(|entry| matches!(
+        entry.fact,
+        crate::Occurrence::Trash { card, by: Some(Corp), faceup: true, .. } if card.uid == source
+    )));
+    assert!(!g.trashed_corp_this_turn);
+    assert!(g.corp.discard.iter().any(|p| p.uid == source && p.faceup));
+    assert!(g.actions().contains(&Action::Select(asset)));
+}
+
+#[test]
+fn corporate_town_bypasses_protection_without_awarding_runner_trash_bonuses() {
+    let mut g = corp();
+    let source = install(&mut g, "corporate_town");
+    let target = install(&mut g, "kati_jones");
+    let protector = install(&mut g, "fall_guy");
+    install(&mut g, "tech_trader");
+    install(&mut g, "wasteland");
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    let credits = g.runner.credits;
+    g.begin_recording();
+    g.apply(Action::Select(target)).unwrap();
+    assert!(g.activity().events.iter().any(|entry| matches!(
+        entry.fact,
+        crate::Occurrence::Trash { card, by: Some(Corp), faceup: true, .. } if card.uid == target
+    )));
+    assert!(g.runner.discard.iter().any(|p| p.uid == target));
+    assert!(g.rig.iter().any(|p| p.uid == protector));
+    assert_ne!(g.runner_state.trashed_own, Some(g.serial));
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(g.phase, Phase::Action);
+}
+
+#[test]
 fn serum_can_recycle_the_just_trashed_hq_card() {
     let mut g = corp();
     let scored = agenda(&mut g, "longevity_serum");

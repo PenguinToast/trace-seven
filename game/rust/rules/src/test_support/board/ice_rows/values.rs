@@ -192,7 +192,7 @@ fn a_variable_arrow_can_be_fired_separately_after_rez() {
             .iter()
             .any(|p| p.uid == card)
         );
-        assert_eq!(g.runner.tags, u8::from(print == "salvage"));
+        assert_eq!(g.runner.tags, u16::from(print == "salvage"));
         assert!(
             if print == "swarm" {
                 &g.runner.discard
@@ -240,6 +240,23 @@ fn conditional_tag_on_a_connection_expires_with_its_host() {
     resolve(&mut g, hydra, 1);
     assert_eq!(g.runner.tags, 1);
     assert_eq!(g.corp.credits, before + 6);
+}
+
+#[test]
+fn a_large_tag_total_survives_hardware_and_ice_modifiers() {
+    let mut g = table();
+    put(&mut g, "obelus", "");
+    let ice = rez(&mut g, "resistor", "hq");
+    g.runner.tags = 255;
+    tagged_connection(&mut g);
+    assert_eq!(run::strength(&g, ice), Some(256));
+    assert_eq!(g.hand_limit(Runner), 261);
+    g.runner.tags = 40_000;
+    let g = restore(&g);
+    assert_eq!(g.runner.tags, 40_000);
+    assert_eq!(g.effective_tags(), 40_001);
+    assert_eq!(run::strength(&g, ice), Some(i16::MAX));
+    assert_eq!(g.hand_limit(Runner), i16::MAX as usize);
 }
 
 #[test]
@@ -457,7 +474,7 @@ fn surveyor_counts_unrezzed_ice_on_its_own_server_for_both_traces() {
             play(&mut g, |g, _| {
                 Some(Action::Bid(if g.side == Runner { bid } else { 0 }))
             });
-            assert_eq!(g.runner.tags, if bid == 4 { i as u8 * 2 } else { 2 });
+            assert_eq!(g.runner.tags, if bid == 4 { i as u16 * 2 } else { 2 });
             assert_eq!(ended(&g), bid == 3 && i == 1);
         }
     }

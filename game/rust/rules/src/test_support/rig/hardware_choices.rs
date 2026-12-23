@@ -365,7 +365,7 @@ fn an_extra_access_can_charge_stealth_or_a_tag() {
             json!({"hq":&CORP[..2]}),
             &[Run("hq"), Answer(yes)],
         );
-        assert_eq!(b.game.runner.tags, u8::from(yes));
+        assert_eq!(b.game.runner.tags, u16::from(yes));
     }
 }
 
@@ -401,7 +401,7 @@ fn setting_aside_bottoming_and_gaining_power_on_rd_are_independent_choices() {
         let b = scenario("minds_eye", json!({}), &[Run("rd"), Answer(yes)]);
         assert_eq!(installed(&b, "minds_eye").unwrap().power, i16::from(yes));
         let b = scenario("maya", json!({}), &[Run("rd"), Answer(yes)]);
-        assert_eq!(b.game.runner.tags, u8::from(yes));
+        assert_eq!(b.game.runner.tags, u16::from(yes));
         assert_eq!(b.game.corp.deck[0].id.name(), CORP[usize::from(yes)]);
     }
 }
@@ -585,7 +585,7 @@ fn encounter_reactions_choose_whether_to_pay_their_printed_cost() {
             json!({"ice":["ice_wall"]}),
             &[Run("hq"), Answer(yes)],
         );
-        assert_eq!(b.game.runner.tags, u8::from(yes));
+        assert_eq!(b.game.runner.tags, u16::from(yes));
         let b = scenario(
             "airbladex_jsrf_ed",
             json!({"rig":[{"id":"airbladex_jsrf_ed","counters":{"power":3}}],"ice":["tollbooth"]}),

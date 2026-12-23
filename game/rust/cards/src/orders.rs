@@ -585,7 +585,7 @@ pub enum Filter {
 
 pub struct Installed {
     pub source_advancement: i16,
-    pub removable_tags: u8,
+    pub removable_tags: u16,
     pub tagged: bool,
 }
 
@@ -687,7 +687,7 @@ pub struct Quote {
     /// Unlabelled quantities appear as plain decimal numbers.
     pub label: Option<Text>,
     pub pay: Option<i16>,
-    pub remove_tags: u8,
+    pub remove_tags: u16,
     pub then: smallvec::SmallVec<[Effect; 2]>,
 }
 

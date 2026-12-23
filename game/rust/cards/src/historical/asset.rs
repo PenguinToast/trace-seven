@@ -1930,7 +1930,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing::ADVANCED_AMBUSH,
             triggers: &[when(Event::AccessedInstalled, |_| {
                 paid_trigger(Side::Corp, 0, |g| {
-                    g.tag(u8::try_from(g.context().advancement).map_err(|_| "Tag limit")?)
+                    g.tag(u16::try_from(g.context().advancement).map_err(|_| "Tag limit")?)
                 })
             })],
             ..Definition::EMPTY
@@ -2062,7 +2062,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 when(Event::Accessed, |_| {
                     Decision::Apply(|g| {
-                        let count = u8::try_from(g.context().advancement / 2)
+                        let count = u16::try_from(g.context().advancement / 2)
                             .map_err(|_| "Too many tags")?;
                         g.tag(count)
                     })

@@ -245,7 +245,7 @@ fn sync_rerouting_charges_only_for_prevented_tags() {
         let before = b.game.runner.credits;
         b.run("archives");
         boolean(&mut b, pay);
-        assert_eq!(b.game.runner.tags, u8::from(!pay));
+        assert_eq!(b.game.runner.tags, u16::from(!pay));
         assert_eq!(b.game.runner.credits, before - if pay { 4 } else { 0 });
     }
 }

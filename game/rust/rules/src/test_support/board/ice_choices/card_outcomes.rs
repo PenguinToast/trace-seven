@@ -258,7 +258,7 @@ fn funhouse_only_avoids_the_tag_when_all_four_credits_are_paid() {
             Some(Action::Encounter(Choice::Pay(4)))
         });
         assert_eq!(g.runner.credits, if credits == 4 { 0 } else { 3 });
-        assert_eq!(g.runner.tags, u8::from(credits < 4));
+        assert_eq!(g.runner.tags, u16::from(credits < 4));
     }
 }
 

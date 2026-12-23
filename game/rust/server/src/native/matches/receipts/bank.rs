@@ -60,7 +60,14 @@ impl Writer<'_> {
         amount: i16,
     ) {
         self.use_owner(entry, entry.parent);
-        self.resource(entry, Side::Runner, "runCredits", -amount, None, false);
+        self.resource(
+            entry,
+            Side::Runner,
+            "runCredits",
+            -i32::from(amount),
+            None,
+            false,
+        );
     }
 
     /// A card leaving play takes its remaining balance with it. A run
@@ -95,7 +102,7 @@ impl Writer<'_> {
             entry,
             card.print.card().side,
             "storedCredits",
-            delta,
+            delta.into(),
             Some(card),
             false,
         );

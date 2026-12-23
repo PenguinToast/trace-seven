@@ -219,7 +219,7 @@ fn the_tag_removal_action_costs_two_clicks_even_for_zero_tags() {
         b.card("misdirection");
         b.mode(n);
         assert_eq!(b.game.runner.credits, 24 - i16::from(n));
-        assert_eq!(b.game.runner.tags, 3 - n);
+        assert_eq!(b.game.runner.tags, 3 - u16::from(n));
         assert_eq!(b.game.runner.clicks, 2);
     }
 }

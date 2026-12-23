@@ -53,7 +53,7 @@ pub(crate) const fn midseason_replacements<const BASE: i16>() -> Definition {
             )],
             trace: Some(&Trace {
                 on_success: Some(|margin| {
-                    Ok(Effect::Tag(u8::try_from(margin).map_err(|_| "Tag limit")?))
+                    Ok(Effect::Tag(u16::try_from(margin).map_err(|_| "Tag limit")?))
                 }),
                 ..Trace::new(BASE, Opaque("Give {0} tag", "X"), &[])
             }),

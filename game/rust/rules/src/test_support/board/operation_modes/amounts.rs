@@ -43,7 +43,7 @@ fn ip_enforcement_prefers_the_largest_affordable_printed_value() {
             select(&mut b, recovered);
         }
         b.choose(|a| a["server"] == "new");
-        assert_eq!(b.game.runner.tags, 4 - x as u8);
+        assert_eq!(b.game.runner.tags, 4 - x as u16);
         assert_eq!(b.game.corp.credits, funds - x);
         assert!(installed(&b, recovered));
         assert_eq!(piece(&b, recovered).advancement, 1);
@@ -187,7 +187,7 @@ fn bigger_picture_recommends_only_the_tags_needed_to_empty_the_runner_pool() {
         play(&mut b, "bigger_picture");
         b.choose(|a| a["mode"] == "take");
         suggested(&mut b, tags);
-        assert_eq!(b.game.runner.tags, 6 - tags as u8);
+        assert_eq!(b.game.runner.tags, 6 - tags as u16);
         assert_eq!(b.game.runner.credits, if funds > 30 { 1 } else { 0 });
         assert_eq!(b.game.corp.credits, balance + funds.min(30));
     }

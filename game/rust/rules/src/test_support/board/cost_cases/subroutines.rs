@@ -110,7 +110,7 @@ struct Outcome {
     end: bool,
     corp: i16,
     credits: i16,
-    tags: u8,
+    tags: u16,
     core: u8,
     hand: isize,
     click: i8,

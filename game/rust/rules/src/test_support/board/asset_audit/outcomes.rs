@@ -96,7 +96,7 @@ fn three_income_assets_pay_only_at_corp_start_and_the_plaza_tags_at_threat_two()
         assert_eq!(b.game.corp.credits, 12);
         b.game.trash_installed(Some(Runner), plaza).unwrap();
         b.game.settle().unwrap();
-        assert_eq!(b.game.runner.tags, u8::from(points == 2));
+        assert_eq!(b.game.runner.tags, u16::from(points == 2));
     }
 }
 

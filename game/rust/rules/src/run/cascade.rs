@@ -22,7 +22,7 @@ pub enum Status {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum Change {
     Credits { side: Side, before: i16, after: i16 },
-    Tags { before: i16, after: i16 },
+    Tags { before: i32, after: i32 },
     Damage { kind: DamageType, amount: usize },
     EndRun,
 }
@@ -256,7 +256,7 @@ impl Log {
                 }
             }
             Occurrence::Tags { delta, .. } => {
-                let after = i16::from(runner.tags);
+                let after = i32::from(runner.tags);
                 Change::Tags {
                     before: after - delta,
                     after,

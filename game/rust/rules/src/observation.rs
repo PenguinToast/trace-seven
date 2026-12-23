@@ -499,7 +499,7 @@ pub enum Toll {
     Pay,
     Spend,
     LoseCredits(i16),
-    Tags(u8),
+    Tags(u16),
     Damage(u8),
     MeatDamage(u16),
     CoreDamage,

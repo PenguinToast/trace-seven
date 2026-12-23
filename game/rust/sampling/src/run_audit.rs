@@ -19,7 +19,7 @@ pub struct After {
     pub clicks: u8,
     pub credits: i16,
     pub grip: usize,
-    pub tags: u8,
+    pub tags: u16,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

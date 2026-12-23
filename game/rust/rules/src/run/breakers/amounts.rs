@@ -44,7 +44,7 @@ impl Game {
                             .filter(|r| r.phase == Window::EncounterIce)?;
                         let ice = self.piece(run.ice?)?;
                         let tool = definition(self.piece(from)?.id)?.breaker?;
-                        let gap = strength(self, ice.uid)? - strength(self, source)?;
+                        let gap = strength(self, ice.uid)?.checked_sub(strength(self, source)?)?;
                         (matches(self, ice, tool.class)
                             && gap > 0
                             && gap <= pay::ability(self, source))

@@ -69,7 +69,7 @@ pub trait Facts {
     fn tagged(&self) -> bool;
     fn run_event(&self) -> bool;
     fn bad_publicity(&self) -> u8;
-    fn incoming_tags(&self) -> u8;
+    fn incoming_tags(&self) -> u16;
     fn first_tag_in_run(&self) -> bool;
     fn can_lower_to_zero(&self) -> bool;
     fn can_trade(&self) -> bool;

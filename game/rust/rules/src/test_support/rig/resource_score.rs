@@ -159,7 +159,7 @@ fn resources_can_accept_or_decline_the_exact_corp_play_response() {
                 "pad_tap" => assert_eq!(b.game.runner.credits, 20 + i16::from(yes)),
                 "tallie_perrault" => {
                     assert_eq!(b.game.bad_pub, u8::from(yes));
-                    assert_eq!(b.game.runner.tags, u8::from(yes));
+                    assert_eq!(b.game.runner.tags, u16::from(yes));
                 }
                 _ => {
                     let pile = if yes {

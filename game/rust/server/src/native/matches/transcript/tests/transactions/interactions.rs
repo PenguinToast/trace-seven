@@ -183,7 +183,7 @@ fn konjin_hides_both_bids_until_payment_and_resumes_after_doomscroll() {
             assert_eq!(bids, [json!(["konjin", corp, runner])]);
         }
         let g = t.game.trusted_game();
-        assert_eq!(g.runner.tags, u8::from(corp != runner));
+        assert_eq!(g.runner.tags, u16::from(corp != runner));
         assert_eq!(
             t.lines("runner")
                 .iter()

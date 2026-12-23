@@ -408,7 +408,7 @@ fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
     row["gripPump"] = pump.amount.into();
     if let Some(q) = pump.combo {
         row["gripBreak"] = q.selection.attach(
-            json!({"ice":g.uid(q.ice),"boost":0,"price":0, "per":q.per,"cards":q.cards,
+            json!({"ice":g.uid(q.ice),"boost":0,"price":0, "per":q.selection.wire_capacity(),"cards":q.cards,
             "breakCounter":{"type":"virus","count":q.viruses}}),
         );
     }
@@ -536,7 +536,7 @@ pub(super) fn offer(
                 } else {
                     "Break up to {0}"
                 },
-                count as i16,
+                count as i64,
             );
             let cost = self::price(ability.cost);
             let terms = json!({"effect":effect.fields,"cost":cost.fields});
@@ -583,7 +583,7 @@ pub(super) fn offer(
                 row["fullBreakActivation"] = true.into();
             }
             row["breakQuote"] = selection.attach(json!({
-                "ice":g.uid(ice),"boost":0,"price":0,"per":selection.rate.per,
+                "ice":g.uid(ice),"boost":0,"price":0,"per":selection.wire_capacity(),
                 "breakCounter":{"type":kind,"count":n}
             }));
             return row;
@@ -604,7 +604,12 @@ pub(super) fn offer(
             row["labelMessage"] = effect.join(" · ", cost).fields;
             row["creditCost"] = n.into();
         }
-        row["breakCount"] = 999.into();
+        row["breakCount"] = g
+            .run
+            .as_ref()
+            .map_or(0, |r| r.subs.len())
+            .max(encounter::ANY_NUMBER)
+            .into();
     }
     row
 }

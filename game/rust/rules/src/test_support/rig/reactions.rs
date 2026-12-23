@@ -344,7 +344,7 @@ fn accepting_a_morning_tag_gives_two_virus_counters() {
     for take in [true, false] {
         let mut b = start.reopen();
         b.answer(take);
-        assert_eq!(b.game.runner.tags, u8::from(take));
+        assert_eq!(b.game.runner.tags, u16::from(take));
         assert_eq!(
             installed(&b, "god_of_war").unwrap().virus,
             2 * i16::from(take)

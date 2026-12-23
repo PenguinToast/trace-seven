@@ -1138,7 +1138,7 @@ impl<'a> Writer<'a> {
         entry: &JournalEntry,
         side: Side,
         kind: &str,
-        amount: i16,
+        amount: i32,
         bank: Option<Source>,
         payment: bool,
     ) {

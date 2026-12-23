@@ -89,7 +89,7 @@ impl Mission {
             self.visits.push(site.to_owned());
         }
     }
-    pub(crate) fn tag(&mut self, n: u8) {
+    pub(crate) fn tag(&mut self, n: u16) {
         self.tags += u32::from(n);
     }
     pub(crate) fn begin_breach(&mut self, count: usize) {
@@ -122,7 +122,7 @@ pub enum Progress {
     Theft([i16; 1]),
     Receipt([u32; 1]),
     Terms(u32, u8),
-    License(i16, u8, u8),
+    License(i16, u8, u16),
     Line([u32; 1]),
     Vault(u32, u32),
     Clinic(u32, u32),

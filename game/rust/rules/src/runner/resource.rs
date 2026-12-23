@@ -134,7 +134,7 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
             }
             Ok(())
         }
-        RemoveTags(n) => g.remove_tags_by(Runner, n),
+        RemoveTags(n) => g.remove_tags_by(Runner, n.into()),
         Forfeit => ask(g, uid, Question::Forfeit),
         Sabotage(n) => sabotage(g, uid, n),
         DrawSabotage { .. } => ask(g, uid, Question::Offer(e)),
@@ -259,7 +259,7 @@ pub(super) fn options(g: &Game, p: &Pending, out: &mut Vec<Action>) {
             }
         }
         Offer(_) => out.extend([Choice::Accept, Choice::Decline].map(push)),
-        Forfeit => out.extend(g.runner.scored.iter().map(card)),
+        Forfeit => out.extend(g.runner.forfeitable_agendas().map(card)),
         Recover { top } => {
             out.extend(
                 g.runner

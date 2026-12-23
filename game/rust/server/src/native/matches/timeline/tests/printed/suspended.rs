@@ -121,7 +121,7 @@ fn reopening_at_either_psi_bid_protects_the_first_bid_and_debits_once() {
             assert_eq!(g.runner.credits, runner - 1);
             assert_eq!(
                 g.runner.tags,
-                u8::from(!matched && print == "cerebral_cast")
+                u16::from(!matched && print == "cerebral_cast")
             );
             assert_eq!(
                 g.runner.discard.iter().any(|p| p.uid == kati),

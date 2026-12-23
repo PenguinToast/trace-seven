@@ -162,8 +162,8 @@ pub enum Effect {
     OptionalRezIce,
     RezFree,
     /// Select up to this many distinct copies, then rez the entire group.
-    SelectRezIce(u8),
-    RequireRezIce(u8),
+    SelectRezIce(u16),
+    RequireRezIce(u16),
     AdvancePrevious(u8),
     TrashProgramOrHardware,
     GainOrDraw {
@@ -177,10 +177,10 @@ pub enum Effect {
         credits: i16,
         clicks: u8,
     },
-    Tag(u8),
+    Tag(u16),
     UnpreventableTag(u8),
     ShieldNextTags(u8),
-    AvoidTags(u8),
+    AvoidTags(u16),
     FinishTags,
     TrashSourceAsCost,
     DelayUntilTurnEnd,

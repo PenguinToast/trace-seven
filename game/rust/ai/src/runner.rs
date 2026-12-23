@@ -78,7 +78,11 @@ mod tags;
 mod trace_passage;
 use super::*;
 use std::cell::OnceCell;
-use trace7_rules::cards::{Access, Pump, RunnerEffect, ability::Cost, ice::BreakPayment};
+use trace7_rules::cards::{
+    Access, Pump, RunnerEffect,
+    ability::Cost,
+    ice::{BreakPayment, break_capacity},
+};
 
 /// These two scales differ for runs. A single immutable decision can ask
 /// for either one first. Hypothetical positions must score their own offers.
@@ -529,9 +533,8 @@ impl Seat<'_> {
         {
             return None;
         }
-        let batches = rows
-            .max(1)
-            .div_ceil(usize::from(breaker.break_count.max(1))) as i64;
+        let capacity = break_capacity(breaker.break_count, rows).max(1);
+        let batches = rows.max(1).div_ceil(capacity) as i64;
         if batches > 1
             && matches!(
                 breaker.payment,
@@ -546,10 +549,7 @@ impl Seat<'_> {
             && matches!(breaker.payment, BreakPayment::Power(_))
             && let Some(fee) = self.extra_break_price()
         {
-            (
-                1,
-                (rows as i64 - i64::from(breaker.break_count.max(1))) * fee,
-            )
+            (1, (rows - capacity) as i64 * fee)
         } else {
             (batches, 0)
         };

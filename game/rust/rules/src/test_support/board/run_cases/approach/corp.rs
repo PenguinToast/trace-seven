@@ -146,7 +146,11 @@ fn intercepting_damage_or_boosting_ice_requires_a_public_payoff() {
                 card(m, prana)
             }
         });
-        assert_eq!(piece(&g, prana).power, i16::from(tags), "{stops:?}");
+        assert_eq!(
+            piece(&g, prana).power,
+            i16::try_from(tags).unwrap(),
+            "{stops:?}"
+        );
         assert_eq!(piece(&g, prana).rezzed, tags > 0);
     }
     for boost in [true, false] {

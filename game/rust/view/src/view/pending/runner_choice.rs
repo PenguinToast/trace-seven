@@ -497,7 +497,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                         && g.runner_state
                             .tag_windows
                             .last()
-                            .is_some_and(|window| i16::from(window.remaining) == *n)
+                            .is_some_and(|window| i32::from(window.remaining) == i32::from(*n))
                     {
                         row["amountOffer"] = json!({"value":n,"preferred":true});
                     }
@@ -523,7 +523,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 )
                 && g.removable_for_credits(prompt.source) >= 4
             {
-                let maximum = i16::from(g.removable_for_credits(prompt.source));
+                let maximum = g.removable_for_credits(prompt.source);
                 let tag = Message::from_text(
                     trace7_cards::ability::Text::Count(
                         if *n == 1 { "{n} tag" } else { "{n} tags" },

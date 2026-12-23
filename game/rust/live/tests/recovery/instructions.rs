@@ -202,7 +202,7 @@ impl Body {
                 },
             ))],
             Self::BreakFee(n) => vec![Effect::RunnerPile(cards::selection::RunnerPile::RunToll(
-                *n,
+                usize::from(*n),
             ))],
             Self::Recycle(count) => vec![Effect::RunnerPile(
                 cards::selection::RunnerPile::Recycle(*count),
@@ -878,14 +878,11 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             .to_json()
             .as_array()
             .unwrap()
-            .len() as u8;
-        assert_eq!(total % n, 0);
+            .len();
+        assert_eq!(usize::from(total) % n, 0);
         let run = g.run.as_mut().unwrap();
-        assert_eq!(
-            run.subs.iter().filter(|row| row.broken).count(),
-            usize::from(n)
-        );
-        run.grip_fee = Some((source, total / n));
+        assert_eq!(run.subs.iter().filter(|row| row.broken).count(), n);
+        run.grip_fee = Some((source, u8::try_from(usize::from(total) / n).unwrap()));
         stack.push(Task::ReportBreak {
             source: breaker,
             broken: n,

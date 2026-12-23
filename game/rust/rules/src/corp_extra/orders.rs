@@ -215,7 +215,7 @@ pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
         planned_installs: install::planned_installs(g, source),
         credits: g.corp.credits,
         bad_pub: i16::from(g.bad_pub),
-        tags: g.runner.tags.into(),
+        tags: trace7_cards::tag_amount(g.runner.tags),
         runner_credits: g.runner.credits,
         runner_funds: if event {
             crate::pay::event(g, p.id)
@@ -223,7 +223,7 @@ pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
             crate::pay::ordinary(g)
         },
         rd: g.corp.deck.len().try_into().unwrap_or(i16::MAX),
-        effective_tags: g.effective_tags().into(),
+        effective_tags: trace7_cards::tag_amount(g.effective_tags()),
     };
     Some((printed, budget))
 }

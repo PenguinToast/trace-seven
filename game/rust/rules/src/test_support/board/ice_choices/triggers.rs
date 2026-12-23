@@ -129,7 +129,14 @@ fn each_encounter_payment_checks_prevention_and_only_applies_its_own_cost() {
                 clear,
             );
             assert_eq!(asked, protection != "both", "{print} {protection}");
-            assert_eq!(g.runner.tags, if mode == PayTags(tags) { tags } else { 0 });
+            assert_eq!(
+                g.runner.tags,
+                if mode == PayTags(tags) {
+                    u16::from(tags)
+                } else {
+                    0
+                }
+            );
             assert_eq!(
                 g.runner.hand.len(),
                 usize::from(size - if mode == PayNet(damage) { damage } else { 0 })

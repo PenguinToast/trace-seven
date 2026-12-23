@@ -390,6 +390,9 @@ fn pass_on_charge_and_discounted_resource_installs_as_the_cause_resolves() {
         assert_eq!(piece(&b, power).power, 1);
         assert!(has(&b.game.runner.hand, spare));
         assert_eq!(b.game.runner.credits, 5);
-        assert_eq!(b.game.runner.tags, u8::from(print.starts_with("sebastiao")));
+        assert_eq!(
+            b.game.runner.tags,
+            u16::from(print.starts_with("sebastiao"))
+        );
     }
 }

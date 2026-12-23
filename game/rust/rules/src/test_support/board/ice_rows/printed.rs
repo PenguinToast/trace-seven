@@ -22,7 +22,7 @@ struct Outcome {
     corp: i16,
     runner: i16,
     clicks: i16,
-    tags: u8,
+    tags: u16,
     damage: usize,
     core: u8,
     draw: usize,
@@ -50,7 +50,7 @@ fn check_rows(condition: Condition, result: Outcome, rows: &[(&str, usize)]) {
             let context = format!("{print} #{number}, {condition:?}, applies={applies}");
             let (mut g, ice) = scenario(print);
             if matches!(condition, Tagged) {
-                g.runner.tags = u8::from(applies);
+                g.runner.tags = u16::from(applies);
             }
             let target = result.trash.map(|card| put(&mut g, card, ""));
             let corp = g.corp.credits;

@@ -619,7 +619,7 @@ fn colossus_counts_the_third_advancement_for_both_rows() {
         let resource = put(&mut g, "daily_casts", "");
         g.piece_mut(ice).unwrap().advancement = n;
         first(&mut g, ice, 0);
-        assert_eq!(g.runner.tags, n as u8 - 1);
+        assert_eq!(g.runner.tags, n as u16 - 1);
         first(&mut g, ice, 1);
         assert!(has(&g.runner.discard, program));
         assert_eq!(has(&g.runner.discard, resource), n == 3);
@@ -1064,7 +1064,7 @@ fn wormhole_retains_the_chosen_identical_row_through_a_trace_or_end_run_interrup
                 None
             });
             assert!(checked);
-            assert_eq!(g.runner.tags, u8::from(print == "searchlight"));
+            assert_eq!(g.runner.tags, u16::from(print == "searchlight"));
             assert_eq!(ended(&g), print == "eli_1_0");
             assert!(has(&g.rig, charm));
             let line = copied_line(&g, target, index);

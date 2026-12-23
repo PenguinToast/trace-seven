@@ -9,7 +9,7 @@ use trace7_rules::{
     observation::Offer,
 };
 
-fn setup(bank: i16, tags: u8, grip: usize, hand: &[&str], clicks: u8) -> Office {
+fn setup(bank: i16, tags: u16, grip: usize, hand: &[&str], clicks: u8) -> Office {
     let mut t = Office::standard();
     t.game.corp.clicks = clicks;
     t.game.corp.credits = bank;

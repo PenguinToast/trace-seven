@@ -153,7 +153,7 @@ fn zero_one_and_two_tags_have_distinct_play_restrictions() {
     ] {
         let uid = add(&mut g, name);
         for (tags, legal) in allowed.into_iter().enumerate() {
-            g.runner.tags = tags as u8;
+            g.runner.tags = tags as u16;
             assert_eq!(
                 g.can_play(piece(&g, uid).id),
                 legal,

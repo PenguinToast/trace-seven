@@ -120,7 +120,7 @@ fn publicity_or_removing_a_real_tag_pays_the_extra_cost() {
             assert!(hq(&b)[0].rezzed);
             assert_eq!(b.game.corp.credits, 16 - price(print));
             assert_eq!(b.game.bad_pub, u8::from(payment != "tag"));
-            assert_eq!(b.game.runner.tags, u8::from(payment == "publicity"));
+            assert_eq!(b.game.runner.tags, u16::from(payment == "publicity"));
         }
     }
 }

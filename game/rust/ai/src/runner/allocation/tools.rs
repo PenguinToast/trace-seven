@@ -18,7 +18,7 @@ enum Restriction {
 #[derive(Clone, Copy)]
 enum Benefit {
     Break {
-        rows: usize,
+        per: u8,
         repeat: bool,
         restriction: Restriction,
     },
@@ -64,7 +64,7 @@ impl<'a> Aid<'a> {
                 uses: 1,
                 clicks: 0,
                 benefit: Benefit::Break {
-                    rows: 1,
+                    per: 1,
                     repeat: false,
                     restriction: Restriction::Eligible(check),
                 },
@@ -95,7 +95,7 @@ impl<'a> Aid<'a> {
                     uses,
                     clicks: 0,
                     benefit: Benefit::Break {
-                        rows: usize::from(interface.amount),
+                        per: interface.amount,
                         repeat: true,
                         restriction: Restriction::EndRun,
                     },
@@ -118,7 +118,7 @@ impl<'a> Aid<'a> {
                 uses: 1,
                 clicks: 0,
                 benefit: Benefit::Break {
-                    rows: usize::from(u8::MAX),
+                    per: u8::MAX,
                     repeat: false,
                     restriction: Restriction::TraceBypass(floor.max(0)),
                 },
@@ -199,7 +199,7 @@ impl<'a> Aid<'a> {
                     0
                 },
                 benefit: Benefit::Break {
-                    rows: usize::from(count),
+                    per: count,
                     repeat: repeatable,
                     restriction,
                 },
@@ -308,34 +308,43 @@ impl Assist {
         {
             for j in 0..options.len() {
                 let room = rows.saturating_sub(options[j].any + options[j].following);
-                let uses = match t.benefit {
-                    Benefit::Reduce(_) => {
-                        usize::from(ice.strength.unwrap_or(0) > options[j].reduction && room > 0)
-                    }
+                if room == 0 {
+                    continue;
+                }
+                let (uses, width) = match t.benefit {
+                    Benefit::Reduce(_) => (
+                        usize::from(ice.strength.unwrap_or(0) > options[j].reduction),
+                        0,
+                    ),
                     Benefit::Break {
-                        rows,
-                        restriction: Restriction::EndRun,
-                        ..
+                        per,
+                        restriction,
+                        repeat,
                     } => {
-                        let stop = ice
-                            .subs
-                            .iter()
-                            .filter(|r| !r.broken && !r.fired && r.effect.end == Some("run"))
-                            .count();
-                        room.min(stop).div_ceil(rows).min(t.uses)
-                    }
-                    Benefit::Break { rows, repeat, .. } => {
-                        room.div_ceil(rows).min(if repeat { t.uses } else { 1 })
+                        let eligible = if matches!(restriction, Restriction::EndRun) {
+                            let stops = ice
+                                .subs
+                                .iter()
+                                .filter(|r| !r.broken && !r.fired && r.effect.end == Some("run"))
+                                .count();
+                            room.min(stops)
+                        } else {
+                            room
+                        };
+                        let width = break_capacity(per, eligible);
+                        if width == 0 {
+                            continue;
+                        }
+                        let limit = if repeat { t.uses } else { 1 };
+                        (eligible.div_ceil(width).min(limit), width)
                     }
                 };
                 for n in 1..=uses {
                     let mut added = options[j].clone();
                     match t.benefit {
                         Benefit::Reduce(strength) => added.reduction += strength,
-                        Benefit::Break { rows, .. } if t.conditional() => {
-                            added.following += n * rows
-                        }
-                        Benefit::Break { rows, .. } => added.any += n * rows,
+                        Benefit::Break { .. } if t.conditional() => added.following += n * width,
+                        Benefit::Break { .. } => added.any += n * width,
                     }
                     added.clicks += t.clicks * n as i64;
                     added.spend.push((i, n));

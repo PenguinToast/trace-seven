@@ -167,7 +167,7 @@ impl Game {
             }
             Requirement::RecoverFaction => crate::effects::pile::recoverable_faction(self),
             Requirement::ForfeitToReplay => {
-                !self.runner.scored.is_empty() && crate::effects::pile::has_event_to_replay(self)
+                self.runner.can_forfeit() && crate::effects::pile::has_event_to_replay(self)
             }
             Requirement::UnusedEquipmentInstall(amount) => {
                 !self.runner_state.equipped.contains(&source.uid)
@@ -247,13 +247,13 @@ impl Game {
                     .is_none_or(|(_, selected)| *selected == Some(ice))
             }),
             Requirement::Grip => !self.runner.hand.is_empty(),
-            Requirement::RunnerScoredCard => !self.runner.scored.is_empty(),
+            Requirement::RunnerScoredCard => self.runner.can_forfeit(),
             Requirement::HostedAgenda => self.held_agenda(source.uid).is_some(),
             Requirement::AffordableAgenda => self.corp.hand.iter().any(|p| {
                 p.id.card().kind == trace7_catalog::Kind::Agenda
                     && p.id.card().points.unwrap_or(0) <= source.power
             }),
-            Requirement::ForfeitableAgenda => self.forfeitable_agendas().next().is_some(),
+            Requirement::ForfeitableAgenda => self.corp.can_forfeit(),
             Requirement::RunnerBelow(n) => self.runner.credits < n,
             Requirement::SpendableAgenda => self.corp.scored.iter().any(|p| p.agenda > 0),
             Requirement::RecoverableAgenda => self

@@ -169,7 +169,7 @@ fn three_companion_credits_trigger_the_correct_upkeep_cost_or_self_trash() {
             );
             assert_eq!(
                 b.game.runner.tags,
-                u8::from(keep && print == "trickster_taka")
+                u16::from(keep && print == "trickster_taka")
             );
             assert_eq!(
                 b.game.runner.hand.len(),
@@ -294,7 +294,7 @@ fn installation_loads_a_balance_and_activation_spends_it() {
         act(&mut b, print);
         assert_eq!(balances(&b), (credits, clicks, hand), "{print}");
         assert_eq!(hosted(b.game.piece(uid).unwrap()), left);
-        assert_eq!(b.game.runner.tags, u8::from(print == "rogue_trading"));
+        assert_eq!(b.game.runner.tags, u16::from(print == "rogue_trading"));
     }
 }
 

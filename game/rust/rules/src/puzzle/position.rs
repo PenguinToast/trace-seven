@@ -42,7 +42,7 @@ struct Seat {
     identity: Slot,
     credits: i16,
     #[serde(default)]
-    tags: u8,
+    tags: u16,
     #[serde(default)]
     hand: Vec<Slot>,
     #[serde(default)]

@@ -359,7 +359,7 @@ fn only_the_installed_copy_counts_down_after_public_support_scores() {
         turn_start(&mut b, Corp);
         assert!(b.game.trigger_order().is_empty());
         assert_eq!((b.game.corp.points, b.game.corp.scored.len()), (1, 1));
-        assert!(b.game.forfeitable_agendas().any(|p| p.uid == first));
+        assert!(b.game.corp.forfeitable_agendas().any(|p| p.uid == first));
         assert!(
             !b.game
                 .activity()

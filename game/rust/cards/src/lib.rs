@@ -53,6 +53,12 @@ mod vantage_point;
 
 use serde::{Deserialize, Serialize};
 use trace7_catalog::PrintId;
+/// Convert a tag count only at the boundary of signed prices and stats.
+/// Damage, tag changes and other counts retain the full unsigned value.
+pub fn tag_amount(tags: u16) -> i16 {
+    i16::try_from(tags).unwrap_or(i16::MAX)
+}
+
 type Definitions = &'static [(&'static str, &'static Definition)];
 
 /// Preserve declaration order for related instructions such as trashing

@@ -85,7 +85,7 @@ fn phoneutria_checks_the_grip_after_both_hits() {
         }
         run_hq(&mut g);
         assert_eq!(g.runner.hand.len(), size - 2);
-        assert_eq!(g.runner.tags, u8::from(size == 6));
+        assert_eq!(g.runner.tags, u16::from(size == 6));
     }
 }
 
@@ -293,7 +293,7 @@ fn lethe_only_tags_when_the_second_single_break_completes_the_set() {
             g.apply(Encounter(Choice::Sub(i))).unwrap();
         }
         play(&mut g, |_, _| None);
-        assert_eq!(g.runner.tags, i as u8);
+        assert_eq!(g.runner.tags, i as u16);
     }
 }
 

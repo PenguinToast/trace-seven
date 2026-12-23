@@ -91,8 +91,8 @@ impl Strength for Installation<'_> {
             - i64::from(self.id.card().memory.unwrap_or_default()))
         .max(0) as i16
     }
-    fn tags(&self) -> i16 {
-        self.board.runner.tags as i16
+    fn tags(&self) -> u16 {
+        card_tags(self.board.runner.tags)
     }
     fn tagged(&self) -> bool {
         self.tags() > 0

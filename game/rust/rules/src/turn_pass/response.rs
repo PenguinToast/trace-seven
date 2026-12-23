@@ -21,7 +21,7 @@ pub(crate) struct ResponsePass {
     top: Option<u32>,
     credits: [i16; 2],
     core: u8,
-    tags: u8,
+    tags: u16,
     waived: bool,
     #[serde(default)]
     held: Vec<(u64, u64, i16)>,

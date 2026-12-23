@@ -43,7 +43,7 @@ fn a_sacrifice_can_pay_for_either_a_draw_or_tag_removal() {
             &plan,
         );
         assert_eq!(installed(&b, "mimic").is_some(), pick.is_none());
-        assert_eq!(b.game.runner.tags, u8::from(pick != Some(RemoveTags)));
+        assert_eq!(b.game.runner.tags, u16::from(pick != Some(RemoveTags)));
         assert_eq!(
             b.game.runner.hand.len(),
             3 + usize::from(pick == Some(Draw))
@@ -61,7 +61,7 @@ fn the_power_spend_can_be_declined_or_used_for_either_reward() {
             json!({"rig":[{"id":"solidarity_badge","counters":{"power":3}}],"tags":1}),
             &[Reward(n)],
         );
-        assert_eq!(b.game.runner.tags, u8::from(n != RemoveTags));
+        assert_eq!(b.game.runner.tags, u16::from(n != RemoveTags));
         assert_eq!(b.game.runner.hand.len(), 3 + usize::from(n == Draw));
     }
 }

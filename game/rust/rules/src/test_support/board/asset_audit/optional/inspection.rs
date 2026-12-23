@@ -120,7 +120,7 @@ fn boosted_traces_cost_both_sides_and_require_a_strict_win() {
             match print {
                 "siu" => {
                     assert!(has(&b.game.corp.discard, root));
-                    assert_eq!(b.game.runner.tags, u8::from(wins));
+                    assert_eq!(b.game.runner.tags, u16::from(wins));
                 }
                 "kuwinda_k4h1u3" => {
                     assert_eq!(b.game.runner.core, u8::from(wins));

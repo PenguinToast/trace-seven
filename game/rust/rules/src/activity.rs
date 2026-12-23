@@ -471,7 +471,7 @@ pub enum Occurrence {
     },
     Tags {
         by: Side,
-        delta: i16,
+        delta: i32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         purpose: Option<TagPurpose>,
     },

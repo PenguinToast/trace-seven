@@ -381,7 +381,7 @@ fn a_repeat_encounter_trace_can_spend_the_credit_needed_to_tag_on_pass() {
         }
         assert!(g.corp.discard.iter().any(|p| p.uid == copy));
         assert_eq!(g.runner_state.encounter_count, 1);
-        assert_eq!(g.runner.tags, u8::from(funds == 2));
+        assert_eq!(g.runner.tags, u16::from(funds == 2));
         assert_eq!(g.piece(ice).unwrap().power, i16::from(funds == 1));
         assert_eq!(g.corp.credits, 0);
         assert!(g.prompt.is_none());

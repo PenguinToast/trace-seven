@@ -59,7 +59,7 @@ fn a_failed_search_still_spends_costs_and_shuffles_without_a_public_reveal() {
         assert_eq!(has(&c.discard, root), trash, "{print}");
         assert_eq!(installed(&b, root), !trash);
         assert_eq!((c.credits, c.clicks), (20 - credits, 3 - clicks));
-        assert_eq!(b.game.runner.tags, u8::from(print != "lily_lockwell"));
+        assert_eq!(b.game.runner.tags, u16::from(print != "lily_lockwell"));
         unchanged_inventory_after_shuffle(&b, &hand, &deck);
     }
 }

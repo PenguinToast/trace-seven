@@ -91,7 +91,7 @@ fn posted_bounty_keeps_the_point_unless_the_tag_buys_a_funded_finish() {
         t.apply(Action::Score(bounty));
         t.settle();
         assert_eq!(t.scored(bounty), cash == 2);
-        assert_eq!(t.game.runner.tags, u8::from(cash == 3));
+        assert_eq!(t.game.runner.tags, u16::from(cash == 3));
     }
 }
 

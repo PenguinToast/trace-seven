@@ -74,8 +74,8 @@ const INVALID: &str = "That action is unavailable";
 /// may reduce it to zero, or offer another batch before this one resolves.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct TagWindow {
-    pub offered: u8,
-    pub remaining: u8,
+    pub offered: u16,
+    pub remaining: u16,
     #[serde(default)]
     pub first_in_run: bool,
 }
@@ -1082,10 +1082,12 @@ pub fn hand_size(g: &Game) -> usize {
 }
 
 pub fn grip_limit(g: &Game) -> i16 {
-    let bonus: i16 = g.runner_hand_sources().map(|(_, n)| n).sum();
-    (5 - i16::from(g.runner.core) + bonus)
-        .saturating_sub(g.runner_state.hand_penalty)
-        .saturating_sub(g.runner_state.next_turn_hand_penalty)
+    let bonus: i32 = g.runner_hand_sources().map(|(_, n)| i32::from(n)).sum();
+    crate::bounded_stat(
+        5 - i32::from(g.runner.core) + bonus
+            - i32::from(g.runner_state.hand_penalty)
+            - i32::from(g.runner_state.next_turn_hand_penalty),
+    )
 }
 
 pub fn link(g: &Game) -> i16 {

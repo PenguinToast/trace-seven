@@ -135,7 +135,7 @@ impl Game {
         &mut self,
         owner: Side,
         source: Uid,
-        limit: u8,
+        limit: u16,
         again: Effect,
         action: Action,
     ) -> Result<()> {
@@ -235,6 +235,41 @@ mod tests {
     }
 
     #[test]
+    fn a_scored_penalty_cannot_pay_a_forfeit_or_repeat_its_installed_reaction() {
+        for print in ["24_7_news_cycle", "sacrifice", "success"] {
+            let (mut g, play) = operation(print);
+            let penalty = install(&mut g, "word_on_the_street");
+            g.apply_score_penalties().unwrap();
+            assert_eq!(g.corp.points, -1);
+            assert!(!g.actions().contains(&play));
+
+            let paid = scored(&mut g, "breaking_news");
+            let survivor = scored(&mut g, "breaking_news");
+            let beale = scored(&mut g, "project_beale");
+            g.apply(play).unwrap();
+            let mut g = restore(&g);
+            assert_eq!(g.actions(), [paid, survivor, beale].map(Action::Select));
+            assert!(g.apply(Action::Select(penalty)).is_err());
+            if print != "24_7_news_cycle" {
+                continue;
+            }
+
+            g.apply(Action::Select(paid)).unwrap();
+            let mut g = restore(&g);
+            assert_eq!(g.actions(), [survivor, beale].map(Action::Select));
+            assert!(g.apply(Action::Select(penalty)).is_err());
+            for (target, tags) in [(beale, 0), (survivor, 2)] {
+                let mut branch = restore(&g);
+                branch.apply(Action::Select(target)).unwrap();
+                assert_eq!(branch.runner.tags, tags);
+                assert_eq!(branch.corp.points, 2);
+                assert!(branch.corp.removed.iter().any(|p| p.uid == paid));
+                assert!(branch.corp.scored.iter().any(|p| p.uid == penalty));
+            }
+        }
+    }
+
+    #[test]
     fn reboot_forfeits_available_cards_and_resumes_a_partial_order_before_repeating() {
         for n in [0, 2, 4] {
             let (mut g, play) = operation("reboot_24_7_news_cycle");
@@ -267,7 +302,7 @@ mod tests {
             }
             assert_eq!(g.corp.removed.len(), n.min(3));
             assert_eq!(g.corp.scored.len(), usize::from(n == 4));
-            assert_eq!(g.runner.tags, u8::from(n == 4));
+            assert_eq!(g.runner.tags, u16::from(n == 4));
             assert!(!g.scored_this_turn);
         }
     }

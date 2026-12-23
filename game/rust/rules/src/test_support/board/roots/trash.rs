@@ -114,7 +114,7 @@ fn a_decline_or_an_empty_bank_stops_only_the_current_batch_of_tag_offers() {
             }
         }
         assert_eq!(offers, pay.max(1));
-        assert_eq!(i16::from(b.game.runner.tags), pay);
+        assert_eq!(i16::try_from(b.game.runner.tags).unwrap(), pay);
         assert_eq!(b.game.corp.credits, if pay == 0 { 2 } else { 0 });
     }
 }

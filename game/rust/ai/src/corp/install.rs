@@ -152,7 +152,7 @@ impl Seat<'_> {
             Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Archives))) => {
                 let benefit = d.install_order(false)?.after?(Installed {
                     source_advancement: 0,
-                    removable_tags: self.view.runner.tags.try_into().unwrap_or(u8::MAX),
+                    removable_tags: card_tags(self.view.runner.tags),
                     tagged: self.view.runner.tags > 0,
                 });
                 match benefit {

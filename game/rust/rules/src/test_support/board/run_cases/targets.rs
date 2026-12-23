@@ -500,7 +500,7 @@ fn risky_launches_disclose_irreversible_costs_without_offering_quick_targets() {
         );
         assert_eq!(mentions(warning, "again this turn"), usize::from(takes_tag));
         assert_eq!(offered["labelMessage"], affordable["labelMessage"]);
-        assert_eq!(g.runner.tags + g.runner.core, 0);
+        assert_eq!(g.runner.tags + u16::from(g.runner.core), 0);
         let zone = if name == "finality" {
             &g.runner.hand
         } else {

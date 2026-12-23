@@ -372,7 +372,7 @@ fn resolving_aryabhata_before_virgo_can_leave_city_hall_unaffordable() {
             }
             bid(a, 0)
         });
-        assert_eq!(b.game.runner.tags, u8::from(drain));
+        assert_eq!(b.game.runner.tags, u16::from(drain));
         assert_eq!(b.game.runner.credits, i16::from(drain));
     }
 }

@@ -147,7 +147,7 @@ fn bahia_bands_can_install_a_just_drawn_card_or_pay_for_a_trash() {
         assert_eq!(t.in_stack(p), earn);
         assert_eq!(t.in_rig(p), !earn);
         assert_eq!(t.copies().len(), usize::from(!earn));
-        assert_eq!(t.b.game.runner.tags, u8::from(!earn));
+        assert_eq!(t.b.game.runner.tags, u16::from(!earn));
         assert_eq!(
             t.b.game.runner.credits,
             t.balance - if earn { 0 } else { 6 }
@@ -321,7 +321,7 @@ fn fixed_central_events_pay_up_front_and_reward_only_successful_runs() {
             );
             assert_eq!(
                 t.b.game.runner.tags,
-                u8::from(!stop && matches!(print, "hot_pursuit" | "transfer_of_wealth")),
+                u16::from(!stop && matches!(print, "hot_pursuit" | "transfer_of_wealth")),
                 "{print}"
             );
             let gain = match print {
@@ -462,7 +462,7 @@ fn on_the_lam_keeps_the_account_siphon_payout_while_avoiding_tags() {
         t.play();
         t.play_card(event, &[Number(5), Number(n)]);
         assert_eq!(t.b.game.runner.credits, t.balance + 10);
-        assert_eq!(t.b.game.runner.tags, 2 - n as u8);
+        assert_eq!(t.b.game.runner.tags, 2 - n as u16);
         if n == 0 {
             assert_eq!(t.piece().host, Some(host));
         } else {

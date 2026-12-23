@@ -160,9 +160,7 @@ pub(crate) fn score_reactions(
         }
     }
     for p in g
-        .corp
-        .scored
-        .iter()
+        .scored_agendas(Corp)
         .chain(g.current(Corp))
         .chain(g.archive_observers(Event::AgendaScored))
     {
@@ -210,7 +208,7 @@ pub(crate) fn steal_reactions(
             }
         }
     }
-    for p in &g.corp.scored {
+    for p in g.scored_agendas(Corp) {
         add(p, AgendaStolen);
     }
     if let Some(i) = origin {
@@ -349,9 +347,7 @@ impl Game {
                 .any(|p| p.faceup && self.matches_trigger(p, Event::Purged))
             || (!self.purged
                 && self
-                    .corp
-                    .scored
-                    .iter()
+                    .scored_agendas(Corp)
                     .any(|p| self.matches_trigger(p, Event::Purged)))
     }
 
@@ -628,7 +624,9 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
 
 fn score_abilities(g: &Game, source: Uid) -> impl Iterator<Item = Uid> {
     let excluded = g.piece(source).map(|p| p.id);
-    g.corp.scored.iter().filter_map(move |p| {
+    // Only agendas have a when-scored ability here. A non-agenda can
+    // observe a score while installed and later be worth points instead.
+    g.scored_agendas(Corp).filter_map(move |p| {
         // An agenda copying another score may not copy its own print,
         // even if a second physical copy of it is in the score area.
         let rule = definition(p.id)?;
@@ -900,7 +898,8 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         ForfeitCost => {
             out.extend(
-                g.forfeitable_agendas()
+                g.corp
+                    .forfeitable_agendas()
                     .chain(g.forfeit_substitutes())
                     .map(|p| Action::Select(p.uid)),
             );
@@ -1046,7 +1045,7 @@ impl Selection {
                 usize::from(count).min(g.selected.len() + targets(g, source, effect).count())
             }
             Forfeit { count, .. } if count > 1 => {
-                g.forfeitable_agendas().count().min(usize::from(count))
+                g.corp.forfeitable_agendas().count().min(usize::from(count))
             }
             TrashResources { count, .. } if count > 1 => g
                 .rig
@@ -2064,7 +2063,7 @@ pub(crate) fn apply(
                 .as_ref()
                 .and_then(|r| r.ice)
                 .ok_or("Missing approached ice")?;
-            g.trash_as_cost(ice)?;
+            g.trash_corp_cost(ice)?;
         }
         RedirectArchives => crate::run::redirect_outside(g, "archives")?,
         MoveAdvancement(from) => match answer {
@@ -2104,7 +2103,7 @@ pub(crate) fn apply(
             }
             if matches!(answer, Some(Action::Answer(true))) {
                 g.pay(Corp, credits)?;
-                g.tag(tags)?;
+                g.tag(tags.into())?;
             }
         }
         EndRun => crate::run::end_from_card(g, source)?,

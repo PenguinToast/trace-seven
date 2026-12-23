@@ -54,7 +54,7 @@ fn voluntary_passage_pays_the_printed_cost_and_checks_the_same_wall() {
             }
             ready(&mut b, Runner);
             assert_eq!(success(&b), yes, "{print}");
-            assert_eq!(b.game.runner.tags, u8::from(print == "baklan_bochkin"));
+            assert_eq!(b.game.runner.tags, u16::from(print == "baklan_bochkin"));
             assert_eq!(
                 b.game.runner.credits,
                 if yes && print == "charlatan" { 19 } else { 20 }
@@ -167,7 +167,7 @@ fn rezzing_during_a_run_unlocks_either_end_of_action_phase_reward() {
                 crate::runner::Mode::RemoveTags
             },
         );
-        assert_eq!(b.game.runner.tags, u8::from(draw));
+        assert_eq!(b.game.runner.tags, u16::from(draw));
         assert_eq!(b.game.runner.hand.len(), if draw { 6 } else { 4 });
     }
 }

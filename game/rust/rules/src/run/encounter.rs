@@ -41,14 +41,14 @@ impl Game {
 
     /// Virtual tags affect being tagged and card strength, but cannot be
     /// spent, removed, or recorded as a physical tag token.
-    pub fn effective_tags(&self) -> u8 {
+    pub fn effective_tags(&self) -> u16 {
         let tags = self
             .hosted
             .iter()
             .filter(|p| p.faceup && p.host.is_some())
             .flat_map(|p| definition(p.id).into_iter().flat_map(|d| d.modifiers))
             .fold(self.runner.tags, |tags, modifier| match modifier {
-                trace7_cards::Modifier::HostedTags(n) => tags.saturating_add(*n),
+                trace7_cards::Modifier::HostedTags(n) => tags.saturating_add((*n).into()),
                 _ => tags,
             });
         let Some(r) = self.run.as_ref() else {
@@ -73,7 +73,7 @@ impl Game {
                 .iter()
                 .any(|s| s.ice.last().is_some_and(|p| p.uid == ice))
         {
-            tags.saturating_add(n)
+            tags.saturating_add(n.into())
         } else {
             tags
         }
@@ -491,14 +491,14 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
         (Enter, Encounter(Choice::AcceptTag(n))) => {
             current(g)?.open(EncounterIce);
-            g.tag(n)?;
+            g.tag(n.into())?;
         }
         (Enter, Encounter(Choice::TakeTags(n))) => {
             g.unpreventable_tag(n)?;
             current(g)?.open(EncounterIce);
         }
         (AvoidTag, Encounter(Choice::TakeTags(n))) => {
-            g.tag(n)?;
+            g.tag(n.into())?;
             current(g)?.open(Fire);
         }
         (AvoidTag, Encounter(Choice::Pay(n))) => {
@@ -589,7 +589,7 @@ pub(crate) fn rank_subroutine(g: &mut Game, index: usize) -> Result<()> {
     if count < 2 || !unranked(r).any(|i| i == index) {
         return Err("Invalid firing order");
     }
-    r.subs[index].fire_rank = u16::try_from(count).map_err(|_| "Too many subroutines")?;
+    r.subs[index].fire_rank = count;
     if count == 2 {
         let last = unranked(r).next().ok_or("Missing remaining subroutine")?;
         r.subs[last].fire_rank = 1;
@@ -852,7 +852,7 @@ pub(super) fn resolve_row(
             }
         }
         Damage(hit) => {
-            if g.effective_tags() >= hit.minimum_tags {
+            if g.effective_tags() >= u16::from(hit.minimum_tags) {
                 let after = if matches!(hit.after, AfterDamage::Continue) {
                     let bonus = g
                         .piece(uid)
@@ -891,7 +891,7 @@ pub(super) fn resolve_row(
                 minimum: 0,
             })],
         )?,
-        Tag(n) => g.tag(n)?,
+        Tag(n) => g.tag(n.into())?,
         TrashAll(target) => targets::trash_all(g, uid, target)?,
         Trash(rule) => targets::trash(g, uid, rule)?,
         Install(source) => targets::install(g, uid, source)?,
@@ -903,7 +903,7 @@ pub(super) fn resolve_row(
         }
         TagUnlessPay { credits, tags } => {
             if credits > available(g) {
-                g.tag(tags)?;
+                g.tag(tags.into())?;
             } else {
                 current(g)?.ask(
                     Window::AvoidTag,

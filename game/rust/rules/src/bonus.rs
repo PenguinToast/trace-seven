@@ -87,7 +87,9 @@ impl Game {
                     Modifier::MaxHand(n) => changes.hand += n,
                     Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
                     Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
-                    Modifier::HandPerTag => changes.hand += i16::from(self.effective_tags()),
+                    Modifier::HandPerTag => {
+                        changes.hand = changes.hand.saturating_add_unsigned(self.effective_tags())
+                    }
                     Modifier::HandPerCopy(n) => {
                         let copies = self.rig.iter().filter(|q| q.faceup && q.id == p.id).count();
                         changes.hand += n * copies as i16;

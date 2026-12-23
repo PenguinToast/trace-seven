@@ -19,7 +19,7 @@ struct Outcome {
     end: bool,
     credits: i16,
     corp: i16,
-    tags: u8,
+    tags: u16,
     core: u8,
     hand: isize,
     click: i8,
@@ -224,7 +224,7 @@ fn each_unpaid_toll_charges_only_the_other_rows_that_resolve() {
             assert_eq!(b.game.run.is_none(), ended, "{print} row {skip}");
             assert_eq!(
                 b.game.runner.tags,
-                u8::from(unpaid && penalty == Tag),
+                u16::from(unpaid && penalty == Tag),
                 "{print} row {skip}"
             );
             assert_eq!(

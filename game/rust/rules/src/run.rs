@@ -364,7 +364,7 @@ pub enum Choice {
     PerRow {
         uid: Uid,
         index: usize,
-        count: u8,
+        count: usize,
         cost: i16,
     },
     BypassPower,
@@ -442,7 +442,7 @@ pub struct Sub {
     origin: grants::RowOrigin,
     /// Higher ranks resolve first. Zero retains ordinary printed order.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) fire_rank: u16,
+    pub(crate) fire_rank: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replacement: Option<crate::PrintId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -732,7 +732,7 @@ pub struct Run {
     /// A replacement can buy a bounded sequence of individual accesses.
     /// This budget is shared by central cards and roots, unlike multiaccess.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub direct_accesses: Option<u8>,
+    pub direct_accesses: Option<u16>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub replaced: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -984,7 +984,7 @@ pub(crate) fn check_jack_out(g: &mut Game) -> Result<()> {
             Side::Corp,
             source,
             &[Effect::RunnerPile(
-                trace7_cards::selection::RunnerPile::RunToll(n),
+                trace7_cards::selection::RunnerPile::RunToll(usize::from(n)),
             )],
         )?;
     }
@@ -1825,7 +1825,7 @@ impl Game {
         &self,
         ice: &Piece,
         mut contribute: impl FnMut(Option<Uid>, i16),
-    ) -> (i16, i16) {
+    ) -> (i16, i32) {
         let tax = self.run.as_ref().map_or(0, |r| r.spec.rez_tax);
         let extra = self.run.as_ref().map_or(0, |r| {
             r.first_unrezzed
@@ -1846,7 +1846,7 @@ impl Game {
             .sum::<i16>();
         contribute(self.run.as_ref().and_then(|r| r.source), tax + extra);
         contribute(None, temporary);
-        let mut additional = extra + temporary;
+        let mut additional = i32::from(extra) + i32::from(temporary);
         let adjustment = tax + self.rig_ice_rez_tax(ice, &mut additional, contribute);
         (adjustment, additional)
     }

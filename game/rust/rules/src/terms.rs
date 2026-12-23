@@ -228,10 +228,13 @@ impl Game {
             let mut quote = self.break_terms(
                 run,
                 p.uid,
-                plan.as_ref().map_or(usize::from(count), |plan| plan.max),
+                plan.as_ref().map_or_else(
+                    || trace7_cards::ice::break_capacity(count, run.subs.len()),
+                    |plan| plan.max,
+                ),
             );
             quote.rate = BreakRate {
-                per: count,
+                per: usize::from(count),
                 credits: t.credits.unwrap_or_default(),
                 payment: plan.map(|p| p.payment).unwrap_or_default(),
                 ability: Some(cost),

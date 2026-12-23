@@ -480,7 +480,7 @@ fn trash_order_remembers_whether_the_departing_source_was_rezzed() {
                 (accessed || rezzed).then_some(plaza),
             );
             exact(&mut fork, Select(first));
-            assert_eq!(fork.game.runner.tags, u8::from(rezzed));
+            assert_eq!(fork.game.runner.tags, u16::from(rezzed));
             assert_eq!(fork.game.corp.identity.power, 1);
         }
     }

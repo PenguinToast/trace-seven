@@ -19,18 +19,18 @@ fn price(a: &Ability) -> Option<i16> {
 }
 
 impl Game {
-    pub(crate) fn avoidable_for_credits(&self, source: Uid, unit: i16) -> u8 {
+    pub(crate) fn avoidable_for_credits(&self, source: Uid, unit: i16) -> i16 {
         let remaining = self
             .runner_state
             .tag_windows
             .last()
             .map_or(0, |window| window.remaining);
-        (pay::ability(self, source) / unit).clamp(0, i16::from(remaining)) as u8
+        (pay::ability(self, source) / unit).clamp(0, trace7_cards::tag_amount(remaining))
     }
 
-    pub fn removable_for_credits(&self, source: Uid) -> u8 {
+    pub fn removable_for_credits(&self, source: Uid) -> i16 {
         let budget = pay::ability(self, source);
-        budget.clamp(0, i16::from(self.runner.tags)) as u8
+        budget.clamp(0, trace7_cards::tag_amount(self.runner.tags))
     }
 }
 

@@ -94,11 +94,11 @@ pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
                 when(Event::Scored, |_| {
                     Decision::Apply(|g| {
                         g.mark_scored_this_turn(true)?;
-                        g.tag(TAGS)
+                        g.tag(u16::from(TAGS))
                     })
                 }),
                 when(Event::ScoredTurnEnded, |_| {
-                    Decision::Apply(|g| g.remove_tags(TAGS.min(g.context().stats.tags)))
+                    Decision::Apply(|g| g.remove_tags(u16::from(TAGS).min(g.context().stats.tags)))
                 }),
             ]
         },
@@ -1630,7 +1630,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "escalate_vitriol",
         &Definition {
             triggers: &[when(Event::Activated, |_| {
-                Decision::Apply(|g| g.gain(Corp, i16::from(g.context().stats.tags)))
+                Decision::Apply(|g| g.gain(Corp, crate::tag_amount(g.context().stats.tags)))
             })],
             abilities: &[action(
                 Cost::Click(1),

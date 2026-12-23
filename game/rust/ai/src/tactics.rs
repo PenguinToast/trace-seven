@@ -28,7 +28,8 @@ impl Strike {
                     self.meat += i64::from(n)
                 }
             }
-            Effect::Tag(n) | Effect::UnpreventableTag(n) => self.tags += i64::from(n),
+            Effect::Tag(n) => self.tags += i64::from(n),
+            Effect::UnpreventableTag(n) => self.tags += i64::from(n),
             Effect::RemoveTags(n) => self.tags -= i64::from(n),
             _ => (),
         }

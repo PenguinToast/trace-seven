@@ -182,7 +182,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     let amount = g.context().stats.tags;
                     if amount > 0 {
                         g.queue(&[
-                            Effect::Damage(crate::behavior::Damage::Net, amount.into()),
+                            Effect::Damage(crate::behavior::Damage::Net, amount),
                             Effect::Tag(amount),
                         ])?;
                     }

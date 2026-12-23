@@ -78,7 +78,7 @@ fn discounted_installs_are_mandatory_only_when_there_is_a_legal_target() {
                     assert_eq!(g.actions().as_slice(), std::slice::from_ref(&install));
                     g.apply(install).unwrap();
                 }
-                assert_eq!(g.runner.tags, u8::from(name == "credit_kiting"));
+                assert_eq!(g.runner.tags, u16::from(name == "credit_kiting"));
                 assert_eq!(g.rig.iter().any(|p| p.uid == target), able);
                 assert_eq!(g.runner.hand.iter().any(|p| p.uid == target), !able);
                 assert_eq!(

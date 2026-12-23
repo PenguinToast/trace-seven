@@ -35,7 +35,7 @@ fn first_failure_is_still_during_the_run_after_a_neutral_breach() {
         finish(&mut b);
         b.run("rd");
         finish(&mut b);
-        assert_eq!(b.game.runner.tags, u8::from(!protect));
+        assert_eq!(b.game.runner.tags, u16::from(!protect));
         assert_eq!(b.game.failed_run, Some(b.game.serial));
         let seen = b.game.observe(Runner, &b.game.actions()).unwrap();
         assert!(matches!(seen.run_events.as_slice(), [

@@ -45,7 +45,7 @@ fn breach_replacement_distinguishes_spending_zero_from_accessing_the_agenda() {
                 if siphon && n >= 0 {
                     2
                 } else {
-                    u8::from(vamp && n > 0)
+                    u16::from(vamp && n > 0)
                 }
             );
             assert_eq!(
@@ -229,7 +229,7 @@ fn code_siphon_replaces_the_breach_and_tags_even_on_a_failed_search() {
         assert_eq!(t.b.game.runner.points, if breach { 2 } else { 0 });
         assert_eq!(t.in_rig(p), install);
         assert_eq!(t.in_stack(p), !install);
-        assert_eq!(t.b.game.runner.tags, u8::from(!breach));
+        assert_eq!(t.b.game.runner.tags, u16::from(!breach));
         assert_eq!(
             t.b.game.runner.credits,
             t.balance - if install { super::cost("torch") - 3 } else { 0 }

@@ -19,7 +19,7 @@ impl PriceQuote {
     pub(crate) fn checked(
         target: Uid,
         base: i16,
-        adjustment: i16,
+        adjustment: impl Into<i32>,
         minimum: i16,
         mut parts: Vec<(Option<Source>, i16)>,
     ) -> Result<Self> {
@@ -33,7 +33,7 @@ impl PriceQuote {
             }
             *amount != 0
         });
-        if net != i32::from(adjustment) {
+        if net != adjustment.into() {
             return Err("Price modifiers do not match the rule adjustment");
         }
         const RANGE: &str = "Invalid payment range";

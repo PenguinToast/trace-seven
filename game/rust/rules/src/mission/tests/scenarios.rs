@@ -229,7 +229,7 @@ fn photo_checks_archive_size_before_the_steal_changes_it() {
 fn prevent_one(g: &mut Game, n: u8) {
     assert_eq!(g.winner, None);
     let uid = install(g, "decoy");
-    g.tag(n).unwrap();
+    g.tag(n.into()).unwrap();
     g.settle().unwrap();
     g.apply(Answer(true)).unwrap();
     assert!(g.runner.discard.iter().any(|p| p.uid == uid));

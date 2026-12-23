@@ -66,7 +66,7 @@ fn draw_and_charge_conditions_are_checked_at_each_turn_boundary() {
     for print in ["amanuensis", "ubax", "vigil"] {
         for yes in [false, true] {
             let mut t = Table::new(print);
-            t.b.game.runner.tags = u8::from(yes);
+            t.b.game.runner.tags = u16::from(yes);
             if yes {
                 for _ in 0..4 {
                     t.add("ice_wall");
@@ -330,7 +330,7 @@ fn the_private_camera_look_neither_moves_the_card_nor_reports_it_to_the_corp() {
 fn only_a_tagged_runner_allows_the_corp_to_buy_rotarys_trash() {
     for tagged in [false, true] {
         let mut t = Table::new("rotary");
-        t.b.game.runner.tags = u8::from(tagged);
+        t.b.game.runner.tags = u16::from(tagged);
         t.play();
         t.end_turn();
         if tagged {

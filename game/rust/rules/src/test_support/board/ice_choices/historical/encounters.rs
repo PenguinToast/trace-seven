@@ -470,7 +470,7 @@ fn checkpoint_damage_and_bandwidth_tag_removal_require_success() {
         rez(&mut g, "checkpoint", "hq");
         approach(&mut g, "hq");
         drive(&mut g, |g| g.run.is_none(), |g, a| bids(g, a, 0, 0));
-        assert_eq!(g.runner.tags, u8::from(stop));
+        assert_eq!(g.runner.tags, u16::from(stop));
         assert_eq!(g.runner.hand.len(), if stop { 4 } else { 1 });
     }
 }

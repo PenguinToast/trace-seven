@@ -76,7 +76,7 @@ fn broken_ice_can_exchange_with_hq_or_another_server_or_spend_power_to_tag() {
             };
             assert_eq!(b.game.corp.credits, 16 + delta, "{print}");
             if print == "reboot_almenara" {
-                assert_eq!(b.game.runner.tags, u8::from(accept));
+                assert_eq!(b.game.runner.tags, u16::from(accept));
                 assert_eq!(b.game.piece(original).unwrap().power, i16::from(!accept));
             } else {
                 assert_eq!(ice(&b)[0].uid == original, !accept);
@@ -215,7 +215,7 @@ fn breaking_every_row_or_bypassing_applies_the_matching_encounter_and_pass_trigg
             break_row(&mut b, "botulus", row);
         }
         resolve(&mut b);
-        assert_eq!(b.game.runner.tags, u8::from(print == "lethe"), "{print}");
+        assert_eq!(b.game.runner.tags, u16::from(print == "lethe"), "{print}");
         assert_eq!(
             b.game.corp.credits,
             16 + i16::from(print == "bailiff"),
@@ -257,7 +257,7 @@ fn successful_run_removes_bandwidth_tag_and_applies_pending_checkpoint_damage() 
     for print in ["bandwidth", "checkpoint"] {
         let mut b = attack(json!(print), json!({"corp":{"hand":["hedge_fund"]}}));
         resolve(&mut b);
-        assert_eq!(b.game.runner.tags, u8::from(print == "bandwidth"));
+        assert_eq!(b.game.runner.tags, u16::from(print == "bandwidth"));
         assert_eq!(b.game.runner.hand.len(), 5);
         b.kind("continue");
         assert_eq!(b.game.runner.tags, 0);

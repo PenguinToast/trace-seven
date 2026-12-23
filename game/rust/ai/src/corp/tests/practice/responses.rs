@@ -212,7 +212,7 @@ fn pay_for_a_tag_escape_only_while_the_corp_can_follow_up() {
         assert_eq!(t.game.side, Runner);
         t.opponent = kill();
         respond(&mut t);
-        assert_eq!(t.game.runner.tags, u8::from(left == 0));
+        assert_eq!(t.game.runner.tags, u16::from(left == 0));
         assert_eq!(t.game.runner.credits, if left == 0 { 8 } else { 0 });
     }
 }

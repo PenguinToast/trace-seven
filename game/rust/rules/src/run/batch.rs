@@ -2,6 +2,7 @@
 //! as manual play. Preserve remaining targets across a payment prompt.
 use super::*;
 use crate::terms::{BreakRate, BreakTerms};
+use trace7_cards::ice::break_capacity;
 
 pub(crate) fn click_break_count(g: &Game) -> Option<u8> {
     Some(encounter::ice(g).ok()?.1.break_count)
@@ -21,9 +22,13 @@ pub(crate) fn granted_break_terms(
     if (plan.price, plan.per) != (cost, count) {
         return None;
     }
-    let mut q = g.break_terms(run, uid, plan.max.min(usize::from(count)));
+    let mut q = g.break_terms(
+        run,
+        uid,
+        plan.max.min(break_capacity(count, run.subs.len())),
+    );
     q.rate = BreakRate {
-        per: count,
+        per: usize::from(count),
         credits: cost,
         payment: plan.payment,
         fixed_batch: b.fixed_batch,
@@ -575,6 +580,117 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
             .unwrap()
+    }
+
+    fn tagged_encounter(program: &str) -> (Game, String, Uid) {
+        let (mut g, ice, uid) = encounter("information_overload", program);
+        g.runner.tags = 255;
+        g.apply(Action::Bid(0)).unwrap();
+        g.apply(Action::Bid(0)).unwrap();
+        assert_eq!(active(&g).unwrap().subs.len(), 256);
+        (g, ice, uid)
+    }
+
+    #[test]
+    fn any_number_breaks_all_256_rows_for_one_activation_after_a_pump() {
+        let (mut g, ice, uid) = tagged_encounter("orca");
+        // One two-credit pump, then a single two-credit break.
+        g.runner.credits = 4;
+        let pump = pump_action(&g);
+        let all: Vec<_> = (0..256).collect();
+        let q = g.action_terms(&pump).breaks.unwrap();
+        assert_eq!((q.max, q.per_activation()), (256, 256));
+        assert_eq!(q.cost(&all).unwrap().credits, 4);
+        let full = Action::Encounter(Choice::FullBreak {
+            uid,
+            cost: 4,
+            boost: 2,
+        });
+        assert!(g.actions().contains(&full));
+        let mut shortcut = restore(&g);
+        shortcut.apply(full).unwrap();
+        assert_eq!(shortcut.runner.credits, 0);
+        assert!(
+            active(&shortcut)
+                .unwrap()
+                .subs
+                .iter()
+                .all(|s| s.broken && s.by == Some(uid))
+        );
+
+        let mut selected = g.clone();
+        selected
+            .apply_break(pump.clone(), &ice, all[1..].to_vec())
+            .unwrap();
+        assert_eq!(selected.runner.credits, 0);
+        let rows = &active(&selected).unwrap().subs;
+        assert!(!rows[0].broken);
+        assert!(rows[1..].iter().all(|s| s.broken));
+
+        g.apply(pump).unwrap();
+        let pay = Action::Encounter(Choice::Break {
+            uid,
+            cost: 2,
+            count: u8::MAX,
+        });
+        assert_eq!(
+            g.action_terms(&pay)
+                .breaks
+                .unwrap()
+                .cost(&all)
+                .unwrap()
+                .credits,
+            2
+        );
+        g.apply(pay).unwrap();
+        let mut g = restore(&g);
+        for i in all {
+            g.apply(Action::Encounter(Choice::Sub(i))).unwrap();
+        }
+        assert_eq!(g.runner.credits, 0);
+        assert!(active(&g).unwrap().subs.iter().all(|s| s.broken));
+    }
+
+    #[test]
+    fn per_row_purchases_distinguish_exact_255_and_256_from_any_number() {
+        let (mut g, ice, uid) = tagged_encounter("matryoshka");
+        let mut copy = g.runner.hand.pop().unwrap();
+        copy.id = crate::id("matryoshka").unwrap();
+        copy.host = Some(uid);
+        copy.faceup = true;
+        let grant = copy.uid;
+        g.hosted.push(copy);
+        // The breaker starts at strength 2 against strength 4.
+        for _ in 0..2 {
+            g.apply(pump_action(&g)).unwrap();
+        }
+        let buy = |count: usize| {
+            Action::Encounter(Choice::PerRow {
+                uid,
+                index: 1,
+                count,
+                cost: i16::try_from(count).unwrap(),
+            })
+        };
+        g.runner.credits = 255;
+        assert!(g.actions().contains(&buy(255)));
+        assert!(!g.actions().contains(&buy(256)));
+        g.runner.credits = 256;
+        for count in [255, 256] {
+            let mut branch = restore(&g);
+            let rows: Vec<_> = (0..count).collect();
+            let q = branch.action_terms(&buy(count)).breaks.unwrap();
+            assert_eq!(q.rate.capacity(256), count);
+            assert_eq!(q.per_activation(), count);
+            assert_eq!(q.cost(&rows).unwrap().credits as usize, count);
+            assert!(!q.accepts_count(511 - count));
+            branch.apply_break(buy(count), &ice, rows).unwrap();
+            assert_eq!(branch.runner.credits as usize, 256 - count);
+            assert!(!branch.piece(grant).unwrap().faceup);
+            let subs = &active(&branch).unwrap().subs;
+            assert_eq!(subs.iter().filter(|s| s.broken).count(), count);
+            assert_eq!(subs[255].broken, count == 256);
+        }
     }
 
     #[test]

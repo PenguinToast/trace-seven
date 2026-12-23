@@ -188,7 +188,7 @@ fn authenticator_cannot_use_the_tag_jesminder_must_avoid() {
             },
             |_, m| prefer(m, Answer(true)),
         );
-        assert_eq!(g.runner.tags, u8::from(spent));
+        assert_eq!(g.runner.tags, u16::from(spent));
         assert_eq!(
             g.run.as_ref().is_some_and(|r| r.bypassed == Some(ice)),
             spent

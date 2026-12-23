@@ -800,7 +800,9 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 .filter(|p| p.agenda > 0)
                 .map(|p| Action::Select(p.uid)),
         ),
-        ForfeitForRez { .. } => out.extend(g.forfeitable_agendas().map(|p| Action::Select(p.uid))),
+        ForfeitForRez { .. } => {
+            out.extend(g.corp.forfeitable_agendas().map(|p| Action::Select(p.uid)))
+        }
         DiscountedIce { discount, .. } => {
             out.extend(
                 g.servers
@@ -1342,7 +1344,7 @@ pub(crate) fn apply(
                         n.into(),
                     )],
                 ),
-                (TagsOrStack(n), true) => g.tag(n),
+                (TagsOrStack(n), true) => g.tag(n.into()),
                 (TagsOrStack(_), false) => {
                     g.return_to_stack(uid, false)?;
                     Ok(())
@@ -1974,8 +1976,7 @@ pub(crate) fn apply(
         (ForfeitForRez { count, per_point }, Some(Select(uid))) => {
             let points = g
                 .corp
-                .scored
-                .iter()
+                .forfeitable_agendas()
                 .find(|p| p.uid == uid)
                 .ok_or("Missing agenda")?
                 .id
@@ -2247,7 +2248,7 @@ pub(crate) fn apply(
                         run::grant(g, uid, by)?;
                     }
                 }
-                Destination::TrashAsCost => g.trash_as_cost(uid)?,
+                Destination::TrashAsCost => g.trash_corp_cost(uid)?,
                 Destination::ReturnToRd => {
                     if let Some(mut piece) = g.leave_play(uid)? {
                         g.rotate(&mut piece);

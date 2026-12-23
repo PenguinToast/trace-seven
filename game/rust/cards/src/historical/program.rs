@@ -16,11 +16,12 @@ fn exact_power(
     b: &crate::ice::Budget,
     ice: &mut dyn Iterator<Item = crate::ice::Defense>,
 ) -> Option<i16> {
-    let standard = (4 - b.strength).clamp(0, b.credits);
+    let standard = 4i16.saturating_sub(b.strength).clamp(0, b.credits);
     let mut frequency = std::collections::BTreeMap::new();
     for target in ice {
-        let amount = target.strength - b.strength;
-        if (0..=b.credits).contains(&amount) {
+        if let Some(amount) = target.strength.checked_sub(b.strength)
+            && (0..=b.credits).contains(&amount)
+        {
             if target.current {
                 return Some(amount);
             }
@@ -46,8 +47,11 @@ fn temporary_power(
     }
     let mut best = 0;
     for target in ice {
-        let boosts = (i32::from(target.strength - b.strength).max(0) + 1) / 2;
-        let need = i16::try_from(target.rows).ok()? - b.power;
+        let gap = i32::from(target.strength) - i32::from(b.strength);
+        let boosts = (gap.max(0) + 1) / 2;
+        let Ok(need) = i16::try_from(target.rows.saturating_sub(b.power.max(0) as usize)) else {
+            continue;
+        };
         if need > best && i32::from(need) + boosts * 2 <= i32::from(b.credits) {
             best = need;
         }

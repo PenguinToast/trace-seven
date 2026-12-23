@@ -60,7 +60,7 @@ impl Seat<'_> {
                     .filter_map(|tool| {
                         let b = rules(tool)?.breaker?;
                         (self.breaker_price(tool, ice) == Some(paid))
-                            .then_some(usize::from(b.break_count.max(1)))
+                            .then_some(break_capacity(b.break_count, count).max(1))
                     })
                     .max()
                     .unwrap_or(1);

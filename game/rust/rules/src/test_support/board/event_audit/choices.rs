@@ -248,7 +248,7 @@ fn voluntary_tag_removal_leaves_the_unselected_tags_and_resolves_the_draw() {
                 answer(&mut b, Mode("remove-tags"));
             }
             answer(&mut b, Number(n));
-            assert_eq!(b.game.runner.tags, 3 - n as u8);
+            assert_eq!(b.game.runner.tags, 3 - n as u16);
             assert_eq!(
                 b.game.runner.hand.len(),
                 if print == "lie_low" { 0 } else { 3 }

@@ -19,7 +19,7 @@ impl Game {
                 if self.forfeit_substitutes().any(|q| q.uid == uid) {
                     Payment::Substitute
                 } else {
-                    let agenda = self.corp.scored.iter().find(|p| p.uid == uid)?;
+                    let agenda = self.corp.forfeitable_agendas().find(|p| p.uid == uid)?;
                     Payment::Forfeit(Forfeited {
                         points: agenda.score_points(super::Corp).unwrap_or_default(),
                         requirement: self.requirement(agenda),

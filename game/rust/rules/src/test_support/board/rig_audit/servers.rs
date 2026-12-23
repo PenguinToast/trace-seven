@@ -3,7 +3,7 @@
 use super::*;
 use run::Choice as Run;
 
-fn surveillance(b: &mut Board, server: &str, tags: u8, count: i16) -> Uid {
+fn surveillance(b: &mut Board, server: &str, tags: u16, count: i16) -> Uid {
     let source = rig(b, "counter_surveillance");
     b.game.runner.tags = tags;
     ability(b, source);

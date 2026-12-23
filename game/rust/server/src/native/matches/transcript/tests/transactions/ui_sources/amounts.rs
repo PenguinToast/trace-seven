@@ -254,7 +254,10 @@ fn tag_prevention_only_suggests_an_affordable_complete_block_in_a_long_menu() {
         t.apply(pick.0.clone());
         let g = t.game.trusted_game();
         assert_eq!(g.runner.credits, pool - 2 * preferred);
-        assert_eq!(g.runner.tags, tags + incoming - preferred as u8);
+        assert_eq!(
+            g.runner.tags,
+            tags + incoming - u16::try_from(preferred).unwrap()
+        );
     }
 }
 
@@ -308,7 +311,7 @@ fn vamp_caps_the_loss_and_charges_a_tag_only_for_positive_spending() {
         t.apply(action.clone());
         let g = t.game.trusted_game();
         assert_eq!(g.runner.credits, before - n);
-        assert_eq!(g.runner.tags, u8::from(n > 0));
+        assert_eq!(g.runner.tags, u16::from(n > 0));
         assert_eq!(g.corp.credits, (5 - n).max(0));
     }
 }

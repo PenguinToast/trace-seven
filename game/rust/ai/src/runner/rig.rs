@@ -493,7 +493,38 @@ impl Seat<'_> {
 mod tests {
     use super::*;
     use crate::tests::position;
-    use trace7_rules::{Side::Runner, id};
+    use trace7_rules::{
+        Side::{Corp, Runner},
+        id,
+    };
+
+    #[test]
+    fn information_overload_costs_one_orca_activation_even_above_255_tags() {
+        for side in [Corp, Runner] {
+            let mut v = position(side, "action");
+            v.runner.tags = 256;
+            let mut trash = Row::default();
+            trash.effect.trash = true;
+            let ice = Seen {
+                id: Some(id("information_overload").unwrap()),
+                rezzed: true,
+                subs: vec![trash; v.runner.tags as usize],
+                ..Default::default()
+            };
+            let memory = Memory::default();
+            let seat = Seat::new(&v, &memory, Context::default());
+            let price = |name| {
+                let tool = Seen {
+                    id: Some(id(name).unwrap()),
+                    ..Default::default()
+                };
+                seat.breaker_price(&tool, &ice)
+            };
+            // Both spend 2 credits to reach strength. Only Garrote pays per row.
+            assert_eq!(price("orca"), Some(4));
+            assert_eq!(price("garrote"), Some(258));
+        }
+    }
 
     // rebootRunnerPatches:24
     #[test]

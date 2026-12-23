@@ -369,7 +369,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::AccessedInstalled, |_| {
                 Decision::Apply(|game| {
                     let count =
-                        u8::try_from(game.context().advancement + 1).map_err(|_| "Tag limit")?;
+                        u16::try_from(game.context().advancement + 1).map_err(|_| "Tag limit")?;
                     game.tag(count)
                 })
             })],

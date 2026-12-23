@@ -220,7 +220,7 @@ pub trait Strength {
     fn rezzed_subtype(&self, subtype: &str) -> i16;
     fn hand(&self) -> usize;
     fn tagged(&self) -> bool;
-    fn tags(&self) -> i16;
+    fn tags(&self) -> u16;
     fn broke_with_clicks(&self) -> bool;
     fn lost_click(&self) -> bool;
     fn threat(&self) -> i16;
@@ -797,6 +797,12 @@ pub struct Breaker {
     pub pump_cost: i16,
     pub pump: Pump,
     pub trash_after_run: bool,
+}
+
+/// Printed "any number" applies to the whole live encounter, even when
+/// there are more than 255 rows. Exact purchases already name a row count.
+pub const fn break_capacity(per: u8, rows: usize) -> usize {
+    if per == u8::MAX { rows } else { per as usize }
 }
 
 /// Additional requirements on the encountered ice, checked before pumping.

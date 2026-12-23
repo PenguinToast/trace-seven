@@ -156,7 +156,7 @@ fn stored_power_pays_for_one_activation_inside_the_correct_window() {
         play(&mut g, |_, _| None);
         assert_eq!(piece(&g, ice).power, 0);
         assert!(powers(&g).is_empty());
-        assert_eq!(g.runner.tags, u8::from(print == "data_raven"));
+        assert_eq!(g.runner.tags, u16::from(print == "data_raven"));
         assert_eq!(g.runner.credits, 30 - i16::from(print == "free_lunch"));
         assert_eq!(g.runner.core, u8::from(print == "viktor_2_0"));
         assert!(in_pile(

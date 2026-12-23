@@ -4,7 +4,7 @@ mod amounts;
 
 use super::encounter::ice;
 use super::*;
-use trace7_cards::ice::BreakPayment;
+use trace7_cards::ice::{BreakPayment, break_capacity};
 use trace7_cards::{Breaker, Class, Cost, Modifier, Pump, ability::Encounter as Interaction};
 
 /// Only printed effects requesting a fact populate it. A target lock
@@ -83,7 +83,7 @@ pub(super) struct Selection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     payment: Option<crate::activity::Scope>,
     source: Uid,
-    left: u8,
+    left: usize,
     rows: Vec<RowId>,
     #[serde(default)]
     pub(super) exact: bool,
@@ -736,9 +736,10 @@ impl<'a> Target<'a> {
             return None;
         }
         let per = b.break_count;
+        let rows = break_capacity(per, self.left);
         let affordable = budget
             .checked_div(price)
-            .map_or(self.left, |n| n as usize * usize::from(per));
+            .map_or(self.left, |n| rows.saturating_mul(n as usize));
         let capacity = match b.payment {
             BreakPayment::Credits => self.left,
             BreakPayment::Power(n) | BreakPayment::Virus(n) => {
@@ -747,13 +748,13 @@ impl<'a> Target<'a> {
                 } else {
                     g.viruses(p)
                 };
-                usize::try_from(balance.checked_div(n.into())?).ok()? * usize::from(per)
+                rows.saturating_mul(usize::try_from(balance.checked_div(n.into())?).ok()?)
             }
             BreakPayment::TrashSelf | BreakPayment::OncePerEncounter => {
                 if times > 0 {
                     return None;
                 }
-                usize::from(per)
+                rows
             }
         };
         let max = self.left.min(limit).min(affordable).min(capacity);
@@ -763,7 +764,7 @@ impl<'a> Target<'a> {
         let full = (max == self.left
             && (b.payment == BreakPayment::Credits || counter)
             && !(counter && g.run.as_ref().is_some_and(|r| r.breaker_tax > 0)))
-        .then(|| boost + price * self.left.div_ceil(usize::from(per)) as i16);
+        .then(|| boost + price * self.left.div_ceil(rows) as i16);
         Some(BreakPlan {
             times,
             boost,
@@ -798,8 +799,9 @@ pub fn tool_plan(g: &Game, p: &Piece, a: &trace7_cards::Ability) -> Option<Break
         _ => return None,
     };
     let limit = g.break_limits(p.uid);
-    let capacity = usize::try_from(balance.checked_div(price.into())?).ok()? * usize::from(per);
     let left = r.subs.iter().filter(|row| live(row)).count();
+    let uses = usize::try_from(balance.checked_div(price.into())?).ok()?;
+    let capacity = break_capacity(per, left).saturating_mul(uses);
     let max = left.min(limit.total).min(capacity);
     if max == 0 {
         return None;
@@ -840,7 +842,7 @@ fn payable_interaction(g: &Game, p: &Piece, a: &trace7_cards::Ability) -> bool {
         Cost::Click(n) => g.runner.clicks >= n,
         Cost::Virus(n) => g.viruses(p) >= i16::from(n),
         Cost::Power(n) => p.power >= i16::from(n),
-        Cost::TakeTags(n) => g.runner.tags.checked_add(n).is_some(),
+        Cost::TakeTags(n) => g.runner.tags.checked_add(n.into()).is_some(),
         Cost::Pay(n) | Cost::TrashAndPay(n) => n <= crate::pay::ability(g, p.uid),
         Cost::Stealth(n) => n <= crate::pay::stealth(g, p.uid),
         _ => false,
@@ -938,18 +940,14 @@ pub(super) fn interactions(
                 {
                     let limits = g.break_limits(p.uid);
                     let extra = g.run_breaker_tax();
-                    let budget = (crate::pay::ability(g, p.uid) - extra).max(0) as usize;
-                    let count = target
-                        .left
-                        .min(limits.total)
-                        .min(budget)
-                        .min(usize::from(u8::MAX)) as u8;
-                    out.extend((1..=count).map(|count| {
+                    let budget = crate::pay::ability(g, p.uid).saturating_sub(extra);
+                    let count = target.left.min(limits.total);
+                    out.extend((1..=budget).take(count).map(|price| {
                         Action::Encounter(Choice::PerRow {
                             uid: p.uid,
                             index,
-                            count,
-                            cost: i16::from(count) + extra,
+                            count: price as usize,
+                            cost: price + extra,
                         })
                     }));
                 }
@@ -1206,7 +1204,7 @@ impl Game {
         if Some(target) != ice || gap > 0 {
             return Ok(());
         }
-        let n = limit.min(amount as usize).min(usize::from(u8::MAX)) as u8;
+        let n = limit.min(amount as usize);
         let payment = self.queue.suspend();
         let r = current(self)?;
         r.open(Window::Break);
@@ -1634,7 +1632,7 @@ impl Game {
             if i != except && live(row) {
                 break_row(row, source, no_end);
                 indices.push(i);
-                printed += u8::from(!row.granted);
+                printed += usize::from(!row.granted);
             }
         }
         after_activation(self, source, indices, printed)
@@ -1676,11 +1674,17 @@ pub(super) fn select_ending(g: &mut Game, source: Uid) -> Result<()> {
 }
 
 pub(crate) fn select(g: &mut Game, source: Uid, n: u8) -> Result<()> {
-    let limits = g.break_limits(source);
+    let count = break_capacity(n, active(g)?.subs.len());
     let exact = n > 1
         && g.piece(source)
             .and_then(|p| breaker(g, p.id))
             .is_some_and(|b| b.fixed_batch);
+    select_rows(g, source, count, exact)
+}
+
+fn select_rows(g: &mut Game, source: Uid, count: usize, exact: bool) -> Result<()> {
+    let limits = g.break_limits(source);
+    let left = count.min(limits.total);
     let payment = g.queue.suspend();
     let r = current(g)?;
     let no_end = r.subroutine_end_prevented();
@@ -1692,7 +1696,7 @@ pub(crate) fn select(g: &mut Game, source: Uid, n: u8) -> Result<()> {
     let (i, first) = choices.next().ok_or("No live subroutine")?;
     if choices.next().is_none() {
         break_row(first, source, no_end);
-        let printed = u8::from(!first.granted);
+        let printed = usize::from(!first.granted);
         return after_activation(g, source, vec![i], printed);
     }
     r.open(Window::Break);
@@ -1700,8 +1704,8 @@ pub(crate) fn select(g: &mut Game, source: Uid, n: u8) -> Result<()> {
     r.breaking = Some(Selection {
         payment,
         source,
-        left: usize::from(n).min(limits.total) as u8,
-        rows: Vec::with_capacity(usize::from(n).min(limits.total)),
+        left,
+        rows: Vec::with_capacity(left),
         exact,
         optional: false,
         end_only: false,
@@ -1765,7 +1769,7 @@ fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
             && r.subs[i].by == Some(selection.source)
         {
             indices.push(i);
-            printed += u8::from(!r.subs[i].granted);
+            printed += usize::from(!r.subs[i].granted);
         }
     }
     g.queue.resume(selection.payment);
@@ -1810,7 +1814,7 @@ pub(super) fn per_row(
     from: Uid,
     index: usize,
     cost: i16,
-    count: u8,
+    count: usize,
 ) -> Result<()> {
     use trace7_cards::ability::AdditionalCost;
     let id = g.piece(from).ok_or("Missing interface")?.id;
@@ -1832,11 +1836,7 @@ pub(super) fn per_row(
             copy.faceup = false;
         }
     }
-    select(g, uid, count)?;
-    if let Some(s) = current(g)?.breaking.as_mut() {
-        s.exact = true;
-    }
-    Ok(())
+    select_rows(g, uid, count, true)
 }
 
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
@@ -1947,7 +1947,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
 
 /// A single paid activation may break multiple rows, including a batch
 /// with an early Done. A full break buys one activation per printed batch.
-fn after_activation(g: &mut Game, source: Uid, indices: Vec<usize>, printed: u8) -> Result<()> {
+fn after_activation(g: &mut Game, source: Uid, indices: Vec<usize>, printed: usize) -> Result<()> {
     if !indices.is_empty() {
         let ice = active(g)?.ice;
         let guards = ice
@@ -2001,14 +2001,14 @@ pub(crate) fn confirm_break(g: &mut Game, ice: Uid, source: Uid, rows: Vec<RowId
         {
             break_row(s, source, no_end);
             indices.push(index);
-            printed += u8::from(!s.granted);
+            printed += usize::from(!s.granted);
         }
     }
     charge_and_report(g, source, indices, printed)
 }
 
-fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: u8) -> Result<()> {
-    let broken = u8::try_from(indices.len()).map_err(|_| "Too many subroutines")?;
+fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: usize) -> Result<()> {
+    let broken = indices.len();
     if let Some(ice) = active(g)?.ice {
         // A break may immediately move the breaker or ICE. Capture the
         // settled rows and physical copies before notifying any observers.
@@ -2035,7 +2035,9 @@ fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: u8
     if broken > 0
         && let Some((agenda, fee)) = active(g)?.grip_fee
     {
-        let n = broken.checked_mul(fee).ok_or("Grip cost limit")?;
+        let n = broken
+            .checked_mul(usize::from(fee))
+            .ok_or("Grip cost limit")?;
         g.queue.push(crate::effects::Task::ReportBreak {
             source,
             broken,
@@ -2052,7 +2054,7 @@ fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: u8
     report_break(g, source, broken, printed)
 }
 
-pub(crate) fn report_break(g: &mut Game, source: Uid, broken: u8, printed: u8) -> Result<()> {
+pub(crate) fn report_break(g: &mut Game, source: Uid, broken: usize, printed: usize) -> Result<()> {
     if broken > 0
         && g.piece(source)
             .is_some_and(|p| p.id.card().has_subtype("icebreaker"))
@@ -2083,7 +2085,8 @@ pub(crate) fn report_break(g: &mut Game, source: Uid, broken: u8, printed: u8) -
                         .iter()
                         .find_map(|m| match m {
                             trace7_cards::Modifier::TaggedBreakIncomeHere(n) => {
-                                Some((p.uid, n.saturating_mul(i16::from(broken))))
+                                let count = i16::try_from(broken).unwrap_or(i16::MAX);
+                                Some((p.uid, n.saturating_mul(count)))
                             }
                             _ => None,
                         })
@@ -2152,7 +2155,7 @@ impl Game {
         if !(0..=p.power).contains(&spent) || active(self)?.ice != Some(target) {
             return Err("Invalid power quantity");
         }
-        self.effects(Side::Runner, source, &[crate::Effect::Tag(tags)])?;
+        self.effects(Side::Runner, source, &[crate::Effect::Tag(tags.into())])?;
         if strength(self, target).is_some_and(|s| s <= spent) {
             self.derez_by(Side::Runner, target)?;
             current(self)?.open(Window::Displaced);
@@ -2396,7 +2399,7 @@ impl PaidInteraction {
                 let row = &mut r.subs[index];
                 if limits.eligible(row) {
                     break_row(row, uid, no_end);
-                    let printed = u8::from(!row.granted);
+                    let printed = usize::from(!row.granted);
                     after_activation(g, uid, vec![index], printed)?;
                 }
             }

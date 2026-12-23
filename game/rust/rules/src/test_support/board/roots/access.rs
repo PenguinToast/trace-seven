@@ -256,7 +256,7 @@ fn optional_access_targets_pay_out_only_on_acceptance() {
             if print == "increased_drop_rates" {
                 assert_eq!(
                     (b.game.runner.tags, b.game.bad_pub),
-                    (u8::from(yes), u8::from(yes))
+                    (u16::from(yes), u8::from(yes))
                 );
             }
         }

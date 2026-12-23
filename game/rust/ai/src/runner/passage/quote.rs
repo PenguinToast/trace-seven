@@ -85,16 +85,16 @@ impl<'a> Route<'a> {
             return Some(known);
         }
         let printed = id.card().cost?;
-        let mut price = printed;
+        let mut price = i64::from(printed);
         let mut additional = 0;
         if let Some(run) = self.instruction() {
-            price += run.rez_tax;
+            price += i64::from(run.rez_tax);
             if run.add_printed_rez {
-                additional += printed;
+                additional += i64::from(printed);
             }
         }
         if let Some(adjustment) = definition(id).and_then(|d| d.ice?.rez_adjustment) {
-            price += adjustment(&Forecast { run: self, layer });
+            price += i64::from(adjustment(&Forecast { run: self, layer }));
         }
         let budget = rez::Budget {
             first: first && !board.ice_rezzed,
@@ -113,20 +113,20 @@ impl<'a> Route<'a> {
             match adjustment.term.amount(
                 budget,
                 |t| id.card().has_subtype(t),
-                || horizon::possible_layer(layer, id, &self.site.id).subs.len() as i16,
+                || horizon::possible_layer(layer, id, &self.site.id).subs.len(),
             ) {
-                Some(rez::Change::Price(n)) => price += n,
-                Some(rez::Change::Additional(n)) => additional += n,
+                Some(rez::Change::Price(n)) => price += i64::from(n),
+                Some(rez::Change::Additional(n)) => additional += i64::from(n),
                 None => (),
             }
         }
         for card in self.site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
             for m in rules(card).into_iter().flat_map(|d| d.modifiers) {
                 if let Modifier::IceRezDiscountHere(n) = *m {
-                    price -= n;
+                    price -= i64::from(n);
                 }
             }
         }
-        Some(i64::from(price.max(0) + additional))
+        Some(price.max(0) + additional)
     }
 }

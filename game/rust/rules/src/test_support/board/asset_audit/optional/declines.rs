@@ -263,7 +263,7 @@ fn city_surveillance_can_charge_the_last_credit_or_give_a_tag() {
         answer(&mut b, root, !avoid);
         assert_eq!(
             (b.game.runner.tags, b.game.runner.credits),
-            (u8::from(!avoid), i16::from(!avoid))
+            (u16::from(!avoid), i16::from(!avoid))
         );
     }
 }

@@ -7,7 +7,7 @@ use crate::{
     runner,
 };
 use serde::Serialize;
-use trace7_cards::ice::BreakPayment;
+use trace7_cards::ice::{BreakPayment, break_capacity};
 
 #[derive(Debug, Serialize)]
 pub struct GripPump {
@@ -51,8 +51,9 @@ impl Combo {
             return None;
         }
         let per = breaker.break_count;
-        let mut selection = g.break_terms(run, p.uid, usize::from(per) * counters as usize);
-        selection.rate.per = per;
+        let capacity = break_capacity(per, run.subs.len()).saturating_mul(counters as usize);
+        let mut selection = g.break_terms(run, p.uid, capacity);
+        selection.rate.per = usize::from(per);
         selection.rate.payment = breaker.payment;
         (selection.max != 0).then_some(Self {
             ice,

@@ -167,7 +167,7 @@ impl Offer {
             CoreDamage(_) => self.toll = Some(Toll::CoreDamage),
             Resolve(Penalty::Tag) => self.toll = Some(Toll::Tags(1)),
             TakeTags(n) | AcceptTag(n) | Alternative(Cost::PayTags(n)) => {
-                self.toll = Some(Toll::Tags(n));
+                self.toll = Some(Toll::Tags(n.into()));
             }
             Alternative(Cost::LoseCredits(n)) => self.toll = Some(Toll::LoseCredits(n)),
             Mill(n) => self.toll = Some(Toll::Mill(n)),

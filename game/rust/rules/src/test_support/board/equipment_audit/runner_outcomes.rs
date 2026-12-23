@@ -237,7 +237,7 @@ fn hannah_only_takes_the_tag_when_the_remote_run_fails() {
         activate(&mut b, card);
         b.finish_script("hannah", &[], &[Site("remote1"), Access("steal")]);
         assert_eq!(b.game.ran.servers(), ["remote1"]);
-        assert_eq!(b.game.runner.tags, u8::from(stopped));
+        assert_eq!(b.game.runner.tags, u16::from(stopped));
     }
 }
 
@@ -345,6 +345,6 @@ fn trickster_taka_demands_a_tag_to_stay_installed_with_three_credits() {
         boolean(&mut b, keep);
         assert_eq!(installed(&b, source), keep);
         assert_eq!(has(&b.game.runner.discard, source), !keep);
-        assert_eq!(b.game.runner.tags, u8::from(keep));
+        assert_eq!(b.game.runner.tags, u16::from(keep));
     }
 }

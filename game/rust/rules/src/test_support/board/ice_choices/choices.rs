@@ -327,9 +327,9 @@ fn each_searchlight_trace_reads_the_current_counters() {
     g.piece_mut(ice).unwrap().advancement = 2;
     for i in [0, 1] {
         row(&mut g, ice, i, |g, a| bids(g, a, 0, 2));
-        assert_eq!(g.runner.tags, i as u8);
+        assert_eq!(g.runner.tags, i as u16);
         row(&mut g, ice, i, |g, a| bids(g, a, 0, 1));
-        assert_eq!(g.runner.tags, i as u8 + 1);
+        assert_eq!(g.runner.tags, i as u16 + 1);
     }
 }
 

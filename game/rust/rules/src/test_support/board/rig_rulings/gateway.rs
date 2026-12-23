@@ -219,7 +219,7 @@ fn only_mandatory_tag_prevention_blocks_funhouse_cost() {
         });
         assert_eq!(offered, !mandatory);
         assert_eq!(g.successful.is_empty(), mandatory);
-        assert_eq!(g.runner.tags, u8::from(!mandatory));
+        assert_eq!(g.runner.tags, u16::from(!mandatory));
     }
 }
 

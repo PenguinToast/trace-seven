@@ -406,7 +406,7 @@ fn corp_abilities_spend_power_or_return_the_ice_to_hq() {
             assert_eq!(hq(&b)[0].power, 0);
         }
         assert_eq!(b.game.runner.core, u8::from(print == "viktor_2_0"));
-        assert_eq!(b.game.runner.tags, u8::from(print == "data_raven"));
+        assert_eq!(b.game.runner.tags, u16::from(print == "data_raven"));
         assert_eq!(b.game.runner.credits, 16 - i16::from(print == "free_lunch"));
     }
     let mut b = attack(json!("free_lunch"), json!({}));

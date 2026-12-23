@@ -1158,7 +1158,7 @@ mod tests {
             let deltas: Vec<_> = entries
                 .iter()
                 .filter_map(|e| match &e.fact {
-                    Occurrence::Credits(t) => Some((t.delta, e.origin == payment)),
+                    Occurrence::Credits(t) => Some((i32::from(t.delta), e.origin == payment)),
                     Occurrence::Tags { delta, .. } => Some((*delta, e.origin == payment)),
                     _ => None,
                 })

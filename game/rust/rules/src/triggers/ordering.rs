@@ -209,7 +209,7 @@ impl Facts for Context<'_> {
         !self.game.runner.deck.is_empty()
     }
 
-    fn incoming_tags(&self) -> u8 {
+    fn incoming_tags(&self) -> u16 {
         self.game
             .runner_state
             .tag_windows

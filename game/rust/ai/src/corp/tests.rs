@@ -925,7 +925,7 @@ fn flexible_income_refills_a_small_hq_but_does_not_exhaust_rd() {
             9,
             &vec!["hedge_fund"; if scarce { 2 } else { 8 }],
         );
-        g.runner.tags = u8::from(scarce);
+        g.runner.tags = u16::from(scarce);
         let op = g.corp.hand[0].uid;
         assert!(matches!(corp_click(&mut g), trace7_rules::Action::Play {uid,..} if uid==op));
         assert_eq!(g.corp.credits, if scarce { 12 } else { 9 });

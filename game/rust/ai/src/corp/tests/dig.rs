@@ -10,7 +10,7 @@ const EARTH: &str = "scorched_earth";
 const TARGET: &str = "high_profile_target";
 const CLICKS: &str = "biotic_labor";
 
-fn tip(deck: &[&str], other: &[&str], bank: i16, tags: u8) -> Office {
+fn tip(deck: &[&str], other: &[&str], bank: i16, tags: u16) -> Office {
     let mut t = Office::new();
     t.game.corp.clicks = 3;
     t.game.corp.deck.clear();

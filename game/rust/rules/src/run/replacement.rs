@@ -160,17 +160,20 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
     match rule {
         PayForTagAccess => {
             let tags = g.effective_tags();
-            let price = i16::from(tags);
+            let price = i16::try_from(tags);
             g.record_breach_replacement(source, None);
             let r = current(g)?;
             r.breach_choices.clear();
             r.replaced = true;
-            if tags == 0 || pay::ability(g, source) < price {
-                super::finish(g)?;
-            } else {
+            if let Ok(price) = price
+                && price > 0
+                && pay::ability(g, source) >= price
+            {
                 current(g)?.direct_accesses = Some(tags);
                 g.effects(Runner, source, &[Effect::ReplaceBreach(rule)])?;
                 pay::ability_balance(g, source, price)?;
+            } else {
+                super::finish(g)?;
             }
             return Ok(true);
         }
@@ -310,7 +313,11 @@ fn advanced(g: &Game) -> impl Iterator<Item = Uid> + '_ {
 
 pub fn maximum(g: &Game, rule: Instead) -> i16 {
     match rule {
-        PayForTagAccess => i16::from(g.run.as_ref().and_then(|r| r.direct_accesses).unwrap_or(0)),
+        PayForTagAccess => g
+            .run
+            .as_ref()
+            .and_then(|r| i16::try_from(r.direct_accesses?).ok())
+            .unwrap_or(0),
         Transfer { limit, .. } => g.corp.credits.min(i16::from(limit)),
         RemoveAdvancement {
             limit,
@@ -419,7 +426,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
     match (rule, a) {
         (PayForTagAccess, Action::Runner(Amount(n))) if (0..=maximum(g, rule)).contains(&n) => {
             let r = current(g)?;
-            r.direct_accesses = Some(n as u8);
+            r.direct_accesses = Some(n as u16);
             r.remaining = n as usize;
             r.breach_target = None;
             r.breach_owner = None;
@@ -446,7 +453,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
                 source,
                 &[
                     Effect::Runner(trace7_cards::RunnerEffect::SearchStack(search)),
-                    Effect::Tag(tags),
+                    Effect::Tag(tags.into()),
                 ],
             )
         }
@@ -458,7 +465,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
         ) => {
             g.card_gain(source, Corp, -n)?;
             g.card_gain(source, Runner, i16::from(multiplier) * n)?;
-            g.tag(tags)
+            g.tag(tags.into())
         }
         (PayToDrain, Action::Runner(Amount(n))) => {
             if n > 0 {

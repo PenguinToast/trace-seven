@@ -249,9 +249,9 @@ impl Seat<'_> {
         if !saved || needed == 0 || needed > q.max {
             return None;
         }
-        let (_, boost, price, per) = q.pump.unwrap_or((0, 0, q.rate.credits, q.rate.per));
-        let payment =
-            i64::from(boost) + i64::from(price) * needed.div_ceil(usize::from(per.max(1))) as i64;
+        let activations = needed.div_ceil(q.rate.capacity(needed).max(1));
+        let payment = i64::from(q.pump.map_or(0, |(_, boost, _, _)| boost))
+            + i64::from(q.rate.credits) * activations as i64;
         let cheapest = self
             .view
             .offers
@@ -391,7 +391,7 @@ impl Seat<'_> {
             return 0;
         }
         113 - cost(action).min(12) - clicks * 2
-            + i64::from(quote.rate.per).min(quote.max as i64).min(6)
+            + quote.per_activation().min(quote.max).min(6) as i64
     }
 
     /// Price the fewest breaks needed to survive a fresh encounter.

@@ -184,7 +184,7 @@ fn spending_the_trace_reduction_changes_the_result_before_either_bid() {
         b.answer(take);
         b.mode(0);
         b.mode(0);
-        assert_eq!(b.game.runner.tags, u8::from(!take));
+        assert_eq!(b.game.runner.tags, u16::from(!take));
         assert_eq!(installed(&b, "disrupter").is_some(), !take);
     }
 }

@@ -263,6 +263,63 @@ mod tests {
     }
 
     #[test]
+    fn random_rez_cost_stays_private_when_the_rezzed_card_is_later_trashed() {
+        use crate::{Occurrence, observation::HqChange};
+
+        let mut g = table();
+        play(&mut g, "hacktivist_meeting");
+        let asset = install(&mut g, "pad_campaign");
+        g.piece_mut(asset).unwrap().rezzed = false;
+        g.corp.hand.truncate(1);
+        let payment = g.corp.hand[0].uid;
+        let handle = g.uid(payment);
+        g.begin_recording();
+        g.begin_rez(asset, 0).unwrap();
+        g.settle().unwrap();
+        assert!(g.piece(asset).unwrap().rezzed);
+        assert_ne!(g.uid(payment), handle);
+
+        // Losing an installed, rezzed copy as a cost remains public.
+        g.trash_corp_cost(asset).unwrap();
+        g.settle().unwrap();
+        let trashed: Vec<_> = g
+            .activity()
+            .events
+            .iter()
+            .filter_map(|e| match e.fact {
+                Occurrence::Trash {
+                    card,
+                    by: Some(Corp),
+                    faceup,
+                    ..
+                } => Some((card.uid, faceup)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(trashed, [(payment, false), (asset, true)]);
+
+        for game in [&g, &restore(&g)] {
+            let corp = view(game, Corp, &[]);
+            let archives = &corp["corp"]["discard"];
+            assert_eq!(archives[0]["id"], "hedge_fund");
+            assert_eq!(archives[0]["facedown"], true);
+            assert_eq!(archives[1]["id"], "pad_campaign");
+
+            let seen = game.observe(Runner, &[]).unwrap();
+            assert!(matches!(
+                seen.hq_changes.recent.last(),
+                Some((_, HqChange::Unknown))
+            ));
+            let [hidden, public] = seen.corp.discard.as_slice() else {
+                panic!("expected both payments in Archives");
+            };
+            assert!(hidden.facedown_in_archives);
+            assert_eq!((hidden.id, hidden.seen_id), (None, None));
+            assert_eq!(public.id, Some(id("pad_campaign").unwrap()));
+        }
+    }
+
+    #[test]
     fn a_current_copies_the_selected_text_until_it_leaves_play() {
         let mut g = table();
         let mut card = g.corp.hand.pop().unwrap();

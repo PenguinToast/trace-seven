@@ -203,7 +203,7 @@ struct Boundary {
     breach: usize,
     random: u64,
     grip: usize,
-    tags: u8,
+    tags: u16,
     hq: usize,
     corp_credits: i16,
     corp_points: i16,

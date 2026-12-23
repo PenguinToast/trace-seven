@@ -72,6 +72,12 @@ use trace7_entropy::Handles;
 pub type Uid = u32;
 pub type Result<T> = std::result::Result<T, &'static str>;
 
+/// Keep the full counter totals in state. Only the derived signed stat
+/// is bounded, after combining the base value, modifiers and penalties.
+fn bounded_stat(value: i32) -> i16 {
+    value.clamp(i16::MIN.into(), i16::MAX.into()) as i16
+}
+
 /// Edition written on exported solution lines. Existing recordings retain
 /// their metadata, while any game being played uses the current rules.
 pub const CURRENT_TIMING: u8 = 11;
@@ -177,7 +183,7 @@ pub struct Player {
     pub(crate) start_loss: u8,
     #[serde(default)]
     pub removed: Vec<Piece>,
-    pub tags: u8,
+    pub tags: u16,
     pub points: i16,
     pub core: u8,
 }

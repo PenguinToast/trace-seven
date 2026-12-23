@@ -54,7 +54,7 @@ fn declining_to_find_a_valid_card_preserves_other_costs_tags_and_steals() {
         b.finish_script(print, &[Mode("decline")], &[Site("hq")]);
         assert!(b.game.rig.is_empty());
         assert!(has(&b.game.runner.deck, t));
-        assert_eq!(b.game.runner.tags, u8::from(print == "code_siphon"));
+        assert_eq!(b.game.runner.tags, u16::from(print == "code_siphon"));
         assert!(b.game.runner.hand.is_empty());
         if let Some(uid) = hw {
             assert!(has(&b.game.runner.discard, uid));

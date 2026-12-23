@@ -28,7 +28,7 @@ fn a_tied_strength_five_trace_applies_only_the_zodiac_bonus() {
         };
         let victims = programs.map(|name| put(&mut g, name, ""));
         row(&mut g, source, 0, |g, a| bids(g, a, 3, 5));
-        assert_eq!(g.runner.tags, u8::from(ice == "virgo"));
+        assert_eq!(g.runner.tags, u16::from(ice == "virgo"));
         assert_eq!(
             victims
                 .iter()

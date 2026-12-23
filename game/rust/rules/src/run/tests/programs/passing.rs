@@ -612,7 +612,7 @@ fn a_single_payment_breaks_exactly_x_rows_and_consumes_one_copy_or_run_limit() {
                 uid: source,
                 index: usize::from(print == "matryoshka"),
                 cost: i16::from(count),
-                count,
+                count: usize::from(count),
             })
         };
         let mut one = restore(&g);
@@ -731,6 +731,95 @@ fn a_power_trash_uses_the_printed_cost_and_only_stealth_credits() {
     assert_eq!(g.piece(budget).unwrap().credits, 1);
     assert_eq!(g.piece(source).unwrap().power, 1);
     assert!(g.corp.discard.iter().any(|p| p.uid == target));
+}
+
+#[test]
+fn grappling_hook_pays_for_every_tag_granted_row_before_break_income() {
+    let mut g = table();
+    let ice = install(&mut g, "starlit_knight");
+    install(&mut g, "henry_phillips");
+    let hook = install(&mut g, "grappling_hook");
+    install(&mut g, "obelus");
+    let agenda = install(&mut g, "armored_servers");
+    let mut scored = g.take(agenda).unwrap();
+    scored.faceup = true;
+    scored.rezzed = false;
+    scored.agenda = 1;
+    g.corp.scored.push(scored);
+    g.corp.points = 4;
+    g.runner.tags = 256;
+    while g.runner.hand.len() < 257 {
+        let card = g.create_copy(id("sure_gamble").unwrap()).unwrap();
+        g.runner.hand.push(card);
+    }
+    encounter(&mut g, "hq");
+    assert_eq!(active(&g).unwrap().subs.len(), 258);
+    g.side = Corp;
+    g.apply(Action::Ability {
+        uid: agenda,
+        index: 0,
+    })
+    .unwrap();
+    g.side = Runner;
+    let before = g.corp.credits;
+    let keep = Encounter(Choice::KeepSub {
+        uid: hook,
+        except: 0,
+    });
+    assert!(g.actions().contains(&keep));
+    g.begin_recording();
+    g.apply(keep).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == hook));
+    assert!(g.activity().events.iter().any(|e| matches!(
+        &e.fact,
+        crate::Occurrence::Broken { source, ice: target, indices, live: 1, .. }
+            if source.uid == hook && target.uid == ice && indices.iter().copied().eq(1..258)
+    )));
+    let mut g = restore(&g);
+    let picks: Vec<_> = g
+        .runner
+        .hand
+        .iter()
+        .map(|p| Action::Select(p.uid))
+        .collect();
+    for pick in picks {
+        assert_eq!(g.corp.credits, before);
+        g.apply(pick).unwrap();
+    }
+    assert!(g.runner.hand.is_empty());
+    assert_eq!(g.corp.credits, before + 2 * 257);
+    let rows = &active(&g).unwrap().subs;
+    assert!(!rows[0].broken);
+    assert!(rows[1..].iter().all(|s| s.broken && s.by == Some(hook)));
+}
+
+#[test]
+fn a_negative_strength_breaker_does_not_quote_an_unaffordable_tag_based_gap() {
+    use runner::Pending;
+    let mut g = table();
+    let ice = install(&mut g, "resistor");
+    let exact = install(&mut g, "atman");
+    let temporary = install(&mut g, "mammon");
+    let variable = install(&mut g, "fawkes");
+    g.runner.tags = 40_000;
+    encounter(&mut g, "hq");
+    let agenda = install(&mut g, "stegodon_mk_iv");
+    let scored = g.take(agenda).unwrap();
+    g.corp.scored.push(scored);
+    current(&mut g).unwrap().derezzed_ice = true;
+    g.side = Runner;
+    assert_eq!(strength(&g, ice), Some(i16::MAX));
+    assert_eq!(strength(&g, exact), Some(-2));
+    let amount = |n| Some(Action::Runner(runner::Choice::Amount(n)));
+    g.runner_pending = Some(Pending::BuyPower { source: exact });
+    assert_eq!(g.breaker_amount_hint(), amount(6));
+    g.runner_pending = Some(Pending::BuyPower { source: temporary });
+    assert_eq!(g.breaker_amount_hint(), amount(0));
+    g.runner_pending = Some(Pending::VariablePump {
+        source: variable,
+        from: variable,
+    });
+    assert_eq!(g.breaker_amount_hint(), None);
 }
 
 #[test]

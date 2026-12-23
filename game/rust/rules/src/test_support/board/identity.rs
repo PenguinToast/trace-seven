@@ -391,7 +391,7 @@ fn an_rd_steal_runs_the_correct_identity_response_after_scoring() {
             assert!(has(&b.game.runner.scored, steal));
             if print.starts_with("argus") {
                 boolean(&mut b, take);
-                assert_eq!(b.game.runner.tags, u8::from(take));
+                assert_eq!(b.game.runner.tags, u16::from(take));
                 assert_eq!(b.game.runner.hand.len(), grip - if take { 0 } else { 2 });
             } else if print.starts_with("thule") {
                 boolean(&mut b, take);
@@ -532,7 +532,7 @@ fn freedom_spends_the_selected_virus_before_the_optional_ctm_trace() {
             amount(&mut b, 0);
         }
         assert!(b.game.run.is_none());
-        assert_eq!(b.game.runner.tags, u8::from(trace));
+        assert_eq!(b.game.runner.tags, u16::from(trace));
         assert!(has(&b.game.corp.discard, target));
     }
 }

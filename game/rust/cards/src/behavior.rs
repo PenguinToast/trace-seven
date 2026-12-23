@@ -105,7 +105,7 @@ pub struct Stats {
     pub corp_turn: bool,
     pub corp_income: bool,
     pub unbroken_rows: usize,
-    pub tags: u8,
+    pub tags: u16,
     pub bad_pub: u8,
     pub corp_credits: i16,
     pub runner_credits: i16,
@@ -232,9 +232,9 @@ pub trait Actions {
     fn trash_random_grip_by(&mut self, by: Side) -> Result;
     /// Snapshot the attacked server at resolution, then apply one trash batch.
     fn trash_attacked_root(&mut self) -> Result;
-    fn tag(&mut self, count: u8) -> Result;
+    fn tag(&mut self, count: u16) -> Result;
     fn unpreventable_tag(&mut self, count: u8) -> Result;
-    fn remove_tags(&mut self, count: u8) -> Result;
+    fn remove_tags(&mut self, count: u16) -> Result;
     fn spend_advancement(&mut self, count: u8) -> Result;
     /// Remove the physical counters on this source, excluding virtual bonuses.
     fn clear_advancements(&mut self) -> Result;

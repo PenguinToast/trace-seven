@@ -717,11 +717,11 @@ impl Actions for Resolution<'_> {
         self.game.unpreventable_tag(count)
     }
 
-    fn tag(&mut self, count: u8) -> Result<()> {
+    fn tag(&mut self, count: u16) -> Result<()> {
         self.game.tag(count)
     }
 
-    fn remove_tags(&mut self, count: u8) -> Result<()> {
+    fn remove_tags(&mut self, count: u16) -> Result<()> {
         if self.game.runner.tags < count {
             return Err("Missing tag");
         }

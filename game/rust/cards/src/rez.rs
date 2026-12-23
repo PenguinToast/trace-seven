@@ -126,7 +126,7 @@ impl IceAdjustment {
     pub fn corporation(modifier: crate::Modifier, tags: impl FnOnce() -> i16) -> Option<Self> {
         use crate::Modifier::*;
         Some(match modifier {
-            FirstIceDiscountPerTag(n) => Self::First(-n * tags()),
+            FirstIceDiscountPerTag(n) => Self::First(n.saturating_mul(tags()).saturating_neg()),
             IceDiscountPerClick(subtype) => Self::DiscountPerClick(subtype),
             _ => return None,
         })
@@ -136,13 +136,15 @@ impl IceAdjustment {
         self,
         quote: Budget,
         has: impl Fn(&str) -> bool,
-        rows: impl FnOnce() -> i16,
+        rows: impl FnOnce() -> usize,
     ) -> Option<Change> {
         Some(match self {
             Self::Price(n) | Self::Here(n) => Change::Price(n),
             Self::First(n) if quote.first => Change::Price(n),
             Self::Subtype(class, n) if class.subtype().is_none_or(&has) => Change::Price(n),
-            Self::PerRow { at_least } if quote.credits >= at_least => Change::Additional(rows()),
+            Self::PerRow { at_least } if quote.credits >= at_least => {
+                Change::Additional(i32::try_from(rows()).unwrap_or(i32::MAX))
+            }
             Self::DiscountPerClick(t) if has(t) => Change::Price(-quote.clicks),
             _ => return None,
         })
@@ -158,5 +160,5 @@ pub struct Budget {
 
 pub enum Change {
     Price(i16),
-    Additional(i16),
+    Additional(i32),
 }

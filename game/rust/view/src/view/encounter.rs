@@ -721,9 +721,14 @@ use crate::terms::BreakTerms;
 
 pub(super) trait BreakQuote {
     fn attach(&self, terms: Value) -> Value;
+    fn wire_capacity(&self) -> usize;
 }
 
 impl BreakQuote for crate::terms::BreakTerms {
+    fn wire_capacity(&self) -> usize {
+        self.rate.capacity(self.max.max(ANY_NUMBER))
+    }
+
     fn attach(&self, mut terms: Value) -> Value {
         let selection = self;
         if selection.printed.len() > selection.limit {
@@ -736,10 +741,10 @@ impl BreakQuote for crate::terms::BreakTerms {
     }
 }
 
-fn break_count(per: u8) -> u16 {
-    // The browser represents an unbounded activation with a 999 quote.
-    if per == u8::MAX { 999 } else { u16::from(per) }
-}
+// Preserve the conventional "any number" quote on ordinary encounters.
+// The browser divides selected rows by this value to price activations,
+// so even the largest live selection must fit in one such activation.
+pub(super) const ANY_NUMBER: usize = 999;
 
 fn interface_terms(
     g: &Game,
@@ -855,7 +860,7 @@ fn manual_interface(g: &Game, p: &Piece, pump: bool, selection: Option<&BreakTer
             && let Some(ice) = q.ice
         {
             row["breakQuote"] = q.attach(json!({
-                    "ice":g.uid(ice), "boost":0, "price":q.rate.credits, "per":q.rate.per,
+                    "ice":g.uid(ice), "boost":0, "price":q.rate.credits, "per":q.wire_capacity(),
                     "otherCostMessage":price.fields,
             }));
         }
@@ -1052,11 +1057,11 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTer
     let can_help = g.pump_can_help(p);
     if let Some(q) = selection
         && let Some(ice) = q.ice
-        && let Some((times, boost, price, per)) = q.pump
+        && let Some((times, boost, price, _)) = q.pump
     {
         row["breakQuote"] = q.attach(json!({
                 "ice":g.uid(ice), "boost":boost,
-                "price":price, "per":break_count(per),
+                "price":price, "per":q.wire_capacity(),
         }));
         if let Some(kind) = counter {
             row["breakQuote"]["counterBoost"] = json!({"type":kind,"count":times});
@@ -1131,7 +1136,7 @@ fn noncredit(g: &Game, p: &Piece, q: &BreakTerms) -> Value {
     row["terms"] = terms;
     row["breakCount"] = count.into();
     row["breakQuote"] =
-        q.attach(json!({"ice":g.uid(ice),"boost":0,"price":plan.credits,"per":plan.per}));
+        q.attach(json!({"ice":g.uid(ice),"boost":0,"price":plan.credits,"per":q.wire_capacity()}));
     match plan.payment {
         BreakPayment::Power(n) | BreakPayment::Virus(n) => {
             let kind = if matches!(plan.payment, BreakPayment::Power(_)) {
@@ -1159,12 +1164,13 @@ fn noncredit(g: &Game, p: &Piece, q: &BreakTerms) -> Value {
     actions::link(g, p, row)
 }
 
-fn break_label(per: u16, fixed: bool) -> Message {
-    match per {
-        _ if fixed => number("Break {0}", per),
-        999 => msg("Break any number"),
-        1 => number("Break {0}", per),
-        _ => number("Break up to {0}", per),
+fn break_label(rate: crate::terms::BreakRate) -> Message {
+    if rate.fixed_batch || rate.exact || rate.per == 1 {
+        number("Break {0}", rate.per as i64)
+    } else if rate.per == usize::from(u8::MAX) {
+        msg("Break any number")
+    } else {
+        number("Break up to {0}", rate.per as i64)
     }
 }
 
@@ -1189,13 +1195,15 @@ fn activate(
     let crate::terms::BreakRate {
         credits: price,
         clicks,
-        per,
         fixed_batch: fixed,
         ..
     } = rate;
     let secondary = terms.secondary;
-    let per = break_count(per);
-    let effect = break_label(per, fixed);
+    let per = selection.map_or_else(
+        || rate.capacity(r.subs.len().max(ANY_NUMBER)),
+        BreakQuote::wire_capacity,
+    );
+    let effect = break_label(rate);
     let cost = if clicks > 0 {
         number("{0}[click]", clicks)
     } else {
@@ -1450,7 +1458,7 @@ fn per_row(
         return None;
     };
     let ice = q.ice?;
-    let effect = number("Break {0}", count);
+    let effect = number("Break {0}", count as i64);
     let price = abilities::row_cost(Some(cost), extra);
     let terms = json!({"effect":effect.fields,"cost":price.fields});
     let quoted = q.attach(json!({
@@ -1528,9 +1536,9 @@ fn granted(
         Grant::Break { .. } => {
             let q = selection?;
             let fixed = q.rate.fixed_batch && q.rate.per > 1;
-            let per = break_count(q.rate.per);
+            let per = q.wire_capacity();
             let cost = q.rate.credits;
-            let effect = break_label(per, fixed);
+            let effect = break_label(q.rate);
             let price = number("{0}₡", cost);
             let mut selection = q.attach(json!({
                     "ice":g.uid(q.ice?),"boost":0,"price":0,"per":per,
@@ -1721,7 +1729,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 uid,
                 crate::terms::BreakRate {
                     credits: cost,
-                    per: count,
+                    per: usize::from(count),
                     ..Default::default()
                 },
                 &terms,

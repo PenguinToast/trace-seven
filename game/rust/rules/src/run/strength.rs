@@ -154,8 +154,8 @@ impl Strength for Context<'_> {
     fn tagged(&self) -> bool {
         self.game.is_tagged()
     }
-    fn tags(&self) -> i16 {
-        i16::from(self.game.effective_tags())
+    fn tags(&self) -> u16 {
+        self.game.effective_tags()
     }
     fn lost_click(&self) -> bool {
         self.attack().is_some_and(|r| r.click_lost > 0)
@@ -268,11 +268,13 @@ fn evaluate(
     let rule = definition(card.id)?;
     // A variable-strength breaker can have no numeric printed value.
     // Its live strength still participates in encounters.
-    let mut total = match card.id.card().strength {
+    // A tag-based printed value can already fill the signed stat range.
+    // Add modifiers at full width before bounding the displayed result.
+    let mut total = i32::from(match card.id.card().strength {
         Some(base) => base,
         None if rule.strength.is_some() => 0,
         None => return None,
-    };
+    });
     // The board lists the card's own contribution before external
     // modifiers, including the HQ finale's grid shift.
     let blank = rule.ice.is_some() && g.silenced_by_host(card.uid);
@@ -280,14 +282,14 @@ fn evaluate(
         && let Some(site) = ctx.server()
     {
         let gain = bonus.bonus(&site.id);
-        total += gain;
+        total += i32::from(gain);
         if gain != 0 {
             observe(Source::Printed, gain);
         }
     }
     if let Some(bonus) = rule.strength.filter(|_| !blank) {
         let own = bonus(&ctx);
-        total += own;
+        total += i32::from(own);
         if let Some(label) = rule.ice.and_then(|ice| ice.server_label)
             && let Some(site) = ctx.server()
         {
@@ -312,7 +314,7 @@ fn evaluate(
                     _ => continue,
                 };
                 observe(Source::Contributor(source), delta);
-                total = total.saturating_add(delta);
+                total += i32::from(delta);
             }
         }
     }
@@ -321,7 +323,7 @@ fn evaluate(
         for source in &g.corp.scored {
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
                 if let Modifier::BreakerStrengthAfterIceDerez(delta) = *modifier {
-                    total += delta;
+                    total += i32::from(delta);
                     observe(Source::Contributor(source), delta);
                 }
             }
@@ -344,7 +346,7 @@ fn evaluate(
                     _ => continue,
                 };
                 if n != 0 {
-                    total += n;
+                    total += i32::from(n);
                     observe(Source::Contributor(p), n);
                 }
             }
@@ -381,7 +383,7 @@ fn evaluate(
     }
     if turn != 0 {
         observe(Source::Turn, turn);
-        total += turn;
+        total += i32::from(turn);
     }
     if rule.ice.is_some()
         && let Some(site) = ctx.server()
@@ -389,7 +391,7 @@ fn evaluate(
         if let Some((_, n)) =
             attack.and_then(|r| r.server_strength.iter().find(|(id, _)| *id == site.id))
         {
-            total += *n;
+            total += i32::from(*n);
             observe(Source::Run, *n);
         }
         for source in g.corp_sources().filter(|p| !g.suppressed(p.uid)) {
@@ -398,17 +400,17 @@ fn evaluate(
                     && g.corp.credits >= minimum
                     && let Some(n) = g.corp.credits.checked_div(step)
                 {
-                    total += n;
+                    total += i32::from(n);
                     observe(Source::Contributor(source), n);
                 }
                 if let Modifier::AllIceStrength(n) = modifier {
-                    total += *n;
+                    total += i32::from(*n);
                     observe(Source::Contributor(source), *n);
                 }
                 if let Modifier::IceStrengthOf(subtype, n) = modifier
                     && g.ice_has_type(card, subtype)
                 {
-                    total += *n;
+                    total += i32::from(*n);
                     observe(Source::Contributor(source), *n);
                 }
             }
@@ -425,13 +427,13 @@ fn evaluate(
                     Modifier::AdvancedIceStrengthHere(n) if card.advancement > 0 => *n,
                     _ => continue,
                 };
-                total += bonus;
+                total += i32::from(bonus);
                 observe(Source::Contributor(source), bonus);
             }
         }
     }
     if g.heist.is_some() {
-        total += crate::heist::systems::strength(g, card, &mut observe);
+        total += i32::from(crate::heist::systems::strength(g, card, &mut observe));
     }
     if let Some(run) = attack {
         if let Some(&(_, n)) = run
@@ -441,7 +443,7 @@ fn evaluate(
             .find(|(id, _)| *id == card.uid)
         {
             observe(Source::Encounter, n);
-            total += n;
+            total += i32::from(n);
         }
         if !run.retained_boosts.is_empty()
             && g.attached_modifier(card.uid, trace7_cards::Modifier::HostRetainsBoost)
@@ -454,7 +456,7 @@ fn evaluate(
                 .sum::<i16>();
             if amount != 0 {
                 observe(Source::Run, amount);
-                total += amount;
+                total += i32::from(amount);
             }
         }
         if let Some(&(_, count)) = run
@@ -465,7 +467,7 @@ fn evaluate(
         {
             let n = count.saturating_mul(ctx.grip());
             observe(Source::Run, n);
-            total += n;
+            total += i32::from(n);
         }
         if let Some(&(_, n)) = run
             .breaks
@@ -475,30 +477,31 @@ fn evaluate(
             && let Some(event) = run.source.and_then(|uid| g.piece(uid))
         {
             observe(Source::Contributor(event), n);
-            total += n;
+            total += i32::from(n);
         }
         if let Some(&(_, n)) = run.breaks.bonuses.iter().find(|(id, _)| *id == card.uid) {
             observe(Source::Run, n);
-            total += n;
+            total += i32::from(n);
         }
         let delta = if rule.ice.is_some() {
             if run.ice == Some(card.uid) {
                 let bonus = run.pending_strength();
                 if bonus != 0 {
                     observe(Source::Run, bonus);
-                    total += bonus;
+                    total += i32::from(bonus);
                 }
             }
             for &(target, bonus) in &run.ice_strength {
                 if target == card.uid {
                     observe(Source::Run, bonus);
-                    total += bonus;
+                    total += i32::from(bonus);
                 }
             }
             if run.ice == Some(card.uid)
                 && !(card.rezzed && !blank && rule.modifiers.contains(&Modifier::CannotLower))
             {
-                -run.weakened - if run.zero_intrinsic { intrinsic } else { 0 }
+                let loss = i32::from(run.weakened) + if run.zero_intrinsic { intrinsic } else { 0 };
+                crate::bounded_stat(-loss)
             } else {
                 0
             }
@@ -515,7 +518,7 @@ fn evaluate(
                 Source::Encounter
             };
             observe(source, delta);
-            total += delta;
+            total += i32::from(delta);
         }
     }
     for source in g.rig.iter().filter(|p| p.faceup) {
@@ -564,8 +567,8 @@ fn evaluate(
         }
         if amount != 0 {
             observe(Source::Contributor(source), amount);
-            total += amount;
+            total += i32::from(amount);
         }
     }
-    Some(total)
+    Some(crate::bounded_stat(total))
 }

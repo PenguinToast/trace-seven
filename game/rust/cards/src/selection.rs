@@ -426,7 +426,7 @@ impl Reward {
         }
     }
 
-    pub fn available(self, power: i16, tags: u8) -> bool {
+    pub fn available(self, power: i16, tags: u16) -> bool {
         power >= i16::from(self.power) && (!self.requires_tag || tags > 0)
     }
 }
@@ -819,7 +819,7 @@ pub enum RunnerPile {
         keep: u8,
     },
     Recycle(u8),
-    RunToll(u8),
+    RunToll(usize),
     TrashBeforeRun(u8),
     TrashGrip(u8),
     TrashOne,
@@ -899,7 +899,7 @@ pub struct Candidate<'a> {
     pub faceup: bool,
     pub runner_faction: &'a str,
     pub margin: i32,
-    pub tags: u8,
+    pub tags: u16,
 }
 
 #[derive(Debug, Clone, Copy)]

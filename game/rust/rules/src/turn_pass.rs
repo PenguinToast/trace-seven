@@ -42,7 +42,7 @@ enum Offer {
     TrashInstalled,
     Score {
         blocked: bool,
-        tags: u8,
+        tags: u16,
         core: u8,
         bad_pub: u8,
     },
@@ -245,7 +245,7 @@ impl Game {
             if self.corp.hand.len() >= 3 {
                 offers.push(Offer::PayHq);
             }
-            if !self.corp.scored.is_empty() {
+            if self.corp.can_forfeit() {
                 offers.push(Offer::Forfeit);
             }
             if self.active == Corp {

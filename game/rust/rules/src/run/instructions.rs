@@ -86,7 +86,7 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
         RestoreIce if restore_ice(g).is_some() => {
             return g.ask(Corp, Runner, source, Effect::RunInstruction(rule));
         }
-        SourceTag(n) => return g.tag_from(source, n),
+        SourceTag(n) => return g.tag_from(source, n.into()),
         AllModesAtThreat(n) => return crate::runner::threat_modes(g, source, n),
         InstallFacedown(_) if !g.heap_locked() && !g.runner.discard.is_empty() => {
             return ask(g, source, rule);

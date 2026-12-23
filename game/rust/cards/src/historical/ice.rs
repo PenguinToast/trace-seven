@@ -1068,11 +1068,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[on(Event::Encountered, Effect::Tag(1))],
             ..printed(&[
                 Trace(&Contest {
-                    ice_success: Some(|p| Effect::Damage(Net, p.tags().max(0) as u16)),
+                    ice_success: Some(|p| Effect::Damage(Net, p.tags())),
                     ..Contest::new(4, Text::Opaque("Deal {0} net damage", "X"), &[])
                 }),
                 Trace(&Contest {
-                    ice_success: Some(|p| Effect::Corp(CorpEffect::LoseRunnerCredits(p.tags()))),
+                    ice_success: Some(|p| {
+                        Effect::Corp(CorpEffect::LoseRunnerCredits(crate::tag_amount(p.tags())))
+                    }),
                     ..Contest::new(
                         4,
                         Text::Wrapped("Runner loses {credits}", &Text::Opaque("{0}₡", "X")),
@@ -1170,7 +1172,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..variable(
                 TRASH_OWN,
                 Key("Trash an installed Runner card"),
-                RowCount::Before(|p| p.tags() as usize),
+                RowCount::Before(|p| usize::from(p.tags())),
             )
         },
     ),
@@ -1704,7 +1706,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "resistor",
         &Definition {
-            strength: Some(|p| p.tags()),
+            strength: Some(|p| crate::tag_amount(p.tags())),
             ..printed(&[trace_end::<4>()])
         },
     ),

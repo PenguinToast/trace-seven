@@ -402,7 +402,7 @@ fn access_trash_options_keep_the_original_server_and_target_copies() {
                 "nanoetching_matrix" => assert_eq!(c.credits, if yes { 7 } else { 5 }),
                 "overseer_matrix" => assert_eq!(
                     (b.game.runner.tags, c.credits),
-                    (u8::from(yes), 5 - i16::from(yes))
+                    (u16::from(yes), 5 - i16::from(yes))
                 ),
                 "warroid_tracker" => {
                     assert!(installed(&b, rig[0]));

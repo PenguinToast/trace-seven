@@ -422,6 +422,41 @@ fn forfeit_is_committed_before_the_ability_pays_out() {
 }
 
 #[test]
+fn an_exchanged_penalty_stays_protected_beside_a_forfeitable_zero_pointer() {
+    let mut g = table();
+    let dealer = install(&mut g, "data_dealer");
+    let penalty = install(&mut g, "word_on_the_street");
+    g.apply_score_penalties().unwrap();
+    let agenda = install(&mut g, "offworld_office");
+    g.steal(agenda).unwrap();
+    g.settle().unwrap();
+    g.swap_scores(penalty, agenda).unwrap();
+    let sell = Action::Ability {
+        uid: dealer,
+        index: 0,
+    };
+    assert_eq!(g.runner.points, -1);
+    assert!(!g.actions().contains(&sell));
+
+    let fan = install(&mut g, "fan_site");
+    let mut card = g.detach(fan).unwrap();
+    card.score_value = Some(0);
+    g.enter_score_area(card, Runner, false).unwrap();
+    let credits = g.runner.credits;
+    g.apply(sell).unwrap();
+    let mut g = restore(&g);
+    let pay = |uid| Action::Runner(Choice::Resource(resource::Choice::Card(uid)));
+    assert_eq!(g.actions(), [pay(fan)]);
+    assert!(g.apply(pay(penalty)).is_err());
+    assert_eq!(g.runner.credits, credits);
+    g.apply(pay(fan)).unwrap();
+    assert_eq!(g.runner.credits, credits + 9);
+    assert_eq!(g.runner.points, -1);
+    assert!(g.runner.scored.iter().any(|p| p.uid == penalty));
+    assert!(g.runner.removed.iter().any(|p| p.uid == fan));
+}
+
+#[test]
 fn removing_tags_triggers_the_corp_once_only_for_runner_removals() {
     let mut g = table();
     install(&mut g, "net_analytics");

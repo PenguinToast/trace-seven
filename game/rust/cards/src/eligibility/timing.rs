@@ -71,7 +71,7 @@ pub struct Window<'a> {
     pub rd: usize,
     pub archives: usize,
     pub agenda: i16,
-    pub tags: u8,
+    pub tags: u16,
     pub passed_tag: bool,
     pub passed_removal: bool,
     pub passed_setup: bool,
@@ -131,7 +131,7 @@ pub enum EncounterRez {
 
 #[derive(Clone, Copy, Debug)]
 pub struct DamageThreat {
-    pub tags: u8,
+    pub tags: u16,
     pub grip: usize,
     pub scored: i16,
     /// Can the declined response increase the size of the grip?

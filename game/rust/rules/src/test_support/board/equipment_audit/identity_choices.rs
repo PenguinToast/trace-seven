@@ -91,6 +91,15 @@ fn aginfusion_redirects_the_theft_to_archives_and_leaves_rd_untouched() {
     b.run("rd");
     through(&mut b, |b| offered(b, me));
     choose(&mut b, me);
+    // A subsequent Archives breach can turn up the ice, but the cost
+    // itself neither identifies it nor counts as a Runner trash.
+    assert!(b.game.activity().events.iter().any(|e| matches!(
+        e.fact,
+        Occurrence::Trash { card, by: Some(Corp), faceup: false, .. } if card.uid == wall
+    )));
+    assert!(!b.game.trashed_corp_this_turn);
+    assert!(b.game.public_piece(wall).is_none());
+    b = b.reopen();
     destination(&mut b, "archives");
     through(&mut b, |b| {
         has(&b.game.runner.scored, stolen)

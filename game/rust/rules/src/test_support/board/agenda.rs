@@ -93,7 +93,7 @@ impl ValueOf {
             Hq => g.corp.hand.len() as i16,
             Grip => g.runner.hand.len() as i16,
             Core => g.runner.core.into(),
-            Tags => g.runner.tags.into(),
+            Tags => g.runner.tags.try_into().unwrap(),
             PointsPile => g.corp.scored.len() as i16,
             Installed => g.rig.len() as i16,
             RezzedIce => i16::from(g.installed().any(|p| p.id.name() == "eli_1_0" && p.rezzed)),

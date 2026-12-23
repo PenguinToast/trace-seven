@@ -38,7 +38,7 @@ fn a_tagged_scout_turns_into_a_toll_of_one_credit_per_tag() {
         fire(&mut b.game, scout, 0);
         pay(&mut b, !take_tag);
         assert_eq!(stopped(&b), !take_tag);
-        assert_eq!(b.game.runner.tags, u8::from(take_tag));
+        assert_eq!(b.game.runner.tags, u16::from(take_tag));
         if !take_tag {
             continue;
         }
@@ -297,7 +297,7 @@ fn billboard_requires_a_live_ad_and_almenara_can_spend_only_once() {
         b.game.settle().unwrap();
         pay(&mut b, yes);
         assert_eq!(b.game.corp.credits, credits - i16::from(yes));
-        assert_eq!(b.game.runner.tags, u8::from(yes));
+        assert_eq!(b.game.runner.tags, u16::from(yes));
         assert_eq!(piece(&b, source).power, i16::from(!yes));
     }
     b.game.trigger(source, crate::Event::PassedIce).unwrap();

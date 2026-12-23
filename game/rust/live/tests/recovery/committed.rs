@@ -551,7 +551,7 @@ impl Commitment {
                     .try_into()
                     .unwrap();
                 let quote = (rule.quote)(budget, count);
-                assert_eq!(i16::from(quote.remove_tags), count);
+                assert_eq!(quote.remove_tags, u16::try_from(count).unwrap());
                 assert!(quote.pay.is_none());
                 quote.then.to_vec()
             }

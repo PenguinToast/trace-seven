@@ -220,7 +220,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             }
             ReserveRecycle { host, .. } => g.runner_state.reserved.contains(&(host, p.uid)),
             ChallengeIce { .. } => true,
-            CounterForfeit(_) | ForfeitForPoints(_) => p.forfeitable(),
+            CounterForfeit(_) | ForfeitForPoints(_) | Forfeit => p.forfeitable(),
             CorpDerez => {
                 p.rezzed
                     && !definition(p.id)
@@ -252,8 +252,8 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             TakeHeld | ShuffleHeld(_) => p.host == Some(g.runner.identity.uid) && !p.faceup,
             ExpiringInstall => g.runner_state.expiring_installs.contains(&p.uid),
             RemoveFromPair(pair) => pair.contains(&p.uid),
-            Look(_) | RecoverOne | Recycle(_) | Forfeit | TrashOne | TrashGrip(_)
-            | TrashBeforeRun(_) | RunToll(_) | TrashToWeakenIce(_) => true,
+            Look(_) | RecoverOne | Recycle(_) | TrashOne | TrashGrip(_) | TrashBeforeRun(_)
+            | RunToll(_) | TrashToWeakenIce(_) => true,
             BottomProgram => p.id.card().kind == Kind::Program,
             MoveCards { movement, .. } => movement.accepts(p.id.card().kind),
             SwapUnrezzedIce => !p.rezzed && p.id.card().kind == Kind::Ice,
@@ -316,6 +316,14 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
         })
 }
 
+fn grip_payment(rule: RunnerPile) -> Option<usize> {
+    match rule {
+        TrashGrip(n) | TrashBeforeRun(n) => Some(usize::from(n)),
+        RunToll(n) => Some(n),
+        _ => None,
+    }
+}
+
 pub(super) fn remaining(g: &Game, rule: RunnerPile) -> Option<usize> {
     let max = match rule {
         RecycleTrash(n) => {
@@ -329,17 +337,23 @@ pub(super) fn remaining(g: &Game, rule: RunnerPile) -> Option<usize> {
         RevealSubtype(_) | MoveCards { limit: None, .. } => {
             return Some(available(g, rule).count());
         }
-        MoveCards { limit: Some(n), .. } => n,
-        ReserveRecycle { keep, .. } => keep,
-        TrashPrefix(count) | OrderPrefix { count, .. } => count,
-        ShuffleHeld(n) | StoreFacedown(n) => n,
-        ReturnHostedHq { count, .. } => count,
+        MoveCards { limit: Some(n), .. }
+        | ReserveRecycle { keep: n, .. }
+        | TrashPrefix(n)
+        | OrderPrefix { count: n, .. }
+        | ShuffleHeld(n)
+        | StoreFacedown(n)
+        | ReturnHostedHq { count: n, .. }
+        | RecycleDifferent(n)
+        | Recycle(n)
+        | TrashAsCost(n)
+        | DerezMany(n)
+        | TrashCorp(n)
+        | ExposeMany(n) => usize::from(n),
         OfferHeapPair => 2,
-        RecycleDifferent(n) | Recycle(n) | TrashAsCost(n) | DerezMany(n) | TrashCorp(n)
-        | ExposeMany(n) | TrashGrip(n) | TrashBeforeRun(n) | RunToll(n) => n,
-        _ => return None,
+        _ => grip_payment(rule)?,
     };
-    let n = usize::from(max).checked_sub(g.selected.len())?;
+    let n = max.checked_sub(g.selected.len())?;
     if !matches!(rule, RecycleDifferent(_)) || n == 0 {
         return Some(available(g, rule).take(n).count());
     }
@@ -492,9 +506,7 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
     if rule == PlayHeld {
         g.change_virus(source, 1)?;
     }
-    if let TrashGrip(n) | TrashBeforeRun(n) | RunToll(n) = rule
-        && g.runner.hand.len() < usize::from(n)
-    {
+    if grip_payment(rule).is_some_and(|n| g.runner.hand.len() < n) {
         return Err("Not enough cards in the grip");
     }
     if available(g, rule).next().is_some() && remaining(g, rule) != Some(0) {
@@ -699,9 +711,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
         }
         TrashOne | TrashGrip(_) | TrashBeforeRun(_) | RunToll(_) => {
             let selected = std::mem::take(&mut g.selected);
-            if let TrashGrip(required) | TrashBeforeRun(required) | RunToll(required) = rule
-                && selected.len() != usize::from(required)
-            {
+            if grip_payment(rule).is_some_and(|required| selected.len() != required) {
                 return Err("Incomplete trash payment");
             }
             let cards = selected

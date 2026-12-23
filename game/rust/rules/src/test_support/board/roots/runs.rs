@@ -89,7 +89,7 @@ fn tolls_offer_payment_consequences_or_leaving_the_server() {
             finish(&mut b);
             let r = &b.game.runner;
             assert_eq!(r.credits, if pass { 5 - cost } else { 5 }, "{print}");
-            assert_eq!(r.tags, u8::from(print == "k_p_lynn" && pass));
+            assert_eq!(r.tags, u16::from(print == "k_p_lynn" && pass));
             assert_eq!(r.core, u8::from(print == "black_level_clearance" && pass));
             assert_eq!(r.clicks, if branch == "click" { 1 } else { 3 });
             assert_eq!(

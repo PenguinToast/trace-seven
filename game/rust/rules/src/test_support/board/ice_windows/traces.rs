@@ -67,7 +67,7 @@ fn winning_each_trace_and_tying_it_at_printed_strength_have_distinct_effects() {
             assert_eq!(r.clicks as i8, 3 + e.click, "{print} {win}");
             assert_eq!(
                 r.tags,
-                e.tags + u8::from(matches!(print, "thoth" | "ip_block")),
+                e.tags + u16::from(matches!(print, "thoth" | "ip_block")),
                 "{print} {win}"
             );
             assert_eq!(r.credits, 16 - spent + e.credits - loss, "{print} {win}");

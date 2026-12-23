@@ -173,7 +173,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mindscaping",
         &Definition {
             timing: crate::eligibility::Timing {
-                damage_threat: Some(|p| p.grip < usize::from(p.tags.min(DAMAGE_CAP))),
+                damage_threat: Some(|p| p.grip < usize::from(p.tags.min(u16::from(DAMAGE_CAP)))),
                 ..crate::eligibility::Timing::DEFAULT
             },
             ai: &[Hint::DamagePerTag {
@@ -243,12 +243,15 @@ fn mindscaping(ctx: &Context) -> Decision {
         no: Branch::new(
             ChoiceLabel::Mode {
                 id: DAMAGE_MODE,
-                label: Number("Deal {0} net damage", ctx.stats.tags.min(DAMAGE_CAP).into()),
+                label: Number(
+                    "Deal {0} net damage",
+                    ctx.stats.tags.min(u16::from(DAMAGE_CAP)).into(),
+                ),
                 terms: None,
             },
             |game| {
                 game.damage(
-                    game.context().stats.tags.min(DAMAGE_CAP).into(),
+                    game.context().stats.tags.min(u16::from(DAMAGE_CAP)).into(),
                     Damage::Net,
                 )
             },

@@ -349,7 +349,7 @@ fn install_decline_and_replacement_leave_the_guard_and_selected_bonus_on_the_cor
             pick(&mut b, site);
             if print == "greasing_the_palm" {
                 answer(&mut b, existing);
-                assert_eq!(b.game.runner.tags, u8::from(!existing));
+                assert_eq!(b.game.runner.tags, u16::from(!existing));
                 assert_eq!(
                     b.game.piece(selected).unwrap().advancement,
                     i16::from(existing)

@@ -25,7 +25,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 )),
                 after: |result, _| {
                     Ok((result.moved > 0)
-                        .then_some(Effect::Tag(result.count()?))
+                        .then_some(Effect::Tag(
+                            u16::try_from(result.moved).map_err(|_| "Tag limit")?,
+                        ))
                         .into_iter()
                         .collect())
                 },

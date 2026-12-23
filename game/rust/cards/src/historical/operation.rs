@@ -1314,7 +1314,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "best_defense",
         &Definition {
             order_rule: Some(&Rule::Target(Pick::trash(|t| {
-                t.faceup && t.card.cost.unwrap_or(0) <= i16::from(t.tags)
+                t.faceup && t.card.cost.unwrap_or(0) <= crate::tag_amount(t.tags)
             }))),
             play: &[selection(Selection::Installed { margin: 0 })],
             ..Definition::EMPTY
@@ -1528,7 +1528,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
                     let stats = g.context().stats;
-                    let n = (3 * i16::from(stats.tags)).min(stats.runner_credits);
+                    let n = crate::tag_amount(stats.tags)
+                        .saturating_mul(3)
+                        .min(stats.runner_credits);
                     g.queue(&[
                         Effect::Corp(CorpEffect::LoseRunnerCredits(n)),
                         Effect::Gain(n),

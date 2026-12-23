@@ -14,10 +14,20 @@ use trace7_cards::{
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Grant {
     Ability(usize),
-    Boost { cost: i16, amount: i16 },
-    Break { cost: i16, count: u8 },
+    Boost {
+        cost: i16,
+        amount: i16,
+    },
+    Break {
+        cost: i16,
+        count: u8,
+    },
     Interface,
-    PerRow { index: usize, cost: i16, count: u8 },
+    PerRow {
+        index: usize,
+        cost: i16,
+        count: usize,
+    },
 }
 
 fn copies_breakers(p: &Piece) -> bool {

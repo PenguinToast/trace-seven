@@ -220,8 +220,8 @@ pub enum Task {
     GainBadPublicity(u8),
     ReportBreak {
         source: Uid,
-        broken: u8,
-        printed: u8,
+        broken: usize,
+        printed: usize,
     },
     ApproachCorp(Uid),
     CompleteJackOut,
@@ -819,14 +819,14 @@ impl Game {
         Ok(())
     }
     /// One removal is one reaction, irrespective of the number of tags.
-    pub(crate) fn remove_tags_by(&mut self, owner: Side, n: u8) -> Result<()> {
+    pub(crate) fn remove_tags_by(&mut self, owner: Side, n: u16) -> Result<()> {
         self.remove_tags_for(owner, n, None)
     }
 
     pub(crate) fn remove_tags_for(
         &mut self,
         owner: Side,
-        n: u8,
+        n: u16,
         purpose: Option<crate::TagPurpose>,
     ) -> Result<()> {
         let removed = n.min(self.runner.tags);
@@ -836,7 +836,7 @@ impl Game {
         }
         let receipt = self.record_occurrence(Occurrence::Tags {
             by: owner,
-            delta: -i16::from(removed),
+            delta: -i32::from(removed),
             purpose,
         });
         self.during_event(receipt, |g| {
@@ -873,13 +873,13 @@ impl Game {
         first || all
     }
 
-    pub fn tag(&mut self, n: u8) -> Result<()> {
+    pub fn tag(&mut self, n: u16) -> Result<()> {
         self.tag_from(self.runner.identity.uid, n)
     }
 
     /// Bind delayed reactions to the announcing copy across a prevention
     /// decision. A wholly avoided tag never pays out the source's effect.
-    pub(crate) fn tag_from(&mut self, source: Uid, n: u8) -> Result<()> {
+    pub(crate) fn tag_from(&mut self, source: Uid, n: u16) -> Result<()> {
         if n == 0 {
             return Ok(());
         }
@@ -894,7 +894,11 @@ impl Game {
             .take()
             .filter(|&(turn, _)| self.serial.saturating_sub(turn) <= 1)
             .map_or(0, |(_, count)| count);
-        let remaining = if all { 0 } else { n.saturating_sub(shield) };
+        let remaining = if all {
+            0
+        } else {
+            n.saturating_sub(shield.into())
+        };
         if remaining > 0 || crate::prevention::interrupt::paired_damage(self) > 0 {
             self.runner_state.tag_windows.push(runner::TagWindow {
                 offered: n,
@@ -925,7 +929,7 @@ impl Game {
         Ok(())
     }
 
-    fn finish_tags(&mut self, source: Uid, n: u8, remaining: u8) -> Result<()> {
+    fn finish_tags(&mut self, source: Uid, n: u16, remaining: u16) -> Result<()> {
         if remaining > 0 {
             self.take_tags(
                 remaining,
@@ -939,16 +943,16 @@ impl Game {
     }
 
     pub(crate) fn unpreventable_tag(&mut self, n: u8) -> Result<()> {
-        self.take_tags(n, None)
+        self.take_tags(n.into(), None)
     }
 
-    fn take_tags(&mut self, n: u8, source: Option<Uid>) -> Result<()> {
+    fn take_tags(&mut self, n: u16, source: Option<Uid>) -> Result<()> {
         let was_untagged = self.effective_tags() == 0;
         self.runner.tags = self.runner.tags.checked_add(n).ok_or("Tag limit")?;
         if n > 0 {
             let receipt = self.record_occurrence(Occurrence::Tags {
                 by: Runner,
-                delta: i16::from(n),
+                delta: i32::from(n),
                 purpose: None,
             });
             let first = !std::mem::replace(&mut self.received_tag, true);
@@ -1770,18 +1774,18 @@ impl Game {
             Effect::ChooseTags(rule) => {
                 use cards::selection::TagOffer::*;
                 let limit = match rule {
-                    Remove(limit) | Amount(limit) => limit.min(self.runner.tags),
+                    Remove(limit) | Amount(limit) => {
+                        i16::from(limit).min(trace7_cards::tag_amount(self.runner.tags))
+                    }
                     PayToRemove => self.removable_for_credits(prompt.source),
-                    TrashToAvoid(limit) => self
-                        .runner_state
-                        .tag_windows
-                        .last()
-                        .map_or(0, |window| window.remaining.min(limit)),
+                    TrashToAvoid(limit) => {
+                        self.runner_state.tag_windows.last().map_or(0, |window| {
+                            i16::from(limit).min(trace7_cards::tag_amount(window.remaining))
+                        })
+                    }
                     PayToAvoid(unit) => self.avoidable_for_credits(prompt.source, unit),
                 };
-                out.extend(
-                    (0..=limit).map(|n| Action::Runner(runner::Choice::Amount(i16::from(n)))),
-                );
+                out.extend((0..=limit).map(|n| Action::Runner(runner::Choice::Amount(n))));
             }
             Effect::Inspect(step) => inspect::options(self, step, out),
             Effect::KeepRemotes(_) => out.extend(self.remotes_to_keep().map(|(site, _)| {
@@ -2040,9 +2044,11 @@ impl Game {
             Effect::MarkUsed => {
                 self.piece_mut(source).ok_or("Missing source")?.used = Some(self.serial);
             }
-            Effect::GainPerTag => {
-                self.card_gain(source, owner, i16::from(self.effective_tags()))?
-            }
+            Effect::GainPerTag => self.card_gain(
+                source,
+                owner,
+                i16::try_from(self.effective_tags()).map_err(|_| "Credit limit")?,
+            )?,
             Effect::RecoverSelf => {
                 if self.player(owner).discard.iter().any(|p| p.uid == source)
                     && (owner == Corp || !self.heap_locked())
@@ -2270,7 +2276,7 @@ impl Game {
                     source,
                     remaining: net,
                 });
-                self.tag_from(source, tags)?;
+                self.tag_from(source, tags.into())?;
             }
             Effect::Interrupt(rule) => crate::prevention::interrupt::offer(self, source, rule)?,
             Effect::RunInstruction(rule) => run::instructions::start(self, source, rule)?,
@@ -2706,7 +2712,10 @@ impl Game {
                     .ok_or("No pending tags")?;
                 self.finish_tags(source, window.offered, window.remaining)?;
             }
-            Effect::TrashSourceAsCost => self.trash_as_cost(source)?,
+            Effect::TrashSourceAsCost => match owner {
+                Corp => self.trash_corp_cost(source)?,
+                Runner => self.trash_as_cost(source)?,
+            },
             Effect::DelayUntilTurnEnd => self.delay_effect(source, None)?,
             Effect::Trace(bid) => crate::trace::begin(self, source, bid)?,
             Effect::EncounterIce(uid) => crate::run::encounter_ice(self, uid)?,
@@ -2831,7 +2840,7 @@ impl Game {
                     self.trigger_rezzed_roots(Event::BeforeBadPublicity)?;
                 }
             }
-            Effect::RemoveTags(count) => self.remove_tags_by(owner, count)?,
+            Effect::RemoveTags(count) => self.remove_tags_by(owner, count.into())?,
             Effect::RemoveAllTags => self.remove_tags_by(owner, self.runner.tags)?,
             Effect::LoseAllCredits => {
                 self.lose_credits(owner, self.player(owner).credits);
@@ -3190,14 +3199,14 @@ impl Game {
                     .last()
                     .ok_or("Missing pending tags")?
                     .remaining;
-                if !(0..=i16::from(limit.min(remaining))).contains(&n) {
+                if !(0..=i16::from(limit).min(trace7_cards::tag_amount(remaining))).contains(&n) {
                     return Err("Invalid tag count");
                 }
                 if n > 0 {
                     self.effects(
                         Runner,
                         source,
-                        &[Effect::AvoidTags(n as u8), Effect::TrashSourceAsCost],
+                        &[Effect::AvoidTags(n as u16), Effect::TrashSourceAsCost],
                     )?;
                 }
             }
@@ -3205,17 +3214,17 @@ impl Game {
                 Effect::ChooseTags(cards::selection::TagOffer::PayToAvoid(unit)),
                 Action::Runner(runner::Choice::Amount(n)),
             ) => {
-                if n < 0 || n > i16::from(self.avoidable_for_credits(source, unit)) {
+                if n < 0 || n > self.avoidable_for_credits(source, unit) {
                     return Err("Invalid tag count");
                 }
                 if n > 0 {
-                    self.effects(Runner, source, &[Effect::AvoidTags(n as u8)])?;
+                    self.effects(Runner, source, &[Effect::AvoidTags(n as u16)])?;
                     crate::pay::ability_pay(self, source, n * unit)?;
                 }
             }
             (Effect::ChooseTags(rule), Action::Runner(runner::Choice::Amount(n))) => {
                 if rule == cards::selection::TagOffer::PayToRemove {
-                    if n < 0 || n > i16::from(self.runner.tags) {
+                    if n < 0 || n as u16 > self.runner.tags {
                         return Err("Invalid tag count");
                     }
                     crate::pay::ability_pay(self, source, n)?;

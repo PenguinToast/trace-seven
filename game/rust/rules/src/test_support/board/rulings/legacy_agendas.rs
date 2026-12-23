@@ -258,7 +258,7 @@ fn both_armed_intimidation_penalties_allow_prevention() {
                 .or_else(|| a.iter().position(|r| r["answer"] == true))
         });
         assert!(has(&b.game.runner.discard, tool));
-        assert_eq!(b.game.runner.tags, u8::from(tags));
+        assert_eq!(b.game.runner.tags, u16::from(tags));
         assert_eq!(b.game.runner.hand.len(), if tags { 6 } else { 4 });
     }
 }

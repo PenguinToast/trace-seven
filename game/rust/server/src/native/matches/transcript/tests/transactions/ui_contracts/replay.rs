@@ -239,6 +239,32 @@ fn sabotage_projects_the_actual_hq_rd_split_once_and_keeps_both_duplicate_prints
 }
 
 #[test]
+fn a_random_rez_payment_keeps_the_hq_copy_private_in_restored_history() {
+    let mut p = setup(Runner);
+    p["runner"]["hand"] = json!(["hacktivist_meeting"]);
+    p["corp"]["hand"] = json!(["bellona"]);
+    p["servers"] = json!([{"id":"remote1","root":[{"id":"pad_campaign","rezzed":false}]}]);
+    let mut t = Table::position(p);
+    play(&mut t);
+    t.step(Action::Run("hq".into()));
+    t.choose(|a| matches!(a, Action::Rez { .. }));
+
+    for seat in SEATS {
+        let payments = witnessed(&t, seat, "trash");
+        assert_eq!(payments.len(), 1);
+        let paid = &payments[0];
+        assert_eq!(paid["zone"], "hand");
+        let v = t.frames.last().unwrap().view(seat);
+        if matches!(seat, "corp" | "omni") {
+            assert_eq!(v["corp"]["discard"][0]["id"], "bellona");
+        } else {
+            assert!(paid.get("id").is_none() && paid.get("uid").is_none());
+            assert!(!v.to_string().contains("bellona"), "{seat}");
+        }
+    }
+}
+
+#[test]
 fn a_shuffle_from_hq_links_the_original_play_but_never_identifies_either_hidden_card() {
     let mut p = setup(Corp);
     p["corp"]["hand"] = json!(["sprint", "bellona", OFFICE]);
@@ -351,13 +377,44 @@ fn purge_keeps_ice_and_installed_virus_as_distinct_sources_and_leaves_power_inta
 }
 
 #[test]
+fn paper_tripping_removes_all_tags_in_one_restored_receipt() {
+    // A whole-pile removal can exceed both a byte and a signed short.
+    let mut p = setup(Runner);
+    p["runner"]["hand"] = json!(["paper_tripping"]);
+    let mut t = opening(p, |g| g.runner.tags = 40_000);
+    t.smart();
+    play(&mut t);
+    assert_eq!(t.game.trusted_game().runner.tags, 0);
+    for seat in SEATS {
+        let v = t.frames.last().unwrap().view(seat);
+        assert_eq!(v["runner"]["tags"], 0);
+        let mut changes = cards(&v["resources"])
+            .iter()
+            .filter(|r| r["kind"] == "tags");
+        let change = changes.next().unwrap();
+        assert_eq!(change["sourceId"], "paper_tripping");
+        assert_eq!(change["amount"], -40_000);
+        assert!(changes.next().is_none());
+        let line = cards(&v["logMessages"])
+            .iter()
+            .find(|r| r["tagChange"] == "loss")
+            .unwrap();
+        assert_eq!(
+            line["message"]["args"]["1"]["args"]["tags"]["args"]["n"],
+            40_000
+        );
+    }
+}
+
+#[test]
 fn the_asset_gives_and_clears_both_statuses_under_one_public_handle() {
-    for clear in [false, true] {
+    for (before, after) in [(0, 1), (1, 0), (255, 256), (256, 255)] {
+        let clear = before > after;
         let mut p = setup(if clear { Runner } else { Corp });
         p["servers"] = json!([{"id":"remote1","root":[{"id":"nihilo_agent","rezzed":true,"counters":{"power":3}}]}]);
         let mut t = opening(p, |g| {
             g.bad_pub = u8::from(clear);
-            g.runner.tags = u8::from(clear);
+            g.runner.tags = before;
             g.runner.clicks = 0;
             g.corp.clicks = 0;
             g.objective = None;
@@ -369,6 +426,7 @@ fn the_asset_gives_and_clears_both_statuses_under_one_public_handle() {
         let amount = if clear { -1 } else { 1 };
         for seat in SEATS {
             let v = t.frames.last().unwrap().view(seat);
+            assert_eq!(v["runner"]["tags"], after);
             for kind in ["tags", "badPub"] {
                 let change = cards(&v["resources"])
                     .iter()

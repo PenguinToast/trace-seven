@@ -19,7 +19,7 @@ pub fn paired_damage(g: &Game) -> u8 {
         .unwrap_or(0)
 }
 
-pub fn tags(g: &Game) -> u8 {
+pub fn tags(g: &Game) -> u16 {
     g.runner_state
         .tag_windows
         .last()

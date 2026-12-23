@@ -177,7 +177,7 @@ fn duplicate_rows_keep_their_identity_through_trace_and_lucky_charm_interrupts()
             }
             resolve(&mut b);
             assert_eq!(b.game.run.is_none(), print == "eli_1_0");
-            assert_eq!(b.game.runner.tags, u8::from(print == "searchlight"));
+            assert_eq!(b.game.runner.tags, u16::from(print == "searchlight"));
         }
     }
 }

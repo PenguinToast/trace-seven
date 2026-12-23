@@ -154,7 +154,7 @@ impl Seat<'_> {
                 continue;
             };
             let stats = trace7_rules::cards::behavior::Stats {
-                tags: (r.tags + tag_delta).max(0) as u8,
+                tags: card_tags(r.tags + tag_delta),
                 archives: c.discard.len() + 1,
                 corp_credits: credits as i16,
                 hq: self.hand.len().saturating_sub(1),
@@ -181,7 +181,7 @@ impl Seat<'_> {
         let r = &self.view.runner;
         trace7_rules::cards::behavior::Stats {
             grip,
-            tags: r.tags.max(0) as u8,
+            tags: card_tags(r.tags),
             archives: c.discard.len(),
             corp_action_phase: true,
             corp_turn: true,

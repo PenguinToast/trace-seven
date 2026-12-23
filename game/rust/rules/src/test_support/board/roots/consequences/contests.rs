@@ -97,7 +97,7 @@ fn ordering_aryabhata_before_virgo_can_price_city_hall_out_of_prevention() {
             amount(&mut branch, hall, 1);
         }
         let r = &branch.game.runner;
-        assert_eq!(r.tags, u8::from(drain_first));
+        assert_eq!(r.tags, u16::from(drain_first));
         assert_eq!(r.credits, i16::from(drain_first));
     }
 }

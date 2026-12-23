@@ -39,7 +39,7 @@ fn discounted_installs_leave_the_matching_grip_copy_untouched() {
             t.b.game.runner.credits,
             t.balance - cost(target) + if print == "credit_kiting" { 8 } else { 3 }
         );
-        assert_eq!(t.b.game.runner.tags, u8::from(print == "credit_kiting"));
+        assert_eq!(t.b.game.runner.tags, u16::from(print == "credit_kiting"));
     }
 }
 

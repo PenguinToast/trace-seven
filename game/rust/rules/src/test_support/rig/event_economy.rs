@@ -239,7 +239,7 @@ fn tag_removal_events_allow_zero_one_or_two_tags() {
             }
             submit(
                 &mut t,
-                Action::Runner(crate::runner::Choice::Amount(i16::from(n))),
+                Action::Runner(crate::runner::Choice::Amount(i16::try_from(n).unwrap())),
             );
             t.finish(&[]);
             assert_eq!(t.b.game.runner.tags, 2 - n);
@@ -505,7 +505,7 @@ fn deuces_wild_only_exposes_and_runs_when_chosen() {
         } else {
             t.play_with(&[Mode("gain"), Mode("draw")]);
         }
-        assert_eq!(t.b.game.runner.tags, u8::from(!run));
+        assert_eq!(t.b.game.runner.tags, u16::from(!run));
         assert_eq!(t.b.game.runner.credits, t.balance + if run { 0 } else { 3 });
         assert_eq!(t.copies().len(), if run { 0 } else { 2 });
         assert_eq!(t.b.game.runner.points, if run { 2 } else { 0 });

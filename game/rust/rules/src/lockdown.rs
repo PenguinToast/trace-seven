@@ -100,7 +100,7 @@ mod tests {
         for pay in [false, true] {
             let mut g = restore(&g);
             g.apply(Action::Answer(pay)).unwrap();
-            assert_eq!(g.runner.tags, u8::from(!pay));
+            assert_eq!(g.runner.tags, u16::from(!pay));
             assert_eq!(g.runner.credits, before - if pay { 4 } else { 0 });
         }
     }

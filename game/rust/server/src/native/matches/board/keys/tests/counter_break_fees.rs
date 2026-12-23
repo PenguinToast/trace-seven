@@ -86,6 +86,71 @@ fn full(a: &Value) -> bool {
 }
 
 #[test]
+fn an_unlimited_break_prices_and_signs_the_whole_encounter_after_restore() {
+    for rows in [256, 1001] {
+        let mut m = fixture();
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"quoted","side":"runner","clicks":3,
+            "target":{"kind":"steal","card":"offworld_office"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                    "hand":["offworld_office"],"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":4,
+                      "tags":rows - 1,"deck":["sure_gamble"]},
+            "rig":["orca"], "servers":[{"id":"hq","ice":["information_overload"]}]
+        }))
+        .unwrap();
+        // Both players bid zero. The successful trace adds the last live row.
+        for _ in 0..24 {
+            let g = game.trusted_game();
+            let seat = g.side;
+            if seat == Runner
+                && g.phase_name() == "encounter-ice"
+                && usize::from(g.runner.tags) == rows
+            {
+                break;
+            }
+            let menu = game.menu(seat);
+            let next = menu
+                .iter()
+                .position(|a| matches!(a, Action::Run(s) if s == "hq"))
+                .or_else(|| menu.iter().position(|a| *a == Action::Bid(0)))
+                .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+                .unwrap();
+            game.apply(seat, game.revision(), next).unwrap();
+        }
+        let pump = offer(&m, &game, |v| v["dynamic"] == "pump");
+        assert_eq!(pump["breakQuote"]["per"], rows.max(999));
+        assert_eq!(pump["breakQuote"]["max"], rows);
+        assert_eq!(pump["breakQuote"]["boost"], 2);
+        activate(&mut m, &mut game, &pump);
+        let action = offer(&m, &game, |v| v["breakCount"].is_number());
+        assert_eq!(action["terms"]["effect"]["key"], "Break any number");
+        assert_eq!(action["breakCount"], rows.max(999));
+        assert_eq!(action["breakQuote"]["price"], 2);
+        assert_eq!(action["breakQuote"]["per"], rows.max(999));
+        assert_eq!(action["breakQuote"]["max"], rows);
+        // Leave a gap across the old u8 boundary in the larger selection.
+        let indices = (0..rows)
+            .filter(|&i| rows == 256 || i != 255)
+            .collect::<Vec<_>>();
+        let request = plan(&game, &action, &indices);
+        let mut game = restore(&game);
+        let mut duplicate = request.clone();
+        duplicate["breakPlan"]["subs"][255] = request["breakPlan"]["subs"][0].clone();
+        let invalid = Request::parse(Runner, &duplicate)
+            .unwrap()
+            .resolve(&m, &game, Runner)
+            .unwrap();
+        assert!(invalid.apply(&mut game, Runner).is_err());
+        assert_eq!(game.trusted_game().runner.credits, 2);
+        let events = play(&mut m, &mut game, &request);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["indices"], json!(indices));
+        assert_eq!(game.trusted_game().runner.credits, 0);
+    }
+}
+
+#[test]
 fn a_scripted_break_cannot_commit_an_affordable_prefix_of_an_unaffordable_plan() {
     let m = fixture();
     for credits in [1, 2] {

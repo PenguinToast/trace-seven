@@ -341,6 +341,26 @@ limit. Leaving the grip can reduce capacity and the installed card can
 restore it. If the rig is still over capacity, resume the mandatory trash
 choice with the install and its costs already committed.
 
+[Scoring](rules/src/corp/scoring.rs) distinguishes points, forfeiture and
+agenda abilities. A card added as points may be forfeited unless its
+definition forbids it. That restriction follows the copy across exchanges.
+Only printed agendas supply agenda abilities in the score area. Paying a
+Corp trash cost preserves the card's visibility in Archives, including
+when the Corp pays with a random hidden card from HQ.
+
+Keep physical tags, effective tags and changes to tags separate. Physical
+totals use checked 16-bit unsigned counts. Effects that remove all tags use
+the physical total and record one signed 32-bit change. Modifiers can add
+virtual tags for calculations without creating counters to remove. Signed
+prices and stats are bounded separately from the stored count.
+
+For [breaks](rules/src/terms/encounter.rs), use `BreakRate::capacity`
+to price a selection. An exact purchase keeps its count, including 255.
+An ability that breaks any number covers the eligible rows in a single
+activation. The browser's conventional quote of 999 for that ability
+expands for larger encounters. The signed targets are still individual
+row identities.
+
 Ordinary replay and rewind previews read authenticated historical positions.
 They do not re-execute commands. Knowledge, the actual effects, their causes,
 the selected cards and branch come from that step. Current display code

@@ -164,7 +164,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     )
                 },
                 quote: |b, n| {
-                    let take = (n * PER_TAG).min(b.runner_credits);
+                    let take = n.saturating_mul(PER_TAG).min(b.runner_credits);
                     Quote {
                         label: Some(if n == 0 {
                             Key("Keep all tags")
@@ -172,7 +172,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             Numbers("Remove {0} · take {1}₡", n.into(), take.into())
                         }),
                         pay: None,
-                        remove_tags: n as u8,
+                        remove_tags: n as u16,
                         then: smallvec![
                             Effect::Corp(CorpEffect::LoseRunnerCredits(take)),
                             Effect::Gain(take)
@@ -215,7 +215,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 quote: |b, n| Quote {
                     label: None,
                     pay: Some(n),
-                    remove_tags: if b.waive_additional { 0 } else { n as u8 },
+                    remove_tags: if b.waive_additional { 0 } else { n as u16 },
                     then: smallvec![order(Orders::Recover(n))],
                 },
             }),

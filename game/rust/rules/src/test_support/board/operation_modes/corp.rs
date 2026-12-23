@@ -198,7 +198,7 @@ fn byte_damages_and_tags_from_hq_but_not_from_archives() {
         };
         run_to_end(&mut b.game, site, |_| None);
         assert_eq!(b.game.runner.hand.len(), if active { 0 } else { 3 });
-        assert_eq!(b.game.runner.tags, u8::from(active));
+        assert_eq!(b.game.runner.tags, u16::from(active));
         assert_eq!(b.game.corp.credits, if active { 26 } else { 30 });
     }
 }

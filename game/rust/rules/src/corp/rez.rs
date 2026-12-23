@@ -148,11 +148,11 @@ impl Game {
             return Err(reason);
         }
         match self.printed_rez_cost(print) {
-            Some(Cost::ForfeitOrTrashHq(n)) => (self.forfeitable_agendas().next().is_some()
+            Some(Cost::ForfeitOrTrashHq(n)) => (self.corp.can_forfeit()
                 || self.corp.hand.len() >= usize::from(n))
             .then_some(cost)
             .ok_or("Requires 3 cards in HQ or an agenda to forfeit."),
-            Some(Cost::Forfeit { discount, .. }) if self.forfeitable_agendas().next().is_none() => {
+            Some(Cost::Forfeit { discount, .. }) if !self.corp.can_forfeit() => {
                 (discount.is_some() || self.forfeit_substitutes().next().is_some())
                     .then_some(cost)
                     .ok_or("Forfeit an agenda")
@@ -226,12 +226,11 @@ impl Game {
             None => self.pay_rez_price(source, cost),
             Some(Cost::Forfeit {
                 discount: Some(_), ..
-            }) if self.forfeitable_agendas().next().is_none() => self.pay_rez_price(source, cost),
+            }) if !self.corp.can_forfeit() => self.pay_rez_price(source, cost),
             Some(Cost::ForfeitOrTrashHq(n))
-                if self.forfeitable_agendas().next().is_none()
-                    || self.corp.hand.len() < usize::from(n) =>
+                if !self.corp.can_forfeit() || self.corp.hand.len() < usize::from(n) =>
             {
-                let can_forfeit = self.forfeitable_agendas().next().is_some();
+                let can_forfeit = self.corp.can_forfeit();
                 self.settle_rez(source, cost, Action::Answer(can_forfeit))
             }
             Some(Cost::BadPublicityOrTag) if self.runner.tags == 0 => {
@@ -244,7 +243,11 @@ impl Game {
     pub(crate) fn rez_payments(&self, source: Uid, cost: i16, out: &mut Vec<Action>) {
         match self.rez_cost(source) {
             Some(Cost::Forfeit { discount, .. }) => {
-                out.extend(self.forfeitable_agendas().map(|p| Action::Select(p.uid)));
+                out.extend(
+                    self.corp
+                        .forfeitable_agendas()
+                        .map(|p| Action::Select(p.uid)),
+                );
                 if discount.is_none() {
                     out.extend(self.forfeit_substitutes().map(|p| Action::Select(p.uid)));
                 }
@@ -259,7 +262,7 @@ impl Game {
                 );
             }
             Some(Cost::ForfeitOrTrashHq(n)) => {
-                if self.forfeitable_agendas().next().is_some() {
+                if self.corp.can_forfeit() {
                     out.push(Action::Answer(true));
                 }
                 if self.corp.hand.len() >= usize::from(n) {
@@ -338,18 +341,15 @@ impl Game {
                 self.rez_card_payment(source, uid, AdditionalRez::Derez);
                 self.derez(uid)
             }
-            (Cost::ForfeitOrTrashHq(_), Action::Answer(true))
-                if self.forfeitable_agendas().next().is_some() =>
-            {
-                self.effects(
+            (Cost::ForfeitOrTrashHq(_), Action::Answer(true)) if self.corp.can_forfeit() => self
+                .effects(
                     Corp,
                     source,
                     &[Effect::Corp(cards::CorpEffect::Forfeit {
                         count: 1,
                         repeat_on_full: false,
                     })],
-                )
-            }
+                ),
             (Cost::ForfeitOrTrashHq(n), Action::Answer(false))
                 if self.corp.hand.len() >= usize::from(n) =>
             {

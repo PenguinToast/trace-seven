@@ -42,7 +42,7 @@ fn a_threat_reward_can_be_declined_taken_as_cash_or_used_to_clear_the_tag() {
         play(&mut b, print);
         reward(&mut b, choice);
         ready(&mut b, Runner);
-        assert_eq!(b.game.runner.tags, u8::from(tagged));
+        assert_eq!(b.game.runner.tags, u16::from(tagged));
         assert_eq!(b.game.runner.credits, left);
     }
 }
@@ -88,7 +88,7 @@ fn an_optional_snare_response_rejoins_the_remaining_tag_and_net_damage() {
             );
             assert_eq!(
                 b.game.runner.tags,
-                u8::from(
+                u16::from(
                     !yes || !matches!(
                         resource,
                         "sacrificial_clone" | "decoy" | "new_angeles_city_hall"
@@ -126,7 +126,7 @@ fn the_defensive_trace_can_be_skipped_or_stop_either_part_of_an_ambush() {
                 pick(&mut b, Answer(effect == "prevent-tag"));
             }
             ready(&mut b, Runner);
-            assert_eq!(b.game.runner.tags, u8::from(effect != "prevent-tag"));
+            assert_eq!(b.game.runner.tags, u16::from(effect != "prevent-tag"));
             assert_eq!(
                 b.game.runner.hand.len(),
                 if effect == "prevent-net" { 5 } else { 2 }

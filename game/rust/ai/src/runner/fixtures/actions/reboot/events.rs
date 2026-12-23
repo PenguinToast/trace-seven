@@ -218,7 +218,7 @@ fn take_the_tag_only_to_avoid_flatline_against_a_published_tag_kill() {
             &[("scorched_earth", 3)],
         );
         launch(&mut p, "hq");
-        assert_eq!(p.game.runner.tags, u8::from(size == 1));
+        assert_eq!(p.game.runner.tags, u16::from(size == 1));
         assert_eq!(p.game.runner.hand.len(), if size == 1 { 1 } else { 3 });
         assert_eq!(p.game.runner.scored[0].id.name(), "priority_requisition");
     }

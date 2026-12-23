@@ -57,7 +57,7 @@ fn optional_start_effects_settle_before_one_mandatory_draw() {
             assert_eq!(installed(&b, root), !(accept && trashed), "{print}");
             match print {
                 "idiosyncresis" => assert_eq!(b.game.runner.credits, if accept { 1 } else { 5 }),
-                "siu" => assert_eq!(b.game.runner.tags, u8::from(accept)),
+                "siu" => assert_eq!(b.game.runner.tags, u16::from(accept)),
                 "embolus" => assert_eq!(piece(&b, root).power, i16::from(accept)),
                 "luana_campos" => assert_eq!(b.game.bad_pub, u8::from(!accept)),
                 "sensie_actors_union" => {
