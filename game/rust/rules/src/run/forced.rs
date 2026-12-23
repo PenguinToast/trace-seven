@@ -1,0 +1,263 @@
+//! Forced encounters interrupt traversal, another encounter, or an access.
+//! Save only the interrupted instruction and encounter-scoped values. The
+//! run, its payments, the current server and persistent effects stay live.
+use super::*;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Outer {
+    pub(super) depth: usize,
+    phase: Window,
+    side: Side,
+    passed: bool,
+    ice: Option<Uid>,
+    focus: Option<Uid>,
+    choices: Vec<Choice>,
+    subs: Vec<Sub>,
+    copies: u16,
+    prefixes: usize,
+    bypassed: Option<Uid>,
+    assigned: Vec<Uid>,
+    added_types: Vec<(Uid, Uid, u8)>,
+    boosts: Vec<(Uid, i16)>,
+    bonuses: Vec<(Uid, i16)>,
+    zero_intrinsic: bool,
+    weakened: i16,
+    protected: bool,
+    #[serde(default)]
+    matching_stack: u8,
+    full_break: bool,
+    skip: u8,
+    blocked: bool,
+    activated: bool,
+    advanced: Option<Uid>,
+    trash_limit: bool,
+    prevented: bool,
+    index: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) temporary: Option<Box<Piece>>,
+}
+
+/// A central ice is not installed. Encounter a temporary rezzed copy
+/// without rotating the original, advancing its handle or disclosing it.
+pub(crate) fn encounter_copy(g: &mut Game, uid: Uid) -> Result<()> {
+    let source = g.piece(uid).ok_or("Missing encounter source")?;
+    if source.id.card().kind != Kind::Ice {
+        return Err("Only ice can be encountered");
+    }
+    // Physical pieces are allocated from zero up. Allocate the temporary
+    // objects downwards, uniquely even across nested encounters this turn.
+    let temporary = Uid::MAX - u32::from(g.runner_state.encounter_count);
+    if g.piece(temporary).is_some() {
+        return Err("Encounter limit reached");
+    }
+    let mut copy = Piece::issued(temporary, source.id);
+    copy.handle = crate::state::encounter_handle(g.serial, g.runner_state.encounter_count);
+    copy.rezzed = true;
+    if g.run.is_none() {
+        return standalone(g, temporary, "rd", Some(Box::new(copy)));
+    }
+    enter(g, temporary, Some(Box::new(copy)))
+}
+
+pub(crate) fn encounter_ice(g: &mut Game, uid: Uid) -> Result<()> {
+    let site = g
+        .servers
+        .iter()
+        .find(|s| s.ice.iter().any(|p| p.uid == uid && p.rezzed));
+    let Some(site) = site else { return Ok(()) };
+    if g.run.is_none() {
+        let id = site.id.clone();
+        return standalone(g, uid, &id, None);
+    }
+    enter(g, uid, None)
+}
+
+fn standalone(g: &mut Game, uid: Uid, server: &str, copy: Option<Box<Piece>>) -> Result<()> {
+    interrupt(g, server, false, false)?;
+    enter(g, uid, copy)
+}
+
+fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<Piece>>) -> Result<()> {
+    let depth = g.queue.len();
+    let side = g.side;
+    let passed = g.passed;
+    let mut short = Vec::new();
+    let mut long = Vec::new();
+    for boost in std::mem::take(&mut current(g)?.boosts) {
+        if breakers::long_pump(g, boost.0) {
+            long.push(boost);
+        } else {
+            short.push(boost);
+        }
+    }
+    let r = current(g)?;
+    r.boosts = long;
+    let index = r.active_encounter();
+    r.forced.push(Outer {
+        depth,
+        side,
+        passed,
+        temporary,
+        phase: r.phase,
+        ice: r.ice.replace(uid),
+        index,
+        focus: r.focus.take(),
+        choices: std::mem::take(&mut r.choices),
+        subs: std::mem::take(&mut r.subs),
+        copies: r.copies,
+        prefixes: r.global_prefixes,
+        bypassed: r.bypassed.take(),
+        assigned: std::mem::take(&mut r.assigned),
+        added_types: std::mem::take(&mut r.added_types),
+        boosts: short,
+        bonuses: std::mem::take(&mut r.breaks.encounter_bonus),
+        zero_intrinsic: std::mem::take(&mut r.zero_intrinsic),
+        weakened: std::mem::take(&mut r.weakened),
+        protected: r.printed_protected,
+        matching_stack: r.matching_stack,
+        full_break: r.full_break_triggered,
+        skip: r.breaks.skip,
+        blocked: r.breaks.blocked,
+        activated: r.breaks.activated,
+        advanced: r.advanced_before_removal,
+        trash_limit: r.trash_limit_reached,
+        prevented: std::mem::take(&mut r.encounter_prevented),
+    });
+    g.side = Side::Runner;
+    g.passed = false;
+    encounter::enter(g)
+}
+
+pub(super) fn resume(g: &mut Game) -> Result<()> {
+    let r = current(g)?;
+    let outer = r.forced.pop().ok_or("Missing outer encounter")?;
+    r.ice = outer.ice;
+    r.phase = outer.phase;
+    r.focus = outer.focus;
+    r.choices = outer.choices;
+    r.broke_subroutine |= r.subs.iter().any(|s| s.broken);
+    r.subs = outer.subs;
+    r.assigned = outer.assigned;
+    r.copies = outer.copies;
+    r.global_prefixes = outer.prefixes;
+    r.bypassed = outer.bypassed;
+    r.added_types = outer.added_types;
+    r.boosts.extend(outer.boosts);
+    r.breaks.encounter_bonus = outer.bonuses;
+    r.zero_intrinsic = outer.zero_intrinsic;
+    r.weakened = outer.weakened;
+    r.printed_protected = outer.protected;
+    r.matching_stack = outer.matching_stack;
+    r.full_break_triggered = outer.full_break;
+    r.breaks.skip = outer.skip;
+    r.breaks.blocked = outer.blocked;
+    r.breaks.activated = outer.activated;
+    r.advanced_before_removal = outer.advanced;
+    r.trash_limit_reached = outer.trash_limit;
+    r.encounter_prevented = outer.prevented;
+    r.encounter_index = outer.index;
+    if r.forced.is_empty() && r.phase == Window::Initiation && r.interrupted.is_some() {
+        return finish(g);
+    }
+    g.passed = outer.passed;
+    g.side = outer.side;
+    Ok(())
+}
+
+impl Run {
+    pub(crate) fn temporary_ice(&self) -> Option<&Piece> {
+        self.forced.last()?.temporary.as_deref()
+    }
+
+    pub(crate) fn temporary_ice_mut(&mut self) -> Option<&mut Piece> {
+        self.forced.last_mut()?.temporary.as_deref_mut()
+    }
+
+    pub(super) fn active_encounter(&self) -> u16 {
+        if self.encounter_index == 0 {
+            self.encounters
+        } else {
+            self.encounter_index
+        }
+    }
+}
+
+/// An external effect fires one live row. Unlike a forced encounter it
+/// does not replace the current ice, expire boosts or create a pass event.
+/// A row may still suspend on a bid, disclosure or another encounter.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Firing {
+    pub(super) depth: usize,
+    encounters: usize,
+    phase: Window,
+    focus: Option<Uid>,
+    choices: Vec<Choice>,
+    approach: Option<Box<crate::priority::IcePass>>,
+    side: Side,
+    passed: bool,
+}
+
+pub(crate) fn fire_external(g: &mut Game, uid: Uid, index: u16) -> Result<()> {
+    let ice = g.piece(uid).ok_or("Missing source ice")?;
+    let row = live_subroutines(g, ice)
+        .nth(index.into())
+        .ok_or("Missing chosen row")?;
+    fire_captured(g, uid, index, row)
+}
+
+/// Capture the row before paying a cost that trashes its source. Resolving
+/// by index alone would address a different row if the ice lost a grant.
+pub(crate) fn fire_captured(
+    g: &mut Game,
+    uid: Uid,
+    index: u16,
+    row: trace7_cards::ice::Row,
+) -> Result<()> {
+    if g.run.is_none() {
+        let server = g
+            .servers
+            .iter()
+            .find(|s| s.ice.iter().any(|p| p.uid == uid))
+            .map_or_else(|| "archives".to_owned(), |s| s.id.clone());
+        interrupt(g, &server, false, false)?;
+    }
+    let depth = g.queue.len();
+    let side = g.side;
+    let passed = g.passed;
+    let run = current(g)?;
+    run.external.push(Firing {
+        depth,
+        side,
+        passed,
+        encounters: run.forced.len(),
+        phase: run.phase,
+        focus: run.focus.take(),
+        choices: std::mem::take(&mut run.choices),
+        approach: run.approach_pass.take(),
+    });
+    encounter::continue_firing(g)?;
+    encounter::resolve_row(g, uid, index.into(), true, row)
+}
+
+pub(super) fn resume_external(g: &mut Game) -> Result<bool> {
+    let run = current(g)?;
+    if run
+        .external
+        .last()
+        .is_none_or(|frame| frame.encounters != run.forced.len())
+    {
+        return Ok(false);
+    }
+    let frame = run.external.pop().ok_or("Missing interrupted firing")?;
+    run.phase = frame.phase;
+    run.focus = frame.focus;
+    run.choices = frame.choices;
+    run.approach_pass = frame.approach;
+    if run.phase == Window::Initiation && run.interrupted.is_some() {
+        finish(g)?;
+    } else {
+        g.side = frame.side;
+        g.passed = frame.passed;
+    }
+    Ok(true)
+}

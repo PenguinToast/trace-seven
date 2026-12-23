@@ -3,6 +3,18 @@ use crate::shared::prelude::*;
 use crate::selection::RunnerPile;
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "moshing",
+        &Definition {
+            requires: &[Condition::OtherCardsInGrip(
+                3,
+                "Requires 3 other cards in your grip.",
+            )],
+            pay_extra: &[Effect::RunnerPile(RunnerPile::TrashGrip(3))],
+            play: &[Effect::Gain(3), Effect::Draw(3)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "blueberry_diesel",
         &Definition {
             play: &[Effect::RunnerPile(RunnerPile::Look(2)), Effect::Draw(2)],
@@ -30,6 +42,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "harmony_ar_therapy",
         &Definition {
+            remove_after_play: true,
             play: &[Effect::RunnerPile(RunnerPile::RecycleDifferent(5))],
             ..Definition::EMPTY
         },

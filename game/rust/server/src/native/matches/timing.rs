@@ -1,6 +1,9 @@
 //! Private paid-window policies. Store the policy alongside a point so a
 //! reconnect or branch change never picks up another table's preferences.
 //! Treat an unrecognized stop as a reason to wait, never as consent to pass.
+mod approach;
+mod preparation;
+
 use super::{INVALID, ManualMatch, Match, Result, SIDES, Side, store::database};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,6 +22,12 @@ struct Seat {
     manual_funding: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     forget: Vec<Side>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    approach: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prepared: Option<preparation::Prepared>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    closed: bool,
     stops: BTreeMap<String, Mode>,
 }
 
@@ -216,6 +225,11 @@ impl Timing {
     /// change the current position without writing account preferences.
     pub(super) fn update(&mut self, side: Side, key: &str) -> Result<Option<Value>> {
         let seat = &mut self.0[side as usize];
+        if matches!(key, "hold" | "windows")
+            || key.starts_with("stop/") && !key.starts_with("stop/payment/")
+        {
+            seat.prepared = None;
+        }
         let patch = match key {
             "review-programs" if side == Side::Runner => {
                 seat.review_programs = !seat.review_programs;
@@ -290,6 +304,15 @@ impl Timing {
     }
 
     pub(super) fn settle(&mut self, game: &mut ManualMatch) -> Result<()> {
+        self.settle_move(game).map(drop)
+    }
+
+    /// Return whether an intervening prepared action replaced a plain pass.
+    pub(super) fn settle_move(&mut self, game: &mut ManualMatch) -> Result<bool> {
+        let mut played = false;
+        for seat in &mut self.0 {
+            seat.closed = false;
+        }
         // A paid window can cascade into triggers and another paid window.
         // Keep all of these inside the initiating action's checkpoint.
         let mut budget = 128 + 2 * game.trusted_game().corp.discard.len();
@@ -299,18 +322,21 @@ impl Timing {
             // before reactions that can themselves install another program.
             self.0[Side::Runner as usize].review_programs = state.runner_state.review_programs;
             if state.winner.is_some() {
-                return Ok(());
+                return Ok(played);
             }
             let side = state.side;
             let window = state.window();
+            let requested = self.requested();
+            let prepared = self.prepared_step(game);
+            let approach = self.approach_pass(game);
             let seat = &mut self.0[side as usize];
-            if seat.manual || seat.hold {
+            if (seat.manual || seat.hold) && !(requested && prepared.is_some()) {
                 // Pause next is spent at a paid window only. It survives
                 // ordinary questions and decisions for the other seat.
                 if window.is_some() {
                     seat.hold = false;
                 }
-                return Ok(());
+                return Ok(played);
             }
             let mode = window
                 .and_then(|name| seat.stops.get(name))
@@ -318,11 +344,29 @@ impl Timing {
                 .unwrap_or_default();
             let both_smart = mode == Mode::Smart
                 && window == Some("response")
-                && self.0.iter().all(|s| s.smart("response"));
-            match priority::policy(state, game.menu(side), mode, both_smart) {
-                Decision::Stop => return Ok(()),
-                Decision::Combine => return game.combine().map_err(|_| INVALID.into()),
+                && self
+                    .0
+                    .iter()
+                    .all(|s| s.smart("response") && s.prepared.is_none());
+            let decision = prepared
+                .or_else(|| approach.map(Decision::Pass))
+                .unwrap_or_else(|| priority::policy(state, game.menu(side), mode, both_smart));
+            match decision {
+                Decision::Stop => return Ok(played),
+                Decision::Combine => {
+                    self.0[side.other() as usize].closed = state.passed;
+                    game.combine()?;
+                    return Ok(played);
+                }
                 Decision::Pass(i) => {
+                    if prepared.is_some()
+                        && game.menu(side)[i] != trace7_live::manual::Action::Continue
+                    {
+                        played = true;
+                        for seat in &mut self.0 {
+                            seat.approach = None;
+                        }
+                    }
                     budget = budget.checked_sub(1).ok_or("Unable to resolve priority")?;
                     game.apply_automatic(side, game.revision(), i)
                         .map_err(|_| INVALID)?;

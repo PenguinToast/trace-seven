@@ -23,6 +23,31 @@ fn pass(g: &mut Game, until: Window) {
 }
 
 #[test]
+fn changing_a_global_bioroid_prefix_preserves_each_broken_group() {
+    let mut g = table();
+    let ice = install(&mut g, "eli_1_0");
+    let source = install(&mut g, "warden_fatuma");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let rows = &mut current(&mut g).unwrap().subs;
+    assert_eq!(rows.len(), 3);
+    assert!(rows[0].granted);
+    rows[0].broken = true;
+    rows[2].broken = true;
+    let mut g = restore(&g);
+    g.derez(source).unwrap();
+    encounter::refresh_rows(&mut g).unwrap();
+    let rows = &active(&g).unwrap().subs;
+    assert_eq!(rows.len(), 2);
+    assert!(!rows[0].broken && rows[1].broken);
+    g.activate(source, 0).unwrap();
+    encounter::refresh_rows(&mut g).unwrap();
+    assert_eq!(live_subroutines(&g, g.piece(ice).unwrap()).count(), 3);
+    let rows = &active(&g).unwrap().subs;
+    assert!(rows[0].granted && !rows[0].broken && rows[2].broken);
+}
+
+#[test]
 fn second_run_reuses_the_remainder_after_the_first_run_ends_and_restores() {
     let mut g = table();
     let card = g.corp.hand.pop().unwrap();
@@ -246,14 +271,28 @@ fn mestnichestvo_spends_only_on_acceptance_and_caps_the_loss_at_the_pool() {
 
 #[test]
 fn archives_defers_only_public_inert_cards_under_smart_timing() {
+    use crate::Occurrence::{
+        AccessEnded, Accessed, ArchivesRevealed, RemainingArchives, RunEnded, RunStarted,
+        SuccessfulRun,
+    };
     let mut g = table();
     let pile = g.corp.hand.split_off(1);
     g.corp.discard = pile;
+    g.corp.discard[0].faceup = false;
+    g.begin_recording();
     g.apply(Action::Run("archives".into())).unwrap();
     pass(&mut g, Window::Movement);
     let mut manual = g.clone();
     pass(&mut manual, Window::SelectAccess);
     assert_eq!(manual.actions().len(), manual.corp.discard.len());
+    let picked = crate::Source::from(&manual.corp.discard[1]);
+    manual
+        .apply(Encounter(Choice::Archives(picked.uid)))
+        .unwrap();
+    assert!(manual.activity().events.iter().any(|e| {
+        matches!(&e.fact, Accessed {card, from, public: true, index: 1, total: Some(n)}
+            if *card == picked && from == "archives" && *n == manual.corp.discard.len())
+    }));
 
     configure(&mut g, [false; 2]);
     let mut mixed = g.clone();
@@ -261,6 +300,35 @@ fn archives_defers_only_public_inert_cards_under_smart_timing() {
         g.apply(Continue).unwrap();
     }
     assert!(g.corp.discard.iter().all(|p| p.faceup));
+    let expected = [
+        RunStarted("archives".into()),
+        SuccessfulRun("archives".into()),
+        ArchivesRevealed,
+        RemainingArchives {
+            cards: g.corp.discard.iter().map(crate::Source::from).collect(),
+            index: 1,
+        },
+        AccessEnded,
+        RunEnded { successful: true },
+    ];
+    let facts = g
+        .activity()
+        .events
+        .iter()
+        .map(|entry| &entry.fact)
+        .filter(|fact| {
+            matches!(
+                fact,
+                RunStarted(_)
+                    | SuccessfulRun(_)
+                    | ArchivesRevealed
+                    | Accessed { .. }
+                    | RemainingArchives { .. }
+                    | AccessEnded
+                    | RunEnded { .. }
+            )
+        });
+    assert!(facts.eq(&expected));
 
     mixed.corp.discard[0].id = id("offworld_office").unwrap();
     mixed.corp.discard[1].id = id("nightmare_archive").unwrap();
@@ -268,6 +336,13 @@ fn archives_defers_only_public_inert_cards_under_smart_timing() {
     let [agenda, ambush] = [0, 1].map(|i| Encounter(Choice::Archives(mixed.corp.discard[i].uid)));
     assert_eq!(mixed.actions(), [agenda.clone(), ambush]);
     assert_eq!(active(&mixed).unwrap().total, 2);
+    assert!(
+        !mixed
+            .activity()
+            .events
+            .iter()
+            .any(|entry| matches!(entry.fact, Accessed { .. } | RemainingArchives { .. }))
+    );
     mixed.apply(agenda).unwrap();
     assert_eq!(mixed.actions(), [Encounter(Choice::Steal)]);
 }
@@ -531,9 +606,45 @@ fn a_paid_break_resumes_without_buying_the_second_row() {
 }
 
 #[test]
+fn chosen_hq_access_resumes_without_rerolling_or_offering_the_first_card_twice() {
+    let mut g = table();
+    install(&mut g, "docklands_pass");
+    g.apply(Action::Run("hq".into())).unwrap();
+    let source = g.corp.identity.uid;
+    g.effects(
+        Corp,
+        source,
+        &[Effect::Corp(trace7_cards::CorpEffect::GrantHqSelection)],
+    )
+    .unwrap();
+    g.settle().unwrap();
+    for _ in 0..12 {
+        if g.phase == crate::Phase::Choice {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    assert_eq!(g.side, Corp);
+    let first = g.corp.hand[0].uid;
+    let next = g.corp.hand[1].uid;
+    let random = g.random_index;
+    let mut g = restore(&g);
+    assert!(g.actions().contains(&Action::Select(first)));
+    g.apply(Action::Select(first)).unwrap();
+    assert_eq!(active(&g).unwrap().access, Some(first));
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    assert_eq!(g.side, Corp);
+    assert!(!g.actions().contains(&Action::Select(first)));
+    g.apply(Action::Select(next)).unwrap();
+    assert_eq!(active(&g).unwrap().access, Some(next));
+    assert_eq!(g.random_index, random);
+}
+
+#[test]
 fn hq_access_is_without_replacement_and_deterministic_across_saves() {
     let mut g = table();
     install(&mut g, "docklands_pass");
+    g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Access);
     let first = active(&g).unwrap().access;
@@ -548,6 +659,27 @@ fn hq_access_is_without_replacement_and_deterministic_across_saves() {
     assert_eq!(g.random_index, other.random_index);
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.run.is_none());
+    // Both copies have the same print. The final board no longer carries
+    // either access, but each physical copy and step must still be present.
+    let cards: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match &e.fact {
+            crate::Occurrence::Accessed {
+                card,
+                from,
+                index,
+                total: Some(2),
+                public: true,
+            } if from == "hq" => Some((*card, *index)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(cards.len(), 2);
+    assert_eq!(cards[0].0.print, cards[1].0.print);
+    assert_ne!(cards[0].0.uid, cards[1].0.uid);
+    assert_eq!((cards[0].1, cards[1].1), (1, 2));
 }
 
 #[test]
@@ -558,6 +690,7 @@ fn hidden_rd_order_exposes_only_the_root_and_defers_ambush_until_access() {
     card.rezzed = false;
     card.advancement = 1;
     g.server_mut("rd").unwrap().root.push(card);
+    g.begin_recording();
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::SelectAccess);
     assert_eq!(
@@ -573,6 +706,39 @@ fn hidden_rd_order_exposes_only_the_root_and_defers_ambush_until_access() {
     assert!(access_visible(&g, Corp));
     assert_eq!(g.runner.hand.len(), hand - 3);
     assert_eq!(active(&g).unwrap().access, Some(uid));
+    let seen: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match &e.fact {
+            crate::Occurrence::Accessed {
+                card,
+                from,
+                index,
+                public,
+                total: Some(2),
+            } if from == "rd" => Some((card.uid, *index, *public)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seen, [(g.corp.deck[0].uid, 1, false), (uid, 2, true)]);
+}
+
+#[test]
+fn agenda_access_is_public_even_after_the_revealing_asset_has_scored_itself() {
+    let mut g = table();
+    let observer = install(&mut g, "franchise_city");
+    g.corp.deck[0].id = id("offworld_office").unwrap();
+    let agenda = crate::Source::from(&g.corp.deck[0]);
+    g.begin_recording();
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    assert!(g.corp.scored.iter().any(|p| p.uid == observer));
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    assert!(g.activity().events.iter().any(|e| {
+        matches!(&e.fact, crate::Occurrence::Accessed {card, from, index: 1, public: true, total: Some(1)}
+            if *card == agenda && from == "rd")
+    }));
 }
 
 #[test]
@@ -829,14 +995,14 @@ fn decoder_and_power_breaks_are_distinct_for_pass_abilities() {
     install(&mut g, "virtual_service_agent");
     let boat = install(&mut g, "endurance");
     g.piece_mut(boat).unwrap().power = 3;
-    install(&mut g, "unity");
+    let unity = install(&mut g, "unity");
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     let mut decoder = restore(&g);
     let full = decoder
         .actions()
         .into_iter()
-        .find(|a| matches!(a, Encounter(Choice::FullBreak { .. })))
+        .find(|a| matches!(a, Encounter(Choice::FullBreak { uid, .. }) if *uid == unity))
         .unwrap();
     decoder.apply(full).unwrap();
     pass(&mut decoder, Window::Movement);
@@ -1173,7 +1339,7 @@ fn private_stack_peek_survives_restoring_the_optional_reveal() {
     let hand = g.runner.hand.len();
     crate::runner::start(&mut g).unwrap();
     g.settle().unwrap();
-    assert_eq!(g.runner_look, [(Runner, top)]);
+    assert_eq!(g.looks[Runner as usize], [(Runner, top)]);
     assert!(g.revealed.is_empty());
     let runner = crate::view::view(&g, Runner, &g.actions());
     let other = crate::view::view(&g, Corp, &[]);
@@ -1325,4 +1491,134 @@ fn click_bypass_uses_its_own_runs_first_encounter_and_opens_the_heap_install_win
     assert!(g.rig.iter().any(|p| p.uid == replacement));
     assert_eq!(g.runner.clicks, 1);
     assert_eq!(active(&g).unwrap().passed, 1);
+}
+
+#[test]
+fn first_encounter_subtype_and_advanced_damage_are_limited_to_once_per_turn() {
+    let mut g = table();
+    g.runner.identity.id = id("rielle_kit_peddler_transhuman").unwrap();
+    g.corp.identity.id = id("weyland_consortium_builder_of_nations").unwrap();
+    let ice = install(&mut g, "ice_wall");
+    g.piece_mut(ice).unwrap().advancement = 1;
+    let initial = g.runner.hand.len();
+    for first in [true, false] {
+        for _ in 0..4 {
+            if g.actions().contains(&Action::Run("hq".into())) {
+                break;
+            }
+            g.apply(Continue).unwrap();
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let mut restored = restore(&g);
+        assert_eq!(
+            restored.ice_has_type(restored.piece(ice).unwrap(), "code gate"),
+            first
+        );
+        for _ in 0..24 {
+            if restored.run.is_none() {
+                break;
+            }
+            restored.apply(Continue).unwrap();
+        }
+        assert!(restored.run.is_none());
+        assert!(!restored.ice_has_type(restored.piece(ice).unwrap(), "code gate"));
+        assert_eq!(restored.runner.hand.len(), initial - 1);
+        g = restored;
+    }
+}
+
+mod traces;
+
+mod fired;
+
+#[test]
+fn stealing_requires_two_different_installed_cards_even_after_restoring_a_pick() {
+    let mut g = table();
+    g.corp.hand.truncate(1);
+    g.corp.hand[0].id = id("degree_mill").unwrap();
+    let agenda = g.corp.hand[0].uid;
+    let first = install(&mut g, "cleaver");
+    let second = install(&mut g, "buzzsaw");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    g.apply(Action::Select(first)).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Select(first)));
+    assert!(g.runner.scored.is_empty());
+    g.apply(Action::Select(second)).unwrap();
+    assert_eq!(g.runner.scored[0].uid, agenda);
+    assert!(
+        [first, second]
+            .iter()
+            .all(|&uid| g.runner.deck.iter().any(|p| p.uid == uid))
+    );
+    assert!(g.rig.is_empty());
+}
+
+#[test]
+fn installing_an_inner_guard_returns_to_the_new_approach_only_once() {
+    let mut g = table();
+    g.corp.identity.id = id("mti_mwekundu_life_improved").unwrap();
+    g.corp.hand[0].id = id("eli_1_0").unwrap();
+    let installed = g.corp.hand[0].uid;
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..16 {
+        if g.phase == crate::Phase::Choice {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    let mut g = restore(&g);
+    g.apply(Action::Select(installed)).unwrap();
+    pass(&mut g, Window::ApproachIce);
+    assert_eq!(active(&g).unwrap().ice, Some(installed));
+    assert_eq!(g.corp.identity.used, Some(g.serial));
+    assert_eq!(g.server("hq").unwrap().ice[0].uid, installed);
+}
+
+#[test]
+fn a_paid_grip_toll_precedes_break_and_jack_out_reactions() {
+    let mut g = table();
+    let ice = install(&mut g, "eli_1_0");
+    let agenda = install(&mut g, "armored_servers");
+    let mut scored = g.take(agenda).unwrap();
+    scored.faceup = true;
+    scored.rezzed = false;
+    scored.agenda = 1;
+    g.corp.scored.push(scored);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.side = Corp;
+    g.apply(Action::Ability {
+        uid: agenda,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.piece(agenda).unwrap().agenda, 0);
+    let mut g = restore(&g);
+    g.side = Runner;
+    let cost = g.runner.hand[0].uid;
+    let exit = g.runner.hand[1].uid;
+    g.apply(Encounter(Choice::ClickBreak(1))).unwrap();
+    g.apply(Encounter(Choice::Sub(0))).unwrap();
+    assert!(g.actions().contains(&Action::Select(cost)));
+    g.apply(Action::Select(cost)).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == cost));
+    assert_eq!(g.run.as_ref().unwrap().ice, Some(ice));
+    assert!(g.run.as_ref().unwrap().subs[0].broken);
+    // A stack of payments uses the same source and counts once per row.
+    current(&mut g).unwrap().grip_fee = Some((agenda, 2));
+    assert_eq!(g.break_limits(ice).total, 2);
+    current(&mut g).unwrap().open(Window::JackOut);
+    g.apply(Encounter(Choice::JackOut)).unwrap();
+    g.apply(Action::Select(exit)).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Select(exit)));
+    let other = g.runner.hand.iter().find(|p| p.uid != exit).unwrap().uid;
+    g.apply(Action::Select(other)).unwrap();
+    assert_eq!(g.runner.hand.len(), 2);
+    assert!(g.runner.discard.iter().any(|p| p.uid == exit));
+    assert!(g.runner.discard.iter().any(|p| p.uid == other));
 }

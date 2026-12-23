@@ -88,8 +88,10 @@ pub(super) fn scheduled(g: &mut Game) -> Option<Uid> {
                 || t.uid == g.runner.identity.uid
                 || g.rig.iter().any(|p| p.uid == t.uid && p.faceup)
                 || (run.source == Some(t.uid)
-                    && (matches!(t.event, RunEvent::Emit(Event::OwnRunSuccessful))
-                        || g.runner.resolving.iter().any(|p| p.uid == t.uid)))
+                    && (matches!(
+                        t.event,
+                        RunEvent::Emit(Event::OwnRunSuccessful | Event::OwnTargetSuccessful)
+                    ) || g.runner.resolving.iter().any(|p| p.uid == t.uid)))
         });
     }
     let mut schedule = run.schedule.take()?;
@@ -108,6 +110,14 @@ pub(super) fn automatic_success(g: &Game, run: &Run) -> bool {
 }
 
 pub(super) fn success(g: &mut Game) -> Result<()> {
+    // The reached server gets its suppression check first. If success
+    // moves, all subsequent checks and history refer to the destination.
+    if let Some(server) = active(g)?.spec.success_server
+        && !active(g)?.success_blocked(g)
+    {
+        current(g)?.server = server.id().into();
+    }
+    g.start_rule(crate::Rule::Run);
     let run = active(g)?;
     if run.success_blocked(g) {
         // Reaching a server still starts a normal breach. Neither side
@@ -125,6 +135,8 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         run.server == "archives" && !g.successful.servers().iter().any(|s| s == "archives");
     let first_hq =
         run.server == "hq" && !g.successful.servers().iter().any(|server| server == "hq");
+    let main = |s: &str| matches!(s, "hq" | "rd");
+    let first_main = main(&run.server) && !g.successful.servers().iter().any(|s| main(s));
     let first_central = central(&run.server) && !g.successful.servers().iter().any(|s| central(s));
     // Follow active-card order. An installed run source keeps its rig slot,
     // while a resolving event follows the rig.
@@ -143,9 +155,12 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             Event::FirstCentralSuccess,
             Event::SuccessfulHq,
             Event::SuccessfulRd,
+            Event::GeneticsSuccess,
             Event::FirstSuccessfulRun,
             Event::FirstHqSuccess,
+            Event::FirstHqOrRdSuccess,
             Event::FirstArchivesSuccess,
+            Event::SuccessfulArchives,
             Event::FirstMarkSuccess,
         ] {
             if (event != Event::SuccessfulCentral || central(&run.server))
@@ -153,8 +168,15 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
                 && (event != Event::SuccessfulHq || run.server == "hq")
                 && (event != Event::SuccessfulRd || run.server == "rd")
                 && (event != Event::FirstSuccessfulRun || g.successful.is_empty())
+                && (event != Event::GeneticsSuccess
+                    || crate::runner::genetics(
+                        g,
+                        u8::try_from(g.successful.servers().len() + 1).unwrap_or(u8::MAX),
+                    ))
+                && (event != Event::FirstHqOrRdSuccess || first_main)
                 && (event != Event::FirstHqSuccess || first_hq)
                 && (event != Event::FirstArchivesSuccess || first_archives)
+                && (event != Event::SuccessfulArchives || run.server == "archives")
                 && (event != Event::FirstMarkSuccess || first_mark)
                 && g.matches_trigger(p, event)
             {
@@ -177,6 +199,15 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         }
     }
     if let Some(source) = run.source.and_then(|uid| g.piece(uid))
+        && run.success_target()
+        && g.matches_trigger(source, Event::OwnTargetSuccessful)
+    {
+        pending.push(Trigger {
+            uid: source.uid,
+            event: RunEvent::Emit(Event::OwnTargetSuccessful),
+        });
+    }
+    if let Some(source) = run.source.and_then(|uid| g.piece(uid))
         && g.matches_trigger(source, Event::OwnRunSuccessful)
     {
         pending.push(Trigger {
@@ -197,6 +228,9 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     }
     let server = run.server.clone();
     g.runner_state.mark_success |= first_mark;
+    if g.activity.is_some() {
+        g.record_occurrence(crate::Occurrence::SuccessfulRun(server.clone()));
+    }
     g.successful.push(server);
     let run = current(g)?;
     run.successful = true;
@@ -208,14 +242,26 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
 pub(crate) fn finish(g: &mut Game) -> Result<()> {
     g.complete_mission_breach();
     g.complete_raid_breach();
+    if let Some(resume) = active(g)?.interrupted {
+        g.run = current(g)?.suspended.take().map(|r| *r);
+        g.phase = resume.phase;
+        g.side = resume.side;
+        g.passed = resume.passed;
+        return Ok(());
+    }
+    g.runner_state.painted.clear();
     if g.winner.is_some() {
         return Ok(());
     }
     let run = active(g)?;
     // The normal pass already emitted this event. Movement retains the
     // rows for pass abilities until the Runner continues inward.
-    if !run.subs.is_empty() && !matches!(run.phase, Window::Movement | Window::JackOut) {
-        crate::runner::after_break(g)?;
+    if run.phase.name() == "encounter-ice" && run.phase != Window::LeaveEncounter {
+        let had_rows = !run.subs.is_empty();
+        super::delayed::end_encounter(g)?;
+        if had_rows {
+            crate::runner::after_break(g)?;
+        }
     }
     let run = active(g)?;
     let mut pending = Vec::new();
@@ -227,6 +273,15 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             0
         };
     let identity = &g.runner.identity;
+    if run.successful
+        && central(&run.server)
+        && g.matches_trigger(identity, Event::SuccessfulCentralEnded)
+    {
+        pending.push(Trigger {
+            uid: identity.uid,
+            event: RunEvent::Emit(Event::SuccessfulCentralEnded),
+        });
+    }
     if run.index > 0
         && matches!(run.server.as_str(), "hq" | "rd")
         && identity.used != Some(g.serial)
@@ -237,9 +292,92 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             event: RunEvent::Emit(Event::CentralAccessEnded),
         });
     }
+    let first_remote_no_steal = run.successful
+        && !central(&run.server)
+        && run.breached_target
+        && !run.stolen
+        && g.successful
+            .servers()
+            .iter()
+            .filter(|s| !central(s))
+            .count()
+            == 1;
     let first_mark_end = !g.runner_state.mark_run_ended
         && g.runner_state.mark.as_deref() == Some(run.server.as_str());
     for p in g.rig.iter().filter(|p| p.faceup) {
+        if matches!(run.server.as_str(), "hq" | "rd")
+            && g.matches_trigger(p, Event::CentralAccessEnded)
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::CentralAccessEnded),
+            });
+        }
+        if first_remote_no_steal
+            && !g.suppressed(p.uid)
+            && g.matches_trigger(p, Event::FirstRemoteBreachEndedWithoutSteal)
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::FirstRemoteBreachEndedWithoutSteal),
+            });
+        }
+        if run.successful
+            && run.server == "rd"
+            && run.rd_accessed > 0
+            && g.matches_trigger(p, Event::FirstRdAccessEnded)
+            && g.successful
+                .servers()
+                .iter()
+                .filter(|s| s.as_str() == "rd")
+                .count()
+                == 1
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::FirstRdAccessEnded),
+            });
+        }
+        if run.successful
+            && p.used != Some(g.serial)
+            && !g.suppressed(p.uid)
+            && g.matches_trigger(p, Event::SuccessfulRunEnded)
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::SuccessfulRunEnded),
+            });
+        }
+        if !run.successful && g.matches_trigger(p, Event::UnsuccessfulRunEnded) {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::UnsuccessfulRunEnded),
+            });
+        }
+        if run.successful
+            && matches!(run.server.as_str(), "hq" | "rd")
+            && g.matches_trigger(p, Event::FirstSuccessfulHqOrRdEnded)
+            && g.successful
+                .servers()
+                .iter()
+                .filter(|s| matches!(s.as_str(), "hq" | "rd"))
+                .count()
+                == 1
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::FirstSuccessfulHqOrRdEnded),
+            });
+        }
+        if matches!(run.server.as_str(), "hq" | "rd")
+            && !run.stolen
+            && g.matches_trigger(p, Event::HqOrRdEndedWithoutSteal)
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::HqOrRdEndedWithoutSteal),
+            });
+        }
         if first_mark_end && g.matches_trigger(p, Event::FirstMarkRunEnded) {
             pending.push(Trigger {
                 uid: p.uid,
@@ -250,6 +388,15 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             pending.push(Trigger {
                 uid: p.uid,
                 event: RunEvent::Trash,
+            });
+        }
+        if run.successful
+            && run.breaks.remembered(p.uid)
+            && g.matches_trigger(p, Event::SuccessfulRunAfterBreak)
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::SuccessfulRunAfterBreak),
             });
         }
         if run.successful && run.server == "rd" && g.matches_trigger(p, Event::SuccessfulRdEnded) {
@@ -324,8 +471,13 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
     // still refer to the server the Runner attacked.
     g.runner_state.mark_run_ended |= first_mark_end;
     let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
+    // A follow-up can suspend this run while resolving its end abilities.
+    // Record the result now, before that second run can start.
+    g.record_occurrence(crate::Occurrence::RunEnded { successful });
     crate::heist::systems::run_end(g)?;
     let run = current(g)?;
+    run.forced.clear();
+    run.external.clear();
     run.open(Window::RunEnd);
     run.corp_end = corp_end;
     run.credits = 0;
@@ -333,6 +485,7 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
     run.breaks.encounter_bonus.clear();
     run.added_types.clear();
     run.weakened = 0;
+    run.zero_intrinsic = false;
     run.replace_pending(pending);
     g.side = Side::Runner;
     if first_failure {
@@ -348,7 +501,11 @@ pub(super) fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
         .iter()
         .position(|t| t.uid == uid)
         .ok_or("Missing run trigger")?;
-    match run.pending.remove(i).event {
+    let effect = run.pending.remove(i).event;
+    if !matches!(effect, RunEvent::Emit(_)) {
+        g.start_card(uid);
+    }
+    match effect {
         RunEvent::Emit(event) => g.trigger(uid, event),
         RunEvent::BuyAccess(n) => {
             if crate::pay::stealth(g, uid) >= n {
@@ -368,7 +525,7 @@ pub(super) fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
             Ok(())
         }
         RunEvent::Source => {
-            let spec = run.spec;
+            let spec = active(g)?.spec;
             if spec.store_on_success > 0 {
                 g.effects(Side::Runner, uid, &[Effect::Load(spec.store_on_success)])?;
             }

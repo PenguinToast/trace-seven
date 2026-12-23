@@ -4,6 +4,135 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "amelia_earhart",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                charge_at_start: Some(2),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            reactions: &[
+                Reaction::when(Event::TurnStarted, |g| g.power() >= 3),
+                Reaction::fixed(Event::CentralAccessEnded).only_if(|g| g.access_count() >= 3),
+            ],
+            triggers: &[
+                on(
+                    Event::CentralAccessEnded,
+                    Effect::Runner(RunnerEffect::Power(1)),
+                ),
+                crate::behavior::when(Event::TurnStarted, |_| {
+                    use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Source("Trash {0} to drain 10 credits?")),
+                        yes: Branch::new(Label::Answer, |g| {
+                            g.queue(&[Effect::TrashSelf, Effect::GainFor(Side::Corp, -10)])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "manuel_lattes_de_moura",
+        &Definition {
+            modifiers: &[
+                Modifier::ExtraCentralWhenTagged(1),
+                Modifier::SelfTrashTaxAtThreat {
+                    threat: 3,
+                    amount: 1,
+                },
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "valentina_ferreira_carvalho",
+        &Definition {
+            rewards: Some(crate::selection::Rewards {
+                prompt: None,
+                options: &[
+                    crate::selection::Reward::new(Number("Gain {0}₡", 2), Effect::Gain(2)),
+                    crate::selection::Reward::new(Key("Remove 1 tag"), Effect::RemoveTags(1))
+                        .if_tagged(),
+                    crate::selection::Reward::decline(None),
+                ],
+            }),
+            reactions: &[Reaction::fixed(Event::RunnerRemovedTag)],
+            triggers: &[
+                on(Event::RunnerRemovedTag, Effect::Gain(1)),
+                crate::behavior::when(Event::Installed, |g| {
+                    use crate::behavior::Decision;
+                    if !g.stats.corp_turn && g.stats.threat >= 3 {
+                        Decision::Apply(|g| g.queue(&[Effect::Runner(RunnerEffect::Reward)]))
+                    } else {
+                        Decision::Done
+                    }
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lago_paranoa_shelter",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Draw on root install", Usage::RootInstalled)],
+            triggers: &[crate::behavior::when(Event::FirstRootInstall, |g| {
+                use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
+                if !g.available {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Trash the top of your stack to draw a card?")),
+                    yes: Branch::new(Label::Answer, |g| {
+                        g.queue(&[Effect::TrashStack(1), Effect::Draw(1)])
+                    }),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            reactions: &[Reaction::optional(Event::FirstRootInstall, |g| {
+                g.has_stack()
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "juli_moreira_lee",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Click refund", Usage::ResourceAction)],
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(4))),
+                on(Event::FirstResourceAction, Effect::GainClicks(1)),
+                on(
+                    Event::FirstResourceAction,
+                    Effect::Runner(RunnerEffect::DepletePower(1)),
+                ),
+            ],
+            reactions: &[Reaction::when(Event::FirstResourceAction, |g| {
+                g.power() > 0
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "urban_art_vernissage",
+        &Definition {
+            rig_trade: Some(crate::selection::RigTrade {
+                prompt: "Return a non-virus trojan to the grip?",
+                exchange: crate::selection::Exchange::ReturnNonVirusTrojan { store: 2 },
+            }),
+            hosted_credits: Some(|spend| matches!(spend, crate::bonuses::Spend::Install(_))),
+            reactions: &[Reaction::optional(Event::TurnStarted, |g| g.can_trade())],
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::TradeRig),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "beatriz_friere_gonzalez",
         &Definition {
             abilities: &[action(

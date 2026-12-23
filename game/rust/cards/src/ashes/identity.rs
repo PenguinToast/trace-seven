@@ -2,6 +2,36 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "hyoubu_institute_absolute_clarity",
+        &Definition {
+            identity_caption: Some("Reveal a card"),
+            modifiers: &[Modifier::RevealIncome(1)],
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Reveal bonus",
+                crate::limits::Usage::CorpReveal,
+            )],
+            abilities: &[action(
+                Cost::Click(1),
+                &[Effect::Corp(CorpEffect::RevealGripOrStack)],
+                |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key(
+                        "Reveal 1 card from the grip at random or the top card of the stack",
+                    ))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gamenet_where_dreams_are_real",
+        &Definition {
+            modifiers: &[Modifier::DemandIncome(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "hoshiko_shiro_untold_protagonist",
         &Definition {
             bonuses: crate::bonuses::Bonuses {

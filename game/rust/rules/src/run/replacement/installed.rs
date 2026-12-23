@@ -1,0 +1,183 @@
+//! Alternative breaches owned by installed cards or copies in the grip.
+//! Collect physical copies once at the successful run, then recheck them
+//! when selected. A decline continues the group. Committing consumes it.
+use super::{
+    Action, Effect, Game, INVALID, Result, Runner, Uid, active, breach, commit, current,
+    definition, runner,
+};
+use crate::Piece;
+use trace7_cards::AlternativeBreach::{self as Rule, *};
+
+pub(crate) fn rule(g: &Game, uid: Uid) -> Option<Rule> {
+    definition(g.piece(uid)?.id)?.alternative_breach
+}
+
+fn available(g: &Game, p: &Piece, site: &str, hand: bool) -> bool {
+    let Some(rule) = definition(p.id).and_then(|d| d.alternative_breach) else {
+        return false;
+    };
+    if hand {
+        return matches!(rule,Install(server) if server.id()==site) && runner::eligible_free(g, p);
+    }
+    if !p.faceup || g.suppressed(p.uid) {
+        return false;
+    }
+    match rule {
+        Install(_) => false,
+        Payout => !super::super::central(site),
+        Position(n) => site == "rd" && n != 0 && !g.corp.deck.is_empty(),
+        ReturnArchive => site == "archives" && g.corp.discard.iter().any(|q| q.faceup),
+        GainFirstChosen(_) | DrawFirstChosen(_) => {
+            g.runner_state
+                .chosen_breach
+                .iter()
+                .any(|(uid, server, turn)| *uid == p.uid && site == server && *turn == g.serial)
+                && g.successful
+                    .servers()
+                    .iter()
+                    .filter(|s| s.as_str() == site)
+                    .count()
+                    == 1
+        }
+    }
+}
+
+pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
+    let r = active(g)?;
+    if !r.successful {
+        return Ok(false);
+    }
+    let mut choices = Vec::new();
+    for p in &g.rig {
+        if available(g, p, &r.server, false) {
+            choices.push(p.uid);
+        }
+    }
+    for p in &g.runner.hand {
+        if available(g, p, &r.server, true) {
+            choices.push(p.uid);
+        }
+    }
+    if choices.is_empty() {
+        return super::offer_run_card(g);
+    }
+    if let Some(uid) = r.source
+        && r.success_target()
+        && g.piece(uid)
+            .and_then(|p| definition(p.id))
+            .is_some_and(|d| d.run_notes.instead.is_some())
+    {
+        choices.insert(0, uid);
+    }
+    current(g)?.breach_choices = choices;
+    next(g)?;
+    Ok(true)
+}
+
+pub(super) fn next(g: &mut Game) -> Result<()> {
+    match active(g)?.breach_choices.as_slice() {
+        [] => breach::begin(g),
+        &[only] => select(g, only),
+        _ => g.ask(
+            Runner,
+            Runner,
+            g.runner.identity.uid,
+            Effect::ChooseReplacement,
+        ),
+    }
+}
+
+pub(crate) fn select(g: &mut Game, uid: Uid) -> Result<()> {
+    let r = current(g)?;
+    let i = r
+        .breach_choices
+        .iter()
+        .position(|&u| u == uid)
+        .ok_or(INVALID)?;
+    r.breach_choices.remove(i);
+    if r.source == Some(uid) {
+        if !super::offer_run_card(g)? {
+            next(g)?;
+        }
+        return Ok(());
+    }
+    let rule = rule(g, uid).ok_or(INVALID)?;
+    g.start_card(uid);
+    let effect = match rule {
+        GainFirstChosen(n) => Effect::Gain(n),
+        DrawFirstChosen(n) => Effect::Draw(n),
+        _ => return g.ask(Runner, Runner, uid, Effect::OfferReplacement(rule)),
+    };
+    commit(g)?;
+    g.effects(Runner, uid, &[effect])
+}
+
+pub(crate) fn options(g: &Game, uid: Uid, rule: Rule, out: &mut Vec<Action>) {
+    match rule {
+        Install(_) => out.push(Action::Answer(true)),
+        Payout | Position(_) => {
+            out.push(Action::Answer(false));
+            let (start, max) = match rule {
+                Payout => (0, g.piece(uid).map_or(0, |p| p.credits)),
+                Position(n) => (1, usize::from(n).min(g.corp.deck.len()) as i16),
+                _ => return,
+            };
+            out.extend((start..=max).map(|n| Action::Runner(runner::Choice::Amount(n))));
+            return;
+        }
+        ReturnArchive => out.extend(
+            g.corp
+                .discard
+                .iter()
+                .filter(|p| p.faceup)
+                .map(|p| Action::Select(p.uid)),
+        ),
+        _ => return,
+    }
+    out.push(Action::Answer(false));
+}
+
+pub(crate) fn answer(g: &mut Game, source: Uid, offer: Rule, action: Action) -> Result<()> {
+    if rule(g, source) != Some(offer) {
+        return Err(INVALID);
+    }
+    if action == Action::Answer(false) {
+        return next(g);
+    }
+    commit(g)?;
+    match (offer, action) {
+        (Install(_), Action::Answer(true)) => {
+            let p = g
+                .runner
+                .hand
+                .iter()
+                .find(|p| p.uid == source)
+                .ok_or(INVALID)?;
+            g.revealed.push(p.id);
+            runner::install_free(g, source)
+        }
+        (Payout, Action::Runner(runner::Choice::Amount(n))) if n >= 0 => {
+            g.effects(Runner, source, &[Effect::Take(n)])
+        }
+        (Position(limit), Action::Runner(runner::Choice::Amount(n)))
+            if n > 0 && n <= i16::from(limit) =>
+        {
+            super::super::interrupt(g, "rd", true, true)?;
+            let r = current(g)?;
+            r.single_access = true;
+            r.total = 1;
+            r.remaining = 1;
+            breach::access_at(g, super::super::Choice::Central, Some((n - 1) as usize))
+        }
+        (ReturnArchive, Action::Select(uid))
+            if g.corp.discard.iter().any(|p| p.faceup && p.uid == uid) =>
+        {
+            let mut card = g.take(uid)?;
+            g.rotate(&mut card);
+            card.faceup = false;
+            g.corp.deck.insert(0, card);
+            Ok(())
+        }
+        _ => Err(INVALID),
+    }
+}

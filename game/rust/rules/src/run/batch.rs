@@ -44,22 +44,28 @@ fn reacts(g: &Game, ice: Uid) -> bool {
 pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
     let r = active(g)?;
     let ice = r.ice.ok_or(INVALID)?;
-    let b = breaker(g, g.piece(uid).ok_or(INVALID)?.id).ok_or(INVALID)?;
-    if !reacts(g, ice)
-        && b.pump.counter().is_none()
-        && !matches!(b.payment, trace7_cards::ice::BreakPayment::Virus(_))
-    {
-        return Ok(false);
-    }
-    let plan = break_plan(g, uid).ok_or(INVALID)?;
-    let activation = if plan.times > 0 {
-        Choice::Pump {
-            uid,
-            cost: b.pump_cost,
-            amount: breakers::amount(g, b.pump),
-        }
+    let p = g.piece(uid).ok_or(INVALID)?;
+    let action = if let Some((index, _)) = breakers::tool_activation(g, p) {
+        Action::Ability { uid, index }
     } else {
-        activation(g, uid, plan.price, plan.per)?
+        let b = breaker(g, p.id).ok_or(INVALID)?;
+        if r.grip_fee.is_none()
+            && !reacts(g, ice)
+            && b.pump.counter().is_none()
+            && !matches!(b.payment, trace7_cards::ice::BreakPayment::Virus(_))
+        {
+            return Ok(false);
+        }
+        let plan = break_plan(g, uid).ok_or(INVALID)?;
+        Action::Encounter(if plan.times > 0 {
+            Choice::Pump {
+                uid,
+                cost: b.pump_cost,
+                amount: breakers::amount(g, b.pump),
+            }
+        } else {
+            activation(g, uid, plan.price, plan.per)?
+        })
     };
     let rows = r
         .subs
@@ -67,7 +73,6 @@ pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
         .enumerate()
         .filter_map(|(i, s)| breakers::live(s).then_some(i))
         .collect();
-    let action = Action::Encounter(activation);
     let batch = Batch::new(g, &action, &g.uid(ice), rows)?;
     apply(g, action)?;
     batch.finish(g)?;
@@ -131,6 +136,19 @@ impl Batch {
                         .map_or(usize::MAX, |n| n as usize),
                 )
             }
+            Action::Encounter(Choice::PerRow { uid, count, .. }) => {
+                if rows.len() != usize::from(count) {
+                    return Err(INVALID);
+                }
+                (uid, rows.len())
+            }
+            Action::Encounter(Choice::Interface(uid)) => {
+                let printed = g.manual_interface(uid, false).ok_or(INVALID)?;
+                if !matches!(printed.cost, trace7_cards::ice::InterfaceCost::TrashGrip(_)) {
+                    return Err(INVALID);
+                }
+                (uid, usize::from(printed.amount))
+            }
             Action::Encounter(Choice::CreditBreak(cost)) => (
                 ice,
                 available(g)
@@ -154,7 +172,9 @@ impl Batch {
                 else {
                     return Err(INVALID);
                 };
-                (uid, usize::from(count))
+                let max = breakers::tool_plan(g, g.piece(uid).ok_or(INVALID)?, a)
+                    .map_or(usize::from(count), |plan| plan.max);
+                (uid, max)
             }
             _ => return Err(INVALID),
         };
@@ -187,6 +207,10 @@ impl Batch {
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
         loop {
+            if let Some(crate::runner::Pending::InterfaceCost(payment)) = &mut g.runner_pending {
+                payment.batch = Some(self);
+                return Ok(());
+            }
             if let Some(crate::runner::Pending::SpendVirus(payment)) = &mut g.runner_pending {
                 payment.batch = Some(self);
                 return Ok(());
@@ -288,6 +312,46 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
             .unwrap()
+    }
+
+    #[test]
+    fn counter_tools_charge_once_per_batch_and_reject_a_stale_full_break() {
+        let (mut g, ice, uid) = encounter("pharos", "endurance");
+        g.piece_mut(uid).unwrap().power = 4;
+        let full = Action::Encounter(Choice::FullBreak {
+            uid,
+            cost: 0,
+            boost: 0,
+        });
+        let manual = Action::Ability { uid, index: 0 };
+        assert!(g.actions().contains(&full));
+        assert_eq!(
+            view::action(&g, &full)["breakCounter"],
+            serde_json::json!({"type":"power","count":4})
+        );
+        assert_eq!(view::action(&g, &manual)["breakQuote"]["max"], 3);
+        let mut poorer = restore(&g);
+        poorer.piece_mut(uid).unwrap().power = 3;
+        assert!(!poorer.actions().contains(&full));
+        assert!(poorer.apply(full.clone()).is_err());
+        assert!(
+            poorer
+                .apply_break(manual.clone(), &ice, vec![0, 1, 2])
+                .is_err()
+        );
+        assert_eq!(poorer.piece(uid).unwrap().power, 3);
+        poorer.apply_break(manual, &ice, vec![0, 2]).unwrap();
+        assert_eq!(poorer.piece(uid).unwrap().power, 1);
+        assert!(!active(&poorer).unwrap().subs[1].broken);
+        g.apply(full).unwrap();
+        assert_eq!(g.piece(uid).unwrap().power, 0);
+        assert!(
+            active(&g)
+                .unwrap()
+                .subs
+                .iter()
+                .all(|s| s.broken && s.by == Some(uid))
+        );
     }
 
     #[test]

@@ -11,7 +11,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 pub struct Network {
     host: IpAddr,
-    origins: HashMap<String, String>,
+    origins: Vec<String>,
+    by_authority: HashMap<String, usize>,
 }
 
 /// The socket budgets use the exact address. Account and guest quotas use
@@ -51,7 +52,8 @@ impl Network {
             "::1" => IpAddr::V6(Ipv6Addr::LOCALHOST),
             _ => return Err("Bind HOST to loopback. For remote play configure PUBLIC_ORIGIN and a local HTTPS proxy.".into()),
         };
-        let mut origins = HashMap::new();
+        let mut origins = Vec::new();
+        let mut by_authority = HashMap::new();
         if primary.is_empty() {
             if !aliases.is_empty() {
                 return Err("PUBLIC_ORIGIN_ALIASES requires PUBLIC_ORIGIN".into());
@@ -64,10 +66,15 @@ impl Network {
             for origin in std::iter::once(primary).chain(aliases) {
                 let authority = public_authority(origin)
                     .ok_or("Public origins must be exact HTTPS origins with no trailing slash")?;
-                origins.insert(authority.to_owned(), origin.to_owned());
+                by_authority.insert(authority.to_owned(), origins.len());
+                origins.push(origin.to_owned());
             }
         }
-        Ok(Self { host, origins })
+        Ok(Self {
+            host,
+            origins,
+            by_authority,
+        })
     }
 
     pub fn host(&self) -> IpAddr {
@@ -76,6 +83,13 @@ impl Network {
 
     pub fn public(&self) -> bool {
         !self.origins.is_empty()
+    }
+
+    /// Lobby links may use any admitted origin. Keep the canonical site
+    /// first and preserve configured alias order, independent of the Host
+    /// the current browser used to reach this server.
+    pub fn public_origins(&self) -> &[String] {
+        &self.origins
     }
 
     /// HTTP may omit Origin. Upgrades must separately require its presence.
@@ -89,7 +103,7 @@ impl Network {
             if single(headers, "x-forwarded-proto")? != "https" {
                 return None;
             }
-            self.origins.get(authority)?.clone()
+            self.origins[*self.by_authority.get(authority)?].clone()
         } else {
             if headers.keys().any(|name| {
                 matches!(name.as_str(), "forwarded" | "x-real-ip")

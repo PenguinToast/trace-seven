@@ -33,12 +33,23 @@ cargo test --locked --offline -p trace7-server --features native -- \
 The comparison loads both lists through the room deck resolver. Each deal
 starts with `ManualMatch::from_decks`. Both bots choose from their respective
 `acting_view` menus and every decision goes through `ManualMatch::apply` at
-the current revision. Each game must include a basic run and have a winner
-within 4,200 decisions. This runs in memory without a database or network.
+the current revision. Each game must include a run and have a winner within
+4,200 decisions. Count runs when the engine reports a run start, including
+runs from events and abilities. Count basic run actions separately. The
+comparison runs in memory without a database or network.
 
 The seed is `t7-native-{corp}-{runner}-{i}` with the list IDs printed in the
 output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
+
+## 2,494-print comparison
+
+All 99 games finished in 61,354 decisions. Corp won 31 and Runner won 68.
+The journal recorded 1,621 runs, including 1,444 basic actions. These
+numbers cover the same 27 pairings as the earlier runs. They include changes
+to the bot, card abilities and timing. The largest Runner margin was in
+Starter, with 11 of 12 wins. This sample warrants more play testing before
+using the result to tune difficulty.
 
 ## 1,095- and 1,238-print comparisons
 

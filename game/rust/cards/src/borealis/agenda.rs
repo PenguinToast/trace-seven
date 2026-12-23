@@ -38,6 +38,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 prompt: "Install from Archives",
                 filter: crate::orders::Filter::Facedown,
+                quote: true,
                 ..crate::orders::Install::DEFAULT
             })),
             triggers: &[on(

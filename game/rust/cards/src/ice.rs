@@ -47,15 +47,24 @@ pub struct Bypass {
 
 #[derive(Clone, Copy, Debug)]
 pub enum BypassTarget {
+    CorpCreditsAtLeast(i16),
     Any,
     ChosenIce,
+    HostExcept(Class),
     MarkedServer,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub enum BypassCost {
+    /// An effect trash, not a paid trash cost.
+    TrashOnUse,
     Trash,
     PerSubroutine(i16),
+    /// A once-per-turn counter on weak ice, or permanent removal at threat.
+    PowerOrRemove {
+        max_strength: i16,
+        remove_at_threat: i16,
+    },
     Power(u8),
     Stealth(i16),
 }
@@ -70,6 +79,7 @@ pub enum BypassPrompt {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Ice {
+    pub alternatives: &'static [Alternative],
     pub subs: &'static [Subroutine],
     /// Remove printed rows from the end before applying granted rows.
     pub lose_rows: Option<fn(&dyn Strength) -> usize>,
@@ -90,8 +100,25 @@ pub struct StrengthTarget {
     pub encountered: bool,
     pub card: &'static trace7_catalog::Card,
     pub host: bool,
+    pub hosted: bool,
     pub protects_host_server: bool,
     pub viruses: i16,
+}
+
+/// Geometry of ice cards only. Positions are zero-based, innermost first.
+#[derive(Clone, Copy, Debug)]
+pub struct Site {
+    pub server: usize,
+    pub central: bool,
+    pub index: usize,
+    pub outermost: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct HostMove {
+    pub from: Option<Site>,
+    pub to: Site,
+    pub occupied: bool,
 }
 
 /// Read public facts on demand. Computing a counter bonus needs no
@@ -101,6 +128,7 @@ pub trait Strength {
     fn viruses(&self) -> i16;
     fn power(&self) -> i16;
     fn installed_this_turn(&self) -> bool;
+    fn run_event(&self) -> bool;
     fn used_this_turn(&self) -> bool;
     fn core(&self) -> i16;
     fn icebreakers(&self) -> i16;
@@ -111,6 +139,9 @@ pub trait Strength {
     fn only_ice(&self) -> bool;
     fn server_name(&self) -> Option<&str>;
     fn protecting_count(&self) -> usize;
+    fn matching_stack(&self) -> u8;
+    fn current_active(&self) -> bool;
+    fn faceup_archived_operations(&self, subtype: &str) -> usize;
     fn protecting_outermost(&self) -> bool;
     fn installed_subtype(&self, subtype: &str) -> i16;
     fn rezzed_subtype(&self, subtype: &str) -> i16;
@@ -118,6 +149,7 @@ pub trait Strength {
     fn tagged(&self) -> bool;
     fn tags(&self) -> i16;
     fn broke_with_clicks(&self) -> bool;
+    fn lost_click(&self) -> bool;
     fn threat(&self) -> i16;
     fn grip(&self) -> i16;
     fn programs(&self) -> i16;
@@ -126,6 +158,7 @@ pub trait Strength {
     fn other_unrezzed_ice(&self) -> i16;
     fn bad_publicity(&self) -> usize;
     fn corp_points(&self) -> i16;
+    fn corp_credits(&self) -> i16;
 }
 
 /// A continuous prefix follows the live board. A grant on
@@ -140,6 +173,7 @@ pub struct ExtraRows {
 #[derive(Clone, Copy, Debug)]
 pub enum RowCount {
     Before(fn(&dyn Strength) -> usize),
+    After(fn(&dyn Strength) -> usize),
     OnEncounter(fn(Stats) -> usize),
 }
 
@@ -157,6 +191,19 @@ pub struct Row {
 }
 
 impl Ice {
+    /// Printed subroutines survive the loss of every other ability on ice.
+    pub fn printed_only(self) -> Self {
+        Self {
+            alternatives: &[],
+            lose_rows: None,
+            extra: None,
+            rez_adjustment: None,
+            server_label: None,
+            break_clicks: 0,
+            ..self
+        }
+    }
+
     fn printed(self, facts: &dyn Strength) -> &'static [Subroutine] {
         let removed = self.lose_rows.map_or(0, |count| count(facts));
         &self.subs[..self.subs.len().saturating_sub(removed)]
@@ -178,6 +225,7 @@ impl Ice {
             };
             match extra.count {
                 RowCount::Before(count) => before = Some(std::iter::repeat_n(row, count(facts))),
+                RowCount::After(count) => after = Some(std::iter::repeat_n(row, count(facts))),
                 RowCount::OnEncounter(_) => {
                     after = Some(std::iter::repeat_n(
                         row,
@@ -200,7 +248,7 @@ impl Ice {
     pub fn row_count(self, facts: &dyn Strength, stats: Stats) -> usize {
         self.printed(facts).len()
             + match self.extra.map(|e| e.count) {
-                Some(RowCount::Before(count)) => count(facts),
+                Some(RowCount::Before(count) | RowCount::After(count)) => count(facts),
                 Some(RowCount::OnEncounter(count)) => count(stats),
                 None => 0,
             }
@@ -224,11 +272,56 @@ impl CoreOffer {
     }
 }
 
+/// Costs that can be chosen instead of an encounter's default effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Alternative {
+    LoseCredits(i16),
+    PayTags(u8),
+    PayNet(u8),
+    CorpTrashesInstalled,
+}
+
+/// Where a run resumes after a card moves it outside a server.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Outside {
+    Same,
+    Archives,
+    OtherArchives,
+}
+
+/// Restrictions travel with the arrow when another card resolves it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CopyScope {
+    Other,
+    Class(Class),
+    Bioroid,
+    Psi,
+    Ap,
+}
+
+impl CopyScope {
+    pub fn subtype(self) -> Option<&'static str> {
+        match self {
+            Self::Other => None,
+            Self::Class(class) => class.subtype(),
+            Self::Bioroid => Some("bioroid"),
+            Self::Psi => Some("psi"),
+            Self::Ap => Some("ap"),
+        }
+    }
+
+    pub fn allows_source(self) -> bool {
+        self == Self::Psi
+    }
+}
+
 /// Printed instructions are static. Only the fired/broken state and a
 /// pending decision belong in a checkpoint.
 #[derive(Clone, Copy, Debug)]
 pub enum Subroutine {
     Trace(&'static crate::trace::Trace),
+    Copy(CopyScope),
+    MillOrNet(u8),
     EndRun,
     /// Offer a credit payment only when the Runner can afford it.
     PayOr {
@@ -242,6 +335,7 @@ pub enum Subroutine {
     RunnerGain(i16),
     /// Card-owned dynamic effects publish only their static risk.
     OnFire(Risk),
+    IfSubtype(&'static str, Risk, &'static [Effect]),
     /// The effect and the preview can depend on different facts. Evaluate
     /// the printed instruction only when the unbroken row actually fires.
     Dynamic(Risk, fn(&dyn Strength) -> Option<Effect>),
@@ -273,6 +367,7 @@ pub enum Subroutine {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Penalty {
+    TrashProgram,
     EndRun,
     Tag,
     NetDamage(u8),
@@ -280,6 +375,7 @@ pub enum Penalty {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Risk {
+    CreditLoss(u8),
     Trash,
     None,
     Credits,
@@ -287,13 +383,31 @@ pub enum Risk {
     DamageAndTagsPerTag,
     Tag,
     DamageOrTag(u8),
+    DamageAndSelfTrash(u8),
+    SelfTrash,
     CreditsOrTag,
     EndOrTag,
     ConditionalEndAndTag,
+    ConditionalEndAndCredits,
+    ConditionalEndAndDamage(u8),
+    ConditionalEnd,
     Core(u8),
     EndRun,
     EndUnless,
 }
+
+pub(crate) const TRASH_TO_END_LOCAL_RUN: crate::ability::Ability = {
+    use crate::ability::{Badge, Offer, Requirement, Text, action};
+    action(
+        crate::Cost::TrashAndAdvance(0),
+        &[crate::Effect::Corp(crate::CorpEffect::EndRun)],
+        |_| Offer {
+            badge: Badge::Hidden,
+            ..Offer::new(Text::Key("End the run"))
+        },
+    )
+    .requires(Requirement::DuringLocalRun)
+};
 
 pub const fn pay_end(credits: i16) -> Subroutine {
     Subroutine::PayOr {
@@ -362,6 +476,8 @@ pub enum TrashChoice {
     None,
     EndOrTrash,
     SelectOrEnd,
+    DeclineEnds,
+    DeclineCore,
     ThenEnd,
     PayOrEnd { explicit: bool },
     Mill(u8),
@@ -370,6 +486,8 @@ pub enum TrashChoice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrashTarget {
     Installed,
+    OneInstalled,
+    Icebreaker,
     Program,
     AiProgram,
     Resource,
@@ -411,7 +529,11 @@ impl Trash {
     };
 
     pub fn prompt(self) -> &'static str {
+        if self.alternative == TrashChoice::DeclineCore {
+            return "Trash an installed Runner card";
+        }
         match (self.chooser, self.target) {
+            (_, TrashTarget::OneInstalled) => "Trash one installed card",
             (_, TrashTarget::Console) => "Trash 1 installed piece of hardware",
             (Side::Runner, TrashTarget::Program) | (_, TrashTarget::AiProgram) => "Trash a program",
             _ => "Trash an installed Runner card",
@@ -422,7 +544,8 @@ impl Trash {
 impl TrashTarget {
     pub fn accepts(self, card: &trace7_catalog::Card) -> bool {
         match self {
-            TrashTarget::Installed => true,
+            TrashTarget::Installed | TrashTarget::OneInstalled => true,
+            TrashTarget::Icebreaker => card.has_subtype("icebreaker"),
             TrashTarget::Program => card.kind == Kind::Program,
             TrashTarget::Resource => card.kind == Kind::Resource,
             TrashTarget::Hardware => card.kind == Kind::Hardware,
@@ -473,6 +596,11 @@ pub enum InstallFrom {
     FreeFromHqOrArchives,
     Archives,
     FreeIceFromHq,
+    FreeIceFromArchives,
+    FreeOtherIce,
+    FreeProtectOther,
+    InwardFromHq,
+    InwardTemporaryBioroid,
 }
 
 impl InstallFrom {
@@ -480,6 +608,9 @@ impl InstallFrom {
         match self {
             Self::HqOrArchivesNamed => "Install from HQ or Archives?",
             Self::FreeIceFromHq => "Install ice",
+            Self::FreeIceFromArchives => "Install ice from Archives at no cost",
+            Self::FreeOtherIce => "Choose ice",
+            Self::FreeProtectOther => "Install ice protecting another server",
             _ => "Install a card",
         }
     }
@@ -492,6 +623,34 @@ pub struct Alternate {
     pub class: Class,
     pub credits: i16,
     pub requires: fn(&dyn Strength) -> Option<&'static str>,
+}
+
+/// A manual pump or break whose cost or result cannot be quoted as
+/// repeated credit payments. Optional stealth bonuses use the actual receipt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InterfaceCost {
+    Credits(i16),
+    TrashGrip(u8),
+    TrashInstalled,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Interface {
+    pub cost: InterfaceCost,
+    pub amount: u8,
+    pub with_stealth: Option<u8>,
+    pub end_run_only: bool,
+}
+
+impl Interface {
+    pub const fn new(cost: InterfaceCost, amount: u8) -> Self {
+        Self {
+            cost,
+            amount,
+            with_stealth: None,
+            end_run_only: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -559,6 +718,7 @@ pub enum Class {
     Tracer,
     Ap,
     Destroyer,
+    Grail,
     Any,
 }
 
@@ -571,6 +731,7 @@ impl Class {
             Self::Tracer => Some("tracer"),
             Self::Ap => Some("ap"),
             Self::Destroyer => Some("destroyer"),
+            Self::Grail => Some("grail"),
             Self::CodeGate => Some("code gate"),
         }
     }
@@ -592,4 +753,12 @@ impl Pump {
             Self::Fixed(_) | Self::Icebreakers => None,
         }
     }
+}
+
+/// Declaration order is also the order used to enumerate nonempty subsets.
+pub fn declared_types(mask: u8) -> impl Iterator<Item = &'static str> {
+    ["barrier", "sentry", "code gate"]
+        .into_iter()
+        .enumerate()
+        .filter_map(move |(i, kind)| (mask & (1 << i) != 0).then_some(kind))
 }

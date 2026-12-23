@@ -1,5 +1,5 @@
 //! Local issue inbox. Keep the receipt, rate limit, recording reference
-//! and report in one transaction. No mail, attachments or lobby events.
+//! and report in one transaction. Queue any notification before commit.
 mod position;
 
 use super::{
@@ -147,5 +147,6 @@ async fn submit(tx: &Transaction<'_>, owner: &str, p: &Value, hello: &Value) -> 
         &[&id, &reporter, &description, &context],
     )
     .await?;
+    super::account::mail::reports::queue(tx, &id, owner).await?;
     Ok(id.into())
 }

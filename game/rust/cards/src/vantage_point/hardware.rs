@@ -3,6 +3,35 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "methuselah",
+        &Definition {
+            modifiers: &[Modifier::Memory(1), Modifier::RunCredits],
+            triggers: &[on(
+                Event::RunStarted,
+                Effect::RunnerPile(crate::selection::RunnerPile::TrashHardwareToStore(2)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_tungsten_tailor",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Weak ice credit",
+                crate::limits::Usage::FirstWeakBreak,
+            )],
+            modify_strength: Some(|target| {
+                if target.card.kind == trace7_catalog::Kind::Ice {
+                    -1
+                } else {
+                    0
+                }
+            }),
+            triggers: &[on(Event::FirstWeakBreak, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "touchstone",
         &Definition {
             turn_limits: &[crate::limits::TurnLimit::new(

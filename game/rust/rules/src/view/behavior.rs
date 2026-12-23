@@ -57,6 +57,20 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut Value) -> Messa
         }
         Prompt::Message(text) => Message::from_text(text, g.piece(uid).map(|p| p.id)),
         Prompt::Source => title(),
+        Prompt::AccessedCard => g
+            .accessed_card()
+            .and_then(|id| g.piece(id))
+            .map_or_else(title, |p| printed(p.id)),
+        Prompt::CardAndSource(key, id) => {
+            let source = title();
+            let subject = printed(id);
+            Message {
+                text: key
+                    .replace("{0}", &subject.text)
+                    .replace("{1}", &source.text),
+                fields: json!({"key":key,"args":{"0":subject.fields,"1":source.fields}}),
+            }
+        }
         Prompt::NumberAndSource(key, n) => {
             let source = title();
             Message {
@@ -85,6 +99,30 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
     let branch = choice.branch(yes);
     match branch.label {
         Label::Answer => actions::answer(yes),
+        Label::AnswerWithDetail { effect, detail } => {
+            let print = g.piece(uid).map(|p| p.id);
+            let mut row = actions::answer(yes);
+            row["terms"] = json!({"effect":Message::from_text(effect,print).fields,
+                "detail":Message::from_text(detail,print).fields});
+            row
+        }
+        Label::AnswerEffect(effect) => {
+            let mut row = actions::answer(yes);
+            row["terms"]["effect"] = Message::from_text(effect, g.piece(uid).map(|p| p.id)).fields;
+            row
+        }
+        Label::ConfirmCost { effect, cost } => {
+            let print = g.piece(uid).map(|p| p.id);
+            let cost = Message::from_text(cost, print);
+            let cost_fields = cost.fields.clone();
+            let mut row = cost.action("choice");
+            row["answer"] = yes.into();
+            row["terms"] = json!({
+                "effect": Message::from_text(effect, print).fields,
+                "cost": cost_fields,
+            });
+            row
+        }
         Label::AnswerTerms { effect, cost } => {
             let print = g.piece(uid).map(|p| p.id);
             let mut row = actions::answer(yes);
@@ -144,7 +182,7 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
             row["answer"] = yes.into();
             row
         }
-        Label::Purpose(purpose) => {
+        Label::Purpose(purpose) | Label::PublicPurpose(purpose) => {
             let mut row = actions::answer(yes);
             row["pickPurpose"] = purpose.into();
             row
@@ -171,6 +209,23 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
                 source,
                 terms,
             )
+        }
+        Label::PayCredits => {
+            let amount = branch.price.credits;
+            let mut row = encounter::mode(number("Pay {0}₡", amount), "pay");
+            row["creditCost"] = amount.into();
+            row
+        }
+        Label::Tag => {
+            let mut row = encounter::mode(msg("Take 1 tag"), "tag");
+            row["subEffect"] = json!({"tag": true});
+            row
+        }
+        Label::EndRun(label) => {
+            let mut row =
+                encounter::mode(Message::from_text(label, g.piece(uid).map(|p| p.id)), "end");
+            row["subEffect"] = json!({"end": "run"});
+            row
         }
         Label::Mode { id, label, terms } => {
             let source = g.piece(uid).map(|p| p.id);

@@ -52,7 +52,7 @@ const native = new URL('./src/reboot/', import.meta.url)
 const implemented = new Set()
 for (const file of readdirSync(native).filter(f => f.endsWith('.rs') && f !== 'inherited.rs')) {
   const source = readFileSync(new URL(file, native), 'utf8')
-  for (const [, print] of source.matchAll(/\(\s*"(reboot_[a-z0-9_]+)"\s*,/g)) {
+  for (const [, print] of source.matchAll(/^\s*\(\s*"(reboot_[a-z0-9_]+)"\s*,/gm)) {
     assert(distinct.has(print) && !implemented.has(print), print)
     assert.equal(file, `${cards[print].type}.rs`, print)
     implemented.add(print)

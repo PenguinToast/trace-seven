@@ -154,6 +154,7 @@ pub(super) const ENFORCING_LOYALTY: Definition = Definition {
     trace: Some(&Trace::new(3, Key("Trash"), &[INSTALLED])),
     order_rule: Some(&Rule::Target(Pick {
         owner: None,
+        runner_first: true,
         ..Pick::trash(|t| {
             !t.faceup || t.card.faction.starts_with("neutral") || t.card.faction != t.runner_faction
         })

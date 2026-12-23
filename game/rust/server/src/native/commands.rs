@@ -465,5 +465,8 @@ pub(super) async fn dispatch(
         cluster.publish(&tx, &result).await?;
     }
     tx.commit().await?;
+    if op == "reportBug" {
+        account::mail::reports::committed();
+    }
     Ok(result)
 }

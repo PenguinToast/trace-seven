@@ -4,6 +4,68 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "capybara",
+        &Definition {
+            triggers: &[when(Event::BypassedRezzedIce,|g| {
+                let Some((_,id))=g.encountered else{return Decision::Done};
+                Decision::Choose(Choice {
+                    side:Side::Runner,
+                    prompt: Prompt::CardAndSource("Remove {1} from the game to derez {0}?",id),
+                    yes: Branch::new(Answer::Answer,|g| {
+                        let (ice,_) = g.context().encountered.ok_or("Missing bypassed ice")?;
+                        g.remove_from_game()?;
+                        g.queue(&[Effect::DerezTarget(ice)])
+                    }),
+                    no: Branch::new(Answer::Answer, |_|Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hermes",
+        &Definition {
+            board_target: Some(&crate::selection::BoardTarget {
+                side: Side::Corp,
+                filter: |p| !p.rezzed && !p.faceup,
+                action: crate::selection::BoardAction::ReturnToHq,
+                after_hq: false,
+                prompt: "Add an unrezzed card to HQ",
+                unavailable: "No eligible installed card",
+            }),
+            modifiers: &[Modifier::Memory(1)],
+            triggers: &[
+                on(Event::Scored,Effect::Runner(RunnerEffect::BoardTarget)),
+                on(Event::Stolen,Effect::Runner(RunnerEffect::BoardTarget)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "solidarity_badge",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                reads_stack: Some(|w| w.name == "start-window" && w.active == Side::Runner && w.power > 0),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            turn_limits: &[crate::limits::TurnLimit::new("Power gain", crate::limits::Usage::CorpCardTrashedByRunner)],
+            rewards: Some(crate::selection::Rewards {
+                prompt: Some("Spend 1 power counter?"),
+                options: &[
+                    crate::selection::Reward::decline(Some("decline")),
+                    crate::selection::Reward::power("draw", Key("Draw 1"), Effect::Draw(1)),
+                    crate::selection::Reward::power("untag", Key("Remove 1 tag"), Effect::RemoveTags(1)).if_tagged(),
+                ],
+            }),
+            reactions: &[Reaction::when(Event::TurnStarted, |g| g.power() > 0)],
+            triggers: &[
+                on(Event::FirstCorpCardTrashedByRunner, Effect::Runner(RunnerEffect::Power(1))),
+                on(Event::TurnStarted, Effect::Runner(RunnerEffect::Reward)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "the_wizards_chest",
         &Definition {
             timing: crate::eligibility::Timing {

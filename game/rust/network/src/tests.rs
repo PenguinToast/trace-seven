@@ -64,6 +64,13 @@ fn public_aliases_require_exact_origins_and_a_single_trusted_proxy_identity() {
     headers.insert("x-real-ip", "192.0.2.1".parse().unwrap());
     let admit = |h: &HeaderMap| net.admit(h, LOCAL, 4310);
     let origin = "https://second.example:8123";
+    assert_eq!(net.public_origins(), [TABLE, origin]);
+    assert!(
+        Network::parse("", "", "")
+            .unwrap()
+            .public_origins()
+            .is_empty()
+    );
     assert_eq!(admit(&headers).unwrap().origin, origin);
     headers.insert("origin", origin.parse().unwrap());
     assert!(admit(&headers).is_some());

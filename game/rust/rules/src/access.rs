@@ -20,6 +20,63 @@ fn breach(g: &mut Game, server: &str) {
 }
 
 #[test]
+fn leaving_a_private_rd_access_keeps_the_card_hidden_until_the_runner_reveals_it() {
+    let mut g = table();
+    let source = install(&mut g, "aeneas_informant");
+    let print = id("pad_campaign").unwrap();
+    g.corp.deck[0].id = print;
+    breach(&mut g, "rd");
+    g.apply(Action::Encounter(Choice::Leave)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, source);
+    let waiting = view::view(&g, Corp, &[]);
+    assert!(waiting.get("accessing").is_none());
+    assert!(waiting.get("prompt").is_none());
+    let credits = g.runner.credits;
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(decline.runner.credits, credits);
+    assert!(!decline.revealed.contains(&print));
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.credits, credits + 1);
+    assert!(g.revealed.contains(&print));
+}
+
+#[test]
+fn required_access_trash_only_removes_leave_if_the_runner_can_pay() {
+    let mut g = table();
+    install(&mut g, "neutralize_all_threats");
+    g.corp.deck[0].id = id("pad_campaign").unwrap();
+    breach(&mut g, "rd");
+    assert!(!g.actions().contains(&Action::Encounter(Choice::Leave)));
+    g.runner.credits = 0;
+    assert_eq!(g.actions(), [Action::Encounter(Choice::Leave)]);
+}
+
+#[test]
+fn delayed_access_credits_fund_the_first_private_steal_after_restore() {
+    let mut g = table();
+    let print = id("power_to_the_people").unwrap();
+    let p = &mut g.runner.hand[0];
+    p.id = print;
+    let play = Action::Play {
+        uid: p.uid,
+        cost: print.card().cost.unwrap_or_default(),
+    };
+    g.apply(play).unwrap();
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    g.runner.credits = 0;
+    g.corp.deck[0].id = id("bellona").unwrap();
+    let mut g = restore(&g);
+    breach(&mut g, "rd");
+    assert_eq!(g.runner.credits, 7);
+    assert!(g.actions().contains(&Action::Encounter(Choice::Steal)));
+    assert!(view::view(&g, Corp, &[]).get("accessing").is_none());
+    assert!(g.runner_state.delayed.is_empty());
+}
+
+#[test]
 fn bellona_blocks_an_unaffordable_steal_without_revealing_rd() {
     let mut g = table();
     g.corp.deck[0].id = id("bellona").unwrap();

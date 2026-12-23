@@ -54,7 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sockets = Arc::new(Sockets::new(network.public()));
     let listener = TcpListener::bind((network.host(), port)).await?;
     let local = listener.local_addr()?;
-    let mut worker = Worker::start(sockets.clone())?;
+    let mut worker = Worker::start(sockets.clone(), network.public_origins())?;
     let router = Arc::new(Router::new(
         worker.app.clone(),
         assets,

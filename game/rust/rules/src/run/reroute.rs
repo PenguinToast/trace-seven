@@ -1,0 +1,197 @@
+//! Redirection changes the attacked server immediately. Finish the current
+//! instruction (including any optional jack-out) before traversing again.
+use super::*;
+use Side::{Corp, Runner};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub(super) enum Arrival {
+    Approach,
+    Encounter,
+}
+
+fn redirect(g: &mut Game, server: &str, mode: Arrival) -> Result<()> {
+    let position = g.server(server).ok_or("Missing destination")?.ice.len();
+    let r = current(g)?;
+    if r.successful || r.phase == Window::RunEnd {
+        return Err("Cannot change the server of a completed run");
+    }
+    r.server = server.to_owned();
+    r.position = position;
+    r.redirecting = Some(mode);
+    r.moving = None;
+    r.early = None;
+    Ok(())
+}
+
+/// Revisit the installed copy, even if a nested install changed its position.
+pub(crate) fn reapproach(g: &mut Game, source: Uid, ice: Uid) -> Result<()> {
+    repeat(g, source, ice, true)
+}
+
+pub(crate) fn repeat(g: &mut Game, source: Uid, ice: Uid, named: bool) -> Result<()> {
+    let Some(r) = &g.run else { return Ok(()) };
+    let Some(index) = g
+        .server(&r.server)
+        .and_then(|s| s.ice.iter().position(|p| p.uid == ice))
+    else {
+        return Ok(());
+    };
+    let r = current(g)?;
+    r.position = index + 1;
+    r.redirecting = Some(Arrival::Approach);
+    r.moving = None;
+    r.early = None;
+    if !named || r.approached_ice {
+        g.effects(Corp, source, &[Effect::OfferJackOut { named }])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn redirect_outside(g: &mut Game, server: &str) -> Result<()> {
+    redirect(g, server, Arrival::Approach)
+}
+
+pub(crate) fn redirect_encounter(g: &mut Game, server: &str) -> Result<()> {
+    redirect(g, server, Arrival::Encounter)
+}
+
+pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
+    let r = active(g)?;
+    if g.server(&r.server).is_none() {
+        return finish(g);
+    }
+    if r.phase.name() == "encounter-ice" && r.phase != Window::LeaveEncounter {
+        // Redirecting a run is not passing the current ice. Encounter-end
+        // reactions still see the original ice and broken rows.
+        delayed::end_encounter(g)?;
+        crate::runner::after_break(g)?;
+        current(g)?.open(Window::Inward);
+        return Ok(());
+    }
+    let next = r
+        .position
+        .checked_sub(1)
+        .and_then(|index| g.server(&r.server)?.ice.get(index))
+        .map(|p| p.uid);
+    let mut boosts = std::mem::take(&mut current(g)?.boosts);
+    boosts.retain(|(uid, _)| breakers::long_pump(g, *uid));
+    g.side = Runner;
+    g.passed = false;
+    let r = current(g)?;
+    r.boosts = boosts;
+    r.subs.clear();
+    r.ice = None;
+    r.bypassed = None;
+    r.added_types.clear();
+    r.breaks.encounter_bonus.clear();
+    r.breaks.blocked = false;
+    r.weakened = 0;
+    r.zero_intrinsic = false;
+    r.open(Window::Inward);
+    if let (Some(Arrival::Encounter), Some(ice)) = (r.redirecting.take(), next) {
+        r.ice = Some(ice);
+        return encounter::enter(g);
+    }
+    advance(g, Window::Inward)
+}
+
+pub(crate) fn outside(g: &mut Game, target: trace7_cards::ice::Outside) -> Result<()> {
+    use trace7_cards::ice::Outside;
+    let Some(r) = g.run.as_ref().filter(|r| r.phase != Window::RunEnd) else {
+        return Ok(());
+    };
+    match target {
+        Outside::Same => {
+            let server = r.server.clone();
+            redirect_outside(g, &server)
+        }
+        Outside::Archives => redirect_outside(g, "archives"),
+        Outside::OtherArchives if r.server == "archives" => Ok(()),
+        Outside::OtherArchives => {
+            redirect_outside(g, "archives")?;
+            current(g)?.jack_until_encounter = true;
+            Ok(())
+        }
+    }
+}
+
+pub(crate) fn destinations(g: &Game, source: Uid, out: &mut Vec<Action>) {
+    use crate::corp_extra::orders::Choice::MoveTo;
+    out.extend(
+        g.servers
+            .iter()
+            .filter(|s| !s.ice.iter().any(|p| p.uid == source))
+            .map(|s| Action::CorpChoice(MoveTo(s.id.clone()))),
+    );
+}
+
+pub(crate) fn offer_move(g: &mut Game, source: Uid, effect: Effect) -> Result<()> {
+    if g.servers.len() > 1
+        && g.servers
+            .iter()
+            .any(|s| s.ice.iter().any(|p| p.uid == source))
+    {
+        g.ask(Corp, Corp, source, effect)?;
+    }
+    Ok(())
+}
+
+/// A fresh approach to the server encounters the innermost interceptor
+/// directly after all simultaneous approach abilities have resolved.
+pub(crate) fn intercept(g: &mut Game, uid: Uid) -> Result<()> {
+    let Some(r) = &g.run else { return Ok(()) };
+    if r.phase == Window::RunEnd || g.server(&r.server).is_none() {
+        return Ok(());
+    }
+    let server = r.server.clone();
+    let Some((s, i)) = g.servers.iter().enumerate().find_map(|(s, site)| {
+        site.ice
+            .iter()
+            .position(|p| p.uid == uid && p.rezzed)
+            .map(|i| (s, i))
+    }) else {
+        return Ok(());
+    };
+    let piece = g.servers[s].ice.remove(i);
+    g.server_mut(&server)
+        .ok_or("Missing destination")?
+        .ice
+        .insert(0, piece);
+    let r = current(g)?;
+    r.position = 1;
+    r.redirecting = Some(Arrival::Encounter);
+    r.moving = None;
+    r.early = None;
+    Ok(())
+}
+
+pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> Result<()> {
+    let Some((from, index)) = g
+        .servers
+        .iter()
+        .enumerate()
+        .find_map(|(i, s)| s.ice.iter().position(|p| p.uid == source).map(|j| (i, j)))
+    else {
+        return Ok(());
+    };
+    if trash {
+        before_paid_trash(g, source);
+    }
+    let p = g.servers[from].ice.remove(index);
+    let destination = g.server_mut(server).ok_or("Missing destination")?;
+    destination.ice.push(p);
+    let outside = destination.ice.len();
+    if let Some(r) = &mut g.run
+        && r.ice == Some(source)
+        && r.forced.is_empty()
+    {
+        // Unlike a redirection this still consumes a movement step, even
+        // after the outermost ice has trashed itself.
+        r.server = server.to_owned();
+        r.position = outside;
+    }
+    if trash {
+        g.trash(source)?;
+    }
+    Ok(())
+}

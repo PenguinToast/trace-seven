@@ -16,8 +16,8 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<(Value, boo
            ELSE coalesce((data->>'replayExpiresAt')::bigint>$3,true)
             AND data->>'replayExpired' IS DISTINCT FROM 'true' END FOR UPDATE", &[&id,&owner,&at],
     ).await? {
-        let (brief,_) = matches::profile_game(row.try_get(0)?,id,owner).map_err(|_|UNAVAILABLE)?;
-        return Ok((brief,true));
+        let game = matches::profile::Record::native(row.try_get(0)?,id,owner).map_err(|_|UNAVAILABLE)?;
+        return Ok((game.brief,true));
     }
     let row = tx
         .query_opt(

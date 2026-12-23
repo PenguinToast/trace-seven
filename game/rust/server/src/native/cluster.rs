@@ -45,6 +45,8 @@ pub(super) struct Change {
     publisher: Option<i32>,
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
     pub game: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expired_game: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub seats: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -81,9 +83,24 @@ impl Change {
         Some(change)
     }
 
+    pub(super) fn expired(id: &str) -> Self {
+        Self {
+            expired_game: Some(id.to_owned()),
+            rooms: true,
+            ..Self::default()
+        }
+    }
+
     fn parse(payload: &str, pid: i32) -> Option<Self> {
+        Self::from_payload(payload).filter(|change| change.publisher != Some(pid))
+    }
+
+    /// Apply the same routing checks on a standalone server as a listener.
+    pub(super) fn from_payload(payload: &str) -> Option<Self> {
         let mut change: Self = serde_json::from_str(payload).ok()?;
-        if change.publisher == Some(pid) {
+        if let Some(id) = &change.expired_game
+            && (!commands::valid_id(id) || !change.rooms || change.game.is_some())
+        {
             return None;
         }
         if let Some(id) = &change.game {
@@ -172,11 +189,22 @@ impl Cluster {
             }
         }
         if let Some(change) = Change::update(update, self.pid) {
-            let body = serde_json::to_string(&change).expect("serializable routing hint");
-            tx.query_one("SELECT pg_notify($1, $2)", &[&self.game, &body])
-                .await?;
+            self.publish_change(tx, &change).await?;
         }
         Ok(())
+    }
+
+    async fn publish_change(&self, tx: &Transaction<'_>, change: &Change) -> Result<(), Error> {
+        let body = serde_json::to_string(change).expect("serializable routing hint");
+        tx.query_one("SELECT pg_notify($1, $2)", &[&self.game, &body])
+            .await?;
+        Ok(())
+    }
+
+    pub(super) async fn expire(&self, tx: &Transaction<'_>, id: &str) -> Result<(), Error> {
+        let mut change = Change::expired(id);
+        change.publisher = Some(self.pid);
+        self.publish_change(tx, &change).await
     }
 
     pub(super) async fn announce(&self, notices: &[audience::Notice]) -> Result<(), Error> {

@@ -1,6 +1,90 @@
 use super::*;
 use trace7_cards::Subroutine;
 
+fn bidding_encounter(print: &str) -> Game {
+    let mut g = table();
+    install(&mut g, print);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    assert_eq!(g.side, Corp);
+    assert!(g.actions().contains(&Action::Bid(0)));
+    g
+}
+
+#[test]
+fn sealed_bids_resume_the_fired_subroutine_after_restoring_both_prompts() {
+    let mut g = table();
+    let ice = install(&mut g, "snowflake");
+    g.begin_recording();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    let fire = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Fired { .. }))
+        .unwrap()
+        .origin;
+    assert!(matches!(fire.cause, crate::Cause::Subroutine(card) if card.uid == ice));
+    let mut g = restore(&g);
+    g.apply(Action::Bid(2)).unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Bid(1)).unwrap();
+    let paid = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| {
+            matches!(entry.fact, crate::Occurrence::Credits(t) if t.is_payment())
+                .then_some(entry.origin)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(paid, [fire, fire]);
+}
+
+#[test]
+fn the_sealed_psi_bid_neither_spends_nor_changes_the_other_seats_menu() {
+    let mut a = bidding_encounter("snowflake");
+    let mut b = restore(&a);
+    let credits = (a.corp.credits, a.runner.credits);
+    a.apply(Action::Bid(2)).unwrap();
+    b.apply(Action::Bid(1)).unwrap();
+    let mut a = restore(&a);
+    assert_eq!(a.side, Runner);
+    assert_eq!((a.corp.credits, a.runner.credits), credits);
+    assert_eq!(
+        crate::view::view(&a, Runner, &a.actions()),
+        crate::view::view(&b, Runner, &b.actions())
+    );
+    a.apply(Action::Bid(1)).unwrap();
+    b.apply(Action::Bid(1)).unwrap();
+    assert_eq!(
+        (a.corp.credits, a.runner.credits),
+        (credits.0 - 2, credits.1 - 1)
+    );
+    assert_ne!(
+        a.run.as_ref().map(|r| r.phase),
+        b.run.as_ref().map(|r| r.phase)
+    );
+}
+
+#[test]
+fn trace_threshold_is_independent_of_beating_link() {
+    for (runner_bid, suffered) in [(0, 2), (5, 1)] {
+        let mut g = bidding_encounter("gemini");
+        let before = g.runner.hand.len();
+        g.apply(Action::Bid(3)).unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Bid(runner_bid)).unwrap();
+        assert_eq!(g.runner.hand.len() + suffered, before);
+    }
+}
+
 #[test]
 fn immune_ice_cannot_fund_a_replacement_but_a_free_install_can_cover_it() {
     let mut g = table();
@@ -82,8 +166,13 @@ fn a_tag_can_bypass_before_the_paid_window_and_prevent_all_rows() {
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     let mut accept = restore(&g);
+    accept.begin_recording();
     accept.apply(Action::Answer(true)).unwrap();
     assert_eq!(active(&accept).unwrap().bypassed, Some(ice));
+    assert!(!accept.activity().events.iter().any(|entry| matches!(
+        entry.fact,
+        crate::Occurrence::Fired { .. } | crate::Occurrence::Broken { .. }
+    )));
     assert_eq!(active(&accept).unwrap().phase, Window::Movement);
     assert_eq!(accept.runner.tags, 1);
     assert_eq!(accept.corp.credits, credits);
@@ -219,7 +308,19 @@ fn mandatory_rez_cost_is_not_waived_by_a_zero_credit_quote() {
     g.begin_rez(source, 0).unwrap();
     assert_eq!(g.actions(), [Action::Select(target)]);
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Select(target)).unwrap();
+    let flips = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|event| match event.fact {
+            crate::Occurrence::Derezzed { card, by: Corp } => Some((card.uid, None)),
+            crate::Occurrence::Rezzed { card, paid } => Some((card.uid, Some(paid))),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(flips, [(target, None), (source, Some(0))]);
     let ice = g.piece(target).unwrap();
     assert!(!ice.rezzed && ice.runner_seen);
     assert!(g.piece(source).unwrap().rezzed);

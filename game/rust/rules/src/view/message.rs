@@ -97,11 +97,29 @@ impl Message {
                 fields: json!({"key":key,"args":{"0":arg}}),
             },
             Text::Key(key) => msg(key),
+            Text::Plus(first, second) => super::abilities::plus(
+                Self::from_text(*first, source),
+                Self::from_text(*second, source),
+            ),
+            Text::Series(parts) => {
+                Self::series(parts.iter().map(|part| Self::from_text(*part, source)))
+                    .unwrap_or_else(|| msg(""))
+            }
             Text::Join(first, second) => {
                 Self::from_text(*first, source).join(" · ", Self::from_text(*second, source))
             }
+            Text::Separated(separator, first, second) => {
+                Self::from_text(*first, source).join(separator, Self::from_text(*second, source))
+            }
             Text::Spaced(first, second) => {
                 Self::from_text(*first, source).join(" ", Self::from_text(*second, source))
+            }
+            Text::Wrapped(key, arg) if key.contains("{credits}") => {
+                let credits = Self::from_text(*arg, source);
+                Message {
+                    text: key.replace("{credits}", &credits.text),
+                    fields: json!({"key":key,"args":{"credits":credits.fields}}),
+                }
             }
             Text::Wrapped(key, arg) => nested(key, Self::from_text(*arg, source)),
             Text::Nested(key, inner, arg) => {
@@ -126,6 +144,7 @@ impl Message {
                 fields: json!({"key":key,"args":{"0":a,"1":b}}),
             },
             Text::Alias(key) => nested(key, source.map_or_else(|| msg("this card"), alias)),
+            Text::Card(key, id) => nested(key, printed(id)),
             Text::Source(key) => nested(key, source.map_or_else(|| msg("this card"), printed)),
             Text::Signed(key, n) => {
                 let signed = format!("{n:+}");
@@ -143,14 +162,21 @@ impl Message {
         Self::series(parts.into_iter().map(|p| Self::from_text(p, Some(source))))
     }
 
-    pub fn series(mut parts: impl Iterator<Item = Self>) -> Option<Self> {
+    pub fn series(parts: impl Iterator<Item = Self>) -> Option<Self> {
+        Self::series_with(" · ", parts)
+    }
+    pub fn ice_types(mask: u8) -> Self {
+        Self::series_with(" + ", trace7_cards::ice::declared_types(mask).map(msg))
+            .unwrap_or_else(|| msg("Choose ice subtypes"))
+    }
+    fn series_with(separator: &str, mut parts: impl Iterator<Item = Self>) -> Option<Self> {
         let first = parts.next()?;
         let Some(second) = parts.next() else {
             return Some(first);
         };
-        let mut joined = first.join(" · ", second);
+        let mut joined = first.join(separator, second);
         for (i, part) in parts.enumerate() {
-            joined.text.push_str(" · ");
+            joined.text.push_str(separator);
             joined.text.push_str(&part.text);
             joined.fields["args"][(i + 2).to_string()] = part.fields;
         }

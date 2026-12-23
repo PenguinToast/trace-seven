@@ -70,6 +70,8 @@ pub enum Balance {
     Fixed(i16),
     Virus,
     IceProtecting(crate::Central),
+    Remotes,
+    RunnerLink,
 }
 
 #[derive(Clone, Copy)]
@@ -80,10 +82,26 @@ pub enum Spend {
         hq: bool,
     },
     Trash(trace7_catalog::PrintId),
+    InstalledTrash,
     Ordinary,
+    HostedAbility,
+    EncounterHostAbility(trace7_catalog::PrintId),
     Ability(trace7_catalog::PrintId),
     Install(trace7_catalog::PrintId),
+    CorpInstall {
+        card: trace7_catalog::PrintId,
+        here: bool,
+    },
+    Advance {
+        card: trace7_catalog::PrintId,
+        here: bool,
+    },
+    Rez {
+        card: trace7_catalog::PrintId,
+        here: bool,
+    },
     PlayEvent,
+    PlayRunEvent,
     Trace,
     RemoveTag,
 }

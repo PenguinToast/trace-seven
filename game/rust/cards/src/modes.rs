@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug)]
 pub enum Count {
     Fixed(u8),
+    /// Advance one slot per trigger. After the last, choose one and reset.
+    PowerCycle(&'static str),
     IcePassed {
         one: &'static str,
         many: &'static str,
@@ -38,6 +40,7 @@ impl Menu {
     pub fn limit(&self, passed: usize) -> usize {
         self.choices.len().min(match self.count {
             Count::Fixed(n) => usize::from(n),
+            Count::PowerCycle(_) => 1,
             Count::IcePassed { .. } => passed,
         })
     }
@@ -53,6 +56,7 @@ impl Menu {
 /// Stable names in checkpoints, independent of translated text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Key {
+    Slot(u8),
     Gain,
     Program,
     Charge,
@@ -64,6 +68,7 @@ pub enum Key {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Reward {
+    Instructions(u8, &'static [crate::Effect]),
     Gain(i16),
     Program,
     Charge,
@@ -75,6 +80,7 @@ pub enum Reward {
 impl Reward {
     pub const fn key(self) -> Key {
         match self {
+            Self::Instructions(index, _) => Key::Slot(index),
             Self::Gain(_) => Key::Gain,
             Self::Program => Key::Program,
             Self::Charge => Key::Charge,
@@ -88,6 +94,8 @@ impl Reward {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Label {
+    Combined(&'static str, &'static str),
+    CorpLoss(i16),
     Text(&'static str),
     Number(&'static str, i16),
 }

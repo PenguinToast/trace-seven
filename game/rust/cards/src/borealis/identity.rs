@@ -4,6 +4,35 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "ob_superheavy_logistics_extract_export_excel",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                filter: crate::orders::Filter::NonAgenda,
+                price: crate::orders::InstallPrice::Free,
+                after: Some(|_| Some(crate::orders::Benefit::WaiveRezCredits)),
+                ..crate::orders::Install::DEFAULT
+            })),
+            turn_limits: &[TurnLimit::new("Install and rez", Usage::Source)],
+            triggers: &[crate::on_print(Event::TrashedOwnRezzed, |print| {
+                Some(Effect::Corp(CorpEffect::Build(
+                    crate::orders::Build::OfferSearch(print.card().cost.unwrap_or(0) - 1),
+                )))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "issuaq_adaptics_sustaining_diversity",
+        &Definition {
+            modifiers: &[Modifier::GoalPerPower(-1)],
+            triggers: &[on(
+                Event::ScoredWithoutInstallOrAdvance,
+                Effect::Corp(CorpEffect::ChangePower(1)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "nyusha_sable_sintashta_symphonic_prodigy",
         &Definition {
             turn_limits: &[TurnLimit::new("Extra click on mark", Usage::SuccessfulMark)],
@@ -33,6 +62,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 owner: Some(Side::Corp),
                 optional: true,
                 remote_root: false,
+                runner_first: false,
                 eligible: |c| c.advanceable,
                 destination: crate::selection::Destination::Advance(|_| 1),
             })),

@@ -8,8 +8,9 @@ use crate::native::account;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
 use serde::de::DeserializeOwned;
+use serde_json::json;
 use sha2::Sha256;
-use tokio_postgres::types::Json;
+use tokio_postgres::{GenericClient, types::Json};
 use trace7_heist::{Attempt, Job, setup::Deal};
 
 pub(in crate::native) struct Opening {
@@ -30,10 +31,16 @@ fn game_seed(private: &str, id: &str) -> String {
 
 impl Match {
     pub(super) fn is_heist(&self) -> bool {
-        self.option("heistSeed").is_string()
+        self.option("heistSeed").is_string() || self.option("heistResult").is_object()
     }
 
     fn private_deal(&self) -> Result<&str> {
+        if self.option("heistResult").is_object() {
+            self.verify_result()?;
+            return self.option("heistResult")["package"]
+                .as_str()
+                .ok_or_else(|| ARCHIVE.into());
+        }
         let private = self.option("heistSeed").as_str().ok_or(ARCHIVE)?;
         if game_seed(private, &self.id) != self.seed {
             return Err(ARCHIVE.into());
@@ -62,17 +69,102 @@ impl Match {
     /// play for lobby listings and the settled head for debriefing.
     pub(super) fn add_heist(&self, brief: &mut Value, game: &super::ManualMatch) {
         if let Some(raid) = &game.trusted_game().heist {
-            // The Corp's plan stays hidden throughout the prep raids.
-            brief["shared"] = (raid.attempt().route.job == Job::Hq).into();
-            let mut h = raid.attempt().brief();
-            if self.winner.is_some() {
-                h["bonus"] = raid.attempt().bonus.into();
-            }
-            brief["heist"] = h;
-            if self.option("heistAbandoned") == true {
-                brief["heistAbandoned"] = true.into();
-            }
+            self.project_heist(brief, raid.attempt());
         }
+    }
+
+    fn abandoned(&self) -> bool {
+        self.option("heistAbandoned") == true || self.open_expired(now())
+    }
+
+    pub(super) fn project_heist(&self, brief: &mut Value, attempt: &Attempt) {
+        // The Corp's plan stays hidden throughout the prep raids.
+        brief["shared"] = (attempt.route.job == Job::Hq
+            && !self.replay_expired(now())
+            && !self.open_expired(now()))
+        .into();
+        let mut h = attempt.brief();
+        if self.winner.is_some() {
+            h["bonus"] = attempt.bonus.into();
+        }
+        brief["heist"] = h;
+        if self.abandoned() {
+            brief["heistAbandoned"] = true.into();
+        }
+    }
+
+    // A completed prep can still be redeemed after the replay expires.
+    // Bind only the typed route and (when needed) its next-deal key. No
+    // board, menu, private deck, or historical game frame survives.
+    fn result_mac(&self, route: &Value, package: &Value) -> Result<Hmac<Sha256>> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(super::signing_key()).expect("HMAC key");
+        mac.update(b"trace7/heist/result/v1\0");
+        let scope = (
+            &self.id,
+            self.owner(Side::Runner),
+            self.at,
+            self.branch,
+            self.winner,
+            &self.win_condition,
+            self.option("heistAbandoned") == true,
+            route,
+            package,
+        );
+        mac.update(&serde_json::to_vec(&scope).map_err(|_| ARCHIVE)?);
+        Ok(mac)
+    }
+
+    fn verify_result(&self) -> Result<()> {
+        let h = self.option("heistResult");
+        let signature = URL_SAFE_NO_PAD
+            .decode(h["signature"].as_str().ok_or(ARCHIVE)?)
+            .map_err(|_| ARCHIVE)?;
+        self.result_mac(&h["route"], &h["package"])?
+            .verify_slice(&signature)
+            .map_err(|_| ARCHIVE.into())
+    }
+
+    pub(super) async fn attempt(&self, db: &(impl GenericClient + Sync)) -> Result<Attempt> {
+        if self.option("heistResult").is_object() {
+            self.verify_result()?;
+            return serde_json::from_value(self.option("heistResult")["route"].clone())
+                .map_err(|_| ARCHIVE.into());
+        }
+        self.private_deal()?;
+        let revision = if self.winner.is_some() { self.head } else { 0 };
+        let (game, _) = self.position(db, revision).await?;
+        Ok(game
+            .trusted_game()
+            .heist
+            .as_ref()
+            .ok_or(ARCHIVE)?
+            .attempt()
+            .clone())
+    }
+
+    pub(super) async fn retain_heist(&mut self, tx: &Transaction<'_>) -> Result<()> {
+        let attempt = self.attempt(tx).await?;
+        self.save_result(&attempt)
+    }
+
+    fn save_result(&mut self, attempt: &Attempt) -> Result<()> {
+        let mut h = json!({"route":attempt});
+        if self.winner.is_none() {
+            self.settings.insert("heistAbandoned".into(), true.into());
+        } else if !self.abandoned() && !self.ended(attempt) {
+            h["package"] = self.private_deal()?.into();
+        }
+        self.sign_result(h)
+    }
+
+    fn sign_result(&mut self, mut h: Value) -> Result<()> {
+        let signature = self
+            .result_mac(&h["route"], &h["package"])?
+            .finalize()
+            .into_bytes();
+        h["signature"] = URL_SAFE_NO_PAD.encode(signature).into();
+        self.settings.insert("heistResult".into(), h);
+        Ok(())
     }
 }
 
@@ -81,7 +173,7 @@ async fn latest(tx: &Transaction<'_>, owner: &str) -> Result<Option<Match>> {
     let row = tx
         .query_opt(
             "SELECT data FROM native_matches WHERE owners @> ARRAY[$1::text]
-         AND data ? 'heistSeed' AND data#>>'{seats,runner,owner}'=$1
+         AND (data ? 'heistSeed' OR data ? 'heistResult') AND data#>>'{seats,runner,owner}'=$1
          AND COALESCE((data->>'guestExpiresAt')::bigint > $2,true)
          ORDER BY (data->>'at')::bigint DESC,id DESC LIMIT 1 FOR UPDATE",
             &[&owner, &(now() as i64)],
@@ -94,17 +186,19 @@ async fn latest(tx: &Transaction<'_>, owner: &str) -> Result<Option<Match>> {
     {
         return Err(INVALID.into());
     }
-    m.private_deal()?;
+    if m.option("heistResult").is_null() {
+        m.private_deal()?;
+    }
     Ok(Some(m))
 }
 
-pub(super) async fn check_abandon(
+pub(super) async fn abandon_expired(
     tx: &Transaction<'_>,
     owner: &str,
     id: &str,
     p: &Value,
-) -> Result<()> {
-    let m = latest(tx, owner)
+) -> Result<bool> {
+    let mut m = latest(tx, owner)
         .await?
         .filter(|m| m.id == id)
         .ok_or("This is no longer your current heist.")?;
@@ -115,16 +209,24 @@ pub(super) async fn check_abandon(
     {
         return Err(STALE.into());
     }
-    if m.option("heistAbandoned") == true {
+    if m.abandoned() {
         return Err("This heist has already ended.".into());
     }
-    if m.winner.is_some() {
-        let (game, _) = m.position(tx, m.head).await?;
-        if m.ended(game.trusted_game().heist.as_ref().ok_or(ARCHIVE)?.attempt()) {
-            return Err("This heist has already ended.".into());
-        }
+    if m.winner.is_some() && m.ended(&m.attempt(tx).await?) {
+        return Err("This heist has already ended.".into());
     }
-    Ok(())
+    if !m.replay_expired(now()) {
+        return Ok(false);
+    }
+    // A final branch no longer grants access to its recording. Change
+    // only the progression state under the same latest-attempt lock.
+    m.settings.insert("heistAbandoned".into(), true.into());
+    if let Some(mut h) = m.settings.remove("heistResult") {
+        h.as_object_mut().ok_or(ARCHIVE)?.remove("package");
+        m.sign_result(h)?;
+    }
+    m.persist(tx).await?;
+    Ok(true)
 }
 
 fn optional<T: DeserializeOwned>(p: &Value, key: &str, message: &str) -> Result<Option<T>> {
@@ -205,9 +307,7 @@ pub(in crate::native) async fn prepare(
         .as_ref()
         .map_or_else(now, |m| now().max(m.at.saturating_add(1)));
     let previous = if let Some(m) = last.as_ref() {
-        let (game, _) = m.position(tx, m.head).await?;
-        let raid = game.trusted_game().heist.as_ref().ok_or(ARCHIVE)?;
-        Some((m, raid.attempt().clone()))
+        Some((m, m.attempt(tx).await?))
     } else {
         None
     };
@@ -215,7 +315,6 @@ pub(in crate::native) async fn prepare(
         let (m, prev) = previous
             .filter(|(m, _)| m.id == *id)
             .ok_or("Open the latest job to continue this heist.")?;
-        m.check_recording()?;
         (next(m, prev, p)?, m.private_deal()?.to_owned())
     } else {
         let private = random::<32>()?;
@@ -223,7 +322,7 @@ pub(in crate::native) async fn prepare(
         let h = account::heist::entry(p, last_corp, &private)?;
         if let Some((m, prev)) = previous {
             let old = prev.route.attempt;
-            let allowed = if m.option("heistAbandoned") == true {
+            let allowed = if m.abandoned() {
                 h.route.attempt >= old
             } else {
                 m.ended(&prev) && h.route.attempt > old
@@ -241,4 +340,38 @@ pub(in crate::native) async fn prepare(
         at,
         private,
     })
+}
+
+#[test]
+fn expired_prep_remains_redeemable_only_with_original_owner_and_attempt() {
+    use crate::native::KEY;
+    KEY.get_or_init(|| [42; 32]);
+    let key = "secret-deal";
+    let request = json!({"edition":trace7_heist::EDITION,"job":"warehouse","attempt":1,
+        "security":1,"signature":"docklands_pass"});
+    let attempt = account::heist::entry(&request, None, key).unwrap();
+    let mut m: Match = serde_json::from_value(json!({
+        "id":"prep","seed":game_seed(key,"prep"),"title":"Heist","revision":10,"branch":0,
+        "at":1,"head":10,"score":{},"winner":"runner","winCondition":"points",
+        "seats":{"runner":{"owner":"player"},"corp":{"owner":"AI"}},
+        "heistSeed":key,"replayExpiresAt":2
+    }))
+    .unwrap();
+    m.save_result(&attempt).unwrap();
+    m.settings.remove("heistSeed");
+    m.seed.clear();
+    // Simulate persistent JSONB key ordering and the lack of a board.
+    let mut m: Match = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
+    assert!(m.check_recording().is_err());
+    assert_eq!(m.private_deal().unwrap(), key);
+    let mut b = m.brief(Side::Runner);
+    m.project_heist(&mut b, &attempt);
+    assert_eq!(b["heist"]["job"], "warehouse");
+    assert!(!b.to_string().contains(key));
+    assert_eq!(b["shared"], false);
+    m.seats["runner"]["owner"] = "different".into();
+    assert!(m.verify_result().is_err());
+    m.seats["runner"]["owner"] = "player".into();
+    m.settings.get_mut("heistResult").unwrap()["route"]["bonus"] = true.into();
+    assert!(m.verify_result().is_err());
 }

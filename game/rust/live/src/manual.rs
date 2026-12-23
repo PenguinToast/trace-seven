@@ -1,13 +1,16 @@
 //! Admission, choice ownership and persistence for the production rules.
 //! The server authenticates a requested seat before asking for a projection.
 use serde_json::{Value, value::RawValue};
-pub use trace7_rules::run::breaker;
+pub use trace7_rules::run::{ArchiveOffer, ArchiveTool, Choice as RunChoice, breaker};
 pub use trace7_rules::view;
 pub use trace7_rules::{
-    Action, Card, Game, Kind, Phase, PrintId, Side, TriggerPlan, card, cards, id, priority,
+    Action, Card, Game, Kind, Phase, Piece, PrintId, Side, TriggerPlan, card, cards, id, priority,
     runner::printed_cost, view::ability_terms,
 };
-pub use trace7_rules::{Activity, Occurrence, Pool, Transaction};
+pub use trace7_rules::{
+    Activity, Cause, CounterKind, DamageType, JournalEntry, Location, Occurrence, Origin, Pool,
+    Rule, ScoreExit, Source, Transaction,
+};
 use trace7_rules::{Deck, definition};
 
 /// Read-only balances for seat-visible prices. Payment and eligible sources
@@ -95,7 +98,11 @@ impl ManualMatch {
     }
 
     pub fn from_decks(seed: &str, bytes: &[u8]) -> Result<Self, String> {
-        Ok(Self::opened(Game::new(seed, Self::parse_pair(bytes)?)?))
+        Ok(Self::opened(Game::recorded_deal(
+            seed,
+            Self::parse_pair(bytes)?,
+            None,
+        )?))
     }
 
     fn opened(game: Game) -> Self {
@@ -222,16 +229,18 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        if self.game.revealed.is_empty() && self.game.corp_look.is_empty() {
+        if self.game.revealed.is_empty() && self.game.looks.iter().all(Vec::is_empty) {
             return self.apply(seat, generation, index);
         }
         let mut revealed = std::mem::take(&mut self.game.revealed);
-        let mut private = std::mem::take(&mut self.game.corp_look);
+        let mut private = std::mem::take(&mut self.game.looks);
         let result = self.apply(seat, generation, index);
         revealed.append(&mut self.game.revealed);
         self.game.revealed = revealed;
-        private.append(&mut self.game.corp_look);
-        self.game.corp_look = private;
+        for (prior, next) in private.iter_mut().zip(&mut self.game.looks) {
+            prior.append(next);
+        }
+        self.game.looks = private;
         result
     }
 
@@ -256,6 +265,13 @@ impl ManualMatch {
     }
     pub fn combine(&mut self) -> Result<(), &'static str> {
         self.game.combine()?;
+        self.menu = self.game.actions();
+        Ok(())
+    }
+    /// Split a combined menu at the current revision. Any pass that
+    /// follows must use normal turn order and the newly issued menu.
+    pub fn reopen_response(&mut self, side: Side) -> Result<(), &'static str> {
+        self.game.reopen_response(side)?;
         self.menu = self.game.actions();
         Ok(())
     }
@@ -335,6 +351,25 @@ impl ManualMatch {
     }
 
     pub fn apply(&mut self, seat: Side, generation: u64, index: usize) -> Result<(), &'static str> {
+        self.apply_selected(seat, generation, index, Game::apply_and_offer)
+    }
+
+    pub fn apply_reverse_groups(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+    ) -> Result<(), &'static str> {
+        self.apply_selected(seat, generation, index, Game::apply_reverse_groups)
+    }
+
+    fn apply_selected(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+        execute: impl FnOnce(&mut Game, Action) -> Result<Vec<Action>, &'static str>,
+    ) -> Result<(), &'static str> {
         if self.game.side != seat || self.revision != generation {
             return Err("Invalid or stale input");
         }
@@ -343,7 +378,7 @@ impl ManualMatch {
             .get(index)
             .ok_or("Invalid or stale input")?
             .clone();
-        self.menu = self.game.apply_and_offer(action)?;
+        self.menu = execute(&mut self.game, action)?;
         self.revision = self.game.generation;
         Ok(())
     }
@@ -413,7 +448,8 @@ mod tests {
         m.apply(Side::Runner, 1, 0).unwrap();
         let revealed = id("hedge_fund").unwrap();
         m.game.revealed.push(revealed);
-        m.game.corp_look.push(revealed);
+        m.game.looks[Side::Corp as usize].push((Side::Corp, revealed));
+        m.game.looks[Side::Runner as usize].push((Side::Runner, revealed));
         for side in [Side::Corp, Side::Runner] {
             let pass = m
                 .menu(side)
@@ -422,13 +458,17 @@ mod tests {
                 .unwrap();
             m.apply_automatic(side, m.revision(), pass).unwrap();
             assert_eq!(m.game.revealed, [revealed]);
-            assert_eq!(m.game.corp_look, [revealed]);
+            assert_eq!(m.game.looks[Side::Corp as usize], [(Side::Corp, revealed)]);
+            assert_eq!(
+                m.game.looks[Side::Runner as usize],
+                [(Side::Runner, revealed)]
+            );
         }
         m.combine().unwrap();
         let credit = m.menu.iter().position(|a| *a == Action::Credit).unwrap();
         m.apply(Side::Corp, m.revision(), credit).unwrap();
         assert!(m.game.revealed.is_empty());
-        assert!(m.game.corp_look.is_empty());
+        assert!(m.game.looks.iter().all(Vec::is_empty));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 // --strict also fails on unsupported card definitions and position fields.
 // --community runs only the published-edition access and play check.
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +13,7 @@ import { puzzleChoice } from '../puzzles/moves.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { getPuzzleStats } from '../server/puzzleStats.ts'
 import { localServer, testDB } from '../tests/server/testServer.ts'
+import { start, move as referenceMove } from '../tests/puzzles/play.ts'
 import { soloSession } from './soloSession.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
@@ -54,7 +56,16 @@ async function solve(db, solver, match, p) {
   assert.equal(demo.perspective, p.side)
   assert.equal(demo.views.at(-1).winner, p.side)
   assert.deepEqual(await watch(solver), opening)
-  await play(solver, match, p)
+  // The server chooses among authored opponent replies for a fresh
+  // attempt. Verify the corresponding published solution before playing it.
+  let solution = p
+  if (p.alternatives?.length) {
+    const tape = await solver.send('puzzleSolution', { match, formatVersion: 3 })
+    const moves = tape.steps.slice(1).map(step => step.move).filter(move => move.actor === p.side)
+    solution = [p, ...p.alternatives].find(line => isDeepStrictEqual(line.moves, moves))
+    assert.ok(solution, p.id + ' demonstration must match a published line')
+  }
+  await play(solver, match, { ...p, moves: solution.moves })
   const final = await watch(solver)
   assert.equal(final.brief.winner, p.side)
   assert.equal(final.brief.solved, true)
@@ -76,11 +87,34 @@ async function solve(db, solver, match, p) {
   assert.equal((await counts()).rewinds, 1)
 }
 
+// Some rule values are private to the engine. Rebuild the authored
+// prefix in TypeScript and compare the entire offered menu before mapping
+// those values to the native signed choices. Never parse translated text.
+function playbackModes(p, index, view) {
+  const reference = start(p)
+  const lookup = key => reference.playbackMode(p.side, key)
+  for (const step of p.moves.slice(0, index)) {
+    const { action, plan } = puzzleChoice(reference.project(p.side), step, p.id, lookup)
+    assert.equal(plan, undefined, 'reference prefix needs a planned move')
+    referenceMove(reference, a => a.key === action.key)
+  }
+  const options = reference.project(p.side).actions
+  const fields = a => [a.kind, a.id, a.mode, a.labelMessage]
+  assert.deepEqual(view.actions.map(fields), options.map(fields), p.id + ' playback menu')
+  const modes = new Map(view.actions.map((a, i) => [a.key, lookup(options[i].key)]))
+  return key => modes.get(key)
+}
+
 async function play(solver, match, p) {
   const { watch, stamp } = soloSession(match)
-  for (const step of p.moves) {
+  for (const [index, step] of p.moves.entries()) {
     const current = await watch(solver)
-    const { action, plan } = puzzleChoice(current.view, step, p.id)
+    const stage = p.id + ' move ' + (index + 1) + ' (' + step.kind + ')'
+    assert.equal(current.brief.winner, undefined, stage + ' already ended')
+    assert.equal(current.view.decision, p.side, stage + ' wrong seat')
+    const modes = step.kind === 'choice' && step.mode && !current.view.actions.some(a => a.mode === step.mode)
+      ? playbackModes(p, index, current.view) : undefined
+    const { action, plan } = puzzleChoice(current.view, step, stage, modes)
     const key = (plan?.breakPlan ? 'break/' : '') + action.key
     await solver.send('move', { ...stamp(current), key, ...plan })
   }

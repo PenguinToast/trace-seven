@@ -2,6 +2,7 @@
 //! split the original instruction waits, including any queued subroutines.
 //! Rejecting a stale payment never partially spends a click or a credit.
 mod accounts;
+pub(crate) mod corp;
 use super::{Action, Game, Result, Side::Runner, Uid, definition, run::Choice};
 pub(crate) use accounts::{Account, Source};
 use accounts::{Purpose, accounts, suggest};
@@ -10,6 +11,79 @@ use std::collections::HashMap;
 use trace7_cards::{Cost, Effect, behavior::Decision};
 
 const INVALID: &str = "Invalid payment";
+
+impl Game {
+    /// Capture the exact copy and balance before a spent-credit reaction
+    /// can empty, move, or trash the bank.
+    fn debit_bank(&mut self, uid: Uid, n: i16) -> Result<(crate::Source, i16)> {
+        let p = self.piece_mut(uid).ok_or(INVALID)?;
+        p.spend_hosted_credits(n)?;
+        Ok((crate::Source::from(&*p), p.credits))
+    }
+
+    fn pay_hosted(&mut self, side: crate::Side, uid: Uid, n: i16) -> Result<()> {
+        let (card, remaining) = self.debit_bank(uid, n)?;
+        self.record_payment(side, crate::Pool::Hosted { card, remaining }, n);
+        Ok(())
+    }
+
+    pub(crate) fn collect_credits(&mut self, side: crate::Side, uid: Uid, n: i16) -> Result<()> {
+        let (card, remaining) = self.debit_bank(uid, n)?;
+        self.card_income(uid, side, n, crate::Pool::Payout { card, remaining })
+    }
+
+    pub(crate) fn add_hosted_credits(&mut self, uid: Uid, n: i16) -> Result<()> {
+        let p = self.piece_mut(uid).ok_or(INVALID)?;
+        if n < 0 {
+            return Err(INVALID);
+        }
+        if n > 0 {
+            let remaining = p.credits.checked_add(n).ok_or("Hosted credit limit")?;
+            p.credits = remaining;
+            let source = crate::Source::from(&*p);
+            self.record_counter(source, crate::CounterKind::Credits, n, remaining);
+        }
+        Ok(())
+    }
+
+    /// Refresh only the shortfall. A larger existing balance is retained
+    /// when the printed recurring amount falls between turns.
+    pub(crate) fn refill_targets(&self) -> impl Iterator<Item = &crate::Piece> {
+        super::runner::active(self)
+            .chain(self.corp_sources().filter(|p| p.id.card().side.is_corp()))
+            .chain(
+                self.servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .filter(|p| p.rezzed),
+            )
+            .filter(|p| {
+                let Some(amount) = crate::definition(p.id).and_then(|d| d.recurring_credits())
+                else {
+                    return false;
+                };
+                // A rising variable allowance (e.g. more virus counters) is
+                // not itself a spend. Only a paid unit can be restored.
+                !self.suppressed(p.uid)
+                    && (matches!(amount, trace7_cards::bonuses::Balance::Fixed(_))
+                        || p.credit_spent > 0)
+                    && p.credits < crate::bonus::refill(self, p, amount)
+            })
+    }
+
+    pub(crate) fn refill_hosted_credits(&mut self, uid: Uid, balance: i16) {
+        if let Some(p) = self.piece_mut(uid) {
+            p.credit_spent = 0;
+            if p.credits >= balance {
+                return;
+            }
+            let delta = balance - p.credits;
+            p.credits = balance;
+            let source = crate::Source::from(&*p);
+            self.record_counter(source, crate::CounterKind::Credits, delta, balance);
+        }
+    }
+}
 
 fn available(g: &Game, purpose: Purpose) -> i16 {
     accounts(g, purpose).fold(0i16, |n, a| n.saturating_add(a.total))
@@ -42,21 +116,29 @@ pub fn install(g: &Game, id: crate::PrintId) -> i16 {
     available(g, Purpose::Install(id))
 }
 pub(crate) fn install_credit(g: &Game, p: &crate::Piece, id: crate::PrintId) -> i16 {
-    Account::card(
-        p,
-        Purpose::Install(id),
-        None,
-        g.run.as_ref().map(|r| r.server.as_str()),
-        g.run.as_ref().is_some_and(|r| r.successful),
-    )
-    .map_or(0, |a| a.total)
+    Account::card(g, p, Purpose::Install(id), None).map_or(0, |a| a.total)
 }
 
-pub fn event(g: &Game) -> i16 {
-    available(g, Purpose::PlayEvent)
+fn event_purpose(id: crate::PrintId) -> Purpose {
+    if id.card().has_subtype("run") {
+        Purpose::PlayRunEvent
+    } else {
+        Purpose::PlayEvent
+    }
 }
-pub fn event_pay(g: &mut Game, n: i16) -> Result<()> {
-    charge(g, Purpose::PlayEvent, n)
+
+pub fn event(g: &Game, id: crate::PrintId) -> i16 {
+    available(g, event_purpose(id))
+}
+pub fn event_pay(g: &mut Game, id: crate::PrintId, n: i16) -> Result<()> {
+    charge(g, event_purpose(id), n)
+}
+
+/// Payment demanded by a Corp instruction or the additional cost to steal.
+pub(crate) fn demand(g: &mut Game, n: i16) -> Result<()> {
+    debit(g, n)?;
+    g.corp_demand(n);
+    Ok(())
 }
 
 pub fn debit(g: &mut Game, n: i16) -> Result<()> {
@@ -76,6 +158,11 @@ pub fn install_pay(g: &mut Game, id: crate::PrintId, n: i16) -> Result<()> {
 }
 
 fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
+    if let Some(crate::runner::Pending::CombinedPump { source, fee, .. }) = g.runner_pending
+        && let Action::Runner(crate::runner::Choice::Amount(n)) = *action
+    {
+        return Some((Purpose::Ability(source), n.saturating_add(fee)));
+    }
     if let Some(pending) = &g.prevention {
         return pending
             .price(g, action)
@@ -84,8 +171,14 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
     if let Some(n) = super::run::fees::amount(g, action) {
         return Some((Purpose::Ordinary, n));
     }
+    if *action == Action::Answer(true)
+        && g.phase == crate::Phase::Run
+        && let Some(crate::run::Window::RootFee { price, .. }) = g.run.as_ref().map(|r| r.phase)
+    {
+        return Some((Purpose::Ordinary, price));
+    }
     if *action == Action::RemoveTag {
-        return Some((Purpose::RemoveTag, 2));
+        return Some((Purpose::RemoveTag, g.remove_tag_price()));
     }
     if let Some((uid, n)) = super::run::stealth_cost(g, action) {
         return Some((Purpose::Stealth(uid), n));
@@ -99,14 +192,39 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
         return Some((Purpose::Ability(uid), n));
     }
     match *action {
+        Action::Bid(n) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Psi(_))) => {
+            Some((Purpose::Ordinary, n))
+        }
         Action::Bid(n) => Some((Purpose::Trace, n)),
-        Action::Play { cost, .. } if g.side == Runner => Some((Purpose::PlayEvent, cost)),
+        Action::Play { uid, cost } if g.side == Runner => {
+            Some((event_purpose(g.piece(uid)?.id), cost))
+        }
         Action::Encounter(
             Choice::FullBreak { uid, cost, .. }
             | Choice::Pump { uid, cost, .. }
             | Choice::Break { uid, cost, .. }
-            | Choice::Alternate { uid, cost },
+            | Choice::HostAccess { uid, cost }
+            | Choice::Alternate { uid, cost }
+            | Choice::PerRow { uid, cost, .. },
         ) => Some((Purpose::Ability(uid), cost)),
+        Action::Encounter(Choice::Granted { uid, from, grant }) => {
+            let (cost, stealth) = grant.payment(g, from)?;
+            Some((
+                if stealth {
+                    Purpose::Stealth(uid)
+                } else {
+                    Purpose::Ability(uid)
+                },
+                cost,
+            ))
+        }
+        Action::Encounter(Choice::Interface(uid)) => {
+            let price = g.manual_interface(uid, false)?;
+            if !matches!(price.cost, trace7_cards::ice::InterfaceCost::Credits(_)) {
+                return None;
+            }
+            Some((Purpose::Ability(uid), g.interface_fee(price, false)))
+        }
         Action::Encounter(Choice::CreditBreak(cost) | Choice::Pay(cost)) => {
             Some((Purpose::Ordinary, cost))
         }
@@ -116,15 +234,32 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
             Some((Purpose::Ordinary, g.steal_fee(agenda)))
         }
         Action::Ability { uid, index } => {
-            match definition(g.piece(uid)?.id)?.abilities.get(index)?.cost {
+            let ability = definition(g.piece(uid)?.id)?.abilities.get(index)?;
+            // Swaps commit their payment only after a physical target is chosen.
+            if ability.swap_target().is_some() || ability.rehost_price().is_some() {
+                return None;
+            }
+            match ability.cost {
                 Cost::Pay(cost) | Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
+                Cost::ClickThenPay(cost) if g.side == Runner => Some((Purpose::Ability(uid), cost)),
                 Cost::ClickAndPay(cost) => Some((Purpose::Ordinary, cost)),
                 Cost::Stealth(cost) => Some((Purpose::Stealth(uid), cost)),
                 _ => None,
             }
         }
+        Action::Select(_) if g.side == Runner => {
+            let Effect::Inspect(trace7_cards::selection::Inspection::Save { price, .. }) =
+                g.prompt?.effect
+            else {
+                return None;
+            };
+            Some((Purpose::Ordinary, price))
+        }
         Action::Answer(yes) => {
             let prompt = g.prompt?;
+            if yes && let Effect::ExtraAccessForHost { cost, .. } = prompt.effect {
+                return Some((Purpose::Ability(prompt.source), cost));
+            }
             let Effect::Resolve(event) = prompt.effect else {
                 return None;
             };
@@ -149,6 +284,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
 enum Resume {
     Action(Action),
     Debit,
+    Corp(Box<corp::Bill>, crate::Side),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -170,13 +306,23 @@ impl Pending {
         )
     }
 
+    pub(crate) fn corp_source(&self) -> Option<Uid> {
+        match &self.resume {
+            Resume::Corp(bill, _) => Some(bill.source()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn reason(&self) -> &'static str {
+        if let Resume::Corp(bill, _) = &self.resume {
+            return bill.reason();
+        }
         if self.is_steal() {
             return "Steal cost";
         }
         match self.purpose {
             Purpose::Install(_) => "Install",
-            Purpose::PlayEvent => "Play",
+            Purpose::PlayEvent | Purpose::PlayRunEvent => "Play",
             Purpose::Trash => "Trash",
             _ => "Payment",
         }
@@ -193,6 +339,9 @@ impl Pending {
         account: Account,
         suggested: &[i16],
     ) -> Vec<crate::PrintId> {
+        if matches!(self.resume, Resume::Corp(..)) {
+            return Vec::new();
+        }
         let split = self.assigned.iter().chain(suggested).copied();
         let mut rewards = Vec::new();
         for id in accounts::missed_rewards(g, account, &self.sources, split) {
@@ -258,13 +407,21 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> bool {
 }
 
 pub(crate) fn mandatory(g: &mut Game, cost: i16) -> Result<()> {
+    mandatory_for(g, Purpose::Ordinary, cost)
+}
+
+pub(crate) fn ability_balance(g: &mut Game, source: Uid, cost: i16) -> Result<()> {
+    mandatory_for(g, Purpose::Ability(source), cost)
+}
+
+fn mandatory_for(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     if g.side != Runner || g.funding.is_some() {
         return Err(INVALID);
     }
-    if review(g, Purpose::Ordinary, cost, None) {
+    if review(g, purpose, cost, None) {
         return Ok(());
     }
-    debit(g, cost)
+    charge(g, purpose, cost)
 }
 
 // Selection happens before programs are trashed. The same accounts must be
@@ -318,14 +475,19 @@ fn review(g: &mut Game, purpose: Purpose, cost: i16, action: Option<&Action>) ->
 
 pub(crate) fn resume(g: &mut Game, amount: i16) -> Result<()> {
     let mut pending = g.funding.take().ok_or(INVALID)?;
-    let action = match &pending.resume {
-        Resume::Action(action) => Some(action),
-        Resume::Debit => None,
+    let live = match &pending.resume {
+        Resume::Corp(bill, _) => bill.valid(g, &pending.sources),
+        resume => {
+            let action = match resume {
+                Resume::Action(action) => Some(action),
+                _ => None,
+            };
+            g.side == Runner
+                && surviving_accounts(g, pending.purpose, action)
+                    .eq(pending.sources.iter().copied())
+        }
     };
-    if g.side != Runner
-        || !pending.bounds().contains(&amount)
-        || !surviving_accounts(g, pending.purpose, action).eq(pending.sources.iter().copied())
-    {
+    if !live || !pending.bounds().contains(&amount) {
         return Err(INVALID);
     }
     if let Resume::Action(action) = &pending.resume
@@ -356,10 +518,17 @@ pub(crate) fn resume(g: &mut Game, amount: i16) -> Result<()> {
     let resume = pending.resume.clone();
     let cost = pending.cost;
     pending.assigned.resize(pending.sources.len(), 0);
-    g.funding = Some(pending);
     match resume {
-        Resume::Action(action) => g.advance(action)?,
-        Resume::Debit => debit(g, cost)?,
+        Resume::Corp(bill, side) => return bill.finish(g, &pending, side),
+        Resume::Action(action) => {
+            g.funding = Some(pending);
+            g.advance(action)?;
+        }
+        Resume::Debit => {
+            let purpose = pending.purpose;
+            g.funding = Some(pending);
+            charge(g, purpose, cost)?;
+        }
     }
     if g.funding.is_some() {
         return Err("Payment did not settle");
@@ -371,8 +540,16 @@ pub(crate) fn resume(g: &mut Game, amount: i16) -> Result<()> {
 }
 
 fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
+    paid_with_stealth(g, purpose, cost).map(|_| ())
+}
+
+pub(crate) fn pay_and_check_stealth(g: &mut Game, uid: Uid, price: i16) -> Result<bool> {
+    paid_with_stealth(g, Purpose::Ability(uid), price)
+}
+
+fn paid_with_stealth(g: &mut Game, purpose: Purpose, cost: i16) -> Result<bool> {
     if cost == 0 {
-        return Ok(());
+        return Ok(false);
     }
     if cost < 0 || accounts::blocked(g) {
         return Err(INVALID);
@@ -395,7 +572,8 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
             r.credits -= paid;
             g.record_payment(Runner, crate::Pool::Run, paid);
         }
-        return g.pay(Runner, cost - paid);
+        g.pay(Runner, cost - paid)?;
+        return Ok(false);
     }
     let sources = accounts(g, purpose).collect::<Vec<_>>();
     let used = match &g.funding {
@@ -416,6 +594,7 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     }
     g.funding = None;
     let mut emptied = Vec::new();
+    let mut stealth = false;
     let mut companion = false;
     let mut installed = false;
     for (a, n) in sources.into_iter().zip(used) {
@@ -429,23 +608,34 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
             }
             Source::Pool => g.pay(Runner, n)?,
             Source::Card(uid) => {
+                stealth |= a.stealth;
                 companion |= a.companion;
                 installed |= a.installed(g);
-                g.piece_mut(uid).ok_or(INVALID)?.spend_hosted_credits(n)?;
-                g.record_payment(Runner, crate::Pool::Hosted, n);
+                g.pay_hosted(Runner, uid, n)?;
+                if g.piece(uid)
+                    .is_some_and(|p| g.matches_trigger(p, crate::Event::CreditSpentTurnEnded))
+                {
+                    g.piece_mut(uid).ok_or("Missing credit source")?.used = Some(g.serial);
+                }
                 if a.empty && n == a.total {
                     emptied.push(uid)
                 }
             }
         }
     }
-    if installed {
-        let first_installed = !std::mem::replace(&mut g.runner_state.installed_spend, true);
+    let first_stealth = stealth
+        && g.run
+            .as_mut()
+            .is_some_and(|run| !std::mem::replace(&mut run.spent_stealth, true));
+    if installed || first_stealth {
+        let first_installed =
+            installed && !std::mem::replace(&mut g.runner_state.installed_spend, true);
         let first_companion =
             companion && g.runner_state.companion.replace(g.serial) != Some(g.serial);
         crate::runner::observe(
             g,
             &[
+                first_stealth.then_some(crate::Event::FirstStealthSpend),
                 first_installed.then_some(crate::Event::FirstInstalledSpend),
                 first_companion.then_some(crate::Event::FirstCompanion),
             ],
@@ -454,7 +644,7 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     for uid in emptied {
         g.trash_by(Runner, uid)?;
     }
-    Ok(())
+    Ok(stealth)
 }
 
 #[cfg(test)]

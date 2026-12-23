@@ -1,4 +1,4 @@
-use crate::ice::{Trash, TrashTarget};
+use crate::ice::{Alternative, Hit, Trash, TrashTarget};
 use crate::shared::prelude::*;
 
 const fn trash_once(target: Trash) -> Subroutine {
@@ -11,6 +11,111 @@ const fn trash_once(target: Trash) -> Subroutine {
 const HQ_TRASH: Subroutine = Subroutine::Resolve(&[selection(Selection::TrashFromHq)]);
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "tatu_bola",
+        &Definition {
+            triggers: &[on(Event::PassedIce, order(Orders::ExchangeSelfIce(4)))],
+            ice: Some(ice(&[Subroutine::EndRun])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tributary",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Move ice",
+                crate::limits::Usage::RunStarted,
+            )],
+            triggers: &[on(Event::FirstRunStarted, order(Orders::OfferOutermost))],
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[
+                    Effect::OptionalDraw(1),
+                    Effect::InstallIce(crate::ice::InstallFrom::FreeProtectOther),
+                ]),
+                Subroutine::Strengthen(2),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lycian_multi_munition",
+        &Definition {
+            triggers: &[
+                on(
+                    Event::Rezzed,
+                    order(Orders::GainIceTypes { multiple: true }),
+                ),
+                on(Event::TurnEnded, Effect::DerezSelf),
+            ],
+            ice: Some(ice(&[
+                Subroutine::IfSubtype(
+                    "code gate",
+                    crate::ice::Risk::CreditLoss(1),
+                    &[
+                        Effect::LoseClicks(Side::Runner, 1),
+                        Effect::Corp(CorpEffect::LoseRunnerCredits(1)),
+                    ],
+                ),
+                Subroutine::IfSubtype(
+                    "sentry",
+                    crate::ice::Risk::Trash,
+                    &[order(Orders::TrashInstalled(TrashTarget::Program))],
+                ),
+                Subroutine::IfSubtype(
+                    "barrier",
+                    crate::ice::Risk::ConditionalEndAndCredits,
+                    &[Effect::Gain(1), Effect::Corp(CorpEffect::EndRun)],
+                ),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "seraph",
+        &Definition {
+            triggers: &[on(Event::Encountered, Effect::EncounterOffer)],
+            ice: Some(Ice {
+                alternatives: &[
+                    Alternative::LoseCredits(3),
+                    Alternative::PayNet(2),
+                    Alternative::PayTags(1),
+                ],
+                ..ice(&[
+                    Subroutine::LoseCredits(3),
+                    Subroutine::Damage(Hit::net(2)),
+                    Subroutine::Tag(1),
+                ])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cloud_eater",
+        &Definition {
+            triggers: &[
+                crate::behavior::when(Event::Rezzed, |_| {
+                    crate::behavior::Decision::Apply(|g| g.mark_used())
+                }),
+                on(Event::EncounterEnded, Effect::EncounterOffer),
+            ],
+            reactions: &[Reaction::when(Event::EncounterEnded, |source| {
+                source.used()
+            })],
+            ice: Some(Ice {
+                alternatives: &[
+                    Alternative::CorpTrashesInstalled,
+                    Alternative::PayTags(2),
+                    Alternative::PayNet(3),
+                ],
+                ..ice(&[
+                    Subroutine::Trash(Trash::INSTALLED),
+                    Subroutine::Tag(2),
+                    Subroutine::Damage(Hit::net(3)),
+                ])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "descent",
         &Definition {
@@ -107,7 +212,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             order_rule: Some(&crate::orders::Rule::TrashFromHq {
                 optional: true,
-                prompt: "Trash a card from HQ to end the run",
+                prompt: crate::ability::Text::Key("Trash a card from HQ to end the run"),
                 effects: &[Effect::Corp(CorpEffect::EndRun)],
             }),
             strength: Some(|p| if p.threat() >= 4 { 2 } else { 0 }),

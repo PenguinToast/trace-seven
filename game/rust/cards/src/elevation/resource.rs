@@ -4,6 +4,59 @@ const SIDE_HUSTLE_TARGET: i16 = 6;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "knickknack_obrian",
+        &Definition {
+            rig_trade: Some(crate::selection::RigTrade {
+                prompt: "Trash a card for its printed cost and draw 1?",
+                exchange: crate::selection::Exchange::TrashForPrice { draw: 1 },
+            }),
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Trash for credits and a draw",
+                crate::limits::Usage::RunStarted,
+            )],
+            reactions: &[Reaction::optional(Event::FirstRunStarted, |g| {
+                g.can_trade()
+            })],
+            triggers: &[on(
+                Event::FirstRunStarted,
+                Effect::Runner(RunnerEffect::TradeRig),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fransofia_ward",
+        &Definition {
+            modifiers: &[Modifier::IceRezTax(1)],
+            bypass: Some(crate::ice::Bypass {
+                subtypes: &[],
+                target: crate::ice::BypassTarget::CorpCreditsAtLeast(15),
+                once: false,
+                cost: crate::ice::BypassCost::TrashOnUse,
+                prompt: crate::ice::BypassPrompt::Source("Trash {0} to bypass this ice?"),
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "open_market",
+        &Definition {
+            hosted_credits: Some(|s| {
+                matches!(s, crate::bonuses::Spend::Install(id)
+                if id.card().kind == trace7_catalog::Kind::Resource
+                && (id.card().has_subtype("job") || id.card().has_subtype("connection")))
+            }),
+            reactions: &[crate::shared::campaign_order::<1, 0>()],
+            ai: &[Hint::DeferredIncome],
+            triggers: &[
+                on(Event::Installed, Effect::Load(6)),
+                on(Event::TurnStarted, Effect::Take(1)),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "rent_rioters",
         &Definition {
             abilities: &[action(Cost::ClickAndTrash(3), &[Effect::Gain(9)], |_| {

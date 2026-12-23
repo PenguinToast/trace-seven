@@ -1,6 +1,9 @@
 //! The game session holds the PostgreSQL advisory lock until shutdown.
 //! Auxiliary command connections share its lifetime, never its transaction.
-use crate::config;
+use crate::config::{
+    self,
+    endpoint::{Endpoint, Scope},
+};
 use std::{env, time::Duration};
 use tokio::{
     sync::mpsc,
@@ -98,13 +101,18 @@ pub(super) async fn reader(config: &Config) -> Option<Client> {
 }
 
 async fn open(
+    scope: Scope,
     wait: Duration,
     notices: Option<mpsc::Sender<Notification>>,
 ) -> Result<Client, String> {
-    let mut config = config::settings()
-        .and_then(config::local)
-        .ok_or("Set DATABASE_URL to a local PostgreSQL socket or loopback address without TLS.")?;
+    let mut config = config::settings().ok_or("Unsupported PostgreSQL settings or TLS mode.")?;
     config.application_name("trace7-native");
+    let mut endpoint = Endpoint::new(config, scope).ok_or(match scope {
+        Scope::Local => {
+            "Set DATABASE_URL to a local PostgreSQL socket or loopback address without TLS."
+        }
+        Scope::Managed => "Set DATABASE_URL to a local or private PostgreSQL service without TLS.",
+    })?;
     let deadline = Instant::now() + wait;
     let mut backoff = Duration::from_millis(250);
     loop {
@@ -112,14 +120,16 @@ async fn open(
         if remaining.is_zero() {
             return Err("Timed out waiting for writable PostgreSQL".into());
         }
-        // Only opening the connection and checking the primary may retry.
-        match timeout(
-            remaining.min(Duration::from_secs(3)),
-            primary(&config, notices.clone()),
-        )
-        .await
-        {
-            Ok(Ok(db)) => return Ok(db),
+        // DNS and primary health checks share one deadline. Successful
+        // resolution stays pinned even if the primary is not ready yet.
+        let attempt = async {
+            let Some(config) = endpoint.resolve().await.map_err(Failure::Message)? else {
+                return Ok(None);
+            };
+            primary(config, notices.clone()).await.map(Some)
+        };
+        match timeout(remaining.min(Duration::from_secs(3)), attempt).await {
+            Ok(Ok(Some(db))) => return Ok(db),
             Ok(Err(e)) if !e.retryable() => return Err(e.message()),
             _ => {}
         }
@@ -130,18 +140,22 @@ async fn open(
 
 /// Open an independent command session after the game has its schema lease.
 pub async fn connect() -> Result<Client, String> {
-    auxiliary(None).await
+    auxiliary(Scope::runtime(enabled("PUBLIC_ORIGIN")), None).await
 }
 
 /// A LISTEN session shares command connections' primary, role and schema
 /// checks. Its lifetime is coupled to the receiver of asynchronous messages.
 pub async fn listener() -> Result<(Client, mpsc::Receiver<Notification>), String> {
     let (tx, rx) = mpsc::channel(1024);
-    Ok((auxiliary(Some(tx)).await?, rx))
+    let client = auxiliary(Scope::runtime(enabled("PUBLIC_ORIGIN")), Some(tx)).await?;
+    Ok((client, rx))
 }
 
-async fn auxiliary(notices: Option<mpsc::Sender<Notification>>) -> Result<Client, String> {
-    let client = open(Duration::from_secs(5), notices).await?;
+async fn auxiliary(
+    scope: Scope,
+    notices: Option<mpsc::Sender<Notification>>,
+) -> Result<Client, String> {
+    let client = open(scope, Duration::from_secs(5), notices).await?;
     schema::pin(&client)
         .await
         .map_err(|error| error.message())?;
@@ -151,11 +165,27 @@ async fn auxiliary(notices: Option<mpsc::Sender<Notification>>) -> Result<Client
 /// Reserve an existing database for offline inspection. Acquire exactly
 /// the writer lock used by startup, without migrating any tables.
 pub async fn offline() -> Result<Client, String> {
-    let client = connect().await?;
+    let client = auxiliary(Scope::Local, None).await?;
     schema::lease(&client, false)
         .await
         .map_err(|e| e.message())?;
     Ok(client)
+}
+
+/// Install or upgrade the managed schema with an owner connection that is
+/// never exposed to the serving process. Runtime startup only verifies it.
+pub async fn initialize_owner() -> Result<(), String> {
+    if enabled("DB") || enabled("GAME_WRITER_SOCKET") || enabled("PUBLIC_ORIGIN") {
+        return Err("Run trace7-init separately with DATABASE_URL and GAME_RUNTIME_ROLE.".into());
+    }
+    let role = env::var("GAME_RUNTIME_ROLE")
+        .ok()
+        .filter(|role| !role.is_empty())
+        .ok_or("Set GAME_RUNTIME_ROLE to an existing runtime login.")?;
+    let client = open(Scope::Managed, Duration::from_secs(90), None).await?;
+    schema::initialize_owner(client, &role)
+        .await
+        .map_err(|error| error.message())
 }
 
 /// Prepare an independent standalone schema or validate the installed
@@ -166,7 +196,7 @@ pub async fn initialize() -> Result<Client, String> {
     }
     let replica = env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1");
     let public = enabled("PUBLIC_ORIGIN");
-    let mut client = open(Duration::from_secs(90), None).await?;
+    let mut client = open(Scope::runtime(public), Duration::from_secs(90), None).await?;
     if replica && !public {
         schema::local_replica(&mut client).await
     } else {

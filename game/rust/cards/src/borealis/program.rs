@@ -4,6 +4,68 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "hush",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                before_encounter: true,
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            modifiers: &[Modifier::HostIce, Modifier::SuppressHost],
+            host_move: Some(|_| true),
+            abilities: &[click(&[Effect::Runner(RunnerEffect::MoveHost)], |_| Offer {
+                badge: Badge::Verb(Key("Move")),
+                ..Offer::new(crate::ability::Text::Source("Move {0} to different ice"))
+            })
+            .requires(Requirement::MoveHost)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "matryoshka",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 0, 0, 1, 1)),
+            modifiers: &[Modifier::PumpWithHostedCopy],
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::RestoreHeldCopies),
+            )],
+            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+                (g.held_count() == 0).then_some(OrderHint::FIXED)
+            })],
+            abilities: &[
+                click(&[Effect::Runner(RunnerEffect::HostGripCopy)], |_| Offer {
+                    badge: Badge::Verb(Key("Host")),
+                    cue: Some("host"),
+                    ..Offer::new(Key("Host a copy from your grip faceup"))
+                })
+                .requires(Requirement::CopyInGrip)
+                .ordered(0),
+                encounter(
+                    Cost::Pay(1),
+                    Encounter::PerRow(crate::ability::AdditionalCost::FlipHostedCopy),
+                    |_| Offer::new(Key("Break any number")),
+                )
+                .requires(Requirement::FaceupHostedCopy)
+                .ordered(1),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "world_tree",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Replacement install", Usage::SuccessfulRun)],
+            triggers: &[on(
+                Event::FirstSuccessfulRun,
+                Effect::Runner(RunnerEffect::ReplaceFromStack { discount: 3 }),
+            )],
+            reactions: &[Reaction::optional(Event::FirstSuccessfulRun, |g| {
+                g.rig_size() > 1
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "revolver",
         &Definition {
             breaker: Some(Breaker {

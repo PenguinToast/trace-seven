@@ -28,7 +28,28 @@ impl Game {
     }
 }
 
+pub(super) fn permitted(g: &Game, server: &str) -> bool {
+    if g.runner_state.runs_blocked {
+        return false;
+    }
+    if g.server(server)
+        .is_some_and(|site| run::fees::restricted(g, site))
+    {
+        return false;
+    }
+    run::central(server)
+        || !crate::definition(g.corp.identity.id).is_some_and(|d| {
+            d.modifiers
+                .contains(&trace7_cards::Modifier::CentralRunBeforeRemote)
+        })
+        || g.suppressed(g.corp.identity.uid)
+        || g.ran.servers().iter().any(|s| run::central(s))
+}
+
 fn eligible(g: &Game, target: Target, server: &str) -> bool {
+    if !permitted(g, server) {
+        return false;
+    }
     match target {
         Target::Any => true,
         Target::WithUnrezzedIce => g
@@ -91,6 +112,26 @@ fn breaker(p: &Piece) -> bool {
     p.id.card().has_subtype("icebreaker")
 }
 
+pub(super) fn search_to_grip(
+    g: &mut Game,
+    source: Uid,
+    filter: trace7_cards::selection::Program,
+) -> Result<()> {
+    if !g.runner.deck.iter().any(|p| filter.accepts(p.id)) {
+        g.shuffle(Runner);
+        return Ok(());
+    }
+    ask(g, Pending::SearchToGrip { source, filter })
+}
+
+fn matches_search(pending: &Pending, p: &Piece) -> bool {
+    match pending {
+        Pending::Search { .. } => breaker(p),
+        Pending::SearchToGrip { filter, .. } => filter.accepts(p.id),
+        _ => false,
+    }
+}
+
 pub fn search(g: &mut Game, source: Uid) -> Result<()> {
     if !g.runner.deck.iter().any(breaker) {
         g.shuffle(Runner);
@@ -113,8 +154,13 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
         Pending::Route { spec, .. } => {
             out.extend(targets(g, spec.target).map(|s| Action::Runner(Choice::Run(s.into()))))
         }
-        Pending::Search { .. } => {
-            let mut cards: Vec<_> = g.runner.deck.iter().filter(|p| breaker(p)).collect();
+        Pending::Search { .. } | Pending::SearchToGrip { .. } => {
+            let mut cards: Vec<_> = g
+                .runner
+                .deck
+                .iter()
+                .filter(|p| matches_search(pending, p))
+                .collect();
             cards.sort_by_key(|p| p.id.name());
             out.extend(
                 cards
@@ -167,24 +213,27 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         {
             run::start(g, server, Some(source), spec)
         }
-        (Pending::Search { .. }, Choice::Decline) => {
+        (Pending::Search { .. } | Pending::SearchToGrip { .. }, Choice::Decline) => {
             g.shuffle(Runner);
             g.after_action()
         }
-        (Pending::Search { source }, Choice::Reveal(uid)) => {
+        (
+            ref search @ (Pending::Search { source } | Pending::SearchToGrip { source, .. }),
+            Choice::Reveal(uid),
+        ) => {
             let slot = g
                 .runner
                 .deck
                 .iter()
-                .position(|p| p.uid == *uid && breaker(p))
+                .position(|p| p.uid == *uid && matches_search(search, p))
                 .ok_or(INVALID)?;
             let mut found = g.runner.deck.remove(slot);
             g.shuffle(Runner);
             found.faceup = true;
             g.revealed.push(found.id);
-            if !g.successful.is_empty()
+            if matches!(search, Pending::Search { .. })
+                && !g.successful.is_empty()
                 && install::eligible(g, &found)
-                && install::cost(g, &found) <= crate::pay::install(g, found.id)
             {
                 ask(g, Pending::Searched { source, found })
             } else {

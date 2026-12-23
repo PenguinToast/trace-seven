@@ -39,9 +39,21 @@ pub(super) fn solution(m: &Match, side: Side, p: &Value) -> Result<Value> {
     let line = if let Some(stored) = m.settings.get("puzzlePlan") {
         Plan::deserialize(stored).map_err(|_| ARCHIVE)?.selected()
     } else {
-        0
+        m.option("puzzleLine").as_u64().unwrap_or(0) as usize
     };
     solution::tape(definition, side, line, p)
+}
+
+impl Match {
+    // Keep the chosen defense for the demonstration. No bot instructions
+    // or mutable branch history are needed after the rewind deadline.
+    pub(super) fn compact_plan(&mut self) -> Result<()> {
+        if let Some(stored) = self.settings.remove("puzzlePlan") {
+            let line = Plan::deserialize(&stored).map_err(|_| ARCHIVE)?.selected();
+            self.settings.insert("puzzleLine".into(), json!(line));
+        }
+        Ok(())
+    }
 }
 
 pub(in crate::native) fn check_scripts(def: &Value, publish: bool) -> Result<()> {

@@ -8,6 +8,95 @@ const CHOSEN_HIT: Subroutine = Subroutine::Damage(Hit {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "rime",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                local_rez: true,
+                strength_bluff: true,
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            modifiers: &[Modifier::IceStrengthHere(1)],
+            ice: Some(ice(&[Subroutine::LoseCredits(1)])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "loot_box",
+        &Definition {
+            ice: Some(ice(&[
+                crate::ice::pay_end(2),
+                Subroutine::Dynamic(crate::ice::Risk::SelfTrash, |_| {
+                    Some(order(Orders::GiveFromStack(3)))
+                }),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "konjin",
+        &Definition {
+            triggers: &[on(Event::Encountered, Effect::Psi(None))],
+            psi: Some(&crate::psi::Psi::new(
+                Key("Continue this encounter"),
+                Key("Corp may force an encounter with another rezzed ice"),
+                &[],
+                &[order(Orders::ForceAnotherEncounter)],
+            )),
+            ice: Some(ice(&[])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "trebuchet",
+        &Definition {
+            triggers: &[on(Event::Rezzed, Effect::BadPublicity(1))],
+            ice: Some(ice(&[
+                Subroutine::Trash(Trash::INSTALLED),
+                Subroutine::Trace(&crate::trace::Trace::new(
+                    6,
+                    Key("Stop the Runner from stealing or trashing Corp cards this run"),
+                    &[Effect::LockAccess],
+                )),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "winchester",
+        &Definition {
+            ice: Some(Ice {
+                extra: Some(crate::ice::ExtraRows {
+                    label: Key("Trace[3]. If successful, end the run."),
+                    count: crate::ice::RowCount::After(|g| {
+                        usize::from(g.server_name() == Some("hq"))
+                    }),
+                    instruction: Subroutine::Trace(&crate::trace::Trace::new(
+                        3,
+                        Key("End the run"),
+                        &[Effect::Corp(CorpEffect::EndRun)],
+                    )),
+                }),
+                ..ice(&[
+                    Subroutine::Trace(&crate::trace::Trace::new(
+                        4,
+                        Key("Trash 1 installed program"),
+                        &[order(Orders::TrashInstalled(
+                            crate::ice::TrashTarget::Program,
+                        ))],
+                    )),
+                    Subroutine::Trace(&crate::trace::Trace::new(
+                        3,
+                        Key("Trash 1 installed piece of hardware"),
+                        &[order(Orders::TrashInstalled(
+                            crate::ice::TrashTarget::Hardware,
+                        ))],
+                    )),
+                ])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "engram_flush",
         &Definition {
             order_rule: Some(&crate::orders::Rule::CardType {

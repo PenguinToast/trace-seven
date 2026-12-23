@@ -27,8 +27,9 @@ variants include an empty and occupied rig, varied decks, alternate
 ability modes, counters on installed cards, accesses and firing ice.
 Pass a card type or print ID to narrow the comparison.
 
-The 1,380-print snapshot exercises 11,488 seat views in these fixtures. A
-separate 162 scripted scenarios matched 2,896 views. Each match covers
+The 2,494-print comparison exercised 22,376 seat views in these fixtures
+and found 17 prints with differences. A separate 162 scripted scenarios
+matched 2,896 views. Each comparison covers
 the choices actually reached. Check new branches and card interactions
 explicitly before treating a rule as complete.
 

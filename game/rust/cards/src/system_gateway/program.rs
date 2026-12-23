@@ -29,6 +29,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Encounter::Break {
                     count: 1,
                     host_only: true,
+                    repeatable: true,
                 },
                 |_| Offer {
                     label: Label::Custom(Key("Break 1 · spend a virus")),

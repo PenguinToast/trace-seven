@@ -17,6 +17,44 @@ env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experi
 env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 manual --board
 ```
 
+### Paired games with the causal journal
+
+The December 22 run used the release binary with the engine journal, an
+authenticated parent delta per decision and a full checkpoint after at most
+16 deltas. The native schema sets `toast_tuple_target` to 4,096 bytes on
+`native_steps`. No other PostgreSQL settings were changed. Both timing modes
+used six pairs of 100 moves. The two clients checked both live boards and
+the downloaded replays. The workload and timing boundaries are described below.
+
+| Timing | Server | Ready to first board | Opening resume | First move | Warm ack | Warm delivery | Warm p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Smart | TypeScript | 19.137 | 14.132 | 11.513 | 4.822 | 4.879 | 7.468 |
+| Smart | Rust | 4.656 | 11.484 | 2.890 | 2.244 | 2.606 | 4.263 |
+| Manual | TypeScript | 19.488 | 14.827 | 11.908 | 4.105 | 4.159 | 6.840 |
+| Manual | Rust | 5.104 | 9.748 | 2.835 | 1.913 | 2.160 | 3.030 |
+
+Warm delivery was 1.87× faster in Smart and 1.93× faster in manual.
+The next table gives median milliseconds and **total bytes for six games**
+including opening and terminal positions. The relation column includes
+the step table, its auxiliary storage and indexes. It excludes the account,
+room and match tables, WAL and backups.
+
+| Timing | Server | Restart | Recovery | Log seek | Replay | Frames | Relation |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Smart | TypeScript | 547.285 | 37.731 | 20.901 | 35.065 | 426,580 | 884,736 |
+| Smart | Rust | 81.268 | 14.383 | 2.280 | 18.816 | 189,244 | 565,248 |
+| Manual | TypeScript | 572.777 | 36.414 | 20.315 | 28.094 | 322,767 | 786,432 |
+| Manual | Rust | 76.105 | 12.888 | 1.893 | 13.184 | 172,034 | 548,864 |
+
+The frame payloads fell by 55.6% and 46.7%. Physical space fell by 36.1%
+and 30.2%. A prior six-pair run at PostgreSQL's default threshold saved
+3.7% of step storage in Smart and used 2.1% more in manual. The diagnostic
+showed a smaller main heap with several checkpoints just above 2 KiB per
+game. Keeping these inline reduced auxiliary storage. PostgreSQL can still
+move larger values out of line. Separate runs use different deals, and
+short isolated tables magnify page allocation costs. Recheck with long
+histories in a shared database before forecasting production capacity.
+
 ### Local paired Starter games
 
 The paired measurements below used the first parent-delta writer. They

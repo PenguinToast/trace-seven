@@ -24,7 +24,7 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
             },
             n,
         ),
-        Cost::Power(n) | Cost::ClickPower(n) => (
+        Cost::Power(n) | Cost::ClickPower(n) | Cost::ClickPowerAndTrash(n) => (
             "power",
             if n == 1 {
                 "{n} power counter"
@@ -63,20 +63,27 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
 impl Seat<'_> {
     // A seat may inspect its own public ability, including target availability
     // in its private zones. Bind the handle to the actual copy before asking.
-    fn source_requirement(&self, slot: &str, print: PrintId, a: &Ability) -> Option<Value> {
-        if !a.once && a.requirement.is_none() {
-            return None;
-        }
+    fn ability_source(&self, slot: &str, print: PrintId) -> Option<&trace7_live::manual::Piece> {
         let owner = self.game.player(print.card().side);
-        let source = self
-            .game
+        self.game
             .installed()
-            .filter(|p| p.rezzed || p.faceup)
             .chain(&owner.scored)
             .chain(std::iter::once(&owner.identity))
-            .find(|p| p.id == print && self.game.handle(p) == slot)?;
+            .find(|p| p.id == print && self.game.handle(p) == slot)
+    }
+
+    fn source_requirement(&self, slot: &str, print: PrintId, a: &Ability) -> Option<Value> {
+        if !a.once && a.requirement.is_none() && a.extra.is_none() {
+            return None;
+        }
+        let source = self.ability_source(slot, print).filter(|p| {
+            p.rezzed || p.faceup || matches!(p.id.card().kind, Kind::Identity | Kind::Agenda)
+        })?;
         if a.once && source.used == Some(self.game.serial) {
             return Some(msg("Already used this turn."));
+        }
+        if self.game.extra_damage_blocked(a) {
+            return Some(msg("Ability blocked"));
         }
         let requirement = a.requirement?;
         if self.game.requirement_met(source, requirement) {
@@ -87,6 +94,14 @@ impl Seat<'_> {
                 msg("Requires a successful run on each central server this turn.")
             }
             Requirement::OwnTurn => msg("Only during your turn."),
+            Requirement::ProgramInGrip(_) => {
+                json!({"key":"{0} is empty.","args":{"0":msg("Grip")}})
+            }
+            Requirement::CopyInGrip => msg("Requires a copy in your grip."),
+            Requirement::FaceupHostedCopy => msg("Requires a faceup hosted copy."),
+            Requirement::HostedPile => msg("Requires a hosted card."),
+            Requirement::InstallHostedProgram => msg("No eligible installed card"),
+            Requirement::MoveHost => msg("No eligible ice"),
             Requirement::RehostTrojan => {
                 if !self
                     .game
@@ -119,7 +134,21 @@ impl Seat<'_> {
             Requirement::Face(_) => return None,
             Requirement::Untagged => msg("The Runner must be untagged."),
             Requirement::Tagged => msg("The Runner must be tagged."),
+            Requirement::BreakerProgram => msg("No eligible program"),
+            Requirement::Icebreaker => msg("No eligible installed card"),
+            Requirement::SuccessfulHq => msg("Requires a successful run on HQ this turn."),
+            Requirement::BoardTarget => msg(definition(print)?.board_target?.unavailable),
+            Requirement::SufferedMeat => msg("Only after suffering damage"),
+            Requirement::DamagedByCorp => msg("Requires damage from a Corp card"),
             Requirement::DuringRun => msg("Only during a run."),
+            Requirement::AnotherIce => msg("Requires another piece of ice."),
+            Requirement::DuringRunOn(server) => {
+                if self.game.run.is_some() {
+                    msg(&crate::native::matches::language::server_label(server))
+                } else {
+                    msg("Only during a run.")
+                }
+            }
             Requirement::DuringOtherRun => msg("Only during a run on another server."),
             Requirement::GripInstall(
                 trace7_live::manual::cards::selection::GripInstall::ProgramsDuringRun,
@@ -133,7 +162,34 @@ impl Seat<'_> {
             }
             Requirement::GripInstall(_, _) => msg("No card can be installed now"),
             Requirement::BrokenSubroutine => msg("Requires a broken subroutine on this ice."),
+            Requirement::CanHostAndRez(_) => msg("No eligible card"),
+            Requirement::HeldCredits(n) => {
+                json!({"key":"Requires {0} on this card.","args":{"0":credits(n.max(0) as u64)}})
+            }
+            Requirement::BoostableIce { power, .. } if source.power < i16::from(power) => {
+                let key = if power == 1 {
+                    "{n} power counter"
+                } else {
+                    "{n} power counters"
+                };
+                json!({"key":"Requires {0} on this card.","args":{"0":{"key":key,"args":{"n":power}}}})
+            }
+            Requirement::BoostableIce { .. } => msg("No eligible ice"),
+            Requirement::AfterOperation => msg("Requires an operation."),
+            Requirement::MinimumInstalledIce(_, reason) => msg(reason),
+            Requirement::LocalRunWithTag | Requirement::LocalRunWithoutClicks
+                if !self
+                    .game
+                    .requirement_met(source, Requirement::DuringLocalRun) =>
+            {
+                msg("Only during a run on this server.")
+            }
+            Requirement::LocalRunWithoutClicks => {
+                amount("{0} clicks left", self.game.runner.clicks.into())
+            }
+            Requirement::LocalRunWithTag => msg("Remove 1 tag"),
             Requirement::DuringLocalRun => msg("Only during a run on this server."),
+            Requirement::InstalledTarget(reason) => msg(reason),
             Requirement::RunTarget(reason) => {
                 if self.game.run.is_none() {
                     msg("Only during a run.")
@@ -173,9 +229,18 @@ impl Seat<'_> {
             Requirement::CanSwap if self.view["run"].is_null() => msg("Only during a run."),
             Requirement::CanSwap => msg("No legal swap with HQ."),
             Requirement::ProgramTrade => msg("Requires an installed program."),
+            Requirement::SelectedServer => msg("Choose a server"),
             Requirement::MarkedIce(_) => msg("Only on the chosen ice."),
-            Requirement::Grip => msg("No eligible card"),
+            Requirement::OutsideRun => msg("Only outside a run."),
+            Requirement::HostedAgenda
+            | Requirement::Grip
+            | Requirement::MatchingAgenda
+            | Requirement::RecoverableAgenda
+            | Requirement::AffordableAgenda => msg("No eligible card"),
+            Requirement::SpendableAgenda => msg("No agenda counters"),
             Requirement::RunnerScoredCard => msg("Forfeit an agenda"),
+            Requirement::RecoverFaction => msg("No eligible card"),
+            Requirement::ForfeitToReplay => msg("No eligible cards"),
             Requirement::UnrezzedCard => msg("No eligible cards"),
             Requirement::HeapProgram => msg("No eligible program"),
             Requirement::Heap | Requirement::Stack => {
@@ -233,6 +298,15 @@ impl Seat<'_> {
             }
         }
         match a.encounter() {
+            Some(Encounter::BreakExcept) => {
+                let ice = self.encountered_ice()?;
+                let source = self.game.rig.iter().find(|p| self.game.handle(p) == slot)?;
+                if self.game.break_exceptions(source.uid).next().is_none()
+                    || self.break_restriction(piece, ice).is_some()
+                {
+                    return Some(msg("Cannot break with this ability"));
+                }
+            }
             Some(Encounter::ManualBreak(accepts)) => {
                 let ice = self.encountered_ice()?;
                 let (_, id) = printed(ice)?;
@@ -242,16 +316,31 @@ impl Seat<'_> {
                     return Some(msg("Cannot break with this ability"));
                 }
             }
-            Some(Encounter::Interface(_) | Encounter::Sweep | Encounter::BreakType { .. }) => {
+            Some(
+                Encounter::Interface(_)
+                | Encounter::PerRow(_)
+                | Encounter::Sweep
+                | Encounter::BreakType { .. },
+            ) => {
                 let ice = self.encountered_ice()?;
-                let class = match a.encounter() {
-                    Some(Encounter::BreakType { class, .. }) => class,
-                    _ => definition(print)?.breaker?.class,
+                let accepts = |class: trace7_live::manual::cards::Class| {
+                    class
+                        .subtype()
+                        .is_none_or(|kind| super::breakers::has_type(ice, kind))
                 };
-                if class
-                    .subtype()
-                    .is_some_and(|kind| !super::breakers::has_type(ice, kind))
-                {
+                let permitted = match a.encounter() {
+                    Some(Encounter::BreakType { class, .. }) => {
+                        let declared = self
+                            .game
+                            .rig
+                            .iter()
+                            .find(|p| self.game.handle(p) == slot)
+                            .and_then(|p| self.game.declared_class(p));
+                        class.accepts(declared, accepts)
+                    }
+                    _ => accepts(definition(print)?.breaker?.class),
+                };
+                if !permitted {
                     return Some(msg("Wrong ice subtype."));
                 }
                 if let Some(reason) = self.break_restriction(piece, ice) {
@@ -259,6 +348,19 @@ impl Seat<'_> {
                 }
                 if piece["strength"].as_i64()? < ice["strength"].as_i64()? {
                     return Some(amount("Requires strength {0}.", ice["strength"].as_u64()?));
+                }
+            }
+            Some(Encounter::BreakEdge(edge)) => {
+                let ice = self.encountered_ice()?;
+                let rows = ice["subs"].as_array()?;
+                if edge
+                    .index(rows.len())
+                    .is_none_or(|i| rows[i]["broken"] == true || rows[i]["fired"] == true)
+                {
+                    return Some(msg("No available subroutines"));
+                }
+                if let Some(reason) = self.break_restriction(piece, ice) {
+                    return Some(reason);
                 }
             }
             Some(Encounter::Break { host_only, .. }) => {
@@ -293,7 +395,11 @@ impl Seat<'_> {
                     );
                 }
             }
-            Some(ability @ (Encounter::Derez(class) | Encounter::Bypass(class))) => {
+            Some(
+                ability @ (Encounter::Derez(class)
+                | Encounter::PreventEnd(class)
+                | Encounter::Bypass { class, .. }),
+            ) => {
                 let ice = self.encountered_ice()?;
                 let (_, id) = printed(ice)?;
                 if class
@@ -302,12 +408,21 @@ impl Seat<'_> {
                 {
                     return Some(msg("Wrong ice subtype."));
                 }
-                if matches!(ability, Encounter::Bypass(_))
+                if matches!(ability, Encounter::Bypass { .. })
                     && definition(id)?.modifiers.contains(&Modifier::NoBypass)
                 {
                     return Some(msg("Cannot bypass this ice."));
                 }
-                if matches!(ability, Encounter::Derez(_))
+                if matches!(ability, Encounter::PreventEnd(_))
+                    && self
+                        .game
+                        .run
+                        .as_ref()
+                        .is_some_and(|r| r.subroutine_end_prevented())
+                {
+                    return Some(msg("Already active."));
+                }
+                if matches!(ability, Encounter::Derez(_) | Encounter::PreventEnd(_))
                     && piece["strength"].as_i64()? < ice["strength"].as_i64()?
                 {
                     return Some(amount("Requires strength {0}.", ice["strength"].as_u64()?));
@@ -318,7 +433,27 @@ impl Seat<'_> {
                     return Some(msg("No eligible card"));
                 }
             }
-            Some(Encounter::GrantSubtype | Encounter::Weaken(_)) | None => {}
+            Some(Encounter::Infect(class)) => {
+                let ice = self.encountered_ice()?;
+                if class
+                    .subtype()
+                    .is_some_and(|kind| !super::breakers::has_type(ice, kind))
+                {
+                    return Some(msg("Wrong ice subtype."));
+                }
+            }
+            Some(Encounter::SwapAdjacent(class)) => {
+                let ice = self.encountered_ice()?;
+                if class
+                    .subtype()
+                    .is_some_and(|kind| !super::breakers::has_type(ice, kind))
+                    || self.game.encounter_neighbors().next().is_none()
+                {
+                    return Some(msg("No eligible ice"));
+                }
+            }
+            Some(Encounter::GrantSubtype | Encounter::Weaken(_) | Encounter::BoostSelf(_))
+            | None => {}
         }
         // Counter and payment checks precede target availability. A once-per-turn
         // click ability checks usage before quoting its additional credit cost.
@@ -339,7 +474,11 @@ impl Seat<'_> {
                     return Some(short(price(n), price(available)));
                 }
             }
-            Cost::Pay(n) | Cost::TrashAndPay(n) if n > 0 => {
+            Cost::Pay(n) | Cost::TrashAndPay(n) | Cost::ClickThenPay(n)
+                if n > 0
+                    && (!matches!(a.cost, Cost::ClickThenPay(_))
+                        || !print.card().side.is_corp()) =>
+            {
                 let available = self.ability_credits(piece)?;
                 if n as u64 > available {
                     return Some(short(credits(n as u64), credits(available)));
@@ -354,6 +493,7 @@ impl Seat<'_> {
             Cost::RemoveTag | Cost::ClickRemoveTag if self.view["runner"]["tags"] == 0 => {
                 Some(msg("The Runner must be tagged."))
             }
+            Cost::ClickThenPay(_) if !print.card().side.is_corp() => None,
             Cost::ClickThenPay(n) | Cost::ClickAndPay(n) => {
                 self.pool_reason(u64::try_from(n).ok()?)
             }
@@ -372,6 +512,10 @@ impl Seat<'_> {
             return;
         }
         let Some(d) = definition(print) else { return };
+        let Some(source) = self.ability_source(slot, print) else {
+            return;
+        };
+        let counters = self.game.ability_counters(source);
         for a in d.abilities {
             if matches!(a.cost, Cost::Expend { .. }) {
                 continue;
@@ -386,12 +530,7 @@ impl Seat<'_> {
             }
             let target = self.printed_requirement(slot, piece, print, a, host);
             let can_highlight = target.is_none() && self.priority && self.phase == "encounter-ice";
-            let viruses = self
-                .game
-                .rig
-                .iter()
-                .find(|p| p.faceup && self.game.handle(p) == slot)
-                .map_or_else(|| counter(piece, "virus"), |p| self.game.viruses(p));
+            let viruses = counters.viruses;
             let Some(reason) = target
                 .or_else(|| match a.cost {
                     Cost::TrashGrip if self.game.runner.hand.is_empty() => {
@@ -411,22 +550,7 @@ impl Seat<'_> {
             else {
                 continue;
             };
-            let terms = view::ability_terms(
-                a,
-                print,
-                trace7_live::manual::cards::ability::Counters {
-                    runner_resource: self.game.installed_resource(),
-                    trashed_program: self.game.trashed_program(),
-                    credits: counter(piece, "credit"),
-                    viruses,
-                    physical_viruses: counter(piece, "virus"),
-                    power: counter(piece, "power"),
-                    advancement: counter(piece, "advancement"),
-                    installed_hq: self.game.installed_hq,
-                    bad_pub: self.game.bad_pub,
-                    runner_credits: self.game.runner.credits,
-                },
-            );
+            let terms = view::ability_terms(a, print, counters);
             if terms.is_null() {
                 continue;
             }
@@ -437,6 +561,9 @@ impl Seat<'_> {
                         | Encounter::BreakType { .. }
                         | Encounter::Interface(_)
                         | Encounter::Sweep
+                        | Encounter::BreakExcept
+                        | Encounter::PerRow(_)
+                        | Encounter::BreakEdge(_)
                         | Encounter::ManualBreak(_)
                 )
             );

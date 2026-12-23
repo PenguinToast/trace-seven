@@ -2,7 +2,67 @@ use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 use crate::{Central, Redirect, RedirectOption};
 
+const GRIP_CAPACITY: u8 = 4;
+const HOLD_DRAW: Effect = Effect::Runner(RunnerEffect::HoldToDraw {
+    capacity: GRIP_CAPACITY,
+});
+
+fn host_to_draw(g: &dyn crate::reactions::Facts) -> bool {
+    g.held_count() < usize::from(GRIP_CAPACITY) && g.grip_size() > 0
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "read_write_share",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, HOLD_DRAW),
+                on(Event::TurnStarted, HOLD_DRAW),
+            ],
+            reactions: &[
+                Reaction::new(Event::Installed, |_| Some(OrderHint::CHOICE))
+                    .available_if(host_to_draw),
+                Reaction::new(Event::TurnStarted, |_| Some(OrderHint::CHOICE))
+                    .available_if(host_to_draw),
+            ],
+            timing: crate::eligibility::Timing {
+                reads_stack: Some(|w| {
+                    w.name == "start-window" && w.grip > 0 && w.held < usize::from(GRIP_CAPACITY)
+                }),
+                smart_stop: Some(|w| match w.name {
+                    "start-window" if w.active == Side::Runner => {
+                        w.runner.other_stack_read(w.name, Some(w.uid))
+                    }
+                    "approach-server" if !w.success_blocked => w.runner.stack_read(w.name),
+                    _ => false,
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            abilities: &[crate::ability::Ability::shuffle_held(|_| {
+                Offer::new(Key("Shuffle hosted cards into the stack"))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lampades",
+        &Definition {
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(3)))],
+            modifiers: &[Modifier::StealthTrashForPower],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sipa",
+        &Definition {
+            triggers: &[on(
+                Event::FirstBrokenOuterPassed,
+                Effect::Runner(RunnerEffect::SwapPassedIce),
+            )],
+            turn_limits: &[TurnLimit::new("Ice swap", Usage::BrokenOuter)],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "stowaway",
         &Definition {
@@ -36,6 +96,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             .once()],
             run_notes: crate::RunNotes {
                 redirect: Some(&Redirect::Optional {
+                    only_on_success: false,
                     from: Central::Archives,
                     stealth: 1,
                     prompt: "Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?",

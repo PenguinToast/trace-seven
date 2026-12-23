@@ -3,6 +3,129 @@ use super::*;
 use cards::Modifier;
 
 impl Game {
+    /// Virtual counters affect printed ice text, never removal costs or
+    /// eligibility to move a physical counter.
+    pub(crate) fn advancement(&self, p: &Piece) -> i16 {
+        if p.id.card().kind != Kind::Ice {
+            return p.advancement;
+        }
+        self.local_modifiers(p, true)
+            .fold(p.advancement, |v, m| match m {
+                Modifier::VirtualIceAdvancement(n) => v.saturating_add(n),
+                _ => v,
+            })
+    }
+
+    pub(crate) fn run_modifiers(&self) -> impl Iterator<Item = Modifier> {
+        self.run
+            .as_ref()
+            .and_then(|r| self.server(&r.server))
+            .into_iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed && !self.suppressed(p.uid))
+            .filter_map(|p| definition(p.id))
+            .flat_map(|d| d.modifiers.iter().copied())
+    }
+
+    pub(crate) fn run_breaker_tax(&self) -> i16 {
+        self.run
+            .as_ref()
+            .map_or(0, |r| r.breaker_tax)
+            .saturating_add(
+                self.run_modifiers()
+                    .filter_map(|m| {
+                        if let Modifier::BreakFeeHere(n) = m {
+                            Some(n)
+                        } else {
+                            None
+                        }
+                    })
+                    .sum(),
+            )
+    }
+
+    pub(crate) fn spend_advancement(&mut self, uid: Uid, count: u8) -> Result<()> {
+        let p = self.piece_mut(uid).ok_or("Missing advancement source")?;
+        p.spend_advancement(count)?;
+        let card = crate::Source::from(&*p);
+        let remaining = p.advancement;
+        self.record_counter(
+            card,
+            crate::CounterKind::Advancement,
+            -i16::from(count),
+            remaining,
+        );
+        Ok(())
+    }
+
+    /// A placement can come from a basic action, a paid ability, or an
+    /// effect moving counters. Only a basic advance fires Advanced.
+    pub(crate) fn place_advancement(&mut self, uid: Uid, amount: i16) -> Result<()> {
+        let p = self.piece_mut(uid).ok_or("Missing advancement target")?;
+        p.advancement = p
+            .advancement
+            .checked_add(amount)
+            .ok_or("Advancement limit")?;
+        let is_ice = p.id.card().kind == Kind::Ice;
+        let card = crate::Source::from(&*p);
+        let remaining = p.advancement;
+        self.record_counter(card, crate::CounterKind::Advancement, amount, remaining);
+        if amount <= 0 || is_ice {
+            return Ok(());
+        }
+        let Some(site) = self
+            .servers
+            .iter()
+            .find(|s| s.root.iter().any(|q| q.uid == uid))
+        else {
+            return Ok(());
+        };
+        if self.advanced_roots.contains(&site.id) {
+            return Ok(());
+        }
+        // Remember even an unpaid first placement so a grid rezzed
+        // later in the turn does not pay on a second placement.
+        let rewards: Vec<_> = site
+            .root
+            .iter()
+            .filter(|p| p.rezzed && !self.suppressed(p.uid))
+            .filter_map(|p| {
+                definition(p.id)?.modifiers.iter().find_map(|m| match m {
+                    Modifier::FirstRootAdvanceIncome(n) => Some((p.uid, *n)),
+                    _ => None,
+                })
+            })
+            .collect();
+        self.advanced_roots.push(site.id.clone());
+        for (source, amount) in rewards {
+            self.income_from(source, amount)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn corp_has_type(&self, card: &Piece, kind: &str) -> bool {
+        if card.id.card().kind == Kind::Ice {
+            return self.ice_has_type(card, kind);
+        }
+        card.id.card().has_subtype(kind)
+            || self.operations_on(card.uid).any(|source| {
+                definition(source.id).is_some_and(|d| {
+                    d.modifiers
+                        .iter()
+                        .any(|m| matches!(*m, Modifier::HostSubtype(subtype) if subtype == kind))
+                })
+            })
+            || (card.id.card().kind == Kind::Asset
+                && self
+                    .corp
+                    .scored
+                    .iter()
+                    .filter(|p| !self.suppressed(p.uid))
+                    .filter_map(|p| definition(p.id))
+                    .flat_map(|d| d.modifiers)
+                    .any(|m| matches!(m, Modifier::AssetSubtype(s) if *s==kind)))
+    }
+
     /// Physical card identity is important here. A second copy in HQ, or
     /// in a different root, cannot benefit from a server-local effect.
     pub(crate) fn local_modifiers(
@@ -26,6 +149,17 @@ impl Game {
 
     pub fn root_rez_cost(&self, p: &Piece) -> Option<i16> {
         let mut price = p.id.card().cost?;
+        if let Some(host) = p.host.and_then(|uid| self.piece(uid))
+            && host.rezzed
+            && !self.suppressed(host.uid)
+            && let Some(def) = crate::definition(host.id)
+        {
+            for modifier in def.modifiers {
+                if let Modifier::HostAssets { discount, .. } = *modifier {
+                    price -= discount;
+                }
+            }
+        }
         if (self.scored_this_turn || self.stolen_this_turn)
             && let Some(rule) = crate::definition(p.id)
         {

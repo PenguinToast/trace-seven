@@ -87,6 +87,8 @@ struct Counters {
     power: i16,
     virus: i16,
     agenda: i16,
+    #[serde(rename = "badPub")]
+    bad_pub: i16,
 }
 
 impl Slot {
@@ -121,6 +123,7 @@ impl Slot {
             p.power = c.power;
             p.virus = c.virus;
             p.agenda = c.agenda;
+            p.publicity = c.bad_pub;
         }
         Ok(p)
     }
@@ -171,11 +174,11 @@ impl Seat {
         player.discard = pile(&self.discard, true)?;
         Ok(())
     }
-    fn score(&self, player: &mut Player, agendas: &mut Vec<Piece>) -> Result<()> {
+    fn score(&self, player: &mut Player, agendas: &mut Vec<Piece>, version: u8) -> Result<()> {
         for slot in &self.scored {
             let p = slot.take(agendas, true)?;
             player.points += p
-                .score_points(player.identity.id.card().side)
+                .score_points(player.identity.id.card().side, version)
                 .ok_or(UNSUPPORTED)?;
             player.scored.push(p);
         }
@@ -233,10 +236,11 @@ impl Position {
         // The score piles on both sides come from the Corp. Follow the
         // original seat and zone order even for copies of the same print.
         self.corp.place(&mut g.corp, &mut corp)?;
-        self.corp.score(&mut g.corp, &mut corp)?;
+        self.corp.score(&mut g.corp, &mut corp, g.pool_version)?;
         self.corp.removed(&mut g.corp, &mut corp)?;
         self.runner.place(&mut g.runner, &mut runner)?;
-        self.runner.score(&mut g.runner, &mut corp)?;
+        self.runner
+            .score(&mut g.runner, &mut corp, g.pool_version)?;
         self.runner.removed(&mut g.runner, &mut runner)?;
         g.player_mut(g.active).clicks = self.clicks;
         for slot in self.rig {
@@ -254,12 +258,13 @@ impl Position {
                     .push(slot.install(&mut corp, solver_serial - 2)?);
             }
         }
+        g.refresh_runner_points()?;
         super::history::restore(&mut g, &self.flags)?;
         if !corp.is_empty() || !runner.is_empty() {
             return Err("Incomplete puzzle placement");
         }
         for side in [Side::Corp, Side::Runner] {
-            if g.player(side).points >= g.goal {
+            if g.has_winning_score(side) {
                 g.win(side, "points");
             }
         }

@@ -35,9 +35,7 @@ type Result<T> = std::result::Result<T, String>;
 const UNAVAILABLE: &str = "Table unavailable";
 const WAITING_MS: i64 = 24 * 60 * 60_000;
 
-fn hosted() -> bool {
-    std::env::var_os("PUBLIC_ORIGIN").is_some_and(|s| !s.is_empty())
-}
+use super::hosted;
 
 async fn admit(tx: &Transaction<'_>, owner: &str, joining: bool) -> Result<()> {
     // Skip a room in use. Its own command checks the same clock under lock.
@@ -275,7 +273,16 @@ impl Room {
         if !self.messages.is_empty() {
             options["messages"] = Value::Array(std::mem::take(&mut self.messages));
         }
-        self.game = Some(matches::create(tx, &json!(self.seats), &self.title, &options).await?);
+        self.game = Some(
+            matches::create(
+                tx,
+                &json!(self.seats),
+                &self.title,
+                &options,
+                &self.seats[&side].owner,
+            )
+            .await?,
+        );
         Ok(())
     }
 

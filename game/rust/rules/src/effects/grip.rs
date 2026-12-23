@@ -9,7 +9,9 @@ fn candidates(g: &Game, rule: ToGrip) -> impl Iterator<Item = &Piece> {
         Installed { .. } => &g.rig,
         Top { .. } | Breaker => &g.runner.deck,
     };
-    let limit = if let Top { count, .. } = rule {
+    let limit = if matches!(rule, Heap { .. }) && g.heap_locked() {
+        0
+    } else if let Top { count, .. } = rule {
         usize::from(count)
     } else {
         cards.len()

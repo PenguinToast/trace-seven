@@ -1,7 +1,7 @@
 //! A single write path for local play, automation and imported positions.
 //! A seek authenticates a bounded parent chain. A sequential reader holds
 //! only the preceding frame, including across SQL page boundaries.
-use super::super::{events::Events, store::database};
+use super::super::{events::Events, receipts::Anchors, store::database};
 use super::{
     ARCHIVE, Command, Decision, Frame, ManualMatch, Match, Point, Result, SIDES, Side, Timing,
     board,
@@ -31,12 +31,14 @@ struct Facts<C = Command, A = Activity> {
     seek: Offsets,
 }
 
-/// Rebuildable prefix sums. A random seek needs the offsets without
-/// walking to the deal. Never used for legality or access control.
+/// Prefix sums and live parent references, scoped to this authenticated
+/// branch. A random seek never needs to scan back to an interrupted play.
 #[derive(Serialize, Deserialize)]
 struct Offsets {
     logs: [u64; 2],
     events: [u64; 2],
+    #[serde(default, skip_serializing_if = "Anchors::empty")]
+    anchors: [Anchors; 2],
 }
 
 pub(super) enum Mode {
@@ -61,7 +63,7 @@ impl Point {
                 .as_ref()
                 .map(|d| d.caption(side))
                 .unwrap_or_default();
-            events.project(game, side, actor, kind, caption, view);
+            self.anchors[side as usize] = events.project(game, side, actor, kind, caption, view);
         }
     }
 }
@@ -90,7 +92,7 @@ impl Match {
         let views = boards(game);
         let (actor, kind) = action(decision.as_ref());
         let activity = game.trusted_game().activity();
-        let events = Events::derive(
+        let mut events = Events::derive(
             game,
             actor,
             kind,
@@ -98,6 +100,9 @@ impl Match {
             &views,
             activity,
         );
+        if let Some(parent) = previous {
+            events.anchors.clone_from(&parent.anchors);
+        }
         let at = self.activity();
         let facts = Facts {
             at,
@@ -110,6 +115,7 @@ impl Match {
             seek: Offsets {
                 logs: events.log,
                 events: events.counts,
+                anchors: events.anchors.clone(),
             },
         };
         let (bytes, frame) = self
@@ -123,6 +129,7 @@ impl Match {
         .await
         .map_err(database)?;
         let mut point = Point {
+            anchors: Default::default(),
             frame,
             parent,
             at,
@@ -207,7 +214,9 @@ impl Match {
         );
         events.log = facts.seek.logs;
         events.counts = facts.seek.events;
+        events.anchors = facts.seek.anchors;
         let mut point = Point {
+            anchors: Default::default(),
             parent: frame.parent().map_or(-1, |id| id as i32),
             frame,
             timing: facts.timing,

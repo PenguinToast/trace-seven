@@ -7,15 +7,23 @@ use trace7_catalog::Scope;
 impl Game {
     pub(crate) fn stats(&self) -> Stats {
         Stats {
+            archives: self.corp.discard.len(),
+            corp_turn: self.active == Side::Corp,
+            corp_income: self.corp_income,
+            unbroken_rows: self
+                .run
+                .as_ref()
+                .map_or(0, |r| r.subs.iter().filter(|s| !s.broken).count()),
             corp_action_phase: self.active == Side::Corp
                 && matches!(self.phase, crate::Phase::Action | crate::Phase::Response),
             core: self.runner.core,
             grip: self.runner.hand.len(),
             hq: self.corp.hand.len(),
-            tags: self.runner.tags,
+            tags: self.effective_tags(),
             bad_pub: self.bad_pub,
             corp_credits: self.corp.credits,
             runner_credits: self.runner.credits,
+            runner_scored: self.runner.scored.len(),
             runner_clicks: self.runner.clicks,
             successful_run: !self.successful.is_empty(),
             threat: self.corp.points.max(self.runner.points),
@@ -38,14 +46,33 @@ impl Game {
             .and_then(|card| card.callback(event))
             .ok_or("Unrecognized card instruction")?;
         let facts = Context {
+            pool_version: self.pool_version,
+            encountered: self
+                .run
+                .as_ref()
+                .and_then(|r| self.piece(r.ice?))
+                .filter(|p| p.rezzed)
+                .map(|p| (p.uid, p.id)),
             face: piece.face,
             available: self.trigger_available(uid, event),
             stats: self.stats(),
             viruses: self.viruses(piece),
+            power: piece.power,
             cannot_pay_tag: self.cannot_pay_tag(),
-            can_jack_out: self.run.as_ref().is_some_and(|r| !r.jack_locked()),
+            title_protected_before: self.protected_titles.iter().any(|&(id, _)| id == piece.id),
+            can_jack_out: self
+                .run
+                .as_ref()
+                .is_some_and(|r| !r.jack_locked() && r.can_afford_exit(self)),
             can_bypass: event == Event::Encountered && run::can_bypass(self, uid),
             breached_target: self.run.as_ref().is_some_and(|r| r.breached_target),
+            ice_rezzed: self.runner_state.ice_rezzed,
+            rd_size: self.corp.deck.len(),
+            rd_accessed: self
+                .run
+                .as_ref()
+                .map_or(0, |r| i16::try_from(r.rd_accessed).unwrap_or(i16::MAX)),
+            stole_during_run: self.run.as_ref().is_some_and(|r| r.stolen),
             advancement: if event == Event::Scored {
                 piece.scored_advancement
             } else {
@@ -55,6 +82,11 @@ impl Game {
             skip_ineffective: respondent.is_none() && !self.manual_windows[owner as usize],
             rezzed: piece.rezzed,
             effective_purge: event == Event::Accessed && self.has_purge_effect(),
+            trace_base: if event == Event::BeforeTrace {
+                crate::trace::pending(self)
+            } else {
+                None
+            },
         };
         let decision = hook(&facts);
         // The controller can ask the other seat to pay. Never let a stale
@@ -86,7 +118,8 @@ impl Game {
         };
         choice.side == Side::Corp
             && [choice.yes, choice.no].iter().all(|branch| {
-                matches!(branch.label, Label::Preview(_)) && self.can_pay(choice.side, uid, branch)
+                matches!(branch.label, Label::Preview(_) | Label::PublicPurpose(_))
+                    && self.can_pay(choice.side, uid, branch)
             })
     }
 
@@ -134,10 +167,22 @@ impl Game {
                     }
                 }
             }
-            Ok(Decision::Name { historical, .. }) => {
+            Ok(Decision::Name {
+                hint, historical, ..
+            }) => {
                 if let Ok(pool) = Scope::solo(self.pool_version, &self.formats[0], &self.formats[1])
                 {
-                    out.extend(pool.nameable(historical).iter().copied().map(Action::Name));
+                    let except =
+                        matches!(hint, trace7_cards::behavior::Naming::ArchivesExceptSource)
+                            .then(|| self.piece(uid).map(|p| p.id))
+                            .flatten();
+                    out.extend(
+                        pool.nameable(historical)
+                            .iter()
+                            .copied()
+                            .filter(|id| Some(*id) != except)
+                            .map(Action::Name),
+                    );
                 }
             }
             _ => (),
@@ -234,6 +279,7 @@ impl Resolution<'_> {
             Side::Runner if branch.ability_payment => {
                 pay::ability_pay(self.game, self.source, price.credits)?
             }
+            Side::Runner if self.owner == Side::Corp => pay::demand(self.game, price.credits)?,
             Side::Runner => pay::debit(self.game, price.credits)?,
         }
         self.game.spend(side, price.clicks)?;
@@ -257,6 +303,32 @@ impl Resolution<'_> {
 }
 
 impl Actions for Resolution<'_> {
+    fn change_bad_publicity_counters(&mut self, delta: i16) -> Result<i16> {
+        let source = self
+            .game
+            .piece_mut(self.source)
+            .ok_or("Missing counter source")?;
+        let old = source.publicity;
+        source.publicity = source
+            .publicity
+            .checked_add(delta)
+            .ok_or("Bad publicity counter limit")?
+            .max(0);
+        let remaining = source.publicity;
+        let card = crate::Source::from(&*source);
+        self.game.record_counter(
+            card,
+            crate::CounterKind::BadPublicity,
+            remaining - old,
+            remaining,
+        );
+        Ok(remaining)
+    }
+
+    fn win(&mut self, side: Side, reason: &'static str) {
+        self.game.win(side, reason);
+    }
+
     fn flip(&mut self) -> Result<u8> {
         let p = self
             .game
@@ -308,11 +380,34 @@ impl Actions for Resolution<'_> {
         )
     }
 
+    fn create_events(&mut self, print: &str, count: u8) -> Result<()> {
+        let id = trace7_catalog::id(print).map_err(|_| "Missing event design")?;
+        for _ in 0..count {
+            // Creation issues a handle outside the game. Entering the
+            // hidden grip issues another, just like every other private move.
+            self.game.create_event(id)?;
+            let mut copy = self.game.runner.hand.pop().ok_or("Missing created event")?;
+            self.game.rotate(&mut copy);
+            self.game.runner.hand.push(copy);
+        }
+        Ok(())
+    }
+    fn name_print(&mut self, id: trace7_catalog::PrintId) {
+        self.game
+            .named_cards
+            .retain(|(source, _)| *source != self.source);
+        self.game.named_cards.push((self.source, id));
+    }
+
     fn reveal_source(&mut self) -> Result<()> {
         let p = self.game.piece_mut(self.source).ok_or("Missing source")?;
         p.runner_seen = true;
         let id = p.id;
-        self.game.revealed.push(id);
+        if self.owner == Side::Corp {
+            self.game.reveal_by_corp(id);
+        } else {
+            self.game.revealed.push(id);
+        }
         Ok(())
     }
 
@@ -365,10 +460,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn spend_advancement(&mut self, count: u8) -> Result<()> {
-        self.game
-            .piece_mut(self.source)
-            .ok_or("Missing source")?
-            .spend_advancement(count)
+        self.game.spend_advancement(self.source, count)
     }
 
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result<()> {
@@ -386,6 +478,8 @@ impl Actions for Resolution<'_> {
         let n =
             match what {
                 ClickGainsDuringRuns => usize::from(game.run_click_gains()),
+                SourcePower => return game.piece(self.source).map_or(0, |p| p.power),
+                SourceCredits => return game.piece(self.source).map_or(0, |p| p.credits),
                 Hq => game.corp.hand.len(),
                 FaceupArchiveTypes => game
                     .corp
@@ -401,6 +495,7 @@ impl Actions for Resolution<'_> {
                     .filter(|p| p.faceup && p.id.card().kind == trace7_catalog::Kind::Agenda)
                     .count(),
                 RunnerAgendas => game.runner.scored.len(),
+                SuccessfulRuns => game.successful.len(),
                 LastStolenPoints => return game.last_stolen_points,
                 ScoredCopies(side) => copies(&game.player(side).scored),
                 DistinctScoredTitles(side) => game
@@ -433,6 +528,11 @@ impl Actions for Resolution<'_> {
                             && p.id.card().has_subtype(subtype)
                     })
                     .count(),
+                InstalledRunnerKind(kind) => game
+                    .rig
+                    .iter()
+                    .filter(|p| p.faceup && p.id.card().kind == kind)
+                    .count(),
                 InstalledRunnerSubtype(subtype) => game
                     .rig
                     .iter()
@@ -451,7 +551,7 @@ impl Actions for Resolution<'_> {
                 ProtectingIce => game
                     .servers
                     .iter()
-                    .find(|s| s.root.iter().any(|p| p.uid == self.source))
+                    .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == self.source))
                     .map_or(0, |s| s.ice.len()),
                 RezzedIce | RezzedIceOf(_) => game
                     .servers
@@ -460,14 +560,14 @@ impl Actions for Resolution<'_> {
                     .filter(|p| {
                         p.rezzed
                             && match what {
-                                RezzedIceOf(subtype) => p.id.card().has_subtype(subtype),
+                                RezzedIceOf(subtype) => game.ice_has_type(p, subtype),
                                 _ => true,
                             }
                     })
                     .count(),
                 RezzedSubtype(subtype) => game
                     .installed()
-                    .filter(|p| p.rezzed && p.id.card().has_subtype(subtype))
+                    .filter(|p| p.rezzed && game.corp_has_type(p, subtype))
                     .count(),
                 Connections => game
                     .rig
@@ -481,7 +581,7 @@ impl Actions for Resolution<'_> {
                 GripLimit => game.hand_limit(Side::Runner),
                 RunnerClicks => return i16::from(game.runner.clicks),
                 UnusedMemory => {
-                    return (crate::runner::max_memory(game) - crate::runner::memory(game)).max(0);
+                    return (crate::runner::unused_memory(game)).max(0);
                 }
                 DoublesInHeap => game
                     .runner
@@ -590,11 +690,7 @@ impl Actions for Resolution<'_> {
         let mut piece = self.detach()?;
         // Adding a card directly does not count as scoring or stealing.
         piece.score_value = Some(points);
-        self.game.enter_score_area(piece, side, from_archives)?;
-        if self.game.player(side).points >= self.game.goal_for(side) {
-            self.game.win(side, "points");
-        }
-        Ok(())
+        self.game.add_to_score_area(piece, side, from_archives)
     }
 
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
@@ -628,6 +724,9 @@ impl Actions for Resolution<'_> {
     }
 
     fn remove_from_heap(&mut self, named: Option<trace7_catalog::PrintId>) {
+        if self.game.heap_locked() {
+            return;
+        }
         let runner = &mut self.game.runner;
         if let Some(id) = named {
             runner
@@ -641,7 +740,7 @@ impl Actions for Resolution<'_> {
     fn runner_look(&mut self, owner: Side) -> Option<(Uid, trace7_catalog::PrintId)> {
         let top = self.game.player(owner).deck.first()?;
         let (uid, print) = (top.uid, top.id);
-        self.game.runner_look.push((owner, print));
+        self.game.looks[Side::Runner as usize].push((owner, print));
         Some((uid, print))
     }
     fn shuffle_and_top(&mut self, side: Side) -> Option<trace7_catalog::PrintId> {
@@ -650,7 +749,11 @@ impl Actions for Resolution<'_> {
     }
 
     fn lose_credits(&mut self, side: Side, amount: i16) -> i16 {
-        self.game.lose_credits(side, amount)
+        if self.owner == Side::Corp && side == Side::Runner {
+            self.game.lose_to_corp(amount)
+        } else {
+            self.game.lose_credits(side, amount)
+        }
     }
 
     fn claim_first_advance(&mut self) -> bool {
@@ -658,6 +761,28 @@ impl Actions for Resolution<'_> {
         self.game
             .piece_mut(self.source)
             .is_some_and(|p| p.first_advanced.replace(serial) != Some(serial))
+    }
+
+    fn protect_title(&mut self) -> Result<()> {
+        if self.game.run.as_ref().and_then(|r| r.access) != Some(self.source)
+            || self.facts.title_protected_before
+        {
+            return Err("Unavailable agenda protection");
+        }
+        let id = self.game.piece(self.source).ok_or("Missing agenda")?.id;
+        self.game.protected_titles.push((id, self.game.serial));
+        Ok(())
+    }
+
+    fn jack_out(&mut self) -> Result<()> {
+        crate::run::jack_out(self.game)
+    }
+
+    fn advance_source(&mut self, count: i16) -> Result<()> {
+        if self.game.installed().any(|p| p.uid == self.source) {
+            self.game.place_advancement(self.source, count)?;
+        }
+        Ok(())
     }
 
     fn mark_used(&mut self) -> Result<()> {
@@ -668,6 +793,14 @@ impl Actions for Resolution<'_> {
             .used = Some(serial);
         Ok(())
     }
+    fn take_local_virus(&mut self) -> bool {
+        self.game
+            .rig
+            .iter()
+            .any(|p| p.uid == self.source && p.virus > 0)
+            && self.game.change_virus(self.source, -1).is_ok()
+    }
+
     fn change_virus(&mut self, amount: i16) -> Result<()> {
         if amount < 0 {
             let count = u8::try_from(amount.unsigned_abs()).map_err(|_| "Too many counters")?;
@@ -678,13 +811,7 @@ impl Actions for Resolution<'_> {
                 crate::runner::virus::Then::Done,
             );
         }
-        let p = self.game.piece_mut(self.source).ok_or("Missing source")?;
-        p.virus = p
-            .virus
-            .checked_add(amount)
-            .filter(|n| *n >= 0)
-            .ok_or("Invalid virus counter payment")?;
-        Ok(())
+        self.game.change_virus(self.source, amount)
     }
 
     fn grant_approached_row(&mut self) -> Result<()> {
@@ -745,6 +872,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn return_to_hand(&mut self) -> Result<()> {
+        run::before_paid_trash(self.game, self.source);
         let mut card = self.detach()?;
         card.faceup = false;
         self.game.rotate(&mut card);

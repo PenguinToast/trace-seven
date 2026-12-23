@@ -186,6 +186,8 @@ impl Game {
             ],
             5,
         )?;
+        g.begin_recording();
+        g.start_rule(crate::Rule::Setup);
         let first_uid = u32::try_from(g.next_handle).map_err(|_| "Too many pieces")?;
         if !setup.runner.keep_preset {
             return Err("Missing raid loadout");

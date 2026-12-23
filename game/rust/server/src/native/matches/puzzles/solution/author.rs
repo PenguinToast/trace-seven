@@ -167,7 +167,7 @@ impl Editor {
         {
             let g = self.game.trusted_game();
             let actor = g.side;
-            let v = seat(&self.game, actor, &self.timing)?;
+            let v = super::with_modes(&self.game, actor, seat(&self.game, actor, &self.timing)?);
             let at = self.plan.moment(&v, self.side)?;
             let revision = self.revision + 1;
             let picked = if self.plan.scripts[0].replies.is_empty() {
@@ -249,7 +249,11 @@ impl Editor {
         }
         self.reply(req, false)?;
         while self.states.len() < self.moves.len() {
-            let v = seat(&self.game, self.side, &self.timing)?;
+            let v = super::with_modes(
+                &self.game,
+                self.side,
+                seat(&self.game, self.side, &self.timing)?,
+            );
             let m = Step::deserialize(&self.moves[self.states.len()]).map_err(|_| INVALID)?;
             if self.control(&v, &m)? {
                 continue;
@@ -267,7 +271,11 @@ impl Editor {
             if self.game.trusted_game().winner.is_some() {
                 return Err("The game is already over.".into());
             }
-            let v = seat(&self.game, self.side, &self.timing)?;
+            let v = super::with_modes(
+                &self.game,
+                self.side,
+                seat(&self.game, self.side, &self.timing)?,
+            );
             if let Some(record) = super::controls::record(&self.timing, self.side, &action.key) {
                 if !action.plan.is_empty() {
                     return Err(INVALID.into());

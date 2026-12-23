@@ -15,6 +15,32 @@ macro_rules! dividends {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "proprionegation",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                smart_stop: Some(|w| {
+                    w.name == "approach-server"
+                        || (w.name == "initiation" && w.server != Some("archives"))
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            triggers: &[crate::behavior::when(Event::Scored, |_| {
+                crate::behavior::Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1))
+            })],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[Effect::Corp(CorpEffect::RedirectArchives)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Move")),
+                    cue: Some("move"),
+                    ..Offer::new(Key("Move the run to the outermost position of Archives"))
+                },
+            )
+            .requires(Requirement::DuringRun)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "aggressive_trendsetting",
         &Definition {
             turn_limits: &[crate::limits::TurnLimit::new(

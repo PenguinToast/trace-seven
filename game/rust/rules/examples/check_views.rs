@@ -82,8 +82,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         serde_json::to_writer(&mut out, &prints)?;
         return Ok(());
     }
+    let sweep = std::env::args().nth(1).as_deref() == Some("--sweep");
+    let mut buffer = Vec::new();
     for line in io::stdin().lock().lines() {
-        compare(serde_json::from_str(&line?)?, &mut out)?;
+        let case: Case = serde_json::from_str(&line?)?;
+        if !sweep {
+            compare(case, &mut out)?;
+            continue;
+        }
+        // Keep successfully projected steps even if the first different
+        // menu invalidates a later ordinal. Other fixtures remain independent.
+        let steps = case.choices.len() + 1;
+        buffer.clear();
+        let result = compare(case, &mut buffer);
+        out.write_all(&buffer)?;
+        if let Err(error) = result {
+            let emitted = buffer.iter().filter(|&&ch| ch == b'\n').count();
+            if emitted >= steps {
+                return Err(error);
+            }
+            serde_json::to_writer(&mut out, &serde_json::json!({"error":error.to_string()}))?;
+            writeln!(out)?;
+            for _ in emitted + 1..steps {
+                writeln!(out, "null")?;
+            }
+        }
     }
     Ok(())
 }

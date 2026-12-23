@@ -5,6 +5,70 @@ use crate::{CorpEffect, Effect, ability::Text};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Kind;
 
+/// A split offers one representative per pair of complementary masks.
+/// The first printed clause belongs to A unless the player reverses groups.
+#[derive(Clone, Copy, Debug)]
+pub struct Partition(&'static [Clause]);
+
+#[derive(Clone, Copy, Debug)]
+pub struct Clause {
+    pub label: &'static str,
+    pub effect: Effect,
+    pub fallback: Option<(Kind, &'static str)>,
+}
+
+impl Clause {
+    pub const fn new(label: &'static str, effect: Effect) -> Self {
+        Self {
+            label,
+            effect,
+            fallback: None,
+        }
+    }
+
+    pub const fn trash(kind: Kind, label: &'static str, empty: &'static str) -> Self {
+        Self {
+            label,
+            effect: Effect::Corp(CorpEffect::RunnerTrash(kind)),
+            fallback: Some((kind, empty)),
+        }
+    }
+}
+
+impl Partition {
+    pub const fn new(clauses: &'static [Clause]) -> Self {
+        assert!(clauses.len() >= 2 && clauses.len() <= u8::BITS as usize);
+        Self(clauses)
+    }
+
+    pub fn clauses(self) -> &'static [Clause] {
+        self.0
+    }
+
+    fn all(self) -> u8 {
+        u8::MAX >> (u8::BITS as usize - self.0.len())
+    }
+
+    pub fn splits(self) -> impl Iterator<Item = u8> {
+        (1..self.all()).step_by(2)
+    }
+
+    pub fn complement(self, mask: u8) -> u8 {
+        self.all() ^ mask
+    }
+
+    pub fn valid(self, mask: u8) -> bool {
+        (1..self.all()).contains(&mask)
+    }
+
+    pub fn group(self, mask: u8) -> impl Iterator<Item = &'static Clause> {
+        self.0
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, clause)| (mask & (1 << i) != 0).then_some(clause))
+    }
+}
+
 /// A second play from Archives refunds the click after resolving the
 /// printed gain. The resolving copy leaves the game only after reactions.
 #[derive(Clone, Copy, Debug)]
@@ -13,10 +77,104 @@ pub struct ArchivePlay {
     pub refund: u8,
 }
 
+/// Commit a physical group together. The values belong to the printed
+/// effect, not to the choices sent back by a player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Batch {
+    CycleHq(u8),
+    RecycleForDraw(u8),
+    TrashAndConceal,
+    RevealHq {
+        max: u8,
+        per: i16,
+    },
+    GrantFromHq {
+        class: crate::Class,
+        max: u8,
+    },
+    TrashHq {
+        max: Option<u8>,
+        per: i16,
+    },
+    TrashRezzed {
+        per: i16,
+    },
+    DerezIceForCost(u8),
+    ExchangeHand(u16),
+    ExchangeArchives(u16),
+    ShuffleRig(u16),
+    TrashExceptProgram(u8),
+    TrashInstalledKind {
+        kind: trace7_catalog::Kind,
+        max: u16,
+    },
+    DiscardHq(u8),
+    Advance {
+        max: u8,
+        each: i16,
+    },
+    RecycleArchives(u8),
+    RecycleAgendas(u8),
+    RevealAgendas {
+        max: u8,
+        per: i16,
+    },
+    ConvertIce {
+        max: u8,
+    },
+    RecoverFacedown(u16),
+}
+
+impl Batch {
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::RevealAgendas { .. } | Self::RevealHq { .. } | Self::GrantFromHq { .. } => {
+                "Reveal"
+            }
+            Self::ExchangeHand(_) | Self::ExchangeArchives(_) => "Swap",
+            Self::ShuffleRig(_) => "Shuffle",
+            Self::CycleHq(_)
+            | Self::TrashAndConceal
+            | Self::ConvertIce { .. }
+            | Self::TrashHq { .. }
+            | Self::TrashRezzed { .. } => "Trash",
+            Self::DiscardHq(_) => "Discard",
+            Self::TrashExceptProgram(_) | Self::TrashInstalledKind { .. } => "Trash",
+            Self::DerezIceForCost(_) => "Derez",
+            Self::Advance { .. } => "Advance",
+            Self::RecycleForDraw(_) | Self::RecycleArchives(_) | Self::RecycleAgendas(_) => {
+                "Shuffle"
+            }
+            Self::RecoverFacedown(_) => "Add",
+        }
+    }
+
+    pub fn purpose(self) -> &'static str {
+        match self {
+            Self::GrantFromHq { .. } | Self::RevealHq { .. } | Self::TrashHq { max: None, .. } => {
+                ""
+            }
+            Self::CycleHq(_)
+            | Self::TrashAndConceal
+            | Self::ConvertIce { .. }
+            | Self::TrashHq { .. }
+            | Self::TrashRezzed { .. }
+            | Self::TrashInstalledKind { .. } => "trash",
+            Self::ExchangeHand(_) | Self::ExchangeArchives(_) | Self::ShuffleRig(_) => "",
+            Self::DiscardHq(_) | Self::TrashExceptProgram(_) => "",
+            Self::DerezIceForCost(_) => "derez",
+            Self::Advance { .. } => "advance",
+            Self::RecycleForDraw(_) | Self::RecycleArchives(_) => "recycle",
+            Self::RevealAgendas { .. } | Self::RecoverFacedown(_) | Self::RecycleAgendas(_) => "",
+        }
+    }
+}
+
 /// Which installed cards can receive a printed advancement effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Placement {
     Installed,
+    InstalledThenScore,
     Advanceable,
     PreviouslyInstalled,
     AdvanceableIce,
@@ -24,16 +182,52 @@ pub enum Placement {
 
 #[derive(Debug)]
 pub enum LocalCards {
+    AdvanceableIce,
     IceAndRoot,
     OtherRoot,
     AdvanceableRoot,
 }
 
+/// Advice requiring the current legally visible targets. Recompute from
+/// the live board, without embedding a target in the paid instruction.
+#[derive(Debug, Clone, Copy)]
+pub enum AmountHint {
+    Draw,
+    Advance,
+    TrashEquipment,
+    DamageOrPoints,
+    ProtectHq { per_card: i16 },
+}
+
 #[derive(Debug)]
 pub enum Rule {
+    TrashIceType(&'static str),
+    /// Quote original positions until the entire private order is committed.
+    DeferredOrder,
+    PlayFromDeck {
+        subtype: Option<&'static str>,
+        reveal: bool,
+    },
+    /// One private choice, shared by every copy of the same front face.
+    ReversePrints(&'static [&'static str]),
+    AmountHint(AmountHint),
+    /// Choose one physical source and another destination. A variable
+    /// transfer asks for the amount only after both choices are locked.
+    Transfer {
+        ice_only: bool,
+        amount_limit: Option<(u8, &'static str)>,
+        origin: &'static str,
+        destination: &'static str,
+        purposes: bool,
+    },
     SecretCentral {
         prompt: &'static str,
         hint: &'static str,
+    },
+    FindAndReveal {
+        shuffle_only: bool,
+        prompt: &'static str,
+        eligible: fn(&trace7_catalog::Card) -> bool,
     },
     SearchSubtypes(&'static [&'static str]),
     TrashFromGrip,
@@ -50,7 +244,7 @@ pub enum Rule {
     },
     TrashFromHq {
         optional: bool,
-        prompt: &'static str,
+        prompt: Text,
         effects: &'static [Effect],
     },
     AdvanceLocal {
@@ -99,6 +293,8 @@ pub enum InstallPrice {
     WaiveCredits,
     /// The effect asks for a normal site choice, then waives the price.
     FreeAfterSelection,
+    /// Reduce installation alone, with no rez offer.
+    Discount(i16),
     /// Divide the allowance between installation and rez.
     Split(i16),
 }
@@ -107,7 +303,7 @@ impl InstallPrice {
     pub fn fee(self, full: i16) -> i16 {
         match self {
             Self::Standard => full,
-            Self::Split(n) => (full - n).max(0),
+            Self::Discount(n) | Self::Split(n) => (full - n).max(0),
             _ => 0,
         }
     }
@@ -125,12 +321,26 @@ impl InstallPrice {
 /// source and zone, so saved decisions never store card closures.
 #[derive(Debug, Clone, Copy)]
 pub struct Install {
+    /// A mandatory pick can still follow a legal activation with an empty hand.
+    pub allows_empty_activation: bool,
+    pub pick: Option<(&'static str, Text)>,
+    pub note: Option<Text>,
+    pub top_prompt: Option<&'static str>,
+    /// Offer the same source zone again after each successful selection.
+    pub repeat: bool,
+    /// No site prompt when the effect specifies a fresh remote.
+    pub new_remote: bool,
     pub prompt: &'static str,
     pub destination: Option<&'static str>,
     pub reveal: bool,
+    /// Install faceup instead of revealing and installing facedown.
+    pub faceup: bool,
     pub filter: Filter,
     pub remote: bool,
     pub except_attacked: bool,
+    pub unprotected: bool,
+    /// Restrict non-ice placements after the attacked root is trashed.
+    pub except_attacked_root: bool,
     pub price: InstallPrice,
     pub optional: bool,
     pub focus: bool,
@@ -145,12 +355,21 @@ pub struct Install {
 
 impl Install {
     pub const DEFAULT: Self = Self {
+        allows_empty_activation: false,
+        repeat: false,
+        pick: None,
+        note: None,
+        top_prompt: None,
+        new_remote: false,
         prompt: "Choose a card to install",
         filter: Filter::Any,
         destination: None,
         reveal: false,
+        faceup: false,
         remote: false,
         except_attacked: false,
+        unprotected: false,
+        except_attacked_root: false,
         price: InstallPrice::Standard,
         optional: true,
         focus: true,
@@ -179,20 +398,28 @@ impl crate::Definition {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
+    Agenda,
     Any,
+    ExceptUpgrade,
+    Asset,
     NonAgenda,
     AssetOrUpgrade,
     Facedown,
     Barrier,
     Ice,
+    CentralIce,
     Root,
 }
 
 pub struct Installed {
+    pub source_advancement: i16,
     pub tags: u8,
 }
 
 pub enum Benefit {
+    Attach,
+    RezAndRemoveCopies,
+    AdvanceAndLockUntilCorp(i16),
     RezFree,
     WaiveRezCredits,
     OfferTagForAdvancement,
@@ -217,6 +444,9 @@ pub struct Budget {
     pub bad_pub: i16,
     pub tags: i16,
     pub runner_credits: i16,
+    pub runner_funds: i16,
+    pub rd: i16,
+    pub effective_tags: i16,
 }
 
 pub struct Scored {
@@ -279,7 +509,26 @@ pub struct Quote {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Transfer {
+    Deposit,
+    Withdraw { trash: bool, reserve: bool },
+}
+
+impl Transfer {
+    pub fn prompt(self) -> Text {
+        match self {
+            Self::Deposit => Text::Key("spend how many credits?"),
+            Self::Withdraw { reserve: true, .. } => Text::Key("Take credits"),
+            Self::Withdraw { .. } => Text::Opaque("Take {0}₡", "X"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Orders {
+    TransferCredits(Transfer),
+    ChooseReverse,
+    InstallReverse(Option<trace7_catalog::PrintId>),
     Modes(modes::Progress),
     ShuffleOneFromHq,
     DerezWithSource,
@@ -289,6 +538,14 @@ pub enum Orders {
         target: Placement,
     },
     Distribute(u8),
+    /// Different sources can place repeatedly, transfer existing counters,
+    /// or add to a card even when it cannot normally be advanced.
+    PlaceAnywhere(u8),
+    OptionalPlaceAnywhere(u8),
+    AdvanceFreshIce,
+    RefundRez,
+    PlaceIndividually(u8),
+    MoveAllAdvancements,
     Recover(i16),
     InstallFrom(Origin),
     ReturnResource,
@@ -307,7 +564,68 @@ pub enum Orders {
     RevealCentral,
     TrashTopToRecover,
     ChooseCardType,
+    GrantByGrip,
+    PlayOperations {
+        origin: Origin,
+        remaining: u8,
+    },
+    OfferChosenHqBreach,
+    ExchangeSelfIce(i16),
+    MoveFromHere,
+    OfferOutermost,
+    RezAndIntercept,
+    RedirectAndTaxExit,
+    ReturnForExit,
+    Intercept,
+    DamageOrEnd(u8),
+    AdvanceThenAccess {
+        max: u8,
+        fee: i16,
+    },
+    SetAdvance {
+        ice: u32,
+        max: u8,
+        fee: i16,
+    },
+    PayOrAccess {
+        card: u32,
+        fee: i16,
+    },
+    DiscountIceRez(i16),
+    LeaseInward(u32),
+    TrashGripToBreak,
+    GainIceTypes {
+        multiple: bool,
+    },
     TrashRevealedType,
+    RevealGrip,
+    RevealAndTrashGrip,
+    /// Reveal a stack prefix. Give a selected card to the Runner and
+    /// gain its printed cost before shuffling and trashing this card.
+    GiveFromStack(u8),
+    TrashInstalled(crate::ice::TrashTarget),
+    DisableProgram,
+    PreventBreaking,
+    TrashVirus,
+    RemoveHeapVirus,
+    ProtectPrinted,
+    OfferIceSearch,
+    BuyIcePower,
+    /// An optional swap, or a mandatory target with a deferred click cost.
+    SwapIce(Option<u8>),
+    /// Look at the top card before deciding whether to move it.
+    OfferBottom {
+        inspect: bool,
+    },
+    RecycleToRd,
+    PlaceInRd(u32),
+    ForceAnotherEncounter,
+    BuyAdvancement(u8),
+    ChooseAdvancement(u8),
+    BuyBreakLimit {
+        credits: i16,
+        count: u8,
+    },
     DistinctReward {
         actions: u8,
         credits: i16,
@@ -327,6 +645,17 @@ pub enum Orders {
     ChooseAmount,
     PlaceCounters(Counter, u8),
     AddAgenda(AgendaSource),
+    /// Delay both advancement grants until the entire installation
+    /// sequence has resolved, including post-install reactions.
+    InstallPair {
+        first: Option<u32>,
+        counters: i16,
+    },
+    FinishPair {
+        first: u32,
+        second: Option<u32>,
+        counters: i16,
+    },
     InstallSeveral {
         origin: Origin,
         left: u8,
@@ -336,6 +665,7 @@ pub enum Orders {
         target: u32,
     },
     OfferRez,
+    OfferScore(u32),
     DivideDiscount {
         total: i16,
         full: i16,
@@ -373,11 +703,29 @@ pub enum Origin {
 /// choose from the same pile. Every R&D search finishes with a shuffle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Search {
+    IceUnder {
+        cost: i16,
+        archives: bool,
+    },
+    Product,
+    Reclaim,
+    /// For R&D, first is the physical copy already selected. Archives
+    /// starts with a named print, so every physical copy remains optional.
+    Copies {
+        print: trace7_catalog::PrintId,
+        first: Option<u32>,
+    },
+    /// An ordinary Archives pick without a title-grouped search menu.
+    FromArchives,
+    RevealMatchingArchives,
     Archives,
+    RecoverOperation,
     Recover,
     OptionalArchives,
     Deck,
     Agenda,
+    RevealAgenda,
+    RevealIce,
     Reveal,
     Any,
     Unrestricted,
@@ -394,7 +742,15 @@ impl Search {
     pub fn from_archives(self) -> bool {
         matches!(
             self,
-            Self::Archives | Self::OptionalArchives | Self::Recover
+            Self::IceUnder { archives: true, .. }
+                | Self::Reclaim
+                | Self::Copies { first: None, .. }
+                | Self::Archives
+                | Self::FromArchives
+                | Self::RevealMatchingArchives
+                | Self::OptionalArchives
+                | Self::Recover
+                | Self::RecoverOperation
         )
     }
 
@@ -402,7 +758,17 @@ impl Search {
         matches!(
             self,
             Self::Agenda
+                | Self::RevealAgenda
+                | Self::RevealIce
+                | Self::RecoverOperation
                 | Self::OptionalArchives
+                | Self::IceUnder {
+                    archives: false,
+                    ..
+                }
+                | Self::Product
+                | Self::Reclaim
+                | Self::Copies { .. }
                 | Self::UpTo(_)
                 | Self::Many { optional: true, .. }
         ) || (self == Self::Any && pool_version < 5)
@@ -411,4 +777,15 @@ impl Search {
 
 pub(crate) const fn order(effect: Orders) -> Effect {
     Effect::Corp(CorpEffect::Orders(effect))
+}
+
+/// Multi-install continuations. Top picks retain the original physical
+/// copies, even when an intervening install rearranges R&D.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Build {
+    Protect { left: u8, refill: u8 },
+    OfferTop(u8),
+    Top([Option<u32>; 3]),
+    OfferSearch(i16),
+    Search(i16),
 }

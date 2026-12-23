@@ -50,7 +50,10 @@ fn decision(saved: &Value, actor: Side, op: &str, p: &Value, reconnect: bool) ->
     let result = ResultAction {
         actor,
         reconnect,
-        pending: !saved["rewind"].is_null(),
+        pending: !saved["rewind"].is_null()
+            && saved["reopenExpiresAt"]
+                .as_i64()
+                .is_none_or(|at| at > now()),
         accept: p.get("accept").map(|v| match v.as_bool() {
             Some(true) => Acceptance::Yes,
             Some(false) => Acceptance::No,

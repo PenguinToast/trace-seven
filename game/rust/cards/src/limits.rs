@@ -44,9 +44,12 @@ impl TurnLimit {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Usage {
+    CorpReveal,
     /// A system can spend an ordinal even while its card is offline.
     System,
     ServerAssignment,
+    BrokenOuter,
+    Encounter,
     /// The individual copy, including optional abilities spent on acceptance.
     Source,
     RootInstall,
@@ -55,6 +58,7 @@ pub enum Usage {
     FirstAgenda,
     Tag,
     CoreDamage,
+    FactionTrash,
     StealOrTrash,
     Purge,
     SuccessfulRun,
@@ -64,11 +68,15 @@ pub enum Usage {
     MarkRunEnded,
     InstalledSpend,
     RunStarted,
+    RootInstalled,
+    ResourceAction,
     DoubleOperation,
     OperationOnReverse,
     Run(&'static str),
     Breach(&'static str),
     ProgramInstall,
+    HardwareInstall,
+    FirstWeakBreak,
     Companion,
     TagRemoved,
     AgendaOpCredit,

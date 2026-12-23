@@ -81,7 +81,7 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
     };
     let mut row = json!({});
     if let Some(d) = rule {
-        if !runner::additional_run_cost(p) {
+        if !d.run_notes.deferred_target && !runner::additional_run_cost(p) {
             quote_targets(g, &mut row, d.play);
         }
         if row["runTargets"].as_array().is_some_and(Vec::is_empty)
@@ -89,9 +89,12 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
                 let Effect::StartRun(spec) = e else {
                     return None;
                 };
+                if g.runner_state.runs_blocked {
+                    return Some("No more runs this turn.");
+                }
                 match spec.target {
                     trace7_cards::Target::Protected => Some("No server has ice."),
-                    trace7_cards::Target::WithUnrezzedIce => {
+                    trace7_cards::Target::WithUnrezzedIce | trace7_cards::Target::Remote => {
                         Some("No affordable server for this run")
                     }
                     _ => None,
@@ -114,6 +117,13 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
         }
         let warning = match d.warning {
             Some(Warning::NoScoredPoints) if g.scored_points == 0 => Some(number("{0} damage", 0)),
+            Some(Warning::NoInstallFromHq) => {
+                let spec = crate::corp_extra::orders::install::terms(g, p.uid);
+                (!g.corp.hand.iter().any(|card| {
+                    card.uid != p.uid && crate::corp_extra::orders::install::eligible(g, spec, card)
+                }))
+                .then(|| msg("Nothing to install"))
+            }
             Some(Warning::NoPreviousInstall) if g.installed().all(|q| q.installed == g.serial) => {
                 Some(msg("No eligible installed card"))
             }
@@ -132,6 +142,7 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
     }
     row["creditCost"] = (!variable).then_some(cost).into();
     row["kind"] = "play".into();
+    run_fee::explain_play(g, &mut row);
     let clicks = g.play_clicks(p.id);
     if clicks != 1 {
         row["clickCost"] = clicks.into();
@@ -142,6 +153,12 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
 }
 
 fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
+    let site_name = |id: &str| match g.install_host(id) {
+        Some((host, site)) => msg("Host")
+            .join(" · ", printed(host.id))
+            .join(" · ", server(site)),
+        None => server(id),
+    };
     // A resolving effect already picked the card. Sign just its destination
     // and quote the cost as part of that choice, without another play.
     let by = g.prompt.and_then(|d| match d.effect {
@@ -160,7 +177,7 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
         && ((g.phase == Phase::Run && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid)))
             || by.is_some())
     {
-        let mut row = server(site).action("choice");
+        let mut row = site_name(site).action("choice");
         row["pickPurpose"] = "install".into();
         if !split {
             row["installCost"] = cost.into();
@@ -169,9 +186,19 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
     } else {
         let mut label = nested("Install {0}", printed(p.id));
         if let Some(site) = destination {
-            label = label.join(" → ", server(site));
+            label = label.join(" → ", site_name(site));
         }
-        let row = if definition(p.id).and_then(|d| d.warning) == Some(Warning::NoIceToMark)
+        let row = if destination.is_none()
+            && cost > 0
+            && runner::program_hosts::choices(g, p, 0).next().is_some()
+        {
+            let mut row = label
+                .join(" · ", msg("Choose where to install"))
+                .action("play");
+            row["creditCost"] = cost.into();
+            row["pickVerb"] = "Install".into();
+            row
+        } else if definition(p.id).and_then(|d| d.warning) == Some(Warning::NoIceToMark)
             && g.servers.iter().all(|site| site.ice.is_empty())
         {
             let warning = msg("No ice to choose");
@@ -195,7 +222,7 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
             let ice = p.id.card().kind == Kind::Ice;
             let pile = if ice { &site.ice } else { &site.root };
             if !pile.is_empty() && !pile.iter().any(Piece::immune_to_trash) {
-                let minimum = (cost - g.corp.credits).max(0);
+                let minimum = (cost - g.installation_funds(p.id, id)).max(0);
                 row["serverInstall"] =
                     json!({"server":id,"zone":if ice{"ice"}else{"root"},"minimum":minimum});
                 if !split {
@@ -244,6 +271,14 @@ fn install_runner(g: &Game, p: &Piece, row: &mut Value, direct: bool) {
             row["programTargets"] =
                 Value::Array(targets.map(|q| Value::from(g.handle(q))).collect());
         }
+        if direct && row.get("replaces").is_none() {
+            let hosts: Vec<_> = runner::program_hosts::choices(g, p, 0)
+                .map(|(host, price)| json!({"uid":g.handle(host),"cost":price}))
+                .collect();
+            if !hosts.is_empty() {
+                row["rigHosts"] = Value::Array(hosts);
+            }
+        }
         if direct && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce)) {
             row["iceHosts"] = Value::Array(
                 g.ice_hosts_for(p.id)
@@ -260,6 +295,9 @@ pub(super) fn pick_install(g: &Game, p: &Piece) -> Value {
     let mut row = select(g, p, "install");
     install_runner(g, p, &mut row, false);
     let cost = runner::cost(g, p);
+    if cost > 0 && runner::program_hosts::destinations(g, p).next().is_some() {
+        return row;
+    }
     if p.id.card().kind == Kind::Program {
         let review = runner::needs_memory(g, p, &[]);
         if review
@@ -368,6 +406,11 @@ fn offer(g: &Game, a: &Action) -> Value {
             row
         }
         Prevent(_) => Value::Null,
+        CorpChoice(crate::corp_extra::orders::Choice::Amount(n))
+            if matches!(g.prompt.map(|p| p.effect), Some(Effect::Inspect(_))) =>
+        {
+            pending::inspect_amount(g, *n)
+        }
         CorpChoice(choice) => corp::choice(g, choice),
         Keep => msg("Keep hand").action("keep"),
         Mulligan if g.kept_opening(g.side) > 0 => number(
@@ -411,7 +454,13 @@ fn offer(g: &Game, a: &Action) -> Value {
         Rez { uid, cost } => targeted(g, *uid, "rez", "Rez {0}", Some(*cost)),
         Advance(uid) => targeted(g, *uid, "advance", "Advance {0}", Some(1)),
         Score(uid) => targeted(g, *uid, "score", "Score {0}", None),
-        Trash(uid) => targeted(g, *uid, "trash-resource", "Trash {0}", Some(2)),
+        Trash(uid) => targeted(
+            g,
+            *uid,
+            "trash-resource",
+            "Trash {0}",
+            Some(g.resource_trash_cost(*uid)),
+        ),
         Ability { uid, index } => {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
@@ -420,6 +469,16 @@ fn offer(g: &Game, a: &Action) -> Value {
                 return Value::Null;
             };
             let mut row = link(g, p, abilities::offer(g, ability, p));
+            if let Some(trace7_cards::orders::Rule::Target(t)) =
+                definition(p.id).and_then(|d| d.order_rule)
+                && let trace7_cards::selection::Destination::MoveAdvancement(n) = t.destination
+            {
+                if p.advancement < i16::from(n) {
+                    play_warning(&mut row, &msg("No advancement counters"));
+                } else if !crate::corp_extra::selection::has_target(g, p) {
+                    play_warning(&mut row, &msg("No target"));
+                }
+            }
             if matches!(ability.cost, trace7_cards::Cost::Expend { .. }) {
                 row["kind"] = "expend".into();
             }
@@ -430,7 +489,7 @@ fn offer(g: &Game, a: &Action) -> Value {
             row
         }
         Run(id) => run_fee::action(g, id),
-        RemoveTag => priced("remove-tag", msg("Remove a tag"), 2),
+        RemoveTag => priced("remove-tag", msg("Remove a tag"), g.remove_tag_price()),
         Purge => {
             let mut row = msg("Purge virus counters · 3 clicks").action("purge");
             row["clickCost"] = 3.into();
@@ -449,7 +508,11 @@ fn offer(g: &Game, a: &Action) -> Value {
         Answer(yes) => pending::response(g, *yes),
         Bid(n) => {
             let label = format!("{n}₡");
-            json!({"kind":"choice","mode":n,"label":label,"labelMessage":{"key":"{0}","args":{"0":label}}})
+            let mut row = json!({"kind":"choice","mode":n,"label":label,"labelMessage":{"key":"{0}","args":{"0":label}}});
+            if matches!(g.prompt.map(|p| p.effect), Some(Effect::Psi(_))) {
+                row["pickPurpose"] = "psiBid".into();
+            }
+            row
         }
         Both(gain_first) => {
             let Some(Effect::GainOrDraw { credits, cards, .. }) = g.prompt.map(|d| d.effect) else {

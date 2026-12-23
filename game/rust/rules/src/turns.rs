@@ -3,7 +3,9 @@ use Side::{Corp, Runner};
 
 pub(crate) enum Batch {
     Single,
+    ReverseGroups,
     Picks(Vec<Uid>),
+    DeclineArchives(Vec<Action>),
     Break(run::Batch),
     Order(triggers::Schedule),
 }
@@ -94,6 +96,26 @@ impl Game {
         self.combined = true;
         Ok(())
     }
+    /// A direct response races the active seat's click. It can only
+    /// separate a combined offer, never an action-only menu after both
+    /// passes. The active seat gets its ordinary first response priority.
+    pub fn reopen_response(&mut self, responder: Side) -> Result<()> {
+        if !self.combined
+            || self.phase != Phase::Action
+            || self.funding.is_some()
+            || self.side != self.active
+            || self.side == responder
+            || self.winner.is_some()
+            || self.run.is_some()
+            || self.different_action
+        {
+            return Err("The paid window has closed");
+        }
+        self.combined = false;
+        self.phase = Phase::Response;
+        self.passed = false;
+        Ok(())
+    }
 
     pub fn actions(&self) -> Vec<Action> {
         if let Some(pending) = &self.funding
@@ -136,8 +158,7 @@ impl Game {
                 let p = self.player(self.side);
                 if p.clicks > 0 {
                     out.push(Action::Credit);
-                    if !p.deck.is_empty() && (self.side == Corp || !self.runner_state.draw_blocked)
-                    {
+                    if !p.deck.is_empty() && (self.side == Corp || self.runner_draw_limit() != 0) {
                         out.push(Action::Draw);
                     }
                     match self.side {
@@ -150,7 +171,21 @@ impl Game {
                 }
                 if self.different_action {
                     out.retain(|action| self.unused_action(action));
-                } else if self.combined {
+                }
+                if self.side == Runner
+                    && !self.acted
+                    && runner::bonuses(self).any(|m| m == trace7_cards::Modifier::FirstActionRun)
+                {
+                    let starts_run = |a: &Action| {
+                        matches!(a, Action::Run(_))
+                            || matches!(a,Action::Play{uid,..} if
+                        self.runner.hand.iter().any(|p|p.uid==*uid && p.id.card().has_subtype("run")))
+                    };
+                    if out.iter().any(starts_run) {
+                        out.retain(starts_run);
+                    }
+                }
+                if !self.different_action && self.combined {
                     self.paid(self.side, &mut out);
                 }
             }
@@ -169,6 +204,12 @@ impl Game {
         self.perform(action, Batch::Single)
     }
 
+    /// Swap the two group labels on a legal partition, retaining the same
+    /// signed action as the ordinary presentation of that partition.
+    pub fn apply_reverse_groups(&mut self, action: Action) -> Result<Vec<Action>> {
+        self.perform(action, Batch::ReverseGroups)
+    }
+
     pub fn apply_break(
         &mut self,
         action: Action,
@@ -185,10 +226,21 @@ impl Game {
         }
         let mut next = self.clone();
         next.revealed.clear();
-        next.corp_look.clear();
-        next.runner_look.clear();
+        next.looks.iter_mut().for_each(Vec::clear);
         match batch {
             Batch::Single => next.advance(action)?,
+            Batch::DeclineArchives(offers) => next.decline_archives(&offers)?,
+            Batch::ReverseGroups => {
+                use crate::corp_extra::orders::Choice::Partition;
+                let Action::CorpChoice(Partition(mask)) = action else {
+                    return Err("Not a partition");
+                };
+                let split = self
+                    .prompt
+                    .and_then(|p| crate::corp_extra::partition(self, p.source))
+                    .ok_or("Missing split instructions")?;
+                next.advance(Action::CorpChoice(Partition(split.complement(mask))))?;
+            }
             Batch::Picks(picks) => {
                 next.selected.extend(picks);
                 next.advance(action)?;
@@ -233,10 +285,11 @@ impl Game {
                     self.run.as_ref().is_some_and(|r| {
                         matches!(
                             r.phase,
-                            run::Window::Pick(
-                                trace7_cards::ice::Pick::RemoveHeap
-                                    | trace7_cards::ice::Pick::Advance
-                            )
+                            run::Window::CopyIce(_)
+                                | run::Window::Pick(
+                                    trace7_cards::ice::Pick::RemoveHeap
+                                        | trace7_cards::ice::Pick::Advance
+                                )
                         )
                     })
                 }
@@ -261,6 +314,35 @@ impl Game {
     pub(crate) fn advance(&mut self, action: Action) -> Result<()> {
         if let Action::Funding(amount) = action {
             return pay::resume(self, amount);
+        }
+        // An answer, allocation or interrupt resumes its saved scope. Start a
+        // new invocation only for a new action, before paying any of its costs.
+        if self.activity.is_some() && self.funding.is_none() {
+            match &action {
+                // Runner installations share the play command. Only a
+                // played operation or event opens a play invocation.
+                Action::Play { uid, .. }
+                    if self.piece(*uid).is_some_and(|p| {
+                        matches!(p.id.card().kind, Kind::Operation | Kind::Event)
+                    }) =>
+                {
+                    self.start_source(*uid, Cause::Play)
+                }
+                Action::Ability { uid, .. }
+                | Action::Play { uid, .. }
+                | Action::Rez { uid, .. } => self.start_card(*uid),
+                Action::Keep | Action::Mulligan => self.start_rule(Rule::Mulligan),
+                Action::EndTurn => self.start_rule(Rule::Turn),
+                Action::Credit
+                | Action::Draw
+                | Action::Install { .. }
+                | Action::Advance(_)
+                | Action::Score(_)
+                | Action::Trash(_)
+                | Action::RemoveTag
+                | Action::Purge => self.start_rule(Rule::Action),
+                _ => (),
+            }
         }
         if self.phase != Phase::Run && pay::reserve(self, &action) {
             return Ok(());
@@ -290,6 +372,9 @@ impl Game {
             self.interrupt_start(&action);
         }
         let seat = self.side;
+        // Pending event prompts above resume their originating action. A
+        // fresh action or priority choice closes first-click refunds.
+        self.runner_state.action_income.clear();
         let paid_runner = seat == Runner
             && matches!(action,Action::Ability{uid,index} if runner::is_paid(self,uid,index));
         let paid_corp = seat == Corp
@@ -305,10 +390,12 @@ impl Game {
             self.phase = Phase::Response;
         }
         if seat == Corp && (self.combined || self.phase == Phase::Action) && !paid_corp {
+            self.operation_window = false;
             self.record_corp_action(&action);
         }
         self.combined = false;
         if action != Action::Continue {
+            self.response_pass = None;
             self.passed = false;
         }
         match action {
@@ -327,6 +414,9 @@ impl Game {
                     // after both seats have finished their opening choices.
                     for side in [Corp, Runner] {
                         let setup = crate::bonus::printed(&self.player(side).identity);
+                        if setup.starting_credits != 0 || setup.starting_bad_pub != 0 {
+                            self.start_card(self.player(side).identity.uid);
+                        }
                         if setup.starting_credits != 0 {
                             self.gain(side, setup.starting_credits)?;
                         }
@@ -334,8 +424,19 @@ impl Game {
                             .bad_pub
                             .checked_add(setup.starting_bad_pub)
                             .ok_or("Bad publicity limit")?;
+                        if setup.starting_bad_pub > 0 {
+                            self.record_occurrence(Occurrence::BadPublicity(i16::from(
+                                setup.starting_bad_pub,
+                            )));
+                        }
                     }
-                    self.begin_turn(Corp)?;
+                    if self.matches_trigger(&self.corp.identity, crate::Event::Setup) {
+                        self.queue.push(crate::effects::Task::OpenFirstTurn);
+                        self.trigger(self.corp.identity.uid, crate::Event::Setup)?;
+                    } else {
+                        self.prepare_starting_cards()?;
+                        self.begin_turn(Corp)?;
+                    }
                 }
             }
             Action::Continue => self.pass()?,
@@ -349,8 +450,13 @@ impl Game {
                 if self.matches_trigger(&self.corp.identity, event) {
                     self.trigger(self.corp.identity.uid, event)?;
                 }
-                self.discard_step()?;
-                if seat == Corp {
+                if seat == Runner {
+                    // End-of-actions effects can still draw or shift the hand
+                    // limit, so compute discards after those responses.
+                    self.queue.push(effects::Task::BeginDiscard);
+                    runner::notify(self, event)?;
+                } else {
+                    self.discard_step()?;
                     self.scored_reactions(Event::ScoredActionPhaseEnded, true)?;
                 }
             }
@@ -382,7 +488,7 @@ impl Game {
                         && runner::bonuses(self).any(|m| m == cards::Modifier::RevealBasicCorpDraw)
                         && let Some(p) = self.corp.hand.last()
                     {
-                        self.revealed.push(p.id);
+                        self.reveal_by_corp(p.id);
                     }
                 }
             }
@@ -407,9 +513,18 @@ impl Game {
     }
     pub(crate) fn begin_turn(&mut self, seat: Side) -> Result<()> {
         self.serial += 1;
+        if seat == Corp {
+            self.expire_lockdown()?;
+        }
+        self.operation_window = false;
         self.start_turn_windows(seat)
     }
     fn start_turn_windows(&mut self, seat: Side) -> Result<()> {
+        self.response_pass = None;
+        if seat == Runner && self.active == Corp {
+            self.runner_state.last_corp_score = self.scored_this_turn;
+        }
+        self.runner_state.click_losses = 0;
         self.scored_points = 0;
         self.scored_this_turn = false;
         self.central_extra_access = 0;
@@ -417,9 +532,30 @@ impl Game {
         self.acted = false;
         self.traced = false;
         self.scoring_blocked = false;
+        if seat == Corp {
+            self.locked_until_corp.clear();
+        } else {
+            self.locked_until_corp.retain(|lock| !lock.this_turn_only);
+            for lock in &mut self.locked_until_corp {
+                lock.declaration = None;
+            }
+        }
         self.advance_blocked = false;
         self.skip_discard = false;
         self.runner_state.draw_blocked = false;
+        self.runner_state.turn_strength.clear();
+        self.runner_state.turn_pump.clear();
+        self.power_boosts.clear();
+        self.runner_state.last_passed.clear();
+        self.runner_state.next_boost = None;
+        self.runner_state.boost_granted = false;
+        self.runner_state.drawn = 0;
+        self.runner_state.runs_blocked = false;
+        if seat == Runner {
+            self.runner_state.expiring_installs.clear();
+            self.runner_state.next_turn_hand_penalty = 0;
+            self.runner_state.prevent_damage = false;
+        }
         if seat == Corp {
             self.runner_state.hand_penalty = 0;
         }
@@ -430,9 +566,17 @@ impl Game {
         self.different_action = false;
         self.installed_hq = false;
         self.installed_roots.clear();
+        self.advanced_roots.clear();
         self.removed_tag = false;
         self.agenda_op_credit = false;
+        self.corp_income = false;
+        self.psi_played = false;
         self.installed_ice = false;
+        self.drew_corp = false;
+        self.draw_batch = None;
+        self.runner_state.basic_run = false;
+        self.runner_state.encountered = false;
+        self.runner_state.encounter_count = 0;
         self.added_archives = false;
         self.active = seat;
         self.side = seat;
@@ -447,15 +591,27 @@ impl Game {
             self.blocked_breaks.clear();
             self.ran_last_turn = !self.ran.is_empty();
             self.stolen_last_turn = self.stolen_this_turn;
+            self.trashed_corp_last_turn = self.trashed_corp_this_turn;
             self.last_stolen_points = self.stolen_points;
             self.interference_last_turn = self.stolen_this_turn || self.trashed_corp_this_turn;
         }
+        self.start_rule(Rule::Turn);
+        self.record_occurrence(Occurrence::Turn {
+            side: seat,
+            turn: self.turn,
+        });
         self.successful.clear();
         self.ran.clear();
         self.runner_state.damage_hits = 0;
         self.runner_state.damage_attempts = 0;
         self.runner_state.ice_rezzed = false;
         self.runner_state.assignments.clear();
+        self.runner_state.painted.clear();
+        self.runner_state.primary_types.clear();
+        self.runner_state.no_rez.clear();
+        self.runner_state.no_access.clear();
+        self.runner_state.rez_observers.clear();
+        self.runner_state.gained_virus.clear();
         self.runner_state.event_played = false;
         self.runner_state.mark_success = false;
         self.runner_state.installed_virus = false;
@@ -467,6 +623,7 @@ impl Game {
         self.breached.clear();
         self.archives_revealed.clear();
         self.stolen_this_turn = false;
+        self.stolen_outside_archives = false;
         self.purged = false;
         self.stolen_points = 0;
         self.trashed_corp_this_turn = false;
@@ -477,13 +634,23 @@ impl Game {
                     .map(|b| b.opposing_clicks)
                     .sum::<i16>()
         } else {
-            4 + self.runner_bonuses().map(|b| b.clicks).sum::<i16>()
+            let opposing = self
+                .corp_sources()
+                .filter_map(|p| crate::definition(p.id))
+                .flat_map(|d| d.modifiers)
+                .filter_map(|m| match m {
+                    crate::cards::Modifier::RunnerClicks(n) => Some(*n),
+                    _ => None,
+                })
+                .sum::<i16>();
+            4 + opposing + self.runner_bonuses().map(|b| b.clicks).sum::<i16>()
         };
         let clicks = base + std::mem::take(&mut self.next_clicks);
         self.player_mut(seat).clicks = u8::try_from(clicks.max(0)).map_err(|_| "Click limit")?;
         Ok(())
     }
     fn pass(&mut self) -> Result<()> {
+        self.remember_response();
         if !self.passed {
             self.passed = true;
             self.side = self.side.other();
@@ -495,6 +662,7 @@ impl Game {
             Phase::Start => {
                 self.after_action()?;
                 if self.active == Corp {
+                    pay::corp::start(self);
                     self.queue.push(effects::Task::MandatoryDraw);
                     runner::notify(self, Event::OpponentTurnStarted)?;
                     self.corp_start_triggers()?;
@@ -504,12 +672,30 @@ impl Game {
                 }
                 self.resolve_start_answer()?;
             }
-            Phase::Response => self.phase = Phase::Action,
+            Phase::Response => {
+                self.operation_window = false;
+                self.phase = Phase::Action;
+            }
             Phase::End => {
                 // Finish all end-of-turn decisions before resetting the
                 // active side or expiring this turn's flags.
                 self.queue.push(effects::Task::EndTurn);
+                // Run each delayed instruction independently, after the
+                // turn triggers and before the next player's turn begins.
+                for _ in &self.deferred_derezzes {
+                    self.queue.push(effects::Task::DerezEnd);
+                }
                 runner::turn_end(self)?;
+                let sources: Vec<_> = self
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .filter(|p| p.rezzed && self.matches_trigger(p, Event::TurnEnded))
+                    .map(|p| p.uid)
+                    .collect();
+                for uid in sources {
+                    self.trigger(uid, Event::TurnEnded)?;
+                }
                 if self.active == Runner {
                     self.secret_server = None;
                     self.trigger(self.corp.identity.uid, Event::RunnerTurnEnded)?;
@@ -560,7 +746,22 @@ impl Game {
             self.phase = Phase::Discard;
             return Ok(());
         }
-        for uid in std::mem::take(&mut self.selected) {
+        self.phase = Phase::End;
+        self.discard_selected(side)
+    }
+
+    /// All cards leave the hand together. Reactions to discard run only
+    /// after the last card has moved, including during a mid-run discard.
+    pub(crate) fn discard_selected(&mut self, side: Side) -> Result<()> {
+        let discarded = std::mem::take(&mut self.selected);
+        if !discarded.is_empty() {
+            self.start_rule(Rule::Discard);
+            self.record_occurrence(Occurrence::Discard {
+                side,
+                count: discarded.len(),
+            });
+        }
+        for &uid in &discarded {
             let mut p = self.take(uid)?;
             p.faceup = side == Runner;
             if !p.faceup {
@@ -568,7 +769,30 @@ impl Game {
             }
             self.discard_card(p);
         }
-        self.phase = Phase::End;
+        if side == Runner && !discarded.is_empty() {
+            runner::install_from_discard(self, discarded)?;
+        }
         Ok(())
+    }
+}
+
+impl Game {
+    /// The public action omits some rule values. Record a stable type name
+    /// rather than depending on presentation order, captions or a wire key.
+    pub fn playback_mode(&self, action: &Action) -> Option<String> {
+        use crate::corp_extra::orders::Choice;
+        use trace7_cards::selection::Inspection::Name;
+        match (self.prompt?.effect, action) {
+            (Effect::Inspect(step @ Name(_)), Action::CorpChoice(Choice::Amount(i))) => {
+                crate::effects::inspect::types(self, step)
+                    .get(usize::try_from(*i).ok()?)
+                    .map(|kind| kind.name().to_owned())
+            }
+            (_, Action::CorpChoice(Choice::Type(kind))) => Some(kind.name().to_owned()),
+            (_, Action::CorpChoice(Choice::Partition(mask) | Choice::ChooseGroup(mask))) => {
+                Some(mask.to_string())
+            }
+            _ => None,
+        }
     }
 }

@@ -13,7 +13,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, BufReader, BufWriter},
     process::{ChildStdin, ChildStdout, Command},
-    sync::{mpsc, oneshot},
+    sync::{OwnedSemaphorePermit, mpsc, oneshot},
     task::JoinHandle,
 };
 use trace7_database::{
@@ -38,10 +38,18 @@ pub(crate) struct Frame {
     pub(crate) payload: Bytes,
 }
 
+// The worker can finish a write after the browser disconnects. Its body
+// and database work count against both budgets until that happens.
+struct Pending {
+    reply: oneshot::Sender<Bytes>,
+    _account: OwnedSemaphorePermit,
+    _save: Option<OwnedSemaphorePermit>,
+}
+
 #[derive(Default)]
 struct Accounts {
     next: u32,
-    pending: HashMap<u32, oneshot::Sender<Bytes>>,
+    pending: HashMap<u32, Pending>,
     stopping: bool,
 }
 
@@ -57,8 +65,8 @@ pub struct App {
 
 impl App {
     pub(crate) fn finish_account(&self, id: u32, data: Bytes) {
-        if let Some(sender) = self.accounts.lock().unwrap().pending.remove(&id) {
-            let _ = sender.send(data);
+        if let Some(pending) = self.accounts.lock().unwrap().pending.remove(&id) {
+            let _ = pending.reply.send(data);
         }
     }
 
@@ -102,11 +110,16 @@ impl App {
         (idle()? == before).then_some(snapshot)
     }
 
-    pub async fn account(&self, payload: Bytes) -> Option<Bytes> {
+    pub async fn account(
+        &self,
+        payload: Bytes,
+        account: OwnedSemaphorePermit,
+        save: Option<OwnedSemaphorePermit>,
+    ) -> Option<Bytes> {
         let (reply, response) = oneshot::channel();
         {
             let mut state = self.accounts.lock().unwrap();
-            if state.stopping || state.pending.len() >= 32 {
+            if state.stopping {
                 return None;
             }
             state.next = state.next.wrapping_add(1);
@@ -114,8 +127,14 @@ impl App {
             if state.pending.contains_key(&id) || !self.send(ACCOUNT, id, payload) {
                 return None;
             }
-            // Retain the slot even if the HTTP client goes away mid-write.
-            state.pending.insert(id, reply);
+            state.pending.insert(
+                id,
+                Pending {
+                    reply,
+                    _account: account,
+                    _save: save,
+                },
+            );
         }
         response.await.ok()
     }
@@ -252,7 +271,9 @@ fn library(dir: &Path, name: &str) -> std::path::PathBuf {
 }
 
 impl Worker {
-    pub fn start(sockets: Arc<Sockets>) -> io::Result<Self> {
+    pub fn start(sockets: Arc<Sockets>, public_origins: &[String]) -> io::Result<Self> {
+        #[cfg(not(feature = "native"))]
+        let _ = public_origins;
         let native = match env::var("TRACE7_BACKEND").as_deref() {
             Ok("rust" | "rust-dev" | "compat" | "compat-dev") => false,
             Ok("native" | "native-dev") => true,
@@ -275,7 +296,13 @@ impl Worker {
         if native {
             #[cfg(feature = "native")]
             {
-                let task = tokio::spawn(crate::native::run(app.clone(), sockets, rx, ready_tx));
+                let task = tokio::spawn(crate::native::run(
+                    app.clone(),
+                    sockets,
+                    rx,
+                    ready_tx,
+                    public_origins.to_vec(),
+                ));
                 return Ok(Self { app, ready, task });
             }
             #[cfg(not(feature = "native"))]
@@ -322,5 +349,42 @@ impl Worker {
             }
         });
         Ok(Self { app, ready, task })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::Semaphore;
+
+    #[tokio::test]
+    async fn disconnected_upload_counts_against_both_budgets_until_completion() {
+        let (tx, mut rx) = mpsc::channel(1);
+        let app = App {
+            tx,
+            accounts: Default::default(),
+            worker_db: None,
+            metrics: false,
+        };
+        let accounts = Arc::new(Semaphore::new(1));
+        let saves = Arc::new(Semaphore::new(1));
+        let client = app.clone();
+        let account = accounts.clone().try_acquire_owned().unwrap();
+        let save = saves.clone().try_acquire_owned().unwrap();
+        let task =
+            tokio::spawn(async move { client.account(Bytes::new(), account, Some(save)).await });
+        let frame = rx.recv().await.unwrap();
+        assert_eq!(frame.kind, ACCOUNT);
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert_eq!(
+            (accounts.available_permits(), saves.available_permits()),
+            (0, 0)
+        );
+        app.finish_account(frame.id, Bytes::new());
+        assert_eq!(
+            (accounts.available_permits(), saves.available_permits()),
+            (1, 1)
+        );
     }
 }

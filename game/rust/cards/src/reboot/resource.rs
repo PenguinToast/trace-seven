@@ -2,6 +2,10 @@ use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_tallie_perrault",
+        &crate::historical::resource::report::<2>(),
+    ),
+    (
         "reboot_armitage_codebusting",
         &Definition {
             ai: &[Hint::collect(2)],

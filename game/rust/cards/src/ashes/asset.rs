@@ -8,6 +8,61 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "vaporframe_fabricator",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Free install", Usage::Source)],
+            abilities: &[action(
+                Cost::Click(1),
+                &[order(Orders::InstallFrom(Origin::Hand))],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Install")),
+                    ..Offer::new(Key("Install from HQ ignoring costs"))
+                },
+            )
+            .once()],
+            triggers: &[on(
+                Event::TrashedRezzedByRunner,
+                order(Orders::InstallFrom(Origin::Hand)),
+            )],
+            order_rule: Some(&crate::orders::Rule::InstallOrExpend {
+                install: crate::orders::Install {
+                    optional: false,
+                    quote: true,
+                    price: crate::orders::InstallPrice::Free,
+                    ..crate::orders::Install::DEFAULT
+                },
+                expend: crate::orders::Install {
+                    prompt: "Install from HQ ignoring costs?",
+                    destination: Some("Choose a server"),
+                    quote: true,
+                    except_attacked_root: true,
+                    price: crate::orders::InstallPrice::Free,
+                    ..crate::orders::Install::DEFAULT
+                },
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "storgotic_resonator",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Power gain", Usage::FactionTrash)],
+            triggers: &[on(
+                Event::FirstFactionTrash,
+                Effect::Corp(CorpEffect::ChangePower(1)),
+            )],
+            abilities: &[action(
+                Cost::ClickPower(1),
+                &[Effect::Damage(Damage::Net, 1)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Net damage")),
+                    ..Offer::new(Number("Deal {0} net damage", 1))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "wall_to_wall",
         &Definition {
             order_rule: Some(&crate::orders::Rule::Modes(Menu {

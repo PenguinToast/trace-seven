@@ -48,7 +48,11 @@ fn requirement(c: Condition) -> Option<Value> {
     Some(match c {
         Condition::StoleThisTurn => msg("Play only if you stole an agenda this turn."),
         Condition::ScoredThisTurn => msg("Score an agenda this turn first."),
-        Condition::CanForfeit => msg("Forfeit an agenda"),
+        Condition::NoScoreLastTurn => msg("Corp scored last turn"),
+        Condition::InstalledSubtype(_, reason) => msg(reason),
+        Condition::FacedownAgenda => msg("No eligible card"),
+        Condition::NoLockdown => msg("A lockdown is already active."),
+        Condition::CanForfeit | Condition::CanForfeitOrReplace => msg("Forfeit an agenda"),
         Condition::ResourceInstalledLastTurn => {
             msg("The Runner must have installed a resource last turn.")
         }
@@ -56,11 +60,24 @@ fn requirement(c: Condition) -> Option<Value> {
         Condition::FirstAction => {
             msg("Play only if you have not finished an action yet this turn.")
         }
+        Condition::EachCentral => {
+            json!({"key":"@join","args":{"0":msg("Successful run"),"1":msg("HQ"),"2":msg("R&D"),"3":msg("Archives"),"separator":" · "}})
+        }
         Condition::AllCentrals => {
             msg("Requires a successful run on each central server this turn.")
         }
         Condition::StoleLastTurn(reason) => msg(reason),
         Condition::OtherCardInHq => msg("Not enough cards in HQ."),
+        Condition::OtherCardsInHq(_, reason) => msg(reason),
+        Condition::AfterFirstTurn => msg("Prevented this turn."),
+        Condition::NoSuccessLastTurn => msg("Runner made a successful run last turn."),
+        Condition::OtherCardsInGrip(_, reason) => msg(reason),
+        Condition::TrashInstalledCards(n) => amount("Trash {0} installed cards", n.into()),
+        Condition::TrashInstalled(_, reason) => msg(reason),
+        Condition::ProgramGainedVirus => msg("No eligible program"),
+        Condition::DamageCostAllowed => msg("Ability blocked"),
+        Condition::SuccessfulRun => msg("Successful run"),
+        Condition::SuccessfulHq => msg("Requires a successful run on HQ this turn."),
         Condition::InstalledKind(kind) => msg(if kind.name() == "program" {
             "Requires an installed program."
         } else {
@@ -73,11 +90,24 @@ fn requirement(c: Condition) -> Option<Value> {
             msg("Play only if the Runner made a successful run during their last turn.")
         }
         Condition::RunnerTagged => msg("The Runner must be tagged."),
-        Condition::AnyCentral => msg("Successful run"),
+        Condition::AnyCentral(reason) => msg(reason),
         Condition::BadPublicity => amount("{0} bad publicity", 1),
         Condition::CreditsBelow(10) => msg("Requires fewer than 10 credits."),
         Condition::CreditsBelow(_) => return None,
-        Condition::RanLastTurn(reason) | Condition::MinimumTags(_, reason) => msg(reason),
+        Condition::RunnerScored => msg("No eligible card"),
+        Condition::RunnerHadTurn(reason)
+        | Condition::NoSuccessfulHqLastTurn(reason)
+        | Condition::RunnerCreditsAtLeast(_, reason)
+        | Condition::RunnerCreditsBelow(_, reason) => msg(reason),
+        Condition::RemovableTag => msg("Remove 1 tag"),
+        Condition::TrashedCorpLastTurn => {
+            msg("The Runner must have trashed a Corp card last turn.")
+        }
+        Condition::TargetAvailable => msg("No eligible card"),
+        Condition::TrashedDuringAccessLastTurn => msg("Requires an access trash last turn."),
+        Condition::RanLastTurn(reason)
+        | Condition::MinimumTags(_, reason)
+        | Condition::MinimumLink(_, reason) => msg(reason),
         Condition::UnsuccessfulLastTurn => msg("Requires an unsuccessful run last turn."),
         Condition::InterferenceLastTurn => {
             msg("Play only if the Runner stole or trashed a Corp card during their last turn.")
@@ -151,7 +181,8 @@ impl Seat<'_> {
         if !c.side.is_corp() {
             return u64::try_from(printed_cost(self.game, print)).ok();
         }
-        u64::try_from(c.cost?).ok()
+        c.cost?;
+        u64::try_from(self.game.operation_cost(print)).ok()
     }
 
     fn hand(&mut self, piece: &Value, side: &str) {
@@ -195,6 +226,10 @@ impl Seat<'_> {
             && self.game.ice_hosts_for(print).next().is_none()
         {
             Some(msg("No eligible ice"))
+        } else if rule.modifiers.contains(&Modifier::AttachToBreaker)
+            && !self.game.has_attachment_target()
+        {
+            Some(msg("No eligible installed card"))
         } else if c.memory.is_some_and(|m| {
             self.player["maxMemory"]
                 .as_i64()
@@ -227,7 +262,7 @@ impl Seat<'_> {
         if self.offered(slot, &["select", "play"]) {
             return;
         }
-        let cost = print.card().cost.unwrap_or(0);
+        let cost = self.game.operation_cost(print);
         let count = u64::from(self.game.play_clicks(print));
         let reason = self
             .click_reason(None, count)
@@ -291,21 +326,23 @@ impl Seat<'_> {
         let run = &self.view["run"];
         let attacked = run["server"] == server["id"];
         let approach = self.phase == "approach-ice" && attacked && run["position"] == index + 1;
+        let target = server["id"]
+            .as_str()
+            .and_then(|id| self.game.server(id))
+            .and_then(|site| if ice { &site.ice } else { &site.root }.get(index))
+            .filter(|p| p.id == id);
         let price = if ice {
-            server["id"]
-                .as_str()
-                .and_then(|id| self.game.server(id)?.ice.get(index))
-                .and_then(|p| self.game.ice_rez_cost(p))
+            target.and_then(|p| self.game.ice_rez_cost(p))
         } else {
-            server["id"]
-                .as_str()
-                .and_then(|id| self.game.server(id)?.root.get(index))
-                .filter(|p| p.id == id)
+            target
                 .and_then(|p| self.game.root_rez_cost(p))
                 .or(print.cost)
         }
         .map(|n| n.max(0));
         let minimum = price.map(|n| self.game.rez_minimum(id, n));
+        let available = target
+            .map(|p| i64::from(self.game.rez_funds(p.uid)))
+            .or_else(|| self.player["credits"].as_i64());
         let reason = if ice && !approach {
             msg("Only when the Runner approaches this ice.")
         } else if self.phase == "movement" {
@@ -323,7 +360,7 @@ impl Seat<'_> {
             msg("Requires a rez window.")
         } else if let Some(Err(reason)) = minimum {
             msg(reason)
-        } else if let (Some(Ok(n)), Some(available)) = (minimum, self.player["credits"].as_i64())
+        } else if let (Some(Ok(n)), Some(available)) = (minimum, available)
             && i64::from(n) > available
         {
             let key = if matches!(
@@ -368,7 +405,13 @@ impl Seat<'_> {
         }
         if (c.kind == Kind::Agenda || rule.advanceable(piece["facedown"] != true))
             && !self.offered(slot, &["advance"])
-            && let Some(reason) = self.click_reason(Some(1), 1)
+            && let Some(target) = server["id"]
+                .as_str()
+                .and_then(|s| self.game.server(s))
+                .and_then(|s| if c.kind == Kind::Ice { &s.ice } else { &s.root }.get(index))
+                .filter(|p| p.id == print && self.game.can_advance_now(p))
+            && let Some(reason) =
+                self.click_reason((self.game.advance_funds(target.uid) < 1).then_some(1), 1)
         {
             self.add(slot, "advance", basic("Advance", 1, Some(1)), reason);
         }
@@ -382,15 +425,22 @@ impl Seat<'_> {
         if !self.action || self.view["runner"]["tags"].as_u64().unwrap_or(0) == 0 {
             return;
         }
-        let Some(reason) = self.click_reason(Some(2), 1) else {
-            return;
-        };
         for piece in rows(&self.view["rig"]) {
             if let Some((slot, print)) = printed(piece)
                 && print.card().kind == Kind::Resource
                 && !self.offered(slot, &["trash-resource"])
+                && let Some(source) = self
+                    .game
+                    .rig
+                    .iter()
+                    .find(|p| p.faceup && p.id == print && self.game.handle(p) == slot)
+                && self.game.resource_trashable(source)
             {
-                let cost = json!({"key":"{first} + {second}","args":{"first":clicks(1),"second":credits(2)}});
+                let price = self.game.resource_trash_cost(source.uid) as u64;
+                let Some(reason) = self.click_reason(Some(price), 1) else {
+                    continue;
+                };
+                let cost = json!({"key":"{first} + {second}","args":{"first":clicks(1),"second":credits(price)}});
                 self.add(
                     slot,
                     "trash-resource",
@@ -496,7 +546,8 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
         for owner in [Side::Corp, Side::Runner] {
             for p in rows(&view[owner.name()]["scored"]) {
                 if let Some((slot, print)) = printed(p)
-                    && definition(print).is_some_and(|d| d.abilities_in_score(owner))
+                    && definition(print)
+                        .is_some_and(|d| d.abilities_in_score(owner, game.pool_version))
                 {
                     seat.abilities(slot, p, print, None);
                 }

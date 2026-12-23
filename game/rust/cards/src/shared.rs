@@ -75,6 +75,7 @@ pub(crate) const fn campaign<const LOAD: i16, const AMOUNT: i16, const DRAW: u8>
 pub(crate) const fn ice(subs: &'static [Subroutine]) -> Ice {
     Ice {
         subs,
+        alternatives: &[],
         lose_rows: None,
         extra: None,
         rez_adjustment: None,
@@ -125,6 +126,17 @@ pub(crate) const VIRUS_WEAKENER: crate::Definition = {
         ..Definition::EMPTY
     }
 };
+
+pub(crate) fn offer_corp_credit(_: &crate::behavior::Context) -> crate::behavior::Decision {
+    use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
+    use prelude::{Number, Side};
+    Decision::Choose(Choice {
+        side: Side::Corp,
+        prompt: Prompt::Message(Number("Gain {0} credits", 1)),
+        yes: Branch::new(Label::Answer, |g| g.gain(Side::Corp, 1)),
+        no: Branch::new(Label::Answer, |_| Ok(())),
+    })
+}
 
 pub(crate) mod prelude {
     pub(crate) use super::{breaker, fixed, ice};

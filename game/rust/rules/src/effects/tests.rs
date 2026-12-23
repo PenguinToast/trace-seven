@@ -15,6 +15,46 @@ fn printed(g: &mut Game, name: &str) -> Action {
 }
 
 #[test]
+fn delayed_income_uses_all_successes_before_the_extra_turn_resets_them() {
+    let mut g = table();
+    let event = printed(&mut g, "three_steps_ahead");
+    g.apply(event).unwrap();
+    g.successful = ["hq".into(), "rd".into(), "archives".into(), "hq".into()].into();
+    let extra = printed(&mut g, "encore");
+    g.phase = Phase::Action;
+    g.apply(extra).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.runner.removed.last().unwrap().id, id("encore").unwrap());
+    let before = g.runner.credits;
+    let serial = g.serial;
+    g.phase = Phase::End;
+    g.passed = true;
+    g.side = Corp;
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.active, Runner);
+    assert_eq!(g.serial, serial + 1);
+    assert_eq!(g.runner.credits, before + 8);
+    assert!(g.successful.is_empty());
+    assert_eq!(g.runner_state.extra_turns, 0);
+    assert_eq!(g.runner.clicks, 4);
+}
+
+#[test]
+fn extra_runner_turn_remembers_the_last_corp_score() {
+    let mut g = table();
+    g.active = Corp;
+    g.scored_this_turn = true;
+    g.begin_turn(Runner).unwrap();
+    let peace = id("peace_in_our_time").unwrap();
+    assert!(!g.can_play(peace));
+    g.begin_turn(Runner).unwrap();
+    assert!(!g.can_play(peace));
+    g.begin_turn(Corp).unwrap();
+    g.begin_turn(Runner).unwrap();
+    assert!(g.can_play(peace));
+}
+
+#[test]
 fn discounted_install_only_offers_physical_cards_from_the_current_trash_batch() {
     let mut g = table();
     let play = printed(&mut g, "the_price");
@@ -37,6 +77,41 @@ fn discounted_install_only_offers_physical_cards_from_the_current_trash_batch() 
     g.apply(Action::Runner(runner::Choice::Pass)).unwrap();
     assert_eq!(g.runner_state.install_discount, 0);
     assert!(g.runner.discard.iter().any(|p| p.uid == fresh));
+}
+
+#[test]
+fn grip_payment_commits_only_after_all_cards_are_selected() {
+    let mut g = table();
+    let play = printed(&mut g, "moshing");
+    g.apply(play).unwrap();
+    let grip: Vec<_> = g.runner.hand.iter().map(|p| p.uid).collect();
+    let before = g.runner.credits;
+    assert!(g.apply_picks(grip[..2].to_vec()).is_err());
+    assert_eq!(g.runner.hand.len(), grip.len());
+    g.apply(Action::Select(grip[0])).unwrap();
+    let mut saved = restore(&g);
+    assert_eq!(saved.picks_remaining(), Some(2));
+    assert!(saved.runner.discard.is_empty());
+    saved.apply_picks(grip[1..3].to_vec()).unwrap();
+    assert_eq!(saved.runner.credits, before + 3);
+    assert_eq!(saved.runner.hand.len(), grip.len());
+    assert_eq!(saved.runner.discard.len(), 4);
+}
+
+#[test]
+fn hand_reveals_keep_the_physical_copies_in_hq_and_pay_once() {
+    let mut g = table();
+    operation(&mut g, "celebrity_gift");
+    let cards: Vec<_> = g.corp.hand.iter().map(|p| p.uid).collect();
+    let before = g.corp.credits;
+    let mut saved = restore(&g);
+    saved.apply_picks(cards[..2].to_vec()).unwrap();
+    assert_eq!(saved.revealed.len(), 2);
+    assert_eq!(saved.corp.credits, before + 4);
+    assert_eq!(
+        saved.corp.hand.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        cards
+    );
 }
 
 #[test]
@@ -238,9 +313,577 @@ fn operation(g: &mut Game, name: &str) {
     g.active = Corp;
     g.side = Corp;
     g.corp.clicks = 3;
-    g.corp.credits = 10;
     let op = printed(g, name);
+    g.corp.credits = id(name).unwrap().card().cost.unwrap_or(0).max(10);
     g.apply(op).unwrap();
+}
+
+#[test]
+fn optional_score_rechecks_locks_after_placing_all_counters() {
+    for locked in [true, false] {
+        let mut g = table();
+        let agenda = install(&mut g, "hostile_takeover");
+        g.piece_mut(agenda).unwrap().rezzed = false;
+        g.scoring_blocked = locked;
+        operation(&mut g, "big_deal");
+        g.apply(Action::Select(agenda)).unwrap();
+        assert_eq!(g.piece(agenda).unwrap().advancement, 4);
+        assert_eq!(g.actions().contains(&Action::Answer(true)), !locked);
+        if !locked {
+            let mut next = restore(&g);
+            next.apply(Action::Answer(true)).unwrap();
+            assert_eq!(next.corp.scored[0].uid, agenda);
+        }
+    }
+}
+
+#[test]
+fn paired_installs_defer_counters_and_lock_both_cards_until_the_end_of_the_turn() {
+    let mut g = table();
+    g.corp.hand[1].id = id("ice_wall").unwrap();
+    g.corp.hand[2].id = id("hostile_takeover").unwrap();
+    let a = g.corp.hand[1].uid;
+    let b = g.corp.hand[2].uid;
+    operation(&mut g, "mitosis");
+    g.apply(Action::Select(a)).unwrap();
+    assert_eq!(g.piece(a).unwrap().advancement, 0);
+    let mut g = restore(&g);
+    g.apply(Action::Select(b)).unwrap();
+    for uid in [a, b] {
+        assert_eq!(g.piece(uid).unwrap().advancement, 2);
+        assert!(g.install_locked(uid));
+    }
+    g.begin_turn(Runner).unwrap();
+    assert!(!g.install_locked(a) && !g.install_locked(b));
+}
+
+#[test]
+fn discarding_to_cycle_draws_only_after_the_same_number_has_been_recycled() {
+    let mut g = table();
+    let archived = g.corp.deck.pop().unwrap();
+    let other = archived.uid;
+    g.corp.discard.push(archived);
+    let a = g.corp.hand[1].uid;
+    let b = g.corp.hand[2].uid;
+    let original = g.corp.hand.len();
+    operation(&mut g, "simulation_reset");
+    g.apply(Action::Select(a)).unwrap();
+    assert_eq!(g.corp.discard.len(), 1);
+    let mut g = restore(&g);
+    g.apply(Action::Select(b)).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.corp.hand.len(), original - 3);
+    let mut g = restore(&g);
+    assert!(g.apply_picks(vec![a]).is_err());
+    g.apply_picks(vec![other, b]).unwrap();
+    assert_eq!(g.corp.hand.len(), original - 1);
+    assert_eq!(g.corp.discard.len(), 1);
+    assert_eq!(g.corp.discard[0].uid, a);
+}
+
+#[test]
+fn search_only_installs_the_found_copy_even_with_the_same_title_in_hand() {
+    let mut g = table();
+    let card = id("professional_contacts").unwrap();
+    g.runner.hand[1].id = card;
+    let held = g.runner.hand[1].uid;
+    g.runner.deck[2].id = card;
+    let target = g.runner.deck[2].uid;
+    let event = printed(&mut g, "hostage");
+    g.apply(event).unwrap();
+    g.apply(Action::Runner(runner::Choice::Reveal(target)))
+        .unwrap();
+    let mut g = restore(&g);
+    let pick = |uid| Action::Runner(runner::Choice::Pick(uid));
+    assert!(!g.actions().contains(&pick(held)));
+    g.apply(pick(target)).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == target));
+    assert!(g.runner.hand.iter().any(|p| p.uid == held));
+}
+
+#[test]
+fn trash_cost_keeps_the_program_available_for_its_own_reinstall() {
+    let mut g = table();
+    let program = install(&mut g, "unity");
+    g.runner.hand[1].id = id("corroder").unwrap();
+    let event = printed(&mut g, "scavenge");
+    g.apply(event).unwrap();
+    if g.actions().contains(&Action::Select(program)) {
+        g.apply(Action::Select(program)).unwrap();
+    }
+    let mut g = restore(&g);
+    assert!(g.runner.discard.iter().any(|p| p.uid == program));
+    let before = g.runner.credits;
+    g.apply(Action::Runner(runner::Choice::Pick(program)))
+        .unwrap();
+    assert_eq!(g.runner.credits, before);
+    assert!(g.rig.iter().any(|p| p.uid == program));
+}
+
+#[test]
+fn naming_excludes_the_played_print_and_reclaims_only_chosen_copies() {
+    let mut g = table();
+    let name = id("hedge_fund").unwrap();
+    let reclaim = id("reclamation_order").unwrap();
+    let first = g.corp.deck.pop().unwrap();
+    let second = g.corp.deck.pop().unwrap();
+    let chosen = second.uid;
+    g.corp.discard.extend([first, second]);
+    operation(&mut g, "reclamation_order");
+    assert!(!g.actions().contains(&Action::Name(reclaim)));
+    g.apply(Action::Name(name)).unwrap();
+    let mut g = restore(&g);
+    g.apply_picks(vec![chosen]).unwrap();
+    assert_eq!(g.revealed, [name]);
+    assert!(g.corp.hand.iter().any(|p| p.uid == chosen));
+    assert_eq!(g.corp.discard.iter().filter(|p| p.id == name).count(), 1);
+}
+
+#[test]
+fn selected_title_does_not_disclose_or_move_matching_copies_before_confirm() {
+    let mut g = table();
+    let print = id("pad_campaign").unwrap();
+    for p in &mut g.corp.deck[..3] {
+        p.id = print;
+    }
+    let first = g.corp.deck[2].uid;
+    let next = g.corp.deck[0].uid;
+    let other = g.corp.deck[3].uid;
+    operation(&mut g, "localized_product_line");
+    g.apply(Action::Select(first)).unwrap();
+    let mut g = restore(&g);
+    assert!(g.revealed.is_empty());
+    assert!(!g.actions().contains(&Action::Select(other)));
+    assert!(!g.actions().contains(&Action::Select(first)));
+    assert_eq!(g.picks_remaining(), Some(2));
+    g.apply_picks(vec![next]).unwrap();
+    assert_eq!(g.revealed, [print, print]);
+    let added: Vec<_> = g
+        .corp
+        .hand
+        .iter()
+        .filter(|p| p.id == print)
+        .map(|p| p.uid)
+        .collect();
+    assert_eq!(added, [first, next]);
+}
+
+#[test]
+fn swapping_score_areas_keeps_counters_and_recalculates_both_owners() {
+    let mut g = table();
+    g.runner.tags = 1;
+    let mut corp = g.corp.deck.pop().unwrap();
+    corp.id = id("hostile_takeover").unwrap();
+    let first = corp.uid;
+    g.enter_score_area(corp, Corp, false).unwrap();
+    let mut runner = g.corp.deck.pop().unwrap();
+    runner.id = id("project_beale").unwrap();
+    runner.agenda = 1;
+    let second = runner.uid;
+    g.enter_score_area(runner, Runner, false).unwrap();
+    assert_eq!((g.corp.points, g.runner.points), (1, 2));
+    operation(&mut g, "exchange_of_information");
+    g.apply(Action::Select(first)).unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Select(second)).unwrap();
+    let changes = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| match entry.fact {
+            Occurrence::ScoreLeft { reason, .. } => Some(reason),
+            Occurrence::Scored { .. } => panic!("a swap is not a new score or steal"),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(changes, [crate::ScoreExit::Exchange; 2]);
+    assert_eq!((g.corp.points, g.runner.points), (3, 1));
+    assert_eq!(g.corp.scored[0].agenda, 1);
+    assert_eq!(g.runner.scored[0].uid, first);
+}
+
+#[test]
+fn forced_rez_keeps_the_declined_ice_private_and_skips_an_unaffordable_offer() {
+    let mut g = table();
+    let first = install(&mut g, "ice_wall");
+    let second = install(&mut g, "palisade");
+    for uid in [first, second] {
+        g.piece_mut(uid).unwrap().rezzed = false;
+    }
+    let play = printed(&mut g, "forged_activation_orders");
+    g.apply(play).unwrap();
+    g.apply(Action::Select(first)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.side, Corp);
+    assert!(g.actions().contains(&Action::Answer(true)));
+    let hidden = crate::view::view(&g, Runner, &[]);
+    assert!(hidden.get("focus").is_none());
+    assert!(!hidden.to_string().contains("ice_wall"));
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == first && !p.faceup));
+    assert_eq!(g.server("hq").unwrap().ice[0].uid, second);
+    g.corp.credits = 0;
+    g.phase = Phase::Action;
+    g.side = Runner;
+    let play = printed(&mut g, "forged_activation_orders");
+    g.apply(play).unwrap();
+    g.apply(Action::Select(second)).unwrap();
+    assert!(g.server("hq").unwrap().ice.is_empty());
+}
+
+#[test]
+fn remote_advancement_excludes_only_the_chosen_copy_from_direct_access() {
+    let mut g = table();
+    let target = install(&mut g, "pad_campaign");
+    g.piece_mut(target).unwrap().rezzed = false;
+    let card = g.server_mut("hq").unwrap().root.pop().unwrap();
+    g.servers.push(crate::Server {
+        id: "remote1".into(),
+        root: vec![card],
+        ice: Vec::new(),
+    });
+    let other = install(&mut g, "pad_campaign");
+    let play = printed(&mut g, "queens_gambit");
+    g.apply(play).unwrap();
+    assert_eq!(g.actions(), [Action::Select(target)]);
+    g.apply(Action::Select(target)).unwrap();
+    let mut g = restore(&g);
+    let before = g.runner.credits;
+    g.apply(Action::Runner(runner::Choice::Amount(2))).unwrap();
+    assert_eq!(g.runner.credits, before + 4);
+    assert_eq!(g.piece(target).unwrap().advancement, 2);
+    g.successful
+        .extend(["hq", "rd", "archives"].map(str::to_owned));
+    g.phase = Phase::Action;
+    g.side = Runner;
+    let play = printed(&mut g, "quest_completed");
+    g.apply(play).unwrap();
+    assert_eq!(g.actions(), [Action::Select(other)]);
+    g.apply(Action::Select(other)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Encounter(run::Choice::Leave)).unwrap();
+    assert!(g.run.is_none() && g.breached.is_empty());
+}
+
+#[test]
+fn a_chosen_server_gives_the_other_seat_only_its_own_ice() {
+    let mut g = table();
+    let hq = install(&mut g, "ice_wall");
+    let other = install(&mut g, "palisade");
+    let ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+    g.server_mut("rd").unwrap().ice.push(ice);
+    let play = printed(&mut g, "kraken");
+    assert!(!g.actions().contains(&play));
+    g.stolen_this_turn = true;
+    g.apply(play).unwrap();
+    g.apply(Action::Runner(runner::Choice::Assign(Some(
+        "hq".to_owned(),
+    ))))
+    .unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.actions(), [Action::Select(hq)]);
+    g.apply(Action::Select(hq)).unwrap();
+    assert!(g.server("hq").unwrap().ice.is_empty());
+    assert_eq!(g.server("rd").unwrap().ice[0].uid, other);
+}
+
+#[test]
+fn damage_prevention_blocks_additional_damage_costs_but_not_unpreventable_effects() {
+    use trace7_cards::behavior::Damage;
+    let mut g = table();
+    g.successful.push("hq".to_owned());
+    let play = printed(&mut g, "leverage");
+    g.apply(play).unwrap();
+    assert_eq!(g.side, Corp);
+    g.apply(Action::Answer(false)).unwrap();
+    let mut g = restore(&g);
+    let hand = g.runner.hand.len();
+    g.damage(1, Damage::Net).unwrap();
+    assert_eq!(g.runner.hand.len(), hand);
+    let cost = printed(&mut g, "running_hot");
+    assert!(!g.can_play(id("running_hot").unwrap()));
+    assert!(!g.actions().contains(&cost));
+    g.unpreventable_damage(g.corp.identity.uid, 1, Damage::Net)
+        .unwrap();
+    assert_eq!(g.runner.hand.len(), hand - 1);
+}
+
+#[test]
+fn derez_group_remains_uncommitted_until_selection_finishes() {
+    let mut g = table();
+    let first = install(&mut g, "ice_wall");
+    let second = install(&mut g, "palisade");
+    let source = g.runner.identity.uid;
+    g.effects(
+        Runner,
+        source,
+        &[Effect::RunnerPile(cards::selection::RunnerPile::DerezMany(
+            3,
+        ))],
+    )
+    .unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Select(first)).unwrap();
+    assert!(g.piece(first).unwrap().rezzed);
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Select(first)));
+    g.apply(Action::Select(second)).unwrap();
+    for uid in [first, second] {
+        let p = g.piece(uid).unwrap();
+        assert!(!p.rezzed && p.runner_seen);
+    }
+}
+
+#[test]
+fn transfer_locks_destination_before_offering_only_other_advanced_cards() {
+    use crate::corp_extra::orders::Choice::Amount;
+    let mut g = table();
+    let wall = install(&mut g, "ice_wall");
+    let source = install(&mut g, "palisade");
+    g.piece_mut(source).unwrap().advancement = 3;
+    g.piece_mut(wall).unwrap().advancement = 1;
+    operation(&mut g, "trick_of_light");
+    assert!(!g.actions().contains(&Action::Answer(false)));
+    g.apply(Action::Select(wall)).unwrap();
+    assert!(!g.actions().contains(&Action::Select(wall)));
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(decline.piece(wall).unwrap().advancement, 1);
+    g.apply(Action::Select(source)).unwrap();
+    let mut g = restore(&g);
+    assert!(g.apply(Action::CorpChoice(Amount(3))).is_err());
+    g.apply(Action::CorpChoice(Amount(2))).unwrap();
+    assert_eq!(g.piece(source).unwrap().advancement, 1);
+    assert_eq!(g.piece(wall).unwrap().advancement, 3);
+}
+
+#[test]
+fn revealed_programs_fund_income_while_the_other_cards_go_to_the_grip() {
+    let mut g = table();
+    let prints = ["cleaver", "sure_gamble", "leech", "diesel"].map(|name| id(name).unwrap());
+    for (p, print) in g.runner.deck.iter_mut().zip(prints) {
+        p.id = print;
+    }
+    let hand = g.runner.hand.len();
+    let credits = g.runner.credits;
+    let play = printed(&mut g, "inject");
+    g.apply(play).unwrap();
+    assert_eq!(g.revealed, prints);
+    assert_eq!(
+        g.runner.credits,
+        credits - id("inject").unwrap().card().cost.unwrap_or_default() + 2
+    );
+    assert_eq!(g.runner.hand.len(), hand + 1);
+    let added = &g.runner.hand[hand - 1..];
+    assert_eq!([added[0].id, added[1].id], [prints[1], prints[3]]);
+    assert_eq!(
+        g.runner
+            .discard
+            .iter()
+            .filter(|p| p.id.card().kind == Kind::Program)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn voluntary_mill_only_offers_faceup_equipment_at_or_under_the_chosen_cost() {
+    use crate::corp_extra::orders::Choice::Amount;
+    let mut g = table();
+    g.ran_last_turn = true;
+    let cheap = install(&mut g, "akamatsu_mem_chip");
+    let expensive = install(&mut g, "cleaver");
+    let facedown = install(&mut g, "leech");
+    g.piece_mut(facedown).unwrap().faceup = false;
+    let count = g.corp.deck.len();
+    operation(&mut g, "power_shutdown");
+    let cost = g.piece(cheap).unwrap().id.card().cost.unwrap();
+    assert!(g.piece(expensive).unwrap().id.card().cost.unwrap() > cost);
+    g.apply(Action::CorpChoice(Amount(cost))).unwrap();
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.corp.deck.len(), count - cost as usize);
+    assert_eq!(g.actions(), [Action::Select(cheap)]);
+    let mut g = restore(&g);
+    assert!(g.apply(Action::Select(facedown)).is_err());
+    g.apply(Action::Select(cheap)).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == cheap));
+}
+
+#[test]
+fn paid_retaliation_binds_the_eligible_copy_and_keeps_the_runner_choice() {
+    use cards::Condition;
+    let mut g = table();
+    let effect = definition(id("wake_up_call").unwrap()).unwrap();
+    let beta = definition(id("hellion_beta_test").unwrap()).unwrap();
+    assert_eq!(
+        g.unmet_requirement(effect),
+        Some(Condition::TrashedCorpLastTurn)
+    );
+    g.trashed_corp_this_turn = true;
+    g.begin_turn(Corp).unwrap();
+    assert_eq!(
+        g.unmet_requirement(beta),
+        Some(Condition::TrashedDuringAccessLastTurn)
+    );
+    g.runner_state.access_trash = Some(g.serial - 1);
+    assert_eq!(g.unmet_requirement(beta), None);
+    let mut g = table();
+    g.trashed_corp_last_turn = true;
+    assert_eq!(
+        g.unmet_requirement(effect),
+        Some(Condition::TargetAvailable)
+    );
+    let equipment = install(&mut g, "akamatsu_mem_chip");
+    let program = install(&mut g, "cleaver");
+    operation(&mut g, "wake_up_call");
+    assert!(g.apply(Action::Select(program)).is_err());
+    g.apply(Action::Select(equipment)).unwrap();
+    assert_eq!(g.side, Runner);
+    let mut accept = restore(&g);
+    let before = g.runner.hand.len();
+    accept.apply(Action::Answer(true)).unwrap();
+    assert_eq!(accept.runner.hand.len(), before);
+    assert!(accept.runner.discard.iter().any(|p| p.uid == equipment));
+    assert_eq!(accept.corp.removed[0].id.name(), "wake_up_call");
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.runner.hand.len(), before - 4);
+    assert!(g.rig.iter().any(|p| p.uid == equipment));
+}
+
+#[test]
+fn effective_tags_cap_free_rezzes_and_the_choice_cannot_be_declined() {
+    let mut g = table();
+    g.runner.tags = 2;
+    let ids = ["ice_wall", "palisade", "enigma"].map(|name| {
+        let uid = install(&mut g, name);
+        g.piece_mut(uid).unwrap().rezzed = false;
+        uid
+    });
+    operation(&mut g, "shoot_the_moon");
+    let cost = g.corp.credits;
+    assert_eq!(g.picks_remaining(), Some(2));
+    assert!(!g.actions().contains(&Action::Answer(false)));
+    g.apply(Action::Select(ids[0])).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Answer(false)));
+    assert!(!g.piece(ids[0]).unwrap().rezzed);
+    g.apply(Action::Select(ids[2])).unwrap();
+    assert_eq!(g.corp.credits, cost);
+    assert_eq!(
+        ids.map(|uid| g.piece(uid).unwrap().rezzed),
+        [true, false, true]
+    );
+}
+
+#[test]
+fn income_and_derez_are_deferred_until_the_last_ice_is_chosen() {
+    let mut g = table();
+    let first = install(&mut g, "ice_wall");
+    let second = install(&mut g, "palisade");
+    operation(&mut g, "realloc");
+    let before = g.corp.credits;
+    let expected = [first, second]
+        .into_iter()
+        .map(|uid| g.piece(uid).unwrap().id.card().cost.unwrap())
+        .sum::<i16>();
+    assert_eq!(g.picks_remaining(), Some(2));
+    g.apply(Action::Select(second)).unwrap();
+    assert_eq!(g.corp.credits, before);
+    assert!(g.piece(second).unwrap().rezzed);
+    let mut g = restore(&g);
+    assert!(g.apply(Action::Select(second)).is_err());
+    assert!(g.apply(Action::Answer(false)).is_err());
+    g.apply(Action::Select(first)).unwrap();
+    assert_eq!(g.corp.credits, before + expected);
+    assert!(!g.piece(first).unwrap().rezzed && !g.piece(second).unwrap().rezzed);
+}
+
+#[test]
+fn protected_copy_is_paid_once_and_unprotected_rig_cards_leave_as_a_group() {
+    let mut g = table();
+    let first = install(&mut g, "akamatsu_mem_chip");
+    let second = install(&mut g, "akamatsu_mem_chip");
+    let icebreaker = install(&mut g, "cleaver");
+    let virus = install(&mut g, "leech");
+    g.stolen_last_turn = true;
+    g.runner.credits = 5;
+    operation(&mut g, "game_over");
+    let mut programs = restore(&g);
+    programs
+        .apply(Action::CorpChoice(corp_extra::orders::Choice::Amount(2)))
+        .unwrap();
+    assert_eq!(
+        programs.actions(),
+        [Action::Select(virus), Action::Answer(false)]
+    );
+    programs.apply(Action::Answer(false)).unwrap();
+    assert!(programs.rig.iter().any(|p| p.uid == icebreaker));
+    assert!(!programs.rig.iter().any(|p| p.uid == virus));
+    assert_eq!(programs.bad_pub, 1);
+
+    g.apply(Action::CorpChoice(corp_extra::orders::Choice::Amount(1)))
+        .unwrap();
+    assert_eq!(g.side, Runner);
+    let mut save = restore(&g);
+    assert!(save.apply(Action::Select(virus)).is_err());
+    save.apply(Action::Select(first)).unwrap();
+    assert_eq!(save.runner.credits, 2);
+    assert!(save.rig.iter().any(|p| p.uid == first));
+    assert!(!save.rig.iter().any(|p| p.uid == second));
+    assert_eq!(save.bad_pub, 1);
+    g.runner.credits = 6;
+    g.apply(Action::Select(first)).unwrap();
+    let mut restored = restore(&g);
+    assert!(restored.apply(Action::Select(first)).is_err());
+    restored.apply(Action::Select(second)).unwrap();
+    assert_eq!(restored.runner.credits, 0);
+    assert_eq!(restored.rig.len(), 4);
+    assert_eq!(restored.bad_pub, 1);
+}
+
+#[test]
+fn type_declarations_resolve_against_actual_grip_and_keep_copy_handles_hidden() {
+    use crate::corp_extra::orders::Choice::Amount;
+    let mut g = table();
+    let wall = install(&mut g, "ice_wall");
+    g.runner.hand[0].id = id("cleaver").unwrap();
+    g.successful_last_turn = true;
+    let n = g.runner.hand.len() - 1;
+    let mut pay = restore(&g);
+    operation(&mut pay, "focus_group");
+    let before = pay.corp.credits;
+    pay.apply(Action::CorpChoice(Amount(0))).unwrap();
+    assert_eq!(pay.revealed.len(), n + 1);
+    assert_eq!(pay.actions().len(), n + 1);
+    pay.apply(Action::CorpChoice(Amount(2))).unwrap();
+    assert_eq!(pay.corp.credits, before);
+    pay.apply(Action::Select(wall)).unwrap();
+    assert_eq!(pay.corp.credits, before - 2);
+    assert_eq!(pay.piece(wall).unwrap().advancement, 2);
+
+    let mut gain = restore(&g);
+    operation(&mut gain, "standard_procedure");
+    let before = gain.corp.credits;
+    gain.apply(Action::CorpChoice(Amount(0))).unwrap();
+    assert_eq!(gain.corp.credits, before + n as i16 * 2);
+
+    let picked = g.runner.hand[1].uid;
+    operation(&mut g, "touch_ups");
+    g.apply(Action::Select(wall)).unwrap();
+    g.apply(Action::CorpChoice(Amount(0))).unwrap();
+    assert_eq!(g.piece(wall).unwrap().advancement, 2);
+    let own = crate::view::view(&g, Corp, &g.actions());
+    assert_eq!(own["actions"][0]["id"], "sure_gamble");
+    assert!(own["actions"][0].get("card").is_none());
+    assert!(g.apply(Action::Select(g.runner.hand[0].uid)).is_err());
+    g.apply(Action::Select(picked)).unwrap();
+    let mut g = restore(&g);
+    assert!(g.apply(Action::Select(picked)).is_err());
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.runner.hand.len(), n);
+    assert!(g.runner.deck.iter().any(|p| p.uid == picked));
 }
 
 #[test]

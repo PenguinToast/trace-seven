@@ -41,8 +41,7 @@ pub(super) async fn claim(tx: &Transaction<'_>, owner: &str, name: &str) -> Resu
     Ok(())
 }
 
-pub(super) async fn rename(tx: &Transaction<'_>, account: Account, p: &Value) -> Result<Reply> {
-    let name = credentials::username(&p["username"])?;
+pub(super) async fn rename(tx: &Transaction<'_>, account: Account, name: &str) -> Result<Reply> {
     let row = tx
         .query_one(
             "UPDATE accounts SET username=$1 WHERE owner=$2 RETURNING *",
@@ -56,17 +55,23 @@ pub(super) async fn rename(tx: &Transaction<'_>, account: Account, p: &Value) ->
                 INTERNAL
             }
         })?;
+    let mut response = reply(200, Account::read(&row)?.present()?);
     if name != account.name {
-        rename_seats(tx, &account.owner, name, false).await?;
-        rename_seats(tx, &account.owner, name, true).await?;
+        rename_seats(tx, &account.owner, name, false, &mut response).await?;
+        rename_seats(tx, &account.owner, name, true, &mut response).await?;
     }
     sessions_changed(tx, &account.owner).await?;
-    let mut response = reply(200, Account::read(&row)?.present()?);
     response.changed = Some(account.owner);
     Ok(response)
 }
 
-async fn rename_seats(tx: &Transaction<'_>, owner: &str, name: &str, native: bool) -> Result<()> {
+async fn rename_seats(
+    tx: &Transaction<'_>,
+    owner: &str,
+    name: &str,
+    native: bool,
+    response: &mut Reply,
+) -> Result<()> {
     // Lock waiting rooms before matches. Ready votes and game commands take
     // the same order so a concurrent start cannot retain the old seat name.
     let (rooms, matches, cast) = if native {
@@ -144,7 +149,9 @@ async fn rename_seats(tx: &Transaction<'_>, owner: &str, name: &str, native: boo
             )
             .await?;
         }
-        notify(tx, "game", &json!({"match":id,"seats":[game["seats"]["corp"]["owner"],game["seats"]["runner"]["owner"]],"renamed":true}).to_string()).await?;
+        game_change(tx, response, json!({
+            "match":id, "seats":[game["seats"]["corp"]["owner"],game["seats"]["runner"]["owner"]], "renamed":true,
+        })).await?;
     }
-    notify(tx, "game", r#"{"rooms":true}"#).await
+    game_change(tx, response, json!({"rooms":true})).await
 }

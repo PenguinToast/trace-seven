@@ -9,6 +9,38 @@ const TRASH_BIOROID: &str =
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "poetri_luxury_brands_all_the_rage",
+        &Definition {
+            order_rule: Some(&Rule::Install(Install {
+                prompt: "Install from hand?",
+                top_prompt: Some("Install from top of R&D?"),
+                filter: crate::orders::Filter::NonAgenda,
+                purpose: false,
+                quote: true,
+                ..Install::DEFAULT
+            })),
+            reactions: &[
+                Reaction::optional(Event::Scored, |f| f.rd_size() > 0),
+                Reaction::optional(Event::Stolen, |f| f.hq_size() > 0),
+            ],
+            triggers: &[
+                on(Event::Scored, order(Orders::InstallFrom(Origin::Top(3)))),
+                on(Event::Stolen, order(Orders::InstallFrom(Origin::Hand))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "magdalene_keino_chemutai_cryptarchitect",
+        &Definition {
+            modifiers: &[Modifier::InstallDiscarded([
+                trace7_catalog::Kind::Hardware,
+                trace7_catalog::Kind::Program,
+            ])],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "dewi_subrotoputri_pedagogical_dhalang",
         &Definition {
             prompt_alias: Some("Dewi"),
@@ -163,10 +195,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             identity_caption: Some("Trash bioroid · end run"),
             turn_limits: &[TurnLimit::new("Once per turn", Usage::Source)],
-            timing: crate::eligibility::Timing {
-                smart_stop: Some(|w| w.name == "approach-server"),
-                ..crate::eligibility::Timing::DEFAULT
-            },
+            timing: crate::eligibility::Timing::END_RUN,
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Choose a bioroid to trash",
                 owner: Some(Side::Corp),
@@ -254,6 +283,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 owner: Some(Side::Corp),
                 optional: true,
                 remote_root: false,
+                runner_first: false,
                 eligible: |c| !c.rezzed && c.advanceable,
                 destination: Destination::PayToAdvance(1),
             })),
@@ -270,7 +300,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             turn_limits: &[TurnLimit::new("Credit and HQ trash", Usage::Source)],
             order_rule: Some(&Rule::TrashFromHq {
                 optional: false,
-                prompt: "Trash from HQ",
+                prompt: crate::ability::Text::Key("Trash from HQ"),
                 effects: &[],
             }),
             reactions: &[Reaction::when(Event::SuccessfulRun, |g| {

@@ -18,6 +18,8 @@ pub type Callback = fn(&Context) -> Decision;
 pub struct Scoring {
     pub added_counters: fn(ScoreEntry) -> i16,
     pub active: fn(Side, i16) -> bool,
+    /// Before pool five these Corp bonuses remained active when stolen.
+    pub legacy_stolen_active: bool,
     pub points: fn(i16, i16) -> i16,
     /// Number of excess advancements per additional counter, if any.
     pub overadvance: Option<u8>,
@@ -39,6 +41,7 @@ impl Scoring {
     pub const DEFAULT: Self = Self {
         added_counters: |_| 0,
         active: |side, n| side == Side::Corp && n > 0,
+        legacy_stolen_active: false,
         points: |printed, _| printed,
         overadvance: None,
         ability_area: Some(Side::Corp),
@@ -58,8 +61,22 @@ impl Scoring {
         ..Self::DEFAULT
     };
 
-    pub fn value(&self, side: Side, counters: i16, printed: i16) -> i16 {
-        if (self.active)(side, counters) {
+    pub const CORP_COUNTER_BONUS: Self = Self {
+        legacy_stolen_active: true,
+        points: Self::COUNTER_BONUS.points,
+        ..Self::DEFAULT
+    };
+
+    fn inherited_bonus(&self, side: Side, pool: u8) -> bool {
+        self.legacy_stolen_active && side == Side::Runner && pool < 5
+    }
+
+    pub fn active_at(&self, side: Side, counters: i16, pool: u8) -> bool {
+        (self.active)(side, counters) || (counters > 0 && self.inherited_bonus(side, pool))
+    }
+
+    pub fn value(&self, side: Side, counters: i16, printed: i16, pool: u8) -> i16 {
+        if self.active_at(side, counters, pool) {
             (self.points)(printed, counters)
         } else {
             printed
@@ -68,11 +85,9 @@ impl Scoring {
 }
 
 impl crate::Definition {
-    pub fn abilities_in_score(&self, owner: Side) -> bool {
-        self.scoring
-            .unwrap_or(&Scoring::DEFAULT)
-            .ability_area
-            .is_none_or(|side| side == owner)
+    pub fn abilities_in_score(&self, owner: Side, pool: u8) -> bool {
+        let rule = self.scoring.unwrap_or(&Scoring::DEFAULT);
+        rule.ability_area.is_none_or(|side| side == owner) || rule.inherited_bonus(owner, pool)
     }
 }
 
@@ -86,11 +101,16 @@ pub const fn when(on: Event, begin: Callback) -> crate::Trigger {
 /// Facts used by continuous modifiers. No mutable or hidden collections.
 #[derive(Clone, Copy)]
 pub struct Stats {
+    pub archives: usize,
     pub corp_action_phase: bool,
+    pub corp_turn: bool,
+    pub corp_income: bool,
+    pub unbroken_rows: usize,
     pub tags: u8,
     pub bad_pub: u8,
     pub corp_credits: i16,
     pub runner_credits: i16,
+    pub runner_scored: usize,
     pub runner_clicks: u8,
     pub successful_run: bool,
     /// Higher of the two public agenda scores.
@@ -103,19 +123,29 @@ pub struct Stats {
 
 #[derive(Clone, Copy)]
 pub struct Context {
+    pub pool_version: u8,
+    /// Names of face-down ice are never exposed to a card's offer.
+    pub encountered: Option<(u32, PrintId)>,
     pub face: u8,
     pub available: bool,
     pub stats: Stats,
     pub advancement: usize,
     pub viruses: i16,
+    pub power: i16,
     pub cannot_pay_tag: bool,
+    pub title_protected_before: bool,
     pub can_jack_out: bool,
     pub can_bypass: bool,
     pub breached_target: bool,
+    pub ice_rezzed: bool,
+    pub rd_size: usize,
+    pub rd_accessed: i16,
+    pub stole_during_run: bool,
     /// Smart timing can skip an ineffective offer only before it is shown.
     pub skip_ineffective: bool,
     pub rezzed: bool,
     pub effective_purge: bool,
+    pub trace_base: Option<i16>,
 }
 
 /// Facts evaluated on demand by a resolving card, after costs and any
@@ -123,10 +153,13 @@ pub struct Context {
 #[derive(Clone, Copy)]
 pub enum Count {
     ClickGainsDuringRuns,
+    SourcePower,
+    SourceCredits,
     Hq,
     FaceupArchiveTypes,
     FaceupAgendas,
     RunnerAgendas,
+    SuccessfulRuns,
     LastStolenPoints,
     ScoredCopies(Side),
     DistinctScoredTitles(Side),
@@ -136,6 +169,7 @@ pub enum Count {
     ProtectingIce,
     RezzedAssetsHere,
     ProtectsCentral,
+    InstalledRunnerKind(trace7_catalog::Kind),
     InstalledRunnerSubtype(&'static str),
     InstalledResourceSubtype(&'static str),
     RezzedIce,
@@ -152,8 +186,13 @@ pub enum Count {
 /// The rules own zone bookkeeping, damage prevention, victory and any
 /// resulting triggers. A card never receives the underlying position.
 pub trait Actions {
+    fn name_print(&mut self, id: PrintId);
+    fn create_events(&mut self, print: &str, count: u8) -> Result;
     fn context(&self) -> Context;
     fn flip(&mut self) -> Result<u8>;
+    /// Counters held on the source are separate from the Corp's publicity.
+    fn change_bad_publicity_counters(&mut self, delta: i16) -> Result<i16>;
+    fn win(&mut self, side: Side, reason: &'static str);
     /// Read the source's current location after intervening effects.
     fn in_unprotected_root(&self) -> bool;
     /// Queue a sequence in printed order under this source and controller.
@@ -207,9 +246,14 @@ pub trait Actions {
     fn remove_from_game(&mut self) -> Result;
     fn change_ice_strength(&mut self, delta: i16) -> Result;
     fn return_to_hand(&mut self) -> Result;
+    fn advance_source(&mut self, count: i16) -> Result;
+    fn protect_title(&mut self) -> Result;
     fn mark_used(&mut self) -> Result;
+    fn jack_out(&mut self) -> Result;
     fn claim_first_advance(&mut self) -> bool;
     fn change_virus(&mut self, amount: i16) -> Result;
+    /// Remove a physical counter from this copy. Shared counters cannot substitute.
+    fn take_local_virus(&mut self) -> bool;
     fn grant_approached_row(&mut self) -> Result;
     fn add_run_strength(&mut self, amount: i16) -> Result;
     fn remember_encountered_ice(&mut self) -> Result;
@@ -241,6 +285,7 @@ impl DamageReport {
 
 #[derive(Clone, Copy)]
 pub enum Naming {
+    ArchivesExceptSource,
     Side(Side),
     Heap,
 }
@@ -250,10 +295,25 @@ impl Naming {
         match self {
             Self::Side(side) => side.name(),
             Self::Heap => "heap",
+            Self::ArchivesExceptSource => "archives",
         }
     }
 }
 
+impl Decision {
+    pub(crate) fn runner_confirm(question: Text, yes: Handler) -> Self {
+        Self::Choose(Choice {
+            side: Side::Runner,
+            prompt: Prompt::Message(question),
+            yes: Branch::new(Label::Answer, yes),
+            no: Branch::new(Label::Answer, |_| Ok(())),
+        })
+    }
+}
+
+// A handler returns one transient decision by value. Keeping its two branches
+// inline avoids an allocation each time a window is previewed or rechecked.
+#[expect(clippy::large_enum_variant)]
 pub enum Decision {
     Done,
     AssignServer,
@@ -327,10 +387,12 @@ pub enum ModeWarning {
 }
 
 pub enum Prompt {
+    AccessedCard,
     /// Display both labeled branches with any warnings in choice order.
     OneMode([Option<ModeWarning>; 2]),
     Message(Text),
     NumberAndSource(&'static str, usize),
+    CardAndSource(&'static str, PrintId),
     PayToTrigger,
     Source,
 }
@@ -338,11 +400,24 @@ pub enum Prompt {
 pub enum Label {
     Answer,
     AnswerWith(Text),
+    AnswerEffect(Text),
+    AnswerWithDetail {
+        effect: Text,
+        detail: Text,
+    },
+    EndRun(Text),
+    PayCredits,
+    Tag,
     PurposeChoice(&'static str, Text),
     PreventForClicks {
         clicks: u8,
         kind: Damage,
         amount: u8,
+    },
+    /// The affirmative button names the cost and also previews the effect.
+    ConfirmCost {
+        effect: Text,
+        cost: Text,
     },
     AnswerTerms {
         effect: &'static Text,
@@ -353,6 +428,8 @@ pub enum Label {
     Purpose(&'static str),
     /// An explicitly public yes/no choice. Only the preview uses this label.
     Preview(&'static str),
+    /// A public yes/no offer which keeps its normal pick purpose in both views.
+    PublicPurpose(&'static str),
     Optional,
     Pay,
     TakeTags(u8),

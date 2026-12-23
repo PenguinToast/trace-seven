@@ -6,6 +6,68 @@ use crate::{
 use Action::Runner as Pick;
 
 #[test]
+fn discard_install_restores_the_batch_and_spends_credits_before_ending() {
+    let mut g = table();
+    g.runner.identity.id = id("magdalene_keino_chemutai_cryptarchitect").unwrap();
+    let mut old = g.runner.deck.pop().unwrap();
+    old.id = id("cleaver").unwrap();
+    old.faceup = true;
+    g.runner.discard.push(old);
+    g.runner.hand[0].id = id("window").unwrap();
+    let hardware = g.runner.hand[0].uid;
+    let event = g.runner.hand[1].uid;
+    g.draw(Runner, 2).unwrap();
+    g.discard_step().unwrap();
+    g.apply(Action::Discard(event)).unwrap();
+    g.apply(Action::Discard(hardware)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(
+        g.actions(),
+        vec![Pick(Choice::Pick(hardware)), Pick(Choice::Pass)]
+    );
+    let mut skip = restore(&g);
+    skip.apply(Pick(Choice::Pass)).unwrap();
+    assert!(skip.runner.discard.iter().any(|p| p.uid == hardware));
+    assert_eq!(skip.phase, crate::Phase::End);
+    let fee = cost(&g, g.piece(hardware).unwrap());
+    let credits = g.runner.credits;
+    g.apply(Pick(Choice::Pick(hardware))).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == hardware));
+    assert_eq!(g.runner.credits, credits - fee);
+    assert_eq!(g.phase, crate::Phase::End);
+}
+
+#[test]
+fn hardware_draw_uses_the_first_install_even_if_the_console_arrives_later() {
+    for first in [true, false] {
+        let mut g = table();
+        if !first {
+            play(&mut g, "window");
+            advance(&mut g);
+        }
+        let before = g.runner.hand.len();
+        play(&mut g, "masterwork_v37");
+        assert_eq!(g.runner.hand.len(), before - 1 + usize::from(first));
+    }
+}
+
+#[test]
+fn bottom_draw_pays_the_corp_for_one_real_draw_each_turn() {
+    let mut g = table();
+    g.corp.identity.id = id("palana_foods_sustainable_growth").unwrap();
+    let uid = install(&mut g, "window");
+    let before = g.corp.credits;
+    for _ in 0..2 {
+        let last = g.runner.deck.last().unwrap().uid;
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        assert_eq!(g.runner.hand.last().unwrap().uid, last);
+        assert_eq!(g.corp.credits, before + 1);
+        advance(&mut g);
+        g = restore(&g);
+    }
+}
+
+#[test]
 fn discount_choice_only_charges_the_program_for_the_original_instruction() {
     for (event, offers_charge) in [("rigging_up", true), ("rejig", false)] {
         let mut g = table();
@@ -344,7 +406,7 @@ fn first_spend_from_an_installed_card_earns_a_single_optional_access() {
     g.piece_mut(companion).unwrap().credits = 2;
     g.runner.credits = 0;
     for _ in 0..2 {
-        pay::event_pay(&mut g, 1).unwrap();
+        pay::event_pay(&mut g, id("sure_gamble").unwrap(), 1).unwrap();
         g.settle().unwrap();
         assert_eq!(g.piece(twinning).unwrap().power, 1);
     }

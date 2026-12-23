@@ -154,24 +154,6 @@ function assetScenarios(id) {
   for (let i = 1; i < modes; i++) observe(id, 'charged', i)
 }
 
-// A mismatched menu can make a later ordinal invalid. Split only failed
-// batches so one stale choice does not mask differences on unrelated cards.
-function compareBatch(batch, offset = 0) {
-  try {
-    return native([], batch.map(r => JSON.stringify(r))).split('\n')
-  } catch (error) {
-    if (batch.length > 1) {
-      const first = batch.slice(0, batch.length >> 1)
-      const count = first.reduce((n, r) => n + 1 + r.choices.length, 0)
-      return compareBatch(first, offset).concat(compareBatch(batch.slice(first.length), offset + count))
-    }
-    const {id, rich} = expected[offset]
-    console.error(cards[id].type, id, rich || 'sparse', 'native scenario:', error.message)
-    failed.add(id)
-    return Array(batch[0].choices.length + 1).fill(null)
-  }
-}
-
 function diff(a, b, path = '') {
   if (a && b && typeof a === 'object' && typeof b === 'object') {
     for (const key of new Set([...Object.keys(a),...Object.keys(b)])) {
@@ -180,6 +162,35 @@ function diff(a, b, path = '') {
   }
   const show = x => String(JSON.stringify(x)).slice(0,100)
   return path + '  Rust ' + show(a) + '  TS ' + show(b)
+}
+
+// Keep the peak size of the projected boards independent of the catalog.
+let positions = 0
+function flush() {
+  if (!requests.length) return
+  const rows = native(['--sweep'], requests.map(r => JSON.stringify(r))).split('\n')
+  if (rows.length !== expected.length) throw Error('Unexpected position count ' + rows.length + ' vs ' + expected.length)
+  for (const [index,row] of rows.entries()) {
+    const {id,rich,step,views} = expected[index]
+    const pair = JSON.parse(row)
+    if (!pair) continue
+    if (pair.error) {
+      console.error(cards[id].type, id, rich || 'sparse', step, 'native scenario:', pair.error)
+      failed.add(id)
+      continue
+    }
+    ++positions
+    for (const [seat,side] of sides.entries()) {
+      const actual = projection(pair[seat])
+      const target = views[seat]
+      if (!isDeepStrictEqual(actual,target)) {
+        if (!failed.has(id)) console.error(cards[id].type, id, rich || 'sparse', step, side, diff(actual,target))
+        failed.add(id)
+      }
+    }
+  }
+  requests.length = 0
+  expected.length = 0
 }
 
 const filter = process.argv.slice(2)
@@ -197,22 +208,9 @@ for (const id of prints) {
     failed.add(id)
     console.error(cards[id].type, id, 'TS scenario:', e.message)
   }
+  if (expected.length >= 512) flush()
 }
+flush()
 
-const rows = compareBatch(requests)
-if (rows.length !== expected.length) throw Error('Unexpected position count ' + rows.length + ' vs ' + expected.length)
-for (const [index,row] of rows.entries()) {
-  if (row === null) continue
-  const {id,rich,step,views} = expected[index]
-  const pair = JSON.parse(row)
-  for (const [seat,side] of sides.entries()) {
-    const actual = projection(pair[seat])
-    const target = views[seat]
-    if (!isDeepStrictEqual(actual,target)) {
-      if (!failed.has(id)) console.error(cards[id].type, id, rich || 'sparse', step, side, diff(actual,target))
-      failed.add(id)
-    }
-  }
-}
-console.log(prints.length + ' prints, ' + rows.filter(Boolean).length * 2 + ' seat views, ' + failed.size + ' prints with differences')
+console.log(prints.length + ' prints, ' + positions * 2 + ' seat views, ' + failed.size + ' prints with differences')
 if (failed.size) process.exitCode = 1

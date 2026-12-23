@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS native_steps (
   parent integer NOT NULL,
   frame bytea NOT NULL,
   PRIMARY KEY (id, rev)
-);
+-- Compressed checkpoints commonly land just over 2 KiB. Keep those inline
+-- with their history, and still let PostgreSQL move larger frames to TOAST.
+) WITH (toast_tuple_target = 4096);
 
 CREATE TABLE IF NOT EXISTS native_rooms (
   id text PRIMARY KEY,

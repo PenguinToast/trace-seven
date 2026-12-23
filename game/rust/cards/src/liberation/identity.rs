@@ -4,6 +4,57 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "nuvem_sa_law_of_the_land",
+        &Definition {
+            turn_limits: &[TurnLimit::new("R&D trash bonus", Usage::Source).on_owner_turn()],
+            triggers: &[
+                on(
+                    Event::OperationOrExpend,
+                    Effect::Corp(CorpEffect::OptionalTrashTopRd),
+                ),
+                on(Event::FirstOwnRdTrash, Effect::Gain(2)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sebastiao_souza_pessoa_activist_organizer",
+        &Definition {
+            modifiers: &[Modifier::ResourceTrashTax {
+                subtype: "connection",
+                amount: 1,
+            }],
+            triggers: &[on(
+                Event::TaggedFromZero,
+                Effect::Runner(RunnerEffect::DiscountInstall {
+                    review_target: false,
+                    amount: 2,
+                    cards: crate::selection::GripInstall::Connection,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "thunderbolt_armaments_peace_through_power",
+        &Definition {
+            modifiers: &[Modifier::GrantOnRez {
+                subtypes: &["ap", "destroyer"],
+                strength: 1,
+            }],
+            granted: Some(crate::ice::Row {
+                label: crate::ice::RowLabel::Granted(Key(
+                    "End the run unless the Runner trashes an installed card",
+                )),
+                instruction: Subroutine::Trash(crate::ice::Trash {
+                    alternative: crate::ice::TrashChoice::DeclineEnds,
+                    ..crate::ice::Trash::OWN
+                }),
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "arissana_rocha_nahu_street_artist",
         &Definition {
             identity_caption: Some("Install a program"),

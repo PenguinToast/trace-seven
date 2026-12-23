@@ -3,8 +3,16 @@
 use super::*;
 use trace7_cards::modes::{Count, Label, OptionText};
 
-fn label(option: &OptionText) -> Message {
+fn label(g: &Game, option: &OptionText) -> Message {
     match option.label {
+        Label::Combined(a, b) => msg(a).join(" · ", msg(b)),
+        Label::CorpLoss(max) => {
+            let credits = format!("{}₡", g.corp.credits.min(max));
+            Message {
+                text: format!("Corp loses {credits}"),
+                fields: json!({"key":"Corp loses {credits}","args":{"credits":credits}}),
+            }
+        }
         Label::Text(text) => msg(text),
         Label::Number(key, n) => number(key, n),
     }
@@ -17,7 +25,13 @@ pub(super) fn offer(g: &Game, key: runner::Mode) -> Value {
     let Some((_, option)) = progress.option(g, key) else {
         return Value::Null;
     };
-    let mut row = encounter::mode(label(option), option.id);
+    if matches!(
+        progress.menu(g).map(|m| m.count),
+        Some(Count::PowerCycle(_))
+    ) {
+        return label(g, option).action("choice");
+    }
+    let mut row = encounter::mode(label(g, option), option.id);
     if let Some(terms) = option.terms {
         let mut fields = json!({"effect":terms.effect.map_or_else(||row["labelMessage"].clone(),|text|msg(text).fields)});
         if let Some(detail) = terms.detail {
@@ -35,6 +49,9 @@ pub(super) fn prompt(g: &Game, progress: runner::Modes, v: &mut Value) -> Messag
     let Some(menu) = progress.menu(g) else {
         return msg("Choose one effect");
     };
+    if let Count::PowerCycle(prompt) = menu.count {
+        return msg(prompt);
+    }
     let limit = menu.limit(progress.passed.into());
     let rows = menu
         .choices
@@ -42,7 +59,7 @@ pub(super) fn prompt(g: &Game, progress: runner::Modes, v: &mut Value) -> Messag
         .enumerate()
         .map(|(i, option)| {
             let taken = progress.picked & (1 << i) != 0;
-            let label = label(option);
+            let label = label(g, option);
             let mut row = json!({
                 "mode": option.id, "label": label.text,
                 "labelMessage": label.fields, "taken": u8::from(taken)

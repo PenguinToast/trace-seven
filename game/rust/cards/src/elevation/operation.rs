@@ -15,6 +15,18 @@ fn enforcement_limit(budget: Budget) -> i16 {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "touch_ups",
+        &Definition {
+            play: &[Effect::Inspect(
+                crate::selection::Inspection::AdvanceThenName {
+                    amount: 2,
+                    next: crate::selection::GripMatch::Shuffle(2),
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "key_performance_indicators",
         &Definition {
             order_rule: Some(&Rule::Modes(Menu {

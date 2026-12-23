@@ -40,9 +40,6 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
         };
         json!({"kind":"subtypes","source":focus(),"types":types})
     } else if a["dynamic"] == "auto-pump-and-break" {
-        if a.get("breakCounter").is_some() || a.get("counterBoost").is_some() {
-            return None;
-        }
         let ice = current_ice(v)?;
         let subs = ice["subs"]
             .as_array()?
@@ -50,7 +47,8 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
             .enumerate()
             .filter_map(|(i, s)| (s["fired"] != true && s["broken"] != true).then_some(i))
             .collect::<Vec<_>>();
-        json!({"kind":"break","breaker":target()?,"ice":face(ice)?,"subroutines":subs,"credits":0,"clicks":0})
+        json!({"kind":"break","breaker":target()?,"ice":face(ice)?,"subroutines":subs,
+               "credits":0,"clicks":0,"breakCounter":a["breakCounter"],"counterBoost":a["counterBoost"]})
     } else if a["mode"].is_number() && (!v["traceBid"].is_null() || !v["psiBid"].is_null()) {
         json!({"kind":"bid","contest":if v["psiBid"].is_null(){"trace"}else{"psi"},"source":focus(),"credits":a["mode"]})
     } else if a["mode"].is_number() && !v["funding"].is_null() {

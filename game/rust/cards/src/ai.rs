@@ -20,6 +20,20 @@ pub enum Hint {
     ExtraAccess,
     ExtraDraw,
     RunFunding,
+    /// Scripted operations expose printed costs and quantities. Simple
+    /// Tag/Damage instructions are already available from the definition.
+    TagUnlessPay(i16),
+    TaggedDamage {
+        damage: u8,
+        spend: u8,
+    },
+    DamagePerTag {
+        cap: u8,
+        mode: &'static str,
+    },
+    DamagePerPointScored,
+    /// Score damage with at least one tag, otherwise give one tag.
+    ScoreDamageIfTagged(u8),
 }
 
 #[derive(Clone, Copy, Debug)]

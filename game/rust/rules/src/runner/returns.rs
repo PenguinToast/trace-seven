@@ -30,9 +30,24 @@ pub(super) fn start(g: &mut Game, source: Uid, owner: Side) -> Result<()> {
 
 fn accepts(p: &Piece, cards: Option<GripInstall>) -> bool {
     match cards {
+        Some(GripInstall::JustFound(uid) | GripInstall::RevealedTop(uid)) => p.uid == uid,
+        Some(GripInstall::ReinstallProgram) => p.id.card().kind == Kind::Program,
+        Some(GripInstall::Connection) => p.id.card().has_subtype("connection"),
+        Some(GripInstall::Copy(id)) => p.id == id,
+        Some(GripInstall::SameType(kind)) => kind == p.id.card().kind,
         Some(GripInstall::Resources) => p.id.card().kind == Kind::Resource,
-        Some(GripInstall::ProgramsDuringRun) => p.id.card().kind == Kind::Program,
-        Some(GripInstall::Any) => true,
+        Some(GripInstall::Hardware) => p.id.card().kind == Kind::Hardware,
+        Some(GripInstall::Icebreaker) => p.id.card().has_subtype("icebreaker"),
+        Some(
+            GripInstall::ProgramsDuringRun
+            | GripInstall::ProgramsOnPower
+            | GripInstall::Programs
+            | GripInstall::ProgramsUpTo(_),
+        ) => p.id.card().kind == Kind::Program,
+        Some(GripInstall::PrintedCostAtMost(limit)) => {
+            p.id.card().cost.unwrap_or_default() <= limit
+        }
+        Some(GripInstall::Any | GripInstall::Discounted) => true,
         Some(GripInstall::Equipment) | None => hardware_or_program(p),
     }
 }
@@ -42,10 +57,19 @@ pub(crate) fn has_install(g: &Game, cards: GripInstall, discount: i16) -> bool {
         && install::discounted_grip(g, discount).any(|p| accepts(p, Some(cards)))
 }
 
+fn candidates(g: &Game, cards: Option<GripInstall>) -> impl Iterator<Item = &Piece> {
+    let heap = matches!(cards, Some(GripInstall::ReinstallProgram)) && !g.heap_locked();
+    let top = matches!(cards, Some(GripInstall::RevealedTop(_)));
+    g.runner
+        .hand
+        .iter()
+        .chain(heap.then_some(&g.runner.discard).into_iter().flatten())
+        .chain(g.runner.deck.first().filter(|_| top))
+        .filter(move |p| can_install(g, p, cards))
+}
+
 fn can_install(g: &Game, p: &Piece, cards: Option<GripInstall>) -> bool {
-    accepts(p, cards)
-        && install::eligible(g, p)
-        && install::cost(g, p) <= crate::pay::install(g, p.id)
+    accepts(p, cards) && install::eligible(g, p)
 }
 
 pub(crate) fn discount(g: &mut Game, source: Uid, amount: i16) -> Result<()> {
@@ -61,7 +85,7 @@ pub(super) fn offer_install(
     review_target: bool,
 ) -> Result<()> {
     g.runner_state.install_discount = amount;
-    if g.runner.hand.iter().any(|p| can_install(g, p, cards)) {
+    if candidates(g, cards).next().is_some() {
         interrupt(
             g,
             Pending::Discount {
@@ -74,6 +98,10 @@ pub(super) fn offer_install(
         )?;
     } else {
         g.runner_state.install_discount = 0;
+        g.runner_state.free_install = false;
+        if let Some(GripInstall::RevealedTop(uid)) = cards {
+            g.trash_by(Runner, uid)?;
+        }
     }
     Ok(())
 }
@@ -97,13 +125,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 .map(pick),
         ),
         Pending::Discount { cards, .. } => {
-            out.extend(
-                g.runner
-                    .hand
-                    .iter()
-                    .filter(|p| can_install(g, p, *cards))
-                    .map(pick),
-            );
+            out.extend(candidates(g, *cards).map(pick));
             if cards.is_some_and(|rule| rule.optional(g.pool_version)) {
                 out.push(Action::Runner(Choice::Pass));
             }
@@ -145,6 +167,9 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             Choice::Pass,
         ) if rule.optional(g.pool_version) => {
             g.runner_state.install_discount = 0;
+            if let GripInstall::RevealedTop(uid) = rule {
+                g.trash_by(Runner, uid)?;
+            }
             finish(g)
         }
         (
@@ -156,18 +181,41 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             },
             Choice::Pick(uid),
         ) => {
-            let index = g
-                .runner
-                .hand
-                .iter()
-                .position(|p| p.uid == *uid && can_install(g, p, cards))
-                .ok_or(INVALID)?;
+            if !candidates(g, cards).any(|p| p.uid == *uid) {
+                return Err(INVALID);
+            }
+            if matches!(cards, Some(GripInstall::ProgramsOnPower)) {
+                g.effects(
+                    Runner,
+                    source,
+                    &[trace7_cards::Effect::Runner(
+                        trace7_cards::RunnerEffect::SpendPowerIfAny,
+                    )],
+                )?;
+            }
             if matches!(after_install, AfterInstall::Charge) {
                 g.queue
                     .push(Task::RunnerAfter(super::After::ChargeInstalled {
                         source,
                         target: *uid,
                     }));
+            }
+            if let Some(GripInstall::ProgramsUpTo(left)) = cards
+                && left > 1
+            {
+                // Continue only after this install, including any replacement
+                // and memory prompts, has actually resolved.
+                g.effects(
+                    Runner,
+                    source,
+                    &[trace7_cards::Effect::Runner(
+                        trace7_cards::RunnerEffect::DiscountInstall {
+                            cards: GripInstall::ProgramsUpTo(left - 1),
+                            amount: 0,
+                            review_target: false,
+                        },
+                    )],
+                )?;
             }
             if cards == Some(GripInstall::ProgramsDuringRun) {
                 g.queue.push(Task::RunnerAfter(super::After::ExpireProgram {
@@ -179,7 +227,14 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             {
                 g.runner_state.sponsored_install = Some((source, *uid));
             }
-            let mut incoming = g.runner.hand.remove(index);
+            let mut incoming = if let Some(index) = g.runner.hand.iter().position(|p| p.uid == *uid)
+            {
+                g.runner_state.from_grip = Some(*uid);
+                g.runner_state.check_grip |= g.runner.hand.len() == 1;
+                g.runner.hand.remove(index)
+            } else {
+                g.take(*uid)?
+            };
             incoming.faceup = true;
             install::begin(g, incoming)
         }

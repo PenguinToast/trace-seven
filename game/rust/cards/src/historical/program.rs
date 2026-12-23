@@ -2,9 +2,10 @@ use crate::ability::Text;
 use crate::behavior::Damage;
 use crate::behavior::{Branch, Choice, Count, Decision, Label as SelectionLabel, Prompt, when};
 use crate::bonuses::{Bonuses, Spend};
-use crate::ice::BreakPayment;
+use crate::ice::{BreakPayment, Interface, InterfaceCost};
 use crate::limits::{TurnLimit, Usage};
 use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
+use crate::selection::{Instead, Program, ProgramHost};
 use crate::shared::prelude::*;
 
 // Match the current ice first. Otherwise maximize the number of rezzed
@@ -52,6 +53,29 @@ fn temporary_power(
     Some(best)
 }
 
+const fn rd_run(replacement: Instead, retain_source: bool) -> Definition {
+    Definition {
+        abilities: const {
+            &[click(
+                &[Effect::StartRun(Run {
+                    target: Target::Rd,
+                    ..Run::ANY
+                })],
+                |_| Offer {
+                    label: Label::Brief,
+                    ..Offer::new(Key("Run R&D"))
+                },
+            )]
+        },
+        run_notes: crate::RunNotes {
+            instead: Some(replacement),
+            retain_source,
+            ..crate::RunNotes::STANDARD
+        },
+        ..Definition::EMPTY
+    }
+}
+
 const fn returning(class: Class) -> crate::Ability {
     encounter(Cost::Pay(2), Encounter::ReturnAfterFullBreak(class), |_| {
         Offer {
@@ -66,10 +90,17 @@ const fn returning(class: Class) -> crate::Ability {
 }
 
 const fn escape(class: Class) -> crate::Ability {
-    encounter(Cost::TrashAndPay(0), Encounter::Bypass(class), |_| Offer {
-        badge: Badge::Hidden,
-        ..Offer::new(Key("Bypass"))
-    })
+    encounter(
+        Cost::TrashAndPay(0),
+        Encounter::Bypass {
+            class,
+            lose_clicks: false,
+        },
+        |_| Offer {
+            badge: Badge::Hidden,
+            ..Offer::new(Key("Bypass"))
+        },
+    )
 }
 
 fn central_only(target: &dyn crate::BreakTarget) -> Option<&'static str> {
@@ -126,7 +157,923 @@ const GROW_VIRUS: crate::Trigger = when(Event::SuccessfulRun, |_| {
     })
 });
 
+pub(crate) const DARWIN: Definition = Definition {
+    breaker: Some(fixed(Class::Any, 2, 1, 0, 0)),
+    strength: Some(|p| p.viruses()),
+    triggers: &[when(Event::TurnStarted, |_| {
+        Decision::Choose(Choice {
+            side: Side::Runner,
+            prompt: Prompt::Message(Text::Join(
+                &Number("Pay {0}₡", 1),
+                &Key("Place 1 virus counter here."),
+            )),
+            yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(1)).paying_ability(1),
+            no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+        })
+    })],
+    ..Definition::EMPTY
+};
+
+pub(crate) const fn paid_install<const PRICE: i16>() -> Definition {
+    Definition {
+        abilities: const {
+            &[action(
+                Cost::Pay(PRICE),
+                &[Effect::Runner(RunnerEffect::DiscountInstall {
+                    review_target: false,
+                    cards: crate::selection::GripInstall::Programs,
+                    amount: 0,
+                })],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    quote_credits: false,
+                    ..Offer::new(Key("Install a program from your grip"))
+                },
+            )
+            .once()]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const CLOT: Definition = Definition {
+    modifiers: &[Modifier::BlockFastScore],
+    triggers: &[on(Event::Purged, Effect::TrashSelf)],
+    ..Definition::EMPTY
+};
+
+const PAINTERS: &[Reaction] =
+    &[
+        Reaction::optional(Event::EncounteredIce, |g| g.ability_credits() >= 2)
+            .only_if(|g| !g.used()),
+    ];
+
+fn paint_ice(g: &mut dyn crate::behavior::Actions, class: Class) -> crate::behavior::Result {
+    g.mark_used()?;
+    g.queue(&[Effect::Runner(RunnerEffect::AddEncounterSubtype(class))])
+}
+
+fn paint(label: &'static Text, resolve: crate::behavior::Handler) -> Decision {
+    Decision::Choose(Choice {
+        side: Side::Runner,
+        prompt: Prompt::Message(Text::Join(&Number("Pay {0}₡", 2), label)),
+        yes: Branch::new(SelectionLabel::Answer, resolve).paying_ability(2),
+        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+    })
+}
+
+pub(crate) const DEEP_THOUGHT: Definition = Definition {
+    reactions: &[Reaction::when(Event::TurnStarted, |g| g.viruses() >= 3)],
+    triggers: &[
+        on(Event::SuccessfulRd, Effect::AddVirus(1)),
+        when(Event::TurnStarted, |_| {
+            Decision::Choose(Choice {
+                side: Side::Runner,
+                prompt: Prompt::Message(Key("Look at the top card")),
+                yes: Branch::new(SelectionLabel::Answer, |g| {
+                    g.runner_look(Side::Corp);
+                    Ok(())
+                }),
+                no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+            })
+        }),
+    ],
+    ..Definition::EMPTY
+};
+
+const MOVE: &[crate::Ability] = &[click(&[Effect::Runner(RunnerEffect::MoveHost)], |_| Offer {
+    badge: Badge::Verb(Key("Host")),
+    ..Offer::new(Key("Choose a new host"))
+})
+.requires(Requirement::MoveHost)];
+
+pub(crate) const BISHOP: Definition = Definition {
+    abilities: MOVE,
+    host_move: Some(|m| !m.occupied && m.from.is_none_or(|f| f.central != m.to.central)),
+    modify_strength: Some(|t| if t.host { -2 } else { 0 }),
+    ..Definition::EMPTY
+};
+
+const fn exchange(target: crate::run::Restriction) -> Definition {
+    Definition {
+        breaker: Some(fixed(Class::Any, 1, 1, 1, 1)),
+        breaker_target: Some(target),
+        abilities: const {
+            &[crate::Ability::swap_program(Program::Deva, 2, |_| Offer {
+                cost: Some(Number("{0}₡", 2)),
+                ..Offer::new(Key("Swap"))
+            })]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn reveal_draw<const PRICE: i16>() -> Definition {
+    Definition {
+        requires: &[crate::Condition::SuccessfulHq],
+        reactions: const {
+            &[Reaction::optional(Event::CorpCardDrawn, |g| {
+                g.ability_credits() >= PRICE
+            })]
+        },
+        triggers: const {
+            &[crate::on_subject(Event::CorpCardDrawn, |target| {
+                Effect::OfferRevealDraw {
+                    target,
+                    price: PRICE,
+                }
+            })]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn grip_breaker<const CARDS: u8>() -> Definition {
+    Definition {
+        breaker: Some(fixed(Class::Any, 0, 0, 0, 0)),
+        modifiers: const {
+            &[
+                Modifier::ManualBreak(Interface::new(InterfaceCost::TrashGrip(1), 1)),
+                Modifier::ManualPump(Interface::new(InterfaceCost::TrashGrip(CARDS), 2)),
+            ]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+const HEAP_INSTALL: &[crate::Trigger] = &[on(
+    Event::EncounterFromHeap,
+    Effect::Runner(RunnerEffect::OfferHeapProgram),
+)];
+
+const fn on_encounter_in_heap(matching: fn(&dyn crate::reactions::Facts) -> bool) -> Reaction {
+    Reaction::optional(Event::EncounterFromHeap, |g| g.playable_from_heap()).only_if(matching)
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "baba_yaga",
+        &Definition {
+            program_host: Some(ProgramHost {
+                accepts: |id| id.card().has_subtype("icebreaker") && !id.card().has_subtype("ai"),
+                ..ProgramHost::ANY
+            }),
+            modifiers: &[Modifier::CopyHostedBreakers],
+            ..Definition::EMPTY
+        },
+    ),
+    ("faust", &grip_breaker::<1>()),
+    (
+        "endless_hunger",
+        &Definition {
+            modifiers: &[Modifier::ManualBreak(Interface {
+                end_run_only: true,
+                ..Interface::new(InterfaceCost::TrashInstalled, 1)
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "blackat",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 0, 0, 0, 0)),
+            modifiers: &[
+                Modifier::ManualBreak(Interface {
+                    with_stealth: Some(3),
+                    ..Interface::new(InterfaceCost::Credits(1), 1)
+                }),
+                Modifier::ManualPump(Interface {
+                    with_stealth: Some(2),
+                    ..Interface::new(InterfaceCost::Credits(2), 1)
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "paperclip",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 0, 0, 0, 0)),
+            modifiers: &[Modifier::BoostAndBreak { fixed: None }],
+            reactions: &[on_encounter_in_heap(|g| g.encountering_subtype("barrier"))],
+            triggers: HEAP_INSTALL,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mkultra",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 0, 0, 0, 0)),
+            modifiers: &[Modifier::BoostAndBreak {
+                fixed: Some((3, 2)),
+            }],
+            reactions: &[on_encounter_in_heap(|g| g.encountering_subtype("sentry"))],
+            triggers: HEAP_INSTALL,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "black_orchestra",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 0, 0, 0, 0)),
+            modifiers: &[Modifier::BoostAndBreak {
+                fixed: Some((3, 2)),
+            }],
+            reactions: &[on_encounter_in_heap(|g| {
+                g.encountering_subtype("code gate")
+            })],
+            triggers: HEAP_INSTALL,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "customized_secretary",
+        &Definition {
+            triggers: &[on(
+                Event::Installed,
+                Effect::Runner(RunnerEffect::RevealAndHostPrograms(5)),
+            )],
+            abilities: &[click(
+                &[Effect::Runner(RunnerEffect::InstallHostedProgram)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Install")),
+                    ..Offer::new(Key("Install a hosted program"))
+                },
+            )
+            .requires(Requirement::InstallHostedProgram)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "houdini",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),
+            modifiers: &[
+                Modifier::RunLongStrength,
+                Modifier::MixedStealthPump {
+                    fixed: Some((2, 4)),
+                },
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "blackstone",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 1, 1, 0, 0)),
+            modifiers: &[
+                Modifier::RunLongStrength,
+                Modifier::MixedStealthPump {
+                    fixed: Some((3, 4)),
+                },
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fawkes",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 1, 1, 0, 0)),
+            modifiers: &[
+                Modifier::RunLongStrength,
+                Modifier::MixedStealthPump { fixed: None },
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "grappling_hook",
+        &Definition {
+            abilities: &[encounter(
+                Cost::TrashAndPay(0),
+                Encounter::BreakExcept,
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Break all but 1 subroutine"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "harbinger",
+        &Definition {
+            modifiers: &[Modifier::TurnDownOnTrash],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ika",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 1, 2, 2, 3)),
+            breaker_target: Some(|t| {
+                (!t.on_host()).then_some("Only on the ice hosting this card.")
+            }),
+            host_move: Some(|_| true),
+            abilities: &[crate::Ability::rehost_ice(2, |_| Offer {
+                cost: Some(Text::Number("Pay {0}₡", 2)),
+                ..Offer::new(Key("Choose a new host"))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "llds_energy_regulator",
+        &Definition {
+            modifiers: &[Modifier::ProtectHardwareFor(3)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "panchatantra",
+        &Definition {
+            reactions: &[Reaction::when(Event::EncounteredIce, |g| !g.used())],
+            triggers: &[crate::on_subject(
+                Event::EncounteredIce,
+                Effect::OfferRunSubtype,
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "inversificator",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 1, 1)),
+            reactions: &[Reaction::when(Event::PassedIce, |g| {
+                !g.used() && g.fully_broken_by_source()
+            })],
+            triggers: &[crate::on_subject(Event::PassedIce, |ice| Effect::OnPass {
+                ice,
+                offer: crate::selection::Passing::SwapOnce,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "persephone",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 2, 1, 1, 1)),
+            reactions: &[Reaction::when(Event::PassedIce, |g| {
+                g.encountering_subtype("sentry") && g.has_stack()
+            })],
+            triggers: &[crate::on_subject(Event::PassedIce, |ice| Effect::OnPass {
+                ice,
+                offer: crate::selection::Passing::MillForFired,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    ("bug", &reveal_draw::<2>()),
+    (
+        "wari",
+        &Definition {
+            triggers: &[when(Event::FirstHqSuccess, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(
+                        SelectionLabel::AnswerTerms {
+                            effect: &Key("Expose"),
+                            cost: &Key("Trash this card"),
+                        },
+                        |g| {
+                            g.queue(&[
+                                Effect::TrashSourceAsCost,
+                                Effect::Predict(crate::selection::Prediction::NameClass),
+                            ])
+                        },
+                    ),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rng_key",
+        &Definition {
+            reactions: &[Reaction::when(Event::PredictedAccess, |g| {
+                g.made_prediction()
+            })],
+            triggers: &[
+                on(
+                    Event::FirstHqOrRdSuccess,
+                    Effect::Predict(crate::selection::Prediction::Number(25)),
+                ),
+                crate::on_subject(Event::PredictedAccess, |uid| {
+                    Effect::Predict(crate::selection::Prediction::CheckAccess(uid))
+                }),
+                when(Event::PredictionMatched, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(
+                            SelectionLabel::Choice(Number("Gain {0} credits", 3)),
+                            |g| g.queue(&[Effect::Gain(3)]),
+                        ),
+                        no: Branch::new(SelectionLabel::Choice(Number("Draw {0} cards", 2)), |g| {
+                            g.queue(&[Effect::Draw(2)])
+                        }),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "disrupter",
+        &Definition {
+            triggers: &[when(Event::BeforeTrace, |ctx| {
+                let Some(base) = ctx.trace_base else {
+                    return Decision::Done;
+                };
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Number("Trace {0}", i32::from(base))),
+                    yes: Branch::new(
+                        SelectionLabel::ConfirmCost {
+                            effect: Number("Trace {0}", 0),
+                            cost: Key("Trash this card"),
+                        },
+                        |g| g.queue(&[Effect::SetTraceBase(0), Effect::TrashSourceAsCost]),
+                    ),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "exer",
+        &Definition {
+            modifiers: &[Modifier::ExtraBreach(Target::Rd, 1)],
+            triggers: &[on(Event::Purged, Effect::TrashSelf)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "surfer",
+        &Definition {
+            abilities: &[encounter(
+                Cost::Pay(2),
+                Encounter::SwapAdjacent(Class::Barrier),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Swap"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "trope",
+        &Definition {
+            triggers: &[
+                on(Event::TurnStarted, Effect::Runner(RunnerEffect::Power(1))),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| {
+                        // The source leaves play and loses its counters before
+                        // the heap selection may be presented.
+                        let count = g.count(Count::SourcePower).clamp(0, i16::from(u8::MAX)) as u8;
+                        g.queue(&[Effect::RunnerPile(crate::selection::RunnerPile::Recycle(
+                            count,
+                        ))])?;
+                        g.remove_from_game()
+                    })
+                }),
+            ],
+            abilities: &[action(Cost::Click(1), &[], |_| Offer {
+                badge: Badge::Verb(Key("Shuffle")),
+                quick: Some(Quick::RemoveSelf),
+                ..Offer::new(Key("Shuffle into stack"))
+            })
+            .pay_extra(&crate::ability::ExtraCost {
+                label: Key("Remove from game"),
+                effects: &[Effect::Resolve(Event::Activated)],
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "false_echo",
+        &Definition {
+            triggers: &[crate::on_subject(Event::PassedUnrezzed, |ice| {
+                Effect::OnPass {
+                    ice,
+                    offer: crate::selection::Passing::TrashToForceRez,
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "copycat",
+        &Definition {
+            triggers: &[crate::on_subject(Event::PassedWithRezzedCopy, |ice| {
+                Effect::OnPass {
+                    ice,
+                    offer: crate::selection::Passing::TrashForCopy,
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "analog_dreamers",
+        &rd_run(Instead::ShuffleUnadvancedRoot, false),
+    ),
+    ("keyhole", &rd_run(Instead::TrashTopRd(3), true)),
+    (
+        "expert_schedule_analyzer",
+        &Definition {
+            abilities: &[click(
+                &[Effect::StartRun(Run {
+                    target: Target::Hq,
+                    ..Run::ANY
+                })],
+                |_| Offer {
+                    label: Label::Brief,
+                    ..Offer::new(Key("Run HQ"))
+                },
+            )],
+            run_notes: crate::RunNotes {
+                instead: Some(Instead::RevealHq),
+                ..crate::RunNotes::STANDARD
+            },
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "equivocation",
+        &Definition {
+            reactions: &[Reaction::when(Event::SuccessfulRd, |g| g.rd_size() > 0)],
+            triggers: &[
+                when(Event::SuccessfulRd, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key("Reveal the top card of R&D?")),
+                        yes: Branch::new(SelectionLabel::Answer, |g| {
+                            g.queue(&[Effect::RevealRd(1), Effect::Resolve(Event::AfterReveal)])
+                        }),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                }),
+                when(Event::AfterReveal, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key("Have the Corp draw 1 card?")),
+                        yes: Branch::new(SelectionLabel::Answer, |g| {
+                            g.queue(&[Effect::DrawFor(Side::Corp, 1)])
+                        }),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "misdirection",
+        &Definition {
+            abilities: &[action(Cost::Click(2), &[], |_| Offer {
+                badge: Badge::Hidden,
+                ..Offer::new(Key("Remove tags"))
+            })
+            .pay_extra(&crate::ability::ExtraCost {
+                effects: &[Effect::ChooseTags(crate::selection::TagOffer::PayToRemove)],
+                label: Key("1₡ per tag"),
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tracker",
+        &Definition {
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::OptionalRunTarget),
+            )],
+            abilities: &[action(
+                Cost::ClickThenPay(2),
+                &[Effect::Runner(RunnerEffect::RunSelected(crate::Run {
+                    stop_first_subroutine: true,
+                    ..crate::Run::ANY
+                }))],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Run")),
+                    quick: Some(crate::ability::Quick::Pay),
+                    ..Offer::new(Key("Make a run"))
+                },
+            )
+            .requires(crate::ability::Requirement::SelectedServer)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "chameleon",
+        &Definition {
+            triggers: &[
+                on(
+                    Event::Installed,
+                    Effect::Runner(RunnerEffect::DeclareClass([
+                        Class::Barrier,
+                        Class::CodeGate,
+                        Class::Sentry,
+                    ])),
+                ),
+                on(
+                    Event::DiscardEnded,
+                    Effect::Runner(RunnerEffect::ReturnSelfToGrip),
+                ),
+            ],
+            abilities: &[encounter(
+                Cost::Pay(1),
+                Encounter::BreakType {
+                    class: crate::ability::BreakClasses::Declared,
+                    count: 1,
+                },
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Break {0}", 1))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "diwan",
+        &Definition {
+            modifiers: &[Modifier::DesignatedInstallTax(1)],
+            triggers: &[
+                on(
+                    Event::Installed,
+                    Effect::Runner(RunnerEffect::DesignateServer),
+                ),
+                on(Event::Purged, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "davinci",
+        &Definition {
+            triggers: &[on(
+                Event::SuccessfulRun,
+                Effect::Runner(RunnerEffect::Power(1)),
+            )],
+            abilities: &[crate::ability::cash_out(
+                Cost::TrashAndPay(0),
+                |p| Effect::Runner(RunnerEffect::FreeGripInstall(p.power)),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Choose a card to install"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sadyojata",
+        &exchange(|t| (t.subtype_count() < 3).then_some("Breaking is prevented.")),
+    ),
+    (
+        "vamadeva",
+        &exchange(|t| (t.subroutine_count() != 1).then_some("Breaking is prevented.")),
+    ),
+    (
+        "aghora",
+        &exchange(|t| (t.printed_cost() < 5).then_some("Breaking is prevented.")),
+    ),
+    (
+        "brahman",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 1, 2, 2, 1)),
+            triggers: &[on(
+                Event::EncounterEndedAfterBreak,
+                Effect::Runner(RunnerEffect::StackInstalled(Program::NonVirus)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "djinn",
+        &Definition {
+            program_host: Some(ProgramHost {
+                accepts: |p| !p.card().has_subtype("icebreaker"),
+                capacity: 3,
+                ..ProgramHost::FREE_MEMORY
+            }),
+            abilities: &[action(
+                Cost::ClickThenPay(1),
+                &[Effect::Runner(RunnerEffect::SearchToGrip(
+                    crate::selection::Program::Virus,
+                ))],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Virus")),
+                    quick: Some(crate::ability::Quick::Pay),
+                    ..Offer::new(Text::Nested("Search your stack for a {0}", "Virus", None))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "scheherazade",
+        &Definition {
+            program_host: Some(ProgramHost::ANY),
+            triggers: &[on(Event::HostedProgramInstalled, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "progenitor",
+        &Definition {
+            program_host: Some(ProgramHost {
+                accepts: |p| p.card().has_subtype("virus"),
+                slots: 1,
+                protected_virus: 1,
+                ..ProgramHost::FREE_MEMORY
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "leprechaun",
+        &Definition {
+            program_host: Some(ProgramHost {
+                slots: 2,
+                ..ProgramHost::FREE_MEMORY
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dhegdheer",
+        &Definition {
+            program_host: Some(ProgramHost {
+                slots: 1,
+                discount: 1,
+                ..ProgramHost::FREE_MEMORY
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "algernon",
+        &Definition {
+            reactions: &[
+                Reaction::optional(Event::TurnStarted, |g| g.ability_credits() >= 2),
+                Reaction::when(Event::DiscardEnded, |g| {
+                    g.used() && !g.successful_this_turn()
+                }),
+            ],
+            triggers: &[
+                when(Event::TurnStarted, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(
+                            SelectionLabel::AnswerTerms {
+                                effect: &Key("Gain 1 click"),
+                                cost: &Number("Pay {0}₡", 2),
+                            },
+                            |g| {
+                                g.mark_used()?;
+                                g.gain_clicks(Side::Runner, 1)
+                            },
+                        )
+                        .paying_ability(2),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                }),
+                on(Event::DiscardEnded, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "paintbrush",
+        &Definition {
+            abilities: &[click(&[Effect::Runner(RunnerEffect::PaintIce)], |_| {
+                Offer {
+                    label: Label::Brief,
+                    badge: Badge::Verb(Key("Subtype")),
+                    ..Offer::new(Key("Choose ice"))
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    ("savoir_faire", &paid_install::<2>()),
+    ("clot", &CLOT),
+    (
+        "sneakdoor_beta",
+        &Definition {
+            abilities: &[click(
+                &[Effect::StartRun(Run {
+                    target: Target::Archives,
+                    success_server: Some(crate::Central::Hq),
+                    ..Run::ANY
+                })],
+                |_| Offer {
+                    label: Label::Brief,
+                    ..Offer::new(Key("Run Archives"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    ("deep_thought", &DEEP_THOUGHT),
+    (
+        "laamb",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 2, u8::MAX, 3, 6)),
+            reactions: PAINTERS,
+            triggers: &[when(Event::EncounteredIce, |_| {
+                paint(&Key("barrier"), |g| paint_ice(g, Class::Barrier))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "engolo",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 2, 4)),
+            reactions: PAINTERS,
+            triggers: &[when(Event::EncounteredIce, |_| {
+                paint(&Key("code gate"), |g| paint_ice(g, Class::CodeGate))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    ("bishop", &BISHOP),
+    (
+        "rook",
+        &Definition {
+            abilities: MOVE,
+            host_move: Some(|m| {
+                !m.occupied
+                    && m.from
+                        .is_none_or(|f| f.server == m.to.server || f.index == m.to.index)
+            }),
+            modifiers: &[Modifier::HostServerRezTax(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "knight",
+        &Definition {
+            abilities: MOVE,
+            host_move: Some(|m| {
+                !m.occupied
+                    && m.from
+                        .is_none_or(|f| f.server != m.to.server || f.index.abs_diff(m.to.index) > 1)
+            }),
+            breaker: Some(fixed(Class::Any, 2, 1, 0, 0)),
+            breaker_target: Some(|t| {
+                (!t.on_host()).then_some("Only on the ice hosting this card.")
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "pawn",
+        &Definition {
+            abilities: MOVE,
+            host_move: Some(|m| m.to.central && m.to.outermost),
+            triggers: &[on(
+                Event::SuccessfulRun,
+                Effect::Runner(RunnerEffect::MoveInward),
+            )],
+            reactions: &[Reaction::when(Event::SuccessfulRun, |g| g.host_is_ice())],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cyber_cypher",
+        &Definition {
+            modifiers: &[Modifier::BreakAtDesignation("Only on the chosen server.")],
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 1, 1)),
+            triggers: &[on(
+                Event::Installed,
+                Effect::Runner(RunnerEffect::DesignateServer),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "egret",
+        &Definition {
+            modifiers: &[
+                Modifier::HostIce,
+                Modifier::HostRezzedIce,
+                Modifier::HostGrantsSubtype(Class::Barrier),
+                Modifier::HostGrantsSubtype(Class::CodeGate),
+                Modifier::HostGrantsSubtype(Class::Sentry),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "takobi",
         &Definition {
@@ -290,7 +1237,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 encounter(
                     Cost::AnyInstalledVirus,
                     Encounter::BreakType {
-                        class: Class::Barrier,
+                        class: crate::ability::BreakClasses::Fixed(Class::Barrier),
                         count: 1,
                     },
                     |_| Offer {
@@ -318,7 +1265,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 encounter(
                     Cost::AnyInstalledVirus,
                     Encounter::BreakType {
-                        class: Class::Sentry,
+                        class: crate::ability::BreakClasses::Fixed(Class::Sentry),
                         count: 1,
                     },
                     |_| Offer {
@@ -503,7 +1450,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tapwrm",
         &Definition {
-            requires: &[Condition::AnyCentral],
+            requires: &[Condition::AnyCentral("Successful run")],
             triggers: &[
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| g.gain(Side::Runner, g.context().stats.corp_credits / 5))
@@ -926,26 +1873,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "darwin",
-        &Definition {
-            breaker: Some(fixed(Class::Any, 2, 1, 0, 0)),
-            strength: Some(|p| p.viruses()),
-            triggers: &[when(Event::TurnStarted, |_| {
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Message(Text::Join(
-                        &Number("Pay {0}₡", 1),
-                        &Key("Place 1 virus counter here."),
-                    )),
-                    yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(1))
-                        .paying_ability(1),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
-                })
-            })],
-            ..Definition::EMPTY
-        },
-    ),
+    ("darwin", &DARWIN),
     (
         "god_of_war",
         &Definition {

@@ -14,6 +14,22 @@ use serde_json::{Value, json};
 
 const UNAVAILABLE: &str = "This puzzle has no demonstration.";
 
+/// Only for resolving and recording portable actions. Use the normal
+/// projection for every frame sent to a seat or to a replay viewer.
+fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Value {
+    if let Some(rows) = view["actions"].as_array_mut() {
+        for (row, action) in rows.iter_mut().zip(game.menu(side)) {
+            if row["kind"] == "choice"
+                && row["mode"].is_null()
+                && let Some(mode) = game.trusted_game().playback_mode(action)
+            {
+                row["mode"] = mode.into();
+            }
+        }
+    }
+    view
+}
+
 /// Puzzle references name a print and, only for duplicate copies, a one-based
 /// location in the solver's board. Never look up a supplied live handle.
 #[derive(serde::Serialize, Deserialize)]
@@ -29,6 +45,14 @@ impl Print {
             && self.uid.as_ref().is_none_or(|path| {
                 location(view, path).is_some_and(|face| face["uid"] == *uid && face["id"] == *id)
             })
+    }
+
+    /// A funding account or a triggered subject carries only a handle. Resolve
+    /// its visible face first. Portable paths disambiguate duplicate prints.
+    fn visible(&self, view: &Value, uid: &Value) -> bool {
+        slot_of(view, uid)
+            .and_then(|slot| location(view, &slot))
+            .is_some_and(|face| self.matches(view, &face["id"], uid))
     }
 
     fn action(&self, view: &Value, action: &Value) -> bool {
@@ -156,7 +180,26 @@ enum Command {
         ice: Print,
         breaker: Print,
         subroutines: Vec<usize>,
+        #[serde(rename = "breakCounter", skip_serializing_if = "Option::is_none")]
+        break_counter: Option<CounterCost>,
+        #[serde(rename = "counterBoost", skip_serializing_if = "Option::is_none")]
+        counter_boost: Option<CounterCost>,
     },
+}
+
+#[derive(serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CounterCost {
+    #[serde(rename = "type")]
+    kind: PumpCounter,
+    count: std::num::NonZeroU16,
+}
+
+#[derive(serde::Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PumpCounter {
+    Power,
+    Virus,
 }
 
 #[derive(serde::Serialize, Deserialize)]
@@ -273,13 +316,7 @@ impl Command {
                         }
                         match source {
                             None => matches!(account.as_str(), "run" | "pool"),
-                            Some(p) => {
-                                account == "card"
-                                    && p.uid
-                                        .as_deref()
-                                        .and_then(|path| location(v, path))
-                                        .is_some_and(|f| p.matches(v, &f["id"], &s["uid"]))
-                            }
+                            Some(p) => account == "card" && p.visible(v, &s["uid"]),
                         }
                     })
             }
@@ -345,10 +382,7 @@ impl Command {
                 let subject = a.get("target").or_else(|| a.get("triggerSubject"));
                 if let Some(p) = target {
                     let Some(uid) = subject else { return false };
-                    let Some(f) = p.uid.as_deref().and_then(|key| location(v, key)) else {
-                        return false;
-                    };
-                    if !p.matches(v, &f["id"], uid) {
+                    if !p.visible(v, uid) {
                         return false;
                     }
                 } else if subject.is_some() {
@@ -406,12 +440,16 @@ impl Command {
                 ice,
                 breaker,
                 subroutines,
+                break_counter,
+                counter_boost,
             } => {
                 let Some(live) = current_ice(v) else {
                     return false;
                 };
                 a["kind"] == "dynamic-ability"
                     && a["dynamic"] == "auto-pump-and-break"
+                    && a["breakCounter"] == json!(break_counter)
+                    && a["counterBoost"] == json!(counter_boost)
                     && breaker.action(v, a)
                     && ice.matches(v, &live["id"], &live["uid"])
                     && !subroutines.is_empty()
@@ -552,7 +590,7 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
         if defense && actor == side && used == moves.len() {
             break;
         }
-        let view = game.acting_view(actor).ok_or(UNAVAILABLE)?;
+        let view = with_modes(&game, actor, game.acting_view(actor).ok_or(UNAVAILABLE)?);
         rev += 1;
         if rev as usize > moves.len() + 100 {
             return Err(UNAVAILABLE.into());
@@ -654,6 +692,7 @@ mod tests {
 
     #[test]
     fn completed_solutions_are_solver_only_and_cannot_advertise_an_invalid_line() {
+        let mut invalid = Vec::new();
         let mut cases = vec![
             "express-delivery",
             "double-exposure",
@@ -670,6 +709,15 @@ mod tests {
             "fresh-coat",
             "seed-money",
             "after-hours",
+            "scar-tissue",
+            "leapfrog",
+            "wet-paint",
+            "musical-chairs",
+            "match-point",
+            "dead-drop",
+            "perfect-pitch",
+            "branch-office",
+            "replacement-cost",
         ];
         for book in [
             include_str!("../../../../../../puzzles/catalog.json"),
@@ -682,7 +730,13 @@ mod tests {
                 let key = cases.remove(i);
                 let side = Side::deserialize(&p["side"]).unwrap();
                 let options = json!({"formatVersion":3,"perspective":"omni"});
-                let reply = tape(&p, side, 0, &options).unwrap_or_else(|e| panic!("{key} {e}"));
+                let reply = match tape(&p, side, 0, &options) {
+                    Ok(reply) => reply,
+                    Err(e) => {
+                        invalid.push(format!("{key} {e}"));
+                        continue;
+                    }
+                };
                 assert_eq!(reply["perspective"], p["side"]);
                 let steps = reply["steps"].as_array().unwrap();
                 assert!(steps.len() > p["moves"].as_array().unwrap().len());
@@ -703,5 +757,6 @@ mod tests {
             }
         }
         assert!(cases.is_empty(), "missing fixtures {cases:?}");
+        assert!(invalid.is_empty(), "failed solutions {invalid:?}");
     }
 }

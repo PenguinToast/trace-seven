@@ -57,6 +57,24 @@ impl Group {
         offers: impl Iterator<Item = Value>,
         plan: TriggerPlan,
     ) -> Result<Self, &'static str> {
+        let mut offers = offers.peekable();
+        if plan == TriggerPlan::Collect && offers.peek().is_some_and(|o| o["mode"] == "skip-faceup")
+        {
+            return Self::from_offers(
+                view,
+                offers.map(|mut row| {
+                    if row["mode"] == "skip-faceup" {
+                        row["id"] = row["accessSource"].take();
+                    }
+                    row
+                }),
+                GroupAction::Select {
+                    verb: "Skip".into(),
+                    source: None,
+                    purpose: Some("access".into()),
+                },
+            );
+        }
         let action = match plan {
             TriggerPlan::Collect => GroupAction::Collect(0),
             TriggerPlan::Order => GroupAction::Order,
@@ -361,7 +379,7 @@ fn reply(op: &str, frame: &Value, brief: &Value, steps: Vec<Step>) -> Result<Val
 
 // Preserve assembled English literally, including braces in printed titles.
 // The browser can localize the surrounding seat and standard move names.
-fn literal(text: &str) -> Value {
+pub(super) fn literal(text: &str) -> Value {
     if matches!(
         text,
         "Keep hand" | "Redraw hand" | "Gain 1 credit" | "End turn" | "Jack out" | "Pass priority"
@@ -401,25 +419,33 @@ fn pile(cards: Option<&mut Value>) {
 }
 
 fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
-    use super::receipts::archives;
     let lines = view["log"].as_array().ok_or(INCOMPLETE)?;
-    let detail = if archives::occurred(view) {
-        archives::entry(view)
-    } else {
-        super::receipts::RootMove::recorded(view)
-    };
-    let mut detail = detail
-        .map(|entry| messages::english(&entry["message"]).map(|text| (text, entry)))
-        .transpose()?;
+    // Link captions to receipts by position, never by English text.
+    // Public spectator views can contain plain redacted rows only.
+    let typed = view["logMessages"]
+        .as_array()
+        .filter(|rows| rows.len() == lines.len());
     let mut rows = Vec::with_capacity(lines.len());
-    for line in lines {
+    for (i, line) in lines.iter().enumerate() {
         let text = line.as_str().ok_or(INCOMPLETE)?;
-        let mut entry = detail.take_if(|(raw, _)| raw == text).map_or_else(
-            || json!({"kind":"other","message":literal(text)}),
-            |(_, entry)| entry,
-        );
+        let mut entry = typed
+            .and_then(|rows| rows.get(i))
+            .filter(|row| row.get("raw") == Some(line))
+            .cloned()
+            .unwrap_or_else(|| json!({"kind":"other","message":literal(text)}));
+        let fields = entry.as_object_mut().ok_or(INCOMPLETE)?;
         if expanded {
-            entry["raw"] = line.clone();
+            fields.insert("raw".into(), line.clone());
+        } else {
+            fields.remove("raw");
+            if messages::english(&entry["message"])? != text {
+                entry["variant"] = if entry["turn"].is_number() {
+                    "original"
+                } else {
+                    "lower"
+                }
+                .into();
+            }
         }
         rows.push(entry);
     }

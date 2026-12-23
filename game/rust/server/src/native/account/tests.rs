@@ -100,7 +100,7 @@ async fn exercise(db: &mut Client) {
     )
     .await;
     assert_eq!(replay.status, 400);
-    let details = http(db, &request("account"), &[]).await;
+    let details = http(&mut *db, &request("account"), &[]).await;
     assert!(details.body["user"].is_null());
     test_link_policy(db, owner).await;
     assert_eq!(registration.body["accountId"], storage_id(owner));
@@ -142,20 +142,23 @@ async fn exercise(db: &mut Client) {
         .unwrap();
     assert!(lifetime(db, &player).await.unwrap() <= Duration::from_secs(7200));
     req.url.push_str("?refresh&passive");
-    let passive = http(db, &req, &[]).await;
+    let passive = http(&mut *db, &req, &[]).await;
     assert_eq!(passive.body, identity);
     assert!(passive.headers.iter().all(|(k, _)| k != "set-cookie"));
     assert!(lifetime(db, &player).await.unwrap() <= Duration::from_secs(7200));
     req.url = "/api/account?refresh".into();
-    let refresh = http(db, &req, &[]).await;
+    let refresh = http(&mut *db, &req, &[]).await;
     assert_eq!(session(&refresh), token);
     assert_eq!(refresh.body, identity);
     assert!(lifetime(db, &player).await.unwrap() > Duration::from_secs(89 * 86400));
     let save = json!({"user":"Guest_23","version":1,"data":{"autoShareReplay":true,"portrait":"Koi","deckChoice":{"current":"standard"}}});
     let saved = post(db, "profile", Some(token), save.clone()).await;
     assert_eq!(saved.body["version"], 2, "{}", saved.body);
+    assert!(matches!(saved.changes.as_slice(), [notice] if notice.rooms && notice.game.is_none()));
+    assert!(!saved.body.to_string().contains(owner));
     let stale = post(db, "profile", Some(token), save).await;
     assert_eq!(stale.status, 409);
+    assert!(stale.changes.is_empty());
     assert_eq!(stale.body["data"]["cardBack"], "Koi");
     assert_eq!(stale.body["data"]["seenTips"], json!(["discord"]));
     for first in [true, false] {
@@ -186,6 +189,7 @@ async fn exercise(db: &mut Client) {
     )
     .await;
     assert_eq!(renamed.status, 200, "{}", renamed.body);
+    assert!(matches!(renamed.changes.as_slice(), [notice] if notice.rooms));
     assert!(!valid(db, &player).await);
     let updated: Value = db
         .query_one("SELECT data FROM native_rooms WHERE id='open'", &[])
@@ -197,12 +201,12 @@ async fn exercise(db: &mut Client) {
     let renamed = json!({"user":"New_name"});
     let player = hello(db, &req, &renamed).await.unwrap();
     assert_eq!(
-        http(db, &req, &[]).await.body,
+        http(&mut *db, &req, &[]).await.body,
         json!({"user":"New_name","accountId":storage_id(owner)})
     );
     assert_eq!(post(db, "logout", Some(token), renamed).await.status, 200);
     assert!(!valid(db, &player).await);
-    assert_eq!(http(db, &req, &[]).await.body, json!({"user":null}));
+    assert_eq!(http(&mut *db, &req, &[]).await.body, json!({"user":null}));
     let login = post(
         db,
         "login",
@@ -276,7 +280,7 @@ async fn capture_verification(db: &mut Client) -> String {
     });
     let reply = mail
         .request(
-            db,
+            &mut *db,
             &request("request-verification"),
             &json!({"email":"Guest@Example.ORG"}),
         )
@@ -319,6 +323,45 @@ async fn test_link_policy(db: &mut Client, owner: &str) {
         credentials::provider_login(db, &req, &json!({}), &id).await,
         Err(Failure(401, _))
     ));
+    // A third-party mailbox must be bound to the same Google subject.
+    // A wrong proof and a missing password must both leave the link usable.
+    let link = secret().unwrap();
+    db.execute(
+        "INSERT INTO email_verifications(token,email,purpose,google_subject,expires)
+         VALUES($1,$2,'google-email','other',now()+interval '15 minutes')",
+        &[&digest(&link), &id.email],
+    )
+    .await
+    .unwrap();
+    id.authoritative = false;
+    let p = json!({"emailToken":link});
+    assert!(matches!(
+        credentials::provider_login(db, &req, &p, &id).await,
+        Err(Failure(403, _))
+    ));
+    id.subject = "other".into();
+    assert!(matches!(
+        credentials::provider_login(db, &req, &p, &id).await,
+        Err(Failure(401, _))
+    ));
+    assert!(
+        db.query_opt(
+            "SELECT 1 FROM email_verifications WHERE token=$1",
+            &[&digest(&link)]
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+    assert!(
+        db.query_opt(
+            "SELECT 1 FROM account_attempts WHERE bucket=$1",
+            &[&digest("login:127.0.0.1:guest@example.org")]
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
     db.execute(
         "UPDATE accounts SET google_subject=$1 WHERE owner=$2",
         &[&id.subject, &owner],

@@ -1,6 +1,8 @@
 use crate::behavior::{Damage, Decision, when};
 use crate::shared::prelude::*;
 
+const TAGGED_HIT: u8 = 4;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "above_the_law",
@@ -48,9 +50,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "orbital_superiority",
         &Definition {
+            ai: &[Hint::ScoreDamageIfTagged(TAGGED_HIT)],
             triggers: &[when(Event::Scored, |g| {
                 if g.stats.tags > 0 {
-                    Decision::Apply(|game| game.damage(4, Damage::Meat))
+                    Decision::Apply(|game| game.damage(TAGGED_HIT.into(), Damage::Meat))
                 } else {
                     Decision::Apply(|game| game.tag(1))
                 }

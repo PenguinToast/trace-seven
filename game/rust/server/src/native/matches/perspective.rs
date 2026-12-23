@@ -145,6 +145,8 @@ fn captions(views: &[Value; 2], full: bool) -> Result<Value, String> {
     Ok(Value::Array(log))
 }
 
+mod transcript;
+
 pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, String> {
     let [corp, runner] = views;
     if corp["side"] != "corp" || runner["side"] != "runner" {
@@ -171,6 +173,7 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         _ => return Err("Unknown replay perspective".into()),
     };
     let mut out = json!({"actions":[],"log":captions(views, full)?});
+    transcript::project(&mut out, views, full);
     // The rules engine omits a private declaration from the other
     // player's annotation. Never infer publicity from the source card.
     let annotations = |seat: usize| -> Result<&[Value], String> {

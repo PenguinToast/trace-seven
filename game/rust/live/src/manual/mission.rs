@@ -32,7 +32,7 @@ impl ManualMatch {
         };
         let setup: Setup = serde_json::from_value(setup)
             .map_err(|e| format!("Invalid scenario placement: {e}"))?;
-        let game = Game::with_setup(seed, decks, Some((Mission::new(mission)?, setup)))?;
+        let game = Game::recorded_deal(seed, decks, Some((Mission::new(mission)?, setup)))?;
         Ok(Self::opened(game))
     }
 }

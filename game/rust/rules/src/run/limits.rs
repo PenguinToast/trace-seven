@@ -46,7 +46,25 @@ impl Game {
         let Some(ice) = run.ice.and_then(|uid| self.piece(uid)) else {
             return BreakLimits::OPEN;
         };
+        if self
+            .lockdown()
+            .and_then(|p| definition(p.id))
+            .is_some_and(|d| d.modifiers.contains(&Modifier::IcebreakersOnly))
+            && !self
+                .piece(uid)
+                .is_some_and(|p| p.id.card().has_subtype("icebreaker"))
+        {
+            return BreakLimits::blocked("Only icebreakers can break subroutines.", false);
+        }
+        if run.cannot_break.contains(&uid) {
+            return BreakLimits::blocked("This card can’t break subroutines this run.", false);
+        }
         if run.breaks.blocked
+            || (uid != ice.uid
+                && self.marked_by(ice.uid, trace7_cards::Modifier::PreventBreakMarked))
+            || self
+                .piece(uid)
+                .is_some_and(|p| self.paid_source_disabled(p))
             || self
                 .blocked_breaks
                 .iter()
@@ -59,11 +77,33 @@ impl Game {
         };
         let is =
             |p: Option<&Piece>, subtype: &str| p.is_some_and(|p| p.id.card().has_subtype(subtype));
-        let mut cap = usize::MAX;
-        for modifier in text.modifiers {
+        let mut cap = run
+            .printed_limits
+            .iter()
+            .filter(|&&(target, _)| target == ice.uid)
+            .map(|&(_, n)| usize::from(n))
+            .min()
+            .unwrap_or(usize::MAX);
+        if run.printed_protected {
+            cap = 0;
+        }
+        let restrictions = if self.silenced_by_host(ice.uid) {
+            &[][..]
+        } else {
+            text.modifiers
+        };
+        for modifier in restrictions {
             let limit = match *modifier {
-                Modifier::BreakWhileUntagged if ice.uid == uid && self.runner.tags > 0 => {
+                Modifier::BreakWhileUntagged if ice.uid == uid && self.is_tagged() => {
                     return BreakLimits::blocked("The Runner must be untagged.", false);
+                }
+                Modifier::BreakRequiresInstalled(subtype)
+                    if !self
+                        .rig
+                        .iter()
+                        .any(|p| p.faceup && p.id.card().has_subtype(subtype)) =>
+                {
+                    return BreakLimits::blocked("Breaking is prevented.", true);
                 }
                 Modifier::OnlyFracter if !is(self.piece(uid), "fracter") => {
                     return BreakLimits::blocked(
@@ -72,13 +112,13 @@ impl Game {
                     );
                 }
                 Modifier::NoAiBreak(n)
-                    if ice.advancement >= n.into() && is(self.piece(uid), "ai") =>
+                    if self.advancement(ice) >= n.into() && is(self.piece(uid), "ai") =>
                 {
                     return BreakLimits::blocked("AI programs cannot break this ice.", false);
                 }
                 Modifier::LimitHqBreaks(n) if run.server == "hq" => usize::from(n),
                 Modifier::LimitPrintedBreaks { limit, advancement }
-                    if ice.advancement >= advancement.into() =>
+                    if self.advancement(ice) >= advancement.into() =>
                 {
                     usize::from(limit)
                 }
@@ -100,15 +140,22 @@ impl Game {
             };
             cap = cap.min(limit);
         }
+        let budget = run
+            .grip_fee
+            .and_then(|(_, n)| self.runner.hand.len().checked_div(usize::from(n)))
+            .unwrap_or(usize::MAX);
         if cap == usize::MAX {
-            return BreakLimits::OPEN;
+            return BreakLimits {
+                total: budget,
+                ..BreakLimits::OPEN
+            };
         }
         let printed =
             cap.saturating_sub(run.subs.iter().filter(|s| !s.granted && s.broken).count());
         let total = printed + run.subs.iter().filter(|s| s.granted && live(s)).count();
         BreakLimits {
             printed,
-            total,
+            total: total.min(budget),
             cite_ice: true,
             reason: (total == 0)
                 .then_some("This card can’t break the remaining printed subroutines."),

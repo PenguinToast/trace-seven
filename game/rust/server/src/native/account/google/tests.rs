@@ -138,3 +138,35 @@ async fn signature_must_match_pinned_key_and_exact_message() {
             .is_none()
     );
 }
+
+#[test]
+fn provider_setup_requires_a_complete_key_set_and_all_redirect_hosts() {
+    let cookie = URL_SAFE_NO_PAD.encode([21; 32]);
+    let keys = [
+        ("GOOGLE_CLIENT_ID", "sample-app"),
+        ("GOOGLE_CLIENT_SECRET", "test-only"),
+        ("GOOGLE_COOKIE_SECRET", cookie.as_str()),
+    ];
+    let provider = |hosts: &[String], skip: Option<usize>| {
+        parse(hosts, |name| {
+            Ok(keys
+                .iter()
+                .enumerate()
+                .find(|(i, (k, _))| Some(*i) != skip && name == *k)
+                .map(|(_, (_, v))| (*v).to_owned()))
+        })
+    };
+    let origins = [ORIGIN.to_owned(), "https://alias.example".to_owned()];
+    assert!(parse(&[], |_| Ok(None)).unwrap().is_none());
+    assert!(provider(&[], None).is_err());
+    assert!(provider(&[ORIGIN.to_owned(), "http://bad.example".into()], None).is_err());
+    for i in 0..keys.len() {
+        assert!(provider(&origins, Some(i)).is_err());
+    }
+    let google = provider(&origins, None).unwrap().unwrap();
+    for origin in origins {
+        let auth = google.start(&origin).unwrap();
+        let url = Url::parse(header(&auth, "location")).unwrap();
+        assert!(url.query_pairs().any(|(key, value)| key == "redirect_uri" && value == format!("{origin}{CALLBACK}")));
+    }
+}

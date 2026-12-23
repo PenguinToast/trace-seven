@@ -10,6 +10,7 @@ enum Interface {
     Program(Breaker),
     Clicks(u8, u8),
     Credits(i16),
+    Grip,
 }
 
 fn counter(kind: &str, n: u8) -> Value {
@@ -28,6 +29,51 @@ pub(super) fn has_type(ice: &Value, kind: &str) -> bool {
 }
 
 impl Seat<'_> {
+    fn mixed_boost(&mut self, slot: &str, piece: &Value, fixed: Option<(i16, i16)>) {
+        if rows(&self.view["actions"])
+            .iter()
+            .any(|a| a["card"] == slot && a["dynamic"] == "pump")
+        {
+            return;
+        }
+        let Some(p) = self.game.rig.iter().find(|p| self.game.handle(p) == slot) else {
+            return;
+        };
+        let required = fixed.map_or(1, |(price, _)| price as u64);
+        let reason = if funding::stealth(self.game, p.uid) < 1 {
+            msg("Requires a stealth credit.")
+        } else if let Some(available) = self.ability_credits(piece)
+            && available < required
+        {
+            short(credits(required), credits(available))
+        } else {
+            msg("Requires priority in a paid ability window.")
+        };
+        let mut detail = msg("Requires a stealth credit.");
+        if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
+            let duration = msg(if self.game.pump_lasts(p.uid) {
+                "this run"
+            } else {
+                "expires immediately"
+            });
+            detail = json!({"key":"@join","args":{"0":detail,"1":duration,"separator":" · "}});
+        }
+        let quoted = |n: i16| {
+            if fixed.is_some() {
+                json!(n)
+            } else {
+                json!("X")
+            }
+        };
+        let (fee, gain) = fixed.unwrap_or_default();
+        let terms = json!({
+            "effect":{"key":"+{0} strength","args":{"0":quoted(gain)}},
+            "cost":{"key":"{0}₡","args":{"0":quoted(fee)}},
+            "detail":detail,
+        });
+        self.add(slot, "pump", terms, reason);
+    }
+
     fn stealth_boost(&mut self, slot: &str, breaker: Breaker, amount: i16) {
         if rows(&self.view["actions"])
             .iter()
@@ -51,7 +97,16 @@ impl Seat<'_> {
         } else {
             terms["effect"] = json!({"key":"+{0} strength","args":{"0":amount}});
             if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
-                terms["detail"] = msg("expires immediately");
+                let lasts = self
+                    .game
+                    .rig
+                    .iter()
+                    .any(|p| self.game.handle(p) == slot && self.game.pump_lasts(p.uid));
+                terms["detail"] = msg(if lasts {
+                    "this run"
+                } else {
+                    "expires immediately"
+                });
             }
         }
         let reason = reason.unwrap_or_else(|| {
@@ -81,8 +136,12 @@ impl Seat<'_> {
                 );
             }
             for m in d.modifiers {
-                if let Modifier::BreakWithCredits(n) = m {
-                    self.break_offer(slot, ice, Interface::Credits(*n));
+                match m {
+                    Modifier::BreakWithCredits(n) => {
+                        self.break_offer(slot, ice, Interface::Credits(*n))
+                    }
+                    Modifier::BreakWithGrip => self.break_offer(slot, ice, Interface::Grip),
+                    _ => (),
                 }
             }
         }
@@ -159,7 +218,11 @@ impl Seat<'_> {
                 return blocked(msg(reason));
             }
         } else if piece["uid"] != slot {
-            return blocked(msg("Only while encountering this ice."));
+            return blocked(msg(if matches!(ability, Interface::Grip) {
+                "Breaking is prevented."
+            } else {
+                "Only while encountering this ice."
+            }));
         }
         if let Some(message) = self.break_restriction(piece, ice) {
             return blocked(message);
@@ -196,6 +259,13 @@ impl Seat<'_> {
                 self.ability_credits(piece)?,
                 credits as fn(u64) -> Value,
             ),
+            Interface::Grip => {
+                if self.game.runner.hand.is_empty() {
+                    return gap(json!({"key":"{0} is empty.","args":{"0":msg("Grip")}}));
+                }
+                return (!self.priority)
+                    .then(|| (msg("Requires priority in a paid ability window."), None));
+            }
             Interface::Credits(n) => (
                 u64::try_from(n).ok()?,
                 u64::try_from(funding::ordinary(self.game)).ok()?,
@@ -236,6 +306,7 @@ impl Seat<'_> {
         };
         let cost = match ability {
             Interface::Clicks(n, _) => clicks(n.into()),
+            Interface::Grip => msg("Trash a card from the grip"),
             Interface::Program(Breaker {
                 payment: BreakPayment::Power(n),
                 ..
@@ -283,7 +354,82 @@ impl Seat<'_> {
         }
     }
 
+    fn manual_modes(&mut self, slot: &str, piece: &Value) {
+        use trace7_live::manual::cards::ice::InterfaceCost;
+        let Some(p) = self.game.rig.iter().find(|p| self.game.handle(p) == slot) else {
+            return;
+        };
+        let (uid, print) = (p.uid, p.id);
+        for pump in [false, true] {
+            let Some(terms) = self.game.manual_interface(uid, pump) else {
+                continue;
+            };
+            if rows(&self.view["actions"]).iter().any(|a| {
+                a["card"] == slot
+                    && if pump {
+                        a["dynamic"] == "pump"
+                    } else {
+                        a["breakCount"].is_number()
+                    }
+            }) {
+                continue;
+            }
+            let fee = self.game.interface_fee(terms, pump) as u64;
+            let reason = if !pump && self.phase != "encounter-ice" {
+                msg("Only while encountering ice.")
+            } else if !pump
+                && let Some(ice) = self.encountered_ice()
+                && breaker(self.game, print)
+                    .and_then(|b| b.class.subtype())
+                    .is_some_and(|kind| !has_type(ice, kind))
+            {
+                msg("Wrong ice subtype.")
+            } else if !pump
+                && self
+                    .game
+                    .interface_rows(uid, terms.end_run_only)
+                    .next()
+                    .is_none()
+            {
+                msg("No subroutines left to break.")
+            } else if let InterfaceCost::TrashGrip(n) = terms.cost
+                && self.game.runner.hand.len() < usize::from(n)
+            {
+                if self.game.runner.hand.is_empty() {
+                    json!({"key":"{0} is empty.","args":{"0":msg("Grip")}})
+                } else {
+                    amount("Trash {0} cards from your grip", n.into())
+                }
+            } else if !pump
+                && let Some(ice) = self.encountered_ice()
+                && let Some(reason) = self.break_restriction(piece, ice)
+            {
+                reason
+            } else if let Some(available) = self.ability_credits(piece)
+                && available < fee
+            {
+                short(credits(fee), credits(available))
+            } else {
+                msg("Requires priority in a paid ability window.")
+            };
+            let fields = self.game.interface_terms(terms, pump);
+            let both = self.game.manual_interface(uid, !pump).is_some();
+            let hint = self.add(slot, if pump { "pump" } else { "break" }, fields, reason);
+            if both {
+                hint["abilityOrder"] = u8::from(pump).into();
+            }
+        }
+    }
+
     pub(super) fn breaker(&mut self, slot: &str, piece: &Value, print: PrintId) {
+        if definition(print).is_some_and(|d| {
+            d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::ManualBreak(_) | Modifier::ManualPump(_)))
+        }) {
+            self.manual_modes(slot, piece);
+            return;
+        }
         let Some(b) = breaker(self.game, print) else {
             return;
         };
@@ -308,6 +454,47 @@ impl Seat<'_> {
             self.break_offer(slot, piece, Interface::Program(b));
         }
         if boost == 0 {
+            if let Some(fixed) = definition(print).and_then(|d| {
+                d.modifiers.iter().find_map(|m| match *m {
+                    Modifier::BoostAndBreak { fixed } => Some(fixed),
+                    _ => None,
+                })
+            }) {
+                if rows(&self.view["actions"])
+                    .iter()
+                    .any(|a| a["card"] == slot && a["kind"] == "ability")
+                {
+                    return;
+                }
+                let Some(p) = self.game.rig.iter().find(|p| self.game.handle(p) == slot) else {
+                    return;
+                };
+                let (terms, n) = self.game.combined_pump_offer(p, fixed);
+                let reason = if self.phase != "encounter-ice" {
+                    msg("Only while encountering ice.")
+                } else if let Some(ice) = self.encountered_ice()
+                    && b.class.subtype().is_some_and(|kind| !has_type(ice, kind))
+                {
+                    msg("Wrong ice subtype.")
+                } else if let Some(available) = self.ability_credits(piece)
+                    && available < n as u64
+                {
+                    short(credits(n as u64), credits(available))
+                } else {
+                    msg("Requires priority in a paid ability window.")
+                };
+                self.add(slot, "pump", terms, reason);
+                return;
+            }
+            if let Some(fixed) = definition(print).and_then(|d| {
+                d.modifiers.iter().find_map(|m| match *m {
+                    Modifier::MixedStealthPump { fixed } => Some(fixed),
+                    _ => None,
+                })
+            }) {
+                self.mixed_boost(slot, piece, fixed);
+                return;
+            }
             if let Some(change) = definition(print).and_then(|d| {
                 d.modifiers.iter().find_map(|m| {
                     if let Modifier::StealthPump(n) = *m {
@@ -344,6 +531,15 @@ impl Seat<'_> {
         {
             json!({"key":"Requires {0} on this card.", "args":{"0":cost}})
         } else if !closed
+            && let Some(reason) = self
+                .game
+                .rig
+                .iter()
+                .find(|p| p.id == print && self.game.handle(p) == slot)
+                .and_then(|p| self.game.program_restriction(p))
+        {
+            msg(reason)
+        } else if !closed
             && let Some(available) = self.ability_credits(piece)
             && available < price
         {
@@ -355,9 +551,11 @@ impl Seat<'_> {
         };
         let mut terms = json!({"effect":amount("+{0} strength", boost),"cost":counter.map_or_else(||credits(price),|(_,c)|c)});
         if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
-            let lasts = !self.view["run"].is_null()
-                && definition(print)
-                    .is_some_and(|d| d.modifiers.contains(&Modifier::RunLongStrength));
+            let lasts = self
+                .game
+                .rig
+                .iter()
+                .any(|p| self.game.handle(p) == slot && self.game.pump_lasts(p.uid));
             terms["detail"] = msg(if lasts {
                 "this run"
             } else {

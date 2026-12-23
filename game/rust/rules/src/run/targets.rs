@@ -7,8 +7,17 @@ use trace7_cards::ice::{InstallFrom, Pick as Target, Trash, TrashChoice, TrashTa
 
 fn installable(g: &Game, source: InstallFrom) -> impl Iterator<Item = &Piece> {
     use crate::corp::install::fits;
-    let hand = source != InstallFrom::Archives;
-    let discard = !matches!(source, InstallFrom::Hq | InstallFrom::FreeIceFromHq);
+    let hand = !matches!(
+        source,
+        InstallFrom::Archives | InstallFrom::FreeIceFromArchives
+    );
+    let discard = !matches!(
+        source,
+        InstallFrom::Hq
+            | InstallFrom::FreeIceFromHq
+            | InstallFrom::FreeOtherIce
+            | InstallFrom::FreeProtectOther
+    );
     let new_remote = g.can_create_remote();
     g.corp
         .hand
@@ -16,7 +25,14 @@ fn installable(g: &Game, source: InstallFrom) -> impl Iterator<Item = &Piece> {
         .filter(move |_| hand)
         .chain(g.corp.discard.iter().filter(move |_| discard))
         .filter(move |p| {
-            if source == InstallFrom::FreeIceFromHq && p.id.card().kind != Kind::Ice {
+            if matches!(
+                source,
+                InstallFrom::FreeIceFromHq
+                    | InstallFrom::FreeIceFromArchives
+                    | InstallFrom::FreeOtherIce
+                    | InstallFrom::FreeProtectOther
+            ) && p.id.card().kind != Kind::Ice
+            {
                 return false;
             }
             (new_remote && fits(p, "new")) || g.servers.iter().any(|site| fits(p, &site.id))
@@ -49,16 +65,26 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             out.extend(
                 g.rig
                     .iter()
-                    .filter(|p| r.trash.is_some_and(|rule| rule.target.accepts(p.id.card())))
+                    .filter(|p| {
+                        r.trash
+                            .is_some_and(|rule| g.can_target_for_trash(rule.target, p))
+                    })
                     .map(|p| Action::Select(p.uid)),
             );
             if r.trash.is_some_and(|rule| {
                 matches!(
                     rule.alternative,
-                    TrashChoice::SelectOrEnd | TrashChoice::PayOrEnd { .. }
+                    TrashChoice::SelectOrEnd
+                        | TrashChoice::DeclineEnds
+                        | TrashChoice::PayOrEnd { .. }
                 )
             }) {
                 out.push(Action::Encounter(Choice::EndRun));
+            } else if r
+                .trash
+                .is_some_and(|rule| rule.alternative == TrashChoice::DeclineCore)
+            {
+                out.push(Action::Encounter(Choice::Decline));
             }
         }
         Window::Install => {
@@ -69,12 +95,30 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
         }
         Window::InstallAt => {
             if let Some(p) = r.installing.and_then(|uid| g.piece(uid)) {
-                if r.install_source == InstallFrom::FreeFromHqOrArchives {
+                if matches!(
+                    r.install_source,
+                    InstallFrom::FreeFromHqOrArchives
+                        | InstallFrom::FreeIceFromArchives
+                        | InstallFrom::FreeOtherIce
+                        | InstallFrom::FreeProtectOther
+                ) {
+                    let excluded = matches!(
+                        r.install_source,
+                        InstallFrom::FreeOtherIce | InstallFrom::FreeProtectOther
+                    )
+                    .then(|| {
+                        g.servers
+                            .iter()
+                            .find(|s| s.ice.iter().any(|q| Some(q.uid) == r.focus))
+                            .map(|s| s.id.as_str())
+                    })
+                    .flatten();
                     out.extend(
                         g.install_destinations(p)
+                            .filter(|(server, _)| Some(server.as_ref()) != excluded)
                             .map(|(server, _)| Action::Install {
                                 uid: p.uid,
-                                server: Some(server.to_owned()),
+                                server: Some(server.into_owned()),
                                 cost: 0,
                             }),
                     );
@@ -113,6 +157,18 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Window::*;
     match (active(g)?.phase, a) {
         (TrashProgram | SelectTrash, Encounter(Choice::EndRun)) => finish(g)?,
+        (TrashProgram, Encounter(Choice::TakeDamage(n))) => {
+            let source = active(g)?.focus.ok_or("Missing damage source")?;
+            continue_firing(g)?;
+            g.damage_from(source, n.into(), trace7_cards::behavior::Damage::Net)?;
+        }
+        (SelectTrash, Encounter(Choice::Decline)) => {
+            let r = current(g)?;
+            let source = r.focus.ok_or("Missing damage source")?;
+            r.trash = None;
+            continue_firing(g)?;
+            g.damage_from(source, 1, trace7_cards::behavior::Damage::Core)?;
+        }
         (TrashProgram, Encounter(Choice::Mill(n))) => {
             let r = current(g)?;
             r.trash = None;
@@ -139,7 +195,10 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             r.trash_limit_reached |= rule.once;
             continue_firing(g)?;
             after_trash(g, source, rule)?;
-            if matches!(rule.alternative, TrashChoice::PayOrEnd { .. }) {
+            if matches!(
+                rule.alternative,
+                TrashChoice::PayOrEnd { .. } | TrashChoice::DeclineCore
+            ) {
                 g.trash_as_cost(uid)?;
             } else {
                 g.trash_by(rule.chooser, uid)?;
@@ -152,7 +211,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         (Pick(pick), Action::Select(uid)) => {
             continue_firing(g)?;
             match pick {
-                Target::Advance => g.piece_mut(uid).ok_or("Missing target")?.advancement += 1,
+                Target::Advance => g.place_advancement(uid, 1)?,
                 Target::TrashGrip => g.trash_by(Side::Runner, uid)?,
                 Target::RemoveHeap => {
                     let p = g.take(uid)?;
@@ -194,11 +253,23 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             g.install_corp(uid, server, cost)?;
         }
         (InwardInstall, Encounter(choice)) => {
+            let r = active(g)?;
+            let source = r.focus.ok_or("Missing inward install source")?;
+            let lease = r.install_source == InstallFrom::InwardTemporaryBioroid;
             continue_firing(g)?;
-            if let Choice::InstallIce(uid) = choice {
-                let r = active(g)?;
-                let server = r.server.clone();
-                g.install_inward(uid, &server, r.position - 1)?;
+            if let Choice::InstallIce(uid) = choice
+                && let Some((site, index)) = position(g, source)
+            {
+                if lease {
+                    g.effects(
+                        Side::Corp,
+                        source,
+                        &[Effect::Corp(trace7_cards::CorpEffect::Orders(
+                            trace7_cards::Orders::LeaseInward(uid),
+                        ))],
+                    )?;
+                }
+                g.install_inward(uid, &site, index)?;
             }
         }
 
@@ -211,7 +282,7 @@ pub(super) fn trash_all(g: &mut Game, target: TrashTarget) -> Result<()> {
     let targets: Vec<_> = g
         .rig
         .iter()
-        .filter(|p| target.accepts(p.id.card()))
+        .filter(|p| g.can_target_for_trash(target, p))
         .map(|p| p.uid)
         .collect();
     for uid in targets {
@@ -226,12 +297,17 @@ pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
     if rule.once && active(g)?.trash_limit_reached {
         return Ok(());
     }
-    let eligible = g.rig.iter().any(|p| rule.target.accepts(p.id.card()));
+    let eligible = g.rig.iter().any(|p| g.can_target_for_trash(rule.target, p));
     if !eligible {
         match rule.alternative {
-            TrashChoice::EndOrTrash | TrashChoice::PayOrEnd { .. } => return finish(g),
+            TrashChoice::EndOrTrash | TrashChoice::DeclineEnds | TrashChoice::PayOrEnd { .. } => {
+                return finish(g);
+            }
             TrashChoice::Mill(n) => return g.effects(Side::Runner, uid, &[Effect::TrashStack(n)]),
             TrashChoice::None | TrashChoice::ThenEnd => return after_trash(g, uid, rule),
+            TrashChoice::DeclineCore => {
+                return g.damage_from(uid, 1, trace7_cards::behavior::Damage::Core);
+            }
             TrashChoice::SelectOrEnd => (),
         }
     }
@@ -276,7 +352,13 @@ fn after_trash(g: &mut Game, source: Uid, rule: Trash) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn install(g: &mut Game, uid: Uid, source: InstallFrom) -> Result<()> {
+pub(crate) fn install(g: &mut Game, uid: Uid, source: InstallFrom) -> Result<()> {
+    if matches!(
+        source,
+        InstallFrom::InwardFromHq | InstallFrom::InwardTemporaryBioroid
+    ) {
+        return inward_from(g, uid, source);
+    }
     if installable(g, source).next().is_none() {
         return Ok(());
     }
@@ -288,19 +370,87 @@ pub(super) fn install(g: &mut Game, uid: Uid, source: InstallFrom) -> Result<()>
     Ok(())
 }
 
+fn position(g: &Game, uid: Uid) -> Option<(String, usize)> {
+    g.servers.iter().find_map(|s| {
+        s.ice
+            .iter()
+            .position(|p| p.uid == uid)
+            .map(|index| (s.id.clone(), index))
+    })
+}
+
 pub(super) fn inward(g: &mut Game, uid: Uid) -> Result<()> {
+    inward_from(g, uid, InstallFrom::HqOrArchives)
+}
+
+fn inward_from(g: &mut Game, uid: Uid, source: InstallFrom) -> Result<()> {
+    let Some((site, _)) = position(g, uid) else {
+        return Ok(());
+    };
     let mut choices = g
         .corp
         .hand
         .iter()
-        .chain(&g.corp.discard)
-        .filter(|p| p.id.card().kind == Kind::Ice)
+        .chain(
+            g.corp
+                .discard
+                .iter()
+                .filter(|_| source != InstallFrom::InwardFromHq),
+        )
+        .filter(|p| {
+            p.id.card().kind == Kind::Ice
+                && (source != InstallFrom::InwardTemporaryBioroid || g.corp_has_type(p, "bioroid"))
+                && g.install_destinations(p).any(|(server, _)| server == site)
+        })
         .map(|p| Choice::InstallIce(p.uid))
         .collect::<Vec<_>>();
     if !choices.is_empty() {
         choices.push(Choice::Decline);
+        current(g)?.install_source = source;
         current(g)?.ask(Window::InwardInstall, uid, choices);
         g.side = Side::Corp;
+    }
+    Ok(())
+}
+
+/// Retain the two physical installations separately. Trashing one of
+/// them or derezzing a card does not cancel the other end-of-run clause.
+pub(crate) fn lease_inward(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
+    let Some(card) = g.installed().find(|p| p.uid == target) else {
+        return Ok(());
+    };
+    let paid = card.rezzed;
+    let destination = crate::Source::from(card);
+    if !paid
+        && (g.rez_locked(target) || !g.ice_rez_available(0) || g.rez_minimum(card.id, 0).is_err())
+    {
+        return Ok(());
+    }
+    if let Some(source) = g.piece(source).map(crate::Source::from)
+        && let Some(r) = &mut g.run
+        && !r.off_run()
+    {
+        r.leased.push((source, destination));
+    }
+    if !paid {
+        g.rez(target, 0)?;
+    }
+    Ok(())
+}
+
+pub(super) fn release_inward(g: &mut Game) -> Result<()> {
+    let (source, target) = current(g)?.leased.remove(0);
+    let installed = |g: &Game, saved: crate::Source| {
+        g.servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .any(|p| p.uid == saved.uid && p.handle == saved.handle)
+    };
+    if installed(g, target) {
+        g.effects(Side::Corp, source.uid, &[Effect::DerezTarget(target.uid)])?;
+    }
+    if installed(g, source) {
+        g.trash(source.uid)?;
     }
     Ok(())
 }

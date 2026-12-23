@@ -14,6 +14,39 @@ fn before_turn_end(w: &crate::eligibility::Window<'_>) -> bool {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "brasilia_government_grid",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Ice boost", Usage::Source)],
+            triggers: &[crate::on_subject(Event::CardRezzed, |ice| {
+                selection(Selection::DerezToBoost { ice, amount: 3 })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "adrian_seis",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                smart_rez: Some(before_turn_end),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            psi: Some(&crate::psi::Psi::new(
+                crate::ability::Text::Wrapped(
+                    "Skip {0}",
+                    &crate::ability::Text::Alias("Adrian Seis"),
+                ),
+                crate::ability::Text::Wrapped(
+                    "Access only {0}",
+                    &crate::ability::Text::Alias("Adrian Seis"),
+                ),
+                &[Effect::SkipAccessSource],
+                &[Effect::AccessOnlySource],
+            )),
+            triggers: &[MOVE_AT_END, on(Event::SuccessfulRun, Effect::Psi(None))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "angelique_garza_correa",
         &Definition {
             abilities: &[action(

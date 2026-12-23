@@ -19,6 +19,7 @@ const CYCLES: &[Cycle] = &[
 struct Registry {
     by_print: Box<[Option<&'static Definition>]>,
     before_approach: Vec<PrintId>,
+    strength_bluffs: Vec<PrintId>,
     purge_defenses: Vec<PrintId>,
     before_steal: Vec<PrintId>,
     preventable_damage: Vec<PrintId>,
@@ -82,6 +83,9 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     Registry {
         preventable_damage,
         before_approach,
+        strength_bluffs: trace7_catalog::prints()
+            .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.strength_bluff))
+            .collect(),
         purge_defenses: trace7_catalog::prints()
             .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.purge_bluff))
             .collect(),
@@ -160,6 +164,10 @@ pub fn definition(id: PrintId) -> Option<&'static Definition> {
 
 pub fn purge_defenses() -> &'static [PrintId] {
     &REGISTRY.purge_defenses
+}
+
+pub fn strength_bluffs() -> &'static [PrintId] {
+    &REGISTRY.strength_bluffs
 }
 
 pub fn before_approach_defenses() -> &'static [PrintId] {

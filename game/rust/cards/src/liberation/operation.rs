@@ -5,6 +5,9 @@ use crate::behavior::{
 use crate::orders::{Benefit, Install, Rule};
 use crate::shared::prelude::*;
 
+const DAMAGE_CAP: u8 = 3;
+const DAMAGE_MODE: &str = "deal-net-damage-per-tag-up-to-3";
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "greasing_the_palm",
@@ -57,6 +60,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mindscaping",
         &Definition {
+            ai: &[Hint::DamagePerTag {
+                cap: DAMAGE_CAP,
+                mode: DAMAGE_MODE,
+            }],
             triggers: &[when(Event::Played, mindscaping)],
             ..Definition::EMPTY
         },
@@ -90,7 +97,6 @@ pub(crate) const CARDS: crate::Definitions = &[
 fn mindscaping(ctx: &Context) -> Decision {
     const GAIN: i16 = 4;
     const DRAW: u8 = 2;
-    const DAMAGE_CAP: u8 = 3;
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::OneMode([Some(ModeWarning::Draw(DRAW)), Some(ModeWarning::NoTags)]),
@@ -118,7 +124,7 @@ fn mindscaping(ctx: &Context) -> Decision {
         ),
         no: Branch::new(
             ChoiceLabel::Mode {
-                id: "deal-net-damage-per-tag-up-to-3",
+                id: DAMAGE_MODE,
                 label: Number("Deal {0} net damage", ctx.stats.tags.min(DAMAGE_CAP).into()),
                 terms: None,
             },

@@ -78,8 +78,8 @@ async fn exercise(config: Config) -> Setup<()> {
             .await?
             .is_none()
     );
-    // Adopt the same schema as a managed deployment, then require the
-    // ledger and all runtime grants under a shared session lock.
+    // A restored v25 ledger can already have all native tables and grants.
+    // Validate the serving-role boundary independently of the v26 marker.
     peer.batch_execute(
         "SELECT pg_advisory_unlock_all();
         CREATE TABLE netrunner_migrations(version integer PRIMARY KEY,
@@ -88,9 +88,11 @@ async fn exercise(config: Config) -> Setup<()> {
     .await?;
     peer.execute("INSERT INTO choice_signing VALUES(true,$1)", &[&key])
         .await?;
-    for (i, (parts, minimum)) in sql::MIGRATIONS.iter().enumerate() {
+    // The standalone installer has already applied these schemas except
+    // for the old hosted asset bundle store. Recreate only that table.
+    peer.batch_execute(sql::legacyBundleSchema).await?;
+    for (i, (parts, minimum)) in sql::MIGRATIONS.iter().take(25).enumerate() {
         let ddl = parts.concat();
-        peer.batch_execute(&ddl).await?;
         peer.execute(
             "INSERT INTO netrunner_migrations
             VALUES ($1, $2, encode(sha256(convert_to($3, 'UTF8')), 'hex'))",
@@ -98,14 +100,26 @@ async fn exercise(config: Config) -> Setup<()> {
         )
         .await?;
     }
-    bootstrap(&mut session, true, true).await?;
-    bootstrap(&mut peer, true, true).await?;
+    assert!(super::managed::granted(&session, "nr_game").await?);
+    // A complete schema is insufficient if the serving credentials
+    // also own it. The owner and runtime must be separate logins.
+    assert!(matches!(
+        bootstrap(&mut session, true, true).await,
+        Err(super::Message(
+            "Use a dedicated runtime login without administrative, ownership or CREATE privileges."
+        ))
+    ));
     peer.batch_execute(
         "SELECT pg_advisory_unlock_all();
         UPDATE netrunner_migrations SET checksum='invalid' WHERE version=1",
     )
     .await?;
-    assert!(bootstrap(&mut peer, true, true).await.is_err());
+    assert!(matches!(
+        bootstrap(&mut peer, true, true).await,
+        Err(super::Message(
+            "Installed Netrunner migration differs from this release."
+        ))
+    ));
     Ok(())
 }
 

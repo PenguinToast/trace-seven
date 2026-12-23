@@ -1,6 +1,12 @@
 //! Validate the whole shortcut against one signed menu. Each subsequent
 //! choice must still be legal after all intervening triggers. PostgreSQL
-//! commits the resulting decision once, with no intermediate publication.
+//! commits ordinary decisions atomically, with no intermediate publication.
+mod archives;
+pub(super) use archives::quote as archives_quote;
+mod grip;
+mod queued;
+mod respond;
+mod shortcuts;
 use super::{INVALID, ManualMatch, Match, Result, Side, board};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,6 +20,7 @@ pub(super) struct Request<'a> {
 
 enum Submission<'a> {
     Direct(Plan),
+    Archives(&'a Value),
     Group {
         keys: &'a [Value],
         kind: TriggerPlan,
@@ -25,6 +32,8 @@ pub(super) enum Plan {
     #[default]
     Single,
     KeepTurnPass,
+    ReverseGroups,
+    PassOnApproach,
     Discards(Vec<String>),
     #[serde(skip)]
     Picks(Vec<u32>),
@@ -35,6 +44,10 @@ pub(super) enum Plan {
         subs: Vec<usize>,
     },
     Target(Target),
+    #[serde(skip)]
+    Grip(grip::Selection),
+    #[serde(skip)]
+    Archives(archives::Order),
     Funding(Vec<(String, i16)>),
     // Menu indices expire at the end of this request. The recording
     // stores the authenticated ordered physical references instead.
@@ -49,6 +62,7 @@ pub(super) enum Plan {
 pub(super) enum Target {
     Run(String),
     Host(String),
+    Rig(String),
 }
 
 impl Target {
@@ -56,11 +70,19 @@ impl Target {
         let (field, target) = match self {
             Self::Run(server) => ("runTargets", server),
             Self::Host(ice) => ("iceHosts", ice),
+            Self::Rig(uid) => ("rigHosts", uid),
         };
         if !offer["card"].is_string()
-            || !offer[field]
-                .as_array()
-                .is_some_and(|targets| targets.iter().any(|id| id.as_str() == Some(target)))
+            || !offer[field].as_array().is_some_and(|targets| {
+                targets.iter().any(|id| {
+                    let uid = if matches!(self, Self::Rig(_)) {
+                        &id["uid"]
+                    } else {
+                        id
+                    };
+                    uid.as_str() == Some(target)
+                })
+            })
         {
             return Err(INVALID.into());
         }
@@ -85,6 +107,9 @@ impl Target {
                             && a["pickPurpose"] == "run"
                             && a["mode"].as_str() == Some(server)
                             && a["secondary"] != true
+                    }
+                    Self::Rig(host) => {
+                        a["pickPurpose"] == "host" && a["card"].as_str() == Some(host)
                     }
                     Self::Host(ice) => {
                         a["pickPurpose"] == "hostOnIce" && a["card"].as_str() == Some(ice)
@@ -138,7 +163,7 @@ impl<'a> Request<'a> {
         };
         // Only signed decisions can carry a plan. Never let a prefixed
         // action fall through to a preference or concession.
-        if wire != key && !key.contains('.') {
+        if wire != key && (!key.contains('.') || key.starts_with("prepare/")) {
             return Err(INVALID.into());
         }
         let group = |field: &str, kind| {
@@ -148,6 +173,12 @@ impl<'a> Request<'a> {
                 submission: Submission::Group { keys, kind },
             })
         };
+        if wire.starts_with("archives/") {
+            return Ok(Self {
+                key,
+                submission: Submission::Archives(&frame["archives"]),
+            });
+        }
         if wire.starts_with("pick/") {
             return group("pickKeys", TriggerPlan::Collect);
         }
@@ -156,6 +187,10 @@ impl<'a> Request<'a> {
         }
         let plan = if wire.starts_with("keep-turn/") {
             Plan::KeepTurnPass
+        } else if wire.starts_with("reverse-groups/") && side == Side::Corp {
+            Plan::ReverseGroups
+        } else if wire.starts_with("approach/") {
+            Plan::PassOnApproach
         } else if wire.starts_with("discard/") {
             Plan::Discards(ids("discards")?)
         } else if wire.starts_with("review-programs/") {
@@ -176,6 +211,12 @@ impl<'a> Request<'a> {
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Plan::Break { ice, subs }
+        } else if wire.starts_with("grip-break/") {
+            Plan::Grip(grip::Selection::deserialize(&frame["gripBreak"]).map_err(|_| INVALID)?)
+        } else if wire.starts_with("host/") && frame.get("rigHost").is_some() {
+            Plan::Target(Target::Rig(
+                frame["rigHost"].as_str().ok_or(INVALID)?.to_owned(),
+            ))
         } else if wire.starts_with("host/") {
             Plan::Target(Target::Host(
                 frame["iceHost"].as_str().ok_or(INVALID)?.to_owned(),
@@ -192,7 +233,7 @@ impl<'a> Request<'a> {
             Plan::Single
         };
         // Preferences, concession and lesson controls bypass the signed menu.
-        if !matches!(plan, Plan::Single) && !key.contains('.') {
+        if !matches!(plan, Plan::Single) && (!key.contains('.') || key.starts_with("prepare/")) {
             return Err(INVALID.into());
         }
         Ok(Self {
@@ -205,6 +246,9 @@ impl<'a> Request<'a> {
         let index = board::authorize(m, game, side, self.key)?;
         let plan = match self.submission {
             Submission::Direct(plan) => plan,
+            Submission::Archives(request) => {
+                Plan::Archives(archives::Order::read(m, game, side, request)?)
+            }
             Submission::Group { keys, kind } => {
                 // The envelope binds the first key. Authenticate every other
                 // choice against the same seat, branch, head and menu.
@@ -319,6 +363,12 @@ pub(super) struct Selected {
     plan: Plan,
 }
 
+impl Selected {
+    pub(super) fn pass_on_approach(&self) -> bool {
+        matches!(self.plan, Plan::PassOnApproach)
+    }
+}
+
 impl Plan {
     fn single(&self) -> bool {
         matches!(self, Self::Single)
@@ -334,6 +384,10 @@ impl Choice {
             action: action.clone(),
             plan: self.plan.clone(),
         })
+    }
+
+    pub(super) fn pass_on_approach(&self) -> bool {
+        matches!(self.plan, Plan::PassOnApproach)
     }
 
     pub(super) fn picks(&self) -> Option<&[u32]> {
@@ -375,7 +429,10 @@ impl Choice {
         let index = self.index;
         let generation = game.revision();
         match self.plan {
-            Plan::Single => {}
+            // A live shortcut must enter the timeline one answer at a time.
+            Plan::Grip(_) | Plan::Archives(_) => return Err(INVALID.into()),
+            Plan::Single | Plan::PassOnApproach => {}
+            Plan::ReverseGroups => return Ok(game.apply_reverse_groups(side, generation, index)?),
             Plan::Picks(ids) => return Ok(game.apply_picks(side, generation, ids)?),
             Plan::KeepTurnPass => return Ok(game.apply_kept_pass(side, generation, index)?),
             Plan::Triggers { indices, kind } => {

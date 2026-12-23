@@ -14,6 +14,50 @@ fn loaded(g: &mut Game, card: &str, n: i16) -> Uid {
 }
 
 #[test]
+fn run_only_and_unrestricted_event_credits_can_fund_the_same_run() {
+    let mut g = table();
+    g.runner.credits = 0;
+    let terminal = loaded(&mut g, "public_terminal", 1);
+    let other = loaded(&mut g, "mystic_maemi", 1);
+    let run = crate::id("jailbreak").unwrap();
+    assert_eq!(event(&g, crate::id("sure_gamble").unwrap()), 1);
+    assert_eq!(event(&g, run), 2);
+    g.begin_recording();
+    event_pay(&mut g, run, 2).unwrap();
+    assert_eq!(g.piece(terminal).unwrap().credits, 0);
+    assert_eq!(g.piece(other).unwrap().credits, 0);
+
+    // Even if the terminal refills immediately, both card debits and the
+    // refill must survive independently of the net balance change.
+    runner::start(&mut g).unwrap();
+    let counters = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match &e.fact {
+            crate::Occurrence::Counter {
+                card,
+                kind: crate::CounterKind::Credits,
+                delta,
+                remaining,
+            } => Some((card.uid, *delta, *remaining)),
+            crate::Occurrence::Credits(crate::Transaction {
+                pool: crate::Pool::Hosted { card, remaining },
+                delta,
+                ..
+            }) => Some((card.uid, *delta, *remaining)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(counters.contains(&(other, -1, 0)));
+    let terminal_changes = counters
+        .into_iter()
+        .filter(|c| c.0 == terminal)
+        .collect::<Vec<_>>();
+    assert_eq!(terminal_changes, [(terminal, -1, 0), (terminal, 1, 1)]);
+}
+
+#[test]
 fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
     let mut g = table();
     g.bad_pub = 2;
@@ -410,8 +454,9 @@ fn companion_accounts_observe_the_payment_purpose_and_forced_end_of_turn_cost() 
     assert_eq!(ordinary(&g), 0);
     assert_eq!(install(&g, crate::id("cleaver").unwrap()), 3);
     assert_eq!(install(&g, crate::id("professional_contacts").unwrap()), 0);
-    assert_eq!(event(&g), 2);
-    event_pay(&mut g, 1).unwrap();
+    let event_card = crate::id("sure_gamble").unwrap();
+    assert_eq!(event(&g, event_card), 2);
+    event_pay(&mut g, event_card, 1).unwrap();
     assert_eq!(g.piece(maemi).unwrap().credits, 1);
 
     runner::turn_end(&mut g).unwrap();
@@ -421,4 +466,126 @@ fn companion_accounts_observe_the_payment_purpose_and_forced_end_of_turn_cost() 
         .unwrap();
     assert!(g.runner.discard.iter().any(|p| p.uid == maemi));
     assert!(g.rig.iter().any(|p| p.uid == poemu));
+}
+
+#[test]
+fn corp_advancement_can_resume_a_private_split_without_double_charging() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.credits = 1;
+    g.manual_funding[Corp as usize] = true;
+    let source = loaded(&mut g, "simone_diego", 2);
+    let ice = put(&mut g, "pharos");
+    g.apply(Action::Advance(ice)).unwrap();
+    assert_eq!(g.piece(ice).unwrap().advancement, 0);
+    let menu = g.actions();
+    assert_eq!(
+        view::view(&g, Corp, &menu)["funding"]["sources"][0]["total"],
+        2
+    );
+    assert!(view::view(&g, Runner, &menu).get("funding").is_none());
+    let mut from_pool = restore(&g);
+    from_pool.apply(Action::Funding(0)).unwrap();
+    assert_eq!(from_pool.corp.credits, 0);
+    assert_eq!(from_pool.piece(source).unwrap().credits, 2);
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.corp.credits, 1);
+    assert_eq!(g.piece(source).unwrap().credits, 1);
+    for result in [&g, &from_pool] {
+        assert_eq!(result.corp.clicks, 2);
+        assert_eq!(result.piece(ice).unwrap().advancement, 1);
+        assert!(result.funding.is_none());
+    }
+}
+
+#[test]
+fn recurring_corp_credits_check_both_server_and_purpose() {
+    let mut g = table();
+    g.corp.credits = 0;
+    let team = put(&mut g, "dedicated_technician_team");
+    let plaza = put(&mut g, "khondi_plaza");
+    put(&mut g, "primary_transmission_dish");
+    let target = put(&mut g, "pharos");
+    let print = g.piece(target).unwrap().id;
+    g.servers.push(crate::Server::new("remote1".into()));
+    corp::start(&mut g);
+    assert_eq!(g.installation_funds(print, "hq"), 2);
+    assert_eq!(g.installation_funds(print, "rd"), 0);
+    assert_eq!(g.installation_funds(g.piece(team).unwrap().id, "hq"), 0);
+    assert_eq!(g.rez_funds(target), 1);
+    assert_eq!(g.rez_funds(team), 0);
+    assert_eq!(g.advance_funds(target), 0);
+    assert_eq!(corp::trace_funds(&g), 3);
+    let ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+    g.server_mut("rd").unwrap().ice.push(ice);
+    assert_eq!(g.rez_funds(target), 0);
+    g.servers.push(crate::Server::new("remote2".into()));
+    assert_eq!(g.piece(plaza).unwrap().credits, 1);
+    corp::start(&mut g);
+    assert_eq!(g.piece(plaza).unwrap().credits, 2);
+}
+
+#[test]
+fn hosted_accounts_follow_the_install_target_and_the_printed_empty_rule() {
+    let mut g = table();
+    g.runner.credits = 0;
+    let analyzer = loaded(&mut g, "ice_analyzer", 1);
+    let market = loaded(&mut g, "open_market", 1);
+    let program = crate::id("cleaver").unwrap();
+    let contact = crate::id("decoy").unwrap();
+    let hardware = crate::id("forger").unwrap();
+    assert_eq!(ordinary(&g), 0);
+    assert_eq!(install(&g, program), 1);
+    assert_eq!(install(&g, contact), 1);
+    assert_eq!(install(&g, hardware), 0);
+    install_pay(&mut g, program, 1).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == analyzer && p.credits == 0));
+    install_pay(&mut g, contact, 1).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == market));
+}
+
+#[test]
+fn only_positive_demand_in_an_active_run_pays_the_identity_once_per_cost() {
+    let mut g = table();
+    g.corp.identity.id = crate::id("gamenet_where_dreams_are_real").unwrap();
+    let start = g.corp.credits;
+    demand(&mut g, 1).unwrap();
+    g.apply(Action::Run("hq".into())).unwrap();
+    let identity = crate::Source::from(&g.corp.identity);
+    g.begin_recording();
+    debit(&mut g, 1).unwrap();
+    demand(&mut g, 0).unwrap();
+    assert_eq!(g.corp.credits, start);
+    g.run.as_mut().unwrap().credits = 1;
+    demand(&mut g, 2).unwrap();
+    assert_eq!(g.corp.credits, start + 1);
+    g.lose_to_corp(1);
+    assert_eq!(g.corp.credits, start + 2);
+    let rewards: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter(|e| e.origin.cause == crate::Cause::Card(identity))
+        .map(|e| e.origin.invocation)
+        .collect();
+    assert_eq!(rewards.len(), 2);
+    assert_ne!(rewards[0], rewards[1]);
+}
+
+#[test]
+fn a_whole_hand_and_each_additional_reveal_pay_only_once_per_turn() {
+    let mut g = table();
+    g.corp.identity.id = crate::id("hyoubu_institute_absolute_clarity").unwrap();
+    let start = g.corp.credits;
+    g.reveal_rd(0);
+    assert_eq!(g.corp.credits, start);
+    g.reveal_hq();
+    g.reveal_rd(1);
+    assert_eq!(g.corp.credits, start + 1);
+    g.serial += 1;
+    let mut g = restore(&g);
+    g.reveal_rd(2);
+    assert_eq!(g.corp.credits, start + 2);
 }

@@ -17,6 +17,7 @@ pub struct AbilityMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cost {
     ClickPower(u8),
+    ClickPowerAndTrash(u8),
     ClickVirus(u8),
     AnyInstalledVirus,
     TrashGrip,
@@ -37,6 +38,8 @@ pub enum Cost {
     TrashTarget,
     /// Pay after choosing the mandatory target, before placing counters.
     TrashAfterSelection,
+    /// A mandatory payment target is chosen after activation.
+    SelectPayment,
     Click(u8),
     Virus(u8),
     RemoveSelf,
@@ -56,6 +59,7 @@ impl Cost {
             Self::Click(n) | Self::ClickAndTrash(n) | Self::Expend { clicks: n, .. } => Some(n),
             Self::ClickAdvance(_) => Some(1),
             Self::ClickPower(_)
+            | Self::ClickPowerAndTrash(_)
             | Self::ClickVirus(_)
             | Self::ClickAgenda(_)
             | Self::ClickAndPay(_)
@@ -72,16 +76,39 @@ impl Cost {
 pub enum Requirement {
     AllCentrals,
     RunnerScoredCard,
+    HostedAgenda,
+    ForfeitToReplay,
+    RecoverFaction,
+    MatchingAgenda,
+    AffordableAgenda,
+    SpendableAgenda,
+    RecoverableAgenda,
     OwnTurn,
     Untagged,
     Tagged,
+    DamagedByCorp,
+    SufferedMeat,
+    BoardTarget,
+    SuccessfulHq,
+    BreakerProgram,
+    Icebreaker,
     DuringRun,
+    DuringRunOn(&'static str),
+    OutsideRun,
+    AfterOperation,
+    MinimumInstalledIce(u8, &'static str),
+    LocalRunWithoutClicks,
+    LocalRunWithTag,
+    HeldCredits(i16),
+    CanHostAndRez(i16),
+    BoostableIce { local: bool, power: u8 },
     GripInstall(crate::selection::GripInstall, i16),
     BrokenSubroutine,
     DuringLocalRun,
     DuringOtherRun,
     Face(u8),
     RunTarget(&'static str),
+    InstalledTarget(&'static str),
     OncePerRun,
     Threat(i16),
     OtherRoot { advanceable: bool },
@@ -102,7 +129,15 @@ pub enum Requirement {
     Stack,
     CanCharge,
     CanSwap,
+    AnotherIce,
     RehostTrojan,
+    MoveHost,
+    HostedPile,
+    CopyInGrip,
+    FaceupHostedCopy,
+    InstallHostedProgram,
+    ProgramInGrip(crate::selection::Program),
+    SelectedServer,
     Virus(u8),
     Advancement(u8),
 }
@@ -120,31 +155,97 @@ pub enum PassCoverage {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum BreakClasses {
+    Fixed(crate::Class),
+    Either(crate::Class, crate::Class),
+    Declared,
+}
+impl BreakClasses {
+    pub fn accepts(
+        self,
+        declared: Option<crate::Class>,
+        matches: impl Fn(crate::Class) -> bool,
+    ) -> bool {
+        match self {
+            Self::Fixed(t) => matches(t),
+            Self::Either(a, b) => matches(a) || matches(b),
+            Self::Declared => declared.is_some_and(matches),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Edge {
+    First,
+    Last,
+}
+
+impl Edge {
+    /// The printed position is fixed even when intervening choices break a
+    /// different row or one end of the list is already broken.
+    pub fn index(self, count: usize) -> Option<usize> {
+        match self {
+            Self::First => (count != 0).then_some(0),
+            Self::Last => count.checked_sub(1),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum AdditionalCost {
+    OncePerRun,
+    FlipHostedCopy,
+}
+
+impl AdditionalCost {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::OncePerRun => "once per run",
+            Self::FlipHostedCopy => "flip one copy",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub enum Encounter {
+    BreakEdge(Edge),
     Break {
         count: u8,
         host_only: bool,
+        /// Offer the same payment for each batch in a planned break.
+        repeatable: bool,
     },
     /// A secondary cost on the printed breaker, with its usual class and strength requirements.
     Interface(u8),
     /// Break all eligible rows in one activation, without a selection prompt.
     Sweep,
+    /// Name the one subroutine to leave alone, including an already broken row.
+    BreakExcept,
+    /// Choose X before paying. The entire batch consumes one additional cost.
+    PerRow(AdditionalCost),
     /// A non-repeatable interface. It has no multi-activation board plan.
     ManualBreak(fn(&trace7_catalog::Card, i16) -> bool),
     GrantSubtype,
+    SwapAdjacent(crate::Class),
+    Infect(crate::Class),
+    PreventEnd(crate::Class),
+    BoostSelf(i16),
     BoostBreaker {
         amount: i16,
         allow_ai: bool,
     },
     BreakType {
-        class: crate::Class,
+        class: BreakClasses,
         count: u8,
     },
     Weaken(i16),
     TrashIce {
         maximum: i16,
     },
-    Bypass(crate::Class),
+    Bypass {
+        class: crate::Class,
+        lose_clicks: bool,
+    },
     Derez(crate::Class),
     ReturnAfterFullBreak(crate::Class),
     DerezAfterFullBreak,
@@ -154,6 +255,12 @@ pub enum Encounter {
 #[derive(Clone, Copy, Debug)]
 enum Activation {
     Resolve(&'static [Effect]),
+    SwapProgram(crate::selection::Program),
+    SwapIce,
+    RehostIce(i16),
+    ShuffleHeld,
+    InstallFromHost(i16),
+    CentralAccess(u8),
     /// Capture counters before trashing the source as a cost.
     CashOut(fn(Counters) -> Effect),
     Encounter(Encounter),
@@ -182,6 +289,19 @@ pub struct Ability {
 }
 
 impl Ability {
+    /// This ability needs the second target before its click is spent.
+    pub(crate) const fn swap_ice(quote: fn(Counters) -> Offer) -> Self {
+        Self {
+            activation: Activation::SwapIce,
+            requirement: Some(Requirement::AnotherIce),
+            ..click(&[], quote)
+        }
+    }
+
+    pub fn swaps_ice(&self) -> bool {
+        matches!(self.activation, Activation::SwapIce)
+    }
+
     pub(crate) const fn keep_pass(mut self, coverage: PassCoverage) -> Self {
         self.pass_coverage = Some(coverage);
         self
@@ -231,14 +351,114 @@ impl Ability {
     pub fn encounter(&self) -> Option<Encounter> {
         match self.activation {
             Activation::Encounter(interaction) => Some(interaction),
-            Activation::Resolve(_) | Activation::CashOut(_) => None,
+            Activation::Resolve(_)
+            | Activation::CashOut(_)
+            | Activation::SwapIce
+            | Activation::SwapProgram(_)
+            | Activation::RehostIce(_)
+            | Activation::ShuffleHeld
+            | Activation::InstallFromHost(_)
+            | Activation::CentralAccess(_) => None,
         }
+    }
+
+    /// Pick a replacement, then pay on the installed copy before returning it.
+    pub(crate) const fn swap_program(
+        filter: crate::selection::Program,
+        price: i16,
+        quote: fn(Counters) -> Offer,
+    ) -> Self {
+        Self {
+            activation: Activation::SwapProgram(filter),
+            requirement: Some(Requirement::ProgramInGrip(filter)),
+            ..action(Cost::Pay(price), &[], quote)
+        }
+    }
+
+    pub(crate) const fn rehost_ice(price: i16, quote: fn(Counters) -> Offer) -> Self {
+        Self {
+            activation: Activation::RehostIce(price),
+            requirement: Some(Requirement::MoveHost),
+            ..action(Cost::Pay(price), &[], quote)
+        }
+    }
+
+    pub(crate) const fn shuffle_held(quote: fn(Counters) -> Offer) -> Self {
+        Self {
+            activation: Activation::ShuffleHeld,
+            requirement: Some(Requirement::HostedPile),
+            ..action(Cost::TrashAndPay(0), &[], quote)
+        }
+    }
+
+    pub(crate) const fn install_from_host(discount: i16, quote: fn(Counters) -> Offer) -> Self {
+        Self {
+            activation: Activation::InstallFromHost(discount),
+            ..action(Cost::TrashAndPay(0), &[], quote)
+        }
+    }
+
+    pub fn release_discount(&self) -> Option<i16> {
+        if let Activation::InstallFromHost(n) = self.activation {
+            Some(n)
+        } else {
+            None
+        }
+    }
+
+    pub fn shuffles_held(&self) -> bool {
+        matches!(self.activation, Activation::ShuffleHeld)
+    }
+
+    pub fn rehost_price(&self) -> Option<i16> {
+        match self.activation {
+            Activation::RehostIce(price) => Some(price),
+            _ => None,
+        }
+    }
+
+    pub fn swap_target(&self) -> Option<crate::selection::Program> {
+        match self.activation {
+            Activation::SwapProgram(filter) => Some(filter),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn central_access(cost: u8, amount: u8, quote: fn(Counters) -> Offer) -> Self {
+        Self {
+            activation: Activation::CentralAccess(amount),
+            ..action(Cost::Power(cost), &[], quote)
+        }
+    }
+
+    pub fn central_access_target(&self) -> Option<(u8, u8)> {
+        match (self.activation, self.cost) {
+            (Activation::CentralAccess(amount), Cost::Power(cost)) => Some((cost, amount)),
+            _ => None,
+        }
+    }
+
+    pub fn run_boost_target(&self) -> bool {
+        use crate::selection::RunBoost;
+        matches!(
+            self.effects(),
+            [Effect::Runner(crate::RunnerEffect::RunBoost(
+                RunBoost::TrashForGrip
+            ))]
+        )
     }
 
     pub fn effects(&self) -> &'static [Effect] {
         match self.activation {
             Activation::Resolve(effects) => effects,
-            Activation::Encounter(_) | Activation::CashOut(_) => &[],
+            Activation::Encounter(_)
+            | Activation::CashOut(_)
+            | Activation::SwapIce
+            | Activation::SwapProgram(_)
+            | Activation::RehostIce(_)
+            | Activation::ShuffleHeld
+            | Activation::InstallFromHost(_)
+            | Activation::CentralAccess(_) => &[],
         }
     }
 
@@ -307,6 +527,7 @@ pub(crate) const fn cash_out(
 /// Only facts that can be shown to the player inspecting this ability.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Counters {
+    pub held: bool,
     pub runner_resource: bool,
     pub credits: i16,
     pub viruses: i16,
@@ -325,6 +546,9 @@ pub enum Text {
     Opaque(&'static str, &'static str),
     Key(&'static str),
     Join(&'static Self, &'static Self),
+    Series(&'static [Self]),
+    Plus(&'static Self, &'static Self),
+    Separated(&'static str, &'static Self, &'static Self),
     Spaced(&'static Self, &'static Self),
     Nested(&'static str, &'static str, Option<i32>),
     Wrapped(&'static str, &'static Self),
@@ -333,6 +557,7 @@ pub enum Text {
     Signed(&'static str, i32),
     Numbers(&'static str, i32, i32),
     WithNumber(&'static str, &'static Text, i32),
+    Card(&'static str, trace7_catalog::PrintId),
     Source(&'static str),
     Alias(&'static str),
 }
@@ -353,7 +578,12 @@ pub enum Badge {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Quick {
+    TrashAndCounter,
+    TrashAndGrip,
+    RemoveProgram,
+    RezPrice,
     Forfeit,
+    RemoveSelf,
     Clicks,
     Pay,
     TrashAndPay,
@@ -388,6 +618,9 @@ pub struct Offer {
     pub quick: Option<Quick>,
     pub dynamic: Option<&'static str>,
     pub pump: Option<PumpOffer>,
+    /// Expose a separate credit quote for clients planning a paid ability.
+    /// Some activations present the price only in their localized terms.
+    pub quote_credits: bool,
 }
 
 impl Offer {
@@ -405,6 +638,7 @@ impl Offer {
             quick: None,
             dynamic: None,
             pump: None,
+            quote_credits: true,
         }
     }
 
@@ -429,6 +663,7 @@ pub(crate) const fn collect<const N: i16>() -> Ability {
 /// trashed before this card unless one was already trashed this turn.
 #[derive(Clone, Copy, Debug)]
 pub struct HeapInstall {
+    pub accepts: fn(trace7_catalog::PrintId) -> bool,
     pub discount: i16,
     pub prompt: &'static str,
     pub trade_hint: Option<&'static str>,

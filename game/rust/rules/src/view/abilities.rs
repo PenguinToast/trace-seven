@@ -6,7 +6,7 @@ use trace7_cards::{
     ability::{Badge, Counters, Encounter, Label, Offer, PumpOffer, Quick},
 };
 
-fn pair(key: &str, first: &str, a: &Message, second: &str, b: &Message) -> Message {
+pub(super) fn pair(key: &str, first: &str, a: &Message, second: &str, b: &Message) -> Message {
     let mut fields = json!({"key":key});
     fields["args"][first] = a.fields.clone();
     fields["args"][second] = b.fields.clone();
@@ -24,7 +24,7 @@ pub fn ability_mode(ability: &Ability) -> Option<(&'static str, Option<u8>)> {
     Some((mode.id?, mode.order))
 }
 
-fn plus(a: Message, b: Message) -> Message {
+pub(super) fn plus(a: Message, b: Message) -> Message {
     pair("{first} + {second}", "first", &a, "second", &b)
 }
 
@@ -34,9 +34,14 @@ fn clicks(n: u8) -> Message {
 
 fn price(cost: Cost) -> Message {
     match cost {
+        Cost::SelectPayment => msg("Choose a card"),
         Cost::Click(n) => clicks(n),
         Cost::Power(n) => number("{0} power", n),
         Cost::ClickVirus(n) => plus(clicks(1), price(Cost::Virus(n))),
+        Cost::ClickPowerAndTrash(n) => plus(
+            clicks(1),
+            plus(msg("Trash this card"), price(Cost::Power(n))),
+        ),
         Cost::ClickPower(n) => {
             let key = if n == 1 {
                 "{n} power counter"
@@ -111,6 +116,22 @@ fn counter(key: &str, n: u8) -> Message {
     }
 }
 
+pub(super) fn row_cost(
+    price: Option<i16>,
+    extra: trace7_cards::ability::AdditionalCost,
+) -> Message {
+    let value = price.map_or_else(|| Value::from("X"), Value::from);
+    let other = msg(extra.label());
+    Message {
+        text: format!(
+            "{}₡ + {}",
+            price.map_or_else(|| "X".into(), |n| n.to_string()),
+            other.text
+        ),
+        fields: json!({"key":"{0}₡ + {1}","args":{"0":value, "1":other.fields}}),
+    }
+}
+
 struct Terms {
     cost: Message,
     effect: Message,
@@ -144,8 +165,22 @@ impl Terms {
         {
             cost = plus(cost, msg("Trash a program"));
         }
-        if matches!(ability.cost, Cost::ClickAdvance(_)) && quote.cost.is_some() {
-            cost = plus(clicks(1), cost);
+        // Public quotes describe the additional payment. Include the click
+        // payment exactly once, even for actions with custom counter text.
+        if let Some(trace7_cards::ability::Encounter::PerRow(extra)) = ability.encounter() {
+            cost = row_cost(None, extra);
+        }
+        if quote.cost.is_some() {
+            if let Some(n) = ability.cost.clicks().filter(|&n| n > 0) {
+                cost = plus(clicks(n), cost);
+            } else if let Cost::TrashAndAdvance(n @ 1..) = ability.cost {
+                let key = if n == 1 {
+                    "{n} advancement counter"
+                } else {
+                    "{n} advancement counters"
+                };
+                cost = plus(cost, counter(key, n));
+            }
         }
         if let Some(extra) = ability.extra {
             let additional = render(extra.label);
@@ -201,6 +236,22 @@ impl Terms {
         if let (Some(Quick::Spend), Cost::ClickVirus(n)) = (self.quote.quick, cost) {
             fields["boardPrice"] = json!({"counter":{"count":n,"type":"virus"},"clicks":1});
         }
+        match (self.quote.quick, cost) {
+            (Some(Quick::TrashAndCounter), Cost::ClickVirus(n)) => {
+                fields["boardPrice"] =
+                    json!({"trash":true,"counter":{"count":n,"type":"virus"},"clicks":1})
+            }
+            (Some(Quick::TrashAndGrip), Cost::Click(n)) => {
+                fields["boardPrice"] = json!({"trash":true,"grip":1,"clicks":n})
+            }
+            (Some(Quick::RemoveProgram), Cost::Click(n)) => {
+                fields["boardPrice"] = json!({"remove":"program","clicks":n})
+            }
+            (Some(Quick::RezPrice), Cost::Click(n)) => {
+                fields["boardPrice"] = json!({"credits":"X","clicks":n})
+            }
+            _ => (),
+        }
         if matches!(self.quote.quick, Some(Quick::SpendForCredits)) {
             let payment = match cost {
                 Cost::Power(n) => Some(("power", n)),
@@ -211,10 +262,16 @@ impl Terms {
                 fields["boardPrice"] = json!({"counter":{"count":n,"type":kind}});
             }
         }
-        if let (Cost::Pay(n), Some(Quick::Pay)) = (cost, self.quote.quick) {
-            fields["boardPrice"] = json!({"credits":n});
+        if matches!(self.quote.quick, Some(Quick::Pay)) {
+            match cost {
+                Cost::Pay(n) => fields["boardPrice"] = json!({"credits":n}),
+                Cost::ClickThenPay(n) => fields["boardPrice"] = json!({"credits":n,"clicks":1}),
+                _ => (),
+            }
         }
-        if matches!(self.quote.quick, Some(Quick::Forfeit)) {
+        if matches!(self.quote.quick, Some(Quick::RemoveSelf)) {
+            fields["boardPrice"] = json!({"remove":"self","clicks":cost.clicks()});
+        } else if matches!(self.quote.quick, Some(Quick::Forfeit)) {
             fields["boardPrice"] = json!({"forfeit":true,"clicks":cost.clicks()});
         } else if matches!(self.quote.quick, Some(Quick::Trash)) {
             fields["boardPrice"] = json!({"trash":true,"clicks":cost.clicks()});
@@ -272,7 +329,9 @@ impl Terms {
         }
         match ability.cost {
             Cost::Pay(amount) | Cost::Stealth(amount)
-                if amount > 0 && print.card().side == Side::Runner =>
+                if self.quote.quote_credits
+                    && amount > 0
+                    && (print.card().side == Side::Runner || self.quote.cost.is_none()) =>
             {
                 row["creditCost"] = amount.into()
             }
@@ -300,9 +359,20 @@ impl Terms {
             (Some(Quick::Spend), Cost::Virus(n)) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":{"type":"virus","count":n}})
             }
-            (Some(Quick::Forfeit | Quick::Trash | Quick::TrashAndPay), _) => {
-                row["quickAbility"] = json!({})
-            }
+            (Some(Quick::Pay), Cost::ClickThenPay(_))
+            | (
+                Some(
+                    Quick::RemoveSelf
+                    | Quick::Forfeit
+                    | Quick::Trash
+                    | Quick::TrashAndPay
+                    | Quick::RemoveProgram
+                    | Quick::RezPrice
+                    | Quick::TrashAndGrip
+                    | Quick::TrashAndCounter,
+                ),
+                _,
+            ) => row["quickAbility"] = json!({}),
             _ => (),
         }
         row["terms"] = terms;
@@ -324,7 +394,11 @@ fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
         if matches!(pump, PumpOffer::Stored) {
             return;
         }
-        let detail = msg("expires immediately");
+        let detail = msg(if g.pump_lasts(p.uid) {
+            "this run"
+        } else {
+            "expires immediately"
+        });
         row["terms"]["detail"] = detail.fields.clone();
         let label = Message {
             text: row["label"].as_str().unwrap_or_default().into(),
@@ -388,9 +462,42 @@ fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
 
 pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece) -> Value {
     let counters = g.ability_counters(p);
-    let terms = Terms::new(ability, p.id, counters);
+    let mut terms = Terms::new(ability, p.id, counters);
+    if let Some(discount) = ability.release_discount()
+        && !crate::runner::holding::can_release(g, p.uid, discount)
+    {
+        let effect = msg("Trash this card");
+        let detail = msg("No card can be installed now");
+        let mut row = msg("Trash this card")
+            .join(" · ", msg("No card can be installed now"))
+            .action("ability");
+        row["terms"] = json!({"effect":effect.fields,"detail":detail.fields});
+        return row;
+    }
+    if matches!(ability.encounter(), Some(Encounter::Infect(_)))
+        && let Some(ice) = g
+            .run
+            .as_ref()
+            .and_then(|r| r.ice)
+            .and_then(|uid| g.piece(uid))
+            .filter(|p| p.rezzed)
+    {
+        terms.effect = terms.effect.join(" · ", printed(ice.id));
+    }
     let offer = terms.quote;
     let (mut row, price) = terms.row(ability, p.id);
+    if let Some(target) = definition(p.id).and_then(|d| d.target())
+        && let trace7_cards::selection::Destination::MoveAdvancement(count) = target.destination
+        && !crate::corp_extra::selection::has_target(g, p)
+    {
+        let warning = msg(if p.advancement < i16::from(count) {
+            "No advancement counters"
+        } else {
+            "No target"
+        });
+        row["playWarning"] = warning.text.into();
+        row["playWarningMessage"] = warning.fields;
+    }
     if let Some(pump) = offer.pump {
         pump_offer(g, p, pump, &mut row);
     }
@@ -452,6 +559,21 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece) -> Value {
             credits = n;
         }
         row["breakCount"] = count.into();
+        if let Some(plan) = run::tool_plan(g, p, ability)
+            && let Some((kind, n)) = plan.payment.counter()
+        {
+            row["breakQuote"] = encounter::quote(
+                g,
+                r,
+                p.uid,
+                json!({
+                    "ice":g.uid(ice),"boost":0,"price":0,"per":plan.per,
+                    "breakCounter":{"type":kind,"count":n}
+                }),
+                plan.max,
+            );
+            return row;
+        }
         let cost = &row["terms"]["cost"];
         row["breakQuote"] = encounter::quote(
             g,

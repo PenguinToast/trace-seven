@@ -15,6 +15,7 @@ use trace7_live::manual::{Action, Frame, Phase, TriggerPlan};
 
 pub(super) enum Input<'a> {
     Move(super::plan::Choice),
+    Respond(Option<Action>, Option<(String, String)>),
     Concede,
     CancelOrder,
     Preference(&'a str),
@@ -22,6 +23,7 @@ pub(super) enum Input<'a> {
 
 /// Transaction-local materialization. Never serialize a board or a menu.
 pub(super) struct Point {
+    pub anchors: [super::receipts::Anchors; 2],
     pub frame: Frame,
     pub timing: Timing,
     pub parent: i32,
@@ -35,6 +37,7 @@ pub(super) struct Point {
 #[derive(Serialize, Deserialize)]
 enum Command {
     Move(super::plan::Selected),
+    Respond(Option<Action>),
     Picks(Vec<u32>),
     Order(Vec<Action>),
     Collect(Vec<Action>),
@@ -63,6 +66,7 @@ enum Chosen {
         early: bool,
     },
     Group(playback::Group),
+    Respond,
     Concede,
     CancelOrder,
     Preference,
@@ -109,10 +113,19 @@ impl Command {
                     projected = render(&selected.action);
                     &projected
                 };
+                let mut label = row["label"].as_str().ok_or(ARCHIVE)?.to_owned();
+                let mut message = row.get("labelMessage").cloned();
+                if selected.pass_on_approach() {
+                    let original = message.unwrap_or_else(|| json!({"key":label}));
+                    message = Some(json!({"key":"@join","args":{
+                        "0":original,"1":{"key":"Pass if unchanged"},"separator":" · "
+                    }}));
+                    label.push_str(" · Pass if unchanged");
+                }
                 Chosen::Move {
                     kind: row["kind"].as_str().ok_or(ARCHIVE)?.into(),
-                    label: row["label"].as_str().ok_or(ARCHIVE)?.into(),
-                    message: row.get("labelMessage").cloned(),
+                    label,
+                    message,
                     early: row["earlyAnswer"] == true,
                 }
             }
@@ -132,6 +145,7 @@ impl Command {
                     plan,
                 )?)
             }
+            Self::Respond(_) => Chosen::Respond,
             Self::Concede => Chosen::Concede,
             Self::CancelOrder => Chosen::CancelOrder,
             Self::Preference(_) => Chosen::Preference,
@@ -237,6 +251,7 @@ impl Decision {
         match &self.choice {
             Chosen::Move { kind, .. } => kind,
             Chosen::Group(group) => group.kind(),
+            Chosen::Respond => "respond",
             Chosen::Concede => "concede",
             Chosen::CancelOrder => "cancel-order",
             Chosen::Preference => "preference",
@@ -249,6 +264,7 @@ impl Decision {
             return match &self.choice {
                 Chosen::Move { label, .. } => label.clone(),
                 Chosen::Group(group) => group.caption(),
+                Chosen::Respond => "Respond between clicks".into(),
                 Chosen::Concede => "Concede".into(),
                 Chosen::CancelOrder => "Stop planned order".into(),
                 Chosen::Preference => "Timing preferences".into(),
@@ -264,7 +280,7 @@ impl Decision {
             "keep" => "Keep hand",
             "mulligan" => "Take a mulligan",
             "end-turn" => "End turn",
-            "continue" => "Continue",
+            "continue" if !matches!(self.phase.as_str(), "movement" | "inward") => "Continue",
             "pass" => "Pass priority",
             _ if self.by.is_corp() => "Corp decision",
             _ => "Runner decision",
@@ -305,7 +321,7 @@ impl Point {
 }
 
 impl Match {
-    pub(super) async fn advance(
+    pub(super) async fn advance_one(
         &mut self,
         tx: &Transaction<'_>,
         game: &mut ManualMatch,
@@ -313,6 +329,10 @@ impl Match {
         side: Side,
         input: Input<'_>,
     ) -> Result<Point> {
+        // Automatic follow-ups and bot actions also consume a revision.
+        if !matches!(input, Input::Concede) {
+            super::quota::recording(self.revision, 0)?;
+        }
         game.begin_recording();
         let state = game.trusted_game();
         let chance = state.random_index;
@@ -321,6 +341,7 @@ impl Match {
         self.pending_timing = None;
         let command = match &input {
             Input::Move(choice) => Command::select(choice, game.menu(side))?,
+            Input::Respond(action, _) => Command::Respond(action.clone()),
             Input::Concede => Command::Concede,
             Input::CancelOrder => Command::CancelOrder,
             Input::Preference(key) => Command::Preference((*key).into()),
@@ -338,11 +359,19 @@ impl Match {
             Input::Move(choice) => {
                 let progress = self.follow(game, side, &choice)?;
                 timing.configure(game);
+                timing.before_choice(game, choice.index)?;
+                timing.plan_approach(game, choice.index, choice.pass_on_approach())?;
                 choice
                     .apply(game, side, offer.as_ref().ok_or(INVALID)?)
                     .map_err(|_| INVALID)?;
-                timing.settle(game)?;
+                if timing.settle_move(game)? {
+                    self.settings.remove("nextAction");
+                }
                 self.completed(progress, game)?;
+            }
+            Input::Respond(action, _) => {
+                timing.configure(game);
+                timing.respond(game, side, action)?;
             }
             Input::Concede => game.concede(side)?,
             Input::CancelOrder => game.cancel_order(side)?,
@@ -413,6 +442,27 @@ impl Match {
                 .is_some_and(|d| d.by == side && d.reversible)
     }
 
+    fn check_rewind(&self) -> Result<()> {
+        if self.is_heist() && (self.winner.is_some() || self.option("heistAbandoned") == true) {
+            return Err("Completed Heist raids are final.".into());
+        }
+        if self.both("votes") {
+            return Err("Rewind is closed because both players agreed to a rematch.".into());
+        }
+        if self.both("shares") {
+            return Err("Rewind is closed because both players shared the full replay.".into());
+        }
+        if !self.option("grantedView").is_null() || self.option("replayRevealed") == true {
+            return Err("Rewind is closed because a private replay view was shared.".into());
+        }
+        if self.reopen_expires_at.is_some_and(|t| t <= now()) {
+            return Err(
+                "Rewind is closed. You can reopen a match for 30 minutes after it ends.".into(),
+            );
+        }
+        Ok(())
+    }
+
     pub(super) async fn history(
         &self,
         tx: &Transaction<'_>,
@@ -420,6 +470,9 @@ impl Match {
         op: &str,
         p: &Value,
     ) -> Result<Value> {
+        if op == "history" {
+            self.check_rewind()?;
+        }
         let mut brief = self.brief(side);
         if self.is_heist() && side == Side::Runner {
             let (game, _) = self.position(tx, 0).await?;
@@ -435,6 +488,9 @@ impl Match {
             .await?;
         // A long recording may cross its deadline while loading the branch.
         self.check_recording()?;
+        if op == "history" {
+            self.check_rewind()?;
+        }
         Ok(result)
     }
 
@@ -599,23 +655,7 @@ impl Match {
             (p["to"].as_i64(), side, false)
         };
         let heist = self.is_heist();
-        if heist && (self.winner.is_some() || self.option("heistAbandoned") == true) {
-            return Err("Completed Heist raids are final.".into());
-        }
-        if self.both("votes") {
-            return Err("Rewind is closed because both players agreed to a rematch.".into());
-        }
-        if self.both("shares") {
-            return Err("Rewind is closed because both players shared the full replay.".into());
-        }
-        if !self.option("grantedView").is_null() || self.option("replayRevealed") == true {
-            return Err("Rewind is closed because a private replay view was shared.".into());
-        }
-        if self.reopen_expires_at.is_some_and(|t| t <= now()) {
-            return Err(
-                "Rewind is closed. You can reopen a match for 30 minutes after it ends.".into(),
-            );
-        }
+        self.check_rewind()?;
         let to = to
             .and_then(|n| i32::try_from(n).ok())
             .filter(|n| *n >= 0)
@@ -645,6 +685,7 @@ impl Match {
             Ok(())
         }).await?;
         let count = path.len() - index;
+        self.settings.remove("nextAction");
         self.bump()?;
         if !approved
             && !self.option("room").is_null()
@@ -661,7 +702,8 @@ impl Match {
             return Ok(None);
         }
         if self.winner.is_some() {
-            self.capacity(tx).await?;
+            self.admit(tx, Some(self.owner(side)), super::quota::Admission::Reopen)
+                .await?;
         }
         for k in ["shares", "votes", "swapSides", "replayLinks"] {
             self.settings.remove(k);

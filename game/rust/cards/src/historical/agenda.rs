@@ -355,7 +355,246 @@ pub(crate) const fn ares<const BASE: usize>() -> Definition {
     }
 }
 
+fn random_grip(ctx: &crate::behavior::Context) -> Decision {
+    if ctx.stats.grip > 0 {
+        Decision::Apply(|g| g.trash_random_grip())
+    } else {
+        Decision::Done
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "armored_servers",
+        &Definition {
+            triggers: &[when(Event::Scored, counters::<1>)],
+            abilities: &[
+                action(Cost::Agenda(1), &[Effect::GripRunCost(1)], |_| Offer {
+                    badge: Badge::Verb(Key("Trash")),
+                    ..Offer::new(Key("Trash from grip to break or jack out"))
+                })
+                .requires(Requirement::DuringRun),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    ("accelerated_beta_test", &beta_test::<3>()),
+    (
+        "glenn_station",
+        &Definition {
+            abilities: &[action(
+                Cost::Click(1),
+                &[Effect::Corp(CorpEffect::ExchangeStorage)],
+                |c| Offer {
+                    badge: Badge::Verb(Key("HQ")),
+                    ..Offer::new(Key(if c.held {
+                        "Add to HQ"
+                    } else {
+                        "Host a card from HQ"
+                    }))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bacterial_programming",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::Corp(CorpEffect::SortRd(7))),
+                on(Event::Stolen, Effect::Corp(CorpEffect::SortRd(7))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sensor_net_activation",
+        &Definition {
+            modifiers: &[Modifier::TemporaryRezSubtype("bioroid")],
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| g.add_agenda_counters(Corp, 1))
+            })],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[Effect::Corp(CorpEffect::TemporaryRez)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Rez")),
+                    ..Offer::new(Key("Rez"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "director_haas_pet_project",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::BuildRemote {
+                    previous: None,
+                    left: 3,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "timely_public_release",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| g.add_agenda_counters(Corp, 1))
+            })],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[Effect::Corp(CorpEffect::InstallIceAnywhere)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Install ice")),
+                    ..Offer::new(Key("Install ice"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "degree_mill",
+        &Definition {
+            steal_shuffle: Some((2, "Shuffle 2 installed cards into the stack")),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dedicated_neural_net",
+        &Definition {
+            triggers: &[on(Event::FirstHqSuccess, Effect::Psi(None))],
+            psi: Some(&crate::psi::Psi::new(
+                Key("Access"),
+                Key("Corp chooses the HQ cards"),
+                &[],
+                &[Effect::Corp(CorpEffect::GrantHqSelection)],
+            )),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "brain_rewiring",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::PayToBottomGrip { draw: 1 }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "personality_profiles",
+        &Definition {
+            triggers: &[
+                when(Event::HeapProgramInstalled, random_grip),
+                when(Event::SearchedStack, random_grip),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "better_citizen_program",
+        &Definition {
+            reactions: &[Reaction::when(Event::FirstRunOrBreaker, |f| !f.used())],
+            triggers: &[
+                on(Event::FirstRunOrBreaker, Effect::MarkUsed),
+                when(Event::FirstRunOrBreaker, |_| {
+                    Decision::Choose(Choice {
+                        side: Corp,
+                        prompt: Prompt::Message(Key("Give 1 tag")),
+                        yes: Branch::new(Label::Answer, |g| g.queue(&[Effect::Tag(1)])),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "standoff",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::AlternateTrash {
+                    side: Side::Runner,
+                    reward: 5,
+                    draw: 1,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mandatory_seed_replacement",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::Corp(CorpEffect::SwapIce(None)))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reeducation",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::Corp(CorpEffect::CycleToBottom))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "successful_field_test",
+        &Definition {
+            order_rule: Some(&Rule::Install(Install {
+                repeat: true,
+                prompt: "Install",
+                decline: Some("Done"),
+                price: crate::orders::InstallPrice::Free,
+                ..Install::DEFAULT
+            })),
+            triggers: &[on(Event::Scored, order(Orders::InstallFrom(Origin::Hand)))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "new_construction",
+        &Definition {
+            modifiers: &[Modifier::InstallFaceup],
+            order_rule: Some(&Rule::Install(Install {
+                new_remote: true,
+                prompt: "New remote",
+                filter: Filter::Root,
+                purpose: false,
+                after: Some(|f| (f.source_advancement >= 5).then_some(Benefit::RezFree)),
+                ..Install::DEFAULT
+            })),
+            triggers: &[on(
+                Event::Advanced,
+                order(Orders::InstallFrom(Origin::Hand)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rebranding_team",
+        &Definition {
+            modifiers: &[Modifier::AssetSubtype("advertisement")],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_future_perfect",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            psi: Some(&crate::psi::Psi::new(
+                Key("Steal"),
+                Key("Can’t steal"),
+                &[],
+                &[Effect::Corp(CorpEffect::PreventSteal)],
+            )),
+            triggers: &[on(Event::AccessedUninstalled, Effect::Psi(None))],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "advanced_concept_hopper",
         &Definition {
@@ -876,10 +1115,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Scored, counters::<1>)],
             reactions: &[Reaction::fixed(Event::Scored)],
-            timing: Timing {
-                smart_stop: Some(|w| w.name == "approach-server"),
-                ..Timing::DEFAULT
-            },
+            timing: Timing::END_RUN,
             abilities: &[
                 action(Cost::Agenda(1), &[Effect::Corp(CorpEffect::EndRun)], |_| {
                     Offer::new(Key("End the run"))
@@ -932,8 +1168,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         "project_beale",
         &Definition {
             scoring: Some(&Scoring {
-                active: |_, n| n > 0,
                 points: |printed, n| printed + n,
+                legacy_stolen_active: true,
                 overadvance: Some(2),
                 ..Scoring::DEFAULT
             }),
@@ -1065,7 +1301,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "market_research",
         &Definition {
-            scoring: Some(&Scoring::COUNTER_BONUS),
+            scoring: Some(&Scoring::CORP_COUNTER_BONUS),
             triggers: &[when(Event::Scored, |c| {
                 if c.stats.tags > 0 {
                     counters::<1>(c)
@@ -1098,7 +1334,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "domestic_sleepers",
         &Definition {
-            scoring: Some(&Scoring::COUNTER_BONUS),
+            scoring: Some(&Scoring::CORP_COUNTER_BONUS),
             triggers: &[when(Event::Activated, counters::<1>)],
             abilities: &[action(
                 Cost::Click(3),
@@ -1441,4 +1677,23 @@ fn sales(g: &mut dyn Actions) -> crate::behavior::Result {
 
 fn daylight(g: &mut dyn Actions) -> crate::behavior::Result {
     g.add_agenda_counters(Corp, i16::from(g.context().stats.bad_pub))
+}
+
+pub(crate) const fn beta_test<const COUNT: u8>() -> Definition {
+    use crate::orders::{Benefit, Build, Filter, Install, InstallPrice, Rule};
+    Definition {
+        order_rule: Some(&Rule::Install(Install {
+            filter: Filter::Ice,
+            price: InstallPrice::Free,
+            after: Some(|_| Some(Benefit::RezFree)),
+            ..Install::DEFAULT
+        })),
+        triggers: const {
+            &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::Build(Build::OfferTop(COUNT))),
+            )]
+        },
+        ..Definition::EMPTY
+    }
 }

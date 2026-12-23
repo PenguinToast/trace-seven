@@ -40,6 +40,7 @@ impl Price {
 pub(crate) fn sources<'a>(
     g: &'a Game,
     site: &'a crate::Server,
+    basic: bool,
 ) -> impl Iterator<Item = (crate::PrintId, Price)> + 'a {
     let identity = &g.corp.identity;
     let identity_fees = definition(identity.id)
@@ -59,29 +60,78 @@ pub(crate) fn sources<'a>(
             (credits > 0 && !g.suppressed(identity.uid))
                 .then_some((identity.id, Price { credits, clicks: 0 }))
         });
-    identity_fees.chain(
-        site.root
-            .iter()
-            .filter(|p| p.rezzed && !g.suppressed(p.uid))
-            .filter_map(|p| {
-                let mut price = Price::default();
-                for modifier in definition(p.id)?.modifiers {
-                    if let Modifier::RunTollPerPower { credits, clicks } = modifier {
-                        price.add(Price {
-                            credits: p.power.saturating_mul(*credits),
-                            clicks: u8::try_from(p.power)
-                                .unwrap_or(u8::MAX)
-                                .saturating_mul(*clicks),
-                        });
-                    }
+    let current = g.current(Side::Corp).and_then(|p| {
+        let mut price = Price::default();
+        for &m in definition(p.id)?.modifiers {
+            match m {
+                Modifier::FirstBasicRunClicks(n) if basic && !g.runner_state.basic_run => {
+                    price.clicks = n;
                 }
-                (!price.free()).then_some((p.id, price))
-            }),
-    )
+                Modifier::FirstRunnerTurnRunTax(n)
+                    if g.active == Side::Runner && g.ran.is_empty() =>
+                {
+                    price.credits = n;
+                }
+                _ => {}
+            }
+        }
+        (!price.free()).then_some((p.id, price))
+    });
+    identity_fees
+        .chain(
+            site.root
+                .iter()
+                .filter(|p| p.rezzed && !g.suppressed(p.uid))
+                .filter_map(|p| {
+                    let mut price = Price::default();
+                    for modifier in definition(p.id)?.modifiers {
+                        if let Modifier::CreditRunToll(credits) = modifier {
+                            price.credits = price.credits.saturating_add(*credits);
+                        }
+                        if let Modifier::ClickRunToll(clicks) = modifier {
+                            price.clicks = price.clicks.saturating_add(*clicks);
+                        }
+                        if let Modifier::RunTollPerPower { credits, clicks } = modifier {
+                            price.add(Price {
+                                credits: p.power.saturating_mul(*credits),
+                                clicks: u8::try_from(p.power)
+                                    .unwrap_or(u8::MAX)
+                                    .saturating_mul(*clicks),
+                            });
+                        }
+                    }
+                    (!price.free()).then_some((p.id, price))
+                }),
+        )
+        .chain(current)
+}
+
+pub(crate) fn restricted(g: &Game, site: &crate::Server) -> bool {
+    if g.ran.is_empty()
+        && !central(&site.id)
+        && g.corp_sources().any(|p| {
+            definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::FirstRunCentralOnly))
+        })
+    {
+        return true;
+    }
+    site.root.iter().any(|p| {
+        p.rezzed
+            && !g.suppressed(p.uid)
+            && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::NoRunHere))
+    })
 }
 
 pub(crate) fn quote(g: &Game, site: &crate::Server) -> Price {
-    sources(g, site).fold(Price::default(), |mut total, (_, price)| {
+    total(g, site, false)
+}
+
+pub(crate) fn basic(g: &Game, site: &crate::Server) -> Price {
+    total(g, site, true)
+}
+
+fn total(g: &Game, site: &crate::Server, basic: bool) -> Price {
+    sources(g, site, basic).fold(Price::default(), |mut total, (_, price)| {
         total.add(price);
         total
     })

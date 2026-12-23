@@ -77,7 +77,7 @@ impl Game {
             return Ok(());
         }
         let p = match side {
-            Corp => self.active_source(uid),
+            Corp => self.active_source(uid, Event::TurnStarted),
             Side::Runner => self.piece(uid),
         }
         .ok_or("Missing trigger source")?;
@@ -119,12 +119,32 @@ impl Game {
         Ok(())
     }
 
+    pub(crate) fn trigger_attacked_roots(&mut self, event: Event) -> Result<()> {
+        let sources = self
+            .run
+            .as_ref()
+            .and_then(|r| self.server(&r.server))
+            .into_iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed && self.matches_trigger(p, event))
+            .map(|p| p.uid)
+            .collect();
+        self.order_triggers(event, sources, Vec::new())
+    }
+
     pub(crate) fn trigger_rezzed_roots(&mut self, event: Event) -> Result<()> {
         let sources: Vec<_> = self
             .servers
             .iter()
             .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed && self.matches_trigger(p, event))
+            .filter(|p| {
+                p.rezzed
+                    || (event == Event::TurnEnded
+                        && p.faceup
+                        && p.id.card().kind == crate::Kind::Agenda)
+            })
+            .chain(self.hand_observers(event))
+            .filter(|p| self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
         if sources.len() > 1
@@ -135,6 +155,7 @@ impl Game {
         {
             self.queue.push(Task::Triggers {
                 event,
+                subject: None,
                 sources,
                 offered: None,
                 observers: Vec::new(),
@@ -162,6 +183,25 @@ impl Game {
         let mut observers = Vec::new();
         // Intrinsic trash abilities precede the active sources. A card
         // retaining an ordinary observer on itself follows those sources.
+        let installed = self
+            .servers
+            .iter()
+            .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid));
+        let (origin, content) = if let Some(site) = installed {
+            (
+                Some(site.id.as_str()),
+                site.root.iter().any(|p| p.uid == uid && p.host.is_none()),
+            )
+        } else if self.corp.hand.iter().any(|p| p.uid == uid) {
+            (Some("hq"), true)
+        } else if self.corp.deck.iter().any(|p| p.uid == uid) {
+            (Some("rd"), true)
+        } else if self.corp.discard.iter().any(|p| p.uid == uid) {
+            (Some("archives"), false)
+        } else {
+            (None, false)
+        };
+        let local = origin.and_then(|id| self.server(id));
         let departing = self.piece(uid).filter(|p| p.rezzed);
         if departing.is_some_and(|p| self.matches_trigger(p, TrashedRezzedByRunner)) {
             sources.push(uid);
@@ -188,6 +228,15 @@ impl Game {
                 FirstInstalledCorpTrash
             } else if first_interference && self.matches_trigger(card, FirstInterference) {
                 FirstInterference
+            } else if local.is_some_and(|s| s.root.iter().any(|p| p.uid == card.uid))
+                && self.matches_trigger(card, RunnerTrashedHere)
+            {
+                RunnerTrashedHere
+            } else if content
+                && local.is_some_and(|s| s.root.iter().any(|p| p.uid == card.uid))
+                && self.matches_trigger(card, RunnerTrashedContentHere)
+            {
+                RunnerTrashedContentHere
             } else if self.matches_trigger(card, CorpCardTrashedByRunner) {
                 CorpCardTrashedByRunner
             } else {
@@ -198,6 +247,23 @@ impl Game {
             }
             sources.push(card.uid);
         }
+        if content && let (Some(site), Some(run)) = (origin, self.run.as_ref()) {
+            for (_, source) in run.persistent_trash.iter().filter(|(id, _)| id == site) {
+                if self
+                    .piece(*source)
+                    .is_some_and(|p| self.matches_trigger(p, RunnerTrashedContentHere))
+                {
+                    sources.push(*source);
+                    observers.push((*source, RunnerTrashedContentHere));
+                }
+            }
+        }
+        if let Some(site) = installed
+            && departing.is_some_and(|p| self.matches_trigger(p, RunnerTrashedContentHere))
+            && let Some(run) = self.run.as_mut()
+        {
+            run.persistent_trash.push((site.id.clone(), uid));
+        }
         match &sources[..] {
             [] => (),
             [source] => self.trigger(
@@ -206,6 +272,7 @@ impl Game {
             )?,
             _ => self.queue.push(Task::Triggers {
                 event: CorpCardTrashedByRunner,
+                subject: None,
                 sources,
                 offered: None,
                 observers,
@@ -214,15 +281,23 @@ impl Game {
         Ok(())
     }
 
+    fn hand_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
+        self.corp.hand.iter().filter(move |p| {
+            crate::definition(p.id).is_some_and(|d| d.hand_events.contains(&event))
+        })
+    }
+
     pub(super) fn corp_start_sources(&self) -> impl Iterator<Item = &Piece> {
         std::iter::once(&self.corp.identity)
             .chain(
                 self.servers
                     .iter()
                     .flat_map(|s| s.root.iter().chain(&s.ice))
-                    .filter(|p| p.rezzed),
+                    .filter(|p| p.rezzed || installed_start(p)),
             )
             .chain(self.corp_scored_observers())
+            .chain(self.archive_observers(Event::TurnStarted))
+            .chain(self.hand_observers(Event::TurnStarted))
             .filter(|p| self.matches_trigger(p, Event::TurnStarted))
     }
 
@@ -236,7 +311,7 @@ impl Game {
             self.runner
                 .scored
                 .iter()
-                .filter(|p| p.score_active(Side::Runner)),
+                .filter(|p| p.score_active(Side::Runner, self.pool_version)),
         )
     }
 
@@ -250,12 +325,14 @@ impl Game {
             .flat_map(|s| &s.root)
             .filter(|p| p.rezzed)
             .chain(self.corp_scored_observers())
+            .chain(self.current(Corp))
             .filter(|p| self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
         if !sources.is_empty() {
             self.queue.push(Task::Triggers {
                 event,
+                subject: None,
                 sources,
                 offered: None,
                 observers: Vec::new(),
@@ -263,26 +340,60 @@ impl Game {
         }
     }
 
-    fn active_source(&self, uid: Uid) -> Option<&Piece> {
+    pub(crate) fn archive_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
+        self.corp.discard.iter().filter(move |p| {
+            crate::definition(p.id).is_some_and(|d| d.archives_event == Some(event))
+        })
+    }
+
+    fn active_source(&self, uid: Uid, event: Event) -> Option<&Piece> {
         self.piece(uid).filter(|p| {
             p.uid == self.corp.identity.uid
                 || p.rezzed
+                || (installed_start(p) && self.installed().any(|q| q.uid == p.uid))
                 || (p.faceup
                     && p.id.card().kind == crate::Kind::Agenda
                     && self.installed().any(|q| q.uid == p.uid))
+                || self.current(Corp).is_some_and(|c| c.uid == uid)
+                || self.lockdown().is_some_and(|c| c.uid == uid)
+                || (p.host.is_some() && p.faceup && p.id.card().kind == crate::Kind::Operation)
+                || self.hand_observers(event).any(|q| q.uid == uid)
+                || (crate::definition(p.id).is_some_and(|d| d.archives_event == Some(event))
+                    && self.corp.discard.iter().any(|q| q.uid == uid))
                 || self.corp.scored.iter().any(|agenda| agenda.uid == uid)
-                || (p.score_active(Side::Runner) && self.runner.scored.iter().any(|a| a.uid == uid))
+                || (p.score_active(Side::Runner, self.pool_version)
+                    && self.runner.scored.iter().any(|a| a.uid == uid))
         })
     }
 
     pub(super) fn order_triggers(
         &mut self,
         event: Event,
+        sources: Vec<Uid>,
+        observers: Vec<(Uid, Event)>,
+    ) -> Result<()> {
+        self.order_triggers_on(event, None, sources, observers)
+    }
+
+    /// Keep the triggering copy bound across manual ordering and save/restore.
+    pub(super) fn order_triggers_on(
+        &mut self,
+        event: Event,
+        subject: Option<Uid>,
         mut sources: Vec<Uid>,
         observers: Vec<(Uid, Event)>,
     ) -> Result<()> {
         if event != Event::CorpCardTrashedByRunner {
-            sources.retain(|uid| self.active_source(*uid).is_some());
+            // A delayed subroutine is independent of whether its ice is
+            // still rezzed. Other sources must remain active to take part.
+            sources.retain(|uid| {
+                matches!(
+                    matched(event, *uid, &observers),
+                    Event::DelayedSuccess | Event::NextEncounterUnbroken
+                ) || self
+                    .active_source(*uid, matched(event, *uid, &observers))
+                    .is_some()
+            });
         }
         if sources.is_empty() {
             return Ok(());
@@ -328,6 +439,7 @@ impl Game {
                 );
                 self.queue.push(Task::Triggers {
                     event,
+                    subject,
                     sources,
                     offered: None,
                     observers,
@@ -336,11 +448,12 @@ impl Game {
             if event == Event::TurnStarted {
                 self.note_turn_trigger(Corp, first, false)?;
             }
-            return self.trigger(first, effect);
+            return self.trigger_on(first, effect, subject);
         }
         let first = ready[0];
         self.queue.push(Task::Triggers {
             event,
+            subject,
             offered,
             sources,
             observers,
@@ -379,6 +492,7 @@ impl Game {
     pub(super) fn select_trigger(&mut self, event: Event, uid: Uid) -> Result<()> {
         let Some(Task::Triggers {
             event: pending,
+            subject,
             sources,
             observers,
             offered,
@@ -399,10 +513,11 @@ impl Game {
             .ok_or("Unknown ability source")?;
         sources.remove(index);
         let effect = matched(event, uid, observers);
+        let subject = *subject;
         if event == Event::TurnStarted {
             self.note_turn_trigger(Corp, uid, true)?;
         }
-        self.trigger(uid, effect)
+        self.trigger_on(uid, effect, subject)
     }
 }
 
@@ -411,6 +526,13 @@ fn matched(event: Event, uid: Uid, observers: &[(Uid, Event)]) -> Event {
         .iter()
         .find(|(source, _)| *source == uid)
         .map_or(event, |(_, matched)| *matched)
+}
+
+fn installed_start(p: &Piece) -> bool {
+    crate::definition(p.id).is_some_and(|d| {
+        d.modifiers
+            .contains(&trace7_cards::Modifier::InstalledTurnStart)
+    })
 }
 
 #[cfg(test)]

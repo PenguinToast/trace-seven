@@ -4,18 +4,90 @@ use super::{Ability, Action, Cost, Game, INVALID, Result, Runner, Uid, active};
 use crate::{eligibility, pay};
 
 fn ability(g: &Game, uid: Uid, index: usize) -> Option<&'static Ability> {
-    let p = paid_sources(g).find(|p| p.uid == uid)?;
+    let p = paid_sources(g).find(|p| p.uid == uid && !g.paid_source_disabled(p))?;
     eligibility::paid(g, p, index)
 }
 
 fn price(a: &Ability) -> Option<i16> {
+    if a.swap_target().is_some() || a.rehost_price().is_some() {
+        return None;
+    }
     match a.cost {
         Cost::Pay(cost) | Cost::TrashAndPay(cost) if cost > 0 => Some(cost),
         _ => None,
     }
 }
 
+impl Game {
+    pub(crate) fn avoidable_for_credits(&self, source: Uid, unit: i16) -> u8 {
+        let remaining = self.runner_state.tag_windows.last().map_or(0, |&(_, n)| n);
+        (pay::ability(self, source) / unit).clamp(0, i16::from(remaining)) as u8
+    }
+
+    pub(crate) fn removable_for_credits(&self, source: Uid) -> u8 {
+        let budget = pay::ability(self, source);
+        budget.clamp(0, i16::from(self.runner.tags)) as u8
+    }
+}
+
 pub fn ability_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
+    if let Some(super::Pending::BoardTarget { source }) = g.runner_pending
+        && matches!(
+            super::targets::rule(g, source)?.action,
+            trace7_cards::selection::BoardAction::BuyTrash
+        )
+        && let Action::Runner(super::Choice::Pick(uid)) = *action
+    {
+        return g
+            .trash_cost(g.piece(uid)?)
+            .filter(|n| *n > 0)
+            .map(|n| (source, n));
+    }
+    if let Some(super::Pending::Protection(offer)) = &g.runner_pending {
+        return offer.price(g, action);
+    }
+    if *action == Action::Answer(true)
+        && let Some(prompt) = g.prompt
+        && let crate::Effect::OfferRevealDraw { target, price } = prompt.effect
+        && g.corp.hand.iter().any(|p| p.uid == target)
+    {
+        return Some((prompt.source, price));
+    }
+    if let Some(prompt) = g.prompt
+        && let crate::Effect::ChooseTags(trace7_cards::selection::TagOffer::PayToAvoid(unit)) =
+            prompt.effect
+        && let Action::Runner(super::Choice::Amount(n)) = *action
+    {
+        return (n > 0).then_some((prompt.source, n * unit));
+    }
+    if let Some(prompt) = g.prompt
+        && matches!(
+            prompt.effect,
+            crate::Effect::ChooseTags(trace7_cards::selection::TagOffer::PayToRemove)
+                | crate::Effect::ReplaceBreach(trace7_cards::selection::Instead::PayToDrain)
+        )
+        && let Action::Runner(super::Choice::Amount(n)) = *action
+    {
+        return (n > 0).then_some((prompt.source, n));
+    }
+    if let (
+        Some(
+            super::Pending::MoveHost {
+                source,
+                price: Some(price),
+                ..
+            }
+            | super::Pending::MoveProgram {
+                source,
+                swap_cost: Some(price),
+                ..
+            },
+        ),
+        Action::Runner(super::Choice::Pick(_)),
+    ) = (&g.runner_pending, action)
+    {
+        return Some((*source, *price));
+    }
     if let (
         Some(super::Pending::BuyPower { source, .. }),
         Action::Runner(super::Choice::Amount(n)),
@@ -43,13 +115,60 @@ fn paid_sources(g: &Game) -> impl Iterator<Item = &crate::Piece> {
 }
 
 pub fn paid_abilities(g: &Game, out: &mut Vec<Action>) {
-    for p in paid_sources(g) {
+    for p in paid_sources(g).filter(|p| !g.paid_source_disabled(p)) {
         eligibility::offer(g, p, out);
+        crate::run::granted::offers(g, p, out);
     }
 }
 
 pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let a = ability(g, uid, index).ok_or(INVALID)?;
+    resolve_bound(g, uid, index, a)
+}
+
+pub(crate) fn resolve_bound(
+    g: &mut Game,
+    uid: Uid,
+    index: usize,
+    a: &'static Ability,
+) -> Result<()> {
+    if let Some(discount) = a.release_discount() {
+        return super::holding::pay_host(g, uid, discount);
+    }
+    if let Some((cost, amount)) = a.central_access_target() {
+        return super::interrupt(
+            g,
+            super::Pending::CentralAccess {
+                source: uid,
+                amount,
+                cost,
+            },
+        );
+    }
+    if let Some(price) = a.rehost_price() {
+        return super::interrupt(
+            g,
+            super::Pending::MoveHost {
+                source: uid,
+                program: uid,
+                optional: false,
+                price: Some(price),
+            },
+        );
+    }
+    if let Some(filter) = a.swap_target() {
+        let Cost::Pay(amount) = a.cost else {
+            return Err(INVALID);
+        };
+        return super::interrupt(
+            g,
+            super::Pending::MoveProgram {
+                source: uid,
+                filter,
+                swap_cost: Some(amount),
+            },
+        );
+    }
     if a.requirement == Some(trace7_cards::ability::Requirement::ProgramTrade)
         && !g.trashed_program()
     {
@@ -83,6 +202,14 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             let p = g.detach(uid)?;
             g.runner.removed.push(p);
         }
+        Cost::TrashAndPay(0)
+            if a.run_boost_target()
+                || super::targets::rule(g, uid).is_some_and(|r| r.action.preselect()) =>
+        {
+            // Choices are locked in before the source leaves the rig.
+            return g.effects(Runner, uid, a.effects());
+        }
+        Cost::TrashAndPay(0) if a.shuffles_held() => return super::holding::release(g, uid),
         Cost::TrashAndPay(_) => {
             // Capture hosted amounts before the cost clears the source.
             // The effect still resolves after any cost reactions.
@@ -101,7 +228,7 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         // The transfer is committed when the Runner has picked a trojan.
         Cost::Power(_)
             if a.requirement == Some(trace7_cards::ability::Requirement::RehostTrojan) => {}
-        Cost::Power(n) => g.piece_mut(uid).ok_or(INVALID)?.spend_power(n)?,
+        Cost::Power(n) => g.spend_power(uid, n)?,
         Cost::Pay(_) => {}
         _ => return Err(INVALID),
     }

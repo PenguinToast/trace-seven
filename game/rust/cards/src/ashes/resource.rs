@@ -25,6 +25,17 @@ const fn companion_credits(spend: CompanionSpend) -> Modifier {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "cybertrooper_talut",
+        &Definition {
+            modifiers: &[Modifier::Link(1)],
+            reactions: &[Reaction::fixed(Event::NonAiBreakerInstalled)],
+            triggers: &[crate::on_subject(Event::NonAiBreakerInstalled, |uid| {
+                Effect::TurnStrength(uid, 2)
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "daily_casts",
         &Definition {
             reactions: &[crate::shared::campaign_order::<CASTS_PAYOUT, 0>()],

@@ -8,12 +8,14 @@ mod commands;
 mod matches;
 pub(super) use matches::import::import_cli;
 mod opponent;
+mod outbound;
 mod peer;
 mod pointers;
 mod pool;
 mod puzzles;
 mod receipts;
 mod registry;
+mod releases;
 mod reports;
 mod rooms;
 #[cfg(test)]
@@ -26,10 +28,10 @@ use crate::{
 use bytes::Bytes;
 use pool::Pool;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     collections::HashMap,
-    env, fs, io,
+    env, io,
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -67,6 +69,7 @@ struct Reply {
     headers: Vec<(String, String)>,
     body: Value,
     changed: Option<String>,
+    changes: Vec<cluster::Change>,
 }
 
 // Keep the socket identity out of all serializable response types.
@@ -118,6 +121,10 @@ fn plain(s: &str, max: usize, multiline: bool) -> bool {
         })
 }
 
+fn hosted() -> bool {
+    env::var_os("PUBLIC_ORIGIN").is_some_and(|v| !v.is_empty())
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -132,56 +139,11 @@ struct State {
     games: Pool,
     cluster: Option<cluster::Cluster>,
     public: bool,
+    public_origins: Vec<String>,
     requests: Mutex<Budget>,
     refreshes: Mutex<Budget>,
     pointers: Mutex<Budget>,
     hello: Value,
-}
-
-fn greeting() -> io::Result<Value> {
-    let manifest: Value = serde_json::from_slice(&fs::read("public/manifest.json")?)?;
-    let version = manifest["version"]
-        .as_str()
-        .ok_or_else(|| io::Error::other("Missing browser version"))?;
-    let release = env::var("GAME_RELEASE_NUMBER").unwrap_or_default();
-    let release = if release.trim().is_empty() {
-        0
-    } else {
-        release
-            .trim()
-            .parse::<u64>()
-            .ok()
-            .filter(|n| *n <= 9_007_199_254_740_991)
-            .ok_or_else(|| io::Error::other("Invalid GAME_RELEASE_NUMBER"))?
-    };
-    let commit = env::var("GAME_COMMIT_SHA").unwrap_or_default();
-    if !commit.is_empty()
-        && (commit.len() != 40
-            || !commit
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
-    {
-        return Err(io::Error::other("Invalid GAME_COMMIT_SHA"));
-    }
-    let version = if commit.is_empty() {
-        version.to_owned()
-    } else {
-        let schema = manifest["replaySchema"]
-            .as_u64()
-            .ok_or_else(|| io::Error::other("Missing replay schema"))?;
-        format!("last-address/{schema}-{commit}")
-    };
-    let catalog: Vec<Value> = serde_json::from_slice(&fs::read("server/releaseNotes.json")?)?;
-    let notes = catalog
-        .last()
-        .ok_or_else(|| io::Error::other("Missing release notes"))?;
-    Ok(json!({
-        "hello": version, "heistEdition":trace7_heist::EDITION, "role":"player", "livePointers":true,
-        "release": {
-            "live":{"number":release, "commit":commit,"notes":{"title":notes["title"],"changes":notes["changes"]}},
-            "earlier":[], "started":now(), "browser":manifest["browser"]
-        }
-    }))
 }
 
 // The trusted listener length-delimits its own metadata separately from
@@ -204,36 +166,24 @@ impl State {
     }
 
     async fn http(&self, id: u32, bytes: &[u8]) {
-        let (Some((req, body)), Ok(mut db)) = (decode(bytes), self.accounts.acquire().await) else {
+        let (Some((req, body)), Ok(db)) = (decode(bytes), self.accounts.acquire().await) else {
             self.app.finish_account(
                 id,
                 Bytes::from_static(b"[503,[]]\n{\"error\":\"Account service unavailable.\"}"),
             );
             return;
         };
-        let reply = account::http(&mut db, &req, body).await;
-        // In replicated games the account listener also receives this
-        // process's account commits, even if the HTTP caller disconnected.
-        if let Some(owner) = reply.changed
-            && self.cluster.is_none()
-        {
-            if req.client.access.operation.as_deref() == Some("profile") {
-                // Tip claims return only {claimed:true}. Other devices still
-                // need the new save revision, never the original tip data.
-                let version = match reply.body.get("version").and_then(Value::as_i64) {
-                    Some(version) => Some(version),
-                    None => db
-                        .query_one("SELECT version FROM accounts WHERE owner=$1", &[&owner])
-                        .await
-                        .and_then(|row| row.try_get::<_, i32>(0))
-                        .ok()
-                        .map(i64::from),
-                };
-                if let Some(version) = version {
-                    registry::profile(self, &owner, version);
-                }
-            } else {
-                registry::changed(self, &owner);
+        let reply = account::http(db, &req, body).await;
+        // A cluster listener handles our own commits as well as remote ones.
+        // Without a listener, dispatch here after commit, even if the request
+        // was disconnected. Each recipient rechecks grants and its session.
+        if self.cluster.is_none() {
+            if let Some(owner) = reply.changed {
+                let profile = req.client.access.operation.as_deref() == Some("profile");
+                registry::account(self, &owner, profile);
+            }
+            for change in reply.changes {
+                registry::remote(self, change);
             }
         }
         let mut data = serde_json::to_vec(&(reply.status, reply.headers)).unwrap();
@@ -253,14 +203,15 @@ pub(crate) async fn run(
     sockets: Arc<Sockets>,
     mut frames: mpsc::Receiver<Frame>,
     ready: oneshot::Sender<()>,
+    public_origins: Vec<String>,
 ) -> io::Result<()> {
-    account::validate_config()?;
-    if env::var_os("PUBLIC_ORIGIN").is_some_and(|v| !v.is_empty()) {
+    account::validate_config(&public_origins)?;
+    if !public_origins.is_empty() {
         return Err(io::Error::other(
             "The native backend currently supports local play only",
         ));
     }
-    let lease = initialize().await.map_err(io::Error::other)?;
+    let mut lease = initialize().await.map_err(io::Error::other)?;
     install_key(&lease).await?;
     let (cluster, notices) = if env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
         let (cluster, notices) = cluster::Cluster::open(&lease).await?;
@@ -292,15 +243,18 @@ pub(crate) async fn run(
     let state = Arc::new(State {
         sockets,
         app,
-        hello: greeting()?,
+        hello: releases::greeting(cluster.is_some().then_some(&mut lease)).await?,
         accounts: Pool::new(4),
         games: Pool::new(8),
         cluster,
-        public: env::var_os("PUBLIC_ORIGIN").is_some_and(|v| !v.is_empty()),
+        public: !public_origins.is_empty(),
+        public_origins,
         requests: Mutex::new(Budget::new(120, 10)),
         refreshes: Mutex::new(Budget::new(12, 1)),
         pointers: Mutex::new(Budget::new(20, 12)),
     });
+    let mail = account::mail::reports::start();
+    let _retention = matches::retention::start(state.clone());
     let mut jobs = JoinSet::new();
     let mut inboxes = HashMap::<u32, Inbox>::new();
     let _ = ready.send(());
@@ -368,6 +322,9 @@ pub(crate) async fn run(
     }
     while let Some(result) = jobs.join_next().await {
         result?;
+    }
+    if let Some(worker) = mail {
+        worker.close().await;
     }
     Ok(())
 }

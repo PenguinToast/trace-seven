@@ -21,8 +21,12 @@ pub enum Cost {
     Trash,
     Credits(i16),
     TrashAndCredits(i16),
+    /// Prevention is mandatory. Pay a flat fee to retain the source.
+    PayToKeep(i16),
     Power,
     TrashAndMill,
+    TrashAndGrip,
+    TrashAndReset,
     TrashInstalled,
 }
 

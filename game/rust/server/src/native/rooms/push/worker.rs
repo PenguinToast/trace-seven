@@ -27,13 +27,7 @@ pub(super) fn translated(locale: &str) -> Option<&'static str> {
 }
 
 pub(super) fn start(subject: String) -> io::Result<JoinHandle<()>> {
-    let http = reqwest::Client::builder()
-        .https_only(true)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|_| io::Error::other("Could not initialize push transport."))?;
+    let http = crate::native::outbound::https(Duration::from_secs(10))?;
     Ok(tokio::spawn(async move {
         loop {
             if let Ok(db) = trace7_database::native::connect().await {

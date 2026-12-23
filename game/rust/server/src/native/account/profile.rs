@@ -447,14 +447,6 @@ pub(super) async fn save(
             &[&account.owner, &data, &version, &share],
         )
         .await?;
-        if changed_portrait {
-            notify(
-                tx,
-                "game",
-                &json!({"portraitOwner":account.owner}).to_string(),
-            )
-            .await?;
-        }
         notify(tx, "account", &format!("profile:{}", account.owner)).await?;
         changed = Some(account.owner.clone());
     }
@@ -472,6 +464,9 @@ pub(super) async fn save(
         }
         reply(200, body)
     };
+    if changed_portrait {
+        game_change(tx, &mut response, json!({"portraitOwner":account.owner})).await?;
+    }
     response.changed = changed;
     Ok(response)
 }

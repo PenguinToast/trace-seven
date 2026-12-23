@@ -324,12 +324,17 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
       const rows = relations[name]
       // Each measured schema holds only the paired game in this relation.
       const result = await table.db.query(`SELECT count(*) AS n, sum(octet_length(frame)) AS bytes,
+        pg_relation_size('${rows}') AS heap, max(octet_length(frame)) AS largest,
+        count(*) FILTER (WHERE octet_length(frame) > 1980) AS large,
         pg_table_size('${rows}') AS storage, pg_indexes_size('${rows}') AS indexes,
         pg_total_relation_size('${rows}') AS total FROM ${rows} WHERE id=$1`, [table.id])
       assert.equal(Number(result.rows[0].n), moves + 2)
       bytes[name].push(Number(result.rows[0].bytes))
-      const { storage, indexes, total } = result.rows[0]
-      physical[name].push({ table: Number(storage), indexes: Number(indexes), total: Number(total) })
+      const { heap, storage, indexes, total, largest, large } = result.rows[0]
+      physical[name].push({
+        heap: Number(heap), table: Number(storage), indexes: Number(indexes), total: Number(total),
+        largest: Number(largest), above1980: Number(large),
+      })
       reads[name].push({ ...resume, ...await archives(table, name, [...expected, facts(table)], revision) })
       table.disconnect()
     }

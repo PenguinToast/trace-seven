@@ -259,6 +259,9 @@ fn runner_payment_and_strength_use_only_disclosed_run_values() {
 fn activated_modes_and_hosted_breaks_have_independent_requirements() {
     let mut game = runner();
     let crew = install(&mut game, "arruaceiras_crew", 0);
+    let tool = install(&mut game, "botulus", 0);
+    let boat = install(&mut game, "endurance", 0);
+    game.rig.last_mut().unwrap().power = 1;
     game.apply(Action::Run("hq".into())).unwrap();
     let mut v = json!({
         "turn":game.turn,"side":"runner","decision":"runner","active":"runner","phase":"encounter-ice","window":"encounter-ice",
@@ -266,8 +269,8 @@ fn activated_modes_and_hosted_breaks_have_independent_requirements() {
         "runner":{"credits":1},
         "run":{"server":"hq","position":1,"ice":"wall","phase":"encounter-ice","credits":0},
         "servers":[{"id":"hq","ice":[{"id":"palisade","uid":"wall","rezzed":true,"strength":2,
-            "subs":[{"broken":false,"fired":false}],"hosted":[{"uid":"tool","id":"botulus"}]}]}],
-        "rig":[{"uid":crew,"id":"arruaceiras_crew"},{"uid":"boat","id":"endurance","counters":{"power":1}}],
+            "subs":[{"broken":false,"fired":false}],"hosted":[{"uid":tool,"id":"botulus"}]}]}],
+        "rig":[{"uid":crew,"id":"arruaceiras_crew"},{"uid":boat,"id":"endurance","counters":{"power":1}}],
         "actions":[{"card":crew,"kind":"ability","abilityMode":"weaken"}]
     });
     let hints = explain(&v, &game).unwrap();
@@ -277,7 +280,7 @@ fn activated_modes_and_hosted_breaks_have_independent_requirements() {
         hints[&crew][0]["reason"],
         amount("Requires ice with strength {0} or less.", 0)
     );
-    for (slot, cost) in [("tool", 1), ("boat", 2)] {
+    for (slot, cost) in [(&tool, 1), (&boat, 2)] {
         let blocked = &hints[slot][0];
         assert_eq!(blocked["encounterBreak"], "wall");
         assert_eq!(blocked["reason"]["args"]["0"]["args"]["n"], cost);

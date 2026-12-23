@@ -9,6 +9,37 @@ fn inspect_rd(_: &crate::behavior::Context) -> crate::behavior::Decision {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "editorial_division_ad_nihilum",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "R&D search",
+                crate::limits::Usage::Source,
+            )],
+            order_rule: Some(&crate::orders::Rule::FindAndReveal {
+                prompt: "Reveal a card",
+                shuffle_only: false,
+                eligible: |card| {
+                    card.kind != trace7_catalog::Kind::Agenda
+                        && ["black ops", "gray ops", "liability"]
+                            .iter()
+                            .any(|name| card.has_subtype(name))
+                },
+            }),
+            triggers: &[crate::behavior::when(Event::FirstBadPublicity, |_| {
+                use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Search R&D?")),
+                    yes: Branch::new(Label::Answer, |g| {
+                        g.queue(&[selection(Selection::SearchMatching)])
+                    }),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "hiram_0mission_svensson_shadow_of_the_past",
         &Definition {
             triggers: &[

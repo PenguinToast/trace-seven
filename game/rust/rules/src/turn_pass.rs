@@ -49,11 +49,98 @@ enum Offer {
     EmptyRd,
 }
 
+/// The Runner may pass a paid installation at Corp start. A compulsory
+/// draw alone does not renew the same offer before the first action. Keep
+/// physical targets and counters in the checkpoint, never a rendered menu.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ResponsePass {
+    abilities: Vec<(u64, usize)>,
+    targets: Vec<(u64, [i16; 5])>,
+    active_corp: Vec<u64>,
+    hq_after_draw: usize,
+    grip: usize,
+    stack: usize,
+    credits: [i16; 2],
+    core: u8,
+    tags: u8,
+    waived: bool,
+}
+
+impl ResponsePass {
+    fn quote(g: &Game, actions: &[Action], before_draw: bool) -> Option<Self> {
+        if g.active != Corp || !g.revealed.is_empty() || g.scored_this_turn {
+            return None;
+        }
+        let mut abilities = Vec::new();
+        for action in actions {
+            match *action {
+                Action::Ability { uid, index } => {
+                    if !priority::smart_ability(g, uid, index, "response") {
+                        continue;
+                    }
+                    let card = g.piece(uid)?;
+                    // Only carry install opportunities with fully tracked targets.
+                    definition(card.id)?.heap_install?;
+                    abilities.push((card.handle, index));
+                }
+                Action::Continue | Action::Encounter(crate::run::Choice::Pump { .. }) => (),
+                _ => return None,
+            }
+        }
+        if abilities.is_empty() {
+            return None;
+        }
+        abilities.sort_unstable();
+        let mut targets = crate::runner::active(g)
+            .chain(
+                g.runner
+                    .discard
+                    .iter()
+                    .filter(|p| p.id.card().kind == crate::Kind::Program),
+            )
+            .map(|p| (p.handle, counters(p)))
+            .collect::<Vec<_>>();
+        targets.sort_unstable();
+        let mut active_corp = g.corp_sources().map(|p| p.handle).collect::<Vec<_>>();
+        active_corp.sort_unstable();
+        Some(Self {
+            abilities,
+            targets,
+            active_corp,
+            hq_after_draw: g.corp.hand.len() + usize::from(before_draw),
+            grip: g.runner.hand.len(),
+            stack: g.runner.deck.len(),
+            credits: [g.corp.credits, g.runner.credits],
+            core: g.runner.core,
+            tags: g.runner.tags,
+            waived: g.trashed_program(),
+        })
+    }
+}
+
 fn counters(p: &Piece) -> [i16; 5] {
     [p.advancement, p.agenda, p.credits, p.power, p.virus]
 }
 
 impl Game {
+    pub(crate) fn remember_response(&mut self) {
+        if self.side == Runner
+            && self.active == Corp
+            && matches!(self.phase, Phase::Start | Phase::Response)
+        {
+            let mut offers = Vec::new();
+            self.paid(Runner, &mut offers);
+            self.response_pass =
+                ResponsePass::quote(self, &offers, self.phase == Phase::Start).map(Box::new);
+        }
+    }
+
+    pub(crate) fn covered_response(&self, offers: &[Action]) -> bool {
+        self.response_pass
+            .as_deref()
+            .is_some_and(|prior| ResponsePass::quote(self, offers, false).as_ref() == Some(prior))
+    }
+
     fn start_offers(&self) -> Option<Vec<Action>> {
         if self.phase != Phase::Start
             || self.winner.is_some()

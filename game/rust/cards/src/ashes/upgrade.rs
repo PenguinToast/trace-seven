@@ -4,6 +4,56 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "letheia_nisei",
+        &Definition {
+            prompt_alias: Some("Letheia Nisei"),
+            run_notes: crate::run::RunNotes {
+                first_approach: Some("Psi game on first approach"),
+                ..crate::run::RunNotes::STANDARD
+            },
+            triggers: &[
+                on(Event::FirstApproachHere, Effect::Psi(None)),
+                when(Event::WonApproachContest, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Key(
+                            "Send the Runner back outside this server? They can jack out or approach again.",
+                        )),
+                        yes: Branch::new(
+                            Label::AnswerWith(crate::ability::Text::Source("Trash {0}")),
+                            |g| {
+                                g.queue(&[
+                                    Effect::TrashSelf,
+                                    Effect::RedirectOutside(crate::ice::Outside::Same),
+                                    Effect::OfferJackOut { named: true },
+                                ])
+                            },
+                        ),
+                        no: Branch::new(Label::AnswerWith(Key("Keep upgrade")), |_| Ok(())),
+                    })
+                }),
+            ],
+            psi: Some(&crate::psi::Psi::new(
+                Key("Continue toward the server"),
+                crate::ability::Text::Alias("Corp may trash {0} to send the Runner back outside"),
+                &[],
+                &[Effect::Resolve(Event::WonApproachContest)],
+            )),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ganked",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[on(
+                Event::AccessedOutsideArchives,
+                selection(Selection::EncounterLocalIce),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "tranquility_home_grid",
         &Definition {
             modifiers: &[Modifier::RemoteOnly],

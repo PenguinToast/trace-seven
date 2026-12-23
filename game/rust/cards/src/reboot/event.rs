@@ -1,8 +1,180 @@
 use crate::behavior::{Count, Decision, when};
-use crate::selection::ToGrip;
+use crate::selection::{RunnerPile, ToGrip};
 use crate::shared::prelude::*;
 
+fn lose_credit(g: &mut dyn crate::behavior::Actions) -> crate::behavior::Result {
+    g.lose_credits(Side::Corp, 1);
+    Ok(())
+}
+
 pub(super) const CARDS: crate::Definitions = &[
+    (
+        "reboot_for_the_laughs",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Hq,
+                ..Run::ANY
+            })],
+            modifiers: &[Modifier::FreeAccessTrash { first_hq: true }],
+            triggers: &[crate::on(Event::ScoreFromHeap, Effect::RecoverSelf)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_smashing_spree",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| g.create_events("reboot_demolition_run", 3))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_connect_the_dots",
+        &Definition {
+            play: &[
+                Effect::Draw(1),
+                Effect::StartRun(Run {
+                    target: Target::Rd,
+                    ..Run::ANY
+                }),
+            ],
+            triggers: &[
+                on(Event::ScoreFromHeap, Effect::RecoverSelf),
+                when(Event::OwnRunEnded, |_| {
+                    Decision::Apply(|g| g.gain(Side::Runner, g.context().rd_accessed))
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_company_mixer",
+        &Definition {
+            play: &[
+                Effect::Draw(1),
+                Effect::RunnerPile(RunnerPile::BottomAndDraw),
+            ],
+            triggers: &[on(Event::ScoreFromHeap, Effect::RecoverSelf)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_stolen_contacts",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| g.create_events("easy_mark", 3))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_blue_monday",
+        &Definition {
+            triggers: &[
+                when(Event::Played, |_| {
+                    Decision::Apply(|g| {
+                        g.lose_credits(Side::Runner, g.context().stats.runner_credits);
+                        g.gain(Side::Runner, 3)
+                    })
+                }),
+                on(Event::BrokeAtStartFromHeap, Effect::RecoverSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_repurpose",
+        &Definition {
+            requires: &[Condition::TrashInstalledCards(3)],
+            pay_extra: &[Effect::RunnerPile(RunnerPile::TrashAsCost(3))],
+            play: &[Effect::Draw(7)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_fuzzing",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| g.create_events("tinkering", 3))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_downsizing",
+        &Definition {
+            triggers: &[
+                when(Event::Advanced, |_| Decision::Apply(lose_credit)),
+                when(Event::Purged, |_| Decision::Apply(lose_credit)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_bad_seed",
+        &Definition {
+            play: &[Effect::Gain(4), Effect::RunnerPile(RunnerPile::VirusOnCorp)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_futureproofing",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                target: Target::HqOrRd,
+                ..Run::ANY
+            })],
+            reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.successful_run())],
+            triggers: &[when(Event::OwnRunEnded, |_| {
+                Decision::Apply(|g| {
+                    let reverse = trace7_catalog::id("reboot_epiph4ny")
+                        .map_err(|_| "Missing Epiph4ny print")?;
+                    g.queue(&[Effect::InstallReverse(reverse)])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_power_to_the_people",
+        &Definition {
+            requires: &[Condition::FirstAction],
+            play: &[Effect::DelayUntilTurnEnd],
+            triggers: &[on(Event::DelayedAgendaAccess, Effect::Gain(9))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_freelance_coding_contract",
+        &Definition {
+            play: &[
+                Effect::RunnerPile(RunnerPile::TrashPrograms { limit: 5, gain: 2 }),
+                Effect::Gain(2),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_satellite_uplink",
+        &Definition {
+            play: &[Effect::RunnerPile(RunnerPile::ExposeMany(3))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_blackmail",
+        &Definition {
+            requires: &[Condition::BadPublicity],
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                ice_rez_limit: Some(1),
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     ("reboot_build_script", &super::refill::<2, 2>()),
     (
         "reboot_express_delivery",

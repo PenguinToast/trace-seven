@@ -2,6 +2,22 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "chromatophores",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                before_encounter: true,
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            modifiers: &[
+                Modifier::HostIce,
+                Modifier::HostGrantsSubtype(Class::Barrier),
+                Modifier::HostGrantsSubtype(Class::CodeGate),
+                Modifier::HostGrantsSubtype(Class::Sentry),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "hantu",
         &Definition {
             breaker: Some(breaker(Class::Sentry, 0, Pump::Virus(2))),

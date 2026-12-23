@@ -36,12 +36,16 @@ fn main() {
                     sql.push_str(&ddl[part]);
                 }
             }
-            if !matches!(name, "matchSummaryFunctions" | "installMatchSummary") {
-                writeln!(out, "pub const {name}: &str = {sql:?};").unwrap();
-            }
+            writeln!(out, "pub const {name}: &str = {sql:?};").unwrap();
             ddl.insert(name.to_owned(), sql);
         }
     }
+
+    println!("cargo:rerun-if-changed=native.sql");
+    let native = fs::read_to_string("native.sql")
+        .unwrap()
+        .replace("\r\n", "\n");
+    writeln!(out, "pub const NATIVE: &str = {native:?};").unwrap();
 
     let init = source("initialize");
     let migrations = init
@@ -52,6 +56,7 @@ fn main() {
         .unwrap()
         .0;
     out.push_str("pub const MIGRATIONS: &[(&[&str], i32)] = &[\n");
+    let mut online = Vec::new();
     for step in migrations.split("{ sql: ").skip(1) {
         let (parts, clause) = step.split_once(',').unwrap();
         let minimum: i32 = clause
@@ -63,6 +68,11 @@ fn main() {
             .unwrap()
             .parse()
             .unwrap();
+        online.push(clause.contains("online: true"));
+        // Seeds are implemented in Rust, not evaluated from source at runtime.
+        // Fail the build if a new hook appears without a corresponding port.
+        let version = online.len();
+        assert_eq!(clause.contains("seed:"), matches!(version, 12 | 23 | 24));
         let names = parts.replace(" + ", ", ");
         writeln!(out, "(&[{names}], {minimum}),").unwrap();
     }
@@ -70,7 +80,25 @@ fn main() {
         migrations.matches("minimumRuntime:").count(),
         migrations.matches("{ sql: ").count()
     );
-    out.push_str("];\n");
+    out.push_str("(&[NATIVE], 1),\n];\n");
+
+    // The first Rust owner migration follows the frozen original ledger.
+    assert_eq!(
+        online.len(),
+        25,
+        "review new migration numbers before shipping"
+    );
+    online.push(true);
+    writeln!(out, "pub const ONLINE: &[bool] = &{online:?};").unwrap();
+
+    // Keep every inherited role / PUBLIC check from the owner initializer.
+    // Only the runtime itself is allowed to be the session login.
+    let input = source("runtimeRole");
+    let role = literal(&input);
+    let owner_check = "rolname IN (current_user, session_user)";
+    assert_eq!(role.matches(owner_check).count(), 1);
+    let role = role.replace(owner_check, &format!("($2::boolean AND {owner_check})"));
+    writeln!(out, "pub const CHECK_ROLE: &str = {role:?};").unwrap();
 
     let grants = literal(init.split_once("async function runtimeGrants(").unwrap().1);
     writeln!(out, "pub const GRANTS: &str = {grants:?};").unwrap();

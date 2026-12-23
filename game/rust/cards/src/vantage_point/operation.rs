@@ -30,6 +30,29 @@ fn reward<const GAIN: i16, const CHANGE: i16>(label: &'static str) -> Branch {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "retirement_plan",
+        &Definition {
+            play: &[order(Orders::InstallFrom(Origin::Archives))],
+            order_rule: Some(&Rule::Install(Install {
+                filter: Filter::ExceptUpgrade,
+                focus: false,
+                optional: false,
+                quote: true,
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "realloc",
+        &Definition {
+            play: &[Effect::Corp(CorpEffect::Batch(
+                crate::orders::Batch::DerezIceForCost(2),
+            ))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "flood_the_market",
         &Definition {
             triggers: &[when(Event::Played, |_| {

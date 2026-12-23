@@ -1,6 +1,8 @@
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Price, Prompt, when};
 use crate::shared::prelude::*;
 
+const AVOID_TAG: i16 = 8;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "government_subsidy",
@@ -28,6 +30,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "neurospike",
         &Definition {
+            ai: &[Hint::DamagePerPointScored],
             warning: Some(Warning::NoScoredPoints),
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|game| {
@@ -54,12 +57,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "public_trail",
         &Definition {
+            ai: &[Hint::TagUnlessPay(AVOID_TAG)],
             requires: &[Condition::SuccessfulLastTurn],
             triggers: &[when(Event::Played, |_| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Number("Avoid {0} tag?", 1)),
-                    yes: Branch::new(Label::Pay, |_| Ok(())).paying(Price::credits(8)),
+                    yes: Branch::new(Label::Pay, |_| Ok(())).paying(Price::credits(AVOID_TAG)),
                     no: Branch::new(Label::TakeTags(1), |game| game.tag(1)),
                 })
             })],

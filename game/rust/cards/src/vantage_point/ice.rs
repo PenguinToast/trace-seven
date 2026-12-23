@@ -4,6 +4,77 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "ezam",
+        &Definition {
+            abilities: &[crate::ability::Ability::swap_ice(|_| Offer {
+                badge: crate::ability::Badge::Verb(Key("Swap")),
+                cue: Some("move"),
+                ..Offer::new(Key("Swap with another piece of ice"))
+            })],
+            ice: Some(ice(&[
+                Resolve(&[order(Orders::OfferBottom { inspect: true })]),
+                Strengthen(1),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lethe",
+        &Definition {
+            triggers: &[
+                on(Event::IceBypassed, Effect::Tag(1)),
+                on(Event::FullBreak, Effect::Tag(1)),
+            ],
+            order_rule: Some(&crate::orders::Rule::Target(
+                crate::selection::Target::RETURN_TO_GRIP,
+            )),
+            ice: Some(ice(&[
+                Resolve(&[order(Orders::RecycleToRd)]),
+                Resolve(&[selection(Selection::Installed { margin: 0 })]),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "event_horizon",
+        &Definition {
+            timing: crate::eligibility::Timing::END_RUN,
+            abilities: &[crate::ice::TRASH_TO_END_LOCAL_RUN],
+            ice: Some(ice(&[
+                PayOr {
+                    credits: 3,
+                    penalty: Penalty::TrashProgram,
+                },
+                pay_end(3),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "knowledge_seeker",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::DeferredOrder),
+            triggers: &[when(Event::EncounterEnded, |state| {
+                if state.viruses >= 3 {
+                    Decision::Apply(|g| {
+                        g.queue(&[Effect::Corp(CorpEffect::Purge), Effect::DerezSelf])
+                    })
+                } else {
+                    Decision::Done
+                }
+            })],
+            ice: Some(ice(&[
+                Resolve(&[Effect::AddVirus(1)]),
+                Resolve(&[Effect::OrderRd {
+                    side: Side::Corp,
+                    count: 4,
+                }]),
+                EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "tocsin",
         &Definition {
             order_rule: Some(&crate::orders::Rule::SearchSubtypes(&["barrier", "sentry"])),

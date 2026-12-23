@@ -11,16 +11,34 @@ pub(crate) fn terms(g: &Game, source: Uid) -> &'static Install {
         .unwrap_or(&Install::DEFAULT)
 }
 
+fn fee(g: &Game, spec: &Install, server: &str, full: i16) -> i16 {
+    let price = spec.price.fee(full);
+    if g.pool_version >= 6
+        && matches!(
+            spec.price,
+            cards::orders::InstallPrice::WaiveCredits | cards::orders::InstallPrice::Split(_)
+        )
+    {
+        price.max(g.designated_install_tax(server))
+    } else {
+        price
+    }
+}
+
 fn sites<'a>(
     g: &'a Game,
     spec: &'static Install,
     p: &'a Piece,
-) -> impl Iterator<Item = (&'a str, i16)> + 'a {
+) -> impl Iterator<Item = (std::borrow::Cow<'a, str>, i16)> + 'a {
     g.install_destinations(p)
-        .filter(move |(id, cost)| g.affordable_site(id, spec.price.fee(*cost)))
+        .filter(|(id, _)| !spec.unprotected || g.server(id).is_none_or(|s| s.ice.is_empty()))
+        .filter(move |(id, cost)| g.affordable_site(p.id, id, fee(g, spec, id, *cost)))
+        .filter(|(id, _)| !matches!(spec.filter, Filter::CentralIce) || run::central(id))
         .filter(|(id, _)| !spec.remote || !run::central(id))
+        .filter(|(id, _)| !spec.new_remote || *id == "new")
         .filter(move |(id, _)| {
-            !spec.except_attacked || g.run.as_ref().is_none_or(|r| *id != r.server)
+            !(spec.except_attacked || spec.except_attacked_root && p.id.card().kind != Kind::Ice)
+                || g.run.as_ref().is_none_or(|r| *id != r.server)
         })
 }
 
@@ -28,14 +46,18 @@ pub(crate) fn eligible(g: &Game, spec: &'static Install, p: &Piece) -> bool {
     let card = p.id.card();
     let allowed = match spec.filter {
         Filter::Any => true,
+        Filter::Asset => card.kind == Kind::Asset,
+        Filter::Agenda => card.kind == Kind::Agenda,
         Filter::NonAgenda => card.kind != Kind::Agenda,
+        Filter::ExceptUpgrade => card.kind != Kind::Upgrade,
         Filter::Facedown => !p.faceup,
-        Filter::Ice => card.kind == Kind::Ice,
+        Filter::Ice | Filter::CentralIce => card.kind == Kind::Ice,
         Filter::AssetOrUpgrade => matches!(card.kind, Kind::Asset | Kind::Upgrade),
         Filter::Barrier => card.kind == Kind::Ice && card.has_subtype("barrier"),
         Filter::Root => card.kind != Kind::Ice,
     };
-    allowed && sites(g, spec, p).next().is_some()
+    // Search and reveal precede checking the restricted destinations.
+    allowed && (matches!(spec.filter, Filter::CentralIce) || sites(g, spec, p).next().is_some())
 }
 
 pub(crate) fn can_search(g: &Game, spec: &'static Install) -> bool {
@@ -49,9 +71,12 @@ pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Actio
         Hand => out.extend(g.corp.hand.iter().filter_map(pick)),
         Archives => out.extend(g.corp.discard.iter().filter_map(pick)),
         HandOrArchives => out.extend(g.corp.hand.iter().chain(&g.corp.discard).filter_map(pick)),
-        Top(n) => out.extend(g.corp.deck.iter().take(n.into()).filter_map(pick)),
-        Deck | Search => {
-            let mut cards = g.corp.deck.iter().collect::<Vec<_>>();
+        Top(_) | Deck | Search => {
+            let limit = match origin {
+                Top(n) => n.into(),
+                _ => g.corp.deck.len(),
+            };
+            let mut cards = g.corp.deck.iter().take(limit).collect::<Vec<_>>();
             cards.sort_by_key(|p| p.id.name());
             out.extend(cards.into_iter().filter_map(pick));
         }
@@ -67,27 +92,39 @@ pub(super) fn destinations(g: &Game, source: Uid, uid: Uid, out: &mut Vec<Action
     if let Some(p) = g.piece(uid) {
         out.extend(sites(g, spec, p).map(|(server, cost)| Action::Install {
             uid,
-            server: Some(server.to_owned()),
-            cost: spec.price.quote(cost),
+            server: Some(server.to_string()),
+            cost: spec.price.quote(cost).max(fee(g, spec, &server, cost)),
         }));
     }
 }
 
-pub(super) fn choose(g: &mut Game, source: Uid, uid: Uid, origin: Origin) -> Result<()> {
+pub(in crate::corp_extra) fn choose(
+    g: &mut Game,
+    source: Uid,
+    uid: Uid,
+    origin: Origin,
+) -> Result<()> {
     if terms(g, source).reveal {
         let id = g.piece(uid).ok_or("Missing revealed card")?.id;
-        g.revealed.push(id);
+        g.reveal_by_corp(id);
     }
     if origin == Score {
         let p = g.take_scored(crate::Side::Runner, uid)?;
         g.corp.resolving.push(p);
     }
-    if origin == Search {
+    if origin == Search || (origin == Deck && terms(g, source).reveal) {
         let p = g.take(uid)?;
         g.corp.resolving.push(p);
     }
     if matches!(origin, Deck | Search) {
         g.shuffle(Corp);
+    }
+    let spec = terms(g, source);
+    if spec.repeat {
+        g.effects(Corp, source, &[rule(InstallFrom(origin))])?;
+    }
+    if spec.new_remote {
+        return install_at(g, source, uid, "new".to_owned());
     }
     ask(g, uid, DestinationFor { source })
 }
@@ -112,11 +149,11 @@ pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool
         && let Some(base) = price
         && let cost = (base - allowance).max(0)
         && g.rez_minimum(id, cost)
-            .is_ok_and(|minimum| minimum <= g.corp.credits)
+            .is_ok_and(|minimum| minimum <= g.rez_funds(target))
     {
         g.begin_rez(target, cost)
     } else {
-        g.revealed.push(id);
+        g.reveal_by_corp(id);
         Ok(())
     }
 }
@@ -139,12 +176,36 @@ pub(in crate::corp_extra) fn install_at(
     if let cards::orders::InstallPrice::Split(discount) = spec.price {
         return g.install_and_rez(target, server, cost, discount);
     }
-    let fee = spec.price.fee(cost);
-    if spec.reveal {
+    let fee = fee(g, spec, &server, cost);
+    if spec.faceup {
+        g.install_faceup(target, server, fee)
+    } else if spec.reveal {
         g.install_revealed(target, server, fee)
     } else {
         g.install_corp(target, server, fee)
     }
+}
+
+pub(super) fn advance_and_lock(
+    g: &mut Game,
+    source: Uid,
+    target: Uid,
+    count: i16,
+    this_turn_only: bool,
+) -> Result<()> {
+    if !installed(g).any(|p| p.uid == target) {
+        return Ok(());
+    }
+    let declaration = g
+        .piece(source)
+        .filter(|p| p.id.card().kind == Kind::Operation)
+        .map(crate::Source::from);
+    g.locked_until_corp.push(crate::InstallLock {
+        target,
+        declaration,
+        this_turn_only,
+    });
+    g.place_advancement(target, count)
 }
 
 pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
@@ -162,8 +223,17 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
         return Ok(());
     };
     match then(Installed {
+        source_advancement: g.piece(source).map_or(0, |p| p.advancement),
         tags: g.runner.tags,
     }) {
+        Some(Benefit::RezAndRemoveCopies) => {
+            let price = g.discounted_rez_cost(p, 0);
+            g.queue
+                .push(crate::effects::Task::RemoveArchiveCopies(target));
+            if let Some(cost) = price {
+                g.begin_rez(target, cost)?;
+            }
+        }
         Some(Benefit::WaiveRezCredits) if !p.rezzed && g.rez_restriction(p.id).is_none() => {
             if g.rez_cost(target).is_some() {
                 ask(g, target, OfferRez)?;
@@ -173,7 +243,7 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
         }
         Some(Benefit::RezFree) if !p.rezzed => {
             if p.id.card().kind == Kind::Agenda || g.rez_restriction(p.id).is_some() {
-                g.revealed.push(p.id);
+                g.reveal_by_corp(p.id);
             } else {
                 g.rez(target, 0)?
             }
@@ -181,8 +251,12 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
         Some(Benefit::OfferTagForAdvancement) if g.runner.tags > 0 => {
             ask(g, source, AdvanceForTag { target })?
         }
+        Some(Benefit::AdvanceAndLockUntilCorp(count)) => {
+            advance_and_lock(g, source, target, count, false)?;
+        }
+        Some(Benefit::Attach) => crate::corp_extra::conditions::attach(g, source, target)?,
         Some(Benefit::PreventScore) => g.piece_mut(target).unwrap().cannot_score = Some(g.serial),
-        Some(Benefit::Advance(n)) => g.piece_mut(target).unwrap().advancement += n,
+        Some(Benefit::Advance(n)) => g.place_advancement(target, n)?,
         _ => {}
     }
     Ok(())

@@ -19,6 +19,11 @@ pub trait BreakTarget {
     fn marked(&self) -> bool;
     fn protects_host_server(&self) -> bool;
     fn on_host(&self) -> bool;
+    fn hosts(&self, subtype: &str) -> bool;
+    fn printed_cost(&self) -> i16;
+    fn virus_counters(&self) -> i16;
+    fn subroutine_count(&self) -> usize;
+    fn subtype_count(&self) -> usize;
     fn broke_other_ice(&self) -> bool;
 }
 
@@ -37,20 +42,32 @@ pub struct BypassLimit {
 #[derive(Clone, Copy, Debug)]
 pub struct RunNotes {
     pub automatic: Option<BypassAt>,
+    pub first_approach: Option<&'static str>,
+    pub first_matching_break: Option<crate::Class>,
     pub bypasses: &'static [BypassLimit],
     pub server_prompt: &'static str,
+    /// A preceding effect reveals information before a server can be chosen.
+    pub deferred_target: bool,
+    pub instead: Option<crate::selection::Instead>,
+    /// A run can remember an installed source even if it is trashed along the way.
+    pub retain_source: bool,
     pub redirect: Option<&'static Redirect>,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub enum BypassAt {
-    FirstEncounter,
+    First(u16),
     Innermost,
 }
 
 impl RunNotes {
     pub const STANDARD: Self = Self {
         automatic: None,
+        first_approach: None,
+        first_matching_break: None,
+        deferred_target: false,
+        instead: None,
+        retain_source: false,
         bypasses: &[],
         server_prompt: "Choose a server to run",
         redirect: None,
@@ -64,10 +81,17 @@ impl RunNotes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Run {
     pub target: Target,
+    /// Once this server is reached, redirect the success and breach together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub success_server: Option<Central>,
     /// Cards currently installed in the attacked root have no abilities.
     #[serde(default)]
     pub suppress_root: bool,
     pub rez_tax: i16,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub add_printed_rez: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ice_rez_limit: Option<u8>,
     pub credits: i16,
     pub draw_on_success: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,6 +100,8 @@ pub struct Run {
     pub store_on_success: i16,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub power_on_fire: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_first_subroutine: bool,
     #[serde(default)]
     pub gain_after_success: i16,
     #[serde(default)]
@@ -89,13 +115,17 @@ pub struct Run {
 impl Run {
     pub const ANY: Self = Self {
         target: Target::Any,
+        success_server: None,
         suppress_root: false,
         rez_tax: 0,
+        add_printed_rez: false,
+        ice_rez_limit: None,
         credits: 0,
         draw_on_success: 0,
         store_on_success: 0,
         follow_up: None,
         power_on_fire: false,
+        stop_first_subroutine: false,
         gain_after_success: 0,
         gain_after: 0,
         gain_after_per_passed: 0,
@@ -142,6 +172,17 @@ pub enum Central {
     Rd,
 }
 
+/// Breaches replaced by a source other than the initiating run card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AlternativeBreach {
+    Install(Central),
+    Payout,
+    Position(u8),
+    ReturnArchive,
+    GainFirstChosen(i16),
+    DrawFirstChosen(u8),
+}
+
 impl Central {
     pub fn id(self) -> &'static str {
         match self {
@@ -175,6 +216,7 @@ pub enum Redirect {
     },
     Optional {
         from: Central,
+        only_on_success: bool,
         stealth: i16,
         prompt: &'static str,
         choices: &'static [RedirectOption],

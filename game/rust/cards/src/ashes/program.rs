@@ -8,6 +8,51 @@ fn installed_now(p: &dyn crate::ice::Strength) -> Option<&'static str> {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "utae",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 0, 0, 1, 1)),
+            alternate_break: Some(crate::ice::Alternate {
+                class: Class::CodeGate,
+                credits: 1,
+                requires: |p| {
+                    (p.virtual_resources() < 3).then_some("Requires 3 installed virtual resources.")
+                },
+            }),
+            break_mode: Some(crate::ability::AbilityMode {
+                id: Some("virtual"),
+                order: Some(0),
+            }),
+            abilities: &[encounter(
+                Cost::Pay(1),
+                Encounter::PerRow(crate::ability::AdditionalCost::OncePerRun),
+                |_| Offer::new(Key("Break any number")),
+            )
+            .requires(Requirement::OncePerRunAtThreat {
+                minimum: 0,
+                label: "Break X code gate subroutines",
+            })
+            .mode("paid", 1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cordyceps",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Ice swap", Usage::Source)],
+            triggers: &[
+                on(Event::Installed, Effect::AddVirus(2)),
+                on(
+                    Event::SuccessfulCentral,
+                    Effect::Runner(RunnerEffect::SwapForVirus),
+                ),
+            ],
+            reactions: &[Reaction::when(Event::SuccessfulCentral, |f| {
+                !f.used() && f.viruses() > 0 && f.protecting_ice() > 0 && f.installed_ice() >= 2
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "pelangi",
         &Definition {
             turn_limits: &[TurnLimit::new("Add ice subtype", Usage::Source)],

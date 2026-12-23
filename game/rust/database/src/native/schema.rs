@@ -1,19 +1,20 @@
 //! Local owners install missing objects once. Running replicas consume the
 //! owner's migration ledger and grants without attempting privileged DDL.
 use super::{Failure::Message, Setup};
-use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tokio::time::sleep;
 use tokio_postgres::{Client, GenericClient, SimpleQueryMessage, Transaction};
+
+mod managed;
+pub(super) use managed::initialize_owner;
 
 #[allow(non_upper_case_globals)]
 mod sql {
     include!(concat!(env!("OUT_DIR"), "/schema.rs"));
 }
 
-const NATIVE: &str = include_str!("../../native.sql");
 const PERMISSIONS: &str =
-    "Run database/native.sql as the schema owner and grant game access to the native tables.";
+    "Run trace7-init as the schema owner to install the native tables and runtime grants.";
 
 async fn exists(db: &impl GenericClient, name: &str) -> Setup<bool> {
     Ok(db
@@ -39,7 +40,8 @@ pub(super) async fn pin(db: &Client) -> Setup<()> {
     if db
         .query_opt(
             "SELECT set_config('search_path', quote_ident(current_schema()), false)
-            WHERE current_schema() IS NOT NULL AND current_schema() NOT IN ('pg_catalog','information_schema')",
+            WHERE current_schema() IS NOT NULL AND current_schema() !~ '^pg_'
+              AND current_schema() <> 'information_schema'",
             &[],
         )
         .await?
@@ -70,7 +72,7 @@ const NATIVE_COLUMNS: &str = "
 
 // Only an empty database or a complete, persistent store is safe to migrate.
 // CREATE IF NOT EXISTS alone would silently replace one half of a restore.
-async fn store_exists(db: &Client, columns: &'static str) -> Setup<bool> {
+async fn store_exists(db: &impl GenericClient, columns: &'static str) -> Setup<bool> {
     let shape = format!(
         "WITH required(tab, col, ty, pk) AS (VALUES {columns}),
         expected AS (SELECT *, max(pk) OVER (PARTITION BY tab) AS arity FROM required)
@@ -119,10 +121,8 @@ pub(super) async fn local_replica(db: &mut Client) -> Setup<()> {
         "SELECT pg_advisory_lock(hashtextextended('native-bootstrap:' || current_schema(), 0))",
     )
     .await?;
-    if exists(db, "netrunner_migrations").await? {
-        return Err(Message("Local replicas require a standalone game schema."));
-    }
-    let installed = exists(db, "native_matches").await?;
+    let installed =
+        exists(db, "netrunner_migrations").await? || exists(db, "native_matches").await?;
     bootstrap(db, false, installed).await?;
     if !installed {
         lease(db, true).await?;
@@ -141,9 +141,41 @@ pub(super) async fn local_replica(db: &mut Client) -> Setup<()> {
 pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> Setup<()> {
     pin(db).await?;
     lease(db, replica).await?;
+    let managed = exists(db, "netrunner_migrations").await?;
+    if managed {
+        managed::verify_runtime(db).await?;
+    } else if public {
+        return Err(Message(
+            "Initialize the managed game database with trace7-init before starting the server.",
+        ));
+    }
+    let native = inspect(db, managed).await?;
+    if !managed && !replica {
+        let tx = db.transaction().await?;
+        install(&tx).await?;
+        tx.commit().await?;
+        upgrade_summaries(db, None).await?;
+    }
+    verify_storage(db).await?;
+    if !native {
+        if replica || managed {
+            return Err(Message(PERMISSIONS));
+        }
+        db.batch_execute(sql::NATIVE).await?;
+        if !store_exists(db, NATIVE_COLUMNS).await? {
+            return Err(Message(PERMISSIONS));
+        }
+        verify_native(db).await?;
+    }
+    Ok(())
+}
+
+// Reject an incomplete restore before running *any* DDL or generating a key.
+// A ledger predating version 24 can legitimately predate the signing table.
+async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<bool> {
     let legacy = store_exists(db, LEGACY_COLUMNS).await?;
     let matches = store_exists(db, NATIVE_COLUMNS).await?;
-    if matches && !legacy {
+    if (matches || requires_key) && !legacy {
         return Err(Message(
             "Restore native matches, steps and choice signing together.",
         ));
@@ -153,7 +185,7 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
     }
     if exists(db, "choice_signing").await? {
         verify_key(db).await?;
-    } else if matches || (legacy && column(db, "matches", "summary").await?) {
+    } else if requires_key || matches || (legacy && column(db, "matches", "summary").await?) {
         return Err(Message(
             "Restore the live choice signing key before starting the game.",
         ));
@@ -161,89 +193,11 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
     if legacy {
         summaries(db).await?;
     }
-    let managed = exists(db, "netrunner_migrations").await?;
-    if managed {
-        verify_history(db).await?;
-    } else if replica && (public || !matches) {
-        return Err(Message(
-            "Initialize the Netrunner schema before starting the game replica.",
-        ));
-    } else if !replica {
-        let tx = db.transaction().await?;
-        let initialized = public && legacy;
-        install(&tx, initialized).await?;
-        tx.commit().await?;
-        if !initialized {
-            upgrade_summaries(db).await?;
-        }
-    }
-    verify_storage(db).await?;
-    if !matches {
-        if replica || managed {
-            return Err(Message(PERMISSIONS));
-        }
-        db.batch_execute(NATIVE).await?;
-        if !store_exists(db, NATIVE_COLUMNS).await? {
-            return Err(Message(PERMISSIONS));
-        }
-        verify_native(db).await?;
-    }
-    Ok(())
+    Ok(matches)
 }
 
-async fn verify_history(db: &Client) -> Setup<()> {
-    let rows = db
-        .query(
-            "SELECT version,minimum_runtime,checksum FROM netrunner_migrations ORDER BY version",
-            &[],
-        )
-        .await?;
-    if rows.len() < sql::MIGRATIONS.len() {
-        return Err(Message(
-            "Initialize the Netrunner schema before starting the game replica.",
-        ));
-    }
-    let mut previous = 1;
-    for (i, row) in rows.iter().enumerate() {
-        let version: i32 = row.try_get(0)?;
-        let minimum: i32 = row.try_get(1)?;
-        if version != i as i32 + 1 || minimum < previous || minimum > version {
-            return Err(Message("Invalid Netrunner schema migration history."));
-        }
-        if let Some(&(parts, expected)) = sql::MIGRATIONS.get(i) {
-            let mut hash = Sha256::new();
-            for part in parts {
-                hash.update(part);
-            }
-            if expected != minimum || row.try_get::<_, &str>(2)? != format!("{:x}", hash.finalize())
-            {
-                return Err(Message(
-                    "Installed Netrunner migration differs from this release.",
-                ));
-            }
-        }
-        previous = minimum;
-    }
-    if previous as usize > sql::MIGRATIONS.len() {
-        return Err(Message(
-            "The installed Netrunner schema requires a newer game release.",
-        ));
-    }
-    let user: String = db.query_one("SELECT current_user", &[]).await?.try_get(0)?;
-    let ready: bool = db
-        .query_one(sql::GRANTS, &[&user, &sql::tables, &sql::permissions])
-        .await?
-        .try_get(0)?;
-    if !ready {
-        return Err(Message("Netrunner runtime database grants are incomplete."));
-    }
-    Ok(())
-}
-
-async fn install(db: &Transaction<'_>, initialized: bool) -> Setup<()> {
-    if !initialized {
-        db.batch_execute(sql::originalGameSchema).await?;
-    }
+async fn install(db: &Transaction<'_>) -> Setup<()> {
+    db.batch_execute(sql::originalGameSchema).await?;
     if !exists(db, "receipts_recent").await? {
         db.batch_execute(sql::storageUpgradeSchema).await?;
     }
@@ -251,31 +205,22 @@ async fn install(db: &Transaction<'_>, initialized: bool) -> Setup<()> {
         db.batch_execute(sql::reportPathSchema).await?;
     }
     if !exists(db, "puzzle_catalog").await? {
-        if initialized {
-            return Err(Message("Install the puzzle catalog as the database owner."));
-        }
         db.batch_execute(sql::puzzleCatalogSchema).await?;
-        db.execute(
-            "INSERT INTO puzzle_catalog(id, definition)
-            SELECT value->>'id', value FROM jsonb_array_elements($1::text::jsonb || $2::text::jsonb)
-            WITH ORDINALITY ORDER BY (value->>'difficulty')::numeric, ordinality
-            ON CONFLICT (id) DO NOTHING",
-            &[
-                &include_str!("../../../../puzzles/catalog.json"),
-                &include_str!("../../../../puzzles/expansion.json"),
-            ],
-        )
-        .await?;
+        seed_puzzles(db).await?;
     }
     if !exists(db, "player_rewards").await? {
-        if initialized {
-            return Err(Message("Install player rewards as the database owner."));
-        }
         db.batch_execute(sql::playerRewardsSchema).await?;
         super::rewards::seed(db).await?;
     }
-    if !initialized || !column(db, "accounts", "email").await? || !exists(db, "sessions").await? {
-        db.batch_execute(sql::accountSchema).await?;
+    db.batch_execute(sql::accountSchema).await?;
+    if !exists(db, "game_releases").await? {
+        db.batch_execute(sql::releaseSchema).await?;
+    }
+    if !column(db, "game_releases", "notes_id").await? {
+        db.batch_execute(sql::releaseHistorySchema).await?;
+    }
+    if !exists(db, "game_release_changes").await? {
+        db.batch_execute(sql::releaseChangesSchema).await?;
     }
     for (name, ddl) in [
         ("bug_reports", sql::bugReportSchema),
@@ -312,7 +257,22 @@ async fn install(db: &Transaction<'_>, initialized: bool) -> Setup<()> {
     Ok(())
 }
 
-async fn summaries(db: &Client) -> Setup<Option<bool>> {
+async fn seed_puzzles(db: &Transaction<'_>) -> Setup<()> {
+    db.execute(
+        "INSERT INTO puzzle_catalog(id, definition)
+            SELECT value->>'id', value FROM jsonb_array_elements($1::text::jsonb || $2::text::jsonb)
+            WITH ORDINALITY ORDER BY (value->>'difficulty')::numeric, ordinality
+            ON CONFLICT (id) DO NOTHING",
+        &[
+            &include_str!("../../../../puzzles/catalog.json"),
+            &include_str!("../../../../puzzles/expansion.json"),
+        ],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn summaries(db: &impl GenericClient) -> Setup<Option<bool>> {
     let row = db
         .query_opt(
             "SELECT attgenerated='s',
@@ -358,11 +318,22 @@ async fn step(db: &Client, statement: &str) -> Setup<u64> {
     unreachable!()
 }
 
-async fn upgrade_summaries(db: &Client) -> Setup<()> {
+async fn upgrade_summaries(db: &Client, quoted_role: Option<&str>) -> Setup<()> {
     match summaries(db).await? {
         Some(true) => return Ok(()),
         None => {
-            step(db, sql::matchSummarySchema).await?;
+            // Old writers need EXECUTE in the same transaction that publishes the trigger.
+            if let Some(role) = quoted_role {
+                let statement = format!(
+                    "{} GRANT EXECUTE ON FUNCTION
+                    match_summary_for(text,text,text,text), record_match_summary() TO {role}; {}",
+                    sql::matchSummaryFunctions,
+                    sql::installMatchSummary
+                );
+                step(db, &statement).await?;
+            } else {
+                step(db, sql::matchSummarySchema).await?;
+            }
         }
         _ => {}
     }
@@ -379,7 +350,7 @@ async fn upgrade_summaries(db: &Client) -> Setup<()> {
     Ok(())
 }
 
-async fn verify_key(db: &Client) -> Setup<()> {
+async fn verify_key(db: &impl GenericClient) -> Setup<()> {
     if db
         .query_opt(
             "SELECT 1 FROM choice_signing WHERE id AND octet_length(secret)=32",
@@ -395,7 +366,7 @@ async fn verify_key(db: &Client) -> Setup<()> {
     Ok(())
 }
 
-async fn verify_storage(db: &Client) -> Setup<()> {
+async fn verify_storage(db: &impl GenericClient) -> Setup<()> {
     db.batch_execute("SELECT id FROM puzzle_catalog LIMIT 0")
         .await?;
     verify_key(db).await?;
@@ -415,7 +386,7 @@ async fn verify_storage(db: &Client) -> Setup<()> {
     Ok(())
 }
 
-async fn verify_native(db: &Client) -> Setup<()> {
+async fn verify_native(db: &impl GenericClient) -> Setup<()> {
     let row = db
         .query_one(
             "SELECT bool_and(coalesce(has_table_privilege(to_regclass(tab), permission), false)),

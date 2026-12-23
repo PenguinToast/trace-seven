@@ -9,6 +9,12 @@ struct Context<'a> {
 }
 
 impl Facts for Context<'_> {
+    fn successful_last_turn(&self) -> bool {
+        self.game.successful_last_turn
+    }
+    fn faceup_points(&self) -> i16 {
+        self.game.faceup_points()
+    }
     fn successful_here_last_turn(&self) -> bool {
         self.game
             .successful_servers_last_turn
@@ -21,6 +27,9 @@ impl Facts for Context<'_> {
             })
     }
 
+    fn facedown_archive(&self) -> bool {
+        self.game.corp.discard.iter().any(|p| !p.faceup)
+    }
     fn has_hq_or_facedown_archive(&self) -> bool {
         !self.game.corp.hand.is_empty() || self.game.corp.discard.iter().any(|p| !p.faceup)
     }
@@ -29,6 +38,12 @@ impl Facts for Context<'_> {
         self.game.corp.hand.len() == self.game.hand_limit(crate::Side::Corp)
     }
 
+    fn lost_click_in_run_last_turn(&self) -> bool {
+        self.game
+            .runner_state
+            .lost_click_in_run
+            .is_some_and(|turn| turn.checked_add(1) == Some(self.game.serial))
+    }
     fn runner_clicks(&self) -> u8 {
         self.game.runner.clicks
     }
@@ -38,6 +53,14 @@ impl Facts for Context<'_> {
 
     fn credits(&self) -> i16 {
         self.source.credits
+    }
+
+    fn virus_program(&self) -> bool {
+        crate::runner::virus::programs(self.game).next().is_some()
+    }
+
+    fn local_viruses(&self) -> i16 {
+        self.source.virus
     }
 
     fn viruses(&self) -> i16 {
@@ -67,7 +90,11 @@ impl Facts for Context<'_> {
     }
 
     fn unused_memory(&self) -> i16 {
-        crate::runner::max_memory(self.game) - crate::runner::memory(self.game)
+        crate::runner::unused_memory(self.game)
+    }
+
+    fn installed_ice(&self) -> usize {
+        self.game.servers.iter().map(|s| s.ice.len()).sum()
     }
 
     fn protecting_ice(&self) -> usize {
@@ -102,8 +129,55 @@ impl Facts for Context<'_> {
             .any(|p| p.uid == self.source.uid)
     }
 
+    fn can_lower_to_zero(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .and_then(|r| r.ice)
+            .is_some_and(|ice| {
+                self.game
+                    .piece(ice)
+                    .and_then(|p| definition(p.id))
+                    .is_some_and(|d| !d.modifiers.contains(&trace7_cards::Modifier::CannotLower))
+                    && crate::run::strength(self.game, ice).is_some_and(|n| n > 0)
+            })
+    }
+
+    fn can_trade(&self) -> bool {
+        self.game
+            .rig_trade_targets(self.source.uid)
+            .next()
+            .is_some()
+    }
+
+    fn has_stack(&self) -> bool {
+        !self.game.runner.deck.is_empty()
+    }
+
+    fn incoming_tags(&self) -> u8 {
+        self.game
+            .runner_state
+            .tag_windows
+            .last()
+            .map_or(0, |&(_, remaining)| remaining)
+    }
+
+    fn bad_publicity(&self) -> u8 {
+        self.game.effective_bad_pub()
+    }
+
+    fn run_event(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .and_then(|r| self.game.piece(r.source?))
+            .is_some_and(|p| {
+                p.id.card().kind == crate::Kind::Event && p.id.card().has_subtype("run")
+            })
+    }
+
     fn tagged(&self) -> bool {
-        self.game.runner.tags > 0
+        self.game.is_tagged()
     }
 
     fn has_target(&self) -> bool {
@@ -121,6 +195,57 @@ impl Facts for Context<'_> {
             .iter()
             .chain(&self.game.runner.scored)
             .any(|p| p.uid != self.source.uid && p.id == self.source.id)
+    }
+
+    fn attacked_chosen_server(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| {
+            self.game
+                .chosen_servers
+                .iter()
+                .any(|(uid, site)| *uid == self.source.uid && *site == r.server)
+        })
+    }
+
+    fn unprotected_root(&self) -> bool {
+        self.game
+            .servers
+            .iter()
+            .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == self.source.uid))
+    }
+
+    fn can_shift_advancement(&self) -> bool {
+        // Only the private pick tests actual eligibility. A public order
+        // prompt may not disclose the type of an unrezzed target.
+        self.game
+            .servers
+            .iter()
+            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .filter(|p| (!p.rezzed && !p.faceup) || self.game.advanceable(p))
+            .any(|target| {
+                self.unprotected_root()
+                    || self
+                        .game
+                        .installed()
+                        .any(|from| from.advancement > 0 && from.uid != target.uid)
+            })
+    }
+
+    fn can_move_advancement(&self) -> bool {
+        let cards = || {
+            self.game
+                .servers
+                .iter()
+                .flat_map(|s| s.root.iter().chain(&s.ice))
+        };
+        cards().take(2).count() == 2 && cards().any(|p| p.advancement > 0)
+    }
+
+    fn other_rezzed_ice(&self) -> bool {
+        crate::corp_extra::other_ice(self.game).next().is_some()
+    }
+
+    fn may_score_installed(&self) -> bool {
+        self.game.may_score_installed(self.source)
     }
 
     fn has_unrezzed_ice(&self) -> bool {
@@ -150,11 +275,31 @@ impl Facts for Context<'_> {
             .is_some_and(|server| server.ice.iter().any(|p| Some(p.uid) == self.source.host))
     }
 
+    fn host_is_ice(&self) -> bool {
+        self.source.host.is_some_and(|host| {
+            self.game
+                .servers
+                .iter()
+                .flat_map(|s| &s.ice)
+                .any(|p| p.uid == host)
+        })
+    }
     fn host_rezzed(&self) -> bool {
         self.source
             .host
             .and_then(|uid| self.game.piece(uid))
             .is_some_and(|p| p.rezzed)
+    }
+
+    fn spent_recurring_credit(&self) -> bool {
+        self.game.refill_targets().next().is_some()
+    }
+    fn held_count(&self) -> usize {
+        self.game
+            .hosted
+            .iter()
+            .filter(|p| p.host == Some(self.source.uid))
+            .count()
     }
 
     fn has_hosted(&self) -> bool {
@@ -181,6 +326,10 @@ impl Facts for Context<'_> {
         self.game.run.as_ref().is_some_and(|r| r.server == id)
     }
 
+    fn rig_size(&self) -> usize {
+        self.game.rig.len()
+    }
+
     fn action_count(&self) -> usize {
         self.game.action_count()
     }
@@ -191,6 +340,13 @@ impl Facts for Context<'_> {
 
     fn runner_has_drawn(&self) -> bool {
         self.game.runner_state.draw_turn == Some(self.game.serial)
+    }
+
+    fn earned_this_action(&self) -> bool {
+        self.game
+            .runner_state
+            .action_income
+            .contains(&self.source.uid)
     }
 
     fn grip_size(&self) -> usize {
@@ -205,10 +361,22 @@ impl Facts for Context<'_> {
         self.source.advancement
     }
 
+    fn rewarded_empty_pool(&self) -> bool {
+        self.game.runner_state.empty_pool == Some(self.game.serial)
+    }
     fn agenda_op_credit(&self) -> bool {
         self.game.agenda_op_credit
     }
 
+    fn made_prediction(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.predictions.iter().any(|(uid, _)| *uid == self.source.uid))
+    }
+    fn rd_size(&self) -> usize {
+        self.game.corp.deck.len()
+    }
     fn hq_size(&self) -> usize {
         self.game.corp.hand.len()
     }
@@ -219,8 +387,41 @@ impl Facts for Context<'_> {
     fn threat(&self) -> i16 {
         self.game.stats().threat
     }
+    fn corp_ahead(&self) -> bool {
+        self.game.corp.points > self.game.runner.points
+    }
+    fn accessible_heap_len(&self) -> usize {
+        if self.game.heap_locked() {
+            0
+        } else {
+            self.game.runner.discard.len()
+        }
+    }
+    fn revealed_in_hand(&self) -> bool {
+        self.game.awaiting_cycle.contains(&self.source.handle)
+    }
+
+    fn expiring_install(&self) -> bool {
+        !self.game.runner_state.expiring_installs.is_empty()
+    }
+
+    fn ice_in_hq(&self) -> bool {
+        self.game
+            .corp
+            .hand
+            .iter()
+            .any(|p| p.id.card().kind == crate::Kind::Ice)
+    }
+
+    fn playable_from_heap(&self) -> bool {
+        crate::runner::heap_programs(self.game).any(|p| p.uid == self.source.uid)
+    }
+
     fn can_install_from_heap(&self) -> bool {
         crate::runner::heap_installable(self.game, self.source.uid)
+    }
+    fn access_count(&self) -> usize {
+        self.game.run.as_ref().map_or(0, |r| r.index)
     }
     fn accessed_this_turn(&self) -> bool {
         self.game.accessed_turn == Some(self.game.serial)
@@ -239,6 +440,35 @@ impl Facts for Context<'_> {
 
     fn breached_target(&self) -> bool {
         self.game.run.as_ref().is_some_and(|r| r.breached_target)
+    }
+
+    fn successful_run(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| r.successful)
+    }
+    fn successful_this_turn(&self) -> bool {
+        !self.game.successful.is_empty()
+    }
+    fn ability_credits(&self) -> i16 {
+        crate::pay::ability(self.game, self.source.uid)
+    }
+
+    fn fully_broken_by_source(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|run| {
+            !run.subs.is_empty()
+                && run
+                    .subs
+                    .iter()
+                    .all(|s| s.broken && s.by == Some(self.source.uid))
+        })
+    }
+
+    fn encountering_subtype(&self, subtype: &str) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .and_then(|run| run.ice)
+            .and_then(|id| self.game.piece(id))
+            .is_some_and(|ice| self.game.ice_has_type(ice, subtype))
     }
 
     fn used(&self) -> bool {
@@ -279,6 +509,10 @@ impl Game {
         !self.suppressed(source.uid)
             && definition(source.id).is_some_and(|d| {
                 d.triggers.iter().any(|t| t.on == event)
+                    && (!d.hand_events.contains(&event)
+                        || self.corp.hand.iter().any(|p| p.uid == source.uid))
+                    && (d.archives_event != Some(event)
+                        || self.corp.discard.iter().any(|p| p.uid == source.uid))
                     && d.reaction(event)
                         .is_none_or(|rule| (rule.eligible)(&Context { game: self, source }))
             })

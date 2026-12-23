@@ -99,10 +99,13 @@ mod tests {
         let base = scoring("market_research");
         let reboot = scoring("reboot_market_research");
         for side in [Side::Corp, Side::Runner] {
-            assert_eq!(base.value(side, 1, 2), 3);
-            assert_eq!(reboot.value(side, 0, 2), 2);
-            assert_eq!(reboot.value(side, 1, 2), 4);
-            assert_eq!(reboot.value(side, 2, 2), 4);
+            assert_eq!(base.value(side, 1, 2, 4), 3);
+            assert_eq!(reboot.value(side, 1, 2, 4), 4);
+            let bonus = i16::from(side == Side::Corp);
+            assert_eq!(base.value(side, 1, 2, 5), 2 + bonus);
+            assert_eq!(reboot.value(side, 0, 2, 5), 2);
+            assert_eq!(reboot.value(side, 1, 2, 5), 2 + 2 * bonus);
+            assert_eq!(reboot.value(side, 2, 2, 5), 2 + 2 * bonus);
         }
     }
 

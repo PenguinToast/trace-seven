@@ -1,11 +1,55 @@
-use crate::behavior::{Count, Decision, when};
+use crate::behavior::{
+    Branch, Choice, Count, Decision, Detail, Label as Answer, ModeTerms, Prompt, when,
+};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "lie_low",
+        &Definition {
+            triggers: &[when(Event::Played, |ctx| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Choose one effect")),
+                    yes: Branch::new(
+                        Answer::Mode {
+                            id: "draw",
+                            label: Key("Draw 4 cards"),
+                            terms: None,
+                        },
+                        |g| g.queue(&[Effect::Draw(4)]),
+                    ),
+                    no: Branch::new(
+                        Answer::Mode {
+                            id: "remove-tags",
+                            label: Key(if ctx.stats.tags == 0 {
+                                "Remove tags · no tags"
+                            } else {
+                                "Remove up to 2 tags"
+                            }),
+                            terms: if ctx.stats.tags > 0 {
+                                None
+                            } else {
+                                Some(&ModeTerms {
+                                    effect: Key("Remove up to 2 tags"),
+                                    detail: Detail::Text(Key("No tags")),
+                                    credit_gain: false,
+                                    damage: None,
+                                })
+                            },
+                        },
+                        |g| g.queue(&[Effect::ChooseTags(crate::selection::TagOffer::Amount(2))]),
+                    ),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "scrounge",
         &Definition {
             heap_install: Some(&crate::ability::HeapInstall {
+                accepts: |id| id.card().kind == trace7_catalog::Kind::Program,
                 discount: 0,
                 prompt: "Choose a card to install",
                 trade_hint: None,

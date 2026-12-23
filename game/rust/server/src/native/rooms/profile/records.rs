@@ -1,59 +1,9 @@
 //! Keep account ids internal. Public results consist only of the requested
 //! aggregate fields and (at most) three recent outcomes per enabled mode.
 use super::{Privacy, Result, Transaction, Value, database, json};
-use crate::native::matches;
+pub(super) use crate::native::matches::profile::Record as Game;
+use crate::native::matches::profile::{Mode, Outcome};
 use std::collections::BTreeMap;
-
-pub(super) struct Game {
-    pub brief: Value,
-    opponent: String,
-}
-
-impl Game {
-    fn new(brief: Value, mut opponent: String) -> Self {
-        if opponent == "AI" {
-            opponent = format!("AI:{}", brief["level"].as_u64().unwrap_or_default());
-        }
-        Self { brief, opponent }
-    }
-    fn kind(&self, multi: bool) -> bool {
-        let g = &self.brief;
-        if g["winner"].is_null() {
-            return false;
-        }
-        if multi {
-            return g["room"].is_string();
-        }
-        self.opponent.starts_with("AI:")
-            && ["room", "heist", "puzzle", "chapter", "lesson", "runId"]
-                .iter()
-                .all(|k| g[*k].is_null())
-    }
-    fn won(&self) -> bool {
-        self.brief["side"] == self.brief["winner"]
-    }
-    fn identity(&self) -> Option<&str> {
-        self.brief["identities"][self.brief["side"].as_str()?].as_str()
-    }
-    // Unknown historical captions may contain private free text.
-    pub(super) fn finish(&self) -> Option<&'static str> {
-        let condition = self.brief["winCondition"]
-            .as_str()
-            .or_else(|| self.brief["reason"].as_str())?;
-        Some(match condition {
-            "points" | "Agenda points" => "points",
-            "flatline" | "Flatline" => "flatline",
-            "exhaustion" | "R&D exhausted" => "exhaustion",
-            "concession" | "Concession" => "concession",
-            "simultaneousPoints" | "Both players reached the agenda point goal" => {
-                "simultaneousPoints"
-            }
-            "jeitinho" | "Three assassination agendas" => "jeitinho",
-            "superdeep_borehole" | "Superdeep Borehole" => "superdeep_borehole",
-            _ => return None,
-        })
-    }
-}
 
 pub(super) async fn load(tx: &Transaction<'_>, owner: &str, mine: bool) -> Result<Vec<Game>> {
     let now = super::super::now();
@@ -63,22 +13,22 @@ pub(super) async fn load(tx: &Transaction<'_>, owner: &str, mine: bool) -> Resul
              AND data->>'winner' IS NOT NULL AND coalesce((data->>'guestExpiresAt')::bigint > $2,true)",
         &[&owner,&now],
     ).await.map_err(database)?{
-        let (brief,opponent)=matches::profile_game(row.get(1),row.get(0),owner)?;
-        games.push(Game::new(brief,opponent));
+        games.push(Game::native(row.get(1),row.get(0),owner)?);
     }
     for row in tx.query(
         "SELECT id,c,r,data FROM matches WHERE (c=$1 OR r=$1)
          AND coalesce((summary).guest_expires>$2,true) AND ((summary).finished OR puzzle_id IS NOT NULL)",
         &[&owner,&now],
     ).await.map_err(database)?{
-        if let Some((brief,opponent))=trace7_database::profile_brief(row.get(3),row.get(0),row.get(1),row.get(2),owner,now){
-            games.push(Game::new(brief,opponent));
+        if let Some((brief,opponent))=trace7_database::profile_brief(row.get(3),row.get(0),row.get(1),row.get(2),owner,now)
+            && let Some(record) = Game::archived(brief,opponent) {
+            games.push(record);
         }
     }
     if mine {
         let seats = games
             .iter_mut()
-            .filter(|g| g.kind(true))
+            .filter(|g| g.counts_for(Mode::Multiplayer))
             .map(|g| (g.opponent.as_str(), &mut g.brief["opponent"]))
             .collect();
         super::resolve_links(tx, seats).await?;
@@ -99,44 +49,18 @@ struct Totals {
     coverage: BTreeMap<&'static str, usize>,
 }
 impl Totals {
-    fn add(&mut self, brief: &Value) {
-        let t = &brief["totals"];
-        let Some(side) = brief["side"].as_str() else {
-            return;
-        };
-        let mut counted = false;
-        let mut add = |name, value: &Value| {
-            if let Some(n) = value.as_u64() {
-                *self.values.entry(name).or_default() += n;
-                *self.coverage.entry(name).or_default() += 1;
-                counted = true;
-            }
-        };
-        for k in [
-            "agendas",
-            "spent",
-            "nonPool",
-            "draws",
-            "installs",
-            "plays",
-            "basicCredit",
-            "basicDraw",
-        ] {
-            add(k, &t[side][k]);
+    fn add(&mut self, game: &Game) {
+        for &(name, n) in &game.totals {
+            *self.values.entry(name).or_default() += n;
+            *self.coverage.entry(name).or_default() += 1;
         }
-        if t["runs"].is_number() && t["successfulRuns"].is_number() {
-            add("runs", &t["runs"]);
-            add("successfulRuns", &t["successfulRuns"]);
-        }
-        let metric = if side == "corp" { "fired" } else { "broken" };
-        add(metric, &t[metric]);
-        self.games += usize::from(counted);
+        self.games += usize::from(!game.totals.is_empty());
     }
 }
 
 fn counts(list: &[&Game]) -> Value {
     let mut v = json!({"games":list.len(),"wins":list.iter().filter(|g|g.won()).count()});
-    let draws = list.iter().filter(|g| g.brief["winner"] == "draw").count();
+    let draws = list.iter().filter(|g| g.outcome == Outcome::Draw).count();
     if draws > 0 {
         v["draws"] = draws.into();
     }
@@ -154,7 +78,7 @@ fn record(list: &[&Game], mine: bool, include_totals: bool) -> Value {
                 .or_insert(0usize) += 1;
         }
         if include_totals {
-            totals.add(&g.brief);
+            totals.add(g);
         }
     }
     result["finishes"] = json!(finishes);
@@ -180,21 +104,26 @@ fn record(list: &[&Game], mine: bool, include_totals: bool) -> Value {
 }
 
 pub(super) fn mode(games: &[Game], privacy: &Privacy, mine: bool, multi: bool) -> Value {
-    let games: Vec<_> = games.iter().filter(|g| g.kind(multi)).collect();
+    let mode = if multi {
+        Mode::Multiplayer
+    } else {
+        Mode::Skirmish
+    };
+    let games: Vec<_> = games.iter().filter(|g| g.counts_for(mode)).collect();
     let summarize = |list: &[&Game]| record(list, mine, mine || privacy.totals);
     let mut out = json!({"both":summarize(&games)});
     for side in ["corp", "runner"] {
         let by_side: Vec<_> = games
             .iter()
             .copied()
-            .filter(|g| g.brief["side"] == side)
+            .filter(|g| g.side.name() == side)
             .collect();
         out[side] = summarize(&by_side);
     }
     if mine || privacy.identities {
         let mut groups = BTreeMap::new();
         for g in &games {
-            if let Some(id) = g.identity() {
+            if let Some(id) = g.identity.as_deref() {
                 groups.entry(id).or_insert_with(Vec::new).push(*g);
             }
         }
@@ -206,7 +135,7 @@ pub(super) fn mode(games: &[Game], privacy: &Privacy, mine: bool, multi: bool) -
                 .map(|(id, list)| {
                     let mut rec = summarize(&list);
                     rec["id"] = id.into();
-                    rec["side"] = list[0].brief["side"].clone();
+                    rec["side"] = json!(list[0].side);
                     rec
                 })
                 .collect(),
@@ -218,7 +147,7 @@ pub(super) fn mode(games: &[Game], privacy: &Privacy, mine: bool, multi: bool) -
                 .iter()
                 .take(3)
                 .map(|g| {
-                    let mut v = json!({"side":g.brief["side"],"won":g.won()});
+                    let mut v = json!({"side":g.side,"won":g.won()});
                     if let Some(finish) = g.finish() {
                         v["finish"] = finish.into();
                     }
@@ -232,10 +161,10 @@ pub(super) fn mode(games: &[Game], privacy: &Privacy, mine: bool, multi: bool) -
 
 #[test]
 fn visitor_sees_only_allowed_aggregates_and_three_sanitized_results() {
-    let games:Vec<_>=(0..5).map(|i|Game::new(
+    let games:Vec<_>=(0..5).map(|i|Game::archived(
         json!({"side":"runner","winner":"runner","id":i,"room":"private room", "reason":"private text",
             "opponent":{"name":"private name","profileKey":"private key"},"identities":{"runner":"private identity"},
-            "totals":{"runner":{"spent":3},"corp":{"spent":50}}}), "private owner".into())
+            "totals":{"runner":{"spent":3},"corp":{"spent":50}}}), "private owner".into()).unwrap()
     ).collect();
     let p = Privacy {
         multi: true,

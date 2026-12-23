@@ -8,21 +8,47 @@ pub type Consequence = fn(i32) -> Result<Effect, &'static str>;
 #[derive(Clone, Copy, Debug)]
 pub struct Trace {
     pub base: i16,
+    /// ICE quotes its current base when the trace starts, before either bid.
+    pub ice_base: Option<fn(&dyn crate::ice::Strength) -> i16>,
+    /// Some ICE checks the board again only after a successful contest.
+    pub ice_success: Option<fn(&dyn crate::ice::Strength) -> Effect>,
     pub consequence: Text,
     pub success: &'static [Effect],
     /// Additional consequence depending on the amount by which the trace won.
     pub on_success: Option<Consequence>,
+    /// The margin determines which cards can be trashed.
+    pub margin_trash: bool,
     pub failure: &'static [Effect],
+    /// At this final trace strength, apply the effect once in addition to
+    /// the ordinary success. The extra application also occurs on a tie.
+    pub repeat_at: Option<i16>,
 }
 
 impl Trace {
     pub const fn new(base: i16, consequence: Text, success: &'static [Effect]) -> Self {
         Self {
             base,
+            ice_base: None,
+            ice_success: None,
             consequence,
             success,
             on_success: None,
+            margin_trash: false,
             failure: &[],
+            repeat_at: None,
+        }
+    }
+}
+
+impl Trace {
+    pub const fn repeated(base: i16, label: &'static Text, effects: &'static [Effect]) -> Self {
+        Self {
+            repeat_at: Some(5),
+            ..Self::new(
+                base,
+                Text::Join(label, &Text::Key("Extra effect at trace strength 5")),
+                effects,
+            )
         }
     }
 }
@@ -32,6 +58,10 @@ pub struct Bid {
     /// Printed row, independent of granted rows and the current firing index.
     pub row: Option<u16>,
     pub corp: Option<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<i16>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub runner_first: bool,
     pub base: i16,
     pub ignore_link: bool,
 }
@@ -42,5 +72,7 @@ impl Bid {
         base: 0,
         ignore_link: false,
         corp: None,
+        runner: None,
+        runner_first: false,
     };
 }

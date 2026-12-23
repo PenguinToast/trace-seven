@@ -8,6 +8,33 @@ use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    ("divested_trust", &Definition {
+        scoring: Some(&Scoring::CORP_EFFECT),
+        triggers: &[crate::on_subject(Event::AgendaStolen, |agenda| {
+            Effect::Corp(CorpEffect::ForfeitToRecover { agenda, gain: 5 })
+        })],
+        ..Definition::EMPTY
+    }),
+    ("flower_sermon", &Definition {
+        turn_limits: &[TurnLimit::new("Reveal and draw", Usage::Source)],
+        timing: Timing {
+            smart_stop: Some(|w| w.rd >= 2 && (w.name == "end-window" || w.hq < w.approach_cards
+                || w.name == "approach-server" && matches!(w.server, Some("hq" | "rd")))),
+            ..Timing::DEFAULT
+        },
+        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.add_agenda_counters(Side::Corp,5)))],
+        abilities: &[action(Cost::Agenda(1), &[
+            Effect::RevealRdTop,
+            Effect::Draw(2),
+            selection(Selection::PutOnTop)
+        ], |_| Offer {
+            badge: Badge::Verb(Key("Reveal")),
+            cue: Some("draw"),
+            detail: Some(Key("Add 1 card from HQ to the top of R&D")),
+            ..Offer::new(crate::ability::Text::Join(&Key("Reveal the top card of R&D"), &Key("Draw 2 cards")))
+        }).once()],
+        ..Definition::EMPTY
+    }),
     ("transport_monopoly",&Definition{
         scoring:Some(&Scoring::CORP_EFFECT),
         turn_limits:&[TurnLimit::new("Prevent run success",Usage::Source)],

@@ -5,7 +5,48 @@ use crate::shared::prelude::*;
 
 const SHIPMENT: u8 = 4;
 
+const TAG_COST: u8 = 1;
+const HIT: u8 = 4;
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "big_deal",
+        &Definition {
+            play: &[order(Orders::PlaceOn {
+                target: crate::orders::Placement::InstalledThenScore,
+                count: 4,
+            })],
+            remove_after_play: true,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "simulation_reset",
+        &Definition {
+            play: &[Effect::Corp(CorpEffect::Batch(
+                crate::orders::Batch::CycleHq(5),
+            ))],
+            remove_after_play: true,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mitosis",
+        &Definition {
+            warning: Some(Warning::NoInstallFromHq),
+            play: &[order(Orders::InstallPair {
+                first: None,
+                counters: 2,
+            })],
+            order_rule: Some(&Rule::Install(crate::orders::Install {
+                new_remote: true,
+                focus: false,
+                quote: true,
+                ..crate::orders::Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "backroom_machinations",
         &Definition {
@@ -61,11 +102,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "end_of_the_line",
         &Definition {
+            ai: &[Hint::TaggedDamage {
+                damage: HIT,
+                spend: TAG_COST,
+            }],
             requires: &[Condition::RunnerTagged],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|game| {
-                    game.remove_tags(1)?;
-                    game.damage(4, Damage::Meat)
+                    game.remove_tags(TAG_COST)?;
+                    game.damage(HIT.into(), Damage::Meat)
                 })
             })],
             ..Definition::EMPTY

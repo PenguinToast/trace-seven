@@ -48,9 +48,41 @@ fn hidden_root(cards: &[Piece]) -> bool {
 
 // Only inspect public facts. A pause for a potential rez must look the same
 // for a concealed agenda and an asset, even if the Corp has no credits.
+fn possible_strength_rez(g: &Game, ice: &Piece) -> bool {
+    if !g
+        .servers
+        .iter()
+        .any(|s| s.ice.iter().any(|p| p.uid == ice.uid) && hidden_root(&s.ice))
+    {
+        return false;
+    }
+    let Ok(pool) = trace7_catalog::Scope::solo(g.pool_version, &g.formats[0], &g.formats[1]) else {
+        return false;
+    };
+    trace7_cards::strength_bluffs().iter().any(|&id| {
+        pool.defense(id, g.corp.identity.id)
+            && (g.corp.credits >= id.card().cost.unwrap_or(0)
+                || g.corp_sources().any(|p| {
+                    definition(p.id).is_some_and(|d| {
+                        (p.credits > 0
+                            && (d.hosted_credits.is_some() || d.recurring_credits().is_some()))
+                            || d.modifiers.iter().any(|m| {
+                                matches!(
+                                    m,
+                                    trace7_cards::Modifier::IceRezDiscountHere(_)
+                                        | trace7_cards::Modifier::RezDiscountAfterAgenda(_)
+                                        | trace7_cards::Modifier::IceRezDiscountPerAgendaCounter(_)
+                                )
+                            })
+                    })
+                }))
+    }) && g.strength_matters(ice)
+}
+
 fn board_stop(g: &Game, side: Side, window: &str) -> bool {
     let id = &g.runner.identity;
     if side == Side::Runner
+        && !g.suppressed(id.uid)
         && id.used != Some(g.serial)
         && definition(id.id)
             .and_then(|d| d.timing.smart_bluff)
@@ -107,7 +139,7 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
             .as_ref()
             .and_then(|r| r.ice)
             .and_then(|uid| g.piece(uid))
-            .is_some_and(|p| !p.rezzed),
+            .is_some_and(|p| !p.rezzed || possible_strength_rez(g, p)),
         (Side::Corp, "approach-server") => g.run.as_ref().is_some_and(|r| {
             g.servers
                 .iter()
@@ -149,9 +181,13 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         name,
         active: g.active,
         face: p.face,
+        power: p.power,
         mode: None,
         runner: g,
         stack: g.runner.deck.len(),
+        grip: g.runner.hand.len(),
+        held: g.hosted.iter().filter(|q| q.host == Some(p.uid)).count(),
+        uid: p.uid,
         first_success: g.successful.is_empty(),
         first_central: g
             .run
@@ -167,6 +203,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 .as_ref()
                 .is_some_and(|r| crate::run::may_steal(g, r, false)),
         first_agenda: !g.stolen_this_turn && !g.scored_this_turn,
+        forced_encounter: g.run.as_ref().is_some_and(|r| r.forced_encounter()),
         advancement: p.advancement,
         corp_credits: g.corp.credits,
         runner_clicks: g.runner.clicks,
@@ -205,6 +242,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 .is_some_and(|p| p.rezzed && g.advanceable(p)),
         occupied: site.is_some_and(|s| !s.root.is_empty() || !s.ice.is_empty()),
         has_ice_ahead: g.run.as_ref().is_some_and(|r| r.position > 0),
+        innermost_ice: g.run.as_ref().is_some_and(|r| r.position == 1),
         hq: g.corp.hand.len(),
         rd: g.corp.deck.len(),
         archives: g.corp.discard.len(),
@@ -218,6 +256,10 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 .and_then(|r| r.ice)
                 .and_then(|uid| g.piece(uid))
                 .is_some_and(|p| p.advancement > 0),
+        live_subroutine: name == "encounter-ice"
+            && g.run
+                .as_ref()
+                .is_some_and(|r| r.subs.iter().any(|s| !s.broken && !s.fired)),
         broken_subroutine: name == "encounter-ice"
             && g.run
                 .as_ref()
@@ -375,7 +417,7 @@ impl RunnerTiming for Game {
         self.rig.iter().any(|p| charge_before(self, p))
     }
 
-    fn stack_read(&self, window: &str) -> bool {
+    fn other_stack_read(&self, window: &str, except: Option<u32>) -> bool {
         let source = self.run.as_ref().and_then(|r| r.source).and_then(|uid| {
             self.runner
                 .resolving
@@ -385,11 +427,16 @@ impl RunnerTiming for Game {
         std::iter::once(&self.runner.identity)
             .chain(self.rig.iter().filter(|p| p.faceup))
             .chain(source)
+            .filter(|p| Some(p.uid) != except)
             .any(|p| {
                 definition(p.id)
                     .and_then(|d| d.timing.reads_stack)
                     .is_some_and(|check| check(&window_facts(self, p, window)))
             })
+    }
+
+    fn grip_at_limit(&self) -> bool {
+        self.runner.hand.len() >= crate::runner::hand_size(self)
     }
 
     fn grip_install_window(&self, window: &str) -> bool {
@@ -472,8 +519,11 @@ impl RunnerTiming for Game {
         }
         (setup && self.encounter_effect())
             || candidates.any(|p| {
-                definition(p.id)
-                    .is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::Encountered))
+                definition(p.id).is_some_and(|d| {
+                    d.timing.before_encounter
+                        || d.bypass.is_some()
+                        || d.triggers.iter().any(|t| t.on == Event::Encountered)
+                })
             })
     }
 
@@ -505,15 +555,58 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
     let Some(def) = definition(p.id).filter(|_| !g.suppressed(uid)) else {
         return false;
     };
-    let Some(check) = def.timing.smart_stop else {
+    let ability = def.abilities.get(index);
+    if let Some(discount) = ability.and_then(|a| a.release_discount()) {
+        return crate::runner::holding::can_release(g, uid, discount);
+    }
+    // A pump is available whenever another reason opens the window.
+    // Deciding whether to pause must never inspect private grip identities.
+    let pump = ability.is_some_and(|a| (a.quote)(g.ability_counters(p)).pump.is_some());
+    if !pump && window == "response" && p.id.card().side == g.active {
         return true;
+    }
+    let Some(check) = def.timing.smart_stop else {
+        return !pump;
     };
     let mut facts = window_facts(g, p, window);
-    facts.mode = def.abilities.get(index).and_then(|a| a.mode?.id);
+    facts.mode = ability.and_then(|a| a.mode?.id);
     check(&facts)
 }
 
+/// A Corp pass just before approaching a rezzed ice should suppress only
+/// those same options in Smart timing. Neither seat's menu is altered.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct IcePass {
+    ice: Uid,
+    declined: Vec<Action>,
+}
+
+impl IcePass {
+    fn matches(&self, action: &Action) -> bool {
+        self.declined.iter().any(|old| match (old, action) {
+            (Action::Rez { uid, .. }, Action::Rez { uid: next, .. }) => uid == next,
+            _ => old == action,
+        })
+    }
+}
+
 pub(crate) fn record_pass(g: &mut Game) {
+    if g.side == Side::Corp
+        && let Some(r) = g.run.as_ref()
+        && matches!(r.phase, RunWindow::Initiation | RunWindow::Inward)
+        && let Some(ice) = g
+            .server(&r.server)
+            .and_then(|s| s.ice.get(r.position.checked_sub(1)?))
+            .filter(|ice| ice.rezzed)
+            .map(|ice| ice.uid)
+    {
+        let mut declined = Vec::new();
+        crate::run::actions(g, &mut declined);
+        declined.retain(|a| matches!(a, Action::Ability { .. } | Action::Rez { .. }));
+        if let Some(r) = &mut g.run {
+            r.approach_pass = Some(Box::new(IcePass { ice, declined }));
+        }
+    }
     let Some(window) = g.window() else { return };
     let responses = |p: &Piece| {
         let on_pass = definition(p.id)?.timing.on_pass?;
@@ -540,12 +633,29 @@ pub(crate) fn record_pass(g: &mut Game) {
 /// Can be asked about the *opponent's* menu before combining a paid
 /// window and the active player's click actions. Do not use g.side for it.
 pub fn smart_stop(g: &Game, side: Side, window: &str, actions: &[Action]) -> bool {
-    board_stop(g, side, window)
+    if window == "response"
+        && side != g.active
+        && !board_stop(g, side, window)
+        && g.covered_response(actions)
+    {
+        return false;
+    }
+    let prior = if side == Side::Corp && window == "approach-ice" {
+        g.run.as_ref().and_then(|r| {
+            r.approach_pass
+                .as_ref()
+                .filter(|p| r.ice == Some(p.ice) && g.piece(p.ice).is_some_and(|ice| ice.rezzed))
+        })
+    } else {
+        None
+    };
+    (prior.is_none() && board_stop(g, side, window))
         || actions.iter().any(|a| match a {
+            _ if prior.is_some_and(|p| p.matches(a)) => false,
             Action::Continue | Action::Encounter(Choice::Pump { .. }) => false,
+            Action::Ability { uid, index } => smart_ability(g, *uid, *index, window),
             _ if window == "response" && side == g.active => true,
             Action::Rez { uid, .. } => smart_rez(g, *uid, window),
-            Action::Ability { uid, index } => smart_ability(g, *uid, *index, window),
             _ => true,
         })
 }
@@ -757,7 +867,10 @@ mod tests {
         let mut agenda = g.take(uid).unwrap();
         agenda.agenda = 1;
         g.corp.scored.push(agenda);
-        install(&mut g, "palisade");
+        // A face-down approach is a new opportunity. An unchanged public
+        // approach to rezzed ice is already covered by the initiation pass.
+        let ice = install(&mut g, "palisade");
+        g.piece_mut(ice).unwrap().rezzed = false;
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..8 {
             if g.window() == Some("approach-ice") && g.side == Side::Corp {

@@ -6,6 +6,161 @@ use trace7_catalog::Kind;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "hearts_and_minds",
+        &Definition {
+            reactions: &[Reaction::optional(Event::TurnStarted, |f| {
+                f.can_shift_advancement()
+            })],
+            triggers: &[
+                on(
+                    Event::TurnStarted,
+                    selection(Selection::Transfer {
+                        from: None,
+                        to: None,
+                    }),
+                ),
+                when(Event::TurnStarted, |_| {
+                    Decision::Apply(|g| {
+                        if g.in_unprotected_root() {
+                            g.queue(&[selection(Selection::OfferAdvancement)])?;
+                        }
+                        Ok(())
+                    })
+                }),
+            ],
+            order_rule: Some(&crate::orders::Rule::Transfer {
+                ice_only: false,
+                amount_limit: None,
+                purposes: true,
+                origin: "Move 1 advancement from a card?",
+                destination: "Move the advancement to",
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "charlotte_cacador",
+        &Definition {
+            advanceable: true,
+            timing: Timing {
+                uses_advancement_at_start: true,
+                ..Timing::DEFAULT
+            },
+            reactions: &[Reaction::optional(Event::TurnStarted, |f| {
+                f.advancement() > 0
+            })],
+            triggers: &[when(Event::TurnStarted, |ctx| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                if ctx.advancement == 0 {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Remove an advancement to gain 4 and draw 1?")),
+                    yes: Branch::new(Label::PublicPurpose("draw"), |g| {
+                        g.spend_advancement(1)?;
+                        g.queue(&[Effect::Gain(4), Effect::Draw(1)])
+                    }),
+                    no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
+                })
+            })],
+            abilities: &[action(Cost::TrashAndAdvance(1), &[Effect::Gain(3)], |_| {
+                Offer {
+                    cue: Some("credits"),
+                    badge: Badge::Verb(Key("Trash")),
+                    cost: Some(Key("Trash this card")),
+                    ..Offer::gain(3)
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "janaina_jk_dumont_kindelan",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                quote: true,
+                ..crate::orders::Install::DEFAULT
+            })),
+            triggers: &[
+                on(Event::TurnStarted, Effect::Load(3)),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| {
+                        g.return_to_hand()?;
+                        g.queue(&[crate::orders::order(Orders::InstallFrom(Origin::Hand))])
+                    })
+                }),
+            ],
+            reactions: &[Reaction::fixed(Event::TurnStarted)],
+            abilities: &[action(
+                Cost::Click(1),
+                &[Effect::TakeAll, Effect::Resolve(Event::Activated)],
+                |p| Offer {
+                    cost: Some(Key("Return this card to HQ")),
+                    detail: Some(Key("You may install 1 card from HQ.")),
+                    badge: Badge::Verb(Key("Return")),
+                    credit_gain: true,
+                    cue: Some("credits"),
+                    ..Offer::new(Number("Take {0}₡", p.credits.into()))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "front_company",
+        &Definition {
+            turn_limits: &[
+                crate::limits::TurnLimit::new(
+                    "Remote restriction",
+                    crate::limits::Usage::RunStarted,
+                ),
+                crate::limits::TurnLimit::new(
+                    "Archives damage",
+                    crate::limits::Usage::Run("archives"),
+                ),
+            ],
+            modifiers: &[Modifier::FirstRunCentralOnly],
+            rez_restriction: Some(|s| (!s.corp_turn).then_some("Only during your turn.")),
+            timing: Timing {
+                smart_rez: Some(|w| w.name == "end-window"),
+                ..Timing::DEFAULT
+            },
+            reactions: &[Reaction::optional(Event::FirstArchivesRun, |f| {
+                f.unprotected_root()
+            })],
+            triggers: &[when(Event::FirstArchivesRun, |_| {
+                Decision::Apply(|g| {
+                    if g.in_unprotected_root() {
+                        g.damage(2, crate::behavior::Damage::Net)?;
+                    }
+                    Ok(())
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cybersand_harvester",
+        &Definition {
+            hosted_credits: Some(|spend| {
+                matches!(spend, crate::bonuses::Spend::CorpInstall { .. })
+            }),
+            reactions: &[Reaction::fixed(Event::IceRezzed)],
+            triggers: &[on(Event::IceRezzed, Effect::Load(2))],
+            abilities: &[crate::ability::cash_out(
+                Cost::TrashAndAdvance(0),
+                |p| Effect::Gain(p.credits),
+                |p| Offer {
+                    badge: Badge::Verb(Key("Cash out")),
+                    cost: Some(Key("Trash this card")),
+                    ..Offer::gain(i32::from(p.credits))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "cohort_guidance_program",
         &Definition {
             triggers: &[on(Event::TurnStarted, selection(Selection::TrashOrReveal))],
@@ -39,7 +194,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: Timing {
                 smart_stop: Some(|w| w.name == "approach-server" || !w.passed_tag),
-                smart_rez: Some(|w| w.name == "approach-server" && tagged_elsewhere(w)),
+                smart_rez: Some(|w| w.end_run() && tagged_elsewhere(w)),
                 on_pass: Some(|w| tagged_elsewhere(w).then_some(Pass::UntilNextTag)),
                 ..Timing::DEFAULT
             },

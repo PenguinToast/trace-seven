@@ -64,7 +64,13 @@ pub(super) fn prompt(g: &Game, pending: &Pending, view: &mut Value) {
         })
         .collect::<Vec<_>>();
     let mut reason = msg(pending.reason());
-    if pending.is_steal()
+    if let Some(card) = pending.corp_source().and_then(|uid| g.piece(uid)) {
+        reason = if pending.reason() == "Advance" {
+            printed(card.id)
+        } else {
+            reason.join(" · ", printed(card.id))
+        };
+    } else if pending.is_steal()
         && let Some(agenda) = run::viewed_access(g, Side::Runner)
     {
         reason = reason.join(" · ", printed(agenda.id));

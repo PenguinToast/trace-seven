@@ -527,3 +527,195 @@ fn selecting_another_root_for_advancement_pays_the_cost_and_preserves_server_sco
     g.piece_mut(grid).unwrap().advancement = 2;
     assert!(!g.actions().contains(&pay));
 }
+
+#[test]
+fn a_grid_charges_for_initiation_before_click_loss_observers_become_active() {
+    let mut g = table();
+    install(&mut g, "ruhr_valley");
+    install(&mut g, "heinlein_grid");
+    g.runner.clicks = 1;
+    assert!(!g.actions().contains(&Action::Run("hq".into())));
+    g.runner.clicks = 4;
+    let credits = g.runner.credits;
+    run_hq(&mut g);
+    assert_eq!(g.runner.clicks, 2);
+    assert_eq!(g.runner.credits, credits);
+    let mut g = restore(&g);
+    g.spend(Runner, 1).unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(active(&g).unwrap().click_lost, 1);
+}
+
+#[test]
+fn mandatory_trash_depends_on_the_installed_copy_and_available_payments() {
+    let mut g = table();
+    let tour = install(&mut g, "mumbad_virtual_tour");
+    g.piece_mut(tour).unwrap().rezzed = false;
+    g.runner.credits = 10;
+    run_hq(&mut g);
+    pass(&mut g, Window::SelectAccess);
+    g.apply(Encounter(Choice::Root(tour))).unwrap();
+    let mut poor = restore(&g);
+    poor.runner.credits = 0;
+    assert_eq!(poor.actions(), [Encounter(Choice::Leave)]);
+    assert!(matches!(&g.actions()[..], [Encounter(Choice::Trash(_))]));
+    let mut g = table();
+    g.corp.deck[0].id = id("mumbad_virtual_tour").unwrap();
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    assert!(g.actions().contains(&Encounter(Choice::Leave)));
+}
+
+#[test]
+fn copied_agenda_requirement_remains_after_the_grid_was_trashed() {
+    let mut g = table();
+    let target = id("offworld_office").unwrap();
+    for p in &mut g.corp.hand {
+        p.id = target;
+    }
+    let grid = install(&mut g, "old_hollywood_grid");
+    run_hq(&mut g);
+    pass(&mut g, Window::SelectAccess);
+    g.apply(Encounter(Choice::Root(grid))).unwrap();
+    let action = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Trash(_))))
+        .unwrap();
+    g.apply(action).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
+    let mut copy = g.corp.deck.pop().unwrap();
+    copy.id = target;
+    copy.faceup = true;
+    g.runner.scored.push(copy);
+    assert_eq!(g.actions(), [Encounter(Choice::Steal)]);
+}
+
+#[test]
+fn psi_on_a_central_agenda_resumes_at_the_original_access() {
+    let mut g = table();
+    g.corp.deck[0].id = id("the_future_perfect").unwrap();
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    assert_eq!(g.side, Corp);
+    g.apply(Action::Bid(0)).unwrap();
+    let mut matched = restore(&g);
+    matched.apply(Action::Bid(0)).unwrap();
+    assert_eq!(matched.actions(), [Encounter(Choice::Steal)]);
+    g.apply(Action::Bid(1)).unwrap();
+    assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
+}
+
+#[test]
+fn only_real_advancement_on_a_root_earns_the_first_payment() {
+    let mut g = table();
+    let grid = install(&mut g, "neotokyo_grid");
+    let ice = install(&mut g, "ice_wall");
+    install(&mut g, "satellite_grid");
+    let before = g.corp.credits;
+    g.place_advancement(ice, 1).unwrap();
+    let card = g.piece(ice).unwrap();
+    assert_eq!(card.advancement, 1);
+    assert_eq!(g.advancement(card), 2);
+    assert_eq!(before, g.corp.credits);
+    g.place_advancement(grid, 2).unwrap();
+    let mut g = restore(&g);
+    g.place_advancement(grid, 1).unwrap();
+    assert_eq!(before + 1, g.corp.credits);
+}
+
+#[test]
+fn an_unprotected_server_still_opens_the_pass_all_ice_bid_before_movement() {
+    let mut g = table();
+    install(&mut g, "caprice_nisei");
+    run_hq(&mut g);
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.side, Corp);
+    g.apply(Action::Bid(1)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Bid(1)).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert!(g.actions().contains(&Continue));
+}
+
+#[test]
+fn a_remote_access_fee_is_paid_before_visibility_and_declining_consumes_the_slot() {
+    let mut g = table();
+    g.corp.identity.id = id("gagarin_deep_space_expanding_the_horizon").unwrap();
+    let card = roots::remote(&mut g, "remote1", &[("offworld_office", false)])[0];
+    let credits = g.runner.credits;
+    let has_receipt = |g: &Game| {
+        g.activity().events.iter().any(|e| {
+            matches!(&e.fact, crate::Occurrence::Accessed { card: p, from, public: true, .. }
+            if p.uid == card && from == "remote1")
+        })
+    };
+    g.begin_recording();
+    g.apply(Action::Run("remote1".into())).unwrap();
+    pass(
+        &mut g,
+        Window::RootFee {
+            uid: card,
+            price: 1,
+        },
+    );
+    assert!(g.accessed_card().is_none());
+    assert!(!g.piece(card).unwrap().runner_seen);
+    assert!(!has_receipt(&g));
+    let mut decline = restore(&g);
+    decline.begin_recording();
+    decline.apply(Action::Answer(false)).unwrap();
+    assert!(!has_receipt(&decline));
+    assert!(decline.run.is_none());
+    assert_eq!(decline.runner.credits, credits);
+    assert!(!decline.piece(card).unwrap().runner_seen);
+
+    let mut paid = restore(&g);
+    paid.begin_recording();
+    paid.apply(Action::Answer(true)).unwrap();
+    assert!(has_receipt(&paid));
+    assert_eq!(paid.accessed_card(), Some(card));
+    assert!(paid.piece(card).unwrap().runner_seen);
+    assert_eq!(paid.runner.credits, credits - 1);
+}
+
+#[test]
+fn outermost_encounter_tags_cannot_be_removed_or_spent() {
+    let mut g = table();
+    g.corp.identity.id = id("acme_consulting_the_truth_you_need").unwrap();
+    install(&mut g, "palisade");
+    run_hq(&mut g);
+    pass(&mut g, Window::EncounterIce);
+    let mut g = restore(&g);
+    assert_eq!((g.effective_tags(), g.runner.tags), (1, 0));
+    g.remove_tags_by(Runner, 1).unwrap();
+    assert_eq!(g.effective_tags(), 1);
+    // A newly installed outer card immediately turns off the effect.
+    install(&mut g, "palisade");
+    assert_eq!(g.effective_tags(), 0);
+}
+
+#[test]
+fn derezzing_ice_elsewhere_weakens_breakers_only_for_this_run() {
+    let mut g = table();
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("stegodon_mk_iv").unwrap();
+    let uid = agenda.uid;
+    g.corp.scored.push(agenda);
+    let breaker = install(&mut g, "corroder");
+    let base = strength(&g, breaker).unwrap();
+    let ice = install(&mut g, "palisade");
+    let credits = g.corp.credits;
+    g.apply(Action::Run("rd".into())).unwrap();
+    let mut g = restore(&g);
+    assert!(g.actions().contains(&Action::Select(ice)));
+    g.apply(Action::Select(ice)).unwrap();
+    assert_eq!(g.corp.credits, credits + 1);
+    assert_eq!(g.piece(uid).unwrap().used, Some(g.serial));
+    assert!(!g.piece(ice).unwrap().rezzed);
+    assert_eq!(strength(&g, breaker).unwrap(), base - 2);
+    finish(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(strength(&g, breaker).unwrap(), base);
+}

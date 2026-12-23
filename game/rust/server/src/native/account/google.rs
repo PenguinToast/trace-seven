@@ -132,7 +132,7 @@ impl Provider {
             id,
             secret,
             key,
-            client: provider_client(true)?,
+            client: outbound::https(Duration::from_secs(8))?,
             keys: Mutex::new(None),
         })
     }
@@ -369,12 +369,18 @@ pub(super) fn identity(req: &Request) -> Option<Proof> {
     GOOGLE.get()?.proof(req)
 }
 
-pub(super) async fn route(db: &mut Client, req: &Request, operation: &str) -> Result<Reply> {
+pub(super) async fn route(
+    mut lease: impl DerefMut<Target = Client>,
+    req: &Request,
+    operation: &str,
+) -> Result<Reply> {
     let provider = GOOGLE
         .get()
         .filter(|_| public(req))
         .ok_or(Failure(404, "Unknown operation."))?;
-    credentials::limit(db, &format!("oauth:{}", req.client.network), 40).await?;
+    credentials::limit(&mut lease, &format!("oauth:{}", req.client.network), 40).await?;
+    // A provider exchange and signing key fetch may each take seconds.
+    drop(lease);
     if operation == "google_start" {
         provider.start(&req.client.origin)
     } else {
@@ -382,28 +388,38 @@ pub(super) async fn route(db: &mut Client, req: &Request, operation: &str) -> Re
     }
 }
 
-pub(super) fn configure() -> std::io::Result<()> {
-    let setting = |name| std::env::var(name).unwrap_or_default();
-    let (id, secret, cookie) = (
-        setting("GOOGLE_CLIENT_ID"),
-        setting("GOOGLE_CLIENT_SECRET"),
-        setting("GOOGLE_COOKIE_SECRET"),
-    );
+fn parse(
+    origins: &[String],
+    setting: impl Fn(&str) -> std::io::Result<Option<String>>,
+) -> std::io::Result<Option<Provider>> {
+    let id = setting("GOOGLE_CLIENT_ID")?.unwrap_or_default();
+    let secret = setting("GOOGLE_CLIENT_SECRET")?.unwrap_or_default();
+    let cookie = setting("GOOGLE_COOKIE_SECRET")?.unwrap_or_default();
     if id.is_empty() && secret.is_empty() && cookie.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
-    let origin = setting("PUBLIC_ORIGIN");
-    if !Url::parse(&origin)
-        .is_ok_and(|s| s.scheme() == "https" && s.origin().ascii_serialization() == origin)
+    // Require the same validated origin list used by HTTP admission. No
+    // request-supplied redirect URL or unconfigured alias is accepted.
+    if origins.is_empty()
+        || origins.iter().any(|origin| {
+            !Url::parse(origin)
+                .is_ok_and(|s| s.scheme() == "https" && s.origin().ascii_serialization() == *origin)
+        })
     {
         return Err(std::io::Error::other(
             "Google sign-in requires a configured HTTPS origin.",
         ));
     }
-    let provider = Provider::new(id, secret, &cookie)?;
-    GOOGLE
-        .set(provider)
-        .map_err(|_| std::io::Error::other("Google sign-in already configured."))
+    Provider::new(id, secret, &cookie).map(Some)
+}
+
+pub(super) fn configure(origins: &[String]) -> std::io::Result<()> {
+    if let Some(provider) = parse(origins, outbound::setting)? {
+        GOOGLE
+            .set(provider)
+            .map_err(|_| std::io::Error::other("Google sign-in already configured."))?;
+    }
+    Ok(())
 }
 
 impl Proof {

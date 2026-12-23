@@ -151,8 +151,8 @@ pub struct Router {
     policy: Policy,
     port: u16,
     files: Arc<Semaphore>,
-    accounts: Semaphore,
-    saves: Semaphore,
+    accounts: Arc<Semaphore>,
+    saves: Arc<Semaphore>,
     asset_rate: Mutex<Budget>,
     api_rate: Mutex<Budget>,
 }
@@ -173,8 +173,8 @@ impl Router {
             network,
             port,
             files: Arc::new(Semaphore::new(128)),
-            accounts: Semaphore::new(32),
-            saves: Semaphore::new(8),
+            accounts: Arc::new(Semaphore::new(32)),
+            saves: Arc::new(Semaphore::new(8)),
             asset_rate: Mutex::new(Budget::new(600, 70)),
             api_rate: Mutex::new(Budget::new(60, 5)),
         }
@@ -271,11 +271,11 @@ impl Router {
             "/api/register" | "/api/profile" | "/api/email"
         );
         let busy = || reject(429, "The account service is busy. Try again shortly.");
-        let Ok(_slot) = self.accounts.try_acquire() else {
+        let Ok(account_slot) = self.accounts.clone().try_acquire_owned() else {
             return busy();
         };
-        let _save = if save {
-            let Ok(slot) = self.saves.try_acquire() else {
+        let save_slot = if save {
+            let Ok(slot) = self.saves.clone().try_acquire_owned() else {
                 return busy();
             };
             Some(slot)
@@ -342,7 +342,11 @@ impl Router {
             Ok(data) => data,
             Err(response) => return response,
         };
-        let Some(reply) = self.app.account(data.freeze()).await else {
+        let Some(reply) = self
+            .app
+            .account(data.freeze(), account_slot, save_slot)
+            .await
+        else {
             return busy();
         };
         *sampled = true; // The account handler owns its OTLP trace and duration.

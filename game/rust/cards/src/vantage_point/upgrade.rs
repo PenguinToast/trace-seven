@@ -47,8 +47,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 smart_rez: Some(|w| w.first_agenda && w.may_steal),
                 before_steal: true,
-                smart_stop: Some(|w| w.name == "approach-server"),
-                ..Timing::DEFAULT
+                ..Timing::END_RUN
             },
             triggers: &[on(
                 Event::FirstAgenda,

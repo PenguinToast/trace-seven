@@ -37,8 +37,8 @@ The launcher sets the runtime selector as well.
 
 ## Native server
 
-The [native dispatcher](server/src/native.rs) handles local single-server
-play. It rejects public and multi-active startup. [Rooms](server/src/native/rooms.rs)
+The [native dispatcher](server/src/native.rs) supports local play with one
+process or multiple replicas. Public startup remains disabled. [Rooms](server/src/native/rooms.rs)
 and [matches](server/src/native/matches.rs) share the socket transaction and
 command receipt. The server authenticates a session, locks the current row on
 writes and checks a seat-scoped offer before applying a decision. Publication
@@ -77,25 +77,28 @@ grant to those projections. Signed choices are issued only for live play.
   player resolve [grouped decisions](server/src/native/matches/puzzles/solution/bundle.rs)
   against the original menu. A selected copy uses a zone, one-based slot
   and the visible print. The author’s transient keys never enter a published
-  line. Archives tool combinations and some hosted positions remain open.
+  line. The [Archives planner](server/src/native/matches/plan/archives.rs)
+  verifies a signed private menu, including the exact replacement tool and
+  price. Every pick resolves through normal access windows. The rest of
+  the plan expires when an interruption needs a new decision.
   Run `./postgres run node --experimental-strip-types rust/checkAuthor.mjs --debug`
   from `game/` to check the private editor and publication grants.
-* Registry coverage currently includes 1,380 of 2,709 prints across all editions,
-  including 72 of 187 identities and all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
-  All 112 compatible pairings of these lists open, including Advanced Anarch.
-  The 21 distinct campaign setups and nine guided lesson openings pass the
-  comparison against TypeScript. These checks cover the deal. Gameplay,
-  public logs, bot strategy and arbitrary interactions need further comparison.
-  Most constructed and historical decks, full puzzle authoring, Heist
-  gameplay and external delivery still need work.
+* The registry defines 2,494 of 2,709 prints across all editions, including
+  all 187 identities, every agenda and program, and all 75 System Gateway prints.
+  Of 120 Skirmish lists, 74 register and all 1,218 compatible pairings
+  open. The 21 distinct story setups and nine lesson openings match
+  TypeScript. The signed WebSocket suite admits and solves 40 of the 54
+  published puzzles. The remaining lists and puzzles need additional cards.
+  Registration, opening comparisons and complete gameplay are distinct
+  checks. See [parity coverage](MANUAL.md) for what each exercises.
 * The [Heist dealer](heist/src) owns edition 23 routes, opponents, kits,
   equipment and placements. The comparison covers 570 routes through HQ
   (2,280 briefings), including private Corp deals and pinned starting cards.
   They also compare scouting reports, responses and trial offers.
   [Opening comparisons](heist/openings.mjs) run the real engines through
   mulligans on a separate set of 384 deals, with both seats compared.
-  The 1,380-print build opens every deal in this suite. The combined
-  parity check requires all 384 and compares 1,728 seat views.
+  The combined parity check requires all 384 deals to open and compares
+  1,728 seat views.
   The [socket check](checkHeist.mjs) exercises setup and recovery on a
   private database. The server validates a continuation against the
   latest signed position. Further deals can still require missing prints.
@@ -108,10 +111,32 @@ grant to those projections. Signed choices are issued only for live play.
 * [Schema setup](database/src/native.rs) prepares fresh local databases and
   verifies existing migration checksums. The three [native tables](database/native.sql)
   isolate new rooms, matches and steps. On managed databases installation
-  and DML grants are separate owner operations. No hosted cutover is implied.
+  and DML grants are separate owner operations. Build the [owner command](database/src/bin/trace7-init.rs)
+  with `cargo build --locked --release -p trace7-database --bin trace7-init`
+  from this directory. It requires an owner `DATABASE_URL` and the name of
+  an existing, unprivileged login in `GAME_RUNTIME_ROLE`. It targets the
+  public schema, verifies the original 25 migrations, installs missing
+  migrations and records the native schema as version 26. The game process
+  uses its own runtime credentials. Never provide owner credentials to it.
   Keep the signing key, match records, owner metadata and frames in the same
-  backup. Native PostgreSQL connections are limited to a local socket or
-  loopback without TLS.
+  backup. Standalone games and offline tools require a local socket or
+  loopback. The [managed endpoint](database/src/config/endpoint.rs) also
+  accepts a private service for the owner and public runtime. It checks
+  every address before connecting and pins the resolved addresses. This
+  transport requires a trusted private network. TLS is unsupported and
+  a request for it fails closed.
+* The [retention worker](server/src/native/matches/retention.rs) closes
+  expired rewind windows, preserves eligible results and removes recordings
+  that reach their deadlines. The [admission checks](server/src/native/matches/quota.rs)
+  apply hosted limits under both owners’ locks. Local games have no hosted
+  quota. A hosted decision leaves space for consent and another move when
+  reopening a completed game. Concession remains available at the limit.
+* The [release ledger](server/src/native/releases.rs) assigns each published
+  change to a build once. Local preview does not claim changes. The
+  [mail service](server/src/native/account/mail.rs) can use Resend or SES
+  for verification. Report delivery requires Resend and a fixed support
+  address. Hosted HTTPS requests to fixed providers support a CONNECT
+  proxy. The test capture URL is restricted to local development.
 * Completed legacy games support read-only final boards, logs, history and
   authorized seat replays. Full-information playback requires both consent and
   the original recorded facts. No completed legacy game is reopened for play.
@@ -161,10 +186,25 @@ cross-server synchronization exists.
 
 [The timeline](server/src/native/matches/timeline/storage.rs) records the
 authoritative game, timing settings, timestamp, actor, command and its
-arguments. A small [resolution journal](rules/src/activity.rs) captures
-draws, credit transactions, plays, installs, agenda acquisitions, and
-subroutines fired or broken. Milling also shrinks a deck, and paying and
-gaining the same amount can leave the balance unchanged. For an authorized
+arguments. The [resolution journal](rules/src/activity.rs) records effects
+as they happen. Each entry has a sequence number, its parent when present,
+and a distinct invocation of a rule or physical card. The [task stack](rules/src/activity/stack.rs)
+keeps that context across interruptions and saved prompts. A source can
+trash itself and still cause a draw. The mandatory draw has a separate
+rule origin even if both draws happen during the same command.
+
+Normal deals record actual draws. Puzzle placement creates no draw events.
+Hosted payments and payouts identify their funding card and balance at
+the debit, even if a reaction refills or trashes it. The journal preserves
+separate effects that cancel within a decision. It includes runs, accesses,
+plays, installs, trash, counter changes, scores, tags, bad publicity,
+damage and subroutine resolutions. Rez and derez each have their own event
+even if both happen in one decision. Access events keep the position, origin
+and audience at resolution. Steals retain the actual zone independently of
+the attacked server. A score-area exchange cannot become a forfeit.
+Damage losses are recorded in sampled order.
+The original grip handles are visible only to the Runner and in an authorized
+full replay. Break events keep selected indices and the number of live subroutines before reactions. For an authorized
 finished game, [scorecards](server/src/native/matches/timeline/storage/totals.rs)
 fold these events, basic actions and each step’s run history over the
 authenticated branch. Changing branches invalidates the previous request.
@@ -174,9 +214,11 @@ captions, logs, receipts and replays are derived on demand. Resolve
 references against the authenticated parent while the targets are still
 present. Apply [visibility](server/src/native/matches/events.rs) at the
 historical step. Learning a card later cannot unmask an earlier access.
-Frames omit rendered boards, disclosures, captions, menus and signed
-choice keys. The separate seek offsets are rebuildable log and event
-counts for each player. They have no effect on game rules or visibility.
+Frames omit rendered boards, per-seat card lists, captions, menus and signed
+choice keys. Rebuildable seek data includes log and event counts per seat
+and the local references needed to continue a pending play across a
+checkpoint. Only a seat that saw a play can link back to its caption.
+The private journal identifiers stay inside the authenticated history.
 
 [Serde](live/src/manual/save.rs) encodes typed state as named CBOR maps.
 [The frame codec](live/src/manual/save/step.rs) stores the opening as a

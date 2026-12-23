@@ -1,0 +1,285 @@
+//! Archive replacements happen before disclosure and do not count as
+//! accesses. An agenda host acts later, on an actual access in any zone.
+use super::{Choice, Window, breach, current};
+use crate::{Effect, Event, Game, Kind, Result, Side, Uid, runner};
+
+#[derive(Clone, Copy)]
+pub(super) enum Replacement {
+    Host,
+    Remove(u8),
+}
+
+impl Game {
+    pub(super) fn archive_replacements(
+        &self,
+        target: Uid,
+    ) -> impl Iterator<Item = (Uid, Replacement)> + '_ {
+        let breach = self.run.as_ref().filter(|r| {
+            !r.single_access
+                && r.breach_server() == "archives"
+                && self.corp.discard.iter().any(|p| p.uid == target)
+        });
+        runner::active(self).filter_map(move |source| {
+            let run = breach?;
+            if !self.matches_trigger(source, Event::BeforeArchivesAccess)
+                || self.source_disabled(source)
+                || self.declined_in_archives(source.uid, target)
+            {
+                return None;
+            }
+            let replacement = trace7_cards::effects_on(
+                source.id,
+                Event::BeforeArchivesAccess,
+                Some(target),
+                None,
+            )
+            .find_map(|effect| match effect {
+                Effect::OfferArchiveHost { .. } => Some(Replacement::Host),
+                Effect::OfferArchiveRemoval { limit, .. } => Some(Replacement::Remove(limit)),
+                _ => None,
+            })?;
+            let limit = match replacement {
+                Replacement::Host => 1,
+                Replacement::Remove(limit) => usize::from(limit),
+            };
+            let uses = run
+                .archive_uses
+                .iter()
+                .filter(|&&u| u == source.uid)
+                .count();
+            (uses < limit).then_some((source.uid, replacement))
+        })
+    }
+
+    pub fn before_archives_access(&self, target: Uid) -> impl Iterator<Item = Uid> + '_ {
+        self.archive_replacements(target).map(|(source, _)| source)
+    }
+
+    pub(crate) fn agenda_hosts(&self, target: Uid) -> impl Iterator<Item = Uid> + '_ {
+        let agenda = self
+            .piece(target)
+            .is_some_and(|p| p.id.card().kind == Kind::Agenda);
+        runner::active(self).filter_map(move |p| {
+            (agenda
+                && self.matches_trigger(p, Event::AgendaAccessed)
+                && !self.source_disabled(p)
+                && !self.declined_in_archives(p.uid, target)
+                && !self.hosted.iter().any(|h| h.host == Some(p.uid)))
+            .then_some(p.uid)
+        })
+    }
+
+    pub(crate) fn can_host_accessed_agenda(&self, source: Uid, target: Uid) -> bool {
+        self.accessed_card() == Some(target) && self.agenda_hosts(target).any(|p| p == source)
+    }
+
+    pub fn archives_tool_prompt(&self) -> Option<(Uid, Uid)> {
+        let prompt = self.prompt.as_ref()?;
+        let target = match prompt.effect {
+            Effect::OfferArchiveHost { target }
+            | Effect::OfferArchiveRemoval { target, .. }
+            | Effect::OfferAgendaHost { target } => target,
+            _ => return None,
+        };
+        Some((prompt.source, target))
+    }
+
+    pub(crate) fn replace_archive(&mut self, source: Uid, target: Uid) -> Result<()> {
+        let (_, action) = self
+            .archive_replacements(target)
+            .find(|&(uid, _)| uid == source)
+            .ok_or("Archive replacement no longer available")?;
+        match action {
+            Replacement::Host => self.host_corp(target, source)?,
+            Replacement::Remove(_) => {
+                let p = self.detach(target)?;
+                self.corp.removed.push(p);
+            }
+        }
+        current(self)?.archive_uses.push(source);
+        Ok(())
+    }
+
+    pub(crate) fn host_accessed_agenda(&mut self, source: Uid, target: Uid) -> Result<()> {
+        if !self.can_host_accessed_agenda(source, target) {
+            return Err("The agenda cannot be hosted");
+        }
+        self.host_corp(target, source)?;
+        // The set-aside continuation closes a moved access itself.
+        if self.runner_state.aside.is_some() {
+            Ok(())
+        } else {
+            breach::finish_access(self, target)
+        }
+    }
+
+    pub(crate) fn held_agenda(&self, source: Uid) -> Option<Uid> {
+        self.hosted
+            .iter()
+            .find(|p| p.host == Some(source) && p.id.card().kind == Kind::Agenda)
+            .map(|p| p.uid)
+    }
+
+    pub(crate) fn collect_held_agenda(&mut self, source: Uid) -> Result<()> {
+        let target = self.held_agenda(source).ok_or("Missing hosted agenda")?;
+        let mut piece = self.take(target)?;
+        piece.host = None;
+        self.add_to_score_area(piece, Side::Runner, false)
+    }
+}
+
+pub(crate) fn resume(g: &mut Game, target: Uid) -> Result<()> {
+    if g.corp.discard.iter().any(|p| p.uid == target) {
+        return breach::enter_slot(g, Choice::Archives(target), target);
+    }
+    current(g)?.open(Window::Breach);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Action, id,
+        test_support::{install, restore, table},
+    };
+
+    #[test]
+    fn hosting_precedes_access_and_one_copy_replaces_only_one_slot_per_breach() {
+        let mut game = table();
+        let host = install(&mut game, "heliamphora");
+        game.corp.discard = game.corp.deck.drain(..2).collect();
+        for card in &mut game.corp.discard {
+            card.id = id("offworld_office").unwrap();
+        }
+        let target = game.corp.discard[0].uid;
+        game.apply(Action::Run("archives".into())).unwrap();
+        for _ in 0..15 {
+            if game
+                .actions()
+                .contains(&Action::Encounter(Choice::Archives(target)))
+            {
+                break;
+            }
+            game.apply(Action::Continue).unwrap();
+        }
+        game.apply(Action::Encounter(Choice::Archives(target)))
+            .unwrap();
+        assert_eq!(game.archives_tool_prompt(), Some((host, target)));
+        let mut decline = restore(&game);
+        decline.apply(Action::Answer(false)).unwrap();
+        assert_eq!(decline.actions(), [Action::Encounter(Choice::Steal)]);
+        assert!(decline.hosted.is_empty());
+
+        let mut accept = restore(&game);
+        accept.apply(Action::Answer(true)).unwrap();
+        assert_eq!(accept.hosted[0].uid, target);
+        assert_eq!(accept.hosted[0].host, Some(host));
+        assert_eq!(accept.actions(), [Action::Encounter(Choice::Steal)]);
+        assert_eq!(accept.run.as_ref().unwrap().index, 1);
+        assert!(
+            accept
+                .before_archives_access(accept.corp.discard[0].uid)
+                .next()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn removal_is_limited_per_printed_copy_and_precedes_disclosure() {
+        for (print, limit) in [("archives_interface", 1), ("reboot_archives_interface", 3)] {
+            let mut g = table();
+            let hardware = install(&mut g, print);
+            g.corp.discard = g.corp.deck.drain(..4).collect();
+            for p in &mut g.corp.discard {
+                p.id = id("offworld_office").unwrap();
+            }
+            g.apply(Action::Run("archives".into())).unwrap();
+            for _ in 0..15 {
+                if g.actions()
+                    .iter()
+                    .any(|a| matches!(a, Action::Encounter(Choice::Archives(_))))
+                {
+                    break;
+                }
+                g.apply(Action::Continue).unwrap();
+            }
+            for _ in 0..limit {
+                let uid = g.corp.discard[1].uid;
+                g.apply(Action::Encounter(Choice::Archives(uid))).unwrap();
+                assert_eq!(g.archives_tool_prompt(), Some((hardware, uid)));
+                g = restore(&g);
+                g.apply(Action::Answer(true)).unwrap();
+                assert_eq!(g.corp.removed.last().unwrap().uid, uid);
+            }
+            let remaining = g.corp.discard[0].uid;
+            assert!(g.before_archives_access(remaining).next().is_none());
+            assert!(
+                !g.run.as_ref().unwrap().visited.iter().any(|uid| g
+                    .corp
+                    .removed
+                    .iter()
+                    .any(|p| p.uid == *uid))
+            );
+            assert_eq!(g.corp.removed.len(), limit);
+            assert!(!g.stolen_this_turn);
+        }
+    }
+
+    #[test]
+    fn a_held_agenda_is_collected_only_as_a_two_click_action_without_stealing() {
+        let mut g = table();
+        let resource = install(&mut g, "film_critic");
+        let collect = Action::Ability {
+            uid: resource,
+            index: 0,
+        };
+        assert!(!g.actions().contains(&collect));
+        let target = g.corp.deck[0].uid;
+        g.corp.deck[0].id = id("offworld_office").unwrap();
+        g.apply(Action::Run("rd".into())).unwrap();
+        for _ in 0..15 {
+            if g.archives_tool_prompt().is_some() {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        assert_eq!(g.archives_tool_prompt(), Some((resource, target)));
+        let mut decline = restore(&g);
+        decline.apply(Action::Answer(false)).unwrap();
+        assert_eq!(decline.actions(), [Action::Encounter(Choice::Steal)]);
+
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(g.held_agenda(resource), Some(target));
+        assert_eq!(g.runner.points, 0);
+        g = restore(&g);
+        for _ in 0..15 {
+            if g.actions().contains(&collect) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        let clicks = g.runner.clicks;
+        g.apply(collect).unwrap();
+        assert_eq!(g.runner.clicks, clicks - 2);
+        assert_eq!(g.runner.scored[0].uid, target);
+        assert_eq!(g.runner.scored[0].host, None);
+        assert_eq!(g.runner.points, 2);
+        assert!(g.hosted.is_empty());
+        assert_eq!(g.stolen_points, 0);
+        assert!(!g.stolen_this_turn);
+    }
+
+    #[test]
+    fn purge_trashes_distinct_random_hq_cards_facedown_then_loses_the_host() {
+        let mut g = table();
+        let host = install(&mut g, "heliamphora");
+        g.corp.hand.truncate(2);
+        g.purge().unwrap();
+        g.settle().unwrap();
+        assert!(g.corp.hand.is_empty());
+        assert_eq!(g.corp.discard.len(), 2);
+        assert!(g.corp.discard.iter().all(|p| !p.faceup));
+        assert!(g.runner.discard.iter().any(|p| p.uid == host));
+    }
+}

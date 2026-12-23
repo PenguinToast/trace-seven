@@ -128,20 +128,18 @@ fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>)
         Advance(count) => {
             // The only advancement benefit resolves in the discard phase.
             // Scoring has already closed for this turn.
-            let target = g.piece_mut(uid).ok_or("Missing installed card")?;
-            target.advancement += i16::from(count);
-            Ok(())
+            g.place_advancement(uid, i16::from(count))
         }
         FindOperation => {
             let operation = g.take(uid)?;
-            g.revealed.push(operation.id);
+            g.reveal_by_corp(operation.id);
             g.corp.deck.insert(0, operation);
             Ok(())
         }
         FindCard => {
             let p = g.piece(uid).ok_or("Missing revealed card")?;
             let (print, can_install) = (p.id, installable(p));
-            g.revealed.push(print);
+            g.reveal_by_corp(print);
             if can_install {
                 g.ask(Corp, Corp, uid, Effect::Corp(ConfirmFreeInstall))
             } else {
@@ -169,13 +167,7 @@ pub(super) fn apply(
             }
         }
         (SpendDividend(benefit), Some(Action::Answer(true))) => {
-            let p = g
-                .corp
-                .scored
-                .iter_mut()
-                .find(|p| p.uid == source && p.agenda > 0)
-                .ok_or("Missing agenda counter")?;
-            p.agenda -= 1;
+            g.change_agenda_counters(source, Corp, -1)?;
             resolve(g, source, benefit, None)?;
         }
         (SpendDividend(_), Some(Action::Answer(false))) => {}

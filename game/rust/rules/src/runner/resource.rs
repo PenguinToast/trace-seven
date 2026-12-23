@@ -44,7 +44,7 @@ fn ask(g: &mut Game, source: Uid, question: Question) -> Result<()> {
 }
 
 pub(crate) fn recover(g: &mut Game, uid: Uid, top: bool) -> Result<()> {
-    if g.runner.discard.iter().any(|p| top || recent(g, p.uid)) {
+    if !g.heap_locked() && g.runner.discard.iter().any(|p| top || recent(g, p.uid)) {
         ask(g, uid, Question::Recover { top })?;
     }
     Ok(())
@@ -165,7 +165,7 @@ pub(crate) fn replace(g: &mut Game) -> Result<bool> {
 
 /// All rows broken is an event for the ice even with mixed sources.
 /// A program responds only when that exact copy broke every row.
-pub(crate) fn full_break(g: &mut Game) -> Result<bool> {
+pub(crate) fn full_break(g: &mut Game, first_host: Option<Uid>) -> Result<bool> {
     let Some(r) = g
         .run
         .as_mut()
@@ -187,9 +187,10 @@ pub(crate) fn full_break(g: &mut Game) -> Result<bool> {
         return Ok(false);
     }
     // The queue unwinds in reverse order, active player's abilities first.
+    g.trigger_conditions(ice, Event::FullBreak)?;
     g.trigger_ice_roots(ice, Event::FullBreakHere)?;
     g.trigger_on(ice, Event::FullBreak, source)?;
-    super::reactions::full_break(g, source)?;
+    super::reactions::full_break(g, source, first_host)?;
     Ok(true)
 }
 
@@ -284,9 +285,8 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
             sabotage(g, uid, n)
         }
         (Offer(Response::PowerSabotage(n)), Choice::Accept) => {
-            let p = g.piece_mut(uid).ok_or(INVALID)?;
-            p.spend_power(1)?;
-            if p.power == 0 {
+            g.spend_power(uid, 1)?;
+            if g.piece(uid).ok_or(INVALID)?.power == 0 {
                 g.trash_by(Runner, uid)?;
             }
             sabotage(g, uid, n)

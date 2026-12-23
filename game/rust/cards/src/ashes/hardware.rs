@@ -6,6 +6,24 @@ use crate::shared::prelude::*;
 const SWAP_DISCOUNT: i16 = 3;
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "masterwork_v37",
+        &Definition {
+            modifiers: &[Modifier::Memory(1)],
+            turn_limits: &[TurnLimit::new("Draw on hardware install", Usage::HardwareInstall)],
+            reactions: &[Reaction::new(Event::RunStarted, |g| {
+                (g.grip_size() == 0).then_some(OrderHint::FIXED)
+            })],
+            triggers: &[
+                on(Event::FirstHardwareInstalled, Effect::Draw(1)),
+                on(Event::RunStarted, Effect::Runner(RunnerEffect::DiscountInstall { review_target:false,
+                    cards: crate::selection::GripInstall::Hardware,
+                    amount: -1,
+                })),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "devil_charm",
         &Definition {
             triggers: &[when(Event::EncounteredIce, |_| Decision::Choose(Choice {
@@ -38,7 +56,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             on(Event::Installed,Effect::Runner(RunnerEffect::MarkIce)),
             on(Event::SuccessfulRunAfterActivation,Effect::Runner(RunnerEffect::ShuffleCopy)),
         ],
-        abilities:&[encounter(Cost::TrashAndPay(0),Encounter::Break{count:2,host_only:false},|_|Offer{
+        abilities:&[encounter(Cost::TrashAndPay(0),Encounter::Break{count:2,host_only:false,repeatable:false},|_|Offer{
             label:crate::ability::Label::Custom(Source("Trash {0} to break up to 2 subroutines")),
             badge:Badge::Verb(Key("Trash")),
             detail:Some(Key("If this run succeeds, you may shuffle a copy from your heap into your stack when it ends.")),
@@ -64,6 +82,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..Timing::DEFAULT
             },
             heap_install: Some(&crate::ability::HeapInstall {
+                accepts: |id| id.card().kind==trace7_catalog::Kind::Program,
                 discount: SWAP_DISCOUNT,
                 prompt: "Install from your heap for 3₡ less",
                 trade_hint: Some(

@@ -2,13 +2,17 @@ use trace7_catalog::Side;
 
 /// Evaluate the public board only if a paid option needs this information.
 pub trait RunnerTiming {
+    fn grip_at_limit(&self) -> bool;
     fn trojan_before_encounter(&self) -> bool;
     fn emergency_credits(&self, window: &str, source: trace7_catalog::PrintId, amount: i16)
     -> bool;
     fn can_trash_first_corp_card(&self) -> bool;
     fn demands_clicks(&self, window: &str) -> bool;
     fn purge_before(&self, window: &str) -> bool;
-    fn stack_read(&self, window: &str) -> bool;
+    fn stack_read(&self, window: &str) -> bool {
+        self.other_stack_read(window, None)
+    }
+    fn other_stack_read(&self, window: &str, except: Option<u32>) -> bool;
     fn turn_start_threat(&self) -> bool;
     fn charge_at_start(&self) -> bool;
     fn encounter_effect(&self) -> bool;
@@ -25,13 +29,18 @@ pub struct Window<'a> {
     pub name: &'a str,
     pub active: Side,
     pub face: u8,
+    pub power: i16,
     pub mode: Option<&'static str>,
     pub runner: &'a dyn RunnerTiming,
     pub stack: usize,
+    pub grip: usize,
+    pub held: usize,
+    pub uid: u32,
     pub first_success: bool,
     pub first_central: bool,
     pub may_steal: bool,
     pub first_agenda: bool,
+    pub forced_encounter: bool,
     pub advancement: i16,
     pub corp_credits: i16,
     pub runner_clicks: u8,
@@ -48,6 +57,7 @@ pub struct Window<'a> {
     pub success_blocked: bool,
     pub occupied: bool,
     pub has_ice_ahead: bool,
+    pub innermost_ice: bool,
     pub hq: usize,
     pub rd: usize,
     pub archives: usize,
@@ -56,6 +66,7 @@ pub struct Window<'a> {
     pub passed_tag: bool,
     pub passed_removal: bool,
     pub broken_subroutine: bool,
+    pub live_subroutine: bool,
     pub advanced_ice_ahead: bool,
     pub approach_cards: usize,
     pub rez_draw: usize,
@@ -71,9 +82,13 @@ pub enum Pass {
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
     pub before_rez: bool,
+    pub before_encounter: bool,
     /// A hidden root may change the next approach. Preserve the same
     /// paid window for every hidden card in an eligible public pool.
     pub before_approach: bool,
+    /// Ice that can also rez like a root card while its server is attacked.
+    pub local_rez: bool,
+    pub strength_bluff: bool,
     pub uses_advancement_at_start: bool,
     /// A concealed global defense can matter before an agenda is stolen.
     pub before_steal: bool,
@@ -97,10 +112,24 @@ pub struct Timing {
     pub on_pass: Option<fn(&Window<'_>) -> Option<Pass>>,
 }
 
+impl Window<'_> {
+    pub fn end_run(&self) -> bool {
+        self.name == "approach-server" || self.name == "encounter-ice" && self.forced_encounter
+    }
+}
+
 impl Timing {
+    pub const END_RUN: Self = Self {
+        smart_stop: Some(|window| window.end_run()),
+        ..Self::DEFAULT
+    };
+
     pub const DEFAULT: Self = Self {
         before_rez: false,
+        before_encounter: false,
         before_approach: false,
+        local_rez: false,
+        strength_bluff: false,
         uses_advancement_at_start: false,
         before_steal: false,
         click_threat: None,

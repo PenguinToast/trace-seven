@@ -1,47 +1,109 @@
-//! Ephemeral transcript inputs. Only the resolution journal is historical
-//! evidence. Visibility, movement, counter and score changes are derived
-//! from the adjacent authenticated positions and never serialized.
-use super::{ManualMatch, Side, receipts, transcript};
+//! An activity is already ordered. The only use of adjacent projections
+//! here is to authorize a specific copy for this viewer, at this instant.
+//! In particular neither a counter delta nor a play is inferred from them.
+use super::{ManualMatch, Side, receipts::Anchors, transcript};
 use serde_json::Value;
-use trace7_live::manual::{Activity, PrintId, id};
+use std::collections::HashMap;
+use trace7_live::manual::{Activity, JournalEntry, Occurrence, Source};
 
-pub(super) enum Access {
-    Masked,
-    Runner(PrintId),
-}
-
-#[derive(PartialEq)]
-pub(super) enum Run {
-    Succeeded,
-    Ended { successful: bool },
+pub(super) struct Events {
+    pub(super) anchors: [Anchors; 2],
+    pub(super) log: [u64; 2],
+    pub(super) counts: [u64; 2],
+    pub(super) journal: Vec<JournalEntry>,
+    pub(super) seats: [Visibility; 2],
+    handles: HashMap<u64, String>,
 }
 
 #[derive(Default)]
-pub(super) struct Events {
-    pub(super) log: [u64; 2],
-    pub(super) counts: [u64; 2],
-    pub(super) disclosed: Option<Access>,
-    pub(super) drawn: [u64; 2],
-    pub(super) discarded: usize,
-    pub(super) mulligan: u64,
-    pub(super) turn: bool,
-    pub(super) mandatory_draw: bool,
-    pub(super) movement: Option<receipts::RootMove>,
-    pub(super) finished_access: bool,
-    pub(super) run: Option<Run>,
-    pub(super) simple_pass: bool,
-    pub(super) spent: bool,
-    changed: [bool; 2],
-    pub(super) counters: Vec<receipts::Counter>,
-    pub(super) scores: Vec<receipts::Score>,
-    pub(super) archives_flipped: bool,
+pub(super) struct Visibility {
+    before: HashMap<String, Slot>,
+    after: HashMap<String, Slot>,
 }
 
-fn successful(run: &Value) -> bool {
-    matches!(run["phase"].as_str(), Some("success" | "breach"))
+pub(super) struct Slot {
+    print: Option<String>,
+    pub(super) zone: &'static str,
+    pub(super) rezzed: bool,
+}
+
+fn slots(view: &Value, handles: &HashMap<u64, String>) -> HashMap<String, Slot> {
+    fn add(
+        handles: &HashMap<u64, String>,
+        index: &mut HashMap<String, Slot>,
+        card: &Value,
+        zone: &'static str,
+    ) {
+        if let Some(uid) = card["uid"].as_str()
+            && handles.values().any(|s| s == uid)
+        {
+            index.insert(
+                uid.to_owned(),
+                Slot {
+                    print: card["id"].as_str().map(str::to_owned),
+                    zone,
+                    rezzed: card["rezzed"] == true,
+                },
+            );
+        }
+        for child in pile(&card["hosted"]) {
+            add(handles, index, child, "installed");
+        }
+    }
+    fn pile(p: &Value) -> &[Value] {
+        p.as_array().map_or(&[], Vec::as_slice)
+    }
+    let mut index = HashMap::new();
+    for site in pile(&view["servers"]) {
+        for card in pile(&site["root"]).iter().chain(pile(&site["ice"])) {
+            add(handles, &mut index, card, "installed");
+        }
+    }
+    for card in pile(&view["rig"]) {
+        add(handles, &mut index, card, "installed");
+    }
+    for side in ["corp", "runner"] {
+        let player = &view[side];
+        add(handles, &mut index, &player["identity"], "identity");
+        for zone in ["hand", "discard", "scored", "other", "removed"] {
+            for card in pile(&player[zone]) {
+                add(handles, &mut index, card, zone);
+            }
+        }
+    }
+    index
+}
+
+impl Visibility {
+    pub(super) fn known(&self, uid: &str, card: Source) -> bool {
+        [&self.after, &self.before].into_iter().any(|m| {
+            m.get(uid)
+                .is_some_and(|s| s.print.as_deref() == Some(card.print.name()))
+        })
+    }
+
+    pub(super) fn previous(&self, uid: &str) -> Option<&Slot> {
+        self.before.get(uid)
+    }
+
+    pub(super) fn current(&self, uid: &str) -> Option<&Slot> {
+        self.after.get(uid)
+    }
+
+    pub(super) fn visible_slot(&self, uid: &str) -> bool {
+        [&self.after, &self.before]
+            .into_iter()
+            .any(|m| m.get(uid).is_some_and(|s| s.zone == "installed"))
+    }
 }
 
 impl Events {
+    /// Compute each pseudonym once per resolution, shared across both
+    /// projections. Never resolve a historical reference via Game::piece.
+    pub(super) fn handle(&self, source: Source) -> &str {
+        &self.handles[&source.handle]
+    }
+
     #[cfg(test)]
     pub(super) fn capture(
         game: &ManualMatch,
@@ -62,76 +124,66 @@ impl Events {
 
     pub(super) fn derive(
         game: &ManualMatch,
-        actor: Side,
-        kind: &str,
+        _actor: Side,
+        _kind: &str,
         prior: Option<&[Value; 2]>,
         boards: &[Value; 2],
         activity: &Activity,
     ) -> Self {
-        let Some(previous) = prior else {
-            return Self::default();
+        let offsets = |key: &str| {
+            std::array::from_fn(|i| prior.and_then(|b| b[i][key].as_u64()).unwrap_or(0))
         };
-        // Both seats see zone sizes, score areas and run state. Only a
-        // generic board change can be visible to one seat but not the other.
-        let old = &previous[0];
-        let state = game.trusted_game();
-        let hand = old[actor.name()]["hand"].as_array().map_or(0, Vec::len);
-        let after = &boards[0];
-        let turn = old["turn"] != after["turn"] || old["active"] != after["active"];
-        let prior = &old["run"];
-        let run = if prior.is_object() && after["run"].is_null() {
-            Some(Run::Ended {
-                successful: successful(prior),
-            })
-        } else if successful(&after["run"]) && !successful(prior) {
-            Some(Run::Succeeded)
-        } else {
-            None
+        let mut handles = HashMap::new();
+        let mut remember = |source: Source| {
+            handles
+                .entry(source.handle)
+                .or_insert_with(|| game.trusted_game().journal_handle(source));
         };
-        // Historical knowledge belongs to this state. Never consult a
-        // later revision to decide which identity the runner saw here.
-        let runner = &boards[Side::Runner as usize];
-        let disclosed =
-            (runner["phase"] == "access" && runner["decision"] == "runner" && kind != "preference")
-                .then(|| {
-                    runner["accessing"]["id"]
-                        .as_str()
-                        .and_then(|s| id(s).ok())
-                        .map_or(Access::Masked, Access::Runner)
-                });
+        for e in &activity.events {
+            if let Some(card) = e.origin.cause.source() {
+                remember(card);
+            }
+            match e.fact {
+                Occurrence::Broken { source, ice, .. } => {
+                    remember(source);
+                    remember(ice);
+                }
+                Occurrence::Damage { ref lost, .. } => lost.iter().copied().for_each(&mut remember),
+                Occurrence::Credits(t) => {
+                    use trace7_live::manual::Pool;
+                    if let Pool::Hosted { card, .. } | Pool::Payout { card, .. } = t.pool {
+                        remember(card);
+                    }
+                }
+                Occurrence::Installed(card)
+                | Occurrence::Accessed { card, .. }
+                | Occurrence::Rezzed { card, .. }
+                | Occurrence::Derezzed { card, .. }
+                | Occurrence::Played(card)
+                | Occurrence::Trash { card, .. }
+                | Occurrence::Scored { card, .. }
+                | Occurrence::AddedToScore { card, .. }
+                | Occurrence::ScoreLeft { card, .. }
+                | Occurrence::RootMoved { card, .. }
+                | Occurrence::Counter { card, .. } => remember(card),
+                _ => (),
+            }
+        }
         Self {
-            disclosed,
-            log: previous
-                .each_ref()
-                .map(|v| v["logCount"].as_u64().unwrap_or_default()),
-            counts: previous
-                .each_ref()
-                .map(|v| v["eventCount"].as_u64().unwrap_or_default()),
-            drawn: activity.drawn,
-            discarded: if matches!(kind, "select" | "end-turn")
-                && (turn || after["phase"] == "end-window")
-            {
-                hand.saturating_sub(state.player(actor).hand.len())
-            } else {
-                0
-            },
-            mulligan: if kind == "mulligan" { hand as u64 } else { 0 },
-            turn,
-            mandatory_draw: activity.mandatory_draw,
-            movement: receipts::RootMove::capture(previous, runner, kind),
-            finished_access: kind == "choice" && old["phase"] == "access" && after["run"].is_null(),
-            run,
-            simple_pass: prior["ice"].is_null()
-                && ((kind == "continue" && prior.is_object())
-                    || (kind == "choice" && old["phase"] == "access")),
-            spent: activity.transactions.iter().any(|t| t.is_payment()),
-            changed: std::array::from_fn(|i| receipts::changed(&previous[i], &boards[i])),
-            counters: receipts::counter_changes(old, after),
-            scores: receipts::scores(old, after),
-            // The rules freeze only handles and prints actually disclosed.
-            // This receipt lasts one decision, unlike the inspection panel.
-            archives_flipped: after["archivesRevealed"].is_array()
-                && after["archivesRevealed"] != old["archivesRevealed"],
+            anchors: Default::default(),
+            log: offsets("logCount"),
+            counts: offsets("eventCount"),
+            journal: activity.events.clone(),
+            seats: std::array::from_fn(|i| {
+                if handles.is_empty() {
+                    return Visibility::default();
+                }
+                Visibility {
+                    before: prior.map_or_else(HashMap::new, |b| slots(&b[i], &handles)),
+                    after: slots(&boards[i], &handles),
+                }
+            }),
+            handles,
         }
     }
 
@@ -143,38 +195,8 @@ impl Events {
         kind: &str,
         caption: String,
         view: &mut Value,
-    ) {
-        let i = viewer as usize;
-        let lines = transcript::lines(game, viewer, actor, kind, caption, view, self);
-        view["logCount"] = (self.log[i] + lines.len() as u64).into();
-        view["log"] = Value::Array(lines.into_iter().map(Value::String).collect());
-        receipts::append(actor, kind, self, self.changed[i], self.counts[i], view);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn swapping_identical_agendas_keeps_both_movements_and_their_public_copies() {
-        let agenda = |uid: &str| json!({"id":"offworld_office","uid":uid});
-        let prior =
-            json!({"run":{"server":"hq"},"runner":{"scored":[agenda("gone"),agenda("kept")]}});
-        let mut next = json!({"logCount":12,"runner":{"scored":[agenda("kept"),agenda("new")]}});
-        let facts = Events {
-            scores: receipts::scores(&prior, &next),
-            ..Default::default()
-        };
-        receipts::append(Side::Runner, "choice", &facts, true, 5, &mut next);
-        assert_eq!(
-            next["events"],
-            json!([
-                {"kind":"forfeit","side":"runner","id":"offworld_office","uid":"gone","points":-2,"at":12},
-                {"kind":"steal","side":"runner","id":"offworld_office","uid":"new","points":2,"from":"hq","at":12,"offset":1}
-            ])
-        );
-        assert_eq!(next["eventCount"], 7);
+    ) -> Anchors {
+        transcript::render(game, viewer, actor, kind, caption, view, self)
+            .write(game.trusted_game(), view)
     }
 }

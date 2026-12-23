@@ -182,11 +182,14 @@ async fn derive(password: String, salt: String, version: &'static str) -> Result
     .map_err(|_| INTERNAL)?
 }
 
-async fn verify_password(value: &Value, stored: Option<&str>) -> Result<()> {
-    let text = value
+fn login_password(value: &Value) -> Result<&str> {
+    value
         .as_str()
         .filter(|s| !s.is_empty() && s.encode_utf16().count() <= 1024)
-        .ok_or(DENIED)?;
+        .ok_or(DENIED)
+}
+
+async fn verify_password(text: &str, stored: Option<&str>) -> Result<()> {
     let (version, salt) = stored
         .and_then(|s| s.split_once('.'))
         .and_then(|(v, rest)| Some((v, rest.split_once('.')?.0)))
@@ -213,10 +216,18 @@ async fn verify_password(value: &Value, stored: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+// Details are read-only and may prompt the user to sign in. A link
+// submitted for a different authenticated subject must never be redeemed.
+enum Verification<'a> {
+    Registration,
+    Details(Option<&'a google::Proof>),
+    Link(&'a google::Proof),
+}
+
 async fn proof(
     db: &impl GenericClient,
     body: &Value,
-    google: Option<&google::Proof>,
+    verification: Verification<'_>,
     consume: bool,
 ) -> Result<String> {
     let code = body["emailToken"]
@@ -230,10 +241,9 @@ async fn proof(
             400,
             "Use the verification link sent to your email address.",
         ))?;
-    let purpose = if google.is_some() {
-        "google-email"
-    } else {
-        "verify"
+    let purpose = match verification {
+        Verification::Registration => "verify",
+        _ => "google-email",
     };
     let query = if consume {
         "DELETE FROM email_verifications WHERE token=$1 AND purpose=$2 AND expires>clock_timestamp() RETURNING email,google_subject"
@@ -249,15 +259,18 @@ async fn proof(
         ))?;
     let email: String = row.try_get("email")?;
     let subject: Option<String> = row.try_get("google_subject")?;
-    if let Some(id) = google
-        && (subject.as_ref() != Some(&id.subject) || id.email != email)
-    {
-        return Err(Failure(
+    let matches = |id: &google::Proof| subject.as_ref() == Some(&id.subject) && id.email == email;
+    match verification {
+        Verification::Details(provider) if !provider.is_some_and(matches) => Err(Failure(
             401,
             "Sign in with the Google account that requested this link.",
-        ));
+        )),
+        Verification::Link(id) if !matches(id) => Err(Failure(
+            403,
+            "This verification link belongs to another account.",
+        )),
+        _ => Ok(email),
     }
-    Ok(email)
 }
 
 async fn signup_email(
@@ -268,7 +281,8 @@ async fn signup_email(
 ) -> Result<String> {
     match google {
         Some(id) if id.authoritative => Ok(id.email.clone()),
-        _ => proof(db, body, google, consume).await,
+        Some(id) => proof(db, body, Verification::Link(id), consume).await,
+        None => proof(db, body, Verification::Registration, consume).await,
     }
 }
 
@@ -326,9 +340,6 @@ async fn register(
     google: Option<&google::Proof>,
 ) -> Result<Reply> {
     if public(req) {
-        if !registration(req) {
-            return Err(Failure(403, "Account creation is closed on this server."));
-        }
         limit(db, &format!("register:{}", req.client.network), 5).await?;
     }
     let name = username(&p["username"])?;
@@ -458,7 +469,7 @@ pub(super) async fn provider_login(
     let needs_mail = !id.authoritative
         && found.as_ref().and_then(|(a, _)| a.google_subject.as_ref()) != Some(&id.subject);
     if needs_mail {
-        proof(db, p, Some(id), false).await?;
+        proof(db, p, Verification::Link(id), false).await?;
     }
     let (prior, challenge) = found.ok_or(Failure(
         404,
@@ -467,8 +478,9 @@ pub(super) async fn provider_login(
     let attempt = format!("login:{}:{}", req.client.network, id.email);
     match challenge {
         Some("password") => {
+            let password = login_password(&p["password"])?;
             limit(db, &attempt, 12).await?;
-            verify_password(&p["password"], prior.password.as_deref()).await?;
+            verify_password(password, prior.password.as_deref()).await?;
         }
         Some(_) => {
             return Err(Failure(
@@ -486,7 +498,7 @@ pub(super) async fn provider_login(
         return Err(DENIED);
     }
     if needs_mail {
-        proof(&tx, p, Some(id), true).await?;
+        proof(&tx, p, Verification::Link(id), true).await?;
     }
     id.redeem(&tx).await?;
     match &account.google_subject {
@@ -530,6 +542,9 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
         "email" => {
             let provider =
                 google::identity(req).ok_or(Failure(401, "Sign in with Google first."))?;
+            if p.get("username").is_some() && !registration(req) {
+                return Err(Failure(403, "Account creation is closed on this server."));
+            }
             limit(db, &format!("provider-ip:{address}"), 60).await?;
             return if p.get("username").is_some() {
                 register(db, req, p, Some(&provider)).await
@@ -537,24 +552,24 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
                 provider_login(db, req, p, &provider).await
             };
         }
-        "request-verification" => return mail::request(db, req, p).await,
         "verification-details" => {
-            let provider = match p["purpose"].as_str() {
-                Some("google-email") => Some(google::identity(req).ok_or(Failure(
-                    401,
-                    "Sign in with the Google account that requested this link.",
-                ))?),
-                Some("verify") => None,
+            let provider = google::identity(req);
+            let verification = match p["purpose"].as_str() {
+                Some("google-email") => Verification::Details(provider.as_ref()),
+                Some("verify") => Verification::Registration,
                 _ => return Err(Failure(400, "Unknown verification purpose.")),
             };
             limit(db, &format!("verify-ip:{address}"), 60).await?;
             return Ok(reply(
                 200,
-                json!({"email": proof(db,p,provider.as_ref(),false).await?}),
+                json!({"email": proof(db,p,verification,false).await?}),
             ));
         }
         "register" | "login" | "recover" | "password" | "code" => (),
         _ => return Err(Failure(404, "Unknown operation.")),
+    }
+    if op == "register" && !registration(req) {
+        return Err(Failure(403, "Account creation is closed on this server."));
     }
     limit(db, &format!("ip:{address}"), 60).await?;
     if op == "register" {
@@ -569,6 +584,13 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
         None
     };
     let prior = lookup(db, req, p, login.as_deref()).await?;
+    // Account discovery and empty login probes consume the network budget,
+    // but must not block a real password attempt for that account.
+    let submitted = if op == "login" {
+        Some(login_password(&p["password"])?)
+    } else {
+        None
+    };
     let attempt = match (op, &login) {
         ("recover", Some(id)) => format!("recovery:{id}"),
         (_, Some(id)) => format!("login:{address}:{id}"),
@@ -586,8 +608,10 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
         }
     } else {
         let stored = prior.as_ref().and_then(|a| a.password.as_deref());
-        if login.is_some() || stored.is_some() {
-            verify_password(&p["password"], stored).await?;
+        if let Some(password) = submitted {
+            verify_password(password, stored).await?;
+        } else if stored.is_some() {
+            verify_password(login_password(&p["password"])?, stored).await?;
         }
     }
     let prior = prior.ok_or(DENIED)?;

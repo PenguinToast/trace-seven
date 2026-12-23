@@ -1,10 +1,297 @@
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, Scoring, when};
 use crate::historical::agenda::{excess, hades_fragment, income};
-use crate::orders::{Amount, Search};
+use crate::orders::{Amount, Clause, Partition, Search};
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
 
 pub(super) const CARDS: crate::Definitions = &[
+    (
+        "reboot_accelerated_beta_test",
+        &crate::historical::agenda::beta_test::<2>(),
+    ),
+    (
+        "reboot_patent_acquisition",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    let back = trace7_catalog::id("reboot_injunction")
+                        .map_err(|_| "Missing reverse print")?;
+                    g.queue(&[order(Orders::InstallReverse(Some(back)))])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_psychomagnetic_pulse",
+        &Definition {
+            partition: Some(Partition::new(&[
+                Clause::trash(
+                    trace7_catalog::Kind::Program,
+                    "Trash 1 installed program",
+                    "Nothing to trash",
+                ),
+                Clause::new("1 core damage", Effect::Damage(Damage::Core, 1)),
+                Clause::new("2 net damage", Effect::Damage(Damage::Net, 2)),
+                Clause::new(
+                    "−2[click] next turn",
+                    Effect::Corp(CorpEffect::NextActions(-2)),
+                ),
+            ])),
+            triggers: &[on(Event::Scored, Effect::Corp(CorpEffect::Partition(None)))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_flood_the_zone",
+        &Definition {
+            hand_events: &[Event::TurnStarted, Event::TurnEnded],
+            reactions: &[Reaction::when(Event::TurnStarted, |f| f.revealed_in_hand())],
+            triggers: &[
+                when(Event::TurnEnded, |_| {
+                    Decision::Choose(Choice {
+                        side: trace7_catalog::Side::Corp,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(Label::AnswerWith(Key("Reveal")), |g| {
+                            g.queue(&[Effect::Corp(CorpEffect::RevealInHand)])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+                on(
+                    Event::TurnStarted,
+                    Effect::Corp(CorpEffect::ShuffleRevealedFor {
+                        credits: 2,
+                        draw: 1,
+                    }),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_uncanny_compulsion",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::FlipArchives {
+                    count: 4,
+                    recycle: 2,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_oddly_specific_horoscope",
+        &Definition {
+            scoring: Some(&Scoring::CORP_EFFECT),
+            modifiers: &[Modifier::ShowGrip, Modifier::NamedRunnerTax(3)],
+            triggers: &[when(Event::Scored, |_| Decision::Name {
+                hint: crate::behavior::Naming::Side(Side::Runner),
+                historical: true,
+                then: |g, id| {
+                    g.name_print(id);
+                    Ok(())
+                },
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_project_oskoreia",
+        &Definition {
+            scoring: Some(&Scoring::CORP_EFFECT),
+            modifiers: &[Modifier::MarkedServerToll(3)],
+            reactions: &[Reaction::when(Event::RunStarted, |f| {
+                f.attacked_chosen_server()
+            })],
+            triggers: &[
+                on(
+                    Event::Scored,
+                    Effect::Corp(CorpEffect::ChooseServer { focus: true }),
+                ),
+                when(Event::RunStarted, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(
+                            Label::Mode {
+                                id: "click",
+                                label: Key("spend 1 click"),
+                                terms: None,
+                            },
+                            |_| Ok(()),
+                        )
+                        .paying(crate::behavior::Price {
+                            credits: 0,
+                            clicks: 1,
+                        }),
+                        no: Branch::new(
+                            Label::Mode {
+                                id: "lose",
+                                label: Number("Lose {0}₡", 3),
+                                terms: None,
+                            },
+                            |g| {
+                                g.lose_credits(Side::Runner, 3);
+                                Ok(())
+                            },
+                        ),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_adaptive_netbranes",
+        &Definition {
+            scoring: Some(&Scoring::CORP_EFFECT),
+            modifiers: &[Modifier::OtherAdvanceDiscount {
+                threshold: 4,
+                discount: 1,
+            }],
+            reactions: &[Reaction::when(Event::RunStarted, |f| {
+                f.can_move_advancement()
+            })],
+            triggers: &[on(
+                Event::RunStarted,
+                Effect::Corp(CorpEffect::MoveAdvancement(None)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_gish_gallop",
+        &Definition {
+            modifiers: &[Modifier::InstalledTurnStart],
+            reactions: &[Reaction::when(Event::TurnStarted, |f| {
+                f.may_score_installed()
+            })],
+            triggers: &[when(Event::TurnStarted, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Source("Score {0}?")),
+                    yes: Branch::new(Label::Answer, |g| g.queue(&[Effect::ScoreInstalled])),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_nostalgiologists",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::SearchSubtypes(&[
+                "transaction",
+                "advertisement",
+            ])),
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 2))
+            })],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[Effect::Corp(CorpEffect::ToHq(
+                    Search::RevealMatchingArchives,
+                ))],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Add 1 card from Archives to HQ")),
+                    ..Offer::new(Key("Add 1 card from Archives to HQ"))
+                },
+            )
+            .requires(Requirement::Archives)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_plausible_deniability",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[when(Event::AccessedUninstalled, |ctx| {
+                if ctx.title_protected_before {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(
+                        Label::AnswerTerms {
+                            cost: &Number("Pay {0}₡", 2),
+                            effect: &Key("Can’t steal"),
+                        },
+                        |g| g.protect_title(),
+                    )
+                    .paying(crate::behavior::Price::credits(2)),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_project_camb",
+        &Definition {
+            modifiers: &[Modifier::InstallFaceup, Modifier::AdvanceAtPoints(5)],
+            triggers: &[
+                on(Event::TurnEnded, Effect::Gain(1)),
+                when(Event::TurnEnded, |_| {
+                    Decision::Apply(|g| {
+                        let context = g.context();
+                        g.advance_source(1)?;
+                        if context.advancement >= 2 && context.stats.bad_pub > 0 {
+                            g.queue(&[Effect::RemoveBadPublicity(1)])?;
+                        }
+                        Ok(())
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_zero_waste_agrefineries",
+        &Definition {
+            scoring: Some(&Scoring::CORP_EFFECT),
+            triggers: &[
+                on(Event::FirstRunnerDraw, Effect::Gain(1)),
+                when(Event::TurnStarted, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(
+                            Label::AnswerEffect(crate::ability::Text::Join(
+                                &crate::ability::Text::Count("Corp draws {n} card", 1),
+                                &crate::ability::Text::Count("Runner draws {n} card", 1),
+                            )),
+                            |g| g.queue(&[Effect::DrawTogether(1)]),
+                        ),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_chronal_retrofitting",
+        &Definition {
+            scoring: Some(&Scoring::CORP_EFFECT),
+            reactions: &[Reaction::when(Event::TurnStarted, |f| {
+                f.lost_click_in_run_last_turn()
+            })],
+            triggers: &[
+                when(Event::Scored, |_| {
+                    Decision::Apply(|g| {
+                        let paid = g.count(crate::behavior::Count::RezzedSubtype("bioroid"));
+                        g.gain(Side::Corp, paid)
+                    })
+                }),
+                on(Event::TurnStarted, Effect::GainClicks(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "reboot_mindmap_optimization",
         &Definition {
@@ -238,7 +525,7 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             scoring: Some(&Scoring {
                 points: |printed, _| printed + 2,
-                ..Scoring::COUNTER_BONUS
+                ..Scoring::CORP_COUNTER_BONUS
             }),
             triggers: &[when(Event::Scored, |c| {
                 if c.stats.tags > 0 {

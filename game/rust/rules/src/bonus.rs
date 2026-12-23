@@ -17,6 +17,8 @@ pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses:
     match amount {
         Balance::Fixed(n) => n,
         Balance::Virus => game.viruses(source),
+        Balance::RunnerLink => crate::runner::link(game),
+        Balance::Remotes => game.servers.len().saturating_sub(3) as i16,
         Balance::IceProtecting(site) => game
             .servers
             .iter()
@@ -28,7 +30,12 @@ pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses:
 impl Game {
     pub(crate) fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
         std::iter::once(&self.runner.identity)
-            .chain(self.rig.iter().filter(|p| p.faceup))
+            .filter(|p| !self.suppressed(p.uid))
+            .chain(
+                self.rig
+                    .iter()
+                    .filter(|p| p.faceup && !self.suppressed(p.uid)),
+            )
             .filter_map(move |p| {
                 let d = definition(p.id)?;
                 if d.system.is_some() && self.heist.is_none() {
@@ -47,6 +54,7 @@ impl Game {
                         Modifier::MaxHand(n) => changes.hand += n,
                         Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
                         Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
+                        Modifier::HandPerTag => changes.hand += i16::from(self.effective_tags()),
                         Modifier::HandPerCopy(n) => {
                             let copies =
                                 self.rig.iter().filter(|q| q.faceup && q.id == p.id).count();
@@ -60,11 +68,19 @@ impl Game {
             })
     }
 
+    pub fn heap_locked(&self) -> bool {
+        self.corp_sources()
+            .any(|p| definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap)))
+    }
+
     /// Rezzed root cards can change hand limits and trash prices. Keep that
     /// walk separate from the much hotter memory and link calculations.
-    fn corp_sources(&self) -> impl Iterator<Item = &Piece> {
+    pub(crate) fn corp_sources(&self) -> impl Iterator<Item = &Piece> {
         std::iter::once(&self.corp.identity)
+            .filter(|p| !self.suppressed(p.uid))
             .chain(&self.corp.scored)
+            .chain(self.currents())
+            .chain(self.lockdown())
             .chain(
                 self.servers
                     .iter()
@@ -74,18 +90,34 @@ impl Game {
     }
 
     pub(crate) fn corp_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
-        self.corp_sources().filter_map(|p| {
-            let hand = definition(p.id)?
-                .modifiers
-                .iter()
-                .filter_map(|m| match m {
-                    Modifier::MaxHand(n) => Some(*n),
-                    Modifier::MaxHandWhileTagged(n) if self.runner.tags > 0 => Some(*n),
-                    _ => None,
-                })
-                .sum();
-            (hand != 0).then_some((p, hand))
-        })
+        self.corp_sources()
+            .filter_map(|p| {
+                let hand = definition(p.id)?
+                    .modifiers
+                    .iter()
+                    .filter_map(|m| match m {
+                        Modifier::MaxHand(n) => Some(*n),
+                        Modifier::CorpHandPerBadPublicity(n) => {
+                            Some(n.saturating_mul(i16::from(self.effective_bad_pub())))
+                        }
+                        Modifier::BaseHandFromCredits => Some(self.corp.credits - 5),
+                        Modifier::MaxHandWhileTagged(n) if self.is_tagged() => Some(*n),
+                        _ => None,
+                    })
+                    .sum();
+                (hand != 0).then_some((p, hand))
+            })
+            .chain(
+                self.rig
+                    .iter()
+                    .filter(|p| p.faceup && !self.suppressed(p.uid))
+                    .filter_map(|p| {
+                        definition(p.id)?.modifiers.iter().find_map(|m| match m {
+                            Modifier::MaxCorpHand(n) => Some((p, *n)),
+                            _ => None,
+                        })
+                    }),
+            )
     }
 
     pub(crate) fn runner_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
@@ -97,6 +129,7 @@ impl Game {
                     .iter()
                     .filter_map(|m| match m {
                         Modifier::MaxRunnerHand(n) => Some(*n),
+                        Modifier::MaxRunnerHandPerPower(n) => Some(n.saturating_mul(p.power)),
                         _ => None,
                     })
                     .sum();
@@ -110,19 +143,49 @@ impl Game {
     }
 
     pub(crate) fn trash_cost(&self, target: &Piece) -> Option<i16> {
-        let printed = target.id.card().trash?;
+        let mut printed = target.id.card().trash?;
+        if target.id.card().kind == crate::Kind::Asset
+            && let Some(run) = &self.run
+        {
+            printed += run.asset_trash_tax;
+        }
         let mut total = printed + self.runner_bonuses().map(|b| b.trash_cost).sum::<i16>();
+        let asset = target.id.card().kind == crate::Kind::Asset;
         for modifier in self.local_modifiers(target, false) {
-            if let Modifier::RootTrashCostHere(n) = modifier {
-                total += n;
+            match modifier {
+                Modifier::RootTrashCostHere(n) => total += n,
+                Modifier::AssetTrashCostHere(n) if asset => total += n,
+                _ => {}
             }
         }
-        if self.installed().any(|p| p.uid == target.uid) {
-            for p in self.corp_sources() {
-                for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
-                    if let Modifier::InstalledTrashCost(n) = *m {
-                        total += n;
+        if asset && let Some(run) = &self.run {
+            for (site, print) in &run.lingering {
+                if self
+                    .server(site)
+                    .is_some_and(|s| s.root.iter().any(|p| p.uid == target.uid))
+                    && let Some(d) = crate::definition(*print)
+                {
+                    for &modifier in d.modifiers {
+                        if let Modifier::AssetTrashCostHere(n) = modifier {
+                            total += n;
+                        }
                     }
+                }
+            }
+        }
+        let installed = self.installed().any(|p| p.uid == target.uid);
+        for p in self.corp_sources() {
+            for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
+                match *m {
+                    Modifier::InstalledTrashCost(n) if installed => total += n,
+                    Modifier::TrashPerHosted(n) if p.uid == target.uid => {
+                        total +=
+                            n * self.installed().filter(|q| q.host == Some(p.uid)).count() as i16;
+                    }
+                    Modifier::TrashCostPerFacedownArchive(n) => {
+                        total += n * self.corp.discard.iter().filter(|p| !p.faceup).count() as i16;
+                    }
+                    _ => {}
                 }
             }
         }

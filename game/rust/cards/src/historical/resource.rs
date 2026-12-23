@@ -6,7 +6,1685 @@ use crate::limits::{TurnLimit, Usage};
 use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::shared::prelude::*;
 
+pub(crate) const fn report<const N: u8>() -> Definition {
+    Definition {
+        triggers: const {
+            &[
+                crate::on_print(Event::DiscardedOperation, |id| {
+                    let printed = id.card();
+                    (printed.has_subtype("gray ops") || printed.has_subtype("black ops"))
+                        .then_some(Effect::Resolve(Event::ReportOperation))
+                }),
+                when(Event::ReportOperation, |_| {
+                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(
+                            Label::AnswerWith(Text::Join(
+                                &Number("{0} bad publicity", 1),
+                                &Key("Take 1 tag"),
+                            )),
+                            |g| g.queue(&[Effect::BadPublicity(1), Effect::Tag(1)]),
+                        ),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ]
+        },
+        abilities: const {
+            &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::DrawForBadPublicity(N))],
+                |c| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number(
+                        "Draw {0} cards",
+                        i32::from(c.bad_pub) * i32::from(N),
+                    ))
+                },
+            )]
+        },
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "street_peddler",
+        &Definition {
+            triggers: &[on(
+                Event::Installed,
+                Effect::Runner(RunnerEffect::HostStackFacedown(3)),
+            )],
+            abilities: &[crate::ability::Ability::install_from_host(1, |_| Offer {
+                badge: Badge::Hidden,
+                ..Offer::new(Key("Install"))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "personal_workshop",
+        &Definition {
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::AdvanceProject),
+            )],
+            reactions: &[Reaction::when(Event::TurnStarted, |g| g.held_count() > 0)],
+            abilities: &[
+                click(
+                    &[Effect::RunnerPile(
+                        crate::selection::RunnerPile::StartProject,
+                    )],
+                    |_| Offer {
+                        label: Label::Brief,
+                        badge: Badge::Hidden,
+                        ..Offer::new(Key("Host"))
+                    },
+                )
+                .mode("host", 0),
+                action(
+                    Cost::Pay(1),
+                    &[Effect::Runner(RunnerEffect::AdvanceProject)],
+                    |_| Offer {
+                        cost: Some(Number("{0}₡", 1)),
+                        badge: Badge::Hidden,
+                        quote_credits: false,
+                        ..Offer::new(Number("Spend {0} power counter", 1))
+                    },
+                )
+                .mode("remove-power", 1)
+                .requires(Requirement::HostedPile),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_supplier",
+        &Definition {
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::OfferHeldInstall(2)),
+            )],
+            abilities: &[click(
+                &[Effect::RunnerPile(
+                    crate::selection::RunnerPile::StoreNonProgram,
+                )],
+                |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Verb(Key("Host")),
+                    ..Offer::new(Key("Choose a card to host"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "crypt",
+        &Definition {
+            triggers: &[on(Event::SuccessfulArchives, Effect::OptionalVirus(1))],
+            abilities: &[action(
+                Cost::ClickVirus(3),
+                &[
+                    Effect::TrashSourceAsCost,
+                    Effect::Runner(RunnerEffect::SearchStack(
+                        crate::selection::StackChoice::Program {
+                            virus: true,
+                            discount: 0,
+                        },
+                    )),
+                ],
+                |_| Offer {
+                    cost: Some(Text::Join(
+                        &Key("Trash this card"),
+                        &Text::Count("{n} virus counters", 3),
+                    )),
+                    badge: Badge::Hidden,
+                    quick: Some(Quick::TrashAndCounter),
+                    ..Offer::new(Key("Install"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reclaim",
+        &Definition {
+            heap_install: Some(&crate::ability::HeapInstall {
+                accepts: |p| {
+                    matches!(
+                        p.card().kind,
+                        trace7_catalog::Kind::Program | trace7_catalog::Kind::Hardware
+                    ) || (p.card().kind == trace7_catalog::Kind::Resource
+                        && p.card().has_subtype("virtual"))
+                },
+                discount: 0,
+                prompt: "Choose a card to install",
+                trade_hint: None,
+            }),
+            abilities: &[click(
+                &[Effect::RunnerPile(
+                    crate::selection::RunnerPile::TrashToInstall,
+                )],
+                |_| Offer {
+                    cost: Some(Text::Join(
+                        &Key("Trash this card"),
+                        &Key("Trash a card from the grip"),
+                    )),
+                    quick: Some(Quick::TrashAndGrip),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Install"))
+                },
+            )
+            .requires(Requirement::Grip)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rosetta_2_0",
+        &Definition {
+            board_target: Some(&crate::selection::BoardTarget {
+                side: Side::Runner,
+                after_hq: false,
+                filter: |p| {
+                    p.faceup
+                        && p.print
+                            .is_some_and(|id| id.card().kind == trace7_catalog::Kind::Program)
+                },
+                action: crate::selection::BoardAction::RemoveForNonVirus,
+                prompt: "Remove from game",
+                unavailable: "No eligible installed card",
+            }),
+            abilities: &[
+                click(&[Effect::Runner(RunnerEffect::BoardTarget)], |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Verb(Key("Install")),
+                    cost: Some(Key("Remove an installed program from the game")),
+                    quick: Some(Quick::RemoveProgram),
+                    ..Offer::new(Key("Install a program"))
+                })
+                .requires(Requirement::BoardTarget),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "assimilator",
+        &Definition {
+            board_target: Some(&crate::selection::BoardTarget {
+                side: Side::Runner,
+                filter: |p| !p.faceup,
+                after_hq: false,
+                action: crate::selection::BoardAction::TurnFaceup,
+                prompt: "Turn faceup",
+                unavailable: "No eligible card",
+            }),
+            abilities: &[action(
+                Cost::Click(2),
+                &[Effect::Runner(RunnerEffect::BoardTarget)],
+                |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Turn faceup"))
+                },
+            )
+            .requires(Requirement::BoardTarget)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hunting_grounds",
+        &Definition {
+            reactions: &[Reaction::when(Event::BeforeEncounterAbility, |g| !g.used())],
+            triggers: &[when(Event::BeforeEncounterAbility, |_| {
+                Decision::runner_confirm(Key("Prevent encounter ability?"), |g| {
+                    g.mark_used()?;
+                    g.queue(&[Effect::CancelEncounterAbility])
+                })
+            })],
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::InstallStackFacedown(3)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Install facedown"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "kasi_string",
+        &Definition {
+            triggers: &[
+                on(
+                    Event::FirstRemoteBreachEndedWithoutSteal,
+                    Effect::OptionalPower(1),
+                ),
+                when(Event::PowerAdded, |_| {
+                    Decision::Apply(|g| {
+                        if g.count(crate::behavior::Count::SourcePower) >= 4 {
+                            g.add_to_score(Side::Runner, 1)?;
+                        }
+                        Ok(())
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "jackpot",
+        &Definition {
+            triggers: &[
+                when(Event::TurnStarted, |_| {
+                    Decision::runner_confirm(Text::Nested("+{0}", "{0}₡", Some(1)), |g| {
+                        g.queue(&[Effect::Load(1)])
+                    })
+                }),
+                on(Event::Stolen, Effect::ClaimAndTrash),
+                on(Event::AddedToRunnerScore, Effect::ClaimAndTrash),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "crowdfunding",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, Effect::Load(3)),
+                on(Event::TurnStarted, Effect::Take(1)),
+                on(Event::Emptied, Effect::TrashSelf),
+                on(Event::Emptied, Effect::Draw(1)),
+                when(Event::ThreeSuccessesFromHeap, |_| {
+                    Decision::runner_confirm(Text::Source("Install {0}?"), |g| {
+                        g.queue(&[Effect::Runner(RunnerEffect::InstallFromHeapFree)])
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    ("tallie_perrault", &report::<1>()),
+    (
+        "district_99",
+        &Definition {
+            triggers: &[on(Event::FirstEquipmentTrashed, Effect::OptionalPower(1))],
+            abilities: &[action(
+                Cost::ClickPower(3),
+                &[Effect::RunnerPile(
+                    crate::selection::RunnerPile::RecoverFaction,
+                )],
+                |_| Offer {
+                    quick: Some(Quick::Spend),
+                    ..Offer::new(Key("Grip"))
+                },
+            )
+            .requires(Requirement::RecoverFaction)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "same_old_thing",
+        &Definition {
+            abilities: &[action(
+                Cost::ClickAndTrash(2),
+                &[Effect::RunnerPile(
+                    crate::selection::RunnerPile::ReplayEvent { free: false },
+                )],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Play an event from the heap"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_shadow_net",
+        &Definition {
+            abilities: &[click(
+                &[Effect::RunnerPile(
+                    crate::selection::RunnerPile::ReplayEvent { free: true },
+                )],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Play")),
+                    quick: Some(Quick::Forfeit),
+                    ..Offer::new(Key("Play an event"))
+                },
+            )
+            .requires(Requirement::ForfeitToReplay)
+            .pay_extra(&crate::ability::ExtraCost {
+                effects: &[Effect::Runner(RunnerEffect::Response(
+                    crate::Response::Forfeit,
+                ))],
+                label: Key("Forfeit an agenda"),
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "always_be_running",
+        &Definition {
+            modifiers: &[Modifier::FirstActionRun],
+            abilities: &[encounter(
+                Cost::Click(2),
+                Encounter::Break {
+                    count: 1,
+                    repeatable: false,
+                    host_only: false,
+                },
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Break 1"))
+                },
+            )
+            .once()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "chatterjee_university",
+        &Definition {
+            abilities: &[
+                click(&[Effect::Runner(RunnerEffect::Power(1))], |_| Offer {
+                    label: Label::Brief,
+                    ..Offer::new(Key("+1 power"))
+                })
+                .mode("power", 0),
+                click(
+                    &[Effect::Runner(RunnerEffect::DiscountInstall {
+                        cards: crate::selection::GripInstall::ProgramsOnPower,
+                        amount: 0,
+                        review_target: false,
+                    })],
+                    |_| Offer {
+                        label: Label::Brief,
+                        ..Offer::new(Key("Install a program from your grip"))
+                    },
+                )
+                .requires(Requirement::GripInstall(
+                    crate::selection::GripInstall::ProgramsOnPower,
+                    0,
+                ))
+                .mode("install", 1),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "jak_sinclair",
+        &Definition {
+            modifiers: &[Modifier::LinkDiscount(1)],
+            triggers: &[
+                when(Event::TurnStarted, |_| {
+                    Decision::runner_confirm(Key("Run without using programs?"), |g| {
+                        g.queue(&[Effect::StartRun(crate::Run::ANY)])
+                    })
+                }),
+                on(Event::OwnRunStarted, Effect::DisablePrograms),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "neutralize_all_threats",
+        &Definition {
+            modifiers: &[Modifier::ExtraBreach(Target::Hq, 1)],
+            triggers: &[on(
+                Event::FirstTrashableAccess,
+                Effect::Runner(RunnerEffect::RequireTrash),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "aeneas_informant",
+        &Definition {
+            triggers: &[when(Event::LeftTrashableCard, |_| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::AccessedCard,
+                    yes: Branch::new(
+                        Label::ConfirmCost {
+                            cost: Key("Reveal"),
+                            effect: Number("Gain {0}₡", 1),
+                        },
+                        |g| g.queue(&[Effect::Runner(RunnerEffect::RevealAccess), Effect::Gain(1)]),
+                    ),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "eden_shard",
+        &Definition {
+            alternative_breach: Some(crate::AlternativeBreach::Install(crate::Central::Rd)),
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::DrawFor(Side::Corp, 2)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Corp draws {0} cards", 2))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "utopia_shard",
+        &Definition {
+            alternative_breach: Some(crate::AlternativeBreach::Install(crate::Central::Hq)),
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::TrashRandomHq {
+                    by: Side::Corp,
+                    count: 2,
+                }],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Trash from HQ"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hades_shard",
+        &Definition {
+            alternative_breach: Some(crate::AlternativeBreach::Install(crate::Central::Archives)),
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Breach {
+                    server: crate::Central::Archives,
+                    skip_root: true,
+                }],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Breach Archives"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "security_testing",
+        &Definition {
+            alternative_breach: Some(crate::AlternativeBreach::GainFirstChosen(2)),
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::ChooseBreachServer),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "patron",
+        &Definition {
+            alternative_breach: Some(crate::AlternativeBreach::DrawFirstChosen(2)),
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::ChooseBreachServer),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bank_job",
+        &Definition {
+            alternative_breach: Some(crate::AlternativeBreach::Payout),
+            triggers: &[
+                on(Event::Installed, Effect::Load(8)),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dr_lovegood",
+        &Definition {
+            board_target: Some(&crate::selection::BoardTarget {
+                side: Side::Runner,
+                filter: |_| true,
+                action: crate::selection::BoardAction::Blank,
+                after_hq: false,
+                prompt: "Blank a card this turn",
+                unavailable: "No eligible installed card",
+            }),
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::BoardTarget),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "maxwell_james",
+        &Definition {
+            board_target: Some(&crate::selection::BoardTarget {
+                side: Side::Corp,
+                filter: |p| p.ice && p.remote && p.rezzed,
+                action: crate::selection::BoardAction::TrashToDerez,
+                after_hq: true,
+                prompt: "Derez",
+                unavailable: "Requires a successful run on HQ this turn.",
+            }),
+            modifiers: &[Modifier::Link(1)],
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::BoardTarget)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Derez"))
+                },
+            )
+            .requires(Requirement::BoardTarget)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "political_operative",
+        &Definition {
+            board_target: Some(&crate::selection::BoardTarget {
+                side: Side::Corp,
+                filter: |p| p.rezzed,
+                action: crate::selection::BoardAction::BuyTrash,
+                after_hq: false,
+                prompt: "Trash",
+                unavailable: "No eligible installed card",
+            }),
+            requires: &[Condition::SuccessfulHq],
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::BoardTarget)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Pay to trash a rezzed card"))
+                },
+            )
+            .requires(Requirement::BoardTarget)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rolodex",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, Effect::OrderStack(5)),
+                on(Event::TrashedFromRig, Effect::TrashStack(3)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "oracle_may",
+        &Definition {
+            abilities: &[click(&[Effect::PredictStack(2)], |_| Offer {
+                label: Label::Brief,
+                badge: Badge::Verb(Key("Type")),
+                ..Offer::new(Key("Choose a card type"))
+            })
+            .once()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "blockade_runner",
+        &Definition {
+            abilities: &[action(
+                Cost::Click(2),
+                &[
+                    Effect::Draw(3),
+                    Effect::RunnerPile(crate::selection::RunnerPile::ShuffleFromGrip),
+                ],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Text::Join(&Number("Draw {0} cards", 3), &Key("Shuffle")))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mr_li",
+        &Definition {
+            abilities: &[click(&[Effect::DrawThenBottom(2)], |_| Offer {
+                label: Label::Brief,
+                badge: Badge::Verb(Number("Draw {0}", 2)),
+                ..Offer::new(Text::Join(
+                    &Key("Draw 2 cards"),
+                    &Key("Return to stack bottom"),
+                ))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "levy_advanced_research_lab",
+        &Definition {
+            abilities: &[click(&[Effect::RevealPrograms(4)], |_| Offer {
+                label: Label::Brief,
+                ..Offer::new(Key("Reveal"))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "officer_frank",
+        &Definition {
+            abilities: &[action(
+                Cost::TrashAndPay(1),
+                &[Effect::TrashRandomHq {
+                    by: Side::Corp,
+                    count: 2,
+                }],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    cost: Some(Text::Join(&Number("Pay {0}₡", 1), &Key("Trash this card"))),
+                    ..Offer::new(Number("Trash {0} from HQ", 2))
+                },
+            )
+            .requires(Requirement::SufferedMeat)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "clan_vengeance",
+        &Definition {
+            triggers: &[on(
+                Event::DamageSuffered,
+                Effect::Runner(RunnerEffect::Power(1)),
+            )],
+            abilities: &[crate::ability::cash_out(
+                Cost::TrashAndPay(0),
+                |c| Effect::TrashRandomHq {
+                    by: Side::Runner,
+                    count: c.power as u16,
+                },
+                |c| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Trash {0} from HQ", c.power.into()))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sacrificial_clone",
+        &Definition {
+            prevention: Some(|f| {
+                Some(Prevention::confirm(
+                    f.remaining,
+                    PreventionCost::TrashAndReset,
+                ))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "guru_davinder",
+        &Definition {
+            modifiers: &[Modifier::PreventNetDamageCosts],
+            prevention: Some(|f| {
+                matches!(f.kind, Damage::Net | Damage::Meat).then_some(Prevention::confirm(
+                    f.remaining,
+                    PreventionCost::PayToKeep(4),
+                ))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "new_angeles_city_hall",
+        &Definition {
+            reactions: &[Reaction::optional(Event::BeforeTag, |g| {
+                g.incoming_tags() > 0
+            })],
+            triggers: &[
+                on(
+                    Event::BeforeTag,
+                    Effect::ChooseTags(crate::selection::TagOffer::PayToAvoid(2)),
+                ),
+                on(Event::Stolen, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tyson_observatory",
+        &Definition {
+            abilities: &[action(
+                Cost::Click(2),
+                &[Effect::Runner(RunnerEffect::SearchStack(
+                    crate::selection::StackChoice::Hardware,
+                ))],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    label: Label::Brief,
+                    ..Offer::new(Text::Nested(
+                        "Search your stack for a {0}",
+                        "Hardware",
+                        None,
+                    ))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "artist_colony",
+        &Definition {
+            abilities: &[action(
+                Cost::Pay(0),
+                &[
+                    Effect::Runner(RunnerEffect::Response(crate::Response::Forfeit)),
+                    Effect::Runner(RunnerEffect::SearchStack(
+                        crate::selection::StackChoice::Install,
+                    )),
+                ],
+                |_| Offer {
+                    cost: Some(Key("Forfeit an agenda")),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Install from the stack"))
+                },
+            )
+            .requires(Requirement::RunnerScoredCard)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "paige_piper",
+        &Definition {
+            triggers: &[crate::on_print(Event::FirstRunnerInstall, |id| {
+                Some(Effect::Runner(RunnerEffect::SearchStack(
+                    crate::selection::StackChoice::MillCopies(id),
+                )))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bazaar",
+        &Definition {
+            triggers: &[crate::on_print(Event::GripHardwareInstalled, |id| {
+                Some(Effect::Runner(RunnerEffect::DiscountInstall {
+                    cards: crate::selection::GripInstall::Copy(id),
+                    amount: 0,
+                    review_target: false,
+                }))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rogue_trading",
+        &Definition {
+            triggers: &[on(Event::Installed, Effect::Load(18))],
+            abilities: &[action(
+                Cost::Click(2),
+                &[
+                    Effect::Take(6),
+                    Effect::Tag(1),
+                    Effect::Runner(RunnerEffect::TrashIfEmpty),
+                ],
+                |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Hidden,
+                    ..Offer::new(Text::Join(
+                        &Number("Take {0} credits", 6),
+                        &Key("Take 1 tag"),
+                    ))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "raymond_flint",
+        &Definition {
+            triggers: &[on(
+                Event::BadPublicity,
+                Effect::Breach {
+                    server: crate::Central::Hq,
+                    skip_root: true,
+                },
+            )],
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::RunnerPile(crate::selection::RunnerPile::Expose)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Expose"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "globalsec_security_clearance",
+        &Definition {
+            requires: &[Condition::MinimumLink(2, "Requires 2 link")],
+            reactions: &[Reaction::optional(Event::TurnStarted, |g| {
+                g.runner_clicks() > 0
+            })],
+            triggers: &[when(Event::TurnStarted, |g| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                if !g.available {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(
+                        Label::AnswerTerms {
+                            effect: &Key("Look at the top card of R&D"),
+                            cost: &Key("Lose 1 click"),
+                        },
+                        |g| {
+                            g.queue(&[
+                                Effect::LoseClicks(Side::Runner, 1),
+                                Effect::LookTop {
+                                    pile: Side::Corp,
+                                    count: 1,
+                                },
+                            ])
+                        },
+                    ),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "woman_in_the_red_dress",
+        &Definition {
+            triggers: &[
+                on(Event::TurnStarted, Effect::RevealRd(1)),
+                when(Event::TurnStarted, |g| {
+                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    if g.rd_size == 0 {
+                        return Decision::Done;
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Number("Draw {0} card", 1)),
+                        yes: Branch::new(Label::Answer, |g| {
+                            g.queue(&[Effect::DrawFor(Side::Corp, 1)])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "enhanced_vision",
+        &Definition {
+            triggers: &[on(Event::GeneticsSuccess, Effect::RevealRandomHq)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "find_the_truth",
+        &Definition {
+            triggers: &[
+                crate::on_subject(Event::RunnerCardDrawn, Effect::RevealInGrip),
+                when(Event::FirstSuccessfulRun, |_| {
+                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key("Look at the top card of R&D?")),
+                        yes: Branch::new(Label::Answer, |g| {
+                            g.queue(&[Effect::LookTop {
+                                pile: Side::Corp,
+                                count: 1,
+                            }])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "off_campus_apartment",
+        &Definition {
+            program_host: Some(crate::selection::ProgramHost {
+                kind: trace7_catalog::Kind::Resource,
+                accepts: |p| p.card().has_subtype("connection"),
+                ..crate::selection::ProgramHost::ANY
+            }),
+            triggers: &[on(Event::HostedCardInstalled, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sacrificial_construct",
+        &Definition {
+            modifiers: &[Modifier::ProtectEquipment],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fall_guy",
+        &Definition {
+            modifiers: &[Modifier::ProtectOtherResources],
+            abilities: &[action(Cost::TrashAndPay(0), &[Effect::Gain(2)], |_| {
+                Offer {
+                    badge: Badge::Hidden,
+                    credit_gain: true,
+                    ..Offer::new(Number("Gain {0}₡", 2))
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dummy_box",
+        &Definition {
+            modifiers: &[Modifier::ProtectFromGrip],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "motivation",
+        &Definition {
+            triggers: &[when(Event::TurnStarted, |_| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Top of stack")),
+                    yes: Branch::new(Label::Answer, |g| {
+                        g.queue(&[Effect::LookTop {
+                            pile: Side::Runner,
+                            count: 1,
+                        }])
+                    }),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "psych_mike",
+        &Definition {
+            triggers: &[when(Event::FirstRdAccessEnded, |g| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Number("Gain {0} credits", i32::from(g.rd_accessed))),
+                    yes: Branch::new(Label::Answer, |g| {
+                        g.gain(Side::Runner, g.context().rd_accessed)
+                    }),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gang_sign",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Breach {
+                    server: crate::Central::Hq,
+                    skip_root: true,
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "film_critic",
+        &Definition {
+            triggers: &[crate::on_subject(Event::AgendaAccessed, |target| {
+                Effect::OfferAgendaHost { target }
+            })],
+            abilities: &[action(Cost::Click(2), &[Effect::CollectHostedAgenda], |_| {
+                Offer::new(Key("Add to score area"))
+            })
+            .requires(Requirement::HostedAgenda)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "adjusted_chronotype",
+        &Definition {
+            modifiers: &[Modifier::RefundLostClicks(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "order_of_sol",
+        &Definition {
+            modifiers: &[Modifier::PoolEmptyReward(1)],
+            reactions: &[
+                Reaction::when(Event::TurnStarted, |g| {
+                    g.runner_credits() == 0 && !g.rewarded_empty_pool()
+                }),
+                Reaction::when(Event::OpponentTurnStarted, |g| {
+                    g.runner_credits() == 0 && !g.rewarded_empty_pool()
+                }),
+            ],
+            triggers: &[
+                on(
+                    Event::TurnStarted,
+                    Effect::Runner(RunnerEffect::RewardEmptyPool(1)),
+                ),
+                on(
+                    Event::OpponentTurnStarted,
+                    Effect::Runner(RunnerEffect::RewardEmptyPool(1)),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dadiana_chacon",
+        &Definition {
+            reactions: &[Reaction::when(Event::TurnStarted, |g| {
+                g.runner_credits() < 6
+            })],
+            triggers: &[
+                on(Event::TurnStarted, Effect::Gain(1)),
+                when(Event::Installed, |g| {
+                    if g.stats.runner_credits == 0 {
+                        Decision::Apply(|g| {
+                            g.queue(&[Effect::TrashSelf, Effect::Damage(Damage::Meat, 3)])
+                        })
+                    } else {
+                        Decision::Done
+                    }
+                }),
+                on(Event::RunnerPoolEmptied, Effect::TrashSelf),
+                on(Event::RunnerPoolEmptied, Effect::Damage(Damage::Meat, 3)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "jarogniew_mercs",
+        &Definition {
+            modifiers: &[Modifier::LastResourceOnly],
+            triggers: &[
+                on(Event::Installed, Effect::Tag(1)),
+                when(Event::Installed, |g| {
+                    if g.available {
+                        Decision::Apply(|g| {
+                            g.queue(&[Effect::Runner(RunnerEffect::Power(
+                                3 + i16::from(g.context().stats.tags),
+                            ))])
+                        })
+                    } else {
+                        Decision::Done
+                    }
+                }),
+            ],
+            prevention: Some(|f| {
+                (f.kind == Damage::Meat && f.power > 0)
+                    .then_some(Prevention::amount(f.power as usize, PreventionCost::Power))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_source",
+        &Definition {
+            modifiers: &[Modifier::AgendaRequirement(1), Modifier::StealTax(3)],
+            triggers: &[
+                on(Event::Scored, Effect::TrashSelf),
+                on(Event::Stolen, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "wireless_net_pavilion",
+        &Definition {
+            modifiers: &[Modifier::ResourceTrashCredits(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "donut_taganes",
+        &Definition {
+            modifiers: &[Modifier::PlayTax(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "starlight_crusade_funding",
+        &Definition {
+            modifiers: &[Modifier::DoubleEventDiscount],
+            triggers: &[on(Event::TurnStarted, Effect::LoseClick)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rachel_beckman",
+        &Definition {
+            bonuses: Bonuses::continuous(|_| Changes {
+                clicks: 1,
+                ..Changes::default()
+            }),
+            triggers: &[
+                on(
+                    Event::Installed,
+                    Effect::Runner(RunnerEffect::TrashIfTagged),
+                ),
+                on(
+                    Event::WhileTagged,
+                    Effect::Runner(RunnerEffect::TrashIfTagged),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "zona_sul_shipping",
+        &Definition {
+            triggers: &[
+                on(
+                    Event::Installed,
+                    Effect::Runner(RunnerEffect::TrashIfTagged),
+                ),
+                on(
+                    Event::WhileTagged,
+                    Effect::Runner(RunnerEffect::TrashIfTagged),
+                ),
+                on(Event::TurnStarted, Effect::Load(1)),
+            ],
+            abilities: &[click(&[Effect::TakeAll], |p| Offer {
+                credit_gain: true,
+                ..Offer::new(Number("Take {0}₡", p.credits.into()))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "stim_dealer",
+        &Definition {
+            triggers: &[when(Event::TurnStarted, |_| {
+                Decision::Apply(|g| {
+                    if g.count(crate::behavior::Count::SourcePower) >= 2 {
+                        g.queue(&[
+                            Effect::Runner(RunnerEffect::ClearPower),
+                            Effect::UnpreventableDamage(Damage::Core, 1),
+                        ])
+                    } else {
+                        g.queue(&[
+                            Effect::Runner(RunnerEffect::Power(1)),
+                            Effect::GainClicks(1),
+                        ])
+                    }
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_helpful_ai",
+        &Definition {
+            modifiers: &[Modifier::Link(1)],
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::RunBoost(
+                    crate::selection::RunBoost::TurnStrength(2),
+                ))],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("+2 breaker strength"))
+                },
+            )
+            .requires(Requirement::BreakerProgram)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ddos",
+        &Definition {
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::BlockOuterIce)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Block outermost ice"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "net_mercur",
+        &Definition {
+            hosted_credits: Some(|_| true),
+            rewards: Some(crate::selection::Rewards {
+                prompt: None,
+                options: &[
+                    crate::selection::Reward::new(Key("Place 1₡"), Effect::Load(1)),
+                    crate::selection::Reward::new(Key("Draw 1 card"), Effect::Draw(1)),
+                ],
+            }),
+            triggers: &[on(
+                Event::FirstStealthSpend,
+                Effect::Runner(RunnerEffect::Reward),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "logic_bomb",
+        &Definition {
+            abilities: &[encounter(
+                Cost::TrashAndPay(0),
+                Encounter::Bypass {
+                    class: Class::Any,
+                    lose_clicks: true,
+                },
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Text::Join(
+                        &Key("Bypass"),
+                        &Key("Lose all remaining clicks"),
+                    ))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_turning_wheel",
+        &Definition {
+            triggers: &[on(
+                Event::HqOrRdEndedWithoutSteal,
+                Effect::Runner(RunnerEffect::Power(1)),
+            )],
+            abilities: &[crate::ability::Ability::central_access(2, 1, |_| Offer {
+                badge: Badge::Hidden,
+                ..Offer::new(Key("Access 1 additional card"))
+            })
+            .requires(Requirement::DuringRun)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "kongamato",
+        &Definition {
+            abilities: &[encounter(
+                Cost::TrashAndPay(0),
+                Encounter::BreakEdge(crate::ability::Edge::First),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Break the first subroutine"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gbahali",
+        &Definition {
+            abilities: &[encounter(
+                Cost::TrashAndPay(0),
+                Encounter::BreakEdge(crate::ability::Edge::Last),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Break the last subroutine"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dean_lister",
+        &Definition {
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::RunBoost(
+                    crate::selection::RunBoost::TrashForGrip,
+                ))],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Choose an icebreaker"))
+                },
+            )
+            .requires(Requirement::Icebreaker)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bloo_moose",
+        &Definition {
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::RemoveFromHeapForCredits(2)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "temujin_contract",
+        &Definition {
+            triggers: &[
+                on(
+                    Event::Installed,
+                    Effect::Runner(RunnerEffect::DesignateServer),
+                ),
+                on(Event::Installed, Effect::Load(20)),
+                on(Event::SuccessfulRun, Effect::Take(4)),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            reactions: &[Reaction::when(Event::SuccessfulRun, |g| {
+                g.at_designated_server()
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "paparazzi",
+        &Definition {
+            modifiers: &[Modifier::AlwaysTagged],
+            prevention: Some(|f| {
+                (f.kind == Damage::Meat).then_some(Prevention {
+                    limit: f.remaining,
+                    cost: PreventionCost::Free,
+                    choice: crate::prevention::Choice::Automatic,
+                })
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "thunder_art_gallery",
+        &Definition {
+            triggers: &[on(
+                Event::FirstTagEscape,
+                Effect::Runner(RunnerEffect::DiscountInstall {
+                    review_target: false,
+                    cards: crate::selection::GripInstall::Any,
+                    amount: 1,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "aesops_pawnshop",
+        &Definition {
+            rig_trade: Some(crate::selection::RigTrade {
+                prompt: "Trash · gain 3",
+                exchange: crate::selection::Exchange::TrashFor(3),
+            }),
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::TradeRig),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_black_file",
+        &Definition {
+            modifiers: &[Modifier::BlockCorpPointWin],
+            triggers: &[
+                on(Event::TurnStarted, Effect::Runner(RunnerEffect::Power(1))),
+                when(Event::TurnStarted, |_| {
+                    Decision::Apply(|g| {
+                        if g.count(crate::behavior::Count::SourcePower) >= 3 {
+                            g.remove_from_game()?;
+                        }
+                        Ok(())
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_archivist",
+        &Definition {
+            modifiers: &[Modifier::Link(1)],
+            triggers: &[crate::on_print(Event::Scored, |p| {
+                let agenda = p.card();
+                (agenda.has_subtype("security") || agenda.has_subtype("initiative"))
+                    .then_some(Effect::Trace(crate::trace::Bid::ABILITY))
+            })],
+            trace: Some(&crate::trace::Trace {
+                failure: &[Effect::BadPublicity(1)],
+                ..crate::trace::Trace::new(1, Key("No effect"), &[])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "citadel_sanctuary",
+        &Definition {
+            reactions: &[Reaction::when(Event::DiscardEnded, |g| g.tagged())],
+            triggers: &[on(
+                Event::DiscardEnded,
+                Effect::Trace(crate::trace::Bid::ABILITY),
+            )],
+            trace: Some(&crate::trace::Trace {
+                failure: &[Effect::RemoveTags(1)],
+                ..crate::trace::Trace::new(1, Key("No effect"), &[])
+            }),
+            prevention: Some(|f| {
+                (f.kind == Damage::Meat).then_some(Prevention::confirm(
+                    f.remaining,
+                    PreventionCost::TrashAndGrip,
+                ))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "first_responders",
+        &Definition {
+            abilities: &[action(Cost::Pay(2), &[Effect::Draw(1)], |_| {
+                Offer::new(Key("Draw 1 card"))
+            })
+            .requires(Requirement::DamagedByCorp)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "virus_breeding_ground",
+        &Definition {
+            triggers: &[on(Event::TurnStarted, Effect::AddVirus(1))],
+            abilities: &[click(
+                &[Effect::Runner(RunnerEffect::PlaceVirus(
+                    crate::selection::VirusGrant::Bearing,
+                ))],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Move")),
+                    ..Offer::new(Key("Move virus counters"))
+                },
+            )
+            .requires(Requirement::Virus(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "keros_mcintyre",
+        &Definition {
+            reactions: &[Reaction::when(Event::FirstRunnerDerezIce, |g| !g.used())],
+            triggers: &[when(Event::FirstRunnerDerezIce, |_| {
+                Decision::Apply(|g| {
+                    g.mark_used()?;
+                    g.gain(Side::Runner, 2)
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "decoy",
+        &Definition {
+            reactions: &[Reaction::optional(Event::BeforeTag, |g| {
+                g.incoming_tags() > 0
+            })],
+            triggers: &[when(Event::BeforeTag, |g| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                if !g.available {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Text::Wrapped("Prevent {0}", &Number("{0} tag", 1))),
+                    yes: Branch::new(Label::AnswerWith(Key("Trash this card")), |g| {
+                        g.queue(&[Effect::AvoidTags(1), Effect::TrashSelf])
+                    }),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "joshua_b",
+        &Definition {
+            triggers: &[
+                when(Event::TurnStarted, |_| {
+                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Source("Gain 1 click from {0}?")),
+                        yes: Branch::new(
+                            Label::AnswerWith(Text::Join(
+                                &Key("Gain 1 click"),
+                                &Number("{0} tag", 1),
+                            )),
+                            |g| g.queue(&[Effect::GainClicks(1), Effect::DelayUntilTurnEnd]),
+                        ),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+                on(Event::DelayedTurnEnd, Effect::Tag(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "network_exchange",
+        &Definition {
+            modifiers: &[Modifier::OuterIceTax(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hernando_cortez",
+        &Definition {
+            modifiers: &[Modifier::IceFeePerSub { at_least: 10 }],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ice_analyzer",
+        &Definition {
+            hosted_credits: Some(
+                |s| matches!(s, Spend::Install(id) if id.card().kind == trace7_catalog::Kind::Program),
+            ),
+            triggers: &[on(Event::IceRezzed, Effect::Load(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ghost_runner",
+        &Definition {
+            ai: &[Hint::RunFunding],
+            modifiers: &[Modifier::RunCredits],
+            triggers: &[
+                on(Event::Installed, Effect::Load(3)),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "miss_bones",
+        &Definition {
+            hosted_credits: Some(|s| matches!(s, Spend::InstalledTrash)),
+            triggers: &[
+                on(Event::Installed, Effect::Load(12)),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "technical_writer",
+        &Definition {
+            triggers: &[on(Event::EquipmentInstalled, Effect::Load(1))],
+            abilities: &[crate::ability::cash_out(
+                Cost::ClickAndTrash(1),
+                |c| Effect::Gain(c.credits),
+                |c| Offer {
+                    quick: Some(Quick::Trash),
+                    credit_gain: true,
+                    ..Offer::new(Number("Take {0}₡", c.credits.into()))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lewi_guilherme",
+        &Definition {
+            modifiers: &[Modifier::MaxCorpHand(-1)],
+            triggers: &[when(Event::TurnStarted, |g| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                if g.stats.runner_credits == 0 {
+                    return Decision::Apply(|g| g.trash_source());
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(Label::AnswerWith(Key("Lose 1 credit")), |g| {
+                        g.gain(Side::Runner, -1)
+                    }),
+                    no: Branch::new(Label::AnswerWith(Key("Trash this card")), |g| {
+                        g.trash_source()
+                    }),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "beth_kilrain_chang",
+        &Definition {
+            triggers: &[when(Event::TurnStarted, |g| match g.stats.corp_credits {
+                15.. => Decision::Apply(|g| g.gain_clicks(Side::Runner, 1)),
+                10.. => Decision::Apply(|g| g.queue(&[Effect::Draw(1)])),
+                5.. => Decision::Apply(|g| g.gain(Side::Runner, 1)),
+                _ => Decision::Done,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "activist_support",
+        &Definition {
+            reactions: &[
+                Reaction::when(Event::TurnStarted, |g| g.bad_publicity() == 0),
+                Reaction::when(Event::OpponentTurnStarted, |g| !g.tagged()),
+            ],
+            triggers: &[
+                on(Event::TurnStarted, Effect::BadPublicity(1)),
+                on(Event::OpponentTurnStarted, Effect::Tag(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "data_dealer",
         &Definition {
@@ -55,7 +1733,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "data_leak_reversal",
         &Definition {
-            requires: &[Condition::AnyCentral],
+            requires: &[Condition::AnyCentral("Successful run")],
             abilities: &[click(&[Effect::TrashTopRd], |_| Offer {
                 label: Label::Brief,
                 badge: Badge::Verb(Text::Spaced(&Key("R&D"), &Text::Opaque("{0}", "−1"))),

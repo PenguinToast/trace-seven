@@ -8,6 +8,30 @@ fn as_corp(name: &str) -> Game {
 }
 
 #[test]
+fn an_old_agenda_can_lower_the_goal_only_without_a_click_advance() {
+    for click in [false, true] {
+        let mut g = as_corp("issuaq_adaptics_sustaining_diversity");
+        let uid = agenda(&mut g, "hostile_takeover");
+        g.corp.points = g.goal - 2;
+        g.piece_mut(uid).unwrap().advancement -= 1;
+        if click {
+            g.apply(Action::Advance(uid)).unwrap();
+        } else {
+            g.place_advancement(uid, 1).unwrap();
+            g.after_action().unwrap();
+        }
+        let mut g = restore(&g);
+        g.apply(Action::Score(uid)).unwrap();
+        if g.actions().contains(&Action::Select(g.corp.identity.uid)) {
+            g.apply(Action::Select(g.corp.identity.uid)).unwrap();
+        }
+        assert_eq!(g.goal_for(Runner), g.goal);
+        assert_eq!(g.goal_for(Corp), g.goal - i16::from(!click));
+        assert_eq!(g.winner.is_some(), !click);
+    }
+}
+
+#[test]
 fn operation_and_agenda_share_a_single_income_offer_even_after_a_decline() {
     let mut g = as_corp("the_zwicky_group_invisible_hands");
     let office = agenda(&mut g, "offworld_office");

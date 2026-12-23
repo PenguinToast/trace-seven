@@ -49,10 +49,22 @@ fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
         || run.early.is_some()
         || run.manual
         || routes::redirect(g, run).is_some()
+        // Previews are public. Do not reveal whether HQ has a legal target.
+        || definition(g.corp.identity.id)
+            .is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::ServerReached))
     {
         return None;
     }
-    let mut matches = approach_offers(g, g.server(&run.server)?);
+    let site = g.server(&run.server)?;
+    if site.root.iter().any(|p| {
+        p.rezzed
+            && (g.matches_trigger(p, Event::ServerReached)
+                || !run.approached_servers.contains(&site.id)
+                    && g.matches_trigger(p, Event::FirstApproachHere))
+    }) {
+        return None;
+    }
+    let mut matches = approach_offers(g, site);
     let (uid, offer) = matches.next()?;
     (matches.next().is_none()
         && g.side == offer.payer()
@@ -75,11 +87,15 @@ fn ice_sources<'a>(g: &'a Game, site: &'a crate::Server) -> impl Iterator<Item =
         .map(|p| p.uid)
 }
 
-pub(super) fn runner_approach(g: &Game, ice: Uid) -> bool {
-    g.piece(ice).is_some_and(|p| !p.rezzed)
-        && g.rig
-            .iter()
-            .any(|p| p.faceup && g.matches_trigger(p, Event::ApproachUnrezzedIce))
+pub(super) fn runner_approach(g: &Game, ice: Uid) -> Option<Event> {
+    let event = if g.piece(ice)?.rezzed {
+        Event::ApproachRezzedIce
+    } else {
+        Event::ApproachUnrezzedIce
+    };
+    crate::runner::active(g)
+        .any(|p| g.matches_trigger(p, event))
+        .then_some(event)
 }
 
 pub(crate) fn ice_preview(g: &Game) -> Option<Uid> {
@@ -94,7 +110,7 @@ pub(crate) fn ice_preview(g: &Game) -> Option<Uid> {
     }
     let site = g.server(&r.server)?;
     let ice = site.ice.get(r.position.checked_sub(1)?)?;
-    if runner_approach(g, ice.uid) {
+    if runner_approach(g, ice.uid).is_some() {
         return None;
     }
     let mut sources = ice_sources(g, site);
@@ -106,6 +122,9 @@ pub(super) fn approach_ice(g: &mut Game) -> Result<()> {
     let r = active(g)?;
     let site = g.server(&r.server).ok_or("Missing approached server")?;
     let sources = ice_sources(g, site).collect::<Vec<_>>();
+    if !sources.is_empty() {
+        current(g)?.approach_pass = None;
+    }
     if let Some((source, Answer::Optional(yes))) = current(g)?.early.take()
         && sources == [source]
         && g.public_question(source, Event::ApproachIce)
@@ -188,11 +207,15 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     }
 }
 
-pub(super) fn next(g: &mut Game) -> Result<()> {
+pub(crate) fn next(g: &mut Game) -> Result<()> {
+    if g.run.as_ref().is_none_or(|r| r.phase == Window::RunEnd) {
+        return Ok(());
+    }
     if let Some(uid) = events::scheduled(g) {
         return resolve(g, uid);
     }
     match active(g)?.pending.as_slice() {
+        [] if active(g)?.redirecting.is_some() => Ok(()),
         [] => {
             g.side = Side::Runner;
             success(g)
@@ -212,11 +235,17 @@ fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
         .iter()
         .position(|trigger| trigger.uid == uid)
         .ok_or("Missing approach trigger")?;
-    pending.remove(i);
+    let trigger = pending.remove(i);
+    if let RunEvent::Emit(event @ (Event::ServerReached | Event::FirstApproachHere)) = trigger.event
+    {
+        g.effects(Side::Corp, uid, &[Effect::ContinueApproach])?;
+        return g.trigger(uid, event);
+    }
     let id = g.piece(uid).ok_or("Missing approach source")?.id;
     let instruction = definition(id)
         .and_then(|rule| rule.approach_offer())
         .ok_or("Missing approach instruction")?;
+    g.start_card(uid);
     offer(g, uid, instruction)?;
     let Some(r) = &mut g.run else { return Ok(()) };
     if let Some((source, answer)) = r.early.take()
@@ -276,7 +305,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Action::Encounter;
     match a {
         Encounter(Choice::Order(uid)) => return resolve(g, uid),
-        Encounter(Choice::Pay(n)) => payment(g, n)?,
+        Encounter(Choice::Pay(n)) => crate::pay::demand(g, n)?,
         Encounter(Choice::Spend(n)) => g.spend(Side::Runner, n)?,
         Encounter(Choice::EndRun) => return finish(g),
         Action::Answer(false) => current(g)?.toll = None,

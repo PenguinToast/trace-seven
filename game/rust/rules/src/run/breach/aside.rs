@@ -27,7 +27,15 @@ impl Game {
     }
 
     pub(crate) fn is_set_aside(&self, uid: Uid) -> bool {
-        if self.runner_state.held_install.contains(&uid) {
+        // An installable card selected from R&D is set aside until the
+        // destination is committed. A played operation instead resolves.
+        if self
+            .corp
+            .resolving
+            .iter()
+            .any(|p| p.uid == uid && p.id.card().kind != crate::Kind::Operation)
+            || self.runner_state.held_install.contains(&uid)
+        {
             return true;
         }
         self.runner_state
@@ -176,8 +184,9 @@ pub(crate) fn respond(g: &mut Game, source: Uid, step: Aside, a: Action) -> Resu
                 source,
                 &[Effect::Aside(Aside::Access), Effect::Aside(next)],
             )?;
-            g.trigger(uid, Event::Accessed)?;
-            g.trigger(uid, Event::AccessedOutsideArchives)
+            start_access(g, uid)?;
+            g.trigger(uid, Event::AccessedOutsideArchives)?;
+            crate::runner::agenda_accessed(g, uid)
         }
         (Aside::Pick, Action::Answer(false)) if g.aside_second() => finish(g),
         (Aside::Access, Action::Encounter(choice)) => apply(g, choice),

@@ -127,7 +127,8 @@ pub(super) async fn previous(
         let row = tx
             .query_opt(
                 "SELECT 1 FROM native_matches WHERE id=$1 AND owners=ARRAY[$2::text]
-                 AND COALESCE((data->>'guestExpiresAt')::bigint > $3, true)",
+                 AND COALESCE((data->>'guestExpiresAt')::bigint > $3, true)
+                 AND COALESCE((data->>'openExpiresAt')::bigint > $3, true)",
                 &[&board, owner, &(now() as i64)],
             )
             .await?;

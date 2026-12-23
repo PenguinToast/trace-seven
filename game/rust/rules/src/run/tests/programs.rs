@@ -1,6 +1,10 @@
 use super::*;
 use crate::{runner, view::action};
 
+mod choices;
+mod passing;
+mod support;
+
 fn full(g: &Game, source: Uid) -> Option<Action> {
     g.actions()
         .into_iter()
@@ -195,6 +199,22 @@ fn central_and_marked_interfaces_follow_the_protected_site() {
     encounter(&mut remote, "remote1");
     assert!(full(&remote, central).is_none());
     assert!(full(&remote, marked).is_none());
+}
+
+#[test]
+fn removing_hardware_trashes_only_the_first_fully_broken_outermost_ice() {
+    let mut g = table();
+    let inner = install(&mut g, "ice_wall");
+    let outer = install(&mut g, "ice_wall");
+    let program = install(&mut g, "corroder");
+    let source = install(&mut g, "hippo");
+    encounter(&mut g, "hq");
+    g.apply(full(&g, program).unwrap()).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.runner.removed.iter().any(|p| p.uid == source));
+    assert!(g.corp.discard.iter().any(|p| p.uid == outer));
+    assert!(g.server("hq").unwrap().ice.iter().any(|p| p.uid == inner));
 }
 
 #[test]
@@ -518,8 +538,30 @@ fn power_limits_a_selective_pump_and_is_debited_once_per_batch() {
     let mut all = restore(&g);
     let entire = full(&all, lady).unwrap();
     assert_eq!(action(&all, &entire)["breakCounter"]["count"], 2);
+    all.begin_recording();
     all.apply(entire).unwrap();
     assert_eq!(all.piece(lady).unwrap().power, 2);
+    let costs: Vec<_> = all
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| {
+            if let crate::Occurrence::Counter {
+                card,
+                kind: crate::CounterKind::Power,
+                delta,
+                remaining,
+            } = &entry.fact
+                && card.uid == lady
+            {
+                assert_eq!(entry.origin.cause, crate::Cause::Card(*card));
+                Some((*delta, *remaining))
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(costs, [(-2, 2)]);
     assert!(active(&all).unwrap().subs.iter().all(|s| s.broken));
 
     g.piece_mut(lady).unwrap().power = 1;
@@ -565,13 +607,20 @@ fn sacrificing_a_breaker_commits_cost_before_the_row_prompt() {
         action(&g, &pay)["breakQuote"]["otherCost"],
         "Trash this card"
     );
+    let paid_by = crate::Source::from(g.piece(spike).unwrap());
+    g.begin_recording();
     g.apply(pay).unwrap();
     g = restore(&g);
+    g.begin_recording();
     assert!(g.runner.discard.iter().any(|p| p.uid == spike));
     g.apply(Encounter(Choice::Sub(1))).unwrap();
     g.apply(Encounter(Choice::Done)).unwrap();
     assert!(active(&g).unwrap().subs[1].broken);
     assert!(!active(&g).unwrap().subs[0].broken);
+    assert!(g.activity().events.iter().any(|entry| matches!(&entry.fact,
+        crate::Occurrence::Broken {source, indices, live:1, full:false, ..}
+        if *source==paid_by && indices==&[1]
+    )));
 }
 
 #[test]
@@ -1769,4 +1818,76 @@ fn shared_counter_effects_track_the_physical_pool_through_payout_and_purge() {
     g.purge().unwrap();
     assert_eq!(g.piece(held).unwrap().credits, 1);
     assert_eq!(strength(&g, breaker), Some(0));
+}
+
+#[test]
+fn a_paid_edge_break_never_falls_through_to_the_next_unbroken_subroutine() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let first = install(&mut g, "kongamato");
+    let second = install(&mut g, "kongamato");
+    let last = install(&mut g, "gbahali");
+    encounter(&mut g, "hq");
+    let activate = |uid| Action::Ability { uid, index: 0 };
+    g.apply(activate(first)).unwrap();
+    assert!(g.run.as_ref().unwrap().subs[0].broken);
+    assert!(!g.run.as_ref().unwrap().subs[1].broken);
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&activate(second)));
+    g.apply(activate(last)).unwrap();
+    assert!(g.all_subroutines_broken());
+    assert!(g.rig.iter().any(|p| p.uid == second));
+}
+
+#[test]
+fn a_grip_boost_tracks_the_current_hand_and_waits_to_pay_until_a_target_is_locked() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let support = install(&mut g, "dean_lister");
+    let breaker = install(&mut g, "gordian_blade");
+    install(&mut g, "corroder");
+    encounter(&mut g, "hq");
+    let base = strength(&g, breaker).unwrap();
+    g.apply(Action::Ability {
+        uid: support,
+        index: 0,
+    })
+    .unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == support));
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(breaker)))
+        .unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == support));
+    assert_eq!(
+        strength(&g, breaker),
+        Some(base + g.runner.hand.len() as i16)
+    );
+    g.draw(Runner, 1).unwrap();
+    g.settle().unwrap();
+    assert_eq!(
+        strength(&g, breaker),
+        Some(base + g.runner.hand.len() as i16)
+    );
+}
+
+#[test]
+fn extra_central_access_waits_to_spend_power_until_a_server_is_chosen() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let wheel = install(&mut g, "the_turning_wheel");
+    g.piece_mut(wheel).unwrap().power = 2;
+    encounter(&mut g, "hq");
+    let use_wheel = Action::Ability {
+        uid: wheel,
+        index: 0,
+    };
+    g.apply(use_wheel.clone()).unwrap();
+    assert_eq!(g.piece(wheel).unwrap().power, 2);
+    let choose = |site: &str| Action::Runner(runner::Choice::Assign(Some(site.to_owned())));
+    assert!(!g.actions().contains(&choose("archives")));
+    let mut g = restore(&g);
+    g.apply(choose("rd")).unwrap();
+    assert_eq!(g.run.as_ref().unwrap().central_access, [0, 1]);
+    assert_eq!(g.piece(wheel).unwrap().power, 0);
+    assert!(!g.actions().contains(&use_wheel));
 }

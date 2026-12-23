@@ -90,6 +90,15 @@ impl Game {
     /// Authorize against one immutable, live menu. Never resolve a signed
     /// slot as an ordinary target, or identify repeated occurrences by title.
     pub fn apply_order(&mut self, selected: &[Action], plan: TriggerPlan) -> Result<Vec<Action>> {
+        if plan == TriggerPlan::Collect
+            && let Some(first @ Action::Encounter(crate::run::Choice::SkipFaceup(_))) =
+                selected.first()
+        {
+            return self.perform(
+                first.clone(),
+                crate::turns::Batch::DeclineArchives(selected.to_vec()),
+            );
+        }
         let income = plan == TriggerPlan::Collect;
         let first = selected.first().ok_or(INVALID)?;
         let offered = self.actions();
@@ -250,8 +259,7 @@ impl Game {
         }
         self.generation = generation;
         self.revealed.clear();
-        self.corp_look.clear();
-        self.runner_look.clear();
+        self.looks.iter_mut().for_each(Vec::clear);
         Ok(())
     }
 }

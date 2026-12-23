@@ -118,7 +118,8 @@ impl Match {
         let Some(row) = tx.query_opt(&sql, &[&id, &owner]).await.map_err(database)? else {
             return Ok(None);
         };
-        let Json(m): Json<Self> = row.try_get(0).map_err(database)?;
+        let Json(mut m): Json<Self> = row.try_get(0).map_err(database)?;
+        m.close_vote(now());
         if m.id != id {
             return Err(UNAVAILABLE.into());
         }
@@ -144,36 +145,8 @@ impl Match {
         Ok(())
     }
 
-    pub(super) async fn capacity(&self, tx: &Transaction<'_>) -> Result<Vec<&str>> {
-        let mut owners: Vec<_> = SIDES
-            .iter()
-            .map(|&s| self.owner(s))
-            .filter(|&s| s != "AI")
-            .collect();
-        owners.sort_unstable();
-        if owners.is_empty()
-            || owners.iter().any(|s| s.is_empty())
-            || owners.first() == owners.get(1)
-        {
-            return Err(INVALID.into());
-        }
-        // Lock both quotas in a deterministic order on deal and reopening.
-        for owner in &owners {
-            tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':native-match-limit:' || $1,0))",&[owner]).await.map_err(database)?;
-            let full=tx.query_opt("SELECT 1 FROM native_matches WHERE owners @> ARRAY[$1::text]
-                AND data->>'winner' IS NULL AND (data->>'openExpiresAt')::bigint>$2 OFFSET 15 LIMIT 1",
-                &[owner,&(now() as i64)]).await.map_err(database)?;
-            if full.is_some() {
-                return Err(
-                    "A player has 16 open matches. Finish or concede one to free a slot.".into(),
-                );
-            }
-        }
-        Ok(owners)
-    }
-
     pub(super) async fn insert(&self, tx: &Transaction<'_>) -> Result<()> {
-        let owners = self.capacity(tx).await?;
+        let owners = self.owners()?;
         tx.execute(
             "INSERT INTO native_matches (id,data,owners,updated) VALUES($1,$2,$3,$4)",
             &[&self.id, &Json(self), &owners, &(self.activity() as i64)],
@@ -226,10 +199,9 @@ async fn games(
         let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
         let side = m.seat(owner)?;
         let mut b = m.brief(side);
-        if m.is_heist() && side==super::Side::Runner && m.option("replayExpired")!=true {
-            let revision=if m.winner.is_some(){m.head}else{0};
-            let (game,_)=m.position(db,revision).await?;
-            m.add_heist(&mut b,&game);
+        if m.is_heist() && side == super::Side::Runner {
+            let route = m.attempt(db).await?;
+            m.project_heist(&mut b, &route);
         }
         if !m.active(time) {
             b["openExpired"] = true.into();
@@ -275,6 +247,7 @@ pub(super) async fn listing(
             .map(|e| e.brief)
             .find(|b| {
                 b["room"].is_null()
+                    && b["openExpired"] != true
                     && b["campaign"] == "second-shift"
                     && b["runId"] == run
                     && b["chapter"] == chapter

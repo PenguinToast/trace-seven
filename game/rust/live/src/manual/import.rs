@@ -183,7 +183,7 @@ impl Opening {
                 && g.runner_pending.is_none()
                 && g.replacement.is_none()
                 && g.revealed.is_empty()
-                && g.corp_look.is_empty()
+                && g.looks.iter().all(Vec::is_empty)
                 && g.rig.is_empty()
                 && g.next_remote == 1
                 && g.selected.is_empty()

@@ -13,6 +13,7 @@ use trace7_cards::{
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) enum After {
     Continue,
+    Cost,
     Ice {
         index: usize,
     },
@@ -24,7 +25,24 @@ pub(crate) enum After {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DamageSelection {
+    pub(crate) source: Uid,
+    pub(crate) cards: Vec<Uid>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub(crate) enum Inspection {
+    Offer,
+    Choose,
+    Picked(Uid),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Pending {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) inspection: Option<Inspection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) selection: Option<Box<DamageSelection>>,
     pub(crate) source: Option<Uid>,
     pub(crate) kind: Damage,
     pub(crate) initial: usize,
@@ -40,7 +58,7 @@ pub struct Pending {
 
 impl Pending {
     fn offer(&self, g: &Game, p: &Piece) -> Option<Offer> {
-        if !p.faceup || self.asked.contains(&p.uid) {
+        if !p.faceup || g.suppressed(p.uid) || self.asked.contains(&p.uid) {
             return None;
         }
         let rule = definition(p.id)?.prevention?;
@@ -54,6 +72,12 @@ impl Pending {
             copies: g.rig.iter().filter(|q| q.faceup && q.id == p.id).count(),
             access: self.source.is_some() && self.source == g.run.as_ref().and_then(|r| r.access),
         })?;
+        if !matches!(offer.cost, Cost::PayToKeep(_))
+            && offer.choice != Choice::Automatic
+            && g.paid_source_disabled(p)
+        {
+            return None;
+        }
         offer.limit = offer.limit.min(self.remaining);
         Some(offer)
     }
@@ -61,16 +85,42 @@ impl Pending {
     fn sources<'a>(&'a self, g: &'a Game) -> impl Iterator<Item = (Uid, Offer)> + 'a {
         g.rig
             .iter()
+            .chain(g.damage_run_source())
             .filter_map(|p| self.offer(g, p).map(|o| (p.uid, o)))
     }
 
     pub(crate) fn selection<'a>(&self, g: &'a Game) -> Option<(&'a Piece, Offer)> {
         let uid = self.selected?;
-        let p = g.rig.iter().find(|p| p.uid == uid)?;
+        let p = g
+            .rig
+            .iter()
+            .chain(g.damage_run_source())
+            .find(|p| p.uid == uid)?;
         Some((p, self.offer(g, p)?))
     }
 
     pub(crate) fn actions(&self, g: &Game) -> Vec<Action> {
+        match self.inspection {
+            Some(Inspection::Offer) => return vec![Action::Answer(true), Action::Answer(false)],
+            Some(Inspection::Choose) => {
+                return g
+                    .runner
+                    .hand
+                    .iter()
+                    .map(|p| Action::Select(p.uid))
+                    .collect();
+            }
+            _ => {}
+        }
+        if let Some(choosing) = &self.selection {
+            return g
+                .runner
+                .hand
+                .iter()
+                .filter(|p| !choosing.cards.contains(&p.uid))
+                .map(|p| Action::Select(p.uid))
+                .collect();
+        }
         if self.choosing_trash {
             return g.rig.iter().map(|p| Action::Select(p.uid)).collect();
         }
@@ -94,6 +144,9 @@ impl Pending {
 
     pub(crate) fn price(&self, g: &Game, action: &Action) -> Option<(Uid, i16)> {
         let (p, offer) = self.selection(g)?;
+        if let Cost::PayToKeep(price) = offer.cost {
+            return (*action == Action::Answer(true)).then_some((p.uid, price));
+        }
         let (Cost::Credits(unit) | Cost::TrashAndCredits(unit)) = offer.cost else {
             return None;
         };
@@ -107,6 +160,49 @@ impl Pending {
 }
 
 impl Game {
+    fn damage_run_source(&self) -> Option<&Piece> {
+        let run = self.run.as_ref()?;
+        if run.off_run() || run.phase == crate::run::Window::RunEnd {
+            return None;
+        }
+        let p = self.piece(run.source?)?;
+        (p.id.card().kind == crate::Kind::Event).then_some(p)
+    }
+
+    pub(crate) fn net_damage_cost_blocked(&self) -> bool {
+        self.damage_cost_blocked()
+            || self.rig.iter().any(|p| {
+                p.faceup
+                    && !self.suppressed(p.uid)
+                    && definition(p.id).is_some_and(|d| {
+                        d.modifiers
+                            .contains(&trace7_cards::Modifier::PreventNetDamageCosts)
+                    })
+            })
+    }
+
+    pub(crate) fn damage_cost_blocked(&self) -> bool {
+        self.runner_state.prevent_damage
+            || self.damage_run_source().is_some_and(|p| {
+                definition(p.id).is_some_and(|d| {
+                    d.modifiers
+                        .contains(&trace7_cards::Modifier::PreventDamageCosts)
+                })
+            })
+    }
+
+    /// Check the additional payment only. An unpreventable instruction in
+    /// the body of an effect is still resolved even while costs are blocked.
+    pub fn extra_damage_blocked(&self, ability: &trace7_cards::Ability) -> bool {
+        ability.extra.is_some_and(|cost| {
+            cost.effects.iter().any(|e| match e {
+                Effect::DamageCost(Damage::Net, _) => self.net_damage_cost_blocked(),
+                Effect::DamageCost(..) => self.damage_cost_blocked(),
+                _ => false,
+            })
+        })
+    }
+
     fn attempted(&mut self, kind: Damage) -> bool {
         let bit = match kind {
             Damage::Net => 1,
@@ -123,12 +219,22 @@ impl Game {
         if n == 0 {
             return Ok(());
         }
-        self.attempted(kind);
-        self.suffer_damage(n, kind)?;
-        if self.winner.is_none() {
-            self.after_damage(kind)?
-        }
-        Ok(())
+        let first = self.attempted(kind);
+        self.apply_damage(Pending {
+            source: None,
+            kind,
+            initial: n,
+            remaining: n,
+            first,
+            asked: Vec::new(),
+            selected: None,
+            choosing_trash: false,
+            selection: None,
+            inspection: None,
+            resume: self.phase,
+            side: self.side,
+            after: After::Cost,
+        })
     }
 
     pub(crate) fn damage_from(&mut self, source: Uid, n: usize, kind: Damage) -> Result<()> {
@@ -141,6 +247,23 @@ impl Game {
         n: usize,
         kind: Damage,
         after: After,
+    ) -> Result<()> {
+        self.begin_damage(source, n, kind, after, true)
+    }
+
+    /// Printed unpreventable damage still receives increases and fires
+    /// damage reactions. It skips only the prevention window.
+    pub(crate) fn unpreventable_damage(&mut self, uid: Uid, n: usize, kind: Damage) -> Result<()> {
+        self.begin_damage(Some(uid), n, kind, After::Continue, false)
+    }
+
+    fn begin_damage(
+        &mut self,
+        source: Option<Uid>,
+        n: usize,
+        kind: Damage,
+        after: After,
+        preventable: bool,
     ) -> Result<()> {
         if n == 0 || self.winner.is_some() {
             return Ok(());
@@ -156,12 +279,29 @@ impl Game {
         } else {
             n
         };
+        let first = self.attempted(kind);
+        let initial = if first && kind == Damage::Core {
+            self.current_modifiers().fold(initial, |n, m| match m {
+                trace7_cards::Modifier::FirstCoreBonus(extra) => {
+                    n.saturating_add(usize::from(extra))
+                }
+                _ => n,
+            })
+        } else {
+            initial
+        };
         let pending = Pending {
+            selection: None,
+            inspection: None,
             source,
             kind,
             initial,
-            remaining: initial,
-            first: self.attempted(kind),
+            remaining: if preventable && self.runner_state.prevent_damage {
+                0
+            } else {
+                initial
+            },
+            first,
             asked: vec![],
             selected: None,
             choosing_trash: false,
@@ -169,11 +309,22 @@ impl Game {
             side: self.side,
             after,
         };
-        self.continue_prevention(pending)
+        if preventable {
+            self.continue_prevention(pending)
+        } else {
+            self.apply_damage(pending)
+        }
     }
 
     fn stop_prevention(&mut self, pending: Pending) {
-        self.side = Side::Runner;
+        self.side = if matches!(
+            pending.inspection,
+            Some(Inspection::Offer | Inspection::Choose)
+        ) {
+            Side::Corp
+        } else {
+            Side::Runner
+        };
         self.phase = Phase::Choice;
         self.prevention = Some(Box::new(pending));
     }
@@ -187,6 +338,18 @@ impl Game {
             };
             pending.selected = pending.selected.or(candidate);
             if let Some((p, offer)) = pending.selection(self)
+                && let Cost::PayToKeep(price) = offer.cost
+                && pay::ability(self, p.uid) < price
+            {
+                let uid = p.uid;
+                pending.remaining -= offer.limit;
+                pending.asked.push(uid);
+                pending.selected = None;
+                self.queue.push(Task::Prevent(Box::new(pending)));
+                self.start_card(uid);
+                return self.trash_by(Side::Runner, uid);
+            }
+            if let Some((p, offer)) = pending.selection(self)
                 && offer.choice == Choice::Automatic
             {
                 pending.asked.push(p.uid);
@@ -197,22 +360,84 @@ impl Game {
             self.stop_prevention(pending);
             return Ok(());
         }
+        self.apply_damage(pending)
+    }
+
+    fn apply_damage(&mut self, mut pending: Pending) -> Result<()> {
+        // Count damage actually suffered after prevention, separately from
+        // the first *attempt*. A lethal hit must not reveal the grip.
+        if pending.kind == Damage::Net
+            && pending.remaining > 0
+            && self.runner_state.suffered_net != Some(self.serial)
+            && definition(self.corp.identity.id).is_some_and(|d| {
+                d.modifiers
+                    .contains(&trace7_cards::Modifier::ChooseFirstNet)
+            })
+        {
+            self.runner_state.suffered_net = Some(self.serial);
+            if pending.remaining <= self.runner.hand.len()
+                && !self.suppressed(self.corp.identity.uid)
+            {
+                pending.inspection = Some(Inspection::Offer);
+                self.stop_prevention(pending);
+                return Ok(());
+            }
+        }
+        let chosen = match pending.inspection {
+            Some(Inspection::Picked(uid)) => Some(uid),
+            _ => None,
+        };
+        // All choices are made against the original grip. Only the final
+        // selection moves the batch and notifies damage/trash observers.
+        if pending.selection.is_none()
+            && pending.remaining > usize::from(chosen.is_some())
+            && pending.remaining < self.runner.hand.len()
+            && let Some(p) = self.rig.iter().find(|p| {
+                p.faceup
+                    && !self.suppressed(p.uid)
+                    && definition(p.id).is_some_and(|d| {
+                        d.modifiers.contains(&trace7_cards::Modifier::ChooseDamage)
+                    })
+            })
+        {
+            pending.selection = Some(Box::new(DamageSelection {
+                source: p.uid,
+                cards: chosen.into_iter().collect(),
+            }));
+            self.stop_prevention(pending);
+            return Ok(());
+        }
         // Repeat work is queued below damage reactions, even when a reaction
         // itself opens a new decision or causes another damage batch.
         let before = self.queue.len();
         let report = if pending.remaining == 0 {
             Default::default()
         } else {
-            let report = self.suffer_damage(pending.remaining, pending.kind)?;
+            let report = if let Some(selection) = &pending.selection {
+                self.suffer_damage_with(pending.remaining, pending.kind, &selection.cards)?
+            } else if let Some(uid) = chosen {
+                self.suffer_damage_with(pending.remaining, pending.kind, &[uid])?
+            } else {
+                self.suffer_damage(pending.remaining, pending.kind)?
+            };
             if self.winner.is_some() {
                 return Ok(());
             }
             self.after_damage(pending.kind)?;
-            if pending
+            if matches!(pending.after, After::Cost) {
+                return Ok(());
+            }
+            let owner = pending
                 .source
                 .and_then(|uid| self.piece(uid))
-                .is_none_or(|p| p.id.card().side == Side::Corp)
-            {
+                .map(|p| p.id.card().side);
+            if owner == Some(Side::Corp) {
+                self.runner_state.damaged_by_corp = Some(self.serial);
+                for &id in &report.trashed {
+                    self.faction_trash(id)?;
+                }
+            }
+            if owner != Some(Side::Runner) {
                 self.trigger(self.corp.identity.uid, crate::Event::CorpDamageDealt)?;
             }
             report
@@ -244,6 +469,45 @@ impl Game {
         let mut pending = *self.prevention.take().ok_or("Missing damage batch")?;
         self.phase = pending.resume;
         self.side = pending.side;
+        match pending.inspection {
+            Some(Inspection::Offer) => {
+                let Action::Answer(yes) = action else {
+                    return Err("Choose whether to inspect the grip");
+                };
+                if !yes {
+                    pending.inspection = None;
+                    return self.apply_damage(pending);
+                }
+                pending.inspection = Some(Inspection::Choose);
+                self.stop_prevention(pending);
+                return Ok(());
+            }
+            Some(Inspection::Choose) => {
+                let Action::Select(uid) = action else {
+                    return Err("Select a card from the grip");
+                };
+                if !self.runner.hand.iter().any(|p| p.uid == uid) {
+                    return Err("Invalid damage selection");
+                }
+                pending.inspection = Some(Inspection::Picked(uid));
+                return self.apply_damage(pending);
+            }
+            _ => {}
+        }
+        if let Some(selection) = &mut pending.selection {
+            let Action::Select(uid) = action else {
+                return Err("Select a card from the grip");
+            };
+            if selection.cards.contains(&uid) || !self.runner.hand.iter().any(|p| p.uid == uid) {
+                return Err("Invalid damage selection");
+            }
+            selection.cards.push(uid);
+            if selection.cards.len() < pending.remaining {
+                self.stop_prevention(pending);
+                return Ok(());
+            }
+            return self.apply_damage(pending);
+        }
         if pending.selected.is_none() {
             let Action::Select(uid) = action else {
                 return Err("Choose damage prevention");
@@ -262,24 +526,53 @@ impl Game {
                 return Ok(());
             }
             Action::Select(_) if pending.choosing_trash => offer.limit,
+            Action::Answer(false) if matches!(offer.cost, Cost::PayToKeep(_)) => offer.limit,
             Action::Answer(true) => offer.limit,
             Action::Answer(false) => 0,
             Action::Prevent(n) if n <= offer.limit => n,
             _ => return Err("Invalid damage prevention"),
         };
-        let before = self.queue.len();
+        let payment = pending.price(self, &action);
+        pending.asked.push(uid);
+        pending.remaining -= n;
+        pending.selected = None;
+        pending.choosing_trash = false;
+        // Continue the original damage instruction after the prevention
+        // costs and their reactions. Capture its frame before the new source.
+        self.queue.push(Task::Prevent(Box::new(pending)));
         if n > 0 {
-            if let Some((source, price)) = pending.price(self, &action) {
+            self.start_card(uid);
+            if let Some((source, price)) = payment {
                 pay::ability_pay(self, source, price)?
             }
             match offer.cost {
+                Cost::PayToKeep(_) => {
+                    if payment.is_none() {
+                        self.trash_by(Side::Runner, uid)?;
+                    }
+                }
                 Cost::Free | Cost::Credits(_) => (),
                 Cost::Power => {
-                    let p = self.piece_mut(uid).ok_or("Missing power source")?;
-                    p.spend_power(u8::try_from(n).map_err(|_| "Invalid power cost")?)?;
-                    if p.power == 0 {
+                    self.spend_power(uid, u8::try_from(n).map_err(|_| "Invalid power cost")?)?;
+                    if self.piece(uid).ok_or("Missing power source")?.power == 0 {
                         self.trash_by(Side::Runner, uid)?
                     }
+                }
+                Cost::TrashAndReset => {
+                    use trace7_cards::RunnerEffect::{LosePoolAndTags, TrashGripAndEquipment};
+                    self.effects(
+                        Side::Runner,
+                        uid,
+                        &[
+                            Effect::Runner(TrashGripAndEquipment),
+                            Effect::Runner(LosePoolAndTags),
+                        ],
+                    )?;
+                    self.trash_as_cost(uid)?;
+                }
+                Cost::TrashAndGrip => {
+                    self.trash_hand(Side::Runner)?;
+                    self.trash_as_cost(uid)?;
                 }
                 Cost::TrashInstalled => {
                     let Action::Select(target) = action else {
@@ -300,13 +593,6 @@ impl Game {
                 }
             }
         }
-        pending.asked.push(uid);
-        pending.remaining -= n;
-        pending.selected = None;
-        pending.choosing_trash = false;
-        if self.winner.is_none() {
-            self.queue.insert(before, Task::Prevent(Box::new(pending)))
-        }
         Ok(())
     }
 }
@@ -320,6 +606,75 @@ mod tests {
         view::view,
     };
     use Side::{Corp, Runner};
+
+    #[test]
+    fn first_net_choice_survives_restore_and_precedes_the_runners_selection() {
+        let mut g = table();
+        g.corp.identity.id = id("chronos_protocol_selective_mind_mapping").unwrap();
+        install(&mut g, "titanium_ribs");
+        let a = g.runner.hand[0].uid;
+        let b = g.runner.hand[1].uid;
+        g.runner_state.prevent_damage = true;
+        g.damage(1, Damage::Net).unwrap();
+        assert!(g.prevention.is_none());
+        g.runner_state.prevent_damage = false;
+        g.damage(2, Damage::Net).unwrap();
+        assert_eq!(g.side, Corp);
+        assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+        g.apply(Action::Answer(true)).unwrap();
+        let mut g = restore(&g);
+        assert!(g.actions().contains(&Action::Select(a)));
+        g.apply(Action::Select(a)).unwrap();
+        assert_eq!(g.side, Runner);
+        assert!(!g.actions().contains(&Action::Select(a)));
+        g.apply(Action::Select(b)).unwrap();
+        assert!(g.runner.discard.iter().any(|p| p.uid == a));
+        assert!(g.runner.discard.iter().any(|p| p.uid == b));
+        g.damage(1, Damage::Net).unwrap();
+        assert_eq!(g.side, Runner);
+        assert!(!g.actions().contains(&Action::Answer(true)));
+    }
+
+    #[test]
+    fn choosing_damage_keeps_the_grip_intact_until_the_distinct_batch_is_complete() {
+        let mut g = table();
+        let ribs = install(&mut g, "titanium_ribs");
+        let a = g.runner.hand[2].uid;
+        let b = g.runner.hand[0].uid;
+        let size = g.runner.hand.len();
+        g.trigger(ribs, Event::Installed).unwrap();
+        g.settle().unwrap();
+        g.apply(Action::Select(a)).unwrap();
+        let mut g = restore(&g);
+        assert!(!g.actions().contains(&Action::Select(a)));
+        assert_eq!(g.runner.hand.len(), size);
+        g.apply(Action::Select(b)).unwrap();
+        assert_eq!(
+            g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+            [a, b]
+        );
+        assert_eq!(g.runner.hand.len(), size - 2);
+    }
+
+    #[test]
+    fn mandatory_damage_prevention_is_independent_of_the_flat_retention_payment() {
+        let mut g = table();
+        let source = install(&mut g, "guru_davinder");
+        let size = g.runner.hand.len();
+        g.runner.credits = 4;
+        assert!(g.net_damage_cost_blocked());
+        assert!(!g.damage_cost_blocked());
+        g.damage(3, Damage::Net).unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(g.runner.credits, 0);
+        assert!(g.rig.iter().any(|p| p.uid == source));
+        g.damage(3, Damage::Meat).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.runner.hand.len(), size);
+        assert!(!g.rig.iter().any(|p| p.uid == source));
+        assert!(!g.net_damage_cost_blocked());
+    }
 
     #[test]
     fn ordering_prevention_preserves_the_original_batch_and_first_attempt() {

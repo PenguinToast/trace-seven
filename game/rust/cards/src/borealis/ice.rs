@@ -4,6 +4,73 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "wave",
+        &Definition {
+            triggers: &[on(
+                Event::RezzedAgainstThisServer,
+                order(Orders::OfferIceSearch),
+            )],
+            ice: Some(ice(&[Subroutine::Dynamic(
+                crate::ice::Risk::Credits,
+                |p| Some(Effect::Gain(p.rezzed_subtype("harmonic"))),
+            )])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hafrun",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::TrashFromHq {
+                optional: true,
+                prompt: crate::ability::Text::Key(
+                    "Trash a card to disable a breaker during this run",
+                ),
+                effects: &[order(Orders::PreventBreaking)],
+            }),
+            triggers: &[on(
+                Event::RezzedAgainstThisServer,
+                selection(Selection::TrashFromHq),
+            )],
+            ice: Some(ice(&[Subroutine::EndRun])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "anvil",
+        &Definition {
+            triggers: &[on(Event::Encountered, order(Orders::ProtectPrinted))],
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[
+                    Effect::Gain(1),
+                    Effect::Corp(CorpEffect::LoseRunnerCredits(1)),
+                ]),
+                Subroutine::Trash(crate::ice::Trash {
+                    target: crate::ice::TrashTarget::OneInstalled,
+                    ..crate::ice::Trash::OWN
+                }),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "unsmiling_tsarevna",
+        &Definition {
+            triggers: &[on(
+                Event::RezzedAgainstThisServer,
+                order(Orders::BuyBreakLimit {
+                    credits: 2,
+                    count: 1,
+                }),
+            )],
+            ice: Some(ice(&[
+                Subroutine::Tag(1),
+                Subroutine::Damage(Hit::net(2)),
+                Subroutine::Resolve(&[Effect::OptionalDraw(2)]),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "vasilisa",
         &Definition {
             triggers: &[when(Event::Encountered, |ctx| {
@@ -175,7 +242,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             order_rule: Some(&crate::orders::Rule::TrashFromHq {
                 optional: true,
-                prompt: "Trash a card from HQ to do 2 net damage",
+                prompt: crate::ability::Text::Key("Trash a card from HQ to do 2 net damage"),
                 effects: &[Effect::Damage(crate::behavior::Damage::Net, 2)],
             }),
             triggers: &[on(

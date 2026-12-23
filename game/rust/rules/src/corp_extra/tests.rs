@@ -12,6 +12,52 @@ fn corp() -> Game {
     g
 }
 
+#[test]
+fn reversed_groups_keep_the_chosen_half_and_resolve_only_that_group_after_restore() {
+    use orders::Choice::{ChooseGroup, Partition};
+
+    let mut g = corp();
+    let pulse = agenda(&mut g, "reboot_psychomagnetic_pulse");
+    g.phase = Phase::Response;
+    g.apply(Action::Score(pulse)).unwrap();
+    // Only representatives containing the first clause belong to the signed menu.
+    assert_eq!(g.actions().len(), 7);
+    assert!(g.apply(Action::CorpChoice(Partition(4))).is_err());
+    g.apply_reverse_groups(Action::CorpChoice(Partition(11)))
+        .unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.side, crate::Side::Runner);
+    assert_eq!(
+        g.actions(),
+        [
+            Action::CorpChoice(ChooseGroup(4)),
+            Action::CorpChoice(ChooseGroup(11))
+        ]
+    );
+    let before = g.runner.hand.len();
+    g.apply(Action::CorpChoice(ChooseGroup(4))).unwrap();
+    assert_eq!(g.runner.hand.len(), before - 2);
+}
+
+#[test]
+fn final_publicity_counter_wins_before_the_mandatory_draw() {
+    let mut g = corp();
+    let source = install(&mut g, "superdeep_borehole");
+    g.trigger(source, crate::Event::Rezzed).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.piece(source).unwrap().publicity, 6);
+    g.piece_mut(source).unwrap().publicity = 1;
+    g.corp.deck.clear();
+    g.begin_turn(Corp).unwrap();
+    g.apply(Action::Continue).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.bad_pub, 1);
+    assert_eq!(g.piece(source).unwrap().publicity, 0);
+    assert_eq!(g.winner, Some(Corp));
+    assert_eq!(g.reason.as_deref(), Some("superdeep_borehole"));
+}
+
 fn agenda(g: &mut Game, name: &str) -> Uid {
     let uid = install(g, name);
     let agenda = g.piece_mut(uid).unwrap();
@@ -593,7 +639,7 @@ fn first_interference_earns_power_and_top_install_resumes_before_the_reveal() {
         index: 0,
     })
     .unwrap();
-    assert_eq!(g.corp_look.len(), 3);
+    assert_eq!(g.looks[Corp as usize].len(), 3);
     assert!(g.revealed.is_empty());
     assert_eq!(g.corp.identity.power, 0);
     g.apply(Action::Select(target)).unwrap();
@@ -639,10 +685,10 @@ fn prediction_keeps_the_printed_order_and_looks_before_revealing() {
     assert_eq!(actions[3], predict(Kind::Operation));
     assert_eq!(actions[9], predict(Kind::Identity));
     assert_eq!(actions[10], Action::Answer(false));
-    assert!(g.corp_look.is_empty());
+    assert!(g.looks[Corp as usize].is_empty());
     let top = g.corp.deck[0].id;
     g.apply(predict(Kind::Operation)).unwrap();
-    assert_eq!(g.corp_look, [top]);
+    assert_eq!(g.looks[Corp as usize], [(Corp, top)]);
     assert!(g.revealed.is_empty());
     let mut g = restore(&g);
     let before = g.corp.credits;

@@ -5,6 +5,88 @@ use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_crunch_time",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(
+                        Label::Mode {
+                            id: "deck",
+                            label: Key("R&D"),
+                            terms: None,
+                        },
+                        |g| {
+                            g.queue(&[Effect::Corp(CorpEffect::ToHq(Search::IceUnder {
+                                cost: 6,
+                                archives: false,
+                            }))])
+                        },
+                    ),
+                    no: Branch::new(
+                        Label::Mode {
+                            id: "discard",
+                            label: Key("Archives"),
+                            terms: None,
+                        },
+                        |g| {
+                            g.queue(&[Effect::Corp(CorpEffect::ToHq(Search::IceUnder {
+                                cost: 6,
+                                archives: true,
+                            }))])
+                        },
+                    ),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_next_level_clearance",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::TrashIceType("next")),
+            play: &[Effect::Corp(CorpEffect::Batch(
+                crate::orders::Batch::ConvertIce { max: 3 },
+            ))],
+            ..Definition::EMPTY
+        },
+    ),
+    ("reboot_patch", &crate::historical::operation::patch::<3>()),
+    (
+        "reboot_due_diligence",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            order_rule: Some(&crate::orders::Rule::PlayFromDeck {
+                subtype: Some("gray ops"),
+                reveal: false,
+            }),
+            play: &[order(Orders::PlayOperations {
+                origin: Origin::Deck,
+                remaining: 1,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_precognition",
+        &Definition {
+            play: &[Effect::OrderRd {
+                side: Side::Corp,
+                count: 7,
+            }],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_predictive_algorithm",
+        &Definition {
+            modifiers: &[Modifier::StealTax(3)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "reboot_retrospective",
         &Definition {
             ai: &[Hint::credits(7)],

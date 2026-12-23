@@ -13,6 +13,51 @@ pub(crate) struct Assignment {
 }
 
 impl Game {
+    /// Virtual tags affect being tagged and card strength, but cannot be
+    /// spent, removed, or recorded as a physical tag token.
+    pub fn effective_tags(&self) -> u8 {
+        let tags = self
+            .hosted
+            .iter()
+            .filter(|p| p.faceup && p.host.is_some())
+            .flat_map(|p| definition(p.id).into_iter().flat_map(|d| d.modifiers))
+            .fold(self.runner.tags, |tags, modifier| match modifier {
+                trace7_cards::Modifier::HostedTags(n) => tags.saturating_add(*n),
+                _ => tags,
+            });
+        let Some(r) = self.run.as_ref() else {
+            return tags;
+        };
+        let Some(ice) = r.ice else { return tags };
+        if r.phase.name() != "encounter-ice" {
+            return tags;
+        }
+        let identity = &self.corp.identity;
+        let extra = definition(identity.id)
+            .into_iter()
+            .flat_map(|d| d.modifiers)
+            .find_map(|m| match *m {
+                trace7_cards::Modifier::OutermostEncounterTags(n) => Some(n),
+                _ => None,
+            });
+        if let Some(n) = extra
+            && !self.suppressed(identity.uid)
+            && self
+                .servers
+                .iter()
+                .any(|s| s.ice.last().is_some_and(|p| p.uid == ice))
+        {
+            tags.saturating_add(n)
+        } else {
+            tags
+        }
+    }
+
+    pub fn is_tagged(&self) -> bool {
+        self.effective_tags() != 0
+            || crate::runner::bonuses(self).any(|m| m == trace7_cards::Modifier::AlwaysTagged)
+    }
+
     pub(crate) fn assigned_sub(&self, ice: Uid) -> Option<crate::PrintId> {
         let r = self.run.as_ref()?;
         if r.ice != Some(ice)
@@ -35,10 +80,31 @@ impl Game {
 pub(super) fn ice(g: &Game) -> Result<(Uid, Ice)> {
     let uid = active(g)?.ice.ok_or("Missing ice")?;
     let p = g.piece(uid).ok_or("Ice left play")?;
-    let d = definition(p.id)
-        .and_then(|d| d.ice)
-        .ok_or("Missing ice text")?;
+    let d = g.ice_text(p).ok_or("Missing ice text")?;
     Ok((uid, d))
+}
+
+/// Resolves before the movement priority window in all three paths:
+/// an unrezzed ice, a bypass, and a regular encounter.
+pub(super) fn passed(g: &mut Game, uid: Uid) -> Result<()> {
+    let id = &g.runner.identity;
+    if id.used != Some(g.serial)
+        && definition(id.id)
+            .is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::FirstIcePassed))
+    {
+        // Blanking suppresses the effect but the first pass still happened.
+        g.runner.identity.used = Some(g.serial);
+        g.trigger_on(g.runner.identity.uid, Event::FirstIcePassed, Some(uid))?;
+    }
+    if active(g)?.position == 1 {
+        g.trigger_attacked_roots(Event::PassedAllIceHere)?;
+    }
+    g.trigger_conditions(uid, Event::HostPassed)?;
+    super::at_pass::notify(g, uid)?;
+    if g.piece(uid).is_some_and(|p| p.rezzed) {
+        g.trigger_ice_roots(uid, Event::PassedHere)?;
+    }
+    g.trigger_ice_roots(uid, Event::PassedIceHere)
 }
 
 pub(super) fn enter(g: &mut Game) -> Result<()> {
@@ -46,15 +112,28 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     let p = g.piece(uid).ok_or("Missing ice")?;
     if !p.rezzed {
         current(g)?.movement(Some(uid));
-        return crate::runner::notify_host(g, Event::HostPassed, uid);
+        return passed(g, uid);
     }
+    g.runner_state.encounter_count = g
+        .runner_state
+        .encounter_count
+        .checked_add(1)
+        .ok_or("Too many encounters")?;
+    current(g)?.last_encountered = Some(uid);
     grants::entering(current(g)?, uid);
+    grants::entering_prefixes(g, uid)?;
     let p = g.piece(uid).ok_or("Missing ice")?;
     let facts = IceContext { game: g, card: p };
     let count = text.row_count(&facts, g.stats());
-    let copies = active(g)?.copies;
-    let rows = text
-        .rows(&facts, count)
+    let copies = if g.silenced_by_host(uid) {
+        0
+    } else {
+        active(g)?.copies
+    };
+    let prefixes = grants::prefixes(g, p, true);
+    let global_prefixes = prefixes.clone().count() * (usize::from(copies) + 1);
+    let rows = prefixes
+        .chain(text.rows(&facts, count))
         .chain(grants::rows(g, uid, true))
         .flat_map(|row| grants::repeated(row, copies))
         .map(|row| Sub {
@@ -62,6 +141,27 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             ..Sub::default()
         })
         .collect();
+    if !std::mem::replace(&mut g.runner_state.encountered, true) {
+        // A first-encounter subtype persists through the run, including
+        // later encounters with the same physical copy of the ice.
+        let id = &g.runner.identity;
+        if !g.suppressed(id.uid)
+            && let Some(d) = definition(id.id)
+        {
+            for modifier in d.modifiers {
+                if let trace7_cards::Modifier::FirstEncounterSubtype(class) = *modifier {
+                    g.runner_state.painted.push((uid, class));
+                }
+            }
+        }
+        let delta = g.current_modifiers().find_map(|m| match m {
+            trace7_cards::Modifier::FirstEncounterStrength(n) => Some(n),
+            _ => None,
+        });
+        if let Some(delta) = delta {
+            current(g)?.strengthen(uid, delta);
+        }
+    }
     let r = g.run.as_mut().ok_or("Missing run")?;
     r.assigned.clear();
     for assignment in &mut g.runner_state.assignments {
@@ -70,13 +170,16 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             r.assigned.push(assignment.source);
         }
     }
+    r.global_prefixes = global_prefixes;
     r.subs = rows;
-    r.encounters = r.encounters.saturating_add(1);
+    r.advanced_before_removal = None;
     r.full_break_triggered = false;
     r.trash_limit_reached = false;
     r.breaks.skip = std::mem::take(&mut r.breaks.skip_next);
     r.breaks.blocked = std::mem::take(&mut r.breaks.block_next);
     r.jack_until_encounter = false;
+    r.printed_protected = false;
+    r.matching_stack = 0;
     r.open(Window::EncounterIce);
     if let Some(spec) = active(g)?
         .source
@@ -88,7 +191,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         use trace7_cards::BypassAt;
         let r = active(g)?;
         let matched = match spec {
-            BypassAt::FirstEncounter => r.encounters == 1,
+            BypassAt::First(n) => r.encounters <= n,
             BypassAt::Innermost => g
                 .server(&r.server)
                 .and_then(|s| s.ice.first())
@@ -131,11 +234,7 @@ impl Game {
             .run_bypass()
             .and_then(|l| l.click_prompt)
             .ok_or("Missing bypass offer")?;
-        self.runner.clicks = self
-            .runner
-            .clicks
-            .checked_sub(cost)
-            .ok_or("Cannot pay for bypass")?;
+        self.spend(crate::Side::Runner, cost)?;
         routes::pass_bypassed(self, uid)
     }
 }
@@ -147,8 +246,61 @@ fn ordinary_encounter(g: &mut Game, uid: Uid) -> Result<()> {
     start_triggers(g, uid)
 }
 
+/// Recompute continuous rows after encounter effects change the board.
+/// Keep surviving rows in their group (printed, variable, or granted).
+/// An encounter-only snapshot must not be recalculated on a later choice.
+pub(super) fn refresh_rows(g: &mut Game) -> Result<()> {
+    use trace7_cards::ice::RowCount;
+    grants::refresh_prefixes(g)?;
+    let r = active(g)?;
+    let Some(card) = r.ice.and_then(|uid| g.piece(uid)).filter(|p| p.rezzed) else {
+        return Ok(());
+    };
+    let Some(ice) = g.ice_text(card) else {
+        return Ok(());
+    };
+    let Some(extra) = ice.extra else {
+        return Ok(());
+    };
+    let prefix = match extra.count {
+        RowCount::Before(_) => true,
+        RowCount::After(_) => false,
+        RowCount::OnEncounter(_) => return Ok(()),
+    };
+    let facts = IceContext { game: g, card };
+    let width = usize::from(r.copies) + 1;
+    let grants = grants::rows(g, card.uid, true).count();
+    let length = r.global_prefixes + (ice.row_count(&facts, g.stats()) + grants) * width;
+    let suffix = (grants + if prefix { ice.subs.len() } else { 0 }) * width;
+    let old = r.subs.len();
+    if old != length {
+        let rows = &mut current(g)?.subs;
+        let end = old.checked_sub(suffix).ok_or("Invalid subroutine suffix")?;
+        if length < old {
+            let first = length
+                .checked_sub(suffix)
+                .ok_or("Invalid subroutine prefix")?;
+            rows.drain(first..end);
+        } else {
+            rows.splice(
+                end..end,
+                std::iter::repeat_n(
+                    Sub {
+                        granted: true,
+                        ..Sub::default()
+                    },
+                    length - old,
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
+    g.trigger_conditions(uid, Event::HostEncountered)?;
     breakers::on_encounter(g, uid)?;
+    g.trigger_ice_roots(uid, Event::EncounteredHere)?;
     if g.piece(uid)
         .is_some_and(|p| g.matches_trigger(p, Event::Encountered))
     {
@@ -156,7 +308,21 @@ pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
         g.queue.push(crate::effects::Task::EncounterAbility(uid));
         crate::runner::notify_on(g, Event::BeforeEncounterAbility, Some(uid))?;
     }
+    let run = active(g)?;
+    if run.encounters == 1
+        && !run.no_jack_out
+        && run.can_afford_exit(g)
+        && let Some(source) = run.source
+    {
+        g.trigger_on(source, Event::OwnFirstEncounter, Some(uid))?;
+    }
     crate::runner::notify_on(g, Event::EncounteredIce, Some(uid))?;
+    if g.run
+        .as_ref()
+        .is_some_and(|r| r.rezzed_on_approach.contains(&uid))
+    {
+        crate::runner::notify_on(g, Event::EncounterAfterRez, Some(uid))?;
+    }
     crate::runner::notify_host(g, Event::HostEncountered, uid)
 }
 
@@ -172,11 +338,17 @@ impl Run {
     pub(super) fn movement(&mut self, passed: Option<Uid>) {
         self.added_types.clear();
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
-        if passed.is_some() {
+        if let Some(uid) = passed {
             self.passed += 1;
+            if self.bypassed != Some(uid)
+                && !self.subs.is_empty()
+                && self.subs.iter().all(|s| s.broken)
+                && !self.broken_ice.contains(&uid)
+            {
+                self.broken_ice.push(uid);
+            }
         }
-        if self.spec.gain_after_per_passed > 0
-            && let Some(uid) = passed
+        if let Some(uid) = passed
             && !self.passed_ice.contains(&uid)
         {
             self.passed_ice.push(uid);
@@ -194,14 +366,14 @@ pub(super) fn continue_firing(g: &mut Game) -> Result<()> {
 
 pub(super) fn offer_payment(g: &mut Game, uid: Uid, cost: i16, penalty: Penalty) -> Result<()> {
     if cost > available(g) {
-        return resolve_penalty(g, penalty);
+        return resolve_penalty(g, uid, penalty);
     }
     offer_toll(g, uid, Choice::Pay(cost), penalty)
 }
 
 pub(super) fn offer_clicks(g: &mut Game, uid: Uid, clicks: u8, penalty: Penalty) -> Result<()> {
     if g.runner.clicks < clicks {
-        return resolve_penalty(g, penalty);
+        return resolve_penalty(g, uid, penalty);
     }
     offer_toll(g, uid, Choice::Spend(clicks), penalty)
 }
@@ -225,12 +397,13 @@ fn offer_toll(g: &mut Game, uid: Uid, cost: Choice, penalty: Penalty) -> Result<
     Ok(())
 }
 
-fn resolve_penalty(g: &mut Game, penalty: Penalty) -> Result<()> {
+fn resolve_penalty(g: &mut Game, uid: Uid, penalty: Penalty) -> Result<()> {
     match penalty {
-        Penalty::EndRun => finish(g),
+        Penalty::EndRun => super::end_from_card(g, uid),
         Penalty::Tag => g.tag(1),
+        Penalty::TrashProgram => targets::trash(g, uid, trace7_cards::ice::Trash::PROGRAM),
         Penalty::NetDamage(n) => g.offer_damage(
-            active(g)?.ice,
+            Some(uid),
             usize::from(n),
             trace7_cards::behavior::Damage::Net,
             crate::prevention::After::Continue,
@@ -243,6 +416,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Window::*;
     match (active(g)?.phase, a) {
         (phase @ (IceToll | EncounterToll), Encounter(option)) => {
+            let source = active(g)?.focus.ok_or("Missing toll source")?;
             let (window, side) = current(g)?.toll_resume.take().unwrap_or((
                 if phase == IceToll { Fire } else { EncounterIce },
                 Side::Runner,
@@ -250,13 +424,17 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             current(g)?.open(window);
             g.side = side;
             match option {
-                Choice::Pay(cost) => payment(g, cost)?,
+                Choice::Pay(cost) => crate::pay::demand(g, cost)?,
                 Choice::Spend(n) => g.spend(Side::Runner, n)?,
-                Choice::Resolve(penalty) => resolve_penalty(g, penalty)?,
+                Choice::Resolve(penalty) => resolve_penalty(g, source, penalty)?,
                 _ => return Err("Invalid payment"),
             }
         }
-        (CorpContinue, Encounter(Choice::EndRun)) => finish(g)?,
+        (CorpContinue | SufferDamage, Encounter(Choice::EndRun)) => {
+            let uid = active(g)?.focus.ok_or("Missing ice source")?;
+            continue_firing(g)?;
+            super::end_from_card(g, uid)?;
+        }
         (CorpContinue, Encounter(Choice::CoreDamage(_))) => {
             let as_cost = g.side == Side::Runner;
             continue_firing(g)?;
@@ -272,7 +450,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
         (PayOrTrash, Encounter(Choice::Pay(n))) => {
             continue_firing(g)?;
-            payment(g, n)?;
+            crate::pay::demand(g, n)?;
         }
         (PayOrTrash, Encounter(Choice::TrashOwn)) => {
             let r = current(g)?;
@@ -287,14 +465,19 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             if jack_out {
                 return super::jack_out(g);
             }
+            let source = active(g)?.focus.ok_or("Missing damage source")?;
             continue_firing(g)?;
-            resolve_penalty(g, Penalty::NetDamage(n))?;
+            resolve_penalty(g, source, Penalty::NetDamage(n))?;
         }
         (LeaveIce, Action::Answer(true)) => return super::jack_out(g),
-        (Enter | SufferDamage, Encounter(Choice::EndRun)) => finish(g)?,
+        (Enter, Encounter(Choice::EndRun)) => finish(g)?,
         (SufferDamage, Encounter(Choice::TakeDamage(n))) => {
             g.damage_cost(usize::from(n), trace7_cards::behavior::Damage::Net)?;
             current(g)?.open(Fire);
+        }
+        (Enter, Encounter(Choice::AcceptTag(n))) => {
+            current(g)?.open(EncounterIce);
+            g.tag(n)?;
         }
         (Enter, Encounter(Choice::TakeTags(n))) => {
             g.unpreventable_tag(n)?;
@@ -305,11 +488,60 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             current(g)?.open(Fire);
         }
         (AvoidTag, Encounter(Choice::Pay(n))) => {
-            payment(g, n)?;
+            crate::pay::demand(g, n)?;
             current(g)?.open(Fire);
         }
         (LeaveIce, Action::Answer(false)) => current(g)?.open(Fire),
         _ => return Err("Invalid encounter action"),
+    }
+    Ok(())
+}
+
+pub(super) fn leave(g: &mut Game) -> Result<()> {
+    let uid = active(g)?.ice.ok_or("Missing encountered ice")?;
+    let rezzed = g.installed().find(|p| p.uid == uid).map(|p| p.rezzed);
+    let installed = rezzed.is_some();
+    let r = current(g)?;
+    let mut boosts = std::mem::take(&mut r.boosts);
+    boosts.retain(|&(uid, n)| {
+        if long_pump(g, uid) {
+            return true;
+        }
+        if g.attached_modifier(uid, trace7_cards::Modifier::HostRetainsBoost)
+            && let Some(run) = g.run.as_mut()
+        {
+            run.retained_boosts.push((uid, n));
+        }
+        false
+    });
+    let r = current(g)?;
+    r.boosts = boosts;
+    r.breaks.encounter_bonus.clear();
+    r.weakened = 0;
+    r.zero_intrinsic = false;
+    if !r.forced.is_empty() {
+        return super::forced::resume(g);
+    }
+    let source = r.subs.first().and_then(|row| row.by);
+    let fully_broken = r.last_encountered == Some(uid)
+        && !r.subs.is_empty()
+        && r.subs.iter().all(|row| row.broken);
+    r.movement(installed.then_some(uid));
+    if installed {
+        passed(g, uid)?;
+    }
+    if rezzed == Some(true) {
+        g.trigger(uid, Event::PassedIce)?;
+        if fully_broken {
+            g.trigger(uid, Event::PassedFullyBroken)?;
+        }
+    }
+    if rezzed == Some(true)
+        && !source
+            .and_then(|source| g.piece(source))
+            .is_some_and(|p| p.id.card().has_subtype("decoder"))
+    {
+        g.trigger(uid, Event::PassedWithoutDecoder)?;
     }
     Ok(())
 }
@@ -319,8 +551,12 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
 pub(super) fn fire(g: &mut Game) -> Result<()> {
     let (uid, _) = ice(g)?;
     // A replacement can trash the ice whose subroutine is resolving.
-    let rezzed = g.installed().find(|p| p.uid == uid).map(|p| p.rezzed);
-    let installed = rezzed.is_some();
+    // Temporary ice has an encounter but never enters an installed zone.
+    let rezzed = g
+        .installed()
+        .chain(active(g)?.temporary_ice())
+        .find(|p| p.uid == uid)
+        .map(|p| p.rezzed);
     let r = current(g)?;
     let next = r
         .subs
@@ -329,41 +565,70 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         .skip(usize::from(r.breaks.skip))
         .find_map(|(i, row)| live(row).then_some(i));
     let Some(index) = next.filter(|_| rezzed == Some(true) && r.bypassed != Some(uid)) else {
-        let mut boosts = std::mem::take(&mut r.boosts);
-        boosts.retain(|(uid, _)| long_pump(g, *uid));
-        let r = current(g)?;
-        r.boosts = boosts;
-        r.breaks.encounter_bonus.clear();
-        r.weakened = 0;
-        let source = r.subs.first().and_then(|row| row.by);
-        r.movement(installed.then_some(uid));
-        if rezzed == Some(true) {
-            g.trigger(uid, Event::PassedIce)?;
+        // An encounter-end choice can redirect the run. Resolve it before
+        // recording the pass, informing observers, or consuming a slot.
+        r.open(Window::LeaveEncounter);
+        // A bypass ends the encounter in its own window, before movement.
+        if r.bypassed != Some(uid) {
+            super::delayed::end_encounter(g)?;
         }
-        if installed {
-            crate::runner::notify_host(g, Event::HostPassed, uid)?;
-        }
-        if rezzed == Some(true)
-            && !source
-                .and_then(|source| g.piece(source))
-                .is_some_and(|p| p.id.card().has_subtype("decoder"))
-        {
-            g.trigger(uid, Event::PassedWithoutDecoder)?;
-        }
-        // The task stack resolves encounter-end abilities before passing.
         return crate::runner::after_break(g);
     };
     r.subs[index].fired = true;
-    r.resolved_subroutine = true;
-    if r.spec.power_on_fire
-        && let Some(source) = r.source
-    {
-        let p = g.piece_mut(source).ok_or("Missing run event")?;
-        p.power = p.power.checked_add(1).ok_or("Power counter limit")?;
+    if std::mem::take(&mut r.spec.stop_first_subroutine) {
+        // Ignore the first subroutine that actually fires. Broken rows do
+        // not consume this effect and a fully broken ice carries it forward.
+        return Ok(());
     }
-    g.record_occurrence(crate::Occurrence::Fired);
+    fire_row(g, uid, index, false)
+}
+
+/// Fire the original printed row even if granted prefixes or copies moved it.
+pub(crate) fn fire_printed(g: &mut Game, uid: Uid, printed: u16) -> Result<()> {
+    if g.run
+        .as_ref()
+        .is_none_or(|r| r.off_run() || r.phase == Window::RunEnd)
+    {
+        return Ok(());
+    }
+    let p = g.piece(uid).ok_or("Missing ice")?;
+    let index = live_subroutines(g, p).position(|row| {
+        matches!(row.label, trace7_cards::ice::RowLabel::Printed(i) if i == usize::from(printed))
+    });
+    if let Some(i) = index {
+        fire_row(g, uid, i, true)?;
+    }
+    Ok(())
+}
+
+/// A copied subroutine belongs to the chosen card, but does not consume
+/// any row of that card or restart the current encounter.
+pub(super) fn fire_row(g: &mut Game, uid: Uid, index: usize, copied: bool) -> Result<()> {
+    let piece = g.piece(uid).ok_or("Missing ice")?;
+    let instruction = live_subroutines(g, piece)
+        .nth(index)
+        .ok_or("Invalid firing row")?;
+    resolve_row(g, uid, index, copied, instruction)
+}
+
+pub(super) fn resolve_row(
+    g: &mut Game,
+    uid: Uid,
+    index: usize,
+    copied: bool,
+    instruction: Row,
+) -> Result<()> {
+    let r = current(g)?;
+    r.resolved_subroutine = true;
+    let power = r.source.filter(|_| r.spec.power_on_fire);
+    g.start_source(uid, crate::Cause::Subroutine);
+    g.record_occurrence(crate::Occurrence::Fired { index, copied });
+    if let Some(source) = power {
+        g.add_power(source, 1)?;
+    }
     use Subroutine::*;
-    if let Some(id) = g.assigned_sub(uid)
+    if !copied
+        && let Some(id) = g.assigned_sub(uid)
         && let Some(rule) = definition(id).and_then(|d| d.assignment)
     {
         current(g)?.subs[index].replacement = Some(id);
@@ -374,14 +639,18 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         );
     }
     let p = g.piece(uid).ok_or("Missing ice")?;
-    let instruction = live_subroutines(g, p)
-        .nth(index)
-        .ok_or("Invalid firing row")?;
     match instruction.instruction {
         Trace(_) => {
             use trace7_cards::ice::RowLabel;
-            let (RowLabel::Printed(index) | RowLabel::Copied(index)) = instruction.label else {
-                return Err("Trace requires a printed origin");
+            // A live grant printed by this source always addresses the same
+            // template, independent of row count, copies and position.
+            let index = match instruction.label {
+                RowLabel::Printed(i) | RowLabel::Copied(i) => i,
+                RowLabel::Granted(_) => definition(p.id)
+                    .and_then(|d| d.ice)
+                    .ok_or("Missing grant source")?
+                    .subs
+                    .len(),
             };
             let row = u16::try_from(index).map_err(|_| "Invalid trace row")?;
             crate::trace::begin(
@@ -393,19 +662,33 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
                 },
             )?;
         }
-        EndRun => finish(g)?,
+        EndRun => super::end_from_card(g, uid)?,
+        Copy(scope) => copying::offer(g, uid, scope)?,
+        MillOrNet(n) => {
+            let cost = n.checked_add(1).ok_or("Invalid mill cost")?;
+            if g.runner.deck.len() < usize::from(cost) {
+                g.damage_from(uid, n.into(), trace7_cards::behavior::Damage::Net)?;
+            } else {
+                current(g)?.ask(
+                    Window::TrashProgram,
+                    uid,
+                    [Choice::Mill(cost), Choice::TakeDamage(n)],
+                );
+                g.side = Side::Runner;
+            }
+        }
         GrantOtherIce => grants::future(g, uid, false)?,
         GrantNextIce => grants::future(g, uid, true)?,
         CopyNextRows => {
             let r = current(g)?;
             r.next_copies = r.next_copies.checked_add(1).ok_or("Too many copied rows")?;
         }
-        LoseClicks(n) => g.runner.clicks = g.runner.clicks.saturating_sub(n),
+        LoseClicks(n) => g.lose_clicks(crate::Side::Runner, n)?,
         TrashThisIce => g.trash(uid)?,
         Resolve(effects) => g.effects(Side::Corp, uid, effects)?,
         PayOr { credits, penalty } => offer_payment(g, uid, credits, penalty)?,
-        NetUnlessJackOut(amount) if active(g)?.jack_locked() => {
-            resolve_penalty(g, Penalty::NetDamage(amount))?;
+        NetUnlessJackOut(amount) if active(g)?.jack_locked() || !active(g)?.can_afford_exit(g) => {
+            resolve_penalty(g, uid, Penalty::NetDamage(amount))?;
         }
         NetUnlessJackOut(amount) => {
             let r = current(g)?;
@@ -415,7 +698,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         MandatoryPayment(cost) => effect(g, uid, Effect::PayIfAbleOrEndRun(cost))?,
         CorpPayToContinue(cost) => {
             if g.corp.credits < cost {
-                return finish(g);
+                return super::end_from_card(g, uid);
             }
             current(g)?.ask(
                 Window::CorpContinue,
@@ -426,8 +709,10 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         }
         CoreOrEnd(offer) => {
             let chooser = offer.chooser();
-            if chooser == Side::Runner && g.runner.hand.is_empty() {
-                return finish(g);
+            if chooser == Side::Runner && g.runner.hand.is_empty()
+                || matches!(offer, trace7_cards::ice::CoreOffer::Suffer) && g.damage_cost_blocked()
+            {
+                return super::end_from_card(g, uid);
             }
             current(g)?.ask(
                 Window::CorpContinue,
@@ -456,6 +741,11 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         }
         RunnerGain(amount) => g.gain(Side::Runner, amount)?,
         OnFire(_) => g.trigger(uid, Event::Subroutine)?,
+        IfSubtype(kind, _, effects) => {
+            if g.piece(uid).is_some_and(|card| g.ice_has_type(card, kind)) {
+                g.effects(Side::Corp, uid, effects)?;
+            }
+        }
         Dynamic(_, instruction) => {
             let card = g.piece(uid).ok_or("Missing source")?;
             if let Some(next) = instruction(&IceContext { game: g, card }) {
@@ -471,11 +761,11 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         }
         EndIf(test) => {
             if test(g.stats()) {
-                finish(g)?;
+                super::end_from_card(g, uid)?;
             }
         }
         Damage(hit) => {
-            if g.runner.tags >= hit.minimum_tags {
+            if g.effective_tags() >= hit.minimum_tags {
                 let after = if matches!(hit.after, AfterDamage::Continue) {
                     crate::prevention::After::Continue
                 } else {
@@ -485,8 +775,8 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
             }
         }
         EndUnlessNetDamage(n) => {
-            if g.runner.hand.len() < usize::from(n) {
-                return finish(g);
+            if g.net_damage_cost_blocked() || g.runner.hand.len() < usize::from(n) {
+                return super::end_from_card(g, uid);
             }
             current(g)?.ask(
                 Window::SufferDamage,
@@ -507,9 +797,9 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         Install(source) => targets::install(g, uid, source)?,
         PreventStealTrash => current(g)?.locked = true,
         InstallIceInward => targets::inward(g, uid)?,
-        Gain(n) => g.gain(Side::Corp, n)?,
+        Gain(n) => g.card_gain(uid, Side::Corp, n)?,
         LoseCredits(n) => {
-            g.lose_credits(Side::Runner, n);
+            g.lose_to_corp(n);
         }
         TagUnlessPay { credits, tags } => {
             if credits > available(g) {
@@ -527,20 +817,29 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
 }
 
 /// Derive instructions from the printing, preserving the encounter snapshot.
-pub fn live_subroutines(g: &Game, p: &Piece) -> impl Iterator<Item = Row> {
-    let live = g.run.as_ref().filter(|r| r.ice == Some(p.uid));
+pub fn live_subroutines<'a>(g: &'a Game, p: &'a Piece) -> impl Iterator<Item = Row> + 'a {
+    let live = g
+        .run
+        .as_ref()
+        .map(Run::displayed)
+        .filter(|r| r.ice == Some(p.uid));
     let entering = live.is_some_and(|r| r.phase.name() == "encounter-ice");
     let added = grants::rows(g, p.uid, entering);
-    let copies = live.map_or(0, |r| r.copies);
+    let copies = live
+        .filter(|_| !g.silenced_by_host(p.uid))
+        .map_or(0, |r| r.copies);
     let count = live.map_or(0, |r| {
-        (r.subs.len() / (usize::from(copies) + 1)).saturating_sub(added.clone().count())
+        (r.subs.len().saturating_sub(r.global_prefixes) / (usize::from(copies) + 1))
+            .saturating_sub(added.clone().count())
     });
     let facts = IceContext { game: g, card: p };
-    definition(p.id)
-        .and_then(|d| d.ice)
+    let native = g
+        .ice_text(p)
         .map(|ice| ice.rows(&facts, count))
         .into_iter()
-        .flatten()
+        .flatten();
+    grants::prefixes(g, p, entering)
+        .chain(native)
         .chain(added)
         .flat_map(move |row| grants::repeated(row, if entering { copies } else { 0 }))
 }
@@ -574,8 +873,11 @@ pub(crate) fn after_damage(
         )?;
     }
     if hit.ends_run(report) {
-        finish(g)?;
-    } else if matches!(hit.after, AfterDamage::OfferJackOut) && !active(g)?.jack_locked() {
+        super::end_from_card(g, uid)?;
+    } else if matches!(hit.after, AfterDamage::OfferJackOut)
+        && !active(g)?.jack_locked()
+        && active(g)?.can_afford_exit(g)
+    {
         let run = current(g)?;
         run.open(Window::LeaveIce);
         run.focus = Some(uid);

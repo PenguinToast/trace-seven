@@ -66,12 +66,65 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     if let Some(mission) = g.mission_view() {
         v["mission"] = mission;
     }
-    if !g.runner_state.marked_ice.is_empty()
+    if !g.runner_state.designated.is_empty()
+        || !g.ice_types.is_empty()
+        || !g.chosen_servers.is_empty()
+        || !g.rez_marks.is_empty()
+        || !g.deferred_derezzes.is_empty()
+        || (seat == Side::Corp && !g.named_cards.is_empty())
+        || !g.runner_state.chosen_breach.is_empty()
+        || !g.runner_state.declarations.is_empty()
+        || !g.runner_state.marked_ice.is_empty()
+        || (seat == Side::Corp && g.secret_face.is_some())
         || g.secret_server.is_some()
         || g.run.as_ref().is_some_and(|r| !r.card_types.is_empty())
     {
         let mut choices = Vec::new();
+        if !g.ice_types.is_empty() {
+            for card in g.servers.iter().flat_map(|s| &s.ice).filter(|p| p.rezzed) {
+                if let Some((_, mask)) = g.ice_types.iter().find(|(uid, _)| *uid == card.uid) {
+                    let value = Message::ice_types(*mask);
+                    let effect = "Gains these subtypes until derezzed.";
+                    choices.push(json!({"source":g.handle(card),"id":card.id,
+                        "effect":effect,"effectMessage":msg(effect).fields,
+                        "value":value.text,"valueMessage":value.fields}));
+                }
+            }
+        }
+        if seat == Side::Corp && !g.named_cards.is_empty() {
+            for card in g.corp_targets().filter(|p| p.rezzed) {
+                if let Some(back) = crate::corp_extra::orders::reverse::chosen(g, card.id) {
+                    let value = printed(back);
+                    choices.push(json!({"source":g.handle(card), "id":card.id,
+                        "effect":"Install","effectMessage":msg("Install").fields,
+                        "value":value.text, "valueMessage":value.fields}));
+                }
+            }
+        }
         for p in g.rig.iter().filter(|p| p.faceup) {
+            if let Some(kind) = g.declared_class(p).and_then(|class| class.subtype()) {
+                let effect = "Choose ice subtypes";
+                choices.push(json!({"source":g.handle(p),"id":p.id,"effect":effect,
+                    "effectMessage":msg(effect).fields,"value":kind,"valueMessage":msg(kind).fields}));
+            }
+            if let Some((_, site, _)) = g
+                .runner_state
+                .chosen_breach
+                .iter()
+                .find(|(source, _, turn)| *source == p.uid && *turn == g.serial)
+                && let Some(trace7_cards::AlternativeBreach::GainFirstChosen(amount)) =
+                    definition(p.id).and_then(|d| d.alternative_breach)
+                && g.server(site).is_some()
+            {
+                let gain = number("Gain {0}₡", amount);
+                choices.push(json!({"source":g.handle(p),"id":p.id,"server":site,"effect":gain.text,"effectMessage":gain.fields}));
+            }
+            if let Some((site, label)) = g.locked_server(p)
+                && g.server(site).is_some()
+            {
+                choices.push(json!({"source":g.handle(p),"id":p.id,
+                    "server":site,"effect":label,"effectMessage":msg(label).fields}));
+            }
             if let Some(&(_, Some(uid))) = g
                 .runner_state
                 .marked_ice
@@ -103,6 +156,15 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
             }
         }
         if let Some(run) = &g.run {
+            for (source, id, target, amount) in &run.ice_boosts {
+                if let Some(ice) = g.piece(*target) {
+                    let reminder = msg(&format!(
+                        "This ice gets +{amount} strength for the rest of the run."
+                    ));
+                    choices.push(json!({"source":source,"id":id,"card":g.handle(ice),
+                        "effect":reminder.text,"effectMessage":reminder.fields}));
+                }
+            }
             for &(source, kind) in &run.card_types {
                 let Some(p) = g
                     .servers
@@ -127,6 +189,108 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
                     "effect":effect,"effectMessage":msg(effect).fields,
                     "value":value.text,"valueMessage":value.fields}));
             }
+        }
+        if let Some(kind) = g.chosen_type {
+            let p = &g.corp.identity;
+            if let Some(n) = definition(p.id).and_then(|d| {
+                d.modifiers.iter().find_map(|m| match *m {
+                    Modifier::NamedTypeIncome(n) => Some(n),
+                    _ => None,
+                })
+            }) {
+                let effect = number("Gain {0}₡", n);
+                let value = msg(&format!("{kind:?}"));
+                choices.push(json!({"source":g.handle(p), "id":p.id,
+                    "effect":effect.text, "effectMessage":effect.fields, "value":value.text, "valueMessage":value.fields}));
+            }
+        }
+        for &(source, uid) in &g.rez_marks {
+            if let (Some(p), Some(ice)) = (g.piece(source), g.piece(uid))
+                && p.rezzed
+                && !g.suppressed(source)
+                && definition(p.id)
+                    .is_some_and(|d| d.modifiers.contains(&Modifier::PreventBreakMarked))
+            {
+                let effect = msg("Runner cards can’t break subroutines on this ice.");
+                choices.push(
+                    json!({"source": g.handle(p), "id": p.id, "card": g.handle(ice),
+                    "effect": effect.text, "effectMessage": effect.fields}),
+                );
+            }
+        }
+        for pending in &g.deferred_derezzes {
+            if let crate::corp::temporary::DelayedDerez::Ice { source, site, .. } = pending
+                && g.corp.scored.iter().any(|p| p.uid == source.uid)
+                && g.server(site).is_some()
+            {
+                let effect = msg("Derez 2 ice here at the end of this turn.");
+                choices.push(
+                    json!({"source":g.public_handle(source.handle),"id":source.print,"server":site,
+                    "effect":effect.text, "effectMessage":effect.fields}),
+                );
+            }
+        }
+        for lock in &g.locked_until_corp {
+            if let (Some(source), Some(p)) = (lock.declaration, g.piece(lock.target)) {
+                let effect = msg("The Corp can’t score or rez this card this turn.");
+                choices.push(json!({"source":g.public_handle(source.handle),"id":source.print,"card":g.handle(p),
+                    "effect":effect.text, "effectMessage":effect.fields}));
+            }
+        }
+        // A declaration belongs to its physical source. A vanished
+        // remote cannot become the target of a later remote with a new ID.
+        for p in g.corp.scored.iter().chain(g.lockdown()) {
+            for modifier in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
+                match *modifier {
+                    Modifier::ChosenServerReminder(message) => {
+                        let Some(site) = g
+                            .chosen_servers
+                            .iter()
+                            .find(|(uid, _)| *uid == p.uid)
+                            .and_then(|(_, site)| g.server(site))
+                        else {
+                            continue;
+                        };
+                        let effect = msg(message);
+                        choices.push(json!({"source":g.handle(p),"id":p.id,
+                            "server":site.id,"effect":effect.text,"effectMessage":effect.fields}));
+                    }
+                    Modifier::NamedRunnerTax(n) => {
+                        let Some((_, named)) = g.named_cards.iter().find(|(uid, _)| *uid == p.uid)
+                        else {
+                            continue;
+                        };
+                        let value = printed(*named);
+                        let effect = number("Pay {0}₡", n);
+                        choices.push(json!({"source":g.handle(p),"id":p.id,
+                            "effect":effect.text,"effectMessage":effect.fields,
+                            "value":value.text,"valueMessage":value.fields}));
+                    }
+                    Modifier::MarkedServerToll(n) => {
+                        let Some(site) = g
+                            .chosen_servers
+                            .iter()
+                            .find(|(uid, _)| *uid == p.uid)
+                            .and_then(|(_, site)| g.server(site))
+                        else {
+                            continue;
+                        };
+                        let effect = msg("spend 1 click").join(" / ", number("Lose {0}₡", n));
+                        choices.push(json!({"source":g.handle(p),"id":p.id,
+                            "server":site.id,"effect":effect.text,"effectMessage":effect.fields}));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if seat == Side::Corp
+            && let Some(n) = g.secret_face
+            && let Some((value, effect)) = corp::face(g, n)
+        {
+            let p = &g.corp.identity;
+            choices.push(json!({"source":g.handle(p),"id":p.id,
+                "effect":effect.text,"effectMessage":effect.fields,
+                "value":value.text,"valueMessage":value.fields}));
         }
         if seat == Side::Corp
             && let Some(central) = g.secret_server
@@ -184,7 +348,8 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
                         }
                     }
                 }
-                site["root"] = b.pile(&s.root, Zone::Installed);
+                site["root"] = Value::Array(s.root.iter().filter(|p| p.host.is_none())
+                    .map(|p| b.face(p, Zone::Installed)).collect());
                 site["ice"] = b.pile(&s.ice, Zone::Installed);
                 site
             })

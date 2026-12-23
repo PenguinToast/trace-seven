@@ -1,12 +1,12 @@
 pub(crate) mod agenda;
-mod asset;
+pub(crate) mod asset;
 mod event;
 pub(crate) mod hardware;
-mod ice;
+pub(crate) mod ice;
 pub(crate) mod identity;
 pub(crate) mod operation;
-mod program;
-mod resource;
+pub(crate) mod program;
+pub(crate) mod resource;
 pub(crate) mod upgrade;
 
 pub(super) const SETS: &[&str] = &[

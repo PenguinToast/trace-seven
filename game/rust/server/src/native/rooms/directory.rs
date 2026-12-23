@@ -286,11 +286,15 @@ pub(super) async fn inspect(
     Ok(reply(info))
 }
 
-pub async fn lobby(db: &(impl GenericClient + Sync), identity: &Identity) -> Result<Value> {
+pub async fn lobby(
+    db: &(impl GenericClient + Sync),
+    identity: &Identity,
+    public_origins: &[String],
+) -> Result<Value> {
     let mut games = matches::lobby(db, &identity.owner).await?;
     if identity.user.is_none() {
         games.retain(|g| g["room"].is_null());
-        return Ok(json!({"games":games,"rooms":[],"publicOrigins":[]}));
+        return Ok(json!({"games":games,"rooms":[],"publicOrigins":public_origins}));
     }
     let mut rooms = Vec::new();
     let rows = db.query(
@@ -314,6 +318,6 @@ pub async fn lobby(db: &(impl GenericClient + Sync), identity: &Identity) -> Res
         .map(|room| room.info(&identity.owner, None, &profiles))
         .collect();
     Ok(
-        json!({"games":games,"rooms":directory,"rewards":rewards(db,&identity.owner).await?,"publicOrigins":[]}),
+        json!({"games":games,"rooms":directory,"rewards":rewards(db,&identity.owner).await?,"publicOrigins":public_origins}),
     )
 }

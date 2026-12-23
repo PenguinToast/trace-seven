@@ -19,13 +19,25 @@ impl Context<'_> {
 
 impl Strength for Context<'_> {
     fn advancement(&self) -> i16 {
-        self.card.advancement
+        self.game.advancement(self.card)
     }
     fn viruses(&self) -> i16 {
         self.game.viruses(self.card)
     }
     fn power(&self) -> i16 {
         self.card.power
+    }
+    fn run_event(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .and_then(|r| self.game.piece(r.source?))
+            .is_some_and(|p| {
+                p.id.card().kind == crate::Kind::Event && p.id.card().has_subtype("run")
+            })
+    }
+    fn corp_credits(&self) -> i16 {
+        self.game.corp.credits
     }
     fn used_this_turn(&self) -> bool {
         self.card.used == Some(self.game.serial)
@@ -51,7 +63,7 @@ impl Strength for Context<'_> {
             .count()
     }
     fn unused_memory(&self) -> i16 {
-        (crate::runner::max_memory(self.game) - crate::runner::memory(self.game)).max(0)
+        (crate::runner::unused_memory(self.game)).max(0)
     }
     fn heap_subtype(&self, subtype: &str) -> i16 {
         self.game
@@ -66,6 +78,24 @@ impl Strength for Context<'_> {
     }
     fn server_name(&self) -> Option<&str> {
         self.server().map(|s| s.id.as_str())
+    }
+    fn matching_stack(&self) -> u8 {
+        self.game.run.as_ref().map_or(0, |r| r.matching_stack)
+    }
+    fn current_active(&self) -> bool {
+        self.game.currents().next().is_some()
+    }
+    fn faceup_archived_operations(&self, subtype: &str) -> usize {
+        self.game
+            .corp
+            .discard
+            .iter()
+            .filter(|p| {
+                p.faceup
+                    && p.id.card().kind == crate::Kind::Operation
+                    && p.id.card().has_subtype(subtype)
+            })
+            .count()
     }
     fn protecting_count(&self) -> usize {
         self.server().map_or(0, |s| s.ice.len())
@@ -86,18 +116,21 @@ impl Strength for Context<'_> {
         self.game
             .servers
             .iter()
-            .flat_map(|s| &s.ice)
-            .filter(|p| p.rezzed && self.game.ice_has_type(p, subtype))
+            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .filter(|p| p.rezzed && self.game.corp_has_type(p, subtype))
             .count() as i16
     }
     fn hand(&self) -> usize {
         self.game.corp.hand.len()
     }
     fn tagged(&self) -> bool {
-        self.game.runner.tags > 0
+        self.game.is_tagged()
     }
     fn tags(&self) -> i16 {
-        i16::from(self.game.runner.tags)
+        i16::from(self.game.effective_tags())
+    }
+    fn lost_click(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| r.click_lost > 0)
     }
     fn broke_with_clicks(&self) -> bool {
         self.game.run.as_ref().is_some_and(|r| r.clicks_to_break)
@@ -139,7 +172,7 @@ impl Strength for Context<'_> {
             .count() as i16
     }
     fn bad_publicity(&self) -> usize {
-        usize::from(self.game.bad_pub)
+        usize::from(self.game.effective_bad_pub())
     }
     fn corp_points(&self) -> i16 {
         self.game.corp.points
@@ -153,6 +186,7 @@ impl Strength for Context<'_> {
 pub(crate) enum Source<'a> {
     Finale(&'static str),
     Printed,
+    Turn,
     Card(crate::PrintId),
     Server(&'static str, &'a str),
     Run,
@@ -178,7 +212,8 @@ pub(crate) fn with_sources(
     };
     // The board lists the card's own contribution before external
     // modifiers, including the HQ finale's grid shift.
-    if let Some(bonus) = rule.strength {
+    let blank = rule.ice.is_some() && g.silenced_by_host(card.uid);
+    if let Some(bonus) = rule.strength.filter(|_| !blank) {
         let ctx = Context { game: g, card };
         let own = bonus(&ctx);
         total += own;
@@ -190,11 +225,89 @@ pub(crate) fn with_sources(
             observe(Source::Printed, own);
         }
     }
+    if card.id.card().has_subtype("icebreaker") && g.run.as_ref().is_some_and(|r| r.derezzed_ice) {
+        for source in &g.corp.scored {
+            for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
+                if let Modifier::BreakerStrengthAfterIceDerez(delta) = *modifier {
+                    total += delta;
+                    observe(Source::Card(source.id), delta);
+                }
+            }
+        }
+    }
+    let intrinsic = total;
+    if rule.ice.is_some() {
+        for p in g.operations_on(card.uid) {
+            for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
+                let n = match *m {
+                    Modifier::HostStrength(n) => n,
+                    Modifier::HostStrengthPerPower(rate) => rate * p.power,
+                    _ => continue,
+                };
+                if n != 0 {
+                    total += n;
+                    observe(Source::Card(p.id), n);
+                }
+            }
+        }
+    }
+    let mut turn: i16 = g
+        .runner_state
+        .turn_strength
+        .iter()
+        .filter(|(uid, _)| *uid == card.uid)
+        .map(|&(_, n)| n)
+        .sum();
+    if !g.runner_state.turn_pump.is_empty()
+        && g.attached_modifier(card.uid, trace7_cards::Modifier::HostTurnPump)
+    {
+        turn += g
+            .runner_state
+            .turn_pump
+            .iter()
+            .filter(|&&(uid, _)| uid == card.uid)
+            .map(|&(_, n)| n)
+            .sum::<i16>();
+    }
+    for &(_, source) in g
+        .power_boosts
+        .iter()
+        .filter(|(target, _)| *target == card.uid)
+    {
+        let added = g
+            .corp_targets()
+            .find(|p| p.uid == source)
+            .map_or(0, |p| p.power);
+        turn = turn.saturating_add(added.saturating_add(1));
+    }
+    if turn != 0 {
+        observe(Source::Turn, turn);
+        total += turn;
+    }
     if rule.ice.is_some()
         && let Some(site) = (Context { game: g, card }).server()
     {
-        for source in &g.corp.scored {
+        if let Some((_, n)) = g
+            .run
+            .as_ref()
+            .and_then(|r| r.server_strength.iter().find(|(id, _)| *id == site.id))
+        {
+            total += *n;
+            observe(Source::Run, *n);
+        }
+        for source in g.corp_sources().filter(|p| !g.suppressed(p.uid)) {
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
+                if let Modifier::IceStrengthPerCredits { minimum, step } = *modifier
+                    && g.corp.credits >= minimum
+                    && let Some(n) = g.corp.credits.checked_div(step)
+                {
+                    total += n;
+                    observe(Source::Card(source.id), n);
+                }
+                if let Modifier::AllIceStrength(n) = modifier {
+                    total += *n;
+                    observe(Source::Card(source.id), *n);
+                }
                 if let Modifier::IceStrengthOf(subtype, n) = modifier
                     && g.ice_has_type(card, subtype)
                 {
@@ -206,6 +319,7 @@ pub(crate) fn with_sources(
         for source in site
             .root
             .iter()
+            .chain(&site.ice)
             .filter(|p| p.rezzed && !g.suppressed(p.uid))
         {
             for modifier in definition(source.id)?.modifiers {
@@ -232,11 +346,52 @@ pub(crate) fn with_sources(
             observe(Source::Encounter, n);
             total += n;
         }
+        if !run.retained_boosts.is_empty()
+            && g.attached_modifier(card.uid, trace7_cards::Modifier::HostRetainsBoost)
+        {
+            let amount = run
+                .retained_boosts
+                .iter()
+                .filter(|&&(uid, _)| uid == card.uid)
+                .map(|&(_, n)| n)
+                .sum::<i16>();
+            if amount != 0 {
+                observe(Source::Run, amount);
+                total += amount;
+            }
+        }
+        if let Some(&(_, count)) = run
+            .breaks
+            .grip_boosts
+            .iter()
+            .find(|(id, _)| *id == card.uid)
+        {
+            let n = count.saturating_mul(g.runner.hand.len() as i16);
+            observe(Source::Run, n);
+            total += n;
+        }
+        if let Some(&(_, n)) = run
+            .breaks
+            .event_bonuses
+            .iter()
+            .find(|(id, _)| *id == card.uid)
+            && let Some(event) = run.source.and_then(|uid| g.piece(uid))
+        {
+            observe(Source::Card(event.id), n);
+            total += n;
+        }
         if let Some(&(_, n)) = run.breaks.bonuses.iter().find(|(id, _)| *id == card.uid) {
             observe(Source::Run, n);
             total += n;
         }
         let delta = if rule.ice.is_some() {
+            if run.ice == Some(card.uid) {
+                let bonus = run.pending_strength();
+                if bonus != 0 {
+                    observe(Source::Run, bonus);
+                    total += bonus;
+                }
+            }
             for &(target, bonus) in &run.ice_strength {
                 if target == card.uid {
                     observe(Source::Run, bonus);
@@ -244,9 +399,9 @@ pub(crate) fn with_sources(
                 }
             }
             if run.ice == Some(card.uid)
-                && !(card.rezzed && rule.modifiers.contains(&Modifier::CannotLower))
+                && !(card.rezzed && !blank && rule.modifiers.contains(&Modifier::CannotLower))
             {
-                -run.weakened
+                -run.weakened - if run.zero_intrinsic { intrinsic } else { 0 }
             } else {
                 0
             }
@@ -257,7 +412,7 @@ pub(crate) fn with_sources(
                 .map_or(0, |(_, n)| *n)
         };
         if delta != 0 {
-            let source = if rule.modifiers.contains(&Modifier::RunLongStrength) {
+            let source = if super::breakers::long_pump(g, card.uid) {
                 Source::Run
             } else {
                 Source::Encounter
@@ -278,6 +433,7 @@ pub(crate) fn with_sources(
                 .is_some_and(|r| r.phase == super::Window::EncounterIce && r.ice == Some(card.uid)),
             card: card.id.card(),
             host: host == Some(card.uid),
+            hosted: card.host == Some(source.uid),
             protects_host_server: host.is_some_and(|uid| {
                 (Context { game: g, card })
                     .server()
@@ -286,7 +442,10 @@ pub(crate) fn with_sources(
             viruses: g.viruses(source),
         });
         if amount != 0
-            && !(amount < 0 && card.rezzed && rule.modifiers.contains(&Modifier::CannotLower))
+            && !(amount < 0
+                && card.rezzed
+                && !blank
+                && rule.modifiers.contains(&Modifier::CannotLower))
         {
             observe(Source::Card(source.id), amount);
             total += amount;

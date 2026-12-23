@@ -6,12 +6,30 @@ use trace7_cards::{Modifier, Redirect, RedirectOption};
 
 fn modifiers(g: &Game, uid: Uid) -> &'static [Modifier] {
     g.piece(uid)
+        .filter(|_| !g.silenced_by_host(uid))
         .and_then(|p| definition(p.id))
         .map_or(&[], |d| d.modifiers)
 }
 
 pub fn stealth_cost(g: &Game, action: &Action) -> Option<(Uid, i16)> {
+    if let Action::Encounter(Choice::TrashWithStealth { uid, cost }) = *action {
+        return Some((uid, cost));
+    }
+    if let (
+        Some(crate::runner::Pending::VariablePump { source, .. }),
+        Action::Runner(crate::runner::Choice::Amount(_)),
+    ) = (&g.runner_pending, action)
+    {
+        return Some((*source, 1));
+    }
     if let Action::Encounter(Choice::Pump { uid, cost, .. }) = *action {
+        if cost > 0
+            && modifiers(g, uid)
+                .iter()
+                .any(|m| matches!(m, Modifier::MixedStealthPump { .. }))
+        {
+            return Some((uid, 1));
+        }
         return modifiers(g, uid)
             .iter()
             .any(|m| matches!(m, Modifier::StealthPump(_)))
@@ -56,13 +74,64 @@ fn approach_server(g: &mut Game) -> Result<()> {
     let site = g
         .server(&active(g)?.server)
         .ok_or("Missing attacked server")?;
+    let identity = &g.corp.identity;
+    let reaction = g
+        .matches_trigger(identity, Event::ServerReached)
+        .then_some(Trigger {
+            uid: identity.uid,
+            event: RunEvent::Emit(Event::ServerReached),
+        });
+    let first = !active(g)?.approached_servers.contains(&site.id);
+    let arrivals = site.root.iter().filter(|p| p.rezzed).filter_map(|p| {
+        let event = if first && g.matches_trigger(p, Event::FirstApproachHere) {
+            Event::FirstApproachHere
+        } else if g.matches_trigger(p, Event::ServerReached) {
+            Event::ServerReached
+        } else {
+            return None;
+        };
+        Some(Trigger {
+            uid: p.uid,
+            event: RunEvent::Emit(event),
+        })
+    });
+    let interceptors = g
+        .servers
+        .iter()
+        .flat_map(|s| &s.ice)
+        .filter(|ice| {
+            !ice.rezzed
+                && g.matches_trigger(ice, Event::ServerReached)
+                && g.discounted_rez_cost(ice, 0).is_some()
+        })
+        .map(|ice| Trigger {
+            uid: ice.uid,
+            event: RunEvent::Emit(Event::ServerReached),
+        });
     let costs = toll::approach_offers(g, site)
         .map(|(uid, _)| Trigger {
             uid,
             event: RunEvent::Emit(Event::ApproachServer),
         })
+        .chain(arrivals)
+        .chain(reaction)
+        .chain(interceptors)
         .collect();
+    if first {
+        let id = site.id.clone();
+        current(g)?.approached_servers.push(id);
+    }
     current(g)?.replace_pending(costs);
+    if active(g)?.server == "hq"
+        && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::ApproachHq))
+    {
+        g.effects(
+            Side::Runner,
+            g.runner.identity.uid,
+            &[Effect::ContinueApproach],
+        )?;
+        return crate::runner::notify(g, Event::ApproachHq);
+    }
     toll::next(g)?;
     Ok(())
 }
@@ -87,6 +156,16 @@ impl Run {
     pub(crate) fn redirect_rule(&self, g: &Game) -> Option<Redirect> {
         let source = g.piece(self.source?)?;
         let route = *definition(source.id)?.run_notes.redirect?;
+        if matches!(
+            route,
+            Redirect::Optional {
+                only_on_success: true,
+                ..
+            }
+        ) && self.success_blocked(g)
+        {
+            return None;
+        }
         (self.server == route.origin().id()).then_some(route)
     }
 }
@@ -140,7 +219,7 @@ pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
 /// A hidden card is a possible agenda without consulting its identity. A
 /// public agenda is the stricter condition for a concealed global defense.
 pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
-    if r.locked {
+    if r.locked || g.steal_restricted() {
         return false;
     }
     let source = r.source.map_or(&[][..], |uid| modifiers(g, uid));
@@ -231,6 +310,38 @@ pub(crate) fn bypass_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
     Some((r.focus?, r.per_row(unit)?))
 }
 
+fn power_available(g: &Game, p: &Piece, ice: Uid, limit: i16) -> bool {
+    p.power > 0 && p.used != Some(g.serial) && strength(g, ice).is_some_and(|n| n <= limit)
+}
+
+impl Run {
+    pub(crate) fn power_bypass(&self, g: &Game) -> Option<(bool, bool)> {
+        let BypassCost::PowerOrRemove {
+            max_strength,
+            remove_at_threat,
+        } = self.bypass(g)?.cost
+        else {
+            return None;
+        };
+        let spend = power_available(g, g.piece(self.focus?)?, self.ice?, max_strength);
+        Some((spend, g.stats().threat >= remove_at_threat))
+    }
+}
+
+pub(super) fn bypass_modes(g: &Game, run: &Run, out: &mut Vec<Action>) -> bool {
+    let Some((spend, remove)) = run.power_bypass(g) else {
+        return false;
+    };
+    out.push(Action::Encounter(Choice::BypassDecline));
+    if spend {
+        out.push(Action::Encounter(Choice::BypassPower));
+    }
+    if remove {
+        out.push(Action::Encounter(Choice::BypassRemove));
+    }
+    true
+}
+
 fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
     let Some(rule) = definition(p.id).and_then(|d| d.bypass) else {
         return false;
@@ -238,6 +349,10 @@ fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
     use trace7_cards::ice::BypassTarget;
     let applies = match rule.target {
         BypassTarget::Any => true,
+        BypassTarget::CorpCreditsAtLeast(amount) => g.corp.credits >= amount,
+        BypassTarget::HostExcept(class) => {
+            p.host == Some(ice.uid) && class.subtype().is_none_or(|s| !g.ice_has_type(ice, s))
+        }
         BypassTarget::ChosenIce => g.runner_state.marked_ice.contains(&(p.uid, Some(ice.uid))),
         BypassTarget::MarkedServer => g
             .run
@@ -253,7 +368,11 @@ fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
     match rule.cost {
         BypassCost::Stealth(n) => crate::pay::stealth(g, p.uid) >= n,
         BypassCost::Power(n) => p.power >= i16::from(n),
-        BypassCost::Trash => true,
+        BypassCost::PowerOrRemove {
+            max_strength,
+            remove_at_threat,
+        } => power_available(g, p, ice.uid, max_strength) || g.stats().threat >= remove_at_threat,
+        BypassCost::Trash | BypassCost::TrashOnUse => true,
         BypassCost::PerSubroutine(unit) => g
             .run
             .as_ref()
@@ -275,10 +394,14 @@ pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
         return Err("Cannot bypass this ice");
     }
     let r = current(g)?;
+    if !r.forced.is_empty() {
+        return super::bypass_encounter(g, uid);
+    }
     r.bypassed = Some(uid);
     r.movement(Some(uid));
+    super::encounter::passed(g, uid)?;
     g.trigger(uid, Event::PassedIce)?;
-    crate::runner::notify_host(g, Event::HostPassed, uid)?;
+    super::delayed::end_encounter(g)?;
     crate::runner::bypassed(g)
 }
 
@@ -355,7 +478,11 @@ pub(super) fn replace(g: &mut Game) -> Result<bool> {
 
 fn additional_access(g: &Game, r: &Run) -> Option<u8> {
     let p = &g.runner.identity;
-    if !matches!(r.server.as_str(), "rd" | "hq") || r.broke_subroutine || p.used == Some(g.serial) {
+    if !matches!(r.server.as_str(), "rd" | "hq")
+        || r.broke_subroutine
+        || p.used == Some(g.serial)
+        || g.suppressed(p.uid)
+    {
         return None;
     }
     modifiers(g, p.uid).iter().find_map(|m| match m {
@@ -393,6 +520,8 @@ fn continue_breach(g: &mut Game) -> Result<()> {
             g.archives_revealed.push((p.id, p.handle));
         }
         if !g.archives_revealed.is_empty() {
+            g.start_rule(crate::Rule::Access);
+            g.record_occurrence(crate::Occurrence::ArchivesRevealed);
             crate::runner::notify(g, Event::ArchivesFlipped)?;
         }
     }
@@ -413,6 +542,33 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             current(g)?.server = choice.destination.id().into();
             approach_server(g)
         }
+        (Window::Bypass, Action::Encounter(Choice::BypassDecline)) => {
+            apply(g, Action::Answer(false))
+        }
+        (
+            Window::Bypass,
+            Action::Encounter(mode @ (Choice::BypassPower | Choice::BypassRemove)),
+        ) => {
+            let uid = r.ice.ok_or("Missing encountered ice")?;
+            let source = r.focus.ok_or("Missing bypass source")?;
+            let (spend, remove) = r.power_bypass(g).ok_or("Missing bypass costs")?;
+            let banish = if mode == Choice::BypassPower && spend {
+                g.spend_power(source, 1)?;
+                let serial = g.serial;
+                let p = g.piece_mut(source).ok_or("Missing bypass source")?;
+                p.used = Some(serial);
+                p.power == 0
+            } else if mode == Choice::BypassRemove && remove {
+                true
+            } else {
+                return Err("Bypass cost unavailable");
+            };
+            if banish {
+                let card = g.detach(source)?;
+                g.runner.removed.push(card);
+            }
+            pass_bypassed(g, uid)
+        }
         (Window::Bypass, Action::Answer(yes)) => {
             let uid = r.ice.ok_or("Missing encountered ice")?;
             if yes {
@@ -424,11 +580,9 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                         crate::pay::ability_pay(g, source, price)?;
                     }
                     BypassCost::Trash => g.trash_as_cost(source)?,
-                    BypassCost::Power(n) => {
-                        g.piece_mut(source)
-                            .ok_or("Missing bypass source")?
-                            .spend_power(n)?;
-                    }
+                    BypassCost::TrashOnUse => g.trash_by(Side::Runner, source)?,
+                    BypassCost::Power(n) => g.spend_power(source, n)?,
+                    BypassCost::PowerOrRemove { .. } => return Err("Choose a bypass cost"),
                     BypassCost::Stealth(_) => {} // Paid with the other stealth costs above.
                 }
                 if rule.once {

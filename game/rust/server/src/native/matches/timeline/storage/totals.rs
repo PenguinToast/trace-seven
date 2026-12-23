@@ -3,7 +3,7 @@
 use super::{ARCHIVE, Activity, Command, Facts, Match, Played, Result, Side, Transaction};
 use serde::Serialize;
 use serde_json::{Value, json};
-use trace7_live::manual::{Action, Game, Occurrence, Pool};
+use trace7_live::manual::{Action, Cause, Game, Occurrence, Pool, Rule};
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,14 +27,10 @@ struct Totals {
     broken: usize,
 }
 
-/// Run visits persist until the next turn. Opening positions can include
-/// activity predating the puzzle, so begin at their actual cursor.
 #[derive(Clone, Copy)]
 struct Cursor {
     serial: u32,
     turn: u32,
-    runs: usize,
-    successful: usize,
 }
 
 impl Cursor {
@@ -42,8 +38,6 @@ impl Cursor {
         Self {
             serial: g.serial,
             turn: g.turn,
-            runs: g.ran.len(),
-            successful: g.successful.len(),
         }
     }
 }
@@ -60,12 +54,10 @@ impl Totals {
             return Err(ARCHIVE.into());
         }
         let actor = played.by as usize;
-        let mut redraw = false;
         match &played.command {
             Command::Move(selected) => match selected.action {
                 Action::Credit => self.seats[actor].basic_credit += 1,
                 Action::Draw => self.seats[actor].basic_draw += 1,
-                Action::Mulligan => redraw = true,
                 _ => {}
             },
             Command::Preference(_) => return Ok(()),
@@ -74,40 +66,41 @@ impl Totals {
             Command::Imported(_) => return Err(ARCHIVE.into()),
             _ => {}
         }
-        let added = |n: usize, before| {
-            n.checked_sub(if prev.serial == current.serial {
-                before
-            } else {
-                0
-            })
-            .ok_or(ARCHIVE)
-        };
-        self.runs += added(current.runs, prev.runs)?;
-        self.successful_runs += added(current.successful, prev.successful)?;
-        // The last redraw can share a decision with the first compulsory
-        // draw. Cards dealt during setup are not part of a turn's draws.
-        if current.turn > 0 {
-            for (i, count) in activity.drawn.into_iter().enumerate() {
-                if !redraw || i != actor {
-                    self.seats[i].draws += count;
+        // A redraw, the first turn and the first compulsory draw can all
+        // belong to the same action. Resolve their order as recorded.
+        let mut turn = prev.turn;
+        for entry in activity.events {
+            match entry.fact {
+                Occurrence::Turn { turn: n, .. } => turn = n,
+                Occurrence::Draw { side, count }
+                    if turn > 0
+                        && !matches!(
+                            entry.origin.cause,
+                            Cause::Rule(Rule::Mulligan | Rule::Setup)
+                        ) =>
+                {
+                    self.seats[side as usize].draws += count
                 }
-            }
-        }
-        for t in activity.transactions.into_iter().filter(|t| t.is_payment()) {
-            let paid = u64::from(t.delta.unsigned_abs());
-            let seat = &mut self.seats[t.side as usize];
-            seat.spent += paid;
-            if t.pool != Pool::Credits {
-                seat.non_pool += paid;
-            }
-        }
-        for event in activity.occurrences {
-            match event {
-                Occurrence::Agenda(side) => self.seats[side as usize].agendas += 1,
-                Occurrence::Installed(side) => self.seats[side as usize].installs += 1,
-                Occurrence::Played(side) => self.seats[side as usize].plays += 1,
-                Occurrence::Broken(count) => self.broken += count,
-                Occurrence::Fired => self.fired += 1,
+                Occurrence::Credits(t) if t.is_payment() => {
+                    let paid = u64::from(t.delta.unsigned_abs());
+                    let seat = &mut self.seats[t.side as usize];
+                    seat.spent += paid;
+                    if t.pool != Pool::Credits {
+                        seat.non_pool += paid;
+                    }
+                }
+                Occurrence::RunStarted(_) => self.runs += 1,
+                Occurrence::SuccessfulRun(_) => self.successful_runs += 1,
+                Occurrence::Scored { card, side, .. } if card.print.card().points.is_some() => {
+                    self.seats[side as usize].agendas += 1
+                }
+                Occurrence::Installed(card) => {
+                    self.seats[card.print.card().side as usize].installs += 1
+                }
+                Occurrence::Played(card) => self.seats[card.print.card().side as usize].plays += 1,
+                Occurrence::Broken { indices, .. } => self.broken += indices.len(),
+                Occurrence::Fired { .. } => self.fired += 1,
+                _ => (),
             }
         }
         Ok(())

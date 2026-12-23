@@ -14,6 +14,7 @@ pub(crate) enum Purpose {
     Stealth(Uid),
     Install(PrintId),
     PlayEvent,
+    PlayRunEvent,
     Trace,
 }
 
@@ -37,7 +38,7 @@ pub(crate) struct Account {
 }
 
 impl Account {
-    fn new(source: Source, total: i16) -> Self {
+    pub(super) fn new(source: Source, total: i16) -> Self {
         Self {
             source,
             total,
@@ -60,13 +61,12 @@ impl Account {
         }
     }
     pub(super) fn card(
+        g: &Game,
         p: &Piece,
         purpose: Purpose,
         target: Option<PrintId>,
-        server: Option<&str>,
-        successful: bool,
     ) -> Option<Self> {
-        if !p.faceup || p.credits <= 0 {
+        if !p.faceup || p.credits <= 0 || g.suppressed(p.uid) {
             return None;
         }
         let mut a = Self::new(Source::Card(p.uid), p.credits);
@@ -75,26 +75,57 @@ impl Account {
         if matches!(purpose, Purpose::Stealth(_)) && !a.stealth {
             return None;
         }
+        let server = g
+            .run
+            .as_ref()
+            .filter(|r| !r.off_run())
+            .map(|r| r.server.as_str());
+        let successful = g.run.as_ref().is_some_and(|r| r.successful);
         let definition = definition(p.id)?;
-        if let Some(recurring) = definition.bonuses.recurring {
+        let recurring = definition.bonuses.recurring;
+        let on_empty = || {
+            definition
+                .triggers
+                .iter()
+                .any(|t| t.on == trace7_cards::Event::Emptied)
+        };
+        if let Some(accepts) = recurring.map(|r| r.accepts).or(definition.hosted_credits) {
             let spend = match purpose {
                 Purpose::Trash => target.map_or(Spend::Ordinary, Spend::Trash),
                 Purpose::Trace => Spend::Trace,
                 Purpose::RemoveTag => Spend::RemoveTag,
                 Purpose::PlayEvent => Spend::PlayEvent,
+                Purpose::PlayRunEvent => Spend::PlayRunEvent,
                 Purpose::Install(id) => Spend::Install(id),
                 Purpose::Ability(_) | Purpose::Stealth(_) => Spend::Ability(target?),
                 Purpose::Ordinary => Spend::Ordinary,
             };
-            if (recurring.accepts)(spend)
+            if accepts(spend)
+                || (matches!(purpose, Purpose::Ability(uid) | Purpose::Stealth(uid)
+                        if g.piece(uid).is_some_and(|target| target.host == Some(p.uid)))
+                    && accepts(Spend::HostedAbility))
+                || (matches!(purpose, Purpose::Ability(_) | Purpose::Stealth(_))
+                    && p.host.is_some()
+                    && g.run.as_ref().is_some_and(|run| {
+                        run.phase == crate::run::Window::EncounterIce && run.ice == p.host
+                    })
+                    && accepts(Spend::EncounterHostAbility(target?)))
+                || (purpose == Purpose::PlayRunEvent && accepts(Spend::PlayEvent))
+                || (purpose == Purpose::Trash
+                    && accepts(Spend::InstalledTrash)
+                    && g.run
+                        .as_ref()
+                        .and_then(|r| r.access)
+                        .is_some_and(|uid| g.installed().any(|p| p.uid == uid)))
                 || server.is_some_and(|site| {
-                    (recurring.accepts)(Spend::Run {
+                    accepts(Spend::Run {
                         central: crate::run::central(site),
                         hq: site == "hq",
                     })
                 })
             {
-                a.recurring = true;
+                a.recurring = recurring.is_some();
+                a.empty = !a.recurring && on_empty();
                 return Some(a);
             }
             return None;
@@ -110,7 +141,9 @@ impl Account {
                     use trace7_cards::CompanionSpend;
                     if !match spend {
                         CompanionSpend::AfterSuccess => successful,
-                        CompanionSpend::Event => purpose == Purpose::PlayEvent,
+                        CompanionSpend::Event => {
+                            matches!(purpose, Purpose::PlayEvent | Purpose::PlayRunEvent)
+                        }
                         CompanionSpend::NonConnectionInstall => {
                             matches!(purpose, Purpose::Install(id) if !id.card().has_subtype("connection"))
                         }
@@ -124,7 +157,7 @@ impl Account {
                     }
                     a.upkeep = true;
                 }
-                RunCredits if server.is_some() => a.empty = true,
+                RunCredits if server.is_some() => a.empty = on_empty(),
                 _ => continue,
             }
             return Some(a);
@@ -210,16 +243,10 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
         .chain(event)
         .chain(
             std::iter::once(&g.runner.identity)
+                .filter(|p| !g.suppressed(p.uid))
                 .chain(&g.rig)
-                .filter_map(move |p| {
-                    Account::card(
-                        p,
-                        purpose,
-                        target,
-                        g.run.as_ref().map(|r| r.server.as_str()),
-                        g.run.as_ref().is_some_and(|r| r.successful),
-                    )
-                }),
+                .chain(g.current(crate::Side::Runner))
+                .filter_map(move |p| Account::card(g, p, purpose, target)),
         )
         .chain((!stealth && own > 0).then(|| Account::new(Source::Pool, own)))
         .take(if blocked { 0 } else { usize::MAX })
@@ -233,16 +260,23 @@ fn needs_stealth(g: &Game) -> bool {
         .chain(&g.runner.discard)
         .any(|p| {
             definition(p.id).is_some_and(|d| {
-                d.run_notes.redirect.is_some_and(|r| r.stealth() > 0)
+                d.triggers
+                    .iter()
+                    .any(|t| t.on == trace7_cards::Event::FirstStealthSpend)
+                    || d.run_notes.redirect.is_some_and(|r| r.stealth() > 0)
                     || d.abilities
                         .iter()
                         .any(|a| matches!(a.cost, trace7_cards::Cost::Stealth(_)))
                     || d.bypass.is_some_and(|b| {
                         matches!(b.cost, trace7_cards::ice::BypassCost::Stealth(_))
                     })
-                    || d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, StealthPump(_) | PayForCentralAccess { .. }))
+                    || d.modifiers.iter().any(|m| match m {
+                        ManualPump(terms) | ManualBreak(terms) => terms.with_stealth.is_some(),
+                        _ => matches!(
+                            m,
+                            StealthPump(_) | MixedStealthPump { .. } | PayForCentralAccess { .. }
+                        ),
+                    })
             })
         })
 }
@@ -261,8 +295,22 @@ pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, b
             Source::Run => 0,
             Source::Pool => 5,
             Source::Card(uid) if g.run.as_ref().and_then(|r| r.source) == Some(uid) => 1,
-            Source::Card(_) if stealth && a.stealth && (g.run.is_some() || !a.recurring) => {
-                if a.recurring { 7 } else { 8 }
+            // Preserve the choice of when to earn a first-use reward, even
+            // without a separate ability that requires Stealth.
+            Source::Card(_)
+                if a.stealth
+                    && (g.run.as_ref().is_some_and(|r| !r.off_run()) || !a.recurring)
+                    && (stealth
+                        || (a.installed(g)
+                            && missed_rewards(g, *a, accounts, std::iter::empty())
+                                .next()
+                                .is_some())) =>
+            {
+                if a.recurring {
+                    7
+                } else {
+                    8
+                }
             }
             Source::Card(_) if a.recurring => 3,
             Source::Card(_) => 4,
@@ -323,6 +371,7 @@ pub(super) fn missed_rewards<'a>(
         .iter()
         .filter(move |p| {
             p.faceup
+                && !g.suppressed(p.uid)
                 && definition(p.id).is_some_and(|d| {
                     (companion
                         && p.used != Some(g.serial)

@@ -323,3 +323,92 @@ fn trigger_plans_authenticate_the_whole_offer_for_one_seat_and_branch() {
     restored.cancel_order(Corp).unwrap();
     assert!(!restored.trusted_game().has_schedule());
 }
+
+#[test]
+fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_response() {
+    use Side::{Corp, Runner};
+    crate::native::KEY.get_or_init(|| [42; 32]);
+    let mut m: Match = serde_json::from_value(json!({
+        "id":"queue", "title":"Queue", "seed":"seed", "at":10,
+        "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+    }))
+    .unwrap();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"queue","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["sure_gamble"]},
+        "servers":[{"id":"remote1","root":["nico_campaign"]}]
+    }))
+    .unwrap();
+    let options = |m: &Match, g: &ManualMatch, side| {
+        let mut out = json!({});
+        m.expose_clicks(g, side, &mut out);
+        out
+    };
+    let active = options(&m, &game, Runner);
+    assert_eq!(options(&m, &game, Corp), json!({}));
+    let gain = active["nextActions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["kind"] == "credit")
+        .unwrap();
+    let frame = json!({"key":gain["key"]});
+    let request = || Request::parse(Runner, &frame).unwrap();
+    assert!(request().start(&mut m, &game, Corp).is_err());
+    m.branch += 1;
+    assert!(request().start(&mut m, &game, Runner).is_err());
+    m.branch -= 1;
+    m.head += 1;
+    assert!(request().start(&mut m, &game, Runner).is_err());
+    m.head -= 1;
+    let invalid = json!({"key":format!("host/{}",gain["key"].as_str().unwrap()), "rigHost":"no"});
+    assert!(
+        Request::parse(Runner, &invalid)
+            .unwrap()
+            .start(&mut m, &game, Runner)
+            .is_err()
+    );
+    let pass = request().start(&mut m, &game, Runner).unwrap();
+    assert_eq!(game.menu(Runner)[pass.index], Action::Continue);
+    pass.apply(&mut game, Runner, &Value::Null).unwrap();
+    m.head += 1;
+    assert!(m.after_pass(&game, true).is_none());
+    assert_eq!(game.trusted_game().runner.credits, 5);
+    assert_eq!(options(&m, &game, Corp), json!({}));
+    assert_eq!(options(&m, &game, Runner)["nextAction"], *gain);
+    let saved = serde_json::to_value(&m).unwrap();
+    let restore = || serde_json::from_value::<Match>(saved.clone()).unwrap();
+
+    let mut cancelled = restore();
+    assert!(cancelled.cancel_click(Corp, "next/cancel").is_err());
+    cancelled.cancel_click(Runner, "next/cancel").unwrap();
+    assert_eq!(options(&cancelled, &game, Runner), json!({}));
+    let mut manual = restore();
+    manual.cancel_click(Runner, "stop/response/always").unwrap();
+    assert_eq!(options(&manual, &game, Runner), json!({}));
+    let mut reply = restore();
+    let mut changed = game.clone();
+    let rez = changed
+        .menu(Corp)
+        .iter()
+        .position(|a| matches!(a, Action::Rez { .. }))
+        .unwrap();
+    changed.apply(Corp, changed.revision(), rez).unwrap();
+    assert!(reply.after_pass(&changed, false).is_none());
+    let pass = game
+        .menu(Corp)
+        .iter()
+        .position(|a| *a == Action::Continue)
+        .unwrap();
+    game.apply(Corp, game.revision(), pass).unwrap();
+    assert!(cancelled.after_pass(&game, true).is_none());
+    assert!(reply.after_pass(&game, true).is_none());
+    let mut recovered = restore();
+    let (side, click) = recovered.after_pass(&game, true).unwrap();
+    assert_eq!(side, Runner);
+    assert_eq!(game.menu(side)[click.index], Action::Credit);
+    assert!(recovered.after_pass(&game, true).is_none());
+    click.apply(&mut game, Runner, &Value::Null).unwrap();
+    assert_eq!(game.trusted_game().runner.credits, 6);
+}

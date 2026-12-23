@@ -330,7 +330,9 @@ impl Peer {
         };
         let output = match event {
             Event::Lobby | Event::Audience(_) => {
-                rooms::lobby(&*db, &self.identity).await.map(Arc::new)
+                rooms::lobby(&*db, &self.identity, &self.state.public_origins)
+                    .await
+                    .map(Arc::new)
             }
             Event::Chat => rooms::chat(&*db, &self.identity.owner)
                 .await

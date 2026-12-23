@@ -25,9 +25,9 @@ fn payment(cost: Price) -> Message {
     }
 }
 
-fn sources(g: &Game, site: &crate::Server) -> Vec<(PrintId, Price)> {
+fn group(charges: impl Iterator<Item = (PrintId, Price)>) -> Vec<(PrintId, Price)> {
     let mut grouped: Vec<(PrintId, Price)> = Vec::new();
-    for (id, cost) in fees::sources(g, site) {
+    for (id, cost) in charges {
         if let Some((_, n)) = grouped.iter_mut().find(|(print, _)| *print == id) {
             n.add(cost);
         } else {
@@ -37,12 +37,34 @@ fn sources(g: &Game, site: &crate::Server) -> Vec<(PrintId, Price)> {
     grouped
 }
 
+fn explain(row: &mut Value, lines: Vec<(PrintId, Price)>) {
+    let explanation = if let [(print, n)] = lines.as_slice() {
+        Some(printed(*print).join("\n", nested("Additional cost · {0}", payment(*n))))
+    } else {
+        lines
+            .into_iter()
+            .map(|(id, c)| printed(id).join(" +", payment(c)))
+            .reduce(|a, b| a.join("\n", b))
+    };
+    if let Some(explanation) = explanation {
+        row["costExplanation"] = explanation.fields;
+    }
+}
+
+pub(super) fn explain_play(g: &Game, row: &mut Value) {
+    let lines = group(
+        g.play_taxes()
+            .map(|(id, credits)| (id, Price { credits, clicks: 0 })),
+    );
+    explain(row, lines);
+}
+
 pub(super) fn action(g: &Game, id: &str) -> Value {
     let mut label = nested("Run {0}", server(id));
     let Some(site) = g.server(id) else {
         return Value::Null;
     };
-    let price = fees::quote(g, site);
+    let price = fees::basic(g, site);
     if price.credits > 0 {
         label = label.priced(price.credits);
     }
@@ -65,18 +87,8 @@ pub(super) fn action(g: &Game, id: &str) -> Value {
         row["clickCost"] = price.clicks.saturating_add(1).into();
     }
     if !price.free() {
-        let lines = sources(g, site);
-        let explanation = if let [(print, n)] = lines.as_slice() {
-            Some(printed(*print).join("\n", nested("Additional cost · {0}", payment(*n))))
-        } else {
-            lines
-                .into_iter()
-                .map(|(id, c)| printed(id).join(" +", payment(c)))
-                .reduce(|a, b| a.join("\n", b))
-        };
-        if let Some(explanation) = explanation {
-            row["costExplanation"] = explanation.fields;
-        }
+        let lines = group(fees::sources(g, site, true));
+        explain(&mut row, lines);
     }
     row
 }
@@ -117,7 +129,7 @@ pub(super) fn prompt(g: &Game, id: &str) -> Message {
         "You can’t pay {0} to run {1}."
     };
     let prompt = pair(question, cost, server(id));
-    sources(g, site)
+    group(fees::sources(g, site, false))
         .into_iter()
         .fold(prompt, |msg, (id, _)| msg.join(" · ", printed(id)))
 }

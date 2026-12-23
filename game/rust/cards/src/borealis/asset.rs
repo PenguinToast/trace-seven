@@ -8,7 +8,138 @@ use crate::limits::{TurnLimit, Usage};
 use crate::reactions::Quote;
 use crate::shared::prelude::*;
 
+const fn grip_choice(event: Event) -> crate::reactions::Reaction {
+    Reaction::optional(event, |facts| facts.grip_size() > 0)
+        .quoted(|_| Quote::text("You may reveal the grip and trash 1 card."))
+}
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "vera_ivanovna_shuyskaya",
+        &Definition {
+            timing: Timing {
+                before_steal: true,
+                smart_rez: Some(|w| w.may_steal && w.grip > 0),
+                ..Timing::DEFAULT
+            },
+            reactions: &[
+                grip_choice(Event::AgendaScored),
+                grip_choice(Event::AgendaStolen),
+            ],
+            triggers: &[
+                on(Event::AgendaScored, selection(Selection::RevealGrip)),
+                on(Event::AgendaStolen, selection(Selection::RevealGrip)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "trieste_model_bioroids",
+        &Definition {
+            modifiers: &[Modifier::PreventBreakMarked],
+            timing: Timing {
+                smart_rez: Some(|w| {
+                    w.name == "approach-ice"
+                        && w.approached
+                            .is_some_and(|id| id.card().has_subtype("bioroid"))
+                }),
+                ..Timing::DEFAULT
+            },
+            triggers: &[on(
+                Event::Rezzed,
+                selection(Selection::Installed { margin: 0 }),
+            )],
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                prompt: "Choose a rezzed bioroid",
+                purpose: "",
+                owner: Some(Side::Corp),
+                destination: crate::selection::Destination::MarkWhileRezzed {
+                    ice_subtype: Some("bioroid"),
+                },
+                ..crate::selection::Target::trash(|c| {
+                    c.rezzed && c.card.kind == trace7_catalog::Kind::Ice
+                })
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "svyatogor_excavator",
+        &Definition {
+            triggers: &[crate::Trigger::question(
+                Event::TurnStarted,
+                CorpEffect::SelectCards(Selection::Installed { margin: 0 }),
+            )],
+            reactions: &[Reaction::optional(Event::TurnStarted, |g| g.has_target())],
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                prompt: "Trash another card for {0} credits?",
+                owner: Some(Side::Corp),
+                optional: true,
+                destination: crate::selection::Destination::TrashForQuoted(3),
+                ..crate::selection::Target::trash(|q| !q.source)
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gaslight",
+        &Definition {
+            triggers: &[when(Event::TurnStarted, |_| {
+                public_question(Source("Trash {0} to search for an operation?"), |g| {
+                    g.queue(&[Effect::TrashSelf, selection(Selection::SearchMatching)])
+                })
+            })],
+            order_rule: Some(&crate::orders::Rule::FindAndReveal {
+                shuffle_only: true,
+                prompt: "Reveal an operation",
+                eligible: |c| c.kind == trace7_catalog::Kind::Operation,
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "superdeep_borehole",
+        &Definition {
+            triggers: &[
+                when(Event::Rezzed, |_| {
+                    Decision::Apply(|g| {
+                        g.change_bad_publicity_counters(6)?;
+                        Ok(())
+                    })
+                }),
+                on(Event::TurnStarted, Effect::BadPublicity(1)),
+                when(Event::TurnStarted, |_| {
+                    Decision::Apply(|g| {
+                        if g.change_bad_publicity_counters(-1)? == 0 {
+                            g.win(Side::Corp, "superdeep_borehole");
+                        }
+                        Ok(())
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dr_vientiane_keeling",
+        &Definition {
+            timing: Timing {
+                smart_rez: Some(|w| {
+                    w.name == "response"
+                        && w.active == Side::Runner
+                        && w.runner_clicks == 0
+                        && w.runner.grip_at_limit()
+                }),
+                ..Timing::DEFAULT
+            },
+            modifiers: &[Modifier::MaxRunnerHandPerPower(-1)],
+            reactions: &[Reaction::fixed(Event::TurnStarted)],
+            triggers: &[
+                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(1))),
+                on(Event::TurnStarted, Effect::Corp(CorpEffect::ChangePower(1))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "hostile_architecture",
         &Definition {

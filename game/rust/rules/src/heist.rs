@@ -173,7 +173,20 @@ impl Game {
         {
             4
         } else {
-            self.goal
+            let mut goal = self.goal;
+            for m in crate::definition(self.corp.identity.id)
+                .into_iter()
+                .flat_map(|d| d.modifiers)
+            {
+                match *m {
+                    trace7_cards::Modifier::SharedGoal(amount) => goal += amount,
+                    trace7_cards::Modifier::GoalPerPower(amount) if seat == Side::Corp => {
+                        goal += self.corp.identity.power * amount;
+                    }
+                    _ => {}
+                }
+            }
+            goal
         }
     }
 

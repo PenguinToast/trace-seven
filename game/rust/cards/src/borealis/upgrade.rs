@@ -16,6 +16,37 @@ fn access_damage(ctx: &crate::behavior::Context) -> Decision {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "zato_city_grid",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                before_approach: true,
+                smart_rez: Some(|w| {
+                    w.name == "approach-ice" && w.at_server && w.approached.is_some()
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            modifiers: &[Modifier::RemoteOnly],
+            triggers: &[crate::on_subject(Event::EncounteredHere, |ice| {
+                selection(Selection::FireAndTrash(ice))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "nanisivik_grid",
+        &Definition {
+            // For ordering only the presence of facedown cards matters. Their type stays private.
+            reactions: &[Reaction::optional(Event::ServerReached, |f| {
+                f.facedown_archive()
+            })],
+            triggers: &[on(
+                Event::ServerReached,
+                selection(Selection::RevealArchivedIce),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "mavirus",
         &Definition {
             timing: crate::eligibility::Timing {

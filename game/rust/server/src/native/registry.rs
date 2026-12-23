@@ -78,22 +78,6 @@ fn notify(state: &State, select: impl Fn(u32, &mut Recipient) -> Option<Event>) 
     }
 }
 
-pub(super) fn changed(state: &State, owner: &str) {
-    notify(state, |_, p| {
-        (p.owner == owner).then(|| {
-            p.grant.revoke();
-            Event::Lobby
-        })
-    });
-}
-
-pub(super) fn profile(state: &State, owner: &str, version: i64) {
-    let message = Arc::new(json!({"profileVersion":version}));
-    notify(state, |_, p| {
-        (p.owner == owner).then(|| Event::Message(message.clone()))
-    });
-}
-
 pub(super) fn pointer(state: &State, id: u32, payload: &[u8]) {
     let Ok(frame) = serde_json::from_slice::<Value>(payload) else {
         return;
@@ -150,7 +134,9 @@ pub(super) fn remote(state: &State, change: Change) {
     if change.lobby_chat {
         notify(state, |_, p| p.chat.then_some(Event::Chat));
     }
-    let Some(game) = change.game.as_deref() else {
+    // Expiry invalidates observers and pointers, but never asks a seat
+    // to fetch an expired board. An expiry hint carries no owner IDs.
+    let Some(game) = change.game.as_deref().or(change.expired_game.as_deref()) else {
         return;
     };
     let key: Arc<str> = game.into();

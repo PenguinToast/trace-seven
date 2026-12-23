@@ -4,19 +4,19 @@
 mod credentials;
 mod google;
 pub(in crate::native) mod heist;
-mod mail;
+pub(super) mod mail;
 mod profile;
 pub(in crate::native) use profile::heist_progress;
 mod seats;
 #[cfg(test)]
 mod tests;
 
-use super::{Identity, Reply, Request};
+use super::{Identity, Reply, Request, outbound};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::time::Duration;
+use std::{ops::DerefMut, time::Duration};
 use tokio_postgres::{Client, GenericClient, Row, Transaction, types::Type};
 use trace7_database::auth::{Probe, Snapshot, snapshot};
 
@@ -183,6 +183,7 @@ fn reply(status: u16, body: Value) -> Reply {
     Reply {
         status,
         changed: None,
+        changes: Vec::new(),
         headers: vec![
             ("content-type".into(), "application/json".into()),
             ("cache-control".into(), "no-store".into()),
@@ -335,6 +336,18 @@ async fn notify(tx: &Transaction<'_>, topic: &str, message: &str) -> Result<()> 
     Ok(())
 }
 
+// PostgreSQL dispatches committed changes to listeners. A standalone
+// server has no listener, so carry the same validated hints alongside the
+// response. Neither notices nor owner digests cross the HTTP boundary.
+async fn game_change(tx: &Transaction<'_>, response: &mut Reply, change: Value) -> Result<()> {
+    let payload = change.to_string();
+    notify(tx, "game", &payload).await?;
+    if let Some(change) = super::cluster::Change::from_payload(&payload) {
+        response.changes.push(change);
+    }
+    Ok(())
+}
+
 async fn sessions_changed(tx: &Transaction<'_>, owner: &str) -> Result<()> {
     notify(tx, "account", &format!("sessions:{owner}")).await
 }
@@ -414,7 +427,12 @@ async fn get(db: &mut Client, req: &Request) -> Result<Reply> {
     Ok(response)
 }
 
-async fn handle(db: &mut Client, req: &Request, body: &[u8]) -> Result<Reply> {
+async fn handle(
+    mut lease: impl DerefMut<Target = Client>,
+    req: &Request,
+    body: &[u8],
+) -> Result<Reply> {
+    let db = &mut *lease;
     let operation = req
         .client
         .access
@@ -424,7 +442,7 @@ async fn handle(db: &mut Client, req: &Request, body: &[u8]) -> Result<Reply> {
     if req.method == "GET" {
         return match operation {
             "account" => get(db, req).await,
-            "google_start" | "google_callback" => google::route(db, req, operation).await,
+            "google_start" | "google_callback" => google::route(lease, req, operation).await,
             _ => Err(Failure(404, "Unknown operation.")),
         };
     }
@@ -445,17 +463,23 @@ async fn handle(db: &mut Client, req: &Request, body: &[u8]) -> Result<Reply> {
     if !data.is_object() {
         return Err(Failure(400, "Invalid JSON."));
     }
+    if operation == "request-verification" {
+        return mail::request(lease, req, &data).await;
+    }
     if !matches!(
         operation,
         "profile" | "logout" | "logout-all" | "display-name"
     ) {
         return credentials::handle(db, req, operation, &data).await;
     }
+    let rename = (operation == "display-name")
+        .then(|| credentials::username(&data["username"]))
+        .transpose()?;
     let (owner, username) = signed(db, req).await?.ok_or(SIGN_IN)?;
     if !matches_identity(&data, &owner, &username) {
         return Err(SIGN_IN);
     }
-    if operation == "display-name" {
+    if rename.is_some() {
         credentials::limit(db, &format!("rename:{owner}"), 10).await?;
     }
     let tx = db.transaction().await?;
@@ -464,11 +488,11 @@ async fn handle(db: &mut Client, req: &Request, body: &[u8]) -> Result<Reply> {
     if account.owner != owner {
         return Err(SIGN_IN);
     }
-    if matches!(operation, "profile" | "display-name") {
-        let response = if operation == "profile" {
-            profile::save(&tx, &account, &data, public(req)).await?
+    if operation == "profile" || rename.is_some() {
+        let response = if let Some(name) = rename {
+            seats::rename(&tx, account, name).await?
         } else {
-            seats::rename(&tx, account, &data).await?
+            profile::save(&tx, &account, &data, public(req)).await?
         };
         tx.commit().await?;
         return Ok(response);
@@ -494,7 +518,7 @@ async fn handle(db: &mut Client, req: &Request, body: &[u8]) -> Result<Reply> {
     Ok(response)
 }
 
-pub async fn http(db: &mut Client, req: &Request, body: &[u8]) -> Reply {
+pub async fn http(db: impl DerefMut<Target = Client>, req: &Request, body: &[u8]) -> Reply {
     handle(db, req, body)
         .await
         .unwrap_or_else(|Failure(status, message)| reply(status, json!({"error": message})))
@@ -517,18 +541,7 @@ fn providers(body: &mut Value) {
     }
 }
 
-fn provider_client(https: bool) -> std::io::Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .https_only(https)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(std::io::Error::other)
-}
-
-pub(super) fn validate_config() -> std::io::Result<()> {
-    google::configure()?;
+pub(super) fn validate_config(public_origins: &[String]) -> std::io::Result<()> {
+    google::configure(public_origins)?;
     mail::configure()
 }

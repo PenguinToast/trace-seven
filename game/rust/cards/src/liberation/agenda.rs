@@ -5,6 +5,130 @@ use crate::orders::{Benefit, Install, Rule};
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "lightning_laboratory",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, |_| {
+                    Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1))
+                }),
+                on(
+                    Event::RunStarted,
+                    Effect::Corp(CorpEffect::LeaseAttackedIce(2)),
+                ),
+            ],
+            reactions: &[Reaction::when(Event::RunStarted, |f| f.agenda() > 0)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sisyphus_protocol",
+        &Definition {
+            scoring: Some(&crate::behavior::Scoring::CORP_EFFECT),
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Repeat encounter",
+                crate::limits::Usage::Source,
+            )],
+            modifiers: &[Modifier::FirstPassOf(&["code gate", "sentry"])],
+            triggers: &[crate::on_subject(Event::FirstPassOfSubtype, |ice| {
+                Effect::Corp(CorpEffect::PayOrTrashForEncounter { ice, price: 1 })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "stegodon_mk_iv",
+        &Definition {
+            scoring: Some(&crate::behavior::Scoring::CORP_EFFECT),
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Derez for 1 credit",
+                crate::limits::Usage::Source,
+            )],
+            modifiers: &[Modifier::BreakerStrengthAfterIceDerez(-2)],
+            reactions: &[
+                Reaction::optional(Event::RunStarted, |f| f.other_rezzed_ice())
+                    .only_if(|f| !f.used()),
+            ],
+            triggers: &[on(
+                Event::RunStarted,
+                Effect::Corp(CorpEffect::DerezOtherIceForCredits(1)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_basalt_spire",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Archives recovery",
+                crate::limits::Usage::Source,
+            )],
+            timing: crate::eligibility::Timing {
+                smart_stop: Some(|w| {
+                    w.name == "end-window"
+                        || w.approach_cards > w.hq
+                        || w.name == "approach-server"
+                            && matches!(w.server, Some("hq" | "rd" | "archives"))
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            triggers: &[
+                when(Event::Scored, |_| {
+                    Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 2))
+                }),
+                when(Event::Stolen, |ctx| {
+                    if ctx.stats.archives == 0 {
+                        return Decision::Done;
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Key("Recover a card?")),
+                        yes: Branch::new(Label::Answer, |g| {
+                            g.queue(&[Effect::Corp(CorpEffect::ToHq(
+                                crate::orders::Search::FromArchives,
+                            ))])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[
+                    Effect::TrashTop,
+                    Effect::Corp(CorpEffect::ToHq(crate::orders::Search::FromArchives)),
+                ],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Trash top")),
+                    cue: Some("return"),
+                    cost: Some(crate::ability::Text::Plus(
+                        &crate::ability::Text::Count("{n} agenda counter", 1),
+                        &Key("Trash the top card of R&D"),
+                    )),
+                    ..Offer::new(Key("Add 1 card from Archives to HQ"))
+                },
+            )
+            .once()
+            .requires(Requirement::Rd)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "see_how_they_run",
+        &Definition {
+            psi: Some(&crate::psi::Psi::new(
+                Key("Do 1 net damage"),
+                Key("Do 1 core damage"),
+                &[Effect::Damage(Damage::Net, 1)],
+                &[Effect::Damage(Damage::Core, 1)],
+            )),
+            triggers: &[
+                on(Event::Scored, Effect::Tag(1)),
+                on(Event::Scored, Effect::Psi(None)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "eminent_domain",
         &Definition {
             order_rule: Some(&Rule::InstallOrExpend {

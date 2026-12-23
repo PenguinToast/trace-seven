@@ -4,6 +4,150 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "banner",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                smart_stop: Some(|w| w.live_subroutine),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            abilities: &[encounter(
+                Cost::Pay(2),
+                Encounter::PreventEnd(Class::Barrier),
+                |_| Offer {
+                    cost: Some(Number("Pay {0}₡", 2)),
+                    badge: Badge::Verb(crate::ability::Text::Join(
+                        &Key("Prevent"),
+                        &Number("{0}₡", 2),
+                    )),
+                    quote_credits: false,
+                    ..Offer::new(Key(
+                        "This ice’s subroutines can’t end the run this encounter",
+                    ))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "malandragem",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Power counter bypass", Usage::Source)],
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
+            bypass: Some(crate::ice::Bypass {
+                subtypes: &[],
+                target: crate::ice::BypassTarget::Any,
+                once: false,
+                cost: crate::ice::BypassCost::PowerOrRemove {
+                    max_strength: 3,
+                    remove_at_threat: 4,
+                },
+                prompt: crate::ice::BypassPrompt::Ice("Bypass {0}?"),
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lobisomem",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 1, 2)),
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(1))),
+                on(Event::FullBreak, Effect::Runner(RunnerEffect::Power(1))),
+            ],
+            reactions: &[Reaction::when(Event::FullBreak, |facts| {
+                facts.encountering_subtype("code gate")
+            })],
+            abilities: &[encounter(
+                Cost::Power(1),
+                Encounter::BreakType {
+                    class: crate::ability::BreakClasses::Fixed(Class::Barrier),
+                    count: u8::MAX,
+                },
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Break all"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "umbrella",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 2, 3, 0, 0)),
+            breaker_target: Some(|target| {
+                (!target.hosts("trojan")).then_some("Requires a trojan on this ice.")
+            }),
+            triggers: &[on(Event::Break, Effect::OfferBothDraw(None))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "heliamphora",
+        &Definition {
+            triggers: &[
+                crate::on_subject(Event::BeforeArchivesAccess, |target| {
+                    Effect::OfferArchiveHost { target }
+                }),
+                on(
+                    Event::Purged,
+                    Effect::TrashRandomHq {
+                        by: Side::Corp,
+                        count: 2,
+                    },
+                ),
+                on(Event::Purged, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cupellation",
+        &Definition {
+            modifiers: &[Modifier::HostAccess(1)],
+            triggers: &[on(
+                Event::HqBreach,
+                Effect::ExtraAccessForHost { cost: 1, count: 2 },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "muse",
+        &Definition {
+            program_host: Some(crate::selection::ProgramHost {
+                slots: 1,
+                ordinary: false,
+                accepts: |id| !id.card().has_subtype("daemon") && !id.card().has_subtype("trojan"),
+                search: Some(crate::selection::ProgramSearch {
+                    accepts: |id| !id.card().has_subtype("daemon"),
+                    prompt: "Choose a non-daemon program",
+                }),
+                ..crate::selection::ProgramHost::ANY
+            }),
+            triggers: &[on(
+                Event::Installed,
+                Effect::Runner(RunnerEffect::HostFromPile),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "physarum_entangler",
+        &Definition {
+            modifiers: &[Modifier::HostIce],
+            triggers: &[on(Event::Purged, Effect::TrashSelf)],
+            bypass: Some(crate::ice::Bypass {
+                subtypes: &[],
+                target: crate::ice::BypassTarget::HostExcept(Class::Barrier),
+                once: false,
+                cost: crate::ice::BypassCost::PerSubroutine(1),
+                prompt: crate::ice::BypassPrompt::AmountAndIce("Pay {0}₡ to bypass {1}?"),
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "audrey_v2",
         &Definition {
             triggers: &[on(Event::AccessTrash, Effect::AddVirus(1))],

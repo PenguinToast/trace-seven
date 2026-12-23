@@ -1,7 +1,6 @@
 //! Only the frozen, publicly disclosed group can supply titles or handles.
 //! It can outlive both the run and a card's presence in Archives.
 use super::{Value, id, json, pile};
-use crate::native::matches::playback::messages;
 
 fn cause() -> Value {
     json!({"kind":"rule","rule":"breach-archives"})
@@ -47,10 +46,6 @@ pub(in crate::native::matches) fn entry(view: &Value) -> Option<Value> {
     Some(json!({"kind":"run","side":"runner","cause":cause(),
         "message":{"key":"@join","args":{"separator":" · ",
                    "0":{"key":"Archives"},"1":{"key":"Faceup"},"2":names}}}))
-}
-
-pub(in crate::native::matches) fn caption(view: &Value) -> Option<String> {
-    messages::english(&entry(view)?["message"]).ok()
 }
 
 #[cfg(test)]
@@ -112,7 +107,11 @@ mod tests {
                 events.project(&restored, s, actor, kind, String::new(), &mut view);
                 view
             });
-            if events.archives_flipped {
+            if events
+                .journal
+                .iter()
+                .any(|row| matches!(row.fact, trace7_live::manual::Occurrence::ArchivesRevealed))
+            {
                 assert!(!revealed);
                 assert!(restored.trusted_game().run.is_none());
                 revealed = true;

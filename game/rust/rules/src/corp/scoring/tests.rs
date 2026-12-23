@@ -68,16 +68,94 @@ fn archives_and_corp_scores_are_immediate_but_rd_waits_four_runner_turns() {
 fn moving_between_scores_preserves_the_counters_and_reapplies_the_entry_effect() {
     let mut g = table();
     let uid = steal(&mut g, false);
-    let card = g.runner.scored.pop().unwrap();
+    let card = g
+        .leave_score_area(Runner, uid, crate::ScoreExit::Move)
+        .unwrap();
     g.enter_score_area(card, Corp, false).unwrap();
     start(&mut g, Runner);
     assert_eq!(g.corp.points, 3);
     assert_eq!(g.piece(uid).unwrap().agenda, 4);
-    let card = g.corp.scored.pop().unwrap();
-    g.corp.points -= card.score_points(Corp).unwrap();
+    g.begin_recording();
+    let card = g
+        .leave_score_area(Corp, uid, crate::ScoreExit::Move)
+        .unwrap();
     g.enter_score_area(card, Runner, false).unwrap();
     assert_eq!(g.runner.points, 0);
     assert_eq!(g.piece(uid).unwrap().agenda, 8);
+    // The old owner loses three points, the new one receives zero until
+    // the countdown ends. Only the extra four counters are newly placed.
+    let card = crate::Source::from(g.piece(uid).unwrap());
+    let events = g
+        .activity()
+        .events
+        .iter()
+        .map(|event| &event.fact)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        events,
+        [
+            &crate::Occurrence::ScoreLeft {
+                reason: crate::ScoreExit::Move,
+                card,
+                side: Corp,
+                points: -3
+            },
+            &crate::Occurrence::AddedToScore {
+                card,
+                side: Runner,
+                points: 0
+            },
+            &crate::Occurrence::Counter {
+                card,
+                kind: crate::CounterKind::Agenda,
+                delta: 4,
+                remaining: 8
+            },
+        ]
+    );
+}
+
+#[test]
+fn an_expiring_countdown_changes_points_once_without_another_theft() {
+    let mut g = table();
+    let uid = steal(&mut g, false);
+    let card = crate::Source::from(g.piece(uid).unwrap());
+    g.begin_recording();
+    g.change_agenda_counters(uid, Runner, -3).unwrap();
+    assert!(g.change_agenda_counters(uid, Runner, -2).is_err());
+    g.change_agenda_counters(uid, Runner, -1).unwrap();
+    assert_eq!(g.runner.points, 3);
+    g.forfeit(uid).unwrap();
+    assert_eq!(g.runner.points, 0);
+    let events = g
+        .activity()
+        .events
+        .iter()
+        .map(|event| &event.fact)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        events,
+        [
+            &crate::Occurrence::Counter {
+                card,
+                kind: crate::CounterKind::Agenda,
+                delta: -3,
+                remaining: 1
+            },
+            &crate::Occurrence::Counter {
+                card,
+                kind: crate::CounterKind::Agenda,
+                delta: -1,
+                remaining: 0
+            },
+            &crate::Occurrence::ScoreLeft {
+                reason: crate::ScoreExit::Forfeit,
+                card,
+                side: Runner,
+                points: -3
+            },
+        ]
+    );
 }
 
 #[test]
@@ -158,7 +236,10 @@ fn score_modifiers_apply_to_the_correct_owner_and_copies() {
     let mut g = board();
     let food = stolen(&mut g, "global_food_initiative");
     assert_eq!(g.runner.points, 2);
-    assert_eq!(g.piece(food).unwrap().score_points(Corp), Some(3));
+    assert_eq!(
+        g.piece(food).unwrap().score_points(Corp, g.pool_version),
+        Some(3)
+    );
     stolen(&mut g, "merger");
     assert_eq!(g.runner.points, 5);
 
@@ -420,7 +501,9 @@ fn forfeits_remove_the_entire_group_before_paying_out() {
 
     let a = score(&mut g, "greenmail", 5);
     let b = score(&mut g, "greenmail", 5);
+    g.begin_recording();
     assert!(g.forfeit_group(&[a, a]).is_err());
+    assert!(g.activity().events.is_empty());
     assert_eq!(g.corp.scored.len(), 2);
     let credits = g.corp.credits;
     g.forfeit_group(&[a, b]).unwrap();
@@ -874,4 +957,260 @@ fn turn_start_hq_and_archives_options_have_different_disclosures_and_rewards() {
         (g.corp.credits, g.corp.hand.len()),
         (initial.0 + 2, initial.1)
     );
+}
+
+#[test]
+fn forfeit_advances_by_the_original_points_and_ignores_runner_forfeits() {
+    let mut g = board();
+    g.corp.identity.id = id("jemison_astronautics_sacrifice_audacity_success").unwrap();
+    let target = install(&mut g, "ice_wall");
+    let agenda = score(&mut g, "global_food_initiative", 5);
+    let stolen = stolen(&mut g, "global_food_initiative");
+    g.forfeit(stolen).unwrap();
+    g.settle().unwrap();
+    assert!(g.prompt.is_none());
+    g.forfeit(agenda).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.corp.points, 0);
+    let mut g = restore(&g);
+    g.apply(Action::Select(target)).unwrap();
+    assert_eq!(g.piece(target).unwrap().advancement, 4);
+}
+
+#[test]
+fn a_faceup_agenda_advances_itself_below_the_basic_action_threshold() {
+    let mut g = board();
+    let uid = install(&mut g, "reboot_project_camb");
+    let p = g.piece_mut(uid).unwrap();
+    p.faceup = true;
+    p.rezzed = false;
+    p.advancement = 1;
+    g.bad_pub = 2;
+    assert!(!g.can_advance_now(g.piece(uid).unwrap()));
+    for (advancements, remaining) in [(2, 2), (3, 1)] {
+        g.trigger_rezzed_roots(crate::Event::TurnEnded).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.piece(uid).unwrap().advancement, advancements);
+        assert_eq!(g.bad_pub, remaining);
+    }
+    g.corp.points = 5;
+    assert!(g.can_advance_now(g.piece(uid).unwrap()));
+}
+
+#[test]
+fn shared_turn_start_draw_pays_only_for_the_first_actual_draw() {
+    let mut g = board();
+    let mut card = g.corp.deck.pop().unwrap();
+    card.id = id("reboot_zero_waste_agrefineries").unwrap();
+    g.enter_score_area(card, Corp, false).unwrap();
+    let credits = g.corp.credits;
+    start(&mut g, Corp);
+    let mut g = restore(&g);
+    let grip = g.runner.hand.len();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.hand.len(), grip + 1);
+    assert_eq!(g.corp.credits, credits + 1);
+    g.draw(Runner, 2).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.corp.credits, credits + 1);
+}
+
+#[test]
+fn the_identity_face_changes_only_the_corresponding_basic_action_prices() {
+    let mut g = table();
+    g.corp.identity.id = id("sync_everything_everywhere").unwrap();
+    for seat in [Runner, Corp] {
+        assert_eq!(view(&g, seat, &[])["runner"]["tagPrice"], 3);
+    }
+    g.runner.tags = 1;
+    g.runner.credits = 2;
+    assert!(!g.actions().contains(&Action::RemoveTag));
+    let mut corp = g.clone();
+    g.runner.credits = 3;
+    g.apply(Action::RemoveTag).unwrap();
+    assert_eq!(g.runner.credits, 0);
+
+    corp.active = Corp;
+    corp.side = Corp;
+    corp.corp.clicks = 3;
+    corp.corp.credits = 0;
+    let resource = install(&mut corp, "daily_casts");
+    assert!(!corp.actions().contains(&Action::Trash(resource)));
+    corp.apply(Action::Ability {
+        uid: corp.corp.identity.uid,
+        index: 0,
+    })
+    .unwrap();
+    let corp = restore(&corp);
+    assert!(view(&corp, Runner, &[])["runner"].get("tagPrice").is_none());
+    assert_eq!(
+        (corp.remove_tag_price(), corp.trash_resource_price()),
+        (2, 0)
+    );
+}
+
+#[test]
+fn a_two_point_discount_does_not_waive_the_turn_of_installation_restriction() {
+    let mut g = board();
+    g.corp.identity.id = id("reboot_gandiva_therapeutics_tailored_security").unwrap();
+    let uid = install(&mut g, "offworld_office");
+    let turn = g.serial;
+    let p = g.piece_mut(uid).unwrap();
+    p.rezzed = false;
+    p.installed = turn;
+    p.advancement = 3;
+    assert_eq!(g.requirement(g.piece(uid).unwrap()), 3);
+    assert!(!g.actions().contains(&Action::Score(uid)));
+    g.piece_mut(uid).unwrap().installed -= 1;
+    assert!(g.actions().contains(&Action::Score(uid)));
+}
+
+#[test]
+fn reeducation_moves_in_pick_order_and_only_retrains_a_large_enough_grip() {
+    let mut g = board();
+    g.corp.hand[0].id = id("hedge_fund").unwrap();
+    g.corp.hand[1].id = id("offworld_office").unwrap();
+    let first = g.corp.hand[1].uid;
+    let second = g.corp.hand[0].uid;
+    let hq = g.corp.hand.len();
+    let grip = g.runner.hand.len();
+    score(&mut g, "reeducation", 5);
+    g.apply(Action::Select(first)).unwrap();
+    let mut short = restore(&g);
+    short.runner.hand.truncate(1);
+    for game in [&mut g, &mut short] {
+        game.apply(Action::Select(second)).unwrap();
+        game.apply(Action::Answer(false)).unwrap();
+        assert_eq!(game.corp.hand.len(), hq);
+        let deck = &game.corp.deck;
+        assert_eq!(deck[deck.len() - 2].id, id("offworld_office").unwrap());
+        assert_eq!(deck[deck.len() - 1].id, id("hedge_fund").unwrap());
+    }
+    assert_eq!(g.runner.hand.len(), grip - 2);
+    assert_eq!(short.runner.hand.len(), 1);
+}
+
+#[test]
+fn standoff_response_switches_owners_and_stops_on_a_decline() {
+    let mut g = board();
+    let rig = install(&mut g, "corroder");
+    let corp = install(&mut g, "palisade");
+    let money = g.corp.credits;
+    let hq = g.corp.hand.len();
+    score(&mut g, "standoff", 4);
+    assert!(g.actions().contains(&Action::Select(rig)));
+    assert!(!g.actions().contains(&Action::Select(corp)));
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(
+        (decline.corp.credits, decline.corp.hand.len()),
+        (money + 5, hq + 1)
+    );
+    g.apply(Action::Select(rig)).unwrap();
+    assert!(g.actions().contains(&Action::Select(corp)));
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.corp.credits, money);
+    assert_eq!(g.runner.discard.last().unwrap().uid, rig);
+}
+
+#[test]
+fn a_start_of_turn_score_waives_advancement_and_rechecks_the_score_lock() {
+    let mut g = table();
+    let uid = install(&mut g, "reboot_gish_gallop");
+    g.piece_mut(uid).unwrap().rezzed = false;
+    start(&mut g, Corp);
+    assert_eq!(g.prompt.unwrap().source, uid);
+    let mut locked = restore(&g);
+    locked.scoring_blocked = true;
+    locked.apply(Action::Answer(true)).unwrap();
+    assert!(locked.corp.scored.is_empty());
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.scored.last().unwrap().uid, uid);
+}
+
+#[test]
+fn a_different_advanced_copy_lowers_the_score_requirement_until_the_counter_moves() {
+    let mut g = board();
+    let uid = install(&mut g, "reboot_adaptive_netbranes");
+    let ice = install(&mut g, "palisade");
+    let base = g.piece(uid).unwrap().id.card().advancement.unwrap();
+    g.piece_mut(uid).unwrap().advancement = 4;
+    assert_eq!(g.requirement(g.piece(uid).unwrap()), base);
+    g.piece_mut(ice).unwrap().advancement = 4;
+    assert_eq!(g.requirement(g.piece(uid).unwrap()), base - 1);
+    g.spend_advancement(ice, 1).unwrap();
+    assert_eq!(g.requirement(g.piece(uid).unwrap()), base);
+}
+
+#[test]
+fn forfeiting_after_a_steal_returns_only_the_stolen_copy_to_hq() {
+    let mut g = board();
+    let source = score(&mut g, "divested_trust", 5);
+    let before = g.corp.credits;
+    stolen(&mut g, "offworld_office");
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(decline.runner.points, 2);
+    assert_eq!(decline.score_owner(source), Some(Corp));
+
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.score_owner(source), None);
+    assert_eq!((g.corp.points, g.runner.points), (0, 0));
+    assert_eq!(g.corp.credits, before + 5);
+    assert_eq!(
+        g.corp.hand.last().unwrap().id,
+        id("offworld_office").unwrap()
+    );
+}
+
+#[test]
+fn remote_advance_install_restriction_expires_on_the_next_corp_turn() {
+    let mut g = board();
+    g.phase = Phase::Action;
+    g.corp.identity.id = id("saraswati_mnemonics_endless_exploration").unwrap();
+    let source = g.corp.identity.uid;
+    let target = g.corp.hand.first_mut().unwrap();
+    target.id = id("offworld_office").unwrap();
+    let uid = target.uid;
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Select(uid)).unwrap();
+    let choice = g.actions().into_iter().next().unwrap();
+    g.apply(choice).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.piece(uid).unwrap().advancement, 1);
+    g.piece_mut(uid).unwrap().advancement = 5;
+    assert!(!g.may_score_installed(g.piece(uid).unwrap()));
+    g.begin_turn(Runner).unwrap();
+    assert!(!g.may_score_installed(g.piece(uid).unwrap()));
+    g.begin_turn(Corp).unwrap();
+    assert!(g.may_score_installed(g.piece(uid).unwrap()));
+}
+
+#[test]
+fn temporary_rez_pays_the_counter_and_remembers_the_copy_until_turn_end() {
+    let mut g = board();
+    let ice = install(&mut g, "eli_1_0");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let source = score(&mut g, "sensor_net_activation", 5);
+    let credits = g.corp.credits;
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Select(ice)).unwrap();
+    assert!(g.piece(ice).unwrap().rezzed);
+    assert_eq!(g.corp.credits, credits);
+    assert!(!g.actions().contains(&Action::Ability {
+        uid: source,
+        index: 0
+    }));
+    let mut g = restore(&g);
+    g.finish_delayed_derez().unwrap();
+    assert!(!g.piece(ice).unwrap().rezzed);
 }

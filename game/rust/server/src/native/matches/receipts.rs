@@ -1,405 +1,304 @@
-//! Narrow public events for replay jumps and opponent pacing. Only read
-//! the viewer's board. A card leaving a hidden zone cannot be identified by
-//! comparing private hands, deck order or the acting seat's menu.
+//! The journal is private. Build viewer-local caption and event ordinals
+//! together. Only a disclosed print and the exact opaque handle of its
+//! occurrence may give a receipt a name, action key or copy reference.
 use super::{
-    SIDES, Side,
-    events::{Events, Run},
+    Side,
+    events::{Events, Visibility},
+    playback,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use trace7_live::manual::{PrintId, id};
+use std::collections::BTreeMap;
+use trace7_live::manual::{Cause, Game, JournalEntry, Occurrence, Rule, Source, id};
 
 pub(super) mod archives;
-
 fn pile(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
-/// Only store the destination of an actual, publicly visible move.
-/// A queued destination can be interrupted or declined. It is never proof
-/// that the same physical copy changed servers.
-#[derive(Serialize, Deserialize)]
-pub(super) struct RootMove {
-    site: usize,
-    slot: usize,
-}
+/// Private invocation and fact identifiers never leave the authenticated
+/// timeline. The corresponding local ordinals are safe only for this seat.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(super) struct Anchors(BTreeMap<u64, Link>);
 
-impl RootMove {
-    pub(super) fn capture(previous: &[Value; 2], after: &Value, kind: &str) -> Option<Self> {
-        let [corp, runner] = previous;
-        let source = match kind {
-            "pass" if corp["earlyChoice"]["state"] == "queued" => &corp["earlyChoice"],
-            "choice" if corp["phase"] == "choice" => &corp["focus"],
-            _ => return None,
-        };
-        let print = source["id"].as_str()?;
-        for old in pile(&runner["servers"]) {
-            for p in pile(&old["root"]) {
-                if p["rezzed"] != true
-                    || p["id"] != print
-                    || (source["uid"].is_string() && source["uid"] != p["uid"])
-                {
-                    continue;
-                }
-                let uid = p["uid"].as_str()?;
-                for (site, server) in pile(&after["servers"]).iter().enumerate() {
-                    if server["id"] != old["id"]
-                        && let Some(slot) = pile(&server["root"]).iter().position(|q| {
-                            q["rezzed"] == true && q["uid"] == uid && q["id"] == print
-                        })
-                    {
-                        return Some(Self { site, slot });
-                    }
-                }
-            }
-        }
-        None
+impl Anchors {
+    pub(super) fn empty(seats: &[Self; 2]) -> bool {
+        seats.iter().all(|a| a.0.is_empty())
     }
 
-    fn entry(&self, view: &Value) -> Option<Value> {
-        let site = &view["servers"][self.site];
-        let p = &site["root"][self.slot];
-        let card = id(p["id"].as_str()?).ok()?.card();
-        let server = site["id"].as_str()?;
-        let target = match server.strip_prefix("remote") {
-            Some(n) => json!({"key":"Server {n}","args":{"n":n}}),
-            None => super::language::msg(&super::language::server_label(server)),
-        };
-        Some(json!({"kind":"other","side":"corp","message":{
-            "key":"{card} moves to {server}",
-            "args":{"card":{"key":"@card","args":{"0":card.title}}, "server":target}
-        }}))
-    }
-
-    pub(super) fn caption(&self, view: &Value) -> Option<String> {
-        super::playback::messages::english(&self.entry(view)?["message"]).ok()
-    }
-
-    pub(super) fn recorded(view: &Value) -> Option<Value> {
-        let receipt = pile(&view["boardReceipts"])
-            .iter()
-            .find(|r| r["kind"] == "move")?;
-        let uid = receipt["uid"].as_str()?;
-        pile(&view["servers"])
-            .iter()
-            .enumerate()
-            .find_map(|(site, server)| {
-                let slot = pile(&server["root"])
-                    .iter()
-                    .position(|p| p["rezzed"] == true && p["uid"] == uid)?;
-                Self { site, slot }.entry(view)
-            })
+    fn remaining(&self, game: &Game) -> Self {
+        Self(
+            game.pending_receipts()
+                .filter_map(|id| self.0.get(&id).map(|link| (id, *link)))
+                .collect(),
+        )
     }
 }
 
-// Store only the change. The public score pile supplies the current
-// balance and title on both live and historical boards.
-#[derive(Serialize, Deserialize)]
-pub(super) struct Counter {
-    side: Side,
-    index: usize,
-    removed: u64,
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Link {
+    at: u64,
+    event: u64,
 }
 
-impl Counter {
-    pub(super) fn line(&self, board: &Value) -> Option<String> {
-        let card = &board[self.side.name()]["scored"][self.index];
-        let title = &id(card["id"].as_str()?).ok()?.card().title;
-        let total = card["counters"]["agenda"].as_u64().unwrap_or(0);
-        let n = self.removed;
-        let noun = if n == 1 { "counter" } else { "counters" };
-        Some(format!("{title} · −{n} agenda {noun} ({total} total)"))
+impl Link {
+    fn cause(self) -> Value {
+        json!({"kind":"event","event":self.event})
     }
 }
 
-pub(super) fn counter_changes(before: &Value, after: &Value) -> Vec<Counter> {
-    let mut changes = Vec::new();
-    for side in SIDES {
-        let old = pile(&before[side.name()]["scored"]);
-        let new = pile(&after[side.name()]["scored"]);
-        for card in old {
-            let Some(n) = card["counters"]["agenda"].as_u64() else {
-                continue;
-            };
-            let Some((index, current)) = new
-                .iter()
-                .enumerate()
-                .find(|(_, c)| c["uid"] == card["uid"])
-            else {
-                continue;
-            };
-            let total = current["counters"]["agenda"].as_u64().unwrap_or(0);
-            if total < n {
-                changes.push(Counter {
-                    side,
-                    index,
-                    removed: n - total,
-                });
-            }
-        }
-    }
-    changes
-}
-
-// New scores reference the checkpoint's public pile. A forfeit is
-// different: its previous public copy handle can rotate on departure.
-#[derive(Serialize, Deserialize)]
-pub(super) enum Score {
-    Forfeit {
-        side: Side,
-        print: PrintId,
-        uid: String,
-        points: i64,
-    },
-    Added {
-        side: Side,
-        index: usize,
-        points: i64,
-        from: Option<String>,
-    },
-}
-
-impl Score {
-    fn project(&self, board: &Value) -> Option<Value> {
-        match self {
-            Self::Forfeit {
-                side,
-                print,
-                uid,
-                points,
-            } => Some(json!({"kind":"forfeit","side":side,"id":print,"uid":uid,"points":points})),
-            Self::Added {
-                side,
-                index,
-                points,
-                from,
-            } => {
-                let card = &board[side.name()]["scored"][*index];
-                let print = id(card["id"].as_str()?).ok()?;
-                let kind = match (print.card().points, side) {
-                    (None, _) => "addToScore",
-                    (_, Side::Corp) => "score",
-                    (_, Side::Runner) => "steal",
-                };
-                let mut row =
-                    json!({"kind":kind,"side":side,"id":print,"uid":card["uid"],"points":points});
-                if let Some(server) = from {
-                    row["from"] = server.as_str().into();
-                }
-                Some(row)
-            }
-        }
-    }
-}
-
-pub(super) fn scores(before: &Value, after: &Value) -> Vec<Score> {
-    let mut events = Vec::new();
-    for side in SIDES {
-        let name = side.name();
-        let old = pile(&before[name]["scored"]);
-        let new = pile(&after[name]["scored"]);
-        if old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a["uid"] == b["uid"]) {
-            continue;
-        }
-        for (cards, other, added) in [(old, new, false), (new, old, true)] {
-            for (index, card) in cards.iter().enumerate() {
-                if other.iter().any(|c| c["uid"] == card["uid"]) {
-                    continue;
-                }
-                let Some(print) = card["id"].as_str().and_then(|s| id(s).ok()) else {
-                    continue;
-                };
-                // The same public counters determine the effective value
-                // when a delayed agenda enters or leaves the score area.
-                let value = print.card().points.map(|printed| {
-                    let counters = card["counters"]["agenda"].as_i64().unwrap_or(0) as i16;
-                    trace7_live::manual::cards::definition(print)
-                        .and_then(|d| d.scoring)
-                        .map_or(printed, |rule| rule.value(side, counters, printed))
-                });
-                let points = if let Some(n) = value {
-                    if added { i64::from(n) } else { -i64::from(n) }
-                } else {
-                    let (Some(from), Some(to)) = (
-                        before[name]["points"].as_i64(),
-                        after[name]["points"].as_i64(),
-                    ) else {
-                        continue;
-                    };
-                    if old.len().abs_diff(new.len()) != 1 {
-                        continue;
-                    }
-                    to - from
-                };
-                if added {
-                    let from = if side == Side::Runner && value.is_some() {
-                        before["run"]["server"].as_str().map(str::to_owned)
-                    } else {
-                        None
-                    };
-                    events.push(Score::Added {
-                        side,
-                        index,
-                        points,
-                        from,
-                    });
-                } else if let Some(uid) = card["uid"].as_str() {
-                    events.push(Score::Forfeit {
-                        side,
-                        print,
-                        uid: uid.into(),
-                        points,
-                    });
-                }
-            }
-        }
-    }
-    events
-}
-
-fn draw(events: &mut Vec<Value>, before: &Events, side: Side, mandatory: bool) {
-    let count = before.drawn[side as usize];
-    if count > 0 {
-        let mut event = json!({"kind":"draw","side":side,"count":count});
-        if mandatory {
-            event["cause"] = json!({"kind":"rule","rule":"turn"});
-        }
-        events.push(event);
-    }
-}
-
-pub(super) fn changed(before: &Value, after: &Value) -> bool {
-    if before["rig"] != after["rig"] || before["servers"] != after["servers"] {
-        return true;
-    }
-    SIDES.iter().any(|side| {
-        let a = &before[side.name()];
-        let b = &after[side.name()];
-        ["credits", "tags", "points", "badPub"]
-            .iter()
-            .any(|k| a[*k] != b[*k])
-            || ["hand", "discard", "other"]
-                .iter()
-                .any(|k| pile(&a[*k]).len() != pile(&b[*k]).len())
-    })
-}
-
-pub(super) fn append(
-    actor: Side,
-    kind: &str,
-    before: &Events,
-    changed: bool,
+#[derive(Default)]
+pub(super) struct Report {
+    links: Anchors,
+    start: u64,
     count: u64,
-    after: &mut Value,
-) {
-    if before.archives_flipped {
-        archives::append(after);
-    }
-    let mut events = Vec::new();
-    let mut complete = true;
-    if kind != "opening" {
-        let run = &after["run"];
-        let next_turn = before.turn;
-        match kind {
-            "keep" | "preference" | "concede" | "end-turn" | "pass" => (),
-            "choice" if before.movement.is_some() => (),
-            "mulligan" => events.push(json!({"kind":"mulligan","side":actor})),
-            "credit" => {
-                events.push(json!({"kind":"effect","type":"gain"}));
-            }
-            "draw" => draw(&mut events, before, actor, false),
-            "run" if run["server"].is_string() => {
-                events.push(json!({"kind":"run","side":actor,"start":{"server":run["server"]}}));
-            }
-            "continue" | "choice" if before.simple_pass => (),
-            "select" if next_turn => {
-                let n = before.discarded;
-                if n > 0 {
-                    events.push(json!({"kind":"discard","side":actor,"count":n}));
-                }
-            }
-            "score" => (),
-            // A card effect can spend hosted credits or fire several
-            // subroutines. Never infer complete totals from its net delta.
-            _ => complete = false,
-        }
-        if before.run == Some(Run::Succeeded) {
-            let remote = run["server"]
-                .as_str()
-                .is_some_and(|id| id.starts_with("remote"));
-            events.push(json!({"kind":"successfulRun","remote":remote}));
-        }
-        events.extend(before.scores.iter().filter_map(|s| s.project(after)));
-        if let Some(movement) = &before.movement {
-            let card = &after["servers"][movement.site]["root"][movement.slot];
-            let at = after["logCount"]
-                .as_u64()
-                .unwrap_or_default()
-                .saturating_sub(u64::from(before.mandatory_draw));
-            after["boardReceipts"] = json!([{"kind":"move","uid":card["uid"],"at":at,"event":count+events.len() as u64+1}]);
-            events.push(json!({"kind":"effect","type":"board","at":at}));
-        }
-        if next_turn {
-            events.push(json!({"kind":"turn","side":after["active"],"turn":after["turn"]}));
-        }
-        if before.mandatory_draw {
-            draw(&mut events, before, Side::Corp, true);
-        }
-        if events.is_empty() && (changed || !before.counters.is_empty()) {
-            events.push(json!({"kind":"effect","type":"board"}));
-            complete = false;
-        }
-        if before.spent {
-            complete = false;
-        }
-    }
-    if kind == "credit" {
-        after["resources"] = json!([{"kind":"credits","owner":after["logCount"],"amount":1,"source":"Gain 1 credit","sourceMessage":{"key":"Gain 1 credit"},"activation":"credit","side":actor}]);
-    }
-    let at = after["logCount"].as_u64().unwrap_or_default();
-    let mut offset = 0;
-    for e in &mut events {
-        if e["at"].is_number() {
-            continue;
-        }
-        e["at"] = at.into();
-        if offset > 0 {
-            e["offset"] = offset.into();
-        }
-        offset += 1;
-    }
-    if complete {
-        after["receipts"] = true.into();
-    }
-    after["eventCount"] = (count + events.len() as u64).into();
-    after["events"] = Value::Array(events);
+    pub(super) rows: Vec<Value>,
+    events: Vec<Value>,
+    board: Vec<Value>,
+    resources: Vec<Value>,
+    advances: Vec<Value>,
+    incomplete: bool,
+    archives: bool,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn theft_uses_immediate_value_and_counter_expiry_is_not_a_second_theft() {
-        let board = |n: u64| {
-            json!({"runner":{"scored":[{
-                "id":"project_vacheron", "uid":"copy", "counters":{"agenda":n}
-            }]}})
-        };
-        let prior = json!({"runner":{"scored":[]}});
-        let held = board(4);
-        let immediate = board(0);
-        for (after, points) in [(&held, 0), (&immediate, 3)] {
-            let theft = scores(&prior, after)[0].project(after).unwrap();
-            assert_eq!(theft["kind"], "steal");
-            assert_eq!(theft["points"], points);
+impl Report {
+    pub(super) fn write(self, game: &Game, view: &mut Value) -> Anchors {
+        view["logCount"] = (self.start + self.rows.len() as u64).into();
+        view["eventCount"] = (self.count + self.events.len() as u64).into();
+        view["log"] = Value::Array(self.rows.iter().map(|r| r["raw"].clone()).collect());
+        view["logMessages"] = Value::Array(self.rows);
+        view["events"] = Value::Array(self.events);
+        for (field, rows) in [
+            ("boardReceipts", self.board),
+            ("resources", self.resources),
+            ("advancements", self.advances),
+        ] {
+            if !rows.is_empty() {
+                view[field] = Value::Array(rows);
+            }
         }
-        let last = board(1);
-        assert!(scores(&last, &immediate).is_empty());
-        let counters = counter_changes(&last, &immediate);
-        assert_eq!(
-            counters[0].line(&immediate).unwrap(),
-            "Project Vacheron · −1 agenda counter (0 total)"
-        );
+        if !self.incomplete {
+            view["receipts"] = true.into();
+        }
+        if self.archives {
+            archives::append(view);
+        }
+        self.links.remaining(game)
+    }
+}
+
+pub(super) fn title(card: Source) -> Value {
+    json!({"key":"@card","args":{"0":card.print.card().title}})
+}
+
+pub(super) fn rule(name: &str) -> Value {
+    json!({"kind":"rule","rule":name})
+}
+
+pub(super) struct Writer<'a> {
+    events: &'a Events,
+    g: &'a Game,
+    pub(super) seat: &'a Visibility,
+    pub(super) report: Report,
+    command: &'a str,
+    current: Option<Link>,
+    action: Option<Value>,
+}
+
+impl<'a> Writer<'a> {
+    pub(super) fn new(g: &'a Game, kind: &'a str, events: &'a Events, side: Side) -> Self {
+        let i = side as usize;
+        Self {
+            events,
+            g,
+            seat: &events.seats[i],
+            command: kind,
+            current: None,
+            action: None,
+            report: Report {
+                links: events.anchors[i].clone(),
+                start: events.log[i],
+                count: events.counts[i],
+                ..Report::default()
+            },
+        }
+    }
+
+    pub(super) fn uid(&self, card: Source) -> &'a str {
+        self.events.handle(card)
+    }
+    pub(super) fn named(&self, card: Source) -> Option<&'a str> {
+        let uid = self.uid(card);
+        self.seat.known(uid, card).then_some(uid)
+    }
+    pub(super) fn public_uid(&self, card: Source) -> Option<&'a str> {
+        let uid = self.uid(card);
+        self.events
+            .seats
+            .iter()
+            .all(|seat| seat.known(uid, card))
+            .then_some(uid)
+    }
+    pub(super) fn origin(&self, entry: &JournalEntry) -> Option<Source> {
+        let card = entry.origin.cause.source()?;
+        // The private play key was only anchored if this viewer saw the
+        // exact physical copy. It survives that copy leaving play.
+        let announced = matches!(entry.origin.cause, Cause::Play(_))
+            && self.report.links.0.contains_key(&entry.origin.invocation);
+        (announced || self.named(card).is_some()).then_some(card)
+    }
+    pub(super) fn partial(&mut self) {
+        self.report.incomplete = true;
+    }
+    pub(super) fn flipped(&mut self) {
+        self.report.archives = true;
+    }
+
+    pub(super) fn plain(&mut self, text: String) {
+        self.report
+            .rows
+            .push(json!({"kind":"other","message":playback::literal(&text),"raw":text}));
+    }
+
+    pub(super) fn record(
+        &mut self,
+        entry: Option<&JournalEntry>,
+        mut row: Value,
+        mut event: Value,
+    ) {
+        let link = Link {
+            at: self.report.start + self.report.rows.len() as u64 + 1,
+            event: self.report.count + self.report.events.len() as u64 + 1,
+        };
+        self.action = None;
+        if let Some(entry) = entry {
+            let invocation = entry.origin.invocation;
+            let cause = match entry.origin.cause {
+                Cause::Card(_) | Cause::Play(_) | Cause::Subroutine(_) => {
+                    if let Some(card) = self.origin(entry) {
+                        let uid = self.uid(card);
+                        let kind = match entry.origin.cause {
+                            Cause::Play(_) => "play",
+                            Cause::Subroutine(_) => "subroutine",
+                            _ => "ability",
+                        };
+                        self.action =
+                            Some(json!({"kind":kind,"key":self.g.journal_action(invocation),
+                            "id":card.print.name(),"uid":uid}));
+                        json!({"kind":"card","id":card.print.name(),"uid":uid})
+                    } else {
+                        json!({"kind":"hidden"})
+                    }
+                }
+                Cause::Rule(r) => rule(match r {
+                    Rule::Action => self.command,
+                    Rule::Turn | Rule::MandatoryDraw => "turn",
+                    Rule::Mulligan | Rule::Setup => "setup",
+                    Rule::Access => "access",
+                    Rule::Run => "run",
+                    Rule::Discard => "discard",
+                }),
+            };
+            if row["cause"].is_null() {
+                row["cause"] = cause;
+            }
+            event["cause"] = row["cause"].clone();
+            if let Some(action) = &self.action {
+                row["action"] = action.clone();
+                event["action"] = action.clone();
+                if let Cause::Play(source) = entry.origin.cause {
+                    if let Some(previous) = self.report.links.0.get(&invocation) {
+                        row["cause"]["playAt"] = previous.at.into();
+                        event["cause"]["playEvent"] = previous.event.into();
+                    } else if matches!(entry.fact, Occurrence::Played(card) if card == source) {
+                        self.report.links.0.insert(invocation, link);
+                    }
+                }
+            } else if row["cause"]["kind"] == "rule"
+                && matches!(entry.origin.cause, Cause::Rule(Rule::Action))
+                && let Some(parent) = entry.parent.and_then(|id| self.report.links.0.get(&id))
+            {
+                row["cause"] = json!({"kind":"entry","at":parent.at});
+                event["cause"] = parent.cause();
+            }
+            if row["cause"]["kind"] != "hidden" {
+                self.report.links.0.insert(entry.id, link);
+            }
+        } else if !row["cause"].is_null() {
+            event["cause"] = row["cause"].clone();
+        }
+        event["at"] = link.at.into();
+        self.current = Some(link);
+        self.report.events.push(event);
+        self.report.rows.push(row);
+    }
+
+    pub(super) fn detail(&mut self, mut detail: Value) {
+        let link = self.current.expect("board change has an event");
+        detail["at"] = link.at.into();
+        detail["event"] = link.event.into();
+        if let Some(action) = &self.action {
+            detail["action"] = action.clone();
+        }
+        self.report.board.push(detail);
+    }
+
+    pub(super) fn placement(&mut self, uid: &str, n: i16) {
+        let mut row = json!({"uid":uid,"amount":n});
+        if let Some(action) = &self.action {
+            row["source"] = json!({"uid":action["uid"],"id":action["id"]});
+        } else if self.command == "advance" {
+            row["source"] = "pool".into();
+        }
+        self.report.advances.push(row);
+    }
+
+    pub(super) fn resource(
+        &mut self,
+        entry: &JournalEntry,
+        side: Side,
+        kind: &str,
+        amount: i16,
+        bank: Option<Source>,
+        payment: bool,
+    ) {
+        let link = self.current.expect("resource movement has an event");
+        let mut row =
+            json!({"side":side,"kind":kind,"amount":amount,"owner":link.at,"cause":link.cause()});
+        if payment {
+            row["reason"] = "paid".into();
+        }
+        if let Some(action) = &self.action {
+            row["action"] = action.clone();
+        }
+        if let Some(card) = self.origin(entry) {
+            row["sourceMessage"] = title(card);
+            row["source"] = card.print.card().title.as_str().into();
+            row["sourceId"] = card.print.name().into();
+            if kind != "storedCredits" {
+                row["sourceUid"] = self.uid(card).into();
+            }
+        } else {
+            let label = if payment {
+                "Payment"
+            } else if self.command == "credit"
+                && matches!(entry.origin.cause, Cause::Rule(Rule::Action))
+            {
+                row["activation"] = "credit".into();
+                "Gain 1 credit"
+            } else {
+                "Card ability"
+            };
+            row["sourceMessage"] = json!({"key":label});
+            row["source"] = label.into();
+        }
+        if let Some(bank) = bank
+            && let Some(uid) = self.named(bank)
+        {
+            row["bankMessage"] = title(bank);
+            row["bank"] = bank.print.card().title.as_str().into();
+            row["bankUid"] = uid.into();
+        }
+        self.report.resources.push(row);
     }
 }

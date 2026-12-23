@@ -5,6 +5,63 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "virtuoso",
+        &Definition {
+            modifiers: &[Modifier::Memory(1)],
+            turn_limits: &[TurnLimit::new("Extra HQ access", Usage::SuccessfulMark)],
+            reactions: &[
+                Reaction::identify_mark(),
+                Reaction::fixed(Event::FirstMarkSuccess),
+            ],
+            triggers: &[
+                on(
+                    Event::TurnStarted,
+                    Effect::Runner(RunnerEffect::IdentifyMark),
+                ),
+                on(Event::FirstMarkSuccess, Effect::MarkUsed),
+                on(
+                    Event::FirstMarkSuccess,
+                    Effect::Runner(RunnerEffect::BonusBreach(crate::Central::Hq)),
+                ),
+                on(
+                    Event::SuccessfulRunAfterActivation,
+                    Effect::Breach {
+                        server: crate::Central::Hq,
+                        skip_root: false,
+                    },
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "time_bomb",
+        &Definition {
+            requires: &[Condition::AnyCentral("Successful run")],
+            timing: crate::eligibility::Timing {
+                charge_at_start: Some(2),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+                (g.power() < 3).then_some(OrderHint::FIXED)
+            })],
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(1))),
+                crate::behavior::when(Event::TurnStarted, |_| {
+                    crate::behavior::Decision::Apply(|g| {
+                        let effect = if g.count(crate::behavior::Count::SourcePower) >= 3 {
+                            RunnerEffect::Response(Response::Sabotage(3))
+                        } else {
+                            RunnerEffect::Power(1)
+                        };
+                        g.queue(&[Effect::Runner(effect)])
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "wake_implant_v2a_jrj",
         &Definition {
             reactions: &[
@@ -34,6 +91,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Encounter::Break {
                     count: 2,
                     host_only: false,
+                    repeatable: false,
                 },
                 |_| Offer {
                     label: Label::Custom(Key("Break up to 2 subroutines · 1 power counter")),
@@ -133,6 +191,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Encounter::Break {
                     count: 2,
                     host_only: false,
+                    repeatable: true,
                 },
                 |_| Offer {
                     label: Label::Custom(Key(

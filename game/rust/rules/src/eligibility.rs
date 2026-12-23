@@ -14,8 +14,9 @@ impl Game {
             .any(|p| p.faceup && p.id.card().kind == crate::Kind::Resource)
     }
 
-    pub(crate) fn ability_counters(&self, p: &Piece) -> trace7_cards::ability::Counters {
+    pub fn ability_counters(&self, p: &Piece) -> trace7_cards::ability::Counters {
         trace7_cards::ability::Counters {
+            held: self.hosted.iter().any(|q| q.host == Some(p.uid)),
             runner_resource: self.installed_resource(),
             trashed_program: self.trashed_program(),
             credits: p.credits,
@@ -24,15 +25,45 @@ impl Game {
             installed_hq: self.installed_hq,
             power: p.power,
             advancement: p.advancement,
-            bad_pub: self.bad_pub,
+            bad_pub: if p.id.card().side == crate::Side::Runner {
+                self.effective_bad_pub()
+            } else {
+                self.bad_pub
+            },
             runner_credits: self.runner.credits,
         }
+    }
+
+    pub(crate) fn selected_site(&self, source: crate::Uid) -> Option<&str> {
+        let (_, id) = self
+            .runner_state
+            .run_targets
+            .iter()
+            .find(|(uid, _)| *uid == source)?;
+        self.server(id).map(|s| s.id.as_str())
     }
 
     pub fn requirement_met(&self, source: &Piece, requirement: Requirement) -> bool {
         match requirement {
             Requirement::AllCentrals => self.all_centrals(),
             Requirement::OwnTurn => self.active == source.id.card().side,
+            Requirement::ProgramInGrip(filter) => {
+                self.runner.hand.iter().any(|p| filter.accepts(p.id))
+            }
+            Requirement::CopyInGrip => self.runner.hand.iter().any(|p| p.id == source.id),
+            Requirement::FaceupHostedCopy => self
+                .hosted
+                .iter()
+                .any(|p| p.host == Some(source.uid) && p.faceup && p.id == source.id),
+            Requirement::HostedPile => self.hosted.iter().any(|p| p.host == Some(source.uid)),
+            Requirement::InstallHostedProgram => {
+                crate::runner::installable_hosted(self, source.uid)
+                    .next()
+                    .is_some()
+            }
+            Requirement::MoveHost => crate::runner::hosting::targets(self, source.uid)
+                .next()
+                .is_some(),
             Requirement::RehostTrojan => {
                 self.run
                     .as_ref()
@@ -43,11 +74,55 @@ impl Game {
             Requirement::Advancement(n) => source.advancement >= i16::from(n),
             Requirement::Virus(n) => self.viruses(source) >= i16::from(n),
             Requirement::Face(face) => source.face == face,
-            Requirement::Untagged => self.runner.tags == 0,
-            Requirement::Tagged => self.runner.tags > 0,
+            Requirement::Untagged => !self.is_tagged(),
+            Requirement::Tagged => self.is_tagged(),
+            Requirement::Icebreaker | Requirement::BreakerProgram => {
+                self.boost_targets(true).next().is_some()
+            }
+            Requirement::SuccessfulHq => self.successful.servers().iter().any(|s| s == "hq"),
+            Requirement::BoardTarget => crate::runner::targets::available(self, source.uid),
+            Requirement::SufferedMeat => self.runner_state.suffered_meat == Some(self.serial),
+            Requirement::DamagedByCorp => self.runner_state.damaged_by_corp == Some(self.serial),
             Requirement::DuringRun => self.run.is_some(),
+            Requirement::DuringRunOn(server) => {
+                self.run.as_ref().is_some_and(|r| r.server == server)
+            }
+            Requirement::OutsideRun => self.run.is_none(),
+            Requirement::MinimumInstalledIce(minimum, _) => {
+                self.servers.iter().map(|s| s.ice.len()).sum::<usize>() >= usize::from(minimum)
+            }
+            Requirement::LocalRunWithoutClicks => {
+                self.runner.clicks == 0 && self.requirement_met(source, Requirement::DuringLocalRun)
+            }
+            Requirement::BoostableIce { local, power } => {
+                source.power >= i16::from(power)
+                    && corp_extra::selection::boostable(self, source.uid, local)
+                        .next()
+                        .is_some()
+            }
+            Requirement::CanHostAndRez(discount) => {
+                corp_extra::selection::hostable(self, source.uid, discount)
+                    .next()
+                    .is_some()
+            }
+            Requirement::HeldCredits(n) => source.credits >= n,
+            Requirement::LocalRunWithTag => {
+                self.runner.tags > 0 && self.requirement_met(source, Requirement::DuringLocalRun)
+            }
+            Requirement::AfterOperation => {
+                self.operation_window && (self.phase == crate::Phase::Response || self.combined)
+            }
+            Requirement::RecoverFaction => crate::effects::pile::recoverable_faction(self),
+            Requirement::ForfeitToReplay => {
+                !self.runner.scored.is_empty() && crate::effects::pile::has_event_to_replay(self)
+            }
             Requirement::GripInstall(cards, amount) => {
-                crate::runner::has_install(self, cards, amount)
+                let discount = if cards == trace7_cards::selection::GripInstall::ProgramsOnPower {
+                    source.power
+                } else {
+                    amount
+                };
+                crate::runner::has_install(self, cards, discount)
             }
             Requirement::BrokenSubroutine => self
                 .run
@@ -61,6 +136,9 @@ impl Game {
                 .as_ref()
                 .and_then(|r| self.server(&r.server))
                 .is_some_and(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == source.uid)),
+            Requirement::InstalledTarget(_) => {
+                crate::corp_extra::selection::has_target(self, source)
+            }
             Requirement::RunTarget(_) => {
                 self.run.is_some() && crate::corp_extra::selection::has_target(self, source)
             }
@@ -98,11 +176,17 @@ impl Game {
                         .is_some()
             }
             Requirement::Archives => {
-                !self.corp.discard.is_empty() || self.manual_windows[Side::Corp as usize]
+                self.manual_windows[Side::Corp as usize]
+                    || self
+                        .corp
+                        .discard
+                        .iter()
+                        .any(|p| corp_extra::recovery_target(self, source.uid, p))
             }
             Requirement::Rd => {
                 !self.corp.deck.is_empty() || self.manual_windows[Side::Corp as usize]
             }
+            Requirement::SelectedServer => self.selected_site(source.uid).is_some(),
             Requirement::MarkedIce(_) => self.run.as_ref().and_then(|r| r.ice).is_some_and(|ice| {
                 self.runner_state
                     .marked_ice
@@ -112,8 +196,24 @@ impl Game {
             }),
             Requirement::Grip => !self.runner.hand.is_empty(),
             Requirement::RunnerScoredCard => !self.runner.scored.is_empty(),
+            Requirement::HostedAgenda => self.held_agenda(source.uid).is_some(),
+            Requirement::AffordableAgenda => self.corp.hand.iter().any(|p| {
+                p.id.card().kind == trace7_catalog::Kind::Agenda
+                    && p.id.card().points.unwrap_or(0) <= source.power
+            }),
+            Requirement::SpendableAgenda => self.corp.scored.iter().any(|p| p.agenda > 0),
+            Requirement::RecoverableAgenda => self
+                .corp
+                .hand
+                .iter()
+                .chain(&self.corp.discard)
+                .any(|p| p.id.card().kind == trace7_catalog::Kind::Agenda),
+            Requirement::MatchingAgenda => self.corp.hand.iter().any(|p| {
+                p.id.card().kind == trace7_catalog::Kind::Agenda
+                    && p.id.card().points == Some(source.power)
+            }),
             Requirement::UnrezzedCard => self.free_rez_targets().next().is_some(),
-            Requirement::Heap => !self.runner.discard.is_empty(),
+            Requirement::Heap => !self.runner.discard.is_empty() && !self.heap_locked(),
             Requirement::ProgramTrade => {
                 self.trashed_program()
                     || self
@@ -124,6 +224,11 @@ impl Game {
             Requirement::HeapProgram => crate::runner::heap_programs(self).next().is_some(),
             Requirement::Stack => !self.runner.deck.is_empty(),
             Requirement::CanCharge => self.rig.iter().any(|p| p.power > 0),
+            Requirement::AnotherIce => self
+                .servers
+                .iter()
+                .flat_map(|s| &s.ice)
+                .any(|p| p.uid != source.uid),
             Requirement::CanSwap => corp_extra::selection::swappable(self).next().is_some(),
             Requirement::OtherServer => self
                 .run
@@ -141,14 +246,74 @@ impl Game {
 
     pub(crate) fn meets_requirements(&self, source: &Piece, ability: &Ability) -> bool {
         !self.suppressed(source.uid)
+            && !self.extra_damage_blocked(ability)
+            && (!self.corp.deck.is_empty()
+                || !matches!(
+                    ability.effects().first(),
+                    Some(trace7_cards::Effect::TrashTop)
+                ))
+            && match ability.effects().first() {
+                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::ExchangeStorage)) => {
+                    !self.corp.hand.is_empty()
+                        || self.hosted.iter().any(|p| p.host == Some(source.uid))
+                }
+                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::RevealGripOrStack)) => {
+                    !self.runner.hand.is_empty() || !self.runner.deck.is_empty()
+                }
+                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::Orders(
+                    trace7_cards::Orders::InstallFrom(trace7_cards::Origin::Hand),
+                ))) => {
+                    let spec = corp_extra::orders::install::terms(self, source.uid);
+                    spec.optional
+                        || spec.allows_empty_activation
+                        || self
+                            .corp
+                            .hand
+                            .iter()
+                            .any(|p| corp_extra::orders::install::eligible(self, spec, p))
+                }
+                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::TemporaryRez)) => {
+                    self.temporary_rez_targets(source.uid).next().is_some()
+                }
+                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::InstallIceAnywhere)) => {
+                    corp_extra::installable_ice(self).next().is_some()
+                }
+                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::TrashApproachedIce)) => {
+                    self.run.as_ref().is_some_and(|r| {
+                        r.phase == crate::run::Window::ApproachIce
+                            && r.ice
+                                .and_then(|uid| self.piece(uid))
+                                .is_some_and(|p| !p.rezzed)
+                    })
+                }
+                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::RedirectArchives)) => {
+                    self.run.as_ref().is_some_and(|r| {
+                        !r.single_access
+                            && !r.successful
+                            && !matches!(r.phase.name(), "success" | "breach" | "run-end")
+                            && !(r.server == "archives"
+                                && r.phase == crate::run::Window::ApproachIce
+                                && self
+                                    .server("archives")
+                                    .is_some_and(|s| s.ice.len() == r.position))
+                    })
+                }
+                _ => true,
+            }
             && (!ability.once || source.used != Some(self.serial))
             && ability
                 .requirement
                 .is_none_or(|r| self.requirement_met(source, r))
     }
 
-    fn can_pay_ability(&self, source: &Piece, ability: &Ability) -> bool {
+    pub(crate) fn can_pay_ability(&self, source: &Piece, ability: &Ability) -> bool {
         if ability.encounter().is_some() || !self.meets_requirements(source, ability) {
+            return false;
+        }
+        if self.pool_version < 7
+            && let Some(discount) = ability.release_discount()
+            && !crate::runner::holding::can_release(self, source.uid, discount)
+        {
             return false;
         }
         match (source.id.card().side, ability.cost) {
@@ -158,12 +323,16 @@ impl Game {
             (Side::Corp, Cost::Advancement(n) | Cost::TrashAndAdvance(n)) => {
                 source.advancement >= i16::from(n)
             }
-            (Side::Corp, Cost::TrashTarget | Cost::TrashAfterSelection) => true,
+            (Side::Corp, Cost::TrashTarget | Cost::TrashAfterSelection | Cost::SelectPayment) => {
+                true
+            }
+            (Side::Corp, Cost::TrashAndPay(n)) => n >= 0 && self.corp.credits >= n,
             (Side::Corp, Cost::Pay(n)) => n > 0 && self.corp.credits >= n,
             (Side::Corp, Cost::RemoveTag) => self.runner.tags > 0,
             (Side::Runner, Cost::AnyInstalledVirus) => {
                 self.rig.iter().any(|p| p.faceup && p.virus > 0)
             }
+            (Side::Corp, Cost::TrashGrip) => !self.corp.hand.is_empty(),
             (Side::Runner, Cost::TrashGrip) => !self.runner.hand.is_empty(),
             (_, Cost::Power(n)) => source.power >= i16::from(n),
             (Side::Runner, Cost::Virus(n)) => self.viruses(source) >= i16::from(n),

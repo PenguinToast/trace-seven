@@ -10,6 +10,35 @@ const fn trash_or_end(target: Trash) -> Subroutine {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "mycoweb",
+        &Definition {
+            ice: Some(ice(&[
+                Subroutine::Install(InstallFrom::FreeIceFromArchives),
+                Subroutine::Resolve(&[order(Orders::DiscountIceRez(2))]),
+                Subroutine::Copy(crate::ice::CopyScope::Class(Class::Sentry)),
+                Subroutine::Copy(crate::ice::CopyScope::Class(Class::CodeGate)),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lamplighter",
+        &Definition {
+            triggers: &[
+                on(Event::ScoredFromServer, Effect::TrashSelf),
+                on(Event::StolenFromServer, Effect::TrashSelf),
+            ],
+            ice: Some(ice(&[
+                Subroutine::PayOr {
+                    credits: 3,
+                    penalty: crate::ice::Penalty::Tag,
+                },
+                Subroutine::EndIf(|stats| stats.tags > 0),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "biawak",
         &Definition {
             rez_cost: Some(crate::rez::Cost::Forfeit {

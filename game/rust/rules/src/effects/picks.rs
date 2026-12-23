@@ -11,6 +11,7 @@ impl Game {
                 !p.rezzed
                     && !p.faceup
                     && p.id.card().kind != crate::Kind::Agenda
+                    && !self.rez_locked(p.uid)
                     && self.rez_restriction(p.id).is_none()
             })
             .map(|p| p.uid)
@@ -25,6 +26,7 @@ impl Game {
                     && !p.faceup
                     && !self.selected.contains(&p.uid)
                     && self.ice_rez_available(self.selected.len())
+                    && !self.rez_locked(p.uid)
                     && self.rez_restriction(p.id).is_none()
             })
             .map(|p| p.uid)
@@ -34,12 +36,40 @@ impl Game {
     /// can submit a prefix only if the prompt permits declining the rest.
     pub fn picks_remaining(&self) -> Option<usize> {
         match self.prompt?.effect {
+            Effect::Inspect(cards::selection::Inspection::TrashGrip(limit)) => {
+                inspect::trashable(self)
+                    .count()
+                    .min(usize::from(limit))
+                    .checked_sub(self.selected.len())
+            }
+            Effect::Inspect(cards::selection::Inspection::ShuffleHq(limit)) => self
+                .corp
+                .hand
+                .len()
+                .min(usize::from(limit))
+                .checked_sub(self.selected.len()),
+            Effect::OrderRd { count, .. } => usize::from(count).checked_sub(self.selected.len()),
+            Effect::ReplaceBreach(cards::selection::Instead::RevealToMill(_)) => {
+                Some(run::replacement::copies(self).count())
+            }
+            Effect::ReplaceBreach(cards::selection::Instead::OrderHand) => {
+                self.corp.hand.len().checked_sub(self.selected.len())
+            }
+            Effect::ReplaceBreach(cards::selection::Instead::RestoreAndTrash(count)) => {
+                usize::from(count).checked_sub(self.selected.len())
+            }
+            Effect::DiscardExcessGrip => self
+                .runner
+                .hand
+                .len()
+                .saturating_sub(self.hand_limit(Side::Runner))
+                .checked_sub(self.selected.len()),
             Effect::StackFromGrip(n) => usize::from(n)
                 .min(self.runner.hand.len())
                 .checked_sub(self.selected.len()),
             Effect::ToGrip(rule) => grip::remaining(self, rule),
             Effect::RunnerPile(rule) => pile::remaining(self, rule),
-            Effect::SelectRezIce(limit) => {
+            Effect::SelectRezIce(limit) | Effect::RequireRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;
                 let available = self
                     .run
@@ -50,9 +80,8 @@ impl Game {
                     });
                 Some(self.free_ice_targets().take(available).count())
             }
-            Effect::Corp(effect) => {
-                corp_extra::group_limit(self, effect)?.checked_sub(self.selected.len())
-            }
+            Effect::Corp(effect) => corp_extra::group_limit(self, self.prompt?.source, effect)?
+                .checked_sub(self.selected.len()),
             _ => None,
         }
     }
@@ -86,6 +115,7 @@ impl Game {
         owner: Side,
         source: Uid,
         limit: u8,
+        again: Effect,
         action: Action,
     ) -> Result<()> {
         match action {
@@ -94,7 +124,7 @@ impl Game {
                 if self.selected.len() < usize::from(limit)
                     && self.free_ice_targets().next().is_some()
                 {
-                    return self.ask(Corp, owner, source, Effect::SelectRezIce(limit));
+                    return self.ask(Corp, owner, source, again);
                 }
             }
             Action::Answer(false) => {}
@@ -102,6 +132,10 @@ impl Game {
         }
 
         let chosen = std::mem::take(&mut self.selected);
+        self.rez_ice_group(chosen)
+    }
+
+    pub(crate) fn rez_ice_group(&mut self, chosen: Vec<Uid>) -> Result<()> {
         // Free group rezzes waive credits and additional costs. Flip all
         // copies in selection order before observing the first rez.
         let first = chosen
@@ -109,7 +143,7 @@ impl Game {
             .copied()
             .filter(|_| !self.runner_state.ice_rezzed);
         for &id in &chosen {
-            self.activate(id)?;
+            self.activate(id, 0)?;
         }
         // The queue is LIFO. Keep all of the active player's reactions
         // ahead of the other player's, with one occurrence for each rez.
@@ -153,7 +187,7 @@ mod tests {
         agenda.id = id(print).unwrap();
         agenda.faceup = true;
         let uid = agenda.uid;
-        g.corp.points += agenda.score_points(Corp).unwrap();
+        g.corp.points += agenda.score_points(Corp, g.pool_version).unwrap();
         g.corp.scored.push(agenda);
         uid
     }
