@@ -4,7 +4,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from media_store import PRIVATE
-from push_release import ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, WorkloadError, deploy, receipt, record
+from push_release import (ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, WorkloadError,
+                          deploy, receipt, record, wait_for_handoff)
 from ready_record import prepare
 from test_ready_record import Store as MemoryStore
 
@@ -40,6 +41,32 @@ class ReleaseTests(unittest.TestCase):
         })
         env.start()
         self.addCleanup(env.stop)
+
+    def test_handoff_waits_for_observed_drain_and_command_change_without_writing(self):
+        staged = ready_deployment()
+        staged["spec"]["replicas"] = 0
+        staged["status"] = {"observedGeneration": 4}
+        old = copy.deepcopy(staged)
+        old["spec"]["template"]["spec"]["initContainers"][0]["command"] = ["bun"]
+        states = [ready_deployment(), staged | {"status": {"observedGeneration": 3}},
+                  staged | {"status": {"observedGeneration": 4, "replicas": 1}},
+                  staged | {"status": {"observedGeneration": 4, "terminatingReplicas": 1}},
+                  old, staged]
+        request = Mock(side_effect=states)
+        with patch("push_release.release_client", return_value=(request, "release")), patch("push_release.time.sleep"):
+            wait_for_handoff()
+        self.assertEqual(request.call_count, len(states))
+        self.assertTrue(all(c.args == ("GET", DEPLOYMENT, "release") for c in request.call_args_list))
+        self.get_store.assert_not_called()
+
+    def test_handoff_timeout_never_promotes(self):
+        request = Mock(return_value=ready_deployment())
+        with (patch("push_release.release_client", return_value=(request, "release")),
+              patch("push_release.time.monotonic", side_effect=[0, 1, 481]), patch("push_release.time.sleep"),
+              self.assertRaises(TimeoutError)):
+            wait_for_handoff()
+        request.assert_called_once_with("GET", DEPLOYMENT, "release")
+        self.get_store.assert_not_called()
 
     def test_first_promotion_uses_the_short_lived_token_for_every_release_operation(self):
         calls = []

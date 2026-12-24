@@ -18,6 +18,10 @@ on:
         description: Build, test and seed the public registry without deploying
         type: boolean
         default: false
+      first_cutover:
+        description: Wait for the operator to drain TypeScript and stage the Rust commands before deployment
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -423,6 +427,13 @@ jobs:
       - name: Check candidate assets on both public CDNs
         if: steps.static-publish.outputs.active == 'true'
         run: python3 -B game/deploy/check_public_media.py --pre-cutover "$RUNNER_TEMP/trace7-static-manifest.json"
+      - name: Wait for the TypeScript writer handoff
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only && inputs.first_cutover
+        env:
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+        run: python3 -B game/deploy/push_release.py --wait-for-handoff
       - name: Deploy tested image to Trace Seven
         id: deploy
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only

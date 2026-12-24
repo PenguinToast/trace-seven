@@ -52,7 +52,7 @@
     "digest": "34dd1471e435740a99b2a196",
     "title": "Bundled lines migrate from older catalogs including the automatic Arissana install",
     "assertions": ["72:7"],
-    "matrix": {"count":270,"digest":"abeb72b1884a7d79fb991fbc"},
+    "matrix": {"count":324,"digest":"85358731bfb210b80dd242be"},
     "rust": ["server/src/native/matches/puzzles/solution/books.rs::earlier_printed_editions_recover_the_exact_program_step_but_never_replace_edits"]
   },
   {

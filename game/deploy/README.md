@@ -59,6 +59,15 @@ new connections to Rust while an old TypeScript socket still submits moves.
 
 ### Transfer and activation
 
+Once rehearsal passes, enable the deploy gate for a manual production run
+on the same main commit with `first_cutover=true` and `mirror_only=false`.
+Keep main stable. Wait for **Wait for the TypeScript writer handoff** after
+the mirror and CDN checks. This read-only step gives the operator 480 seconds
+to complete steps 1 and 2. A timeout leaves release intent unchanged.
+Check the actual mirror digest before draining. Stage the new commands
+only after verifying that the old pod has exited. This releases the hold.
+The next step uses a fresh token and checks the commands again.
+
 1. Confirm a recoverable backup and pause automatic restarts of the old
    game. Drain the game and wait for the TypeScript pod to terminate.
    Keep the game at zero replicas while changing commands and image

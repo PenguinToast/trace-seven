@@ -51,6 +51,8 @@ function dependencies(file) {
     ts.forEachChild(node, visit)
   }
   if (script.test(file)) visit(ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest))
+  // Cargo validates explicitly declared example targets even for a --bin build.
+  if (file === 'rust/live/Cargo.toml') edges.add('rust/live/examples/coverage.rs')
   if (file.endsWith('.rs')) {
     // Generated OUT_DIR files have no source path. Cargo build scripts
     // declare their JSON inputs relative to the manifest directory.
