@@ -4469,13 +4469,14 @@
       "42:5",
       "44:5",
       "45:5",
-      "48:5"
+      "50:5",
+      "51:5"
     ],
     "reason": {
       "kind": "frontend",
-      "detail": "ui/table/logHistory.ts joins consecutive compact frames. The browser waits for payment before combining the two cost captions, keeps the advancement separate and leaves the original lines unchanged."
+      "detail": "ui/table/logHistory.ts retains the earlier click when seeking back to a payment. The browser combines both cost captions, keeps the advancement separate and leaves the original lines unchanged."
     },
-    "digest": "7cd353a91e54f664d67552b8"
+    "digest": "aa40e93c310e7c53430c9ebc"
   },
   {
     "ts": "tests/ui/activationLog.test.ts:36",
@@ -4501,17 +4502,17 @@
     "rust": [
       "server/src/native/matches/transcript/tests/payments.rs::a_deferred_activation_keeps_one_public_action_across_target_selection_and_restore"
     ],
-    "digest": "7cd353a91e54f664d67552b8"
+    "digest": "aa40e93c310e7c53430c9ebc"
   },
   {
-    "ts": "tests/ui/activationLog.test.ts:52",
+    "ts": "tests/ui/activationLog.test.ts:55",
     "title": "The public activation, not the caption, binds the debit across replay steps",
     "assertions": [
-      "56:3",
-      "60:3",
-      "62:3",
-      "66:3",
-      "69:3"
+      "59:3",
+      "63:3",
+      "65:3",
+      "69:3",
+      "72:3"
     ],
     "reason": {
       "kind": "frontend",

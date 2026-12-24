@@ -316,48 +316,59 @@
       411,
       415,
       416,
-      418,
-      419,
-      420,
       421,
       422,
       423,
       424,
-      431,
-      432,
-      440,
-      441,
+      425,
+      426,
+      427,
+      434,
+      435,
       443,
       444,
-      445,
       446,
+      447,
+      448,
       449,
       452,
-      453,
       455,
       456,
-      457,
       458,
       459,
-      463,
+      460,
+      461,
+      462,
       466,
-      468,
-      470,
+      469,
       471,
-      472,
       473,
       474,
-      478,
-      490,
-      492,
-      496,
+      475,
+      476,
+      477,
+      481,
+      493,
+      495,
       499,
-      501
+      502,
+      504
     ],
     "rust": [
       "server/src/native/testdb/network/rewind.rs::rewind_after_a_response_keeps_discards_private_and_requires_a_fresh_second_seat_confirmation"
     ],
-    "digest": "0439859cda8520e0c9bfd833"
+    "digest": "c109791e80e159199399ba0f"
+  },
+  {
+    "ts": "tests/server/network.test.ts:388",
+    "title": "rewinding past a response survives reconnect, masks private decisions, and requires both seats",
+    "assertions": [
+      420
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests.rs::opening_to_rd_access_masks_discard_and_card_across_priority_passes"
+    ],
+    "digest": "c109791e80e159199399ba0f"
   },
   {
     "ts": "tests/server/network.test.ts:388",
@@ -378,12 +389,12 @@
       }
     ],
     "assertions": [
-      430
+      433
     ],
     "rust": [
       "server/src/native/testdb/network/rewind.rs::rewind_after_a_response_keeps_discards_private_and_requires_a_fresh_second_seat_confirmation"
     ],
-    "digest": "0439859cda8520e0c9bfd833"
+    "digest": "c109791e80e159199399ba0f"
   },
   {
     "ts": "tests/server/network.test.ts:388",
@@ -402,12 +413,12 @@
       }
     ],
     "assertions": [
-      482,
-      484
+      485,
+      487
     ],
     "rust": [
       "server/src/native/testdb/network/rewind.rs::rewind_after_a_response_keeps_discards_private_and_requires_a_fresh_second_seat_confirmation"
     ],
-    "digest": "0439859cda8520e0c9bfd833"
+    "digest": "c109791e80e159199399ba0f"
   }
 ]

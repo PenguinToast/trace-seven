@@ -80,7 +80,9 @@ test('a blocked archive read keeps socket order while another player can commit'
   // Bypass logout notifications. A warm reader must authorize the session
   // again in its next snapshot before returning anything from the cache.
   await game.db.query('DELETE FROM sessions WHERE owner=$1', [peerSeat('Reader').owner])
-  const closed = once(player.ws, 'close')
-  const response = player.send('history', { match })
-  assert.equal(await Promise.race([closed.then(([code]) => code), response]), 4001)
+  const [[code]] = await Promise.all([
+    once(player.ws, 'close'),
+    assert.rejects(player.send('history', { match }), /Test socket closed .* before reply/),
+  ])
+  assert.equal(code, 4001)
 })

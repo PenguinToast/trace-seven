@@ -202,7 +202,7 @@ export function session(match: string) {
     const points: HistoryPoint[] = (await p.send('history', { match })).history
     return points.map(point => ({
       ...point, label: english(point.labelMessage),
-      event: point.eventMessage && english(point.eventMessage.message),
+      ...(point.eventMessage && { event: english(point.eventMessage.message) }),
     }))
   }
   const stamp = (s: Snapshot) => ({ match, revision: s.brief.revision, branch: s.brief.branch })
