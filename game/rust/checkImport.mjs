@@ -1,5 +1,5 @@
 // Generate synthetic TypeScript saves in an isolated PostgreSQL schema.
-// Exercise read-only inventory, strict and partial cutovers and native continuation.
+// Exercise read-only inventory, offline imports and first-watch conversion.
 // From game/ run ./postgres run node --experimental-strip-types rust/checkImport.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -78,10 +78,13 @@ test('verify and resume legacy branches and solo games without changing their so
   assert.equal(ice(beforeInstall.corp).id, 'palisade')
   assert.equal(ice(beforeInstall.runner).id, undefined)
   assert.equal(beforeInstall.runner.decision, 'runner')
-  const solo = await store.create({
-    corp: seats.corp,
-    runner: { owner: 'AI', name: 'Operator', ready: true, deck: decks['starter-runner'] },
-  }, 'Skirmish', { level: 1, seed: 'native-transfer-solo' })
+  function skirmish(seed) {
+    return store.create({
+      corp: seats.corp,
+      runner: { owner: 'AI', name: 'Operator', ready: true, deck: decks['starter-runner'] },
+    }, 'Skirmish', { level: 1, seed })
+  }
+  const solo = await skirmish('native-transfer-solo')
   const expired = await deal('expired')
   await store.save({ ...expired, openExpiresAt: 1 })
   const steps = async () => (await db.query('SELECT id,rev,parent,side,frame FROM steps ORDER BY id,rev')).rows
@@ -325,5 +328,90 @@ test('verify and resume legacy branches and solo games without changing their so
     checkExit(await line.watch(rejoined))
     assert.deepEqual(await steps(), frames)
     rejoined.ws.close()
+    await server.stop()
+  })
+
+  await t.test('only an authorized first watch converts a solo game, once across tabs and restart', async t => {
+    await saveTiming(db, seats.corp.owner, 'corp', { manualWindows: false })
+    const target = await skirmish('first-watch')
+    const untouched = await skirmish('other-save')
+    const room = await deal('online-room')
+    const closed = await skirmish('expired-before-resume')
+    await store.save({ ...closed, openExpiresAt: 1 })
+    const unverified = await skirmish('broken-watch')
+    await advance(unverified, ['keep'])
+    await store.save({ ...unverified, seed: 'wrong-deal' })
+    // Simulate the first Rust start on this disposable database. Earlier
+    // subtests started Rust before creating their reference recordings.
+    await db.query("DELETE FROM native_bootstrap WHERE task='rooms'")
+    await advance(target, ['keep', 'keep'])
+    const source = (await store.head(target)).frame.corp
+    const oldCredit = source.actions.find(a => a.kind === 'credit')
+    assert.ok(oldCredit)
+    const frames = await steps()
+    const saved = await matches()
+    const ids = [target.id, untouched.id, closed.id, unverified.id]
+    const copies = async () => (await db.query('SELECT id FROM native_matches WHERE id=ANY($1)', [ids])).rows
+    const history = async () => (await db.query(
+      'SELECT id,rev,parent FROM native_steps WHERE id=ANY($1) ORDER BY rev', [ids])).rows
+    const line = session(target.id)
+
+    // Exercise the production startup path with outstanding TypeScript
+    // saves. No offline importer runs between creating them and reconnecting.
+    const replica = () => localServer(t, { ...env, GAME_MULTI_ACTIVE: '1' }, database)
+    const [server, other] = await Promise.all([replica(), replica()])
+    assert.equal((await db.query('SELECT FROM native_rooms WHERE id=$1', [room.room])).rowCount, 1)
+    assert.equal((await db.query('SELECT FROM native_matches WHERE id=$1', [room.id])).rowCount, 1)
+    const first = await server.peer('corp')
+    const second = await other.peer('corp')
+    await assert.rejects(session(closed.id).watch(first))
+    const blocked = await session(unverified.id).watch(first)
+    assert.equal(blocked.readOnly, true)
+    assert.deepEqual(blocked.view.actions, [])
+    const stranger = await server.peer('runner')
+    const listings = async player => (await player.send('openMatches')).filter(b => b.id === target.id)
+    assert.equal((await listings(first)).length, 1)
+    assert.deepEqual(await listings(stranger), [])
+    await assert.rejects(line.watch(stranger))
+    await first.send('log', { match: target.id, branch: target.branch, revision: target.revision })
+    assert.deepEqual(await copies(), [])
+    assert.deepEqual(await history(), [])
+
+    const [a, b] = await Promise.all([line.watch(first), line.watch(second)])
+    for (const board of [a, b]) {
+      assert.notEqual(board.readOnly, true)
+      assert.equal(board.step, target.head)
+      assert.equal(board.brief.branch, target.branch)
+      assert.equal(board.brief.revision, target.revision + 1)
+      assert.deepEqual(board.view.corp.hand.map(f => f.id), source.corp.hand.map(f => f.id))
+      assert.equal(board.view.runner.hand.some(f => f.id), false)
+    }
+    const ancestors = frames.filter(f => f.id === target.id).map(({ id, rev, parent }) => ({ id, rev, parent }))
+    assert.deepEqual(await copies(), [{ id: target.id }])
+    assert.deepEqual(await history(), ancestors)
+    await assert.rejects(line.watch(stranger))
+    await assert.rejects(first.send('move', { ...line.stamp(a), key: oldCredit.key }))
+    const credit = b.view.actions.find(action => action.kind === 'credit')
+    const revision = await second.send('move', { ...line.stamp(b), key: credit.key })
+    assert.equal(revision, b.brief.revision + 1)
+    for (const p of [first, second, stranger]) p.ws.close()
+    await other.stop()
+    await server.restart()
+
+    const rejoined = await server.peer('corp')
+    const resumed = await line.watch(rejoined)
+    assert.equal(resumed.step, revision)
+    assert.equal(resumed.brief.revision, revision)
+    assert.equal(resumed.view.corp.credits, source.corp.credits + 1)
+    assert.equal(resumed.view.corp.clicks, source.corp.clicks - 1)
+    const entries = await listings(rejoined)
+    assert.equal(entries.length, 1)
+    assert.notEqual(entries[0].readOnly, true)
+    assert.deepEqual(await copies(), [{ id: target.id }])
+    assert.deepEqual(await history(), [...ancestors, { id: target.id, rev: revision, parent: target.head }])
+    assert.deepEqual(await steps(), frames)
+    assert.deepEqual(await matches(), saved)
+    rejoined.ws.close()
+    await server.stop()
   })
 })

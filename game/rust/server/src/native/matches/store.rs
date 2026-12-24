@@ -24,7 +24,9 @@ pub(super) struct PuzzleProgress {
 
 impl Match {
     pub(super) fn puzzle_progress(&self) -> Option<PuzzleProgress> {
-        if !self.option("puzzle").is_string() || self.revision == 0 {
+        // A transfer rotates action credentials without playing a move.
+        // A real rewind to the opening is still play on a new branch.
+        if !self.option("puzzle").is_string() || (self.head == 0 && self.branch == 0) {
             return None;
         }
         Some(PuzzleProgress {
@@ -255,7 +257,12 @@ async fn games(
             opponent: m.owner(side.other()).into(),
         });
     }
-    out.extend(super::legacy::games(db, owner, through, completed).await?);
+    for mut entry in super::legacy::games(db, owner, through, completed).await? {
+        if entry.brief["heist"].is_object() && entry.brief["openExpired"] == true {
+            entry.brief["heistAbandoned"] = true.into();
+        }
+        out.push(entry);
+    }
     out.sort_by(|a, b| {
         b.brief["at"]
             .as_u64()
@@ -359,6 +366,26 @@ pub(super) async fn listing(
     crate::native::rooms::resolve_links(tx, seats).await?;
     let results: Vec<_> = results.into_iter().map(|e| e.brief).collect();
     Ok(json!({"counts":counts,"page":page,"asOf":as_of,"games":results}))
+}
+
+#[cfg(test)]
+#[test]
+fn puzzle_progress_counts_the_first_play_even_after_a_credential_rotation() {
+    let mut m: Match = serde_json::from_value(json!({
+        "id":"old","seed":"game","title":"Puzzle","puzzle":"sample",
+        "at":1,"revision":0,"branch":0,"head":0,"score":{},
+        "seats":super::test_seats(),
+    }))
+    .unwrap();
+    assert!(m.puzzle_progress().is_none());
+    m.bump().unwrap();
+    assert!(m.puzzle_progress().is_none());
+    m.head = 2;
+    m.revision = 2;
+    assert!(m.puzzle_progress().is_some());
+    m.head = 0;
+    m.branch = 1;
+    assert!(m.puzzle_progress().is_some());
 }
 
 #[cfg(test)]

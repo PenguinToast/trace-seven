@@ -230,9 +230,10 @@ for the waiting room, live game and each rematch.
   with `cargo build --locked --release -p trace7-database --bin trace7-init`
   from this directory. It requires an owner `DATABASE_URL` and the name of
   an existing, unprivileged login in `GAME_RUNTIME_ROLE`. It targets the
-  public schema, verifies the original 25 migrations, installs missing
-  migrations and records the native schema as version 26. The game process
-  uses its own runtime credentials. Never provide owner credentials to it.
+  public schema and verifies the original 25 migrations. Migration 26
+  creates native tables. Migration 27 handles the writer transition and
+  records the one-time room import. The game process uses its own runtime
+  credentials. Never provide owner credentials to it.
   Keep the signing key, match records, owner metadata and frames in the same
   backup. Standalone games and offline tools require a local socket or
   loopback. The [managed endpoint](database/src/config/endpoint.rs) also
@@ -287,7 +288,8 @@ For a controller change, run the [differential driver](MANUAL.md#server-boundary
 For changes to a server operation, use the [socket checks below](#native-checkpoint-format)
 and the affected tests under `tests/server`. A test that creates games by calling the
 TypeScript match store directly exercises legacy tables. Use a socket client to create
-a native game, or use the offline importer to test a supported transfer.
+a native game. [Exercise first resume](checkImport.mjs) on a disposable
+database for changes to the transfer path.
 
 ### Checking native saves
 
@@ -319,15 +321,31 @@ omitting query text, browser input and credentials.
 
 ### Existing live games
 
-Rust reads finished TypeScript recordings in place. For an unfinished game
-without a native copy, a signed-in owner can inspect their own saved board
-and log. A native copy takes precedence, including after expiry or a rewind.
-Starting the service never migrates a game implicitly. Public and
-multi-active servers [check the same eligibility query](server/src/native/matches/import/cli.rs)
-as the converter before admitting traffic. Missing summaries or an eligible
-game without a native copy block startup. Rehearse the
-[cutover](../deploy/check-native.mjs) on a disposable database. Keep writers
-stopped until the conversion and verification complete.
+Rust reads finished TypeScript recordings in place. Follow the
+[one-time writer handoff](../deploy/README.md#first-cutover-from-typescript).
+The managed initializer excludes all old writers before raising the minimum
+runtime to 27. A subsequent Rust rollout can share the normal writer lease.
+
+* [First boot](server/src/native/matches/import/resume.rs) transfers valid
+  waiting invitations and occupied multiplayer rooms so invites and
+  spectating work before a player reconnects. The rooms and a single-use
+  marker commit together. Restarts cannot revive closed tables. Invalid
+  invitations are skipped. An unverified table remains in the legacy store.
+* Lobby lists, logs and replays never convert solo games. An owner's first
+  live board request rechecks the credential under the account lock, locks
+  the legacy game and checks again for an existing native copy. A second
+  tab or replica waits for the same result. Recovery shares the bounded
+  archive queue. A failed verification rolls back the copy. An intact
+  original board can still be viewed with no playable actions.
+* Puzzle resume and Heist progression also consult unconverted attempts
+  under their existing locks. A completed Heist preparation can supply a
+  supported route for the next stage. A raid from a retired edition
+  remains read-only. Its owner can explicitly abandon the route and
+  start again. This updates only the progression flag and preserves the
+  old board without manufacturing a terminal move or result.
+* The transfer retains the chosen branch and rotates the revision for
+  fresh action credentials. Further play, rewind and replay use the native
+  copy. Legacy steps stay untouched.
 
 [Release 281 maintenance](../maintenance/release281/README.md) can make
 legacy defaults explicit while TypeScript still serves games. The native
@@ -344,11 +362,10 @@ The examples below use the private development cluster from `game/`.
 env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-legacy
 ```
 
-For the final pass, back up both stores and the signing key, stop all game
-writers, and initialize the native schema and key. Use a single offline
-process connected to the same database over its local socket or loopback
-address. The native writer lease cannot stop an unrelated TypeScript writer.
-Rehearse on a copy first. Never point the development wrapper at a live store.
+The following bulk tools are optional for rehearsal or repair. They require
+a single offline process, stopped game writers, the native schema and the
+original signing key. Connect over a local socket or loopback. Back up both
+stores first. Never point the development wrapper at a live store.
 
 ```sh
 env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-active
@@ -364,10 +381,9 @@ env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-sav
   game and its room at a time. It exits nonzero if any game remains blocked.
   Earlier commits survive interruption. Check the inventory and retry after
   fixing the cause. Blocked games remain read-only in Rust.
-* Run [native preflight](#checking-native-saves) and recheck the legacy
-  inventory before enabling traffic. Keep the old writer stopped. There is
-  no reverse replication. Once a native game advances, bringing back the old
-  writer would lose that progress.
+* After an offline copy, run [native preflight](#checking-native-saves)
+  and recheck the legacy inventory. The managed schema excludes the old
+  writer as soon as migration 27 commits. There is no reverse replication.
 
 The [converter](server/src/native/matches/import.rs) follows saved parent
 links from each live head, including gaps after a rewind. It ignores pruned
@@ -977,7 +993,7 @@ The lesson check covers the authored sequence of choices and separate
 campaign path selection through sockets. The puzzle check requires every
 published solution and checks concurrent retries, rewind, retention and
 solver counts. For the managed-database drill, build `trace7-init` alongside
-`trace7-server` and run `env -u DATABASE_URL node rust/checkHosted.mjs` from
+`trace7-server` and run `env -u DATABASE_URL node --experimental-strip-types rust/checkHosted.mjs` from
 `game/`. Add `--debug` to use the development binaries.
 
 ## Development and parity

@@ -266,10 +266,8 @@ pub(crate) async fn run(
     let mut lease = initialize()
         .await
         .map_err(crate::diagnostic::database_setup)?;
-    if !public_origins.is_empty() || env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
-        matches::import::require_cutover(&lease).await?;
-    }
     install_key(&lease).await?;
+    matches::import::bootstrap(&mut lease).await?;
     let (cluster, notices) = if env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
         let (cluster, notices) = cluster::Cluster::open(&lease).await?;
         (Some(cluster), Some(notices))

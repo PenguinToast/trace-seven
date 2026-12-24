@@ -1,4 +1,4 @@
-// From game/: node rust/checkHosted.mjs [--debug] [--init-only]
+// From game/: node --experimental-strip-types rust/checkHosted.mjs [--debug] [--init-only]
 // Build trace7-init and trace7-server in the same profile. Unlike nativeTest,
 // do not use ./postgres. A throwaway cluster lets us test real login roles,
 // including inherited privileges, without attaching to any existing database.
@@ -19,7 +19,9 @@ if (['DATABASE_URL', 'PGHOST', 'PGHOSTADDR', 'PGSERVICE', 'PGDATA'].some(key => 
   throw Error('Unset DATABASE_URL and PostgreSQL connection settings. This drill only runs its own private cluster.')
 if (process.getuid?.() === 0) throw Error('Run as an unprivileged OS user')
 
-const WebSocket = createRequire(resolve('package.json'))('ws')
+const require = createRequire(resolve('package.json'))
+const WebSocket = require('ws')
+const { Client } = require('pg')
 const bin = resolve('rust/target', flags.has('--debug') ? 'debug' : 'release')
 const init = join(bin, 'trace7-init')
 const server = join(bin, 'trace7-server')
@@ -69,7 +71,61 @@ function initialize(login = runtime, rejected) {
   invoke(init, [], { cwd: game, env: { ...env, DATABASE_URL: dsn(owner), GAME_RUNTIME_ROLE: login } }, rejected)
 }
 
-function prepare() {
+// A real TypeScript save, created with the v25 runtime role before the handoff.
+async function priorGuest(db) {
+  const { matchStore } = await import('../server/matchStore.ts')
+  const { decks } = await import('../catalog.ts')
+  const { secret, digest } = await import('../server/accounts/credentials.ts')
+  const token = secret()
+  const owner = digest('guest\0https://' + host + '\0' + token)
+  const store = matchStore(db)
+  const game = await store.create({
+    corp: { owner, name: 'Guest', account: false, ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'AI', name: 'Operator', ready: true, deck: decks['starter-runner'] },
+  }, 'Skirmish', { level: 1 })
+  const { frame } = await store.head(game)
+  return { match: game.id, cookie: '__Host-trace7-guest=' + token, hand: frame.corp.corp.hand.map(c => c.id) }
+}
+
+// Rehearse the one-time writer transition with the reference replica's
+// actual schema checks. Both logins connect only to the disposable cluster.
+async function writerTransition() {
+  const { initializeDatabase, verifyRuntimeSchema } = await import('../server/initialize.ts')
+  const login = user => new Client({ user, database: 'drill', host: root, port: Number(port), ssl: false })
+  const legacy = login(runtime)
+  const admin = login(owner)
+  await legacy.connect()
+  try {
+    await admin.connect()
+    // Restore the pre-native shape, preserving the published ledger and signing key.
+    sql(`DROP TABLE native_bootstrap, native_rooms, native_steps, native_matches;
+         DELETE FROM netrunner_migrations WHERE version > 25`)
+    const oldInit = () => initializeDatabase(admin, runtime, { dedicatedRole: true })
+    await oldInit()
+    const lease = "SELECT pg_advisory_lock_shared(hashtext('netrunner'),hashtext(current_schema()))"
+    await legacy.query(lease)
+    await verifyRuntimeSchema(legacy)
+    initialize(runtime, /Stop the active Netrunner writer/)
+    await verifyRuntimeSchema(legacy)
+    assert.equal(sql("SELECT max(version), to_regclass('native_matches') IS NULL FROM netrunner_migrations"), '25|t')
+    if (!flags.has('--init-only')) rejected(dsn(runtime), /Run trace7-init/)
+
+    const pending = flags.has('--init-only') ? null : await priorGuest(legacy)
+    await legacy.query('SELECT pg_advisory_unlock_all()')
+    initialize()
+    await legacy.query(lease)
+    await assert.rejects(verifyRuntimeSchema(legacy), /newer game release/)
+    await assert.rejects(oldInit(), /newer game release/)
+    // Later native init runs may overlap a serving replica.
+    initialize()
+    console.log('Legacy writer blocks the first switch, then legacy startup and rollback are rejected')
+    return pending
+  } finally {
+    await Promise.all([legacy.end(), admin.end()])
+  }
+}
+
+async function prepare() {
   pg('initdb', ['-D', data, '--locale=C', '--encoding=UTF8', '--username=bootstrap',
     '--auth-local=trust', '--auth-host=scram-sha-256'])
   // Trust is private to this user. There is no TCP listener and the socket
@@ -94,15 +150,20 @@ function prepare() {
   const fingerprint = () => sql("SELECT count(*), max(version), md5(string_agg(checksum, ',' ORDER BY version))," +
     " (SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32) FROM netrunner_migrations")
   const first = fingerprint()
-  assert.match(first, /^26\|26\|[0-9a-f]{32}\|[0-9]+$/)
+  assert.match(first, /^27\|27\|[0-9a-f]{32}\|[0-9]+$/)
   initialize()
   assert.equal(fingerprint(), first, 'A second init changed the ledger or signing row')
+  const pending = await writerTransition()
+  assert.equal(fingerprint(), first, 'Cutover changed historical checksums or the signing key')
   assert.equal(sql(`
     SELECT current_user='hosted_runtime'
       AND NOT has_database_privilege(current_database(),'CREATE')
       AND NOT has_schema_privilege('public','CREATE')
       AND NOT has_table_privilege('choice_signing','UPDATE')
       AND NOT has_table_privilege('netrunner_migrations','INSERT')
+      AND has_table_privilege('native_bootstrap','SELECT')
+      AND has_table_privilege('native_bootstrap','INSERT')
+      AND NOT has_table_privilege('native_bootstrap','UPDATE,DELETE')
       AND NOT has_table_privilege('native_steps','TRUNCATE')
       AND NOT has_column_privilege('bug_reports','description','SELECT')
       AND has_column_privilege('bug_reports','reporter','SELECT')
@@ -112,7 +173,11 @@ function prepare() {
   sql('GRANT UPDATE ON choice_signing TO unsafe_member')
   initialize(runtime, /excessive runtime database privileges/)
   sql('REVOKE UPDATE ON choice_signing FROM unsafe_member')
+  sql('GRANT DELETE ON native_bootstrap TO unsafe_member')
+  initialize(runtime, /excessive runtime database privileges/)
+  sql('REVOKE DELETE ON native_bootstrap FROM unsafe_member')
   console.log('Managed bootstrap twice, stable key, role inheritance and minimum grants passed')
+  return pending
 }
 
 function rejected(url, reason) {
@@ -126,6 +191,9 @@ function startupChecks() {
   sql('REVOKE UPDATE ON native_steps FROM hosted_runtime')
   rejected(dsn(runtime), /runtime database grants are incomplete/)
   sql('GRANT UPDATE ON native_steps TO hosted_runtime')
+  sql('REVOKE INSERT ON native_bootstrap FROM hosted_runtime')
+  rejected(dsn(runtime), /runtime database grants are incomplete/)
+  initialize()
   console.log('Server rejected owner login, empty schema and incomplete grants')
 }
 
@@ -285,6 +353,25 @@ async function session(replica, cookie, identity = {}, denied = false) {
   }
 }
 
+async function resumeGuest(first, second, { match, cookie, hand }) {
+  // This is the only match in the prior store. The first Rust boot
+  // and both replicas' startup checks must leave its pending deal alone.
+  const count = () => sql('SELECT count(*) FROM matches m JOIN native_matches USING (id)')
+  assert.equal(count(), '0')
+  const a = await session(first, cookie)
+  const b = await session(second, cookie)
+  const { brief, view, step, readOnly } = await a.command('watch', { match })
+  assert.ok(!readOnly && brief.side === 'corp')
+  assert.deepEqual(view.corp.hand.map(c => c.id), hand)
+  assert.ok(view.runner.hand.every(c => !c.id))
+  assert.equal(count(), '1')
+  const key = view.actions.find(o => o.kind === 'keep').key
+  await a.command('move', { match, revision: brief.revision, branch: brief.branch, key })
+  assert.ok((await b.command('watch', { match })).step > step)
+  assert.equal(count(), '1')
+  console.log('A pre-switch guest recovered the opening and played across two Rust replicas')
+}
+
 async function transfer(first, second) {
   const guestName = '__Host-trace7-guest'
   const loginName = '__Host-netrunner'
@@ -305,7 +392,7 @@ async function transfer(first, second) {
   })
   const before = await visitor.watchRunner(match)
   assert.equal(before.brief.side, 'runner')
-  assert.equal(sql("SELECT count(*) FROM native_matches WHERE data ? 'guestExpiresAt'"), '1')
+  assert.equal(sql("SELECT count(*) FROM native_matches WHERE data ? 'guestExpiresAt'"), '2')
 
   const payload = { username: 'HostedPlayer', password: randomBytes(32).toString('base64url'), data: {} }
   await request(first, '/api/register', { headers, payload, status: 403 })
@@ -376,12 +463,13 @@ process.once('SIGINT', () => process.exit(130))
 process.once('SIGTERM', () => process.exit(143))
 
 try {
-  prepare()
+  const pending = await prepare()
   if (!flags.has('--init-only')) {
     startupChecks()
     const first = await start(false)
     const second = await start(true)
     await proxyChecks(first)
+    await resumeGuest(first, second, pending)
     await transfer(first, second)
   }
 } finally {

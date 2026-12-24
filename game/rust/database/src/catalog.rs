@@ -228,6 +228,7 @@ impl Reader<'_, '_> {
         const EDITION: &str = "
             , attempt AS (
                 SELECT m.id FROM matches m WHERE (m.c=$1 OR m.r=$1) AND m.puzzle_id=$5
+                  AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)
                   AND coalesce((m.summary).guest_expires > $7, true)
                   AND coalesce((m.summary).open_expires > $7, true)
                   AND (NOT (m.summary).finished OR (NOT (m.summary).pruned

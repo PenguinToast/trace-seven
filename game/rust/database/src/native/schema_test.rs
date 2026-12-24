@@ -81,8 +81,8 @@ async fn exercise(config: Config) -> Setup<()> {
             .await?
             .is_none()
     );
-    // A restored v25 ledger can already have all native tables and grants.
-    // Validate the serving-role boundary independently of the v26 marker.
+    // A restored ledger can already have all native tables and grants.
+    // Both the native writer floor and a dedicated login are required.
     peer.batch_execute(
         "SELECT pg_advisory_unlock_all();
         CREATE TABLE netrunner_migrations(version integer PRIMARY KEY,
@@ -94,7 +94,16 @@ async fn exercise(config: Config) -> Setup<()> {
     // The standalone installer has already applied these schemas except
     // for the old hosted asset bundle store. Recreate only that table.
     peer.batch_execute(sql::LEGACY_BUNDLE).await?;
-    for (i, migration) in sql::MIGRATIONS.iter().take(25).enumerate() {
+    for (i, migration) in sql::MIGRATIONS.iter().enumerate() {
+        if i == 25 || i == 26 {
+            assert!(matches!(
+                bootstrap(&mut session, true, true).await,
+                Err(super::Message(msg)) if msg.contains("trace7-init")
+            ));
+            session
+                .batch_execute("SELECT pg_advisory_unlock_all()")
+                .await?;
+        }
         let ddl = migration.parts.concat();
         peer.execute(
             "INSERT INTO netrunner_migrations
@@ -173,6 +182,44 @@ fn standalone_lease_and_restore() {
 
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
+fn standalone_replicas_upgrade_the_native_store_once_under_the_writer_lease() {
+    isolated(|config| async move {
+        let mut first = primary(&config, None).await?;
+        bootstrap(&mut first, false, false).await?;
+        first
+            .batch_execute(
+                "DROP TABLE native_bootstrap;
+                 INSERT INTO native_rooms VALUES ('room', '{}');
+                 SELECT pg_advisory_unlock_all()",
+            )
+            .await?;
+        super::lease(&first, true).await?;
+        let mut second = primary(&config, None).await?;
+        assert!(super::local_replica(&mut second).await.is_err());
+        assert!(!super::exists(&first, "native_bootstrap").await?);
+        drop(second);
+        first
+            .batch_execute("SELECT pg_advisory_unlock_all()")
+            .await?;
+        super::local_replica(&mut first).await?;
+        first
+            .execute("INSERT INTO native_bootstrap VALUES ('rooms')", &[])
+            .await?;
+        let mut second = primary(&config, None).await?;
+        super::local_replica(&mut second).await?;
+        second
+            .query_one(
+                "SELECT 1 FROM native_bootstrap CROSS JOIN native_rooms
+                 WHERE task='rooms' AND id='room'",
+                &[],
+            )
+            .await?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
 fn preserve_legacy_records_during_upgrade() {
     isolated(legacy)
 }
@@ -185,6 +232,7 @@ fn reject_non_durable_or_ambiguous_restores_before_migration() {
         bootstrap(&mut db, false, false).await?;
         for damage in [
             "ALTER TABLE native_rooms SET UNLOGGED",
+            "ALTER TABLE native_bootstrap DROP CONSTRAINT native_bootstrap_pkey",
             "ALTER TABLE native_steps DROP CONSTRAINT native_steps_pkey,
                  ADD COLUMN extra integer, ADD PRIMARY KEY(id,rev,extra)",
             "ALTER TABLE receipts DROP CONSTRAINT receipts_pkey,

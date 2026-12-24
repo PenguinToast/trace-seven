@@ -1,15 +1,9 @@
 //! The online inventory only reads legacy data. All offline commands
 //! exercise the same inserts under the exclusive game writer lease.
-use super::{ARCHIVE, UNSUPPORTED, transfer, validate};
+use super::{COPIED, LIVE, blocked_reason, transfer, validate};
 use crate::native::{install_key, now};
 use std::{collections::BTreeMap, env, io};
 use tokio_postgres::{GenericClient, IsolationLevel};
-
-const LIVE: &str = "NOT (m.summary).finished AND NOT (m.summary).pruned
-    AND coalesce((m.summary).guest_expires > $1, true)
-    AND coalesce((m.summary).open_expires > $1, true)
-    AND coalesce((m.summary).replay_expires > $1, true)";
-const COPIED: &str = "EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)";
 
 fn database(_: tokio_postgres::Error) -> io::Error {
     crate::diagnostic::configuration(
@@ -42,25 +36,11 @@ impl Report {
             self.passed += 1;
             return Ok(());
         };
-        // Only the converter's static diagnostic codes may cross this
-        // boundary. Database errors can include raw saves or credentials.
-        let code = match error.as_str() {
-            ARCHIVE => "invalid-recording",
-            UNSUPPORTED => "unsupported",
-            _ => error
-                .strip_prefix(UNSUPPORTED)
-                .and_then(|s| s.strip_prefix(": "))
-                .filter(|s| (1..=64).contains(&s.len()))
-                .filter(|s| {
-                    s.bytes()
-                        .all(|b| b.is_ascii_lowercase() || matches!(b, b'-' | b' '))
-                })
-                .ok_or_else(|| {
-                    crate::diagnostic::configuration(
-                        "Cannot verify migration. Check database access and schema.",
-                    )
-                })?,
-        };
+        let code = blocked_reason(&error).ok_or_else(|| {
+            crate::diagnostic::configuration(
+                "Cannot verify migration. Check database access and schema.",
+            )
+        })?;
         *self.blocked.entry(code.into()).or_default() += 1;
         Ok(())
     }
@@ -101,7 +81,7 @@ impl Report {
     }
 }
 
-async fn page(
+pub(super) async fn page(
     db: &impl GenericClient,
     eligible: &str,
     at: i64,
@@ -134,18 +114,6 @@ async fn page(
         .iter()
         .map(|r| r.try_get(0).map_err(database))
         .collect()
-}
-
-/// Use the offline converter's exact eligibility and incomplete-summary
-/// checks under the writer lease. Never serve a partially converted room.
-pub(crate) async fn require_cutover(db: &impl GenericClient) -> io::Result<()> {
-    let eligible = format!("{LIVE} AND NOT {COPIED}");
-    if !page(db, &eligible, now() as i64, &None).await?.is_empty() {
-        return Err(crate::diagnostic::configuration(
-            "Pending TypeScript games. Stop game writers and run --check-active, --import-active and --check-saves before serving.",
-        ));
-    }
-    Ok(())
 }
 
 async fn inventory() -> io::Result<bool> {

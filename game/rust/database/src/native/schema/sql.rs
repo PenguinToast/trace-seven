@@ -41,6 +41,7 @@ pub const MATCH_SUMMARY: &str = concat!(
     ddl!("install_match_summary")
 );
 pub const NATIVE: &str = include_str!("../../../native.sql");
+pub const NATIVE_BOOTSTRAP: &str = ddl!("native_bootstrap");
 pub const STANDALONE_SIGNING: &str = concat!(ddl!("choice_signing"), ddl!("standalone_signing"));
 pub const MATCH_SUMMARY_FUNCTIONS: &str = ddl!("match_summary_functions");
 pub const INSTALL_MATCH_SUMMARY: &str = ddl!("install_match_summary");
@@ -135,4 +136,7 @@ pub const MIGRATIONS: &[Migration] = &[
     online(1, &[CHOICE_SIGNING]).seed(Seed::SigningKey),
     online(1, &[MATCH_SUMMARY]),
     online(1, &[NATIVE]),
+    // Lazy import makes native state authoritative. Drain existing writers
+    // once, then the runtime floor excludes legacy replicas on every restart.
+    offline(27, &[NATIVE_BOOTSTRAP]),
 ];

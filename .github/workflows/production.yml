@@ -184,7 +184,7 @@ jobs:
           docker run --rm --network game-tests --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
-          trap 'docker rm -fv game-smoke-a game-smoke-b game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
+          trap 'docker rm -fv game-smoke-a game-smoke-b >/dev/null 2>&1 || :; docker rm -fv game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
           for name in game-smoke-a game-smoke-b; do
             mode=packed
             if [ "$name" = game-smoke-b ]; then mode=r2; fi
@@ -250,7 +250,6 @@ jobs:
 
           # Exercise both a clean installation and an upgrade of the actual
           # reference database before admitting either release replica.
-          docker rm -fv game-smoke-a game-smoke-b >/dev/null
           docker exec game-db createdb -U postgres -O game clean_install
           init_native() {
             docker run --rm --network game-tests --read-only --cap-drop=ALL \
@@ -264,6 +263,17 @@ jobs:
               -e DATABASE_URL=postgresql://player@127.0.0.1/game \
               netrunner-native:ci /usr/local/bin/trace7-server "$1"
           }
+          # The first managed upgrade may not admit Rust while either
+          # reference writer still accepts moves on its existing sockets.
+          status=0
+          guard=$(init_native game 2>&1) || status=$?
+          if [[ $status != 1 || "$guard" != *"Stop the active Netrunner writer"* ]]; then
+            echo 'Expected the writer handoff to refuse a live reference replica.' >&2
+            exit 1
+          fi
+          unset guard
+          check_leases
+          docker rm -fv game-smoke-a game-smoke-b >/dev/null
           offline --check-legacy
           init_native clean_install
           init_native game
@@ -272,27 +282,26 @@ jobs:
             -e DATABASE_URL=postgresql://player@game-db/game
             -e PUBLIC_ORIGIN=https://traceseven.net -e GAME_MULTI_ACTIVE=1
             netrunner-native:ci)
-          # Preview must roll back, and a public writer must refuse this
-          # incomplete transfer. A crash or a timeout cannot pass this test.
-          status=0
-          guard=$(timeout -k 5 45 docker run --name game-smoke-a --rm "${runtime[@]}" 2>&1) || status=$?
-          if [[ $status != 1 || "$guard" != *"Pending TypeScript games."* || "$guard" == *"Netrunner • http://"* ]]; then
-            echo 'Expected public startup to reject pending TypeScript games after preview.' >&2
-            exit 1
-          fi
-          unset guard
-          offline --import-active
-          offline --check-saves
-          offline --check-legacy
+          # Preview rolls back. Only the authenticated guest reconnect
+          # should transfer the saved decision.
+          native_count() {
+            docker exec game-db psql -U postgres -d game -Atc 'SELECT count(*) FROM native_matches'
+          }
+          test "$(native_count)" = 0
           for name in game-smoke-a game-smoke-b; do
             docker run -d --name "$name" "${runtime[@]}" >/dev/null
           done
           printf '%s' "$legacy" | probe game-smoke-a transferred
           unset legacy
+          test "$(native_count)" = 1
           probe game-smoke-a start | probe game-smoke-b resume
           check_leases
           init_native game
           check_leases
+          docker rm -fv game-smoke-a game-smoke-b >/dev/null
+          offline --check-saves
+          offline --check-legacy
+          offline --import-active
 
       - name: Pass media checksums and generated files to the deployment runner
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only

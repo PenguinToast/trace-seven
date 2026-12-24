@@ -17,6 +17,7 @@ use trace7_heist::{Attempt, Job, setup::Deal};
 pub(super) const RETIRED: &str = "This heist used earlier rules and cannot resume. To end it, open Match or Menu and choose Concede.";
 
 mod brief;
+mod latest;
 
 pub(in crate::native) struct Opening {
     pub attempt: Attempt,
@@ -105,12 +106,7 @@ impl Match {
     }
 
     fn ended(&self, attempt: &Attempt) -> bool {
-        self.winner.is_some()
-            && (attempt.route.job == Job::Hq
-                || matches!(
-                    self.win_condition.as_deref(),
-                    Some("flatline" | "concession")
-                ))
+        self.winner.is_some() && ended(attempt.route.job == Job::Hq, self.win_condition.as_deref())
     }
 
     pub(super) fn open_heist(&mut self, opening: Opening) -> Result<super::ManualMatch> {
@@ -221,29 +217,8 @@ impl Match {
     }
 }
 
-async fn latest(tx: &Transaction<'_>, owner: &str) -> Result<Option<Match>> {
-    Span::LOCK.run(tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':native-heist:' || $1,0))",&[&owner])).await.map_err(database)?;
-    let row = Span::LOCK
-        .run(tx.query_opt(
-            "SELECT data FROM native_matches WHERE owners @> ARRAY[$1::text]
-         AND (data ? 'heistSeed' OR data ? 'heistResult') AND data#>>'{seats,runner,owner}'=$1
-         AND COALESCE((data->>'guestExpiresAt')::bigint > $2,true)
-         ORDER BY (data->>'at')::bigint DESC,id DESC LIMIT 1 FOR UPDATE",
-            &[&owner, &(now() as i64)],
-        ))
-        .await
-        .map_err(database)?;
-    let Some(row) = row else { return Ok(None) };
-    let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
-    if m.owner(Side::Corp) != "AI" || !m.option("room").is_null() || m.seat(owner)? != Side::Runner
-    {
-        return Err(INVALID.into());
-    }
-    m.check_result()?;
-    if m.option("heistResult").is_null() {
-        m.private_deal()?;
-    }
-    Ok(Some(m))
+fn ended(hq: bool, condition: Option<&str>) -> bool {
+    hq || matches!(condition, Some("flatline" | "concession"))
 }
 
 pub(super) async fn abandon_expired(
@@ -252,26 +227,23 @@ pub(super) async fn abandon_expired(
     id: &str,
     p: &Value,
 ) -> Result<bool> {
-    let mut m = latest(tx, owner)
+    let latest = latest::lock(tx, owner, Some(id))
         .await?
         .filter(|m| m.id == id)
         .ok_or("This is no longer your current heist.")?;
-    if p["branch"] != m.branch
+    if p["branch"] != latest.branch
         || !p["revision"]
             .as_i64()
-            .is_some_and(|n| (0..=i64::from(m.revision)).contains(&n))
+            .is_some_and(|n| (0..=i64::from(latest.revision)).contains(&n))
     {
         return Err(STALE.into());
     }
-    if m.open_expired(now()) {
-        m.check_recording()?;
-    }
-    if m.abandoned() {
+    if latest.abandoned || latest.ended {
         return Err("This heist has already ended.".into());
     }
-    if m.winner.is_some() && m.ended(&m.attempt(tx).await?) {
-        return Err("This heist has already ended.".into());
-    }
+    let Some(mut m) = latest.abandon(tx, owner).await? else {
+        return Ok(true);
+    };
     if !m.replay_expired(now()) {
         return Ok(false);
     }
@@ -292,10 +264,7 @@ fn optional<T: DeserializeOwned>(p: &Value, key: &str, message: &str) -> Result<
         .transpose()
 }
 
-fn next(m: &Match, prev: Attempt, p: &Value) -> Result<Attempt> {
-    if m.option("heistAbandoned") == true || m.winner.is_none() || m.ended(&prev) {
-        return Err("This job cannot advance.".into());
-    }
+fn next(won: bool, prev: Attempt, p: &Value) -> Result<Attempt> {
     if p.get("runner").is_some() || p.get("corp").is_some() {
         return Err("Identities stay fixed for a heist.".into());
     }
@@ -313,7 +282,7 @@ fn next(m: &Match, prev: Attempt, p: &Value) -> Result<Attempt> {
     }
     let reward = optional(p, "reward", "Choose a reward from this job.")?;
     let job = optional(p, "job", "Choose a reachable site.")?;
-    let mut h = prev.advance(m.winner == Some(Side::Runner.into()), job, reward)?;
+    let mut h = prev.advance(won, job, reward)?;
     if let Some(id) = optional(
         p,
         "lead",
@@ -359,30 +328,25 @@ pub(in crate::native) async fn prepare(
     {
         return Err("Sideboard contacts and kits come from your collection.".into());
     }
-    let last = latest(tx, owner).await?;
+    let last = latest::lock(tx, owner, None).await?;
     let at = last
         .as_ref()
         .map_or_else(now, |m| now().max(m.at.saturating_add(1)));
-    let previous = if let Some(m) = last.as_ref() {
-        Some((m, m.attempt(tx).await?))
-    } else {
-        None
-    };
     let (attempt, private) = if let Some(id) = p.get("previous") {
-        let (m, prev) = previous
-            .filter(|(m, _)| m.id == *id)
+        let m = last
+            .filter(|m| m.id == *id)
             .ok_or("Open the latest job to continue this heist.")?;
-        (next(m, prev, p)?, m.private_deal()?.to_owned())
+        let (won, prev, private) = m.continuation()?;
+        (next(won, prev, p)?, private)
     } else {
         let private = random::<32>()?;
-        let last_corp = previous.as_ref().map(|(_, h)| h.opponent.corp);
+        let last_corp = last.as_ref().and_then(|m| m.corp);
         let h = account::heist::entry(p, last_corp, &private)?;
-        if let Some((m, prev)) = previous {
-            let old = prev.route.attempt;
-            let allowed = if m.abandoned() {
-                h.route.attempt >= old
+        if let Some(m) = last {
+            let allowed = if m.abandoned {
+                h.route.attempt >= m.number
             } else {
-                m.ended(&prev) && h.route.attempt > old
+                m.ended && h.route.attempt > m.number
             };
             if !allowed {
                 return Err("Finish your current heist first.".into());

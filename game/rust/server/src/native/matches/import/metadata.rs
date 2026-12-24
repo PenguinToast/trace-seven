@@ -5,6 +5,7 @@
 use super::super::{Score, puzzles};
 use super::{ManualMatch, Match, Result, SIDES, Side, UNSUPPORTED};
 pub(super) use puzzle::Puzzle;
+pub(in crate::native::matches) use raid::{restore as restore_heist, retired as retired_heist};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 use trace7_live::manual::{Pair, RegisteredDeck};

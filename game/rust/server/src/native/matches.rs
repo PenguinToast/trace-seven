@@ -71,7 +71,7 @@ const STALE: &str = "The board changed. Select the action again.";
 const INVALID: &str = "That action is unavailable";
 const ARCHIVE: &str = "Unable to read this recording.";
 const DAY: u64 = 86_400_000;
-const REOPEN: u64 = 30 * 60_000;
+pub(in crate::native) const REOPEN: u64 = 30 * 60_000;
 type Result<T> = std::result::Result<T, String>;
 
 pub(super) fn random<const N: usize>() -> Result<String> {
@@ -585,10 +585,7 @@ pub(super) async fn handle(
     if matches!(op, "replayLink" | "setReplayLink" | "linkedReplay") {
         return links::handle(tx, identity, op, p).await;
     }
-    let id = p["match"]
-        .as_str()
-        .filter(|id| id.len() <= 80)
-        .ok_or(UNAVAILABLE)?;
+    let id = requested_id(p)?;
     let read = matches!(
         op,
         "watch" | "history" | "replay" | "log" | "puzzleSolution" | "matchTotals"
@@ -599,12 +596,49 @@ pub(super) async fn handle(
             ..Update::default()
         });
     }
-    let Some(mut m) = Match::find(tx, id, &identity.owner, !read).await? else {
+    let Some(m) = Match::find(tx, id, &identity.owner, !read).await? else {
         if matches!(op, "watch" | "history" | "replay" | "log") {
             return legacy::for_player(tx, identity, op, p).await.map(reply);
         }
         return Err(UNAVAILABLE.into());
     };
+    play(tx, identity, op, p, m).await
+}
+
+pub(super) fn requested_id(p: &Value) -> Result<&str> {
+    p["match"]
+        .as_str()
+        .filter(|id| id.len() <= 80)
+        .ok_or_else(|| UNAVAILABLE.into())
+}
+
+/// None requests a write transaction outside this read-only snapshot.
+/// Only an authorized, live source can take that path.
+pub(super) async fn watch(
+    tx: &Transaction<'_>,
+    who: &Identity,
+    p: &Value,
+) -> Result<Option<Update>> {
+    let id = requested_id(p)?;
+    if let Some(m) = Match::find(tx, id, &who.owner, false).await? {
+        return play(tx, who, "watch", p, m).await.map(Some);
+    }
+    if import::candidate(tx, &who.owner, id).await? {
+        return Ok(None);
+    }
+    legacy::for_player(tx, who, "watch", p)
+        .await
+        .map(reply)
+        .map(Some)
+}
+
+async fn play(
+    tx: &Transaction<'_>,
+    identity: &Identity,
+    op: &str,
+    p: &Value,
+    mut m: Match,
+) -> Result<Update> {
     let player = delivery::Player::authenticate(&m, identity)?;
     let side = player.seat();
     if op == "matchTotals" {

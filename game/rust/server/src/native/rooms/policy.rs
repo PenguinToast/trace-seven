@@ -119,6 +119,12 @@ impl Policy {
                 return Err(message.into());
             }
         }
+
+        Ok(self.required_consent())
+    }
+
+    /// A saved vote applies only to this exact disclosure policy.
+    pub(super) fn required_consent(&self) -> Option<String> {
         let viewing = if self.public_full_info {
             "lobbyFull"
         } else if self.watch_invite.is_some() {
@@ -147,7 +153,7 @@ impl Policy {
         if self.live_pointers == Some(true) {
             value = format!("livePointers:{value}");
         }
-        Ok((value != "off").then_some(value))
+        (value != "off").then_some(value)
     }
 
     pub(super) fn match_options(&self, room: &str) -> Result<Value> {

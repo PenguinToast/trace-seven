@@ -185,9 +185,14 @@ async fn expire_latest(mut db: Client) {
 
 async fn latest_match(db: &mut Client) -> Match {
     let tx = db.transaction().await.unwrap();
-    let m = super::super::latest(&tx, OWNER).await.unwrap().unwrap();
+    let m = super::super::latest::lock(&tx, OWNER, None)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_native()
+        .unwrap();
     tx.commit().await.unwrap();
-    m
+    *m
 }
 
 #[tokio::test]
@@ -258,6 +263,122 @@ async fn abandoning_a_won_job_preserves_the_view_and_attempt_order_across_clock_
             "Finish your current heist",
         )
         .await;
+    })
+    .await;
+}
+
+async fn recorded_prep(db: &Client) -> (Value, Value) {
+    registered(db).await;
+    let key = "recorded-deal";
+    let raid = account::heist::entry(&intro(), None, key).unwrap();
+    let reward = raid.route.current().unwrap().loot.name();
+    let saved = json!({
+        "id":"original","at":1,"revision":5,"branch":1,"winner":"runner",
+        "winCondition":"jobComplete","heistSeed":key,"heist":brief::project(&raid,true),
+        "replayExpired":true,
+        "seats":{"corp":{"owner":"AI"},"runner":{"owner":OWNER,"account":true}}
+    });
+    db.execute(
+        "INSERT INTO matches(id,c,r,data) VALUES('original','AI',$1,$2)",
+        &[&OWNER, &saved.to_string()],
+    )
+    .await
+    .unwrap();
+    (
+        saved,
+        json!({"previous":"original","reward":reward,"job":"lab"}),
+    )
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn legacy_heist_prep_can_continue_only_once_without_copying_a_finished_game() {
+    testdb::isolated(|mut db| async move {
+        let (saved, request) = recorded_prep(&db).await;
+        reject(&mut db, OWNER, &intro(), json!({}), "Finish your current").await;
+        reject(&mut db, "other", &request, json!({}), "latest job").await;
+        let next = start(&mut db, OWNER, request.clone()).await.unwrap();
+        let stage = Stage::read(&mut db, OWNER, &next).await;
+        assert_eq!(stage.m.private_deal().unwrap(), saved["heistSeed"]);
+        assert_eq!(stage.attempt().route.stage, 2);
+        reject(&mut db, OWNER, &request, json!({}), "latest job").await;
+        let unchanged = db.query_one(
+            "SELECT data::jsonb=$1 AND NOT EXISTS(SELECT FROM native_matches WHERE id='original')
+             FROM matches WHERE id='original'",
+            &[&saved],
+        ).await.unwrap();
+        assert!(unchanged.get::<_, bool>(0));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn legacy_heist_abandonment_only_changes_progress_for_the_latest_owned_prep() {
+    testdb::isolated(|mut db| async move {
+        let (saved, request) = recorded_prep(&db).await;
+        let p = json!({"match":"original","revision":5,"branch":1});
+        denied(&mut db, "other", "abandonHeist", p.clone(), "current heist").await;
+        denied(
+            &mut db,
+            OWNER,
+            "abandonHeist",
+            with(p.clone(), json!({"branch":0})),
+            "board changed",
+        )
+        .await;
+        command(&mut db, OWNER, "abandonHeist", p.clone())
+            .await
+            .unwrap();
+        denied(&mut db, OWNER, "abandonHeist", p, "already ended").await;
+        reject(&mut db, OWNER, &request, json!({}), "cannot advance").await;
+        let intact = db
+            .query_one(
+                "SELECT data::jsonb - 'heistAbandoned'=$1 AND data::json->>'heistAbandoned'='true'
+                AND summary IS NOT DISTINCT FROM match_summary_for(id,c,r,$2)
+                AND NOT EXISTS(SELECT FROM native_matches WHERE id='original')
+             FROM matches WHERE id='original'",
+                &[&saved, &saved.to_string()],
+            )
+            .await
+            .unwrap();
+        assert!(intact.get::<_, bool>(0));
+        start(&mut db, OWNER, intro()).await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn legacy_heist_retired_edition_allows_explicit_abandonment_without_redealing() {
+    testdb::isolated(|mut db| async move {
+        let (mut saved, _) = recorded_prep(&db).await;
+        for key in ["winner", "winCondition", "replayExpired"] {
+            saved.as_object_mut().unwrap().remove(key);
+        }
+        saved["heist"]["edition"] = json!(11);
+        db.execute(
+            "UPDATE matches SET data=$1 WHERE id='original'",
+            &[&saved.to_string()],
+        )
+        .await
+        .unwrap();
+        let p = json!({"match":"original","revision":5,"branch":1});
+        denied(&mut db, "other", "abandonHeist", p.clone(), "current heist").await;
+        reject(&mut db, OWNER, &intro(), json!({}), "Finish your current").await;
+        command(&mut db, OWNER, "abandonHeist", p).await.unwrap();
+        let row = db
+            .query_one(
+                "SELECT data::jsonb, NOT EXISTS(SELECT FROM native_matches WHERE id='original')
+            FROM matches WHERE id='original'",
+                &[],
+            )
+            .await
+            .unwrap();
+        saved["heistAbandoned"] = true.into();
+        assert_eq!(row.get::<_, Value>(0), saved);
+        assert!(row.get::<_, bool>(1));
+        start(&mut db, OWNER, intro()).await.unwrap();
     })
     .await;
 }

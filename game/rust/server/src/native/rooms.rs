@@ -27,7 +27,7 @@ pub(super) type Seats = BTreeMap<Side, Seat>;
 pub use directory::lobby;
 pub(in crate::native) use directory::read_lobby;
 use directory::{refresh, rewards};
-pub(in crate::native) use import::import_room;
+pub(in crate::native) use import::{INVALID as INVALID_IMPORT, import_room, import_waiting};
 use policy::Policy;
 pub(in crate::native) use profile::resolve_links;
 pub(in crate::native) use result::close_viewing;

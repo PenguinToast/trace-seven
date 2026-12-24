@@ -74,6 +74,32 @@ fn owner_login_rejected_before_any_schema_changes() {
     });
 }
 
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn a_missing_bootstrap_log_is_installed_on_v26_but_never_reset_on_restore() {
+    isolated(|config| async move {
+        let db = installed(&config).await?;
+        db.batch_execute("DROP TABLE native_bootstrap").await?;
+        // Losing this marker could resurrect a room that has already closed.
+        rejected(
+            upgrade(&config).await,
+            "Restore the missing native bootstrap",
+        );
+        assert!(!exists(&db, "native_bootstrap").await?);
+
+        db.batch_execute("DELETE FROM netrunner_migrations WHERE version=27")
+            .await?;
+        rejected(verify_fixture(&db).await, "trace7-init");
+        upgrade(&config).await?;
+        db.execute("INSERT INTO native_bootstrap VALUES ('rooms')", &[])
+            .await?;
+        upgrade(&config).await?;
+        db.query_one("SELECT 1 FROM native_bootstrap WHERE task='rooms'", &[])
+            .await?;
+        verify_fixture(&db).await
+    });
+}
+
 // tests/server/initialize.test.ts:200
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
@@ -297,7 +323,10 @@ fn a_version_one_writer_can_still_insert_receipts_and_keep_its_exclusive_lease()
              CREATE TABLE netrunner_migrations(version int PRIMARY KEY,minimum_runtime int,checksum text);
              INSERT INTO netrunner_migrations VALUES (1,1,'6cd2e72cc0c488893e96c31996bccd2fba12caeee404c473fd9a368bc3a8d174');
              SELECT pg_advisory_lock(hashtext('netrunner'),hashtext(current_schema()))").await?;
-        let peer = installed(&config).await?;
+        // Earlier online upgrades stay usable. The final native writer
+        // transition waits until this exclusive legacy writer drains.
+        rejected(upgrade(&config).await, "Stop the active");
+        let peer = primary(&config, None).await?;
         db.batch_execute("INSERT INTO receipts VALUES ('player','during','hash','{}')")
             .await?;
         assert_eq!(
@@ -319,7 +348,9 @@ fn a_version_one_writer_can_still_insert_receipts_and_keep_its_exclusive_lease()
             .get::<_, i32>(0),
             1
         );
-        Ok(())
+        db.batch_execute("SELECT pg_advisory_unlock_all()").await?;
+        upgrade(&config).await?;
+        verify_fixture(&peer).await
     });
 }
 
@@ -403,8 +434,10 @@ fn a_serving_replica_can_keep_its_lease_while_the_catalog_is_published_once() {
                   SELECT pg_advisory_lock_shared(hashtext('netrunner'),hashtext(current_schema()))",
         )
         .await?;
-        upgrade(&config).await?;
-        verify_fixture(&db).await?;
+        // The catalog commits before the v27 writer transition, which
+        // cannot proceed while the legacy replica holds its shared lease.
+        rejected(upgrade(&config).await, "Stop the active");
+        rejected(verify_fixture(&db).await, "trace7-init");
         let mut library: Vec<serde_json::Value> =
             serde_json::from_str(include_str!("../../../../../puzzles/catalog.json")).unwrap();
         library.extend(
@@ -421,7 +454,9 @@ fn a_serving_replica_can_keep_its_lease_while_the_catalog_is_published_once() {
             &[&library[0], &library[0]["id"].as_str().unwrap()],
         )
         .await?;
+        db.batch_execute("SELECT pg_advisory_unlock_all()").await?;
         upgrade(&config).await?;
+        verify_fixture(&db).await?;
         assert_eq!(catalog(&db).await?, library);
         Ok(())
     });
@@ -501,7 +536,7 @@ fn a_cancelled_backfill_resumes_at_its_first_uncommitted_batch_without_blocking_
         )
         .await?;
         sql_error(worker.await.unwrap(), "57014");
-        rejected(verify_fixture(&db).await, "summary migration");
+        rejected(verify_fixture(&db).await, "trace7-init");
         let partial = snapshot(&db).await?;
         assert_eq!(partial.len(), 65);
         assert_eq!(partial[64].2, 9);

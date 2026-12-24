@@ -1,5 +1,5 @@
 //! Verify the complete path from a TypeScript opening to its saved head.
-//! Conversion never rewrites the source. The offline transaction publishes
+//! Conversion never rewrites the source. A single transaction publishes
 //! the room, match and authenticated native history together.
 use super::{
     ARCHIVE, ManualMatch, Match, Result, SIDES, Side, now,
@@ -15,11 +15,39 @@ mod cli;
 mod memory;
 mod metadata;
 mod recover;
+mod resume;
 mod rewards;
 mod timing;
-pub(crate) use cli::{import_cli, require_cutover};
+pub(crate) use cli::import_cli;
+pub(super) use metadata::{restore_heist, retired_heist};
+pub(super) use resume::candidate;
+pub(in crate::native) use resume::{bootstrap, resume_owned};
+
+pub(in crate::native) const LIVE: &str = "NOT (m.summary).finished AND NOT (m.summary).pruned
+    AND coalesce((m.summary).guest_expires > $1, true)
+    AND coalesce((m.summary).open_expires > $1, true)
+    AND coalesce((m.summary).replay_expires > $1, true)
+    AND (m.data::json->>'heistAbandoned') IS DISTINCT FROM 'true'";
+pub(in crate::native) const COPIED: &str = "EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)";
 
 const UNSUPPORTED: &str = "Unsupported legacy position";
+
+/// Only known recording problems may fall back to the archived board.
+/// Keep unknown failures fatal and database contents out of diagnostics.
+pub(in crate::native) fn blocked_reason(error: &str) -> Option<&str> {
+    match error {
+        ARCHIVE => Some("invalid-recording"),
+        UNSUPPORTED | rooms::INVALID_IMPORT => Some("unsupported"),
+        _ => error
+            .strip_prefix(UNSUPPORTED)?
+            .strip_prefix(": ")
+            .filter(|s| (1..=64).contains(&s.len()))
+            .filter(|s| {
+                s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || matches!(b, b'-' | b' '))
+            }),
+    }
+}
 
 struct Step {
     rev: i32,
@@ -132,9 +160,7 @@ async fn prepare(tx: &Transaction<'_>, id: &str, write: bool) -> Result<(Match, 
     metadata::prepare(tx, &mut m, &revisions).await?;
     rewards::import(&mut m, &saved, &revisions)?;
     if metadata::is_room(&m) {
-        rooms::import_room(tx, &saved, write)
-            .await
-            .map_err(|_| UNSUPPORTED)?;
+        rooms::import_room(tx, &saved, write).await?;
     }
     tokio::task::spawn_blocking(move || verify(m, saved, rows))
         .await
@@ -146,7 +172,11 @@ async fn validate(tx: &Transaction<'_>, id: &str) -> Result<()> {
 }
 
 async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
-    let (mut m, steps) = prepare(tx, id, true).await?;
+    let (m, steps) = prepare(tx, id, true).await?;
+    publish(tx, m, steps).await
+}
+
+async fn publish(tx: &Transaction<'_>, mut m: Match, steps: Vec<Step>) -> Result<()> {
     if m.is_heist() {
         m.bind_imported_heist()?;
     }

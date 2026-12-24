@@ -258,6 +258,9 @@ pub(super) fn branch(m: &Match, history: &MatchHistory) -> Check<Vec<Step>> {
     let first = positions.next().ok_or("opening")?;
     let opening = Checkpoint::load(first).map_err(|_| "checkpoint")?;
     let pool = trace7_live::manual::import::catalog(opening.root, published).map_err(|_| "pool")?;
+    if m.is_heist() && metadata::retired_heist(m.option("heist")) {
+        return Err("retired heist edition");
+    }
     let mut game = metadata::open(m, pool).map_err(|_| "setup")?;
     let scope = game.trusted_game().pool_scope().map_err(|_| "pool")?;
     let [corp, runner] = SIDES.map(|side| m.deck(side).cards.as_ref());

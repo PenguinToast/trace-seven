@@ -11,7 +11,18 @@ use trace7_heist::{
     setup::{Central, Intel},
 };
 
-fn restore(h: &Value) -> Result<Attempt> {
+/// Missing editions predate the first numbered Heist. Unknown future or
+/// malformed editions must not silently unlock a replacement attempt.
+pub(in crate::native::matches) fn retired(h: &Value) -> bool {
+    h.is_object()
+        && h.get("edition").is_none_or(|value| {
+            value
+                .as_u64()
+                .is_some_and(|n| (1..u64::from(EDITION)).contains(&n))
+        })
+}
+
+pub(in crate::native::matches) fn restore(h: &Value) -> Result<Attempt> {
     if h["edition"] != EDITION {
         return Err(UNSUPPORTED.into());
     }

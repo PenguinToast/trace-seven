@@ -66,6 +66,14 @@ const NATIVE_COLUMNS: &str = "
         ('native_steps','id','text',1), ('native_steps','rev','integer',2),
         ('native_steps','parent','integer',0), ('native_steps','frame','bytea',0),
         ('native_rooms','id','text',1), ('native_rooms','data','jsonb',0)";
+const BOOTSTRAP_COLUMNS: &str = "('native_bootstrap','task','text',1)";
+
+#[derive(PartialEq, Eq)]
+enum NativeStore {
+    Absent,
+    TablesOnly,
+    Ready,
+}
 
 // Only an empty database or a complete, persistent store is safe to migrate.
 // CREATE IF NOT EXISTS alone would silently replace one half of a restore.
@@ -109,17 +117,19 @@ pub(super) async fn lease(db: &Client, replica: bool) -> Setup<()> {
     Ok(())
 }
 
-/// Loopback testing may start both processes against the same brand-new
-/// standalone schema. Only its first opener installs it. Hold the writer
-/// lease until the shared lease is acquired, even during that first boot.
+/// Local replicas can start concurrently. Only the first process installs
+/// or upgrades a standalone schema, retaining the exclusive lease until
+/// its shared lease is acquired.
 pub(super) async fn local_replica(db: &mut Client) -> Setup<()> {
     pin(db).await?;
     db.batch_execute(
         "SELECT pg_advisory_lock(hashtextextended('native-bootstrap:' || current_schema(), 0))",
     )
     .await?;
+    // A standalone v26 store needs one exclusive upgrade, just like a fresh
+    // install. Managed stores always require trace7-init for schema changes.
     let installed =
-        exists(db, "netrunner_migrations").await? || exists(db, "native_matches").await?;
+        exists(db, "netrunner_migrations").await? || exists(db, "native_bootstrap").await?;
     bootstrap(db, false, installed).await?;
     if !installed {
         lease(db, true).await?;
@@ -154,24 +164,34 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
         upgrade_summaries(db, None).await?;
     }
     verify_storage(db).await?;
-    if !native {
+    if native != NativeStore::Ready {
         if replica || managed {
             return Err(Message(PERMISSIONS));
         }
-        db.batch_execute(sql::NATIVE).await?;
-        if !store_exists(db, NATIVE_COLUMNS).await? {
+        let tx = db.transaction().await?;
+        if native == NativeStore::Absent {
+            tx.batch_execute(sql::NATIVE).await?;
+        }
+        tx.batch_execute(sql::NATIVE_BOOTSTRAP).await?;
+        if inspect(&tx, true).await? != NativeStore::Ready {
             return Err(Message(PERMISSIONS));
         }
-        verify_native(db).await?;
+        tx.commit().await?;
     }
     Ok(())
 }
 
 // Reject an incomplete restore before running *any* DDL or generating a key.
 // A ledger predating version 24 can legitimately predate the signing table.
-async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<bool> {
+async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeStore> {
     let legacy = store_exists(db, LEGACY_COLUMNS).await?;
     let matches = store_exists(db, NATIVE_COLUMNS).await?;
+    let tasks = store_exists(db, BOOTSTRAP_COLUMNS).await?;
+    if tasks && !matches {
+        return Err(Message(
+            "Restore native games and bootstrap tasks together.",
+        ));
+    }
     if (matches || requires_key) && !legacy {
         return Err(Message(
             "Restore native matches, steps and choice signing together.",
@@ -190,7 +210,13 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<bool> {
     if legacy {
         summaries(db).await?;
     }
-    Ok(matches)
+    Ok(if tasks {
+        NativeStore::Ready
+    } else if matches {
+        NativeStore::TablesOnly
+    } else {
+        NativeStore::Absent
+    })
 }
 
 async fn install(db: &Transaction<'_>) -> Setup<()> {

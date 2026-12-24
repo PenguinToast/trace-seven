@@ -41,7 +41,7 @@ impl Admission {
             &std::sync::Arc<super::metrics::Metrics>,
         >,
     ) -> Result<Option<Slot<'_>>, AcquireError> {
-        if !crate::app::ARCHIVE.contains(&op) {
+        if op != "resume" && !crate::app::ARCHIVE.contains(&op) {
             return Ok(None);
         }
         #[cfg(feature = "native-metrics")]
