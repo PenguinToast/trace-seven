@@ -136,6 +136,7 @@ def audit_summary(games, mode):
     stops = dict(retries=0, streaks=0, longest_streak=0)
     repeats = dict(same_turn=0, later_turn=0, streaks=0, longest_streak=0)
     optional = {}
+    roots = {}
     for game in games:
         row = game[mode]
         if "audit" not in row:
@@ -149,6 +150,12 @@ def audit_summary(games, mode):
         rewards = board["rewards"]
         totals["income_comparisons"] += rewards["comparisons"]
         income.update(hit["alternative"] for hit in rewards["better_income"])
+        for key, hit in rewards.get("roots", {}).items():
+            count = roots.setdefault(key, dict(offered=0, chosen=0, rezzed=0))
+            for field in ("offered", "chosen", "rezzed"):
+                count[field] += hit[field]
+            if hit["first_offer"] is not None:
+                count.setdefault("first_offer", dict(seed=game["seed"], step=hit["first_offer"]))
         for hit in rewards["remote_returns"]:
             repeats["same_turn" if hit["same_turn"] else "later_turn"] += 1
             # A maximal streak of consecutive basic runs ending in leave
@@ -181,6 +188,8 @@ def audit_summary(games, mode):
             tools[stalls["witness"]["tool"]] += 1
     return dict(**totals, empty_targets=empty, better_income=income, routes=tools,
                 remote_returns=repeats, repeated_stops=stops, optional=optional,
+                roots=roots, never_rezzed={key: hit for key, hit in roots.items()
+                                           if hit["offered"] >= 4 and not hit["rezzed"]},
                 always_declined={key: count for key, count in no.most_common()
                                  if count >= 4 and not yes[key]})
 

@@ -196,10 +196,7 @@ fn bioroid_breaks_and_an_approach_toll_compete_for_the_steal_click() {
     v.runner.deck = 8;
     v.servers.push(Server {
         id: "remote1".into(),
-        ice: vec![Seen {
-            rezzed: true,
-            ..card("bran_1_0", "ice")
-        }],
+        ice: vec![rezzed_ice("bran_1_0", "ice")],
         root: vec![Seen {
             rezzed: true,
             ..card("manegarm_skunkworks", "gate")
@@ -690,8 +687,7 @@ fn a_staged_ambush_only_shows_counters_an_unscored_agenda_could_need() {
     v.runner.points = 6;
     v.corp.credits = 12;
     v.corp.deck = 9;
-    let mut ice = card("palisade", "wall");
-    ice.rezzed = true;
+    let ice = rezzed_ice("palisade", "wall");
     v.servers.push(Server {
         id: "remote1".into(),
         ice: vec![ice],
@@ -1170,10 +1166,7 @@ fn spare_ice_guards_an_agenda_in_archives_or_an_open_income_run() {
             ice: if name == "archives" {
                 vec![]
             } else {
-                vec![Seen {
-                    rezzed: true,
-                    ..card("palisade", name)
-                }]
+                vec![rezzed_ice("palisade", name)]
             },
             ..Default::default()
         });
@@ -1569,10 +1562,7 @@ fn the_first_advance_refund_is_funded_upfront_and_counted_once_across_turns() {
     assert!(commits(&mut v, 1, 0, 2));
     v.runner.points = v.runner.goal - 3;
     assert!(commits(&mut v, 0, 2, 3));
-    v.servers[1].ice.push(Seen {
-        rezzed: true,
-        ..card("palisade", "hq")
-    });
+    v.servers[1].ice.push(rezzed_ice("palisade", "hq"));
     assert!(!commits(&mut v, 0, 2, 3));
 }
 
@@ -1659,10 +1649,7 @@ fn a_long_score_can_split_hq_only_when_funded_and_harder_to_reach() {
     v.runner.credits = 5;
     assert!(!commits(&v, 0));
     v.runner.credits = 3;
-    v.servers[1].ice.push(Seen {
-        rezzed: true,
-        ..card("palisade", "hq")
-    });
+    v.servers[1].ice.push(rezzed_ice("palisade", "hq"));
     assert!(!commits(&v, 0));
     v.servers[1].ice.clear();
     assert!(commits(&v, 0));
@@ -1684,10 +1671,7 @@ fn purge_a_cheap_winning_breach_before_installing_another_layer() {
     v.hand.push(card("bran_1_0", "ice"));
     v.servers.push(Server {
         id: "rd".into(),
-        ice: vec![Seen {
-            rezzed: true,
-            ..card("tithe", "inside")
-        }],
+        ice: vec![rezzed_ice("tithe", "inside")],
         ..Default::default()
     });
     v.offers = vec![
@@ -1809,10 +1793,7 @@ fn a_funded_inner_stop_is_kept_when_an_outer_tag_would_exhaust_the_budget() {
         id: "remote1".into(),
         ice: vec![
             card("bran_1_0", "inside"),
-            Seen {
-                rezzed: true,
-                ..card("diviner", "middle")
-            },
+            rezzed_ice("diviner", "middle"),
             card("funhouse", "outside"),
         ],
         ..Default::default()
@@ -1869,10 +1850,7 @@ fn plain_damage_no_longer_defends_a_winning_steal_when_the_runner_can_draw_enoug
     v.corp.deck = 12;
     v.servers.push(Server {
         id: "remote1".into(),
-        ice: vec![Seen {
-            rezzed: true,
-            ..card("karuna", "wall")
-        }],
+        ice: vec![rezzed_ice("karuna", "wall")],
         ..Default::default()
     });
     let memory = Memory::default();
@@ -1896,10 +1874,7 @@ fn a_previous_theft_discourages_reusing_only_that_remote_while_time_allows() {
     v.runner.credits = 4;
     v.runner.points = 1;
     v.hand.push(card("project_ingatan", "agenda"));
-    let wall = Seen {
-        rezzed: true,
-        ..card("bran_1_0", "wall")
-    };
+    let wall = rezzed_ice("bran_1_0", "wall");
     v.servers.push(Server {
         id: "remote2".into(),
         ice: vec![wall],
@@ -1928,10 +1903,7 @@ fn a_previous_theft_discourages_reusing_only_that_remote_while_time_allows() {
         ..Default::default()
     });
     assert!(!avoid(&v));
-    v.servers[1].ice.push(Seen {
-        rezzed: true,
-        ..card("palisade", "hq-wall")
-    });
+    v.servers[1].ice.push(rezzed_ice("palisade", "hq-wall"));
     assert!(avoid(&v));
     v.corp.deck = 4;
     assert!(!avoid(&v));

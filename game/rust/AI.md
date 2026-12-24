@@ -600,6 +600,13 @@ one-based decision number to locate a finding.
   just after launch and final hit. It identifies the source only if the
   same ice copy was already rezzed there. Look for usable draw clicks,
   damage on passing and safe exits before assuming the loss was forced.
+* `roots` counts offered and chosen asset and upgrade rezzes once per
+  physical handle per game. Completed rezzes come from rules events,
+  including effects without a separate rez menu. `never_rezzed` flags
+  prints with four or more offers and no completed rez. This local
+  diagnostic includes installed prints visible only to the Corp.
+  Inspect the first offered step for timing, funding and relevant
+  targets before assuming a missed payoff.
 * `optional` counts menus with an explicit decline, skip, unlabelled No
   or empty batch submission and at least one other choice. Each arm reports
   both counts and the first seed and step for each outcome. A key gives the

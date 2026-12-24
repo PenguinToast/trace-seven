@@ -8,6 +8,7 @@ mod exchange;
 pub(crate) use exchange::swaps_scores;
 mod ambush;
 mod assets;
+pub(crate) use assets::public_transfer;
 mod attrition;
 mod bluff;
 pub(crate) use bluff::Bluff;

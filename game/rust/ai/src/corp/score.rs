@@ -906,7 +906,7 @@ impl Seat<'_> {
             let Some(d) = rules(p) else { continue };
             if p.rezzed
                 && p.counters.advancement > 0
-                && printed(target).is_some_and(|face| face.has_subtype("public"))
+                && target.print().is_some_and(assets::public_recipient)
                 && let Some(amount) = assets::public_transfer(d)
                 && let Some(price) = d.abilities.iter().find_map(|a| match a.cost {
                     Cost::Pay(n) => Some(i64::from(n)),

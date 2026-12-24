@@ -213,6 +213,21 @@ impl Seat<'_> {
             // Removing an installed start-of-turn threat can save grip
             // on several turns. The same bid applies on the route and on access.
             300
+        } else if self.level == ARCHITECT
+            && site
+            && accessed.rezzed
+            && !accessed.suppressed
+            && let Some(id) = accessed.print()
+            && crate::income::countdown(id).is_some()
+        {
+            // The final counter makes this the last turn to deny the payoff.
+            if !self.clock_pays(id, accessed.counters.power) {
+                0
+            } else if accessed.counters.power <= 1 {
+                240
+            } else {
+                160
+            }
         } else if site && hints.iter().any(|h| matches!(h, Hint::AccessOnly)) {
             0
         } else if hints.iter().any(|h| matches!(h, Hint::TrashPriority))

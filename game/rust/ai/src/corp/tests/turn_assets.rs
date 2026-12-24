@@ -497,3 +497,55 @@ fn cap_grip_recovery_before_runner_draws_under_active_pressure() {
         assert_eq!(t.piece(cap).rezzed, pressure);
     }
 }
+
+#[test]
+fn start_the_countdown_in_time_for_a_point_or_damage() {
+    for (id, point) in [("public_support", true), ("urban_renewal", false)] {
+        let mut t = Office::standard();
+        let source = t.put(id, "new");
+        for _ in 0..5 {
+            t.add("sure_gamble");
+        }
+        start(&mut t);
+        assert_eq!(t.piece(source).power, 2);
+        for _ in 0..2 {
+            t.next_turn();
+            start(&mut t);
+        }
+        if point {
+            assert!(t.scored(source));
+            assert_eq!(t.game.corp.points, 1);
+        } else {
+            assert_eq!(t.game.runner.hand.len(), 1);
+        }
+    }
+}
+
+#[test]
+fn reusable_prevention_changes_which_countdown_to_fund() {
+    let mut t = Office::standard();
+    let damage = t.put("urban_renewal", "new");
+    let point = t.put("public_support", "new");
+    t.rig("paparazzi");
+    start(&mut t);
+    assert!(t.piece(point).rezzed);
+    assert!(!t.piece(damage).rezzed);
+}
+
+#[test]
+fn fund_a_pair_of_counter_sources_only_for_an_eligible_scoring_recipient() {
+    for (prize, live) in [("oaktown_renovation", true), ("project_atlas", false)] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 18;
+        let first = t.put("mumbad_construction_co", "new");
+        let second = t.put("mumbad_construction_co", "new");
+        let target = t.add(prize);
+        start(&mut t);
+        assert_eq!(t.piece(first).rezzed, live);
+        assert_eq!(t.piece(second).rezzed, live);
+        if live {
+            t.turn(3);
+            assert!(t.scored(target));
+        }
+    }
+}

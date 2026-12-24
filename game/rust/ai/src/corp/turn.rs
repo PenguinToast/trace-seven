@@ -193,6 +193,36 @@ impl Seat<'_> {
         let roots = || self.view.servers.iter().flat_map(|s| &s.root);
         let installed = roots().find(|p| Some(&p.uid) == a.card.as_ref())?;
         let price = self.funded_root(a).map_or(a.rez_pool_cost(), |(n, _)| n);
+        if self.level == ARCHITECT
+            && before
+            && let Some(turns) = crate::income::countdown(id)
+        {
+            // The first counter comes off before this mandatory draw.
+            return Some(
+                if self.clock_pays(id, turns) && !self.breaks_reserve(self.credits - price, None) {
+                    72
+                } else {
+                    0
+                },
+            );
+        }
+        if self.level == ARCHITECT
+            && assets::public_transfer(d).is_some()
+            && d.triggers.iter().any(|t| t.on == Event::TurnStarted)
+        {
+            // The first start must run before a transfer is available.
+            // Keep enough liquid money for the other funded plans.
+            return Some(
+                if before
+                    && self.needs_public_transfer()
+                    && !self.breaks_reserve(self.credits - price, None)
+                {
+                    71
+                } else {
+                    0
+                },
+            );
+        }
         if self.level == ARCHITECT && assets::recycler(id) {
             let live = before && !self.view.corp.discard.is_empty();
             return Some(

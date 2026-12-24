@@ -241,6 +241,8 @@ impl Seat<'_> {
     pub(crate) fn scoring_asset(&self, id: Option<PrintId>, d: &Definition) -> bool {
         let corp = if self.corp() { self.own } else { self.opponent };
         steal_threat(d)
+            || id.is_some_and(|id| countdown(id).is_some_and(|n| self.clock_pays(id, n)))
+            || crate::corp::public_transfer(d).is_some() && self.needs_public_transfer()
             || self.draw_denial(d)
             || id.is_some_and(|id| self.rez_demand(id, d) || self.asset_engine(id))
             || mode_income(d).unwrap_or_default() > 0
@@ -363,5 +365,48 @@ impl Seat<'_> {
             _ => return None,
         };
         Some(surplus + draw.min(self.view.corp.deck))
+    }
+}
+
+/// Power countdowns only advance while the asset is active. Their
+/// completion may award a point, damage, an install or credits. Do not
+/// book any of those benefits as spendable start-of-turn income.
+pub(crate) fn countdown(id: PrintId) -> Option<i64> {
+    use trace7_rules::cards::CorpEffect;
+    if id.card().kind != Kind::Asset
+        || !definition(id)?
+            .triggers
+            .iter()
+            .any(|t| t.on == Event::Emptied)
+        || !effects(id, Event::TurnStarted).any(|e| matches!(e, Effect::Countdown))
+    {
+        return None;
+    }
+    effects(id, Event::Rezzed).find_map(|e| match e {
+        Effect::Corp(CorpEffect::LoadPower(n) | CorpEffect::ChangePower(n)) if n > 0 => {
+            Some(i64::from(n))
+        }
+        _ => None,
+    })
+}
+
+impl Seat<'_> {
+    /// The last counter resolves before the mandatory draw. Both
+    /// players can see an installed, reusable prevention effect.
+    pub(crate) fn clock_pays(&self, id: PrintId, turns: i64) -> bool {
+        if turns <= 0 || self.view.corp.deck < turns - 1 {
+            return false;
+        }
+        let mut hits = false;
+        for effect in effects(id, Event::Emptied) {
+            match effect {
+                Effect::TrashSelf => {}
+                Effect::Damage(kind, n) if self.free_protection(kind, n as usize) => hits = true,
+                _ => return true,
+            }
+        }
+        // Opaque final effects (such as entering the score area) still
+        // have value. Discount only a fully covered damage payout.
+        !hits
     }
 }

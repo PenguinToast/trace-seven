@@ -3,15 +3,30 @@
 #[path = "optional.rs"]
 mod optional;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use trace7_rules::{
     DecisionPoint, Game, Occurrence, PrintId,
     cards::{Cost, Effect},
     observation::{Observation, Offer},
 };
 
+/// Count one physical root per game even when many windows offer
+/// it. Actual rezzes include effects with no separate rez menu.
+#[derive(Default, Serialize)]
+struct RootChoices {
+    offered: usize,
+    chosen: usize,
+    rezzed: usize,
+    first_offer: Option<u32>,
+    #[serde(skip)]
+    seen: BTreeSet<String>,
+    #[serde(skip)]
+    accepted: BTreeSet<String>,
+}
+
 #[derive(Default, Serialize)]
 pub(super) struct Audit {
+    roots: BTreeMap<&'static str, RootChoices>,
     optional: BTreeMap<String, optional::Counts>,
     // Subset without a typed reward.
     unclassified: BTreeMap<String, [usize; 2]>,
@@ -180,6 +195,14 @@ impl Audit {
         source: Option<u64>,
     ) {
         match fact {
+            Occurrence::Rezzed { card, .. }
+                if matches!(
+                    card.print.card().kind,
+                    trace7_rules::Kind::Asset | trace7_rules::Kind::Upgrade
+                ) =>
+            {
+                self.roots.entry(card.print.name()).or_default().rezzed += 1;
+            }
             Occurrence::RunStarted { server, .. } => {
                 // Identify the exact public layer even on a partly
                 // concealed server. Never serialize the physical handle.
@@ -260,6 +283,32 @@ impl Audit {
 
     pub fn record(&mut self, point: &DecisionPoint, v: &Observation, step: u32, index: usize) {
         let act = &v.offers[index];
+        if v.side.is_corp() {
+            for (i, o) in v
+                .offers
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| o.kind == "rez" && !o.early_answer && !o.play_warning)
+            {
+                let (Some(id), Some(handle)) = (o.id, &o.card) else {
+                    continue;
+                };
+                if !matches!(
+                    id.card().kind,
+                    trace7_rules::Kind::Asset | trace7_rules::Kind::Upgrade
+                ) {
+                    continue;
+                }
+                let counts = self.roots.entry(id.name()).or_default();
+                counts.first_offer.get_or_insert(step);
+                if counts.seen.insert(handle.clone()) {
+                    counts.offered += 1;
+                }
+                if i == index && counts.accepted.insert(handle.clone()) {
+                    counts.chosen += 1;
+                }
+            }
+        }
         if let Some(hit) = self.remotes.observe(v, act, step) {
             self.remote_returns.push(hit);
         }

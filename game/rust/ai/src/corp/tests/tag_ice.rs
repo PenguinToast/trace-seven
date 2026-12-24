@@ -217,3 +217,14 @@ fn a_rez_tag_only_funds_a_stop_on_the_first_approach() {
     t.game.piece_mut(ice).unwrap().rezzed = true;
     assert_eq!(guard(&t, "rd", 3).paid, 0);
 }
+
+#[test]
+fn an_active_guard_that_lost_its_last_row_cannot_protect_a_score() {
+    let mut t = Office::standard();
+    let ice = t.live("hive", "new");
+    let site = t.site(ice);
+    t.game.corp.points = 4;
+    assert!(guard(&t, &site, 8).stop);
+    t.game.corp.points = 5;
+    assert!(!guard(&t, &site, 8).stop);
+}

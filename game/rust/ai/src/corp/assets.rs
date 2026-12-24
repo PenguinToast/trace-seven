@@ -50,7 +50,7 @@ fn publicity_income(id: PrintId) -> bool {
     definition(id).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::PublicityIncome)))
 }
 
-pub(super) fn public_transfer(d: &Definition) -> Option<i64> {
+pub(crate) fn public_transfer(d: &Definition) -> Option<i64> {
     let Rule::Target(pick) = d.order_rule? else {
         return None;
     };
@@ -58,6 +58,44 @@ pub(super) fn public_transfer(d: &Definition) -> Option<i64> {
         return None;
     };
     Some(i64::from(amount))
+}
+
+/// Install-faceup metadata makes these agendas eligible recipients
+/// before their first advance. Use it in both demand and completion.
+pub(crate) fn public_recipient(id: PrintId) -> bool {
+    id.card().kind == Kind::Agenda
+        && definition(id).is_some_and(|d| d.modifiers.contains(&Modifier::InstallFaceup))
+}
+
+impl Seat<'_> {
+    /// Don't fund the engine for points already scored or stolen.
+    /// From the other seat only public installations and the
+    /// remaining unordered registration can imply such a target.
+    pub(crate) fn needs_public_transfer(&self) -> bool {
+        if self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .any(|p| p.print().is_some_and(public_recipient))
+        {
+            return true;
+        }
+        if self.corp() {
+            self.hand
+                .iter()
+                .any(|p| p.print().is_some_and(public_recipient))
+                || self
+                    .remaining_corp_deck()
+                    .is_some_and(|l| l.iter().any(|(&id, &n)| n > 0 && public_recipient(id)))
+        } else {
+            self.opponent.is_some_and(|l| {
+                l.keys().any(|&id| {
+                    public_recipient(id) && self.memory.knowledge.copies(Some(l), id) > 0
+                })
+            })
+        }
+    }
 }
 
 fn hit(id: PrintId) -> bool {

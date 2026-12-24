@@ -193,6 +193,13 @@ impl Seat<'_> {
         free
     }
 
+    /// Free protection remains after a countdown hit. Spending finite
+    /// counters or the protective card is itself a cost to the Runner.
+    pub(super) fn free_protection(&self, kind: Damage, amount: usize) -> bool {
+        self.prevention_offers(kind, amount, false, false)
+            .any(|offer| offer.cost == prevention::Cost::Free && offer.limit >= amount)
+    }
+
     pub(super) fn meat_shield(&self) -> i64 {
         // An automatic prevention can cover a scaled hit well above 255.
         self.prevention_offers(Damage::Meat, u32::MAX as usize, false, false)

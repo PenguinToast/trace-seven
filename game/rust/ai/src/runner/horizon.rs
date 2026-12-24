@@ -323,7 +323,7 @@ impl Seat<'_> {
                 }
             };
             for layer in &site.ice {
-                if layer.id.is_some() && !layer.subs.is_empty() {
+                if layer.rezzed || layer.id.is_some() && !layer.subs.is_empty() {
                     consider(layer, 1.);
                 } else if let Some(id) = layer.print() {
                     consider(&possible_layer(layer, id, &site.id), 1.);

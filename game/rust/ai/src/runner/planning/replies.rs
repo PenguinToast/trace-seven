@@ -132,7 +132,7 @@ impl Seat<'_> {
                 potential = horizon::possible_layer(guard, id, &site.id);
                 &potential
             };
-            if layer.subs.is_empty() && !layer.suppressed {
+            if !guard.rezzed && layer.subs.is_empty() && !layer.suppressed {
                 return None;
             }
             let pass = self.cross_layer(layer, tool, site.ice.len() > 1)?;

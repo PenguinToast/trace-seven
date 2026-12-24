@@ -782,7 +782,10 @@ impl super::Card {
         &self,
         stats: Option<trace7_cards::behavior::Stats>,
     ) -> std::borrow::Cow<'_, [super::Row]> {
-        if self.subs.is_empty()
+        // A rezzed card has a live row list. Losing its final printed
+        // subroutine leaves an empty list, not an unknown layout.
+        if !self.rezzed
+            && self.subs.is_empty()
             && !self.suppressed
             && let Some(id) = self.id.or(self.seen_id)
         {
