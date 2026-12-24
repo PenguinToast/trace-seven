@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compactView, restoreView } from '../../engine/recordedMessages.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
-import { projectStep } from '../../ui/table/logHistory.ts'
+import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { activationCaptions, logReceipts } from '../../ui/table/logReceipts.ts'
 import { decline, move, start, yes } from '../puzzles/play.ts'
 
@@ -29,14 +29,14 @@ function activation() {
     const batches = steps.map(s => s.batch).reverse()
     const count = views[2].logCount!
     const receipts = logReceipts(lines, count, batches)
-    return { lines, batches, count, receipts }
+    return { views, lines, batches, count, receipts }
   }
 }
 
 test('A paid ability across a target choice renders once, retaining both payments and the separate effect', () => {
   const replay = activation()
   for (const seat of ['corp', 'runner', 'spectator', 'omni'] as const) {
-    const { lines, count, batches, receipts } = replay(seat)
+    const { views, lines, count, batches, receipts } = replay(seat)
     const original = structuredClone(lines)
     assert.equal(lines.length, 3)
     assert.equal(activationCaptions(lines.slice(0, 1), count - 2, [batches[1]], new Map()).size, 0)
@@ -45,6 +45,9 @@ test('A paid ability across a target choice renders once, retaining both payment
     assert.equal(grouped.get(0)?.raw, 'Corp spends 1 click and 4 credits · The Holo Man')
     assert.equal(receipts.get(2)?.[0].rows[0].deltas[0].amount, -4)
     assert.equal(batches[1].activationClicks?.[0].amount, -1)
+    // Seeking back to the payment must keep the earlier click even when
+    // its caption falls just outside the visible log.
+    assert.deepEqual(earlierReplaySteps(views, 2, lines.length - 1), [batches[1]], seat)
     assert.deepEqual(lines, original)
   }
 })

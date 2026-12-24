@@ -842,6 +842,13 @@ It covers both the focus card and the signed options that refer to it.
 A public card name does not imply that its position or previous handle
 is public. Keep the original order for the owner and authenticated recovery.
 
+When the Corp reveals a copy and then chooses where to install it, carry
+that reveal in the [pending effect](rules/src/corp_extra/dividends.rs).
+Pass the same copy to [`install_revealed`](rules/src/corp/install.rs) so
+the Runner remembers it through replacement and payment choices. The card
+stays unrezzed. A shared destination menu or a matching card title alone
+does not grant that knowledge.
+
 A [hand inspection](rules/src/visibility.rs) also exposes order through its
 menu. Sort eligible faces before issuing actions and observations. Keep
 distinct physical selections internally. [Policy observations](rules/src/observation/board.rs)

@@ -173,7 +173,8 @@ pub(in crate::manual::import) fn compare(g: &Game, saved: &Resolution<'_>) -> Ch
                         Effect::Corp(CorpEffect::Orders(Orders::DestinationFor {
                             source, ..
                         })) if !remote || install::terms(g, source).remote => {}
-                        Effect::Corp(CorpEffect::FreeInstall) if !remote => {}
+                        Effect::Corp(CorpEffect::FreeInstall | CorpEffect::FreeRevealedInstall)
+                            if !remote => {}
                         _ => return Err(missing),
                     }
                     prompt.source

@@ -290,7 +290,7 @@ SELECT change_id FROM game_release_changes
 UNION SELECT notes_id FROM game_releases WHERE notes_id IS NOT NULL;
 ```
 
-The [publisher](server/releases.ts) uses the first catalog ID verbatim and prefixes all subsequent IDs with `change:` in storage. Keep the bare IDs in the JSON. Filter out published IDs first. Among the remaining entries, hide every ID listed in a pending `supersedes`. Review the visible bullets together in catalog order. Use those visible IDs when combining the remaining notes.
+The [publisher](rust/server/src/native/releases.rs) uses the first catalog ID verbatim and prefixes all subsequent IDs with `change:` in storage. Keep the bare IDs in the JSON. Filter out published IDs first. Among the remaining entries, hide every ID listed in a pending `supersedes`. Review the visible bullets together in catalog order. Use those visible IDs when combining the remaining notes.
 
 From the repository root, run `python3 -B game/deploy/check_release_notes.py` to check the list against Git history. In `game/`, run `npm run check` to check translations. Local builds preview the last entry without publishing it.
 
@@ -324,8 +324,12 @@ For a private backup of the launcher-managed cluster, use the following commands
 ```sh
 umask 077
 ./postgres run pg_dump -Fc --exclude-table-data=public.sessions \
+  --exclude-table-data=public.join_push_devices \
+  --exclude-table-data=public.join_push_deliveries \
   --exclude-table-data=public.email_verifications -f "netrunner-$(date +%Y%m%d-%H%M%S).dump"
 ```
+
+Push devices reference sessions and queued deliveries reference devices. Omit all three sets of rows together. Keep the table definitions, push keys and choice signing key with the games. For an older archive that omitted sessions alone, use `pg_restore -l` and exclude only the two dependent push tables’ `TABLE DATA` entries from the list passed to `pg_restore -L`. Check the restore on an isolated database.
 
 Restore to an empty database with `pg_restore --single-transaction --no-owner --dbname="$DATABASE_URL" backup.dump` before launching. Players sign in again and request fresh verification links. Rotate `GOOGLE_COOKIE_SECRET` before serving a restored database to invalidate outstanding Google proofs. A restored password or recovery key may predate a change. Accounts and guest ownership also revert to the backup date.
 

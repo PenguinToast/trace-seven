@@ -2062,5 +2062,21 @@
       "In Hard Skirmish, the Corp bot may leave ice unrezzed to save credits for its next score. It can also wait to rez assets and upgrades just before their abilities trigger.",
       "During sabotage, the Corp bot weighs which cards it can spare from HQ against how many it can afford to lose from R&D."
     ]
+  },
+  {
+    "id": "saved-games-stealth-and-corp-tactics",
+    "supersedes": [
+      "stealth-credits-and-agenda-hosts",
+      "corp-defense-and-sabotage"
+    ],
+    "title": "Saved games, Stealth credits and Corp tactics",
+    "changes": [
+      "Older solo games may take a moment to load the first time you resume them.",
+      "You can still watch available replays of games you finished before this update, but you can’t reopen those games to play.",
+      "Violet notches now mark Stealth credits on card counters and in payments from multiple sources.",
+      "In either score area, open the tab beside an agenda to see its hosted cards and how they affect its point value.",
+      "In Hard Skirmish, the Corp bot may leave ice unrezzed to save credits for scoring and wait to rez assets and upgrades until their abilities are about to trigger.",
+      "During sabotage, the Corp bot weighs the risk of emptying R&D against losing cards from HQ and leaving agendas in Archives."
+    ]
   }
 ]

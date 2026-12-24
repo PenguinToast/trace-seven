@@ -615,6 +615,9 @@ pub enum CorpEffect {
     /// Load the initial power balance as part of rez. A subsequent gain,
     /// even one triggered by that rez, is a separate ChangePower.
     LoadPower(i16),
+    /// Carry the reveal through the destination prompt. Like FreeInstall,
+    /// the source of the prompt is the selected physical copy.
+    FreeRevealedInstall,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

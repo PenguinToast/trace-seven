@@ -687,7 +687,8 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             }
             return;
         }
-        SpendDividend(_) | ResolveDividend(_) | ConfirmFreeInstall | FreeInstall => {
+        SpendDividend(_) | ResolveDividend(_) | ConfirmFreeInstall | FreeInstall
+        | FreeRevealedInstall => {
             return dividends::options(g, source, effect, out);
         }
         Batch(Group::ShuffleStaged(_) | Group::TopStaged) => {
@@ -1528,7 +1529,8 @@ pub(crate) fn apply(
                 .ok_or("Bad identity face")?;
             g.effects(Corp, source, &[Effect::SetFace(face), *action])?;
         }
-        SpendDividend(_) | ResolveDividend(_) | ConfirmFreeInstall | FreeInstall => {
+        SpendDividend(_) | ResolveDividend(_) | ConfirmFreeInstall | FreeInstall
+        | FreeRevealedInstall => {
             return dividends::apply(g, source, answer, effect);
         }
         Orders(_) | OptionalTagForCredits { .. } => {

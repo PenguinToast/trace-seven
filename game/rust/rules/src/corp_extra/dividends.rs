@@ -44,7 +44,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
                 out.push(Action::Answer(false));
             }
         }
-        FreeInstall => {
+        FreeInstall | FreeRevealedInstall => {
             if let Some(p) = g.piece(source) {
                 // Waive the price before testing affordability. A free
                 // outer install is legal even if the Corp has no credits.
@@ -124,18 +124,26 @@ pub(super) fn apply(
         (SpendDividend(_), Some(Action::Answer(false))) => {}
         (ResolveDividend(benefit), answer) => resolve(g, source, benefit, answer)?,
         (ConfirmFreeInstall, Some(Action::Answer(true))) => {
-            g.ask(Corp, Corp, source, Effect::Corp(FreeInstall))?
+            g.ask(Corp, Corp, source, Effect::Corp(FreeRevealedInstall))?
         }
         (ConfirmFreeInstall, Some(Action::Answer(false))) => g.accept_revealed_to_hq(source)?,
         (
-            FreeInstall,
+            FreeInstall | FreeRevealedInstall,
             Some(Action::Install {
                 uid,
                 server: Some(server),
                 cost: 0,
             }),
         ) if uid == source => {
-            g.install_corp(uid, server, 0)?;
+            // The effect determines disclosure. The pile only validates
+            // that the selected copy is still where the effect left it.
+            match (effect, g.location_before_move(uid)) {
+                (FreeRevealedInstall, crate::Location::Deck) => {
+                    g.install_revealed(uid, server, 0)?
+                }
+                (FreeInstall, crate::Location::Discard) => g.install_corp(uid, server, 0)?,
+                _ => return Err("Invalid dividend source"),
+            }
         }
         _ => return Err("Invalid dividend decision"),
     }

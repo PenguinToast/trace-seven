@@ -16,7 +16,7 @@ import { move, start as startPuzzle } from '../puzzles/play.ts'
 import type { BoardDetail, BoardReceipt, BoardEvent, CardAction, EffectCause, EventRef, ResourceChange, View } from '../../types.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
-import { hasDetails, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { hasDetails, hasLogMetadata, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { checkBoardDetails, checkStats } from './boardAudit.ts'
 import { checkPaymentClaims, checkPayments, checkActionLinks } from './paymentAudit.ts'
@@ -235,7 +235,7 @@ function game(c: string, r: string, index: number) {
         }
         if (viewer === 'omni') {
           tape.push(recorded)
-          if (hasDetails(batch)) summaries.push(batch)
+          if (hasLogMetadata(batch)) summaries.push(batch)
           breaks += batch.breaks?.length ?? 0
         }
       } catch (error) {

@@ -114,6 +114,7 @@ fn counter_search_can_install_retain_or_only_shuffle() {
         answer(&mut books, install);
         if install {
             pick(&mut books, "rd");
+            assert!(installed(&books, "ice_wall").unwrap().runner_seen);
         }
         assert_eq!(books.game.corp.hand.len(), if install { 3 } else { 4 });
         assert_eq!(installed(&books, "ice_wall").is_some(), install);
@@ -305,6 +306,7 @@ fn card_movement_preserves_chosen_destination_including_during_a_run() {
     archives.card("ice_wall");
     pick(&mut archives, "rd");
     assert!(protects_rd(&archives, "ice_wall"));
+    assert!(!installed(&archives, "ice_wall").unwrap().runner_seen);
 
     let mut b = super::super::access::during_run("project_yagi_uda");
     b.card("neural_katana");

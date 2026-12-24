@@ -631,6 +631,11 @@ mod tests {
         let snapshot = format!("{first}@1");
         for (choose, role, effect) in [
             ("install-destination", "subject", destination),
+            (
+                "install-destination",
+                "subject",
+                CorpEffect::FreeRevealedInstall,
+            ),
             ("remote-destination", "chosenCard", destination),
             (
                 "install-or-add-to-hq",
