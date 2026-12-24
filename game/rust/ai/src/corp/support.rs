@@ -161,6 +161,33 @@ impl Seat<'_> {
             .map(|(i, _)| i)
     }
 
+    /// A reveal pays after the operation has left HQ. Ask the
+    /// card's batch continuation to price the cards we can reveal.
+    pub(super) fn reveal_gain(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::{batches::Outcome, orders::Batch};
+        let d = rules(a)?;
+        let [Effect::Corp(CorpEffect::Batch(batch @ Batch::RevealHq { max }))] = d.play else {
+            return None;
+        };
+        let n = self
+            .hand
+            .iter()
+            .filter(|p| Some(&p.uid) != a.card.as_ref())
+            .count()
+            .min(usize::from(*max));
+        let plan = (d.batch?)(*batch);
+        let outcome = Outcome {
+            selected: n,
+            moved: n,
+            ..Default::default()
+        };
+        let steps = (plan.after)(outcome, n).ok()?;
+        match steps.as_slice() {
+            [Effect::Gain(gain)] => Some(i64::from(*gain) - cost(a)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn support_action(&self, a: &Offer) -> Option<i64> {
         if let Some(rank) = self.salvage(a) {
             return Some(rank);
@@ -181,6 +208,14 @@ impl Seat<'_> {
         let d = rules(a)?;
         let name = a.id?.name();
         if a.kind == "play" {
+            if self.level == ARCHITECT
+                && self.opponent.is_some()
+                && let Some(net) = self.reveal_gain(a)
+            {
+                // The development menu can spend a double. Keep it
+                // out of one-click scoring and defense searches.
+                return Some(self.net_income_priority(net - (a.click_cost - 1).max(0)));
+            }
             if d.ai
                 .iter()
                 .any(|h| matches!(h, Hint::NetIncome | Hint::IncomeCount(_)))
@@ -195,7 +230,10 @@ impl Seat<'_> {
                     0
                 }),
                 _ if research::recycler(d).is_some()
-                    && effects(a.id?, Event::Rezzed).any(|e| matches!(e, Effect::Draw(_)))
+                    && (effects(a.id?, Event::Rezzed).any(|e| matches!(e, Effect::Draw(_)))
+                        || self.level == ARCHITECT
+                            && self.opponent.is_some()
+                            && crate::income::click_draw(d).is_some())
                     && a.server.as_deref() == Some("new")
                     && !self
                         .view
@@ -204,7 +242,12 @@ impl Seat<'_> {
                         .any(|s| s.root.iter().any(|p| p.id == a.id)) =>
                 {
                     Some(
-                        if self.hand.len() < 4 || self.view.corp.discard.iter().any(agenda) {
+                        if crate::income::click_draw(d).is_some()
+                            && (self.view.corp.discard.iter().any(agenda)
+                                || self.hand.iter().filter(agenda).count() >= 2)
+                        {
+                            100
+                        } else if self.hand.len() < 4 || self.view.corp.discard.iter().any(agenda) {
                             80
                         } else {
                             40
@@ -218,6 +261,27 @@ impl Seat<'_> {
             return None;
         }
         let rez = a.kind == "rez";
+        // A recycler can also spend a click to draw into a score.
+        // Match the actual draw ability so a free shuffle never
+        // borrows its priority or vice versa.
+        if self.level == ARCHITECT
+            && self.opponent.is_some()
+            && self.view.active.is_corp()
+            && self.clicks > 0
+            && research::recycler(d).is_some()
+            && let Some((draw, count)) = crate::income::click_draw(d)
+            && (rez && cost(a) == 0 || !rez && a.ability_id == Some(draw.id))
+        {
+            if self.hand.len() as i64 + count <= self.view.corp.limit
+                && self.view.corp.deck > count + 2
+                && !self.exposes_top(count as usize)
+            {
+                return Some(62);
+            }
+            if !rez {
+                return Some(0);
+            }
+        }
         for ability in d.abilities {
             match (ability.cost, ability.effects()) {
                 // A counter can finish the Runner before a jack out. Even

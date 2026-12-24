@@ -251,10 +251,7 @@ impl Seat<'_> {
     ) -> f64 {
         let v = self.view;
         let name = site.id.as_str();
-        if (!near_win(&v.runner, 3) && !near_win(&v.corp, 3))
-            || access == Access::Bottom
-            || self.memory.runs.repeated(v, name, self.level, true, false)
-        {
+        if (!near_win(&v.runner, 3) && !near_win(&v.corp, 3)) || access == Access::Bottom {
             return 0.;
         }
         let memory = &self.memory.knowledge;
@@ -299,6 +296,14 @@ impl Seat<'_> {
         if self.can_remove_prize(site, via) {
             return 0.;
         }
+        let race = if near_win(&v.corp, 3) && near_win(&v.runner, 3) && pool.wins > 0 {
+            40. * self.central_race(site, pile, pool, width, after, income.success)
+        } else {
+            0.
+        };
+        if self.memory.runs.repeated(v, name, self.level, true, false) {
+            return race;
+        }
         let win = pool.win(pile, width);
         let block = pool.value(pile, pool.blocks, width, pool.placed_block);
         if win == 0.
@@ -306,7 +311,7 @@ impl Seat<'_> {
                 p.id.is_none() && p.counters.advancement > 0 && memory.known_root(&p.uid).is_none()
             })
         {
-            return 0.;
+            return race;
         }
         let remaining = permanent + income.after_run;
         if block == 0.
@@ -314,21 +319,61 @@ impl Seat<'_> {
             && (remaining < self.credits || after.grip < 3)
             && self.wider_breach_available()
         {
-            return 0.;
+            return race;
         }
-        let mut pressure = 12.5 * win.max(0.6 * block) + win * (0.6 * income.tax).clamp(0., 3.);
-        // The threatened remote itself can consume the last winning
-        // copy. A desperate central run needs a second physical prize.
-        if after.clicks == 0 && pool.wins > 1 && win > 0. && near_win(&v.corp, 3) {
-            let loss = v
-                .servers
-                .iter()
-                .filter(|s| s.root.iter().any(|p| p.counters.advancement > 0))
-                .map(|s| self.score_window(s).wins)
-                .fold(0., f64::max);
-            pressure += 20. * loss * win;
-        }
-        pressure
+        race + 12.5 * win.max(0.6 * block) + win * (0.6 * income.tax).clamp(0., 3.)
+    }
+
+    /// A central can win the race even before the last click. Reserve
+    /// the specific would-be Corp winner in each scoring scenario.
+    /// A known root is already out of the pool. A hidden one consumes
+    /// a winning out only if the Runner can pay for that print here.
+    fn central_race(
+        &self,
+        site: &Server,
+        pile: Pile,
+        pool: Pool,
+        width: usize,
+        after: &Approach,
+        success: i64,
+    ) -> f64 {
+        let v = self.view;
+        let cash = after.credits + success;
+        let overlap = |id: PrintId| {
+            near_win(&v.corp, i64::from(id.card().points.unwrap_or_default()))
+                && prize(id, false).is_some_and(|points| near_win(&v.runner, points as i64))
+                && self
+                    .future_steal(site, id)
+                    .is_some_and(|(fee, clicks, cards)| {
+                        fee <= cash && clicks <= after.clicks && cards <= after.grip
+                    })
+        };
+        v.servers
+            .iter()
+            .filter(|room| {
+                !matches!(room.id.as_str(), "hq" | "rd" | "archives") && !room.root.is_empty()
+            })
+            .map(|room| {
+                if room.root.iter().any(|p| {
+                    p.print()
+                        .or_else(|| self.memory.knowledge.known_root(&p.uid))
+                        .is_some_and(|id| id.card().kind == Kind::Agenda)
+                }) {
+                    return self.score_window(room).wins * pile.hit(pool.slots, pool.wins, width);
+                }
+                let Some(read) = self.remote_forecast(room) else {
+                    return 0.;
+                };
+                let shared = read
+                    .candidates()
+                    .filter(|(id, _)| overlap(*id))
+                    .map(|(_, ready)| ready)
+                    .sum::<f64>();
+                let slots = pool.slots.saturating_sub(1);
+                shared * pile.hit(slots, pool.wins - 1, width)
+                    + (read.window.wins - shared).max(0.) * pile.hit(slots, pool.wins, width)
+            })
+            .fold(0., f64::max)
     }
 
     fn prize_pool(&self, site: &Server, cash: i64, clicks: i64, grip: i64) -> Option<Pool> {
@@ -572,6 +617,70 @@ mod tests {
         assert_eq!(certain, 15.5);
         assert!((single / certain - 1. / 40.).abs() < 1e-9);
         assert!((triple / certain - 3. / 40.).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_staged_winner_leaves_only_other_physical_copies_for_a_central_race() {
+        let mut v = position(Runner, "action");
+        v.runner.points = 5;
+        v.corp.points = 5;
+        v.corp.credits = 10;
+        v.corp.deck = 4;
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![Seen {
+                uid: "staged".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let rd = Server {
+            id: "rd".into(),
+            ..Default::default()
+        };
+        let after = Approach {
+            credits: 6,
+            grip: 4,
+            clicks: 2,
+            corp_credits: 10,
+            drained: 0,
+            pending_install: false,
+            program_spent: 0,
+            anonymous: 0,
+            risk: 0,
+        };
+        for copies in [1, 2] {
+            let list = List::from([
+                (id("project_ingatan").unwrap(), copies),
+                (id("hedge_fund").unwrap(), 5 - copies),
+            ]);
+            let mut memory = Memory::default();
+            memory.knowledge.observe(&v, ARCHITECT, true);
+            let seat = Seat::new(
+                &v,
+                &memory,
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    opponent: Some(&list),
+                    ..Default::default()
+                },
+            );
+            let value = seat.closing_pressure(
+                &rd,
+                Access::None,
+                None,
+                &after,
+                Receipts {
+                    bank: 6,
+                    ..Default::default()
+                },
+            );
+            // The only possible root needs no counters this turn.
+            // With two copies, the other one is in four unknown slots.
+            let expected = if copies == 1 { 0. } else { (40. + 12.5) / 4. };
+            assert!((value - expected).abs() < 1e-9, "{value}");
+        }
     }
 
     #[test]

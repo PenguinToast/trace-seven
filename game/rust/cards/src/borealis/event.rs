@@ -21,6 +21,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "concerto",
         &Definition {
+            ai: &[crate::ai::Hint::StackFundedRun],
             run_notes: crate::RunNotes::CHOOSE,
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {

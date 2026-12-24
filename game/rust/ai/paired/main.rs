@@ -8,6 +8,8 @@ use trace7_ai::List;
 use trace7_rules::{
     DecisionPoint, Deck, Game, Kind, Occurrence, PrintId, observation::Observation, run,
 };
+#[cfg(feature = "typescript")]
+mod native;
 mod operations;
 mod rewards;
 mod stalls;
@@ -49,8 +51,12 @@ struct Deal {
     level: u8,
     manual: bool,
     candidate: [bool; 2],
+    #[cfg(feature = "typescript")]
+    typescript: Option<usize>,
     #[serde(default)]
     audit: bool,
+    #[serde(default)]
+    print_coverage: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -67,6 +73,8 @@ struct Report {
     error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     audit: Option<Box<Audit>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prints: Option<Box<[BTreeMap<&'static str, u32>; 2]>>,
 }
 
 #[derive(Default, Serialize)]
@@ -80,6 +88,13 @@ impl Report {
     fn record(&mut self, point: &DecisionPoint) {
         for event in &point.game().activity().events {
             match &event.fact {
+                Occurrence::Installed { card, .. } | Occurrence::Played { card, .. } => {
+                    if let Some(counts) = &mut self.prints {
+                        let print = card.print;
+                        let side = print.card().side as usize;
+                        *counts[side].entry(print.name()).or_default() += 1;
+                    }
+                }
                 Occurrence::Rezzed { card, .. } => match card.print.card().kind {
                     Kind::Ice => self.ice += 1,
                     Kind::Asset => self.assets += 1,
@@ -115,7 +130,11 @@ fn roll(seed: &Sha256, view: &Observation, ordinal: u32) -> Option<f64> {
     Some(f64::from(u32::from_le_bytes(bytes[..4].try_into().unwrap())) / 4_294_967_296.0)
 }
 
-fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
+fn play(
+    deal: Deal,
+    report: &mut Report,
+    #[cfg(feature = "typescript")] reference: &mut native::Reference,
+) -> Result<(), String> {
     let lists = deal.decks.each_ref().map(Registration::list);
     let mut game = Game::recorded_deal(
         &deal.seed,
@@ -133,12 +152,17 @@ fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
         }
     };
     let mut point = settle(DecisionPoint::new(game))?;
+    #[cfg(feature = "typescript")]
+    let mut journal = reference.reset(&deal, point.game())?;
     let mut old: [baseline::Memory; 2] = Default::default();
     let mut new: [trace7_ai::Memory; 2] = Default::default();
     let seed = Sha256::new()
         .chain_update(b"policy/")
         .chain_update(&deal.seed);
     let mut trace = Sha256::new();
+    if deal.print_coverage {
+        report.prints = Some(Box::default());
+    }
     if deal.audit {
         report.audit = Some(Box::default());
     }
@@ -151,7 +175,17 @@ fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
         let own = Some(&lists[side]);
         let opponent = (deal.level == 2).then_some(&lists[1 - side]);
         let roll = roll(&seed, &view, point.game().decision_number());
-        let index = if deal.candidate[side] {
+        #[cfg(feature = "typescript")]
+        let external = if deal.typescript == Some(side) {
+            Some(reference.select(journal.as_mut().unwrap(), &point, roll)?)
+        } else {
+            None
+        };
+        #[cfg(not(feature = "typescript"))]
+        let external = None;
+        let index = if let Some(index) = external {
+            index
+        } else if deal.candidate[side] {
             let ctx = trace7_ai::Context {
                 level: deal.level,
                 practice: true,
@@ -178,6 +212,8 @@ fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
         serde_json::to_writer(&mut trace, &(side, point.game().offer_terms(selection)))
             .map_err(|e| e.to_string())?;
         trace.update(b"\n");
+        #[cfg(feature = "typescript")]
+        let (actor, kind) = (view.side, view.offers[index].kind);
         if let Some(audit) = &mut report.audit {
             let seats = stalls::Seats {
                 deal: &deal,
@@ -190,6 +226,10 @@ fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
         }
         point.begin_revision(step);
         point = settle(point.play(index)?)?;
+        #[cfg(feature = "typescript")]
+        if let Some(journal) = &mut journal {
+            journal.add(point.game(), actor, kind);
+        }
         report.decisions = step;
         report.record(&point);
     }
@@ -199,10 +239,20 @@ fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
 }
 
 fn main() {
+    #[cfg(feature = "typescript")]
+    let mut reference = native::Reference::start().expect("starting Node");
     for line in io::stdin().lines() {
         let deal: Deal = serde_json::from_str(&line.unwrap()).unwrap();
         let mut report = Report::default();
-        report.error = play(deal, &mut report).err();
+        report.error = play(
+            deal,
+            &mut report,
+            #[cfg(feature = "typescript")]
+            &mut reference,
+        )
+        .err();
         println!("{}", serde_json::to_string(&report).unwrap());
     }
+    #[cfg(feature = "typescript")]
+    reference.finish().expect("closing Node");
 }

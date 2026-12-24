@@ -87,3 +87,77 @@ fn only_a_fresh_rez_purges_audreys_virus_counters_before_encounter() {
         check_stop(t, !live);
     }
 }
+
+#[test]
+fn a_second_payable_stop_covers_a_score_against_one_consumable_remover() {
+    for crews in [1, 2] {
+        let mut t = fixture("arruaceiras_crew");
+        if crews == 2 {
+            t.rig("arruaceiras_crew");
+        }
+        t.game.corp.credits = 8;
+        t.game.runner.credits = 5;
+        t.put("ping", "new");
+        t.add("ping");
+        t.add("oracle_thinktank");
+        t.add("petty_cash");
+        t.add("nihilo_agent");
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        let site = seat.server("remote1");
+        let offer = v
+            .offers
+            .iter()
+            .find(|a| {
+                a.server.as_deref() == Some("remote1") && a.id == trace7_rules::id("ping").ok()
+            })
+            .unwrap();
+        let priority = seat.ice_install(offer, offer.id.unwrap().card(), site);
+        assert_eq!(priority >= 10., crews == 1, "{priority}");
+    }
+}
+
+#[test]
+fn one_spare_card_funds_either_remaining_discard_to_stop_row() {
+    for spare in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 15;
+        for _ in 0..4 {
+            t.add("sure_gamble");
+        }
+        t.add("boto");
+        t.add("offworld_office");
+        if spare {
+            t.add("hedge_fund");
+        }
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        let outer = v
+            .hand
+            .iter()
+            .find(|p| p.id == trace7_rules::id("boto").ok())
+            .unwrap();
+        let guard = seat.coverage_after(seat.server("new"), 15, Some(outer));
+        assert_eq!(guard.stop, spare);
+
+        // The other seat sees a ready guard and only the count in HQ.
+        t.game.corp.hand.clear();
+        t.live("boto", "rd");
+        if spare {
+            t.add("offworld_office");
+        }
+        t.game.active = Runner;
+        t.game.side = Runner;
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        let projected = seat
+            .project_hq_stop(&seat.server("rd").ice[0], None)
+            .unwrap();
+        let stops = projected
+            .subs
+            .iter()
+            .filter(|r| r.effect.end == Some("run"))
+            .count();
+        assert_eq!(stops, if spare { 2 } else { 0 });
+    }
+}

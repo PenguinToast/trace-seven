@@ -434,6 +434,11 @@ impl LocalPlacement {
         })
     }
 
+    /// Guard a tool for a future turn, when its usage limit resets.
+    pub(super) fn accelerates_install(p: &Seen) -> bool {
+        Self::quote(p, true).is_some_and(|q| q.amount > q.clicks)
+    }
+
     /// An already installed target needs no fresh HQ install. On the
     /// next turn usage resets. Never guess at a hidden or unpaid layer.
     pub(crate) fn next_turn(p: &Seen) -> Option<Self> {
@@ -786,17 +791,12 @@ impl Seat<'_> {
                     });
                 }
             }
-            for ability in d.abilities {
-                let (Cost::ClickAndTrash(1), [Effect::GainClicks(n)]) =
-                    (ability.cost, ability.effects())
-                else {
-                    continue;
-                };
+            if let Some(net) = crate::income::stored_clicks(d) {
                 let index = self.offer(if p.rezzed { "ability" } else { "rez" }, p);
                 if index.is_some() {
                     steps.push(Step {
                         index,
-                        movement: Move::Boost(i64::from(*n)),
+                        movement: Move::Boost(net + 1),
                         category: ActionType::Ability,
                         price: if p.rezzed { 0 } else { defense::fee(p) },
                         clicks: 1,

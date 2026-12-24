@@ -333,6 +333,7 @@ impl Breach {
                         seat.single_access_damage(id, place, card.counters.advancement);
                 }
                 if installed {
+                    after.funds.cards -= seat.faceup_damage(site);
                     after.observed_agenda = Some((id, card.counters.advancement));
                 }
             }

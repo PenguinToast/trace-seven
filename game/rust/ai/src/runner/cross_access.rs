@@ -274,55 +274,48 @@ impl Seat<'_> {
             if print.kind == Kind::Agenda {
                 return None;
             }
-            let card = Seen {
-                id: Some(id),
-                suppressed: target.suppressed,
-                ..Default::default()
+            // Hypotheses keep the physical handle, local fee and counters.
+            // The same purchase quote drives ordinary and replaced breaches.
+            let guess;
+            let face = if target.print() == Some(id) {
+                target
+            } else {
+                guess = Seen {
+                    seen_id: Some(id),
+                    ..target.clone()
+                };
+                &guess
             };
-            let hit = self.installed_trash_damage() as i64;
             let damage = if target.suppressed {
                 0
             } else {
                 self.single_access_damage(id, AccessSite::Installed, target.counters.advancement)
             };
-            let trash = self.trash_price(target, id, true)?;
-            let host = self
-                .host_fee(id)
-                .filter(|fee| *fee <= bank && (*fee < trash || hit != 0));
-            let damage = damage + if host.is_some() { 0 } else { hit };
-            let fee = host.unwrap_or_else(|| (trash - self.trash_credits(id)).max(0));
-            if fee > bank || damage > grip {
+            if damage > grip {
                 return None;
             }
-            // A discard outlet can set up a scored agenda retrieving a
-            // second one. This inference uses the public opposing list only.
-            use trace7_rules::cards::{
-                CorpEffect, Event, Orders, effects,
-                orders::{AgendaSource, Rule},
+            let temporary = self.companion_bank(CompanionSpend::AfterSuccess).min(bank);
+            let funds = access::Funding {
+                cash: bank - temporary,
+                temporary,
+                restricted_spent: 0,
+                cards: grip - damage,
             };
-            let combo = matches!(definition(id)?.order_rule, Some(Rule::TrashOrReveal { .. }))
-                && self.opponent?.keys().any(|&prize| {
-                    self.memory.knowledge.copies(self.opponent, prize) > 0
-                        && effects(prize, Event::Scored).any(|fx| {
-                            matches!(
-                                fx,
-                                Effect::Corp(CorpEffect::Orders(Orders::AddAgenda(
-                                    AgendaSource::FacedownArchives { .. }
-                                )))
-                            )
-                        })
-                });
-            let value = self.trash_value(
-                if target.print() == Some(id) {
-                    target
-                } else {
-                    &card
-                },
-                true,
-            ) + denial
-                + 200 * i64::from(combo);
-            let almost_empty = i64::from((1..=3).contains(&target.counters.credit));
-            Some((value * 3 / 4 - 10 * fee - 100 * damage - 40 * almost_empty).max(1))
+            let triggered = self.installed_trash_damage() as i64;
+            let host = self.host_fee(id).filter(|&fee| fee <= bank);
+            let (fee, damage) = if let Some(fee) = host {
+                ((fee - temporary).max(0), damage)
+            } else if self.tool_trash(face, funds.cards) {
+                (0, damage + triggered + self.damage_on_own_trash(face))
+            } else {
+                let left = self.purchase(face, true, false, funds)?;
+                (funds.cash - left.cash, grip - left.cards + triggered)
+            };
+            if damage > grip {
+                return None;
+            }
+            let value = self.removal_reward(face) + denial;
+            Some((value - 35 * fee - 100 * damage).max(0))
         };
         if let Some(id) = target
             .print()
@@ -357,8 +350,8 @@ impl Seat<'_> {
         Some(((value as f64 / total as f64) * (1. - agenda)).round() as i64)
     }
 
-    pub(super) fn remote_access_value(&self, entry: &str, after: &Approach) -> i64 {
-        let bank = after.credits + self.companion_bank(CompanionSpend::AfterSuccess);
+    pub(super) fn remote_access_value(&self, entry: &str, bank: i64, grip: i64) -> i64 {
+        let bank = bank + self.companion_bank(CompanionSpend::AfterSuccess);
         self.view
             .servers
             .iter()
@@ -366,10 +359,10 @@ impl Seat<'_> {
             .flat_map(|site| {
                 site.root
                     .iter()
-                    .filter_map(move |target| self.removal_value(site, target, bank, after.grip))
+                    .filter_map(move |target| self.removal_value(site, target, bank, grip))
             })
             .max()
-            .map_or(0, |score| (1050 + score - after.risk).max(0))
+            .unwrap_or_default()
     }
 
     pub(super) fn other_root(&self) -> Option<usize> {
@@ -396,7 +389,9 @@ impl Seat<'_> {
                 return Some(index);
             }
             if self.installed_trash_damage() <= self.hand.len() {
-                return v.offers.iter().position(|a| a.access == Some("trash"));
+                // Delegate the actual decision to the normal paid-trash
+                // policy. The target or available funds may have changed.
+                return None;
             }
             return v.offers.iter().position(|a| a.access == Some("leave"));
         }

@@ -309,12 +309,7 @@ impl Seat<'_> {
         let mut targets = Vec::new();
         for &id in list.keys() {
             let hosted = matches!(change, Layer::Current)
-                && definition(id).is_some_and(|d| {
-                    d.modifiers.contains(&Modifier::HostIce)
-                        && d.modifiers
-                            .iter()
-                            .any(|m| matches!(m, Modifier::HostGrantsSubtype(_)))
-                });
+                && definition(id).is_some_and(crate::runner::alters_host);
             if definition(id).and_then(|d| d.breaker).is_none()
                 && defense::marked_break(id).is_none()
                 && self.host_break_capacity(id).is_none()
@@ -343,40 +338,16 @@ impl Seat<'_> {
             if hosted {
                 // One prospective card can be attached to only one layer.
                 // Its host and subtype changes must enable the *same* route.
-                let Some(d) = definition(id) else {
-                    continue;
-                };
                 let mut routes = Vec::new();
                 for slot in room.ice.iter().filter(|p| p.rezzed && p.hosted.is_empty()) {
-                    let mut types = slot.ice_types.clone().unwrap_or_else(|| {
-                        [Class::Barrier, Class::CodeGate, Class::Sentry]
-                            .into_iter()
-                            .filter(|&class| crate::runner::matches_class(slot, class))
-                            .filter_map(|class| class.subtype())
-                            .collect()
-                    });
-                    for modifier in d.modifiers {
-                        if let Modifier::HostGrantsSubtype(class) = modifier
-                            && let Some(name) = class.subtype()
-                            && !types.contains(&name)
-                        {
-                            types.push(name);
-                        }
-                    }
-                    let alternative = Seen {
-                        uid: slot.uid.clone(),
-                        id: slot.id,
-                        modified_ice_types: slot.modified_ice_types.clone(),
-                        rezzed: true,
-                        strength: slot.strength,
-                        suppressed: slot.suppressed,
-                        hosted: vec![Seen {
-                            id: Some(id),
-                            ..Default::default()
-                        }],
-                        ice_types: Some(types),
-                        ..Default::default()
+                    let Some(mut alternative) = crate::runner::altered_host(slot, id, &room.id)
+                    else {
+                        continue;
                     };
+                    alternative.hosted.push(Seen {
+                        id: Some(id),
+                        ..Default::default()
+                    });
                     let layer = Layer::Substitute {
                         slot,
                         alternative: &alternative,

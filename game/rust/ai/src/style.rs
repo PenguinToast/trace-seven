@@ -4,7 +4,11 @@ use super::*;
 use trace7_rules::{Event, cards::effects};
 
 fn stealth_cost(d: &Definition) -> bool {
-    d.modifiers.iter().any(|m| match m {
+    matches!(
+        d.run_notes.redirect,
+        Some(trace7_rules::cards::Redirect::Optional { stealth: 1.., .. })
+    ) || d.modifiers.iter().any(|m| match m {
+        Modifier::PayForCentralAccess { .. } => true,
         Modifier::StealthPump(_)
         | Modifier::MixedStealthPump { .. }
         | Modifier::StealthTrashForPower => true,

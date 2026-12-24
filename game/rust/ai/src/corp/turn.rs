@@ -4,19 +4,8 @@
 use super::*;
 use trace7_rules::cards::{Event, effects};
 
-use trace7_rules::cards::{
-    orders::{
-        Rule,
-        modes::{Benefit, Menu},
-    },
-    selection::Destination,
-};
-fn start_modes(d: &Definition) -> Option<&Menu> {
-    let Rule::Modes(menu) = d.order_rule? else {
-        return None;
-    };
-    (menu.public_trigger == Some(Event::TurnStarted)).then_some(menu)
-}
+use crate::income::{mode_income, start_modes};
+use trace7_rules::cards::{orders::modes::Benefit, selection::Destination};
 
 fn sale_payout(d: &Definition) -> Option<i64> {
     let target = d.target()?;
@@ -104,11 +93,8 @@ impl Seat<'_> {
         if let Some(payout) = self.optional_refill(d) {
             return Some(payout);
         }
-        if let Some(menu) = start_modes(d) {
-            return menu.rows.iter().find_map(|(_, b)| match b {
-                Benefit::Credits(n) => Some(i64::from(*n)),
-                _ => None,
-            });
+        if let Some(payout) = mode_income(d) {
+            return Some(payout);
         }
         let gain = sale_payout(d)?;
         self.view
@@ -123,6 +109,21 @@ impl Seat<'_> {
             return None;
         }
         let d = rules(self.view.focus.as_ref()?)?;
+        if self.level == ARCHITECT
+            && let Some(yes) = a.answer
+            && let Some(bonus) = crate::income::start_bonus(d).filter(|b| b.draw > 0)
+        {
+            let draws = self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .map(committed_draws)
+                .sum::<i64>();
+            let take = bonus.available(true, self.view.corp.deck - draws)
+                && !self.spends_last_turns(bonus.draw);
+            return Some(if yes == take { 125 } else { 0 });
+        }
         if let Some(yes) = a.answer
             && let Some(payout) = self.optional_refill(d)
         {
@@ -164,6 +165,22 @@ impl Seat<'_> {
         Some(usize::from(amount) > self.view.runner.hand_size || amount >= 4)
     }
 
+    /// Reserve the mandatory draw and active campaigns before taking
+    /// an operation out of R&D at the beginning of the turn.
+    pub(super) fn use_operation_tutor(&self) -> bool {
+        let draws = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .map(committed_draws)
+            .sum::<i64>();
+        self.view.corp.deck > 1 + draws
+            && self
+                .remaining_corp_deck()
+                .is_none_or(|list| list.keys().any(|id| id.card().kind == Kind::Operation))
+    }
+
     pub(super) fn turn_asset(&self, a: &Offer) -> Option<i64> {
         let id = a.id?;
         let d = definition(id)?;
@@ -175,6 +192,42 @@ impl Seat<'_> {
         }
         let roots = || self.view.servers.iter().flat_map(|s| &s.root);
         let installed = roots().find(|p| Some(&p.uid) == a.card.as_ref())?;
+        if d.triggers.iter().any(|t| {
+            matches!(
+                t.preview_key(),
+                Some(trace7_rules::cards::TurnQuestion::TrashForOperation)
+            )
+        }) {
+            return Some(if before && self.use_operation_tutor() {
+                70
+            } else {
+                0
+            });
+        }
+        if self.level == ARCHITECT && crate::income::start_bonus(d).is_some() {
+            let usable = self.live_bonus(installed).is_some_and(|b| {
+                b.available(
+                    true,
+                    self.view.corp.deck - roots().map(committed_draws).sum::<i64>(),
+                ) && (b.draw == 0 || !self.spends_last_turns(b.draw))
+                    && !self.breaks_reserve(self.credits - a.rez_pool_cost() + b.credits, None)
+            });
+            return Some(if before && usable { 80 } else { 0 });
+        }
+        if self.level == ARCHITECT && d.draw_after_look(false).is_some() {
+            // Even behind ice, arranging two cards can secure the
+            // mandatory draw. Never price optional draws as credits.
+            return Some(
+                if before
+                    && self.view.corp.deck >= 2
+                    && !self.breaks_reserve(self.credits - a.rez_pool_cost(), None)
+                {
+                    70
+                } else {
+                    0
+                },
+            );
+        }
         if matches!(
             d.order_rule,
             Some(trace7_rules::cards::orders::Rule::TrashOrReveal { .. })

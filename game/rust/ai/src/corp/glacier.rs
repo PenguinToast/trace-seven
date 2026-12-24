@@ -2,7 +2,7 @@
 //! for each passage in credits or clicks, and a scored stop forces another
 //! attempt. Count only funds left after the agenda and all surviving ice.
 use super::*;
-use trace7_rules::cards::{Central, CorpEffect, Event, Target, orders::Batch, psi::Stakes};
+use trace7_rules::cards::{Central, CorpEffect, Event, Target, psi::Stakes};
 
 #[derive(Clone, Copy)]
 enum Defense {
@@ -267,12 +267,7 @@ impl Seat<'_> {
                 continue;
             };
             if central && self.credits < 9 && self.clicks > a.click_cost {
-                let full_reveal = rules(a).is_some_and(|d| {
-                    d.play.iter().any(|e| {
-                        matches!(e, Effect::Corp(CorpEffect::Batch(Batch::RevealHq { max, .. }))
-                        if self.hand.len() >= usize::from(*max))
-                    })
-                });
+                let full_reveal = self.reveal_gain(a).is_some_and(|gain| gain >= 5);
                 if self.cash_gain(a) >= 3 || full_reveal {
                     consider(22., i);
                     continue;

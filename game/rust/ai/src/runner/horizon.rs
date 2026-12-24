@@ -129,7 +129,7 @@ fn best_draw(deck: i64, drawn: i64, hits: &[(f64, &Tool)]) -> f64 {
     value
 }
 
-fn impact(p: &Seen) -> f64 {
+pub(super) fn impact(p: &Seen) -> f64 {
     let mut risk: f64 = 0.;
     let Some(ice) = rules(p).and_then(|d| d.ice) else {
         return 0.;

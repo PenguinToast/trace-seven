@@ -326,6 +326,11 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
     let current = v.run.as_ref().and_then(|r| r.ice.as_ref());
     let triggers = || effects(id, Event::Installed);
     if current.is_none()
+        && let Some((_, ice)) = s.break_mark(id)
+    {
+        return Some(Parameter::Ice(ice.uid.clone()));
+    }
+    if current.is_none()
         && definition.modifiers.contains(&Modifier::HostIce)
         && let Some(target) = s.choose_host(id, credits)
     {

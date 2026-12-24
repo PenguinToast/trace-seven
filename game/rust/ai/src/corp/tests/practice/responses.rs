@@ -311,3 +311,35 @@ fn a_winning_trace_needs_a_legal_removal_target() {
         assert_eq!(t.step().id == id("scapenet").ok(), eligible);
     }
 }
+
+#[test]
+fn score_recovery_uses_the_completed_remotes_to_finance_the_next_score() {
+    for cash in [1, 8] {
+        let mut t = Office::standard();
+        t.identity("haas_bioroid_precision_design");
+        for _ in 0..3 {
+            let guard = t.live("palisade", "new");
+            t.put("nico_campaign", &t.site(guard));
+        }
+        let target = t.put("project_ingatan", "new");
+        t.game.piece_mut(target).unwrap().advancement = 3;
+        let income = discarded(&mut t, "fully_operational");
+        let flood = discarded(&mut t, "flood_the_market");
+        discarded(&mut t, "whitespace");
+        t.game.corp.clicks = 0;
+        t.game.corp.credits = cash;
+        t.apply(Action::Score(target));
+        let want = if cash == 1 { income } else { flood };
+        for _ in 0..12 {
+            if t.in_hq(want) {
+                break;
+            }
+            if t.game.side == Corp {
+                respond(&mut t);
+            } else {
+                t.pass();
+            }
+        }
+        assert!(t.in_hq(want));
+    }
+}

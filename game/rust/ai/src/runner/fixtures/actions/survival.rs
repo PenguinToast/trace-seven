@@ -504,3 +504,90 @@ fn one_draw_cannot_supply_both_the_tag_and_the_attack() {
     );
     assert!(!seat.response_risk(3, 5, 0));
 }
+
+#[test]
+fn pay_for_a_lethal_response_even_on_the_first_corp_click() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":13,"hand":vec!["surfer";3]},
+            "corp":{"credits":7,"hand":["measured_response"]}}),
+        &[("measured_response", 1)],
+    );
+    p.game.runner.points = 4;
+    p.game.active = Corp;
+    p.game.side = Corp;
+    p.game.successful_last_turn = true;
+    p.game.corp.clicks = 3;
+    p.choose(|a| a.kind == "play" && a.id == id("measured_response").ok());
+    settle(&mut p);
+    assert!(p.game.winner.is_none());
+    assert_eq!(p.game.runner.credits, 5);
+    assert_eq!(p.game.runner.hand.len(), 3);
+}
+
+#[test]
+fn faceup_agenda_and_funded_upgrade_use_the_same_grip_after_ice() {
+    // With five cards a basic run can take the hit on ice and both roots.
+    // Paying for a run event removes the vital last card.
+    let mut p = access_position(json!({
+        "corp":{"identity":"bangun_when_disaster_strikes","credits":6},
+        "runner":{"credits":6,"hand":["bravado","unity","unity","unity","unity"]},
+        "rig":["sang_kancil"],
+        "servers":[{"id":"remote1","ice":[{"id":"syailendra","rezzed":true}],
+                    "root":["above_the_law",{"id":"angelique_garza_correa","rezzed":true}]}]
+    }));
+    p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+    let view = p.observe();
+    let seat = Seat::new(&view, &p.memory, p.context());
+    let event = view
+        .offers
+        .iter()
+        .find(|a| a.id == id("bravado").ok())
+        .unwrap();
+    assert!(seat.run("remote1", 0) > seat.offered_route(event, "remote1"));
+    // Entering anyway on four cards, exit after the ice even without a list.
+    p.game.runner.hand.pop();
+    attack(&mut p, "remote1");
+    assert!(p.game.successful.is_empty() && p.game.winner.is_none());
+    // When it wins, take the agenda first and never pay the later hit.
+    p.game.runner.points = p.game.goal - 2;
+    attack(&mut p, "remote1");
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn spend_bad_publicity_on_manual_credit_breaks_without_a_stealth_bonus() {
+    for (advances, cash) in [(0, 0), (3, 2)] {
+        let mut p = access_position(json!({
+            "runner":{"credits":cash,"hand":["sure_gamble"]},
+            "rig":["reboot_blackat","r_d_interface"],
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true},
+                {"id":"ice_wall","rezzed":true,"counters":{"advancement":advances}},
+                {"id":"reboot_bailiff","rezzed":true}]}]
+        }));
+        p.game.bad_pub = 3;
+        attack(&mut p, "rd");
+        assert!(!p.game.successful.is_empty());
+        assert_eq!(p.game.runner.credits, 0);
+    }
+}
+
+#[test]
+fn price_the_last_click_like_the_final_movement_window() {
+    let p = listed_position(
+        json!({
+            "clicks":1,"runner":{"hand":["dirty_laundry","unity","unity","unity","unity"]},
+            "rig":["r_d_interface"],
+            "servers":[{"id":"rd","ice":[{"id":"neural_katana","rezzed":true}]}]
+        }),
+        &[("neural_katana", 1), ("snare", 3), ("project_atlas", 3)],
+    );
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let laundry = v
+        .offers
+        .iter()
+        .find(|a| a.id == id("dirty_laundry").ok())
+        .unwrap();
+    assert!(seat.run("rd", 0) <= 0);
+    assert!(seat.offered_route(laundry, "rd") <= 0);
+}

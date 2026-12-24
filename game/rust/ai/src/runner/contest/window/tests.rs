@@ -397,3 +397,48 @@ fn a_fresh_guard_changes_the_prior_but_the_title_stays_hidden() {
     );
     quote("project_vitruvius", false);
 }
+
+#[test]
+fn taking_the_active_click_asset_closes_a_score_from_hand() {
+    let mut t = board(
+        json!([{"id":"remote1","root":[{"id":"bass_ch1r180g4","rezzed":true}]}]),
+        3,
+        &[("bass_ch1r180g4", 1), ("project_atlas", 3)],
+    );
+    let mut v = t.observe();
+    t.memory.knowledge.remember_public(&["project_atlas"], &[]);
+    let room = root(&v, "remote1");
+    for active in [true, false] {
+        v.servers[room].root[0].suppressed = !active;
+        let seat = read(&t, &v);
+        assert_eq!(seat.fast_window().1.ready > 0., active);
+        assert_eq!(seat.scoring_denial(&v.servers[room].root[0]) > 0., active);
+    }
+}
+
+#[test]
+fn denying_a_usable_income_source_can_close_the_scoring_window() {
+    for iced in [true, false] {
+        let mut ice = Vec::new();
+        if iced {
+            ice.push("ice_wall");
+        }
+        let t = board(
+            json!([
+                {"id":"remote1","root":["project_atlas"]},
+                {"id":"remote2","ice":ice,"root":[{"id":"commercial_bankers_group","rezzed":true}]}
+            ]),
+            0,
+            &[
+                ("project_atlas", 1),
+                ("commercial_bankers_group", 1),
+                ("ice_wall", 1),
+            ],
+        );
+        let v = t.observe();
+        let seat = read(&t, &v);
+        let source = &seat.server("remote2").root[0];
+        assert_eq!(seat.score_window(seat.server("remote1")).ready > 0., !iced);
+        assert_eq!(seat.scoring_denial(source) > 0., !iced);
+    }
+}

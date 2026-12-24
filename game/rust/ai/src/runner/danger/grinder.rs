@@ -7,7 +7,7 @@ use trace7_rules::cards::{Event, effects};
 impl Seat<'_> {
     /// An active trash reaction sees its own removal. A hidden copy
     /// reached through a central is never counted as a live observer.
-    fn observer_trash_hit(id: PrintId) -> usize {
+    pub(crate) fn observer_trash_hit(id: PrintId) -> usize {
         effects(id, Event::CorpCardTrashedByRunner)
             .map(|effect| match effect {
                 Effect::Damage(_, n) => n as usize,

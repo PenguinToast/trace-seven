@@ -31,6 +31,7 @@ mod purge;
 mod race;
 mod recycle;
 mod remotes;
+pub(crate) use remotes::grants_install;
 mod rescue;
 mod research;
 mod schedule;
@@ -41,6 +42,7 @@ pub(super) use score::{
 mod resources;
 mod roots;
 mod support;
+pub(crate) use supporting_assets::end_with_tag;
 mod supporting_assets;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -53,6 +55,7 @@ mod windows;
 /// None of these estimates are persisted in the player's memory.
 #[derive(Default)]
 pub(crate) struct Estimates {
+    pub(crate) live_guard: OnceCell<Option<Box<Seen>>>,
     ice_profile: OnceCell<defense::IceProfile>,
     central_risk: OnceCell<f64>,
     income: OnceCell<contest::Income>,
@@ -542,6 +545,23 @@ impl Seat<'_> {
         {
             return 110;
         }
+        // A board of paid-for remotes needs an agenda and its
+        // advancement operation more than another basic credit.
+        let develop = !deployed
+            && corp.deck >= 4
+            && hand_size <= corp.limit
+            && self.credits >= 4
+            && self.expand_remotes();
+        if develop
+            && space
+            && count == 0
+            && self.credits >= 10
+            && corp.deck > 5
+            && self.shared_policy()
+            && self.protected_rooms() >= 3
+        {
+            return 94;
+        }
         if !deployed && space {
             if self.level == ARCHITECT
                 && corp.deck > 3
@@ -576,11 +596,14 @@ impl Seat<'_> {
                     }
                 }
             }
-            if count == 0 && !self.fragile_hq_space(hand_size) {
+            if !develop && count == 0 && !self.fragile_hq_space(hand_size) {
                 // A fortress has enough defensive layers in its list to
                 // prioritize using one over digging for a different card.
                 return if self.fortress() { 26 } else { 47 };
             }
+        }
+        if develop {
+            return 60;
         }
         // A final draw cannot dilute HQ when those cards must be discarded
         // before the Runner's first action. Keep time to play what we find.
@@ -1110,10 +1133,30 @@ impl Seat<'_> {
         {
             return 0;
         }
-        if let Some(rank) = self.quiet_install(action, site) {
-            return rank;
+        let mut rank = self
+            .quiet_install(action, site)
+            .unwrap_or_else(|| self.stage_agenda(action.id, face, site));
+        if rank > 0
+            && self.level == ARCHITECT
+            && self.opponent.is_some()
+            && self.view.phase == "action"
+            && self.view.corp.deck > 2
+            && let Some(card) = self
+                .hand
+                .iter()
+                .find(|p| Some(&p.uid) == action.card.as_ref())
+        {
+            let now = schedule::Advances::early(needed, self.delayed_advances());
+            let refund = if now > 0 { self.bank().refund } else { 0 };
+            let funds = (self.credits - cost(action) - now + refund).max(0);
+            let relief = self.staging_relief(site, card, now, funds);
+            if relief <= -0.2 && !action.id.is_some_and(|id| self.last_window(id)) {
+                return 0;
+            }
+            if rank >= 100 {
+                rank += (10. * relief).round() as i64;
+            }
         }
-        let rank = self.stage_agenda(action.id, face, site);
         if (100..200).contains(&rank)
             && self.opponent.is_some()
             && let Some(first) = self
@@ -1322,6 +1365,33 @@ impl Seat<'_> {
         {
             return rank;
         }
+        if face.kind == Kind::Asset
+            && self.level == ARCHITECT
+            && self.opponent.is_some()
+            && let Some(bonus) = crate::income::start_bonus(d)
+        {
+            let copies = self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.id == action.id);
+            return if !root.is_empty()
+                || !target.ice.is_empty()
+                || copies && face.unique
+                || !bonus.available(true, self.view.corp.deck)
+            {
+                0
+            } else if bonus.returns {
+                if self.credits <= 8 { 67 } else { 43 }
+            } else if bonus.credits > 0 && self.credits < 12 && !copies {
+                100
+            } else if bonus.draw > 0 {
+                80
+            } else {
+                50
+            };
+        }
         match face.kind {
             Kind::Asset if name.starts_with("host/") && campaign(action) => {
                 let host = name.trim_start_matches("host/");
@@ -1337,6 +1407,14 @@ impl Seat<'_> {
                 } else {
                     51
                 }
+            }
+            Kind::Operation
+                if self.level == ARCHITECT
+                    && self.opponent.is_some()
+                    && crate::income::tag_transfer(d, runner.tags, runner.credits)
+                        .is_some_and(|(_, take)| take >= 4 && take > cost(action)) =>
+            {
+                80
             }
             Kind::Operation if remotes::remote_income(d) => self.collect_remote_income(),
             Kind::Operation => {
@@ -1415,11 +1493,31 @@ impl Seat<'_> {
                 // The Runner can replace one lost card in one click.
                 // Keep a small hit for the lethal planner unless an earlier
                 // tactical line could choose which card to remove.
-                if self.practice
-                    && self.level == ARCHITECT
-                    && (single_net_hit(d) || d.timing.preventable_damage.is_some())
-                {
-                    return 0;
+                if self.practice && self.level == ARCHITECT {
+                    if single_net_hit(d) {
+                        return 0;
+                    }
+                    if let Some(terms) = d.timing.preventable_damage {
+                        // A legal response that would flatline the Runner
+                        // forces the buyout. Value the drain even when
+                        // the lethal planner correctly finds no forced win.
+                        let (amount, shield) = self.damage_offer_hit(terms);
+                        return if !self.flatline_blocked()
+                            && grip + shield < amount
+                            && i64::from(terms.credits) > cost(action)
+                        {
+                            // Prefer income when the buyout leaves us unable to defend.
+                            if self.credits - cost(action) + self.clicks - action.click_cost.max(1)
+                                < 2
+                            {
+                                80
+                            } else {
+                                120
+                            }
+                        } else {
+                            0
+                        };
+                    }
                 }
                 if action.id.is_some_and(|id| self.bank_trace(id)) {
                     return 0;
@@ -1482,6 +1580,14 @@ impl Seat<'_> {
                 };
                 (10. * score).round() as i64
             }
+            Kind::Asset
+                if self.level == ARCHITECT
+                    && self.opponent.is_some()
+                    && name == "new"
+                    && action.id.is_some_and(|id| Self::observer_trash_hit(id) > 0) =>
+            {
+                if self.credits >= 9 { 110 } else { 50 }
+            }
             Kind::Asset if root.is_empty() && !target.ice.is_empty() && self.expand_remotes() => {
                 let duplicate = self
                     .view
@@ -1494,6 +1600,42 @@ impl Seat<'_> {
                 } else {
                     91
                 }) - i64::from(duplicate && self.opponent.is_some())
+            }
+            Kind::Asset
+                if self.level == ARCHITECT
+                    && self.opponent.is_some()
+                    && target.ice.is_empty()
+                    && target.root.is_empty()
+                    && !self
+                        .view
+                        .servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .any(|p| p.id == action.id)
+                    && (self.tempo_asset(d)
+                        || self.scoring_asset(action.id, d)
+                        || end_with_tag(d)
+                        || d.access_tags().is_some()) =>
+            {
+                if end_with_tag(d) {
+                    if self.view.runner.tags > 0 || self.tag_payoffs() {
+                        80
+                    } else {
+                        0
+                    }
+                } else if let Some(hit) = d.access_tags() {
+                    if self.credits >= i64::from(hit.credits) && self.tag_payoffs() {
+                        34
+                    } else {
+                        0
+                    }
+                } else if self.swarm_asset(action, target, d) {
+                    80
+                } else if self.credits <= 8 {
+                    67
+                } else {
+                    43
+                }
             }
             Kind::Asset if self.swarm_asset(action, target, d) => 80,
             Kind::Asset if self.exposed_income(target, d) => 0,

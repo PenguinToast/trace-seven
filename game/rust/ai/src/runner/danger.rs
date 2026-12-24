@@ -14,7 +14,7 @@ impl Seat<'_> {
         self.central_loss(server, grip, self.view.corp.credits, false)
     }
 
-    fn central_loss(
+    pub(super) fn central_loss(
         &self,
         server: &str,
         grip: i64,

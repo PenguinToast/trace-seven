@@ -153,6 +153,13 @@ impl Seat<'_> {
         danger
     }
 
+    pub(super) fn event_clears_threat(&self, n: i64) -> bool {
+        let tags = self.view.runner.tags;
+        tags > 0
+            && n >= tags
+            && (self.memory.knowledge.tag_plan(self.opponent) || self.tagged_score_damage() > 0)
+    }
+
     /// If this is the last safe opportunity to clear the tags, do not
     /// spend it on a non-winning run. Price only public threats that can
     /// still be present and include the Corp's ability to bank before them.
@@ -205,6 +212,20 @@ impl Seat<'_> {
         let alt = choices.iter().position(|a| {
             a.kind == "ability" && !a.early_answer && a.ability_mode == Some("remove-tag")
         });
+        // A modal event can clear the entire stack without first
+        // earning money or spending a second click. Keep its grip card
+        // if a single basic removal does the same work for no more.
+        if let Some(i) = choices.iter().position(|a| {
+            ready(a)
+                && a.kind == "play"
+                && a.click_cost <= 1
+                && (tags > 1 || alt.is_none() && remove.is_none_or(|i| cost(a) < cost(&choices[i])))
+                && rules(a)
+                    .and_then(Definition::clear_or_draw)
+                    .is_some_and(|(n, _)| self.event_clears_threat(n))
+        }) {
+            return Some(i);
+        }
         if self.clicks == 1 && tags == 1 && (alt.is_some() || remove.is_some()) {
             return alt.or(remove);
         }

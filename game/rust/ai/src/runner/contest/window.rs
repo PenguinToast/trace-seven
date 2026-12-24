@@ -20,6 +20,7 @@ pub(super) struct Budget<'a> {
     pub(super) alternatives: usize,
     install: bool,
     income: i64,
+    clicks: i64,
     free: i64,
     unseen: usize,
     draws: usize,
@@ -101,6 +102,7 @@ impl<'a> Budget<'a> {
             install,
             income: seat.start_income() - removed.map_or(0, |root| seat.root_income(root)),
             free,
+            clicks: 3,
             unseen: (c.deck as usize
                 + hidden
                 + c.discard.iter().filter(|p| p.print().is_none()).count())
@@ -129,6 +131,9 @@ impl<'a> Budget<'a> {
                     result.discount = result.discount.max(discount);
                 } else if s.id == site.id {
                     result.discount += discount;
+                }
+                if let Some(net) = rules(p).and_then(crate::income::stored_clicks) {
+                    result.clicks += net;
                 }
                 if let Some(refund) = rules(p).and_then(|d| d.repeat_refund()) {
                     result
@@ -201,13 +206,16 @@ impl<'a> Budget<'a> {
             return 0.;
         }
         let cash = bank + self.income;
-        if self.local.is_some_and(|q| q.finishes(need, 3, cash)) {
+        if self
+            .local
+            .is_some_and(|q| q.finishes(need, self.clicks, cash))
+        {
             return 1.;
         }
         let mut hits = 0;
         for tool in &self.tools {
             let left = (need - tool.amount).max(0);
-            let base = 3 - i64::from(self.install) - tool.clicks;
+            let base = self.clicks - i64::from(self.install) - tool.clicks;
             let turns = base + tool.extra;
             let mut earn = turns - left;
             for &(at, refund) in &self.repeats {
@@ -238,6 +246,9 @@ impl Seat<'_> {
         if self.corp()
             || (source.counters.advancement == 0
                 && self.root_income(source) == 0
+                && !(source.rezzed
+                    && !source.suppressed
+                    && rules(source).is_some_and(|d| self.tempo_asset(d)))
                 && crate::corp::LocalPlacement::next_turn(source).is_none())
         {
             return 0.;

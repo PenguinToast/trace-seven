@@ -188,13 +188,7 @@ impl Seat<'_> {
                 })
             {
                 if let Some(yes) = a.answer {
-                    let use_search = self.remaining_corp_deck().is_some_and(|list| {
-                        list.keys().any(|id| id.card().kind == Kind::Operation)
-                    }) || self
-                        .hand
-                        .iter()
-                        .filter_map(Visible::print)
-                        .any(|id| self.saved_hit(id, self.hq_copies(id)));
+                    let use_search = self.use_operation_tutor();
                     return Some(if yes == use_search { 165 } else { 0 });
                 }
                 if let Some(id) = a.id
@@ -202,6 +196,9 @@ impl Seat<'_> {
                     && self.saved_hit(id, 1)
                 {
                     return Some(205);
+                }
+                if let Some(id) = a.id {
+                    return self.tutor_value(id);
                 }
             }
         }
@@ -351,6 +348,18 @@ impl Seat<'_> {
         }
         let source = self.view.focus.as_ref().and_then(Visible::print);
         let mode = a.mode.as_deref();
+        let r = &self.view.runner;
+        if let Some((preferred, take)) = source
+            .and_then(definition)
+            .and_then(|d| crate::income::tag_transfer(d, r.tags, r.credits))
+        {
+            if let Some(n) = a.amount {
+                return Some(50 - (preferred - n).abs());
+            }
+            if let Some(mode) = mode {
+                return Some(if mode == "take" && take >= 4 { 90 } else { 30 });
+            }
+        }
         // Preserve an agenda in HQ, but use an optional discard to
         // recycle a surplus target while retaining our defenses.
         if a.pick_purpose == Some("trash")
@@ -444,15 +453,6 @@ impl Seat<'_> {
                         - 4 * self.server(server).ice.len() as i64
                         - 6 * i64::from(empty),
                 );
-            }
-            Some("bigger_picture") => {
-                let cash = self.view.runner.credits;
-                if let Some(n) = a.amount {
-                    return Some(50 - ((cash + 4) / 5 - n).abs());
-                }
-                if let Some(mode) = mode {
-                    return Some(if mode == "take" && cash >= 4 { 90 } else { 30 });
-                }
             }
             _ => {}
         }
@@ -645,8 +645,9 @@ impl Seat<'_> {
                 })
             })
         {
-            let terms = self.operation_income(a, rules(a)?);
-            let net = terms.credits - cost(a);
+            let d = rules(a)?;
+            let terms = self.operation_income(a, d);
+            let net = self.remote_mode_income(d).unwrap_or(terms.credits) - cost(a);
             if terms.draw > 0
                 && (self.view.corp.deck <= terms.draw || self.spends_last_turns(terms.draw))
             {

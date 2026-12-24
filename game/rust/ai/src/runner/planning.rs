@@ -267,6 +267,9 @@ impl Seat<'_> {
             prize.spend.credits += taxes.pool + advancement * taxes.advancement;
             prize.spend.clicks += taxes.clicks;
             prize.spend.cards += taxes.grip;
+            if place == AccessSite::Installed {
+                prize.spend.cards += self.faceup_damage(site);
+            }
             if active {
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
@@ -384,13 +387,25 @@ impl Seat<'_> {
                 .product::<f64>()
         };
         let discount = -(220. * all_miss + 145. * cards.min(4) as f64 * stale).round() as i64;
-        if self.view.servers.iter().any(|other| {
-            !matches!(other.id.as_str(), "rd" | "hq" | "archives")
-                && other
-                    .root
-                    .iter()
-                    .any(|p| p.print().is_none() && knowledge.known_root(&p.uid).is_none())
-        }) {
+        // A fresh R&D card expires at the next mandatory draw. A blind
+        // root competes for that click only if it can score or fuel a
+        // protected-remote payoff. An HQ card may still be there later.
+        if self
+            .view
+            .servers
+            .iter()
+            .filter(|s| !matches!(s.id.as_str(), "rd" | "hq" | "archives"))
+            .any(|s| {
+                s.root.iter().any(|p| {
+                    p.print().is_none()
+                        && knowledge.known_root(&p.uid).is_none()
+                        && (!rd
+                            || self.remote_denial(s, p) > 0.
+                            || p.counters.advancement > 0
+                            || self.score_window(s).ready >= 0.35)
+                })
+            })
+        {
             return discount;
         }
         if width == 1
@@ -942,6 +957,8 @@ mod tests {
             root: vec![Seen::default()],
             ..Default::default()
         });
+        assert_eq!(decide(&v), 1);
+        v.servers.last_mut().unwrap().root[0].counters.advancement = 2;
         assert_eq!(decide(&v), 0);
     }
 

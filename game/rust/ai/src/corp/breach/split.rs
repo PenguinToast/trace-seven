@@ -42,6 +42,7 @@ struct Frontier {
     best: f64,
 }
 struct Plan<'a> {
+    staging: Option<(&'a Server, &'a Seen)>,
     placed: Option<Placement<'a>>,
     seat: &'a Seat<'a>,
     tools: Tools,
@@ -57,6 +58,7 @@ impl<'a> Plan<'a> {
             .map(|n| seat.contest_bank(n as i64))
             .collect();
         Self {
+            staging: None,
             placed: None,
             seat,
             tools,
@@ -293,6 +295,8 @@ impl<'a> Plan<'a> {
             .view
             .servers
             .iter()
+            .filter(|s| self.staging.is_none_or(|(room, _)| s.id != room.id))
+            .chain(self.staging.map(|(room, _)| room))
             .filter(|s| !inspect || matches!(s.id.as_str(), "hq" | "rd"))
             .map(|s| {
                 (
@@ -300,7 +304,12 @@ impl<'a> Plan<'a> {
                     if inspect {
                         vec![]
                     } else {
-                        odds::targets(self.seat, s, self.placed.map(|p| p.ice))
+                        let removed = self
+                            .staging
+                            .filter(|_| s.id == "hq")
+                            .map(|(_, card)| card)
+                            .or_else(|| self.placed.map(|p| p.ice));
+                        odds::targets(self.seat, s, removed)
                     },
                 )
             })
@@ -353,6 +362,51 @@ impl<'a> Plan<'a> {
     }
 }
 impl Seat<'_> {
+    /// Keep R&D's physical copy counts fixed. Move the specific HQ
+    /// card only in the breach samples, and test both orders of attack
+    /// with the bank left after the first advances.
+    pub(in crate::corp) fn staging_relief(
+        &self,
+        site: &Server,
+        card: &Seen,
+        advances: i64,
+        bank: i64,
+    ) -> f64 {
+        let mut room = Server {
+            id: site.id.clone(),
+            ice: site.ice.clone(),
+            marked: site.marked,
+            lingering: site.lingering.clone(),
+            root: site
+                .root
+                .iter()
+                .filter(|p| printed(*p).is_some_and(|c| c.kind == Kind::Upgrade))
+                .cloned()
+                .collect(),
+        };
+        let mut target = card.clone();
+        target.counters.advancement += advances;
+        room.root.push(target);
+        let after = Seat {
+            credits: bank,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let mut pairs = Plan::new(&after, self.hand.len().saturating_sub(1), None);
+        pairs.staging = Some((&room, card));
+        let hq = after.server("hq");
+        let thin = after
+            .central_turn_exposure(hq, after.guard(hq, bank), Some(card))
+            .map_or(0., |grade| grade.win);
+        self.central_exposure_risk()
+            - pairs
+                .forecast(false)
+                .best
+                .max(thin)
+                .max(after.central_exposure("rd").1)
+    }
+
     pub(super) fn paired_risk(&self, placed: Option<Placement<'_>>) -> f64 {
         if self.opponent.is_none() || !self.view.active.is_corp() || !self.corp() {
             return 0.;

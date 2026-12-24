@@ -364,3 +364,25 @@ fn cash_in_a_full_hq_and_count_only_the_cards_remaining_after_play() {
     assert_eq!(t.act().card, target);
     assert_eq!(t.game.corp.credits, 5);
 }
+
+#[test]
+fn a_granted_operation_prices_repeatable_cash_from_the_completed_rooms() {
+    let mut t = Office::standard();
+    let source = t.live("humanoid_resources", "new");
+    for _ in 0..2 {
+        let guard = t.live("palisade", "new");
+        t.put("nico_campaign", &t.site(guard));
+    }
+    t.game.corp.credits = 5;
+    let income = t.add("fully_operational");
+    let fixed = t.add("hedge_fund");
+    for _ in 0..3 {
+        t.top("hedge_fund");
+    }
+    let handle = t.handle(source);
+    t.choose(|a| a.kind == "ability" && a.card == handle);
+    t.settle();
+    // Three two-credit choices for one credit beat four credits net.
+    assert!(!t.in_hq(income));
+    assert!(t.in_hq(fixed));
+}

@@ -156,7 +156,7 @@ impl Seat<'_> {
     }
 }
 
-use trace7_rules::cards::{CorpEffect, Event, Orders, effects, orders::AgendaSource};
+use trace7_rules::cards::{Event, effects};
 
 /// Operations that can supply multiple tags at once or consume a tag
 /// as the cost of dealing damage. Preserve either half of that sequence.
@@ -200,18 +200,9 @@ impl Seat<'_> {
             return None;
         }
         let points = i64::from(id.card().points?);
-        let installs = sites().any(|p| {
-            p.id.is_some_and(|id| {
-                effects(id, Event::Scored).any(|e| {
-                    matches!(
-                        e,
-                        Effect::Corp(CorpEffect::Orders(Orders::AddAgenda(
-                            AgendaSource::FacedownArchives { .. }
-                        )))
-                    )
-                })
-            })
-        });
+        let installs = sites()
+            .filter_map(|p| p.id)
+            .any(crate::income::scores_from_archives);
         let fuel = sites()
             .filter(|p| !p.suppressed)
             .any(|p| rules(p).and_then(recycle::capacity).is_some());

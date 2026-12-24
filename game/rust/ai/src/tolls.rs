@@ -113,7 +113,7 @@ impl Seat<'_> {
             .and(self.view.access_server.as_deref())
             .map_or(0, |server| {
                 let mut bank = self.view.corp.credits;
-                self.access_hits(self.server(server), &mut bank) as usize
+                self.root_hits(self.server(server), &mut bank, false).later as usize
             });
         let total = identity + printed + quote.cards + self.first_agenda_damage() as usize + later;
         let total =

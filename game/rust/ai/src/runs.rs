@@ -197,12 +197,18 @@ impl CentralQuota {
     }
 }
 
+pub(crate) fn adds_to_multiaccess(id: PrintId) -> bool {
+    use trace7_rules::cards::{Event, RunnerEffect, effects};
+    effects(id, Event::RdMultiAccess)
+        .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraMultiAccess)))
+}
+
 impl super::Seat<'_> {
     /// Use public identity and faceup rig facts only. The Corp covers
     /// potential bypasses. The Runner can rely on an unbroken approach
     /// only when there is no ice left to cross.
     pub(crate) fn central_quota(&self, rd: bool, purged: bool) -> CentralQuota {
-        use trace7_rules::cards::{Event, RunnerEffect, effects};
+        use trace7_rules::cards::Event;
         let (site, event) = if rd {
             ("rd", Event::RdBreach)
         } else {
@@ -241,12 +247,7 @@ impl super::Seat<'_> {
                     .and_then(|d| d.tagged_central_access())
                     .map_or(0, i64::from);
             }
-            if rd
-                && p.id.is_some_and(|id| {
-                    effects(id, Event::RdMultiAccess)
-                        .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraMultiAccess)))
-                })
-            {
+            if rd && p.id.is_some_and(adds_to_multiaccess) {
                 q.multi += 1;
             }
         }

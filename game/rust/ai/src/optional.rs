@@ -18,6 +18,9 @@ impl Seat<'_> {
                     && runner.draw_limit != Some(0)
                     && (runner.hand_size as i64) < runner.limit.max(1)
             }
+            TurnQuestion::Instruction(Effect::TrashTopRd) if self.corp() => {
+                self.sell_rd_top(self.view.focus.as_ref()?.print()?)
+            }
             TurnQuestion::Instruction(Effect::Take(n)) if self.corp() => n > 0,
             TurnQuestion::Instruction(Effect::Damage(_, n)) if self.corp() => n > 0,
             TurnQuestion::Instruction(Effect::Corp(trace7_rules::cards::CorpEffect::Purge))

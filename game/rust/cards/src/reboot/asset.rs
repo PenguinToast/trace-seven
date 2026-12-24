@@ -2,6 +2,8 @@ use crate::behavior::{Damage, Decision, when};
 use crate::economy::start::Payout;
 use crate::shared::prelude::*;
 
+const RETURN_GAIN: i16 = 2;
+
 pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_it_department",
@@ -137,6 +139,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_kaede_ueno",
         &Definition {
+            ai: &[crate::ai::Hint::ReturnWithCredits(RETURN_GAIN)],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[
                 on(Event::AccessedFromRd, Effect::Damage(Damage::Net, 1)),
@@ -144,7 +147,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
                         g.return_to_hand()?;
-                        g.gain(Side::Corp, 2)
+                        g.gain(Side::Corp, RETURN_GAIN)
                     })
                 }),
             ],

@@ -225,6 +225,34 @@ stronger visible guard, or reveal the next R&D card while the Runner
 still has a click. Count this opportunity once while there is a fresh
 discard to check and the run actually breaches Archives.
 
+### Keeping a plan executable
+
+Use [public income and scoring effects](ai/src/income.rs) when installing,
+activating, or denying assets. A selective discard can prepare an agenda
+that scores from Archives. A defended remote can finance a multi-mode
+operation. An asset that pays only when unprotected loses that payoff
+behind ice. Evaluate each using the relevant list, physical counters
+and current server. Then compare the local cost of installing, rezzing
+or removing it. A shared payoff does not imply equal bids by the two seats.
+
+For a granted install, ask for the same eligible destinations that
+a direct install would consider. Price the action and its follow-up
+together, including any clicks returned, required discards, remaining
+slots and income available before scoring. Apply the same principle
+to the Runner's [setup](ai/src/runner/setup.rs),
+[program replacement](ai/src/runner/development.rs) and
+[ice hosts](ai/src/runner/hosting.rs). When deciding whether to draw
+first, compare the chosen action using its full menu price, including
+activation targets and rewards from a first successful run.
+
+Share the [purchase quote](ai/src/runner/access.rs) across ordinary
+breaches and accesses to another root. A replacement that cannot
+steal an agenda must forgo the original central access. Recheck
+the chosen target and live offers after passing the ice. Include
+manual paid breaks even if the engine cannot automate the whole
+encounter. Count committed grip, unavoidable damage and steal
+costs together at launch and when deciding whether to jack out.
+
 ### Damage and expiring abilities
 
 Both sides price [conditional hits](ai/src/tactics/response.rs) with
@@ -506,6 +534,21 @@ pairs. A different trace means the chosen sequence of typed offers changed.
 Rez and sabotage totals count resolved events, including automatic effects.
 Use them to see which behaviors the sample exercised. Inspect any errors or
 decision caps before interpreting the win totals.
+
+### Comparing complete games against the archived TypeScript chooser
+
+Add `--typescript` to the paired comparison from `game/rust`. Use Hard practice and omit `--audit`. This option needs Node with TypeScript support. Start with a few matchups as each TypeScript decision crosses a process boundary.
+
+```sh
+python3 -B ai/paired/run.py ai --typescript --seed smoke --rounds 3 \
+  --corp worlds26-07-corp --runner worlds26-16-runner
+```
+
+Each seat of the archived chooser plays against the same native baseline as the current native policy. The TypeScript chooser receives the current Rust seat projection, the redacted server event history, registered counts and the same private policy samples. It returns an index into the physical menu. Each game starts with empty memory. This measures playing strength on the current rules and the specified opponent. Different representations can change decisions, and results do not measure the old deployment or establish optimal play.
+
+The three native arms remain intact. The two additional arms are `ts_corp` and `ts_runner`. With no caps or faults, the report includes both baseline and candidate win differences against TypeScript, in percentage points. Draws count as half a win. The two-seat average combines results within a deal first. The descriptive 95% half-width is 1.96 times the standard error across deals when there is more than one deal. The selection of decks and opponent can matter more than this sampling estimate.
+
+With `--typescript --print-coverage 8`, each game's optional `prints` records installation and play counts from the rules journal after each decision, separately for Corp and Runner. The report lists cards that the candidate never used in that seat and TypeScript used at least eight times. These counts include repeated plays and installations. They depend on the states each policy reaches. Investigate the opportunities and costs before treating an omission as an error.
 
 ### Opening, access and damage comparison
 

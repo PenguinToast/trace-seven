@@ -115,8 +115,19 @@ impl Seat<'_> {
                 .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice))
                 || count == 2 && self.level == ARCHITECT && !self.consecutive_scores();
         }
+        if self.view.mission.is_none()
+            && self.view.heist.is_none()
+            && self
+                .hand
+                .iter()
+                .filter_map(Seen::print)
+                .any(|id| self.opening_run_funding(id))
+        {
+            return false;
+        }
         !self.hand.iter().filter_map(rules).any(|d| {
             income(d)
+                || matches!(d.play, [Effect::Draw(3..)])
                 || d.refill().is_some_and(|terms| terms.draw >= 3)
                 || d.pays_after_run()
                 || d.ai.iter().any(|h| matches!(h, Hint::ExtraDraw))
@@ -149,6 +160,38 @@ mod tests {
             })
             .collect();
         v
+    }
+
+    #[test]
+    fn keep_early_run_income_only_when_its_payout_can_fund_setup() {
+        let mut v = opening(Side::Runner, ["pinhole_threading"; 5]);
+        let own = List::from([(id("sure_gamble").unwrap(), 3)]);
+        let corp = List::from([(id("ice_wall").unwrap(), 3)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            own: Some(&own),
+            opponent: Some(&corp),
+            ..Default::default()
+        };
+        for card in [
+            "penumbral_toolkit",
+            "red_team",
+            "clean_getaway",
+            "bravado",
+            "transfer_of_wealth",
+        ] {
+            v.hand[0].id = id(card).ok();
+            assert_eq!(
+                decide(&v, &Memory::default(), ctx).unwrap().index,
+                0,
+                "{card}"
+            );
+        }
+        v.corp.credits = 1;
+        assert_eq!(decide(&v, &Memory::default(), ctx).unwrap().index, 1);
+        v.hand[0].id = id("overclock").ok();
+        assert_eq!(decide(&v, &Memory::default(), ctx).unwrap().index, 1);
     }
 
     #[test]
@@ -193,10 +236,10 @@ mod tests {
     }
 
     #[test]
-    fn a_run_payout_needs_an_answer_to_the_opponents_opening_guard() {
+    fn draw_alone_needs_coverage_but_an_unconditional_run_payout_does_not() {
         let mut v = opening(
             Side::Runner,
-            ["bravado", "corroder", "jailbreak", "surfer", "surfer"],
+            ["diesel", "corroder", "jailbreak", "surfer", "surfer"],
         );
         let own = List::from([(id("sure_gamble").unwrap(), 3)]);
         let pick = |v: &Observation, guard, own: &List| {
@@ -223,6 +266,9 @@ mod tests {
             pick(&v, "enigma", &List::from([(id("corroder").unwrap(), 3)])),
             0
         );
+        // Even when Enigma ends this run, six credits are paid.
+        v.hand[0].id = id("bravado").ok();
+        assert_eq!(pick(&v, "enigma", &own), 0);
         v.hand[0].id = Some(id("sure_gamble").unwrap());
         assert_eq!(pick(&v, "enigma", &own), 0);
     }

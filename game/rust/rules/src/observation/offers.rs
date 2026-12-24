@@ -249,21 +249,24 @@ impl Board<'_> {
                     .map(|(_, n)| n as i64)
                     .sum()
             }),
-            break_quote: terms.breaks.and_then(|q| {
-                Some(Box::new(crate::observation::ObservedBreak {
-                    source: (),
-                    full: q.full,
-                    counter_pump: q.counter_pump,
-                    ice: g.uid(q.ice?),
-                    rate: q.rate,
-                    max: q.max,
-                    rows: q.rows.into_iter().map(|id| g.row_handle(id)).collect(),
-                    eligible: q.eligible,
-                    printed: q.printed,
-                    limit: q.limit,
-                    pump: q.pump,
-                }))
-            }),
+            break_quote: terms
+                .breaks
+                .or_else(|| g.manual_break_floor(a))
+                .and_then(|q| {
+                    Some(Box::new(crate::observation::ObservedBreak {
+                        source: (),
+                        full: q.full,
+                        counter_pump: q.counter_pump,
+                        ice: g.uid(q.ice?),
+                        rate: q.rate,
+                        max: q.max,
+                        rows: q.rows.into_iter().map(|id| g.row_handle(id)).collect(),
+                        eligible: q.eligible,
+                        printed: q.printed,
+                        limit: q.limit,
+                        pump: q.pump,
+                    }))
+                }),
             run_targets: servers
                 .unwrap_or_default()
                 .into_iter()

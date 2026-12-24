@@ -285,6 +285,60 @@ impl Seat<'_> {
         }
     }
 
+    /// An install granted from R&D can receive the larger advancement
+    /// award for avoiding HQ. Leave both the activation clicks and the
+    /// funding for the room. Otherwise it is ordinary board development.
+    pub(crate) fn top_install_priority(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::Origin;
+        let [Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Top(count))))] =
+            a.direct_ability()?.effects()
+        else {
+            return None;
+        };
+        let c = &self.view.corp;
+        if self.memory.knowledge.declined_install(self.view.turn) || c.deck == 0 {
+            return Some(-10);
+        }
+        if c.deck <= 2 && self.hand.iter().any(agenda) {
+            return Some(10);
+        }
+        let clicks = self.clicks - a.click_cost.max(1);
+        let cash = self.credits - cost(a);
+        let mut unfunded = false;
+        if !c.installed_hq {
+            for site in self
+                .view
+                .servers
+                .iter()
+                .filter(|s| remote(s) && !s.root.iter().any(agenda))
+            {
+                for q in site
+                    .root
+                    .iter()
+                    .filter_map(|p| score::local_placement(p, false))
+                {
+                    // Without a reveal, price a typical four-advance
+                    // agenda. A known prefix must offer a real score.
+                    if !q.finishes(4, 2, cash) {
+                        unfunded = true;
+                    } else if clicks >= 2 {
+                        let known = self.memory.knowledge.depths();
+                        if (0..(*count as usize).min(c.deck as usize)).any(|i| {
+                            known
+                                .get(i)
+                                .copied()
+                                .flatten()
+                                .is_none_or(|id| self.local_top_score(id, site, clicks, cash))
+                        }) {
+                            return Some(285);
+                        }
+                    }
+                }
+            }
+        }
+        Some(if unfunded { 20 } else { 82 })
+    }
+
     fn placement_from_top(&self) -> bool {
         use trace7_rules::cards::Origin;
         self.view.corp.identity_counters.power > 0

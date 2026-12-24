@@ -426,3 +426,56 @@ fn an_access_threat_with_a_free_rez_still_has_to_pay_for_damage() {
         assert_eq!(t.game.winner, (bank >= 2).then_some(Corp));
     }
 }
+
+#[test]
+fn bank_local_score_triggers_only_at_the_server_that_scores() {
+    for print in [
+        "djupstad_grid",
+        "perfect_recall",
+        "malapert_data_vault",
+        "tucana",
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 15;
+        t.add("sure_gamble");
+        t.top("hedge_fund");
+        t.top("ice_wall");
+        let other = t.put(print, "new");
+        let local = t.put(print, "new");
+        let site = t.site(local);
+        let agenda = t.put("off_the_books", &site);
+        t.game.piece_mut(agenda).unwrap().advancement = 3;
+        assert_eq!(t.pick().card, t.handle(local), "{print}");
+        setup(&mut t, Phase::Response);
+        assert!(t.piece(local).rezzed && !t.piece(other).rezzed, "{print}");
+        assert!(t.scored(agenda));
+    }
+}
+
+#[test]
+fn score_search_finds_a_useful_card_without_a_current_kill() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 11;
+    let vault = t.put("malapert_data_vault", "new");
+    let site = t.site(vault);
+    let agenda = t.put("off_the_books", &site);
+    t.game.piece_mut(agenda).unwrap().advancement = 3;
+    t.game.corp.deck.clear();
+    let recycle = t.top("spin_doctor");
+    t.top("hedge_fund");
+    t.top("cultivate");
+    setup(&mut t, Phase::Response);
+    assert!(t.scored(agenda));
+    assert!(t.in_hq(recycle));
+}
+
+#[test]
+fn ignore_an_optional_score_trigger_when_scoring_wins_immediately() {
+    let mut t = Office::standard();
+    t.game.corp.points = t.game.goal - 1;
+    let grid = t.put("djupstad_grid", "new");
+    let site = t.site(grid);
+    let agenda = t.put("off_the_books", &site);
+    t.game.piece_mut(agenda).unwrap().advancement = 3;
+    assert_eq!(t.pick().kind, "score");
+}

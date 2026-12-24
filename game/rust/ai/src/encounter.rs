@@ -23,7 +23,58 @@ pub(crate) use cost::LayerCost;
 
 impl Seat<'_> {
     pub(super) fn ice(&self) -> Option<&Seen> {
-        self.view.run.as_ref()?.ice.as_ref()
+        let ice = self.view.run.as_ref()?.ice.as_ref()?;
+        let projected = self
+            .estimates
+            .live_guard
+            .get_or_init(|| self.project_hq_stop(ice, None).map(Box::new));
+        Some(projected.as_deref().unwrap_or(ice))
+    }
+
+    /// One card funds any unbroken discard-to-stop row. After one fires,
+    /// the run is over. The Runner can rely only on public HQ size.
+    pub(crate) fn project_hq_stop(&self, ice: &Seen, installing: Option<&Seen>) -> Option<Seen> {
+        use trace7_rules::cards::orders::Rule;
+        use trace7_rules::observation::row::Passage;
+
+        if ice.suppressed
+            || !matches!(
+                rules(ice)?.order_rule,
+                Some(Rule::TrashFromHq {
+                    effects: [Effect::Corp(CorpEffect::EndRun)],
+                    ..
+                })
+            )
+        {
+            return None;
+        }
+        let funded = if self.corp() && self.view.run.is_none() {
+            // Keep the agenda and exclude the card about to leave HQ.
+            self.hand.iter().any(|p| {
+                !agenda(p) && p.uid != ice.uid && installing.is_none_or(|i| p.uid != i.uid)
+            })
+        } else {
+            self.view.corp.hand_size > 0
+        };
+        let mut projected = ice.clone();
+        if projected.subs.is_empty() {
+            projected.subs = ice.forecast_rows(None).into_owned();
+        }
+        for row in projected
+            .subs
+            .iter_mut()
+            .filter(|r| !r.granted && r.unresolved() && r.effect.end == Some("conditional"))
+        {
+            if funded && row.displayed_end {
+                row.effect.end = Some("run");
+                row.passage = Passage::EndRun;
+            } else {
+                row.effect.end = None;
+                row.effect.safe_to_fire = true;
+                row.passage = Passage::Dormant;
+            }
+        }
+        Some(projected)
     }
     fn row_damage(&self, row: &Row) -> i64 {
         if !row.unresolved() {
@@ -283,14 +334,23 @@ impl Seat<'_> {
             return None;
         }
         let tool = self.rig().find(|p| Some(&p.uid) == action.card.as_ref())?;
-        if !rules(tool)?
-            .modifiers
+        let ice = self.ice()?;
+        let modifiers = rules(tool)?.modifiers;
+        let combined = modifiers
             .iter()
-            .any(|m| matches!(m, Modifier::BoostAndBreak { .. }))
+            .any(|m| matches!(m, Modifier::BoostAndBreak { .. }));
+        // A manually funded pump has no whole-ice shortcut. Use the
+        // same conservative pump and break cost as the launch planner.
+        if !combined
+            && !(action.pump_strength > 0
+                && tool.strength? < ice.strength?
+                && modifiers.iter().any(|m| {
+                    matches!(m, Modifier::ManualPump(p)
+                        if matches!(p.cost, trace7_rules::cards::ice::InterfaceCost::Credits(_)))
+                }))
         {
             return None;
         }
-        let ice = self.ice()?;
         let rows = ice.subs.iter().filter(|s| self.threat(s) > 0).count();
         if rows == 0 {
             return None;
@@ -633,6 +693,9 @@ impl Seat<'_> {
         }
         if ahead == 0 && self.breach_reward(&site.id).is_some() && self.payout_beats_jack(site) {
             return 0;
+        }
+        if ahead == 0 && self.fatal_open_arrival(site, self.hand.len() as i64) {
+            return 150;
         }
         if ahead == 0 && self.free_archives_access(site) {
             return 0;

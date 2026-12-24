@@ -93,14 +93,39 @@ impl Seat<'_> {
         let draw = offers
             .iter()
             .position(|a| a.kind == "draw" && !a.early_answer)?;
-        let ranks = self.menu_ranks(menu);
-        let best = (0..ranks.len()).rev().max_by_key(|&i| ranks[i])?;
-        let score = ranks[best];
+        // Sequence the action that would win the menu. The generic rank
+        // of a run ability need not include its actual breach value.
+        let scores = self.menu_scores(menu);
+        let best = (0..scores.len()).rev().max_by_key(|&i| scores[i])?;
+        let score = scores[best] / 10;
         let best = &offers[best];
+        // Spend a refill charge if this click gets more cards and leaves
+        // the proposed play affordable. Keep a rewarded basic draw.
+        let draw = if r.basic_draw_rewards == [0, 0] && self.basic_cards(1) == 1 {
+            offers
+                .iter()
+                .enumerate()
+                .find(|(i, a)| {
+                    scores[*i] > 0
+                        && !a.early_answer
+                        && !a.secondary
+                        && !a.play_warning
+                        && a.click_cost == 1
+                        && cost(a) + cost(best) <= self.credits
+                        && a.direct_ability().is_some_and(setup::draw_charge)
+                        && r.deck >= 2
+                        && r.draw_limit.is_none_or(|n| n >= 2)
+                })
+                .map_or(draw, |(i, _)| i)
+        } else {
+            draw
+        };
         if best.kind == "run" {
             // One run, even with several destinations, still leaves the
             // remaining clicks free. Draw now when the attack can wait.
-            return self.can_draw_before_run(best, score, ranks).then_some(draw);
+            return self
+                .can_draw_before_run(best, score, self.menu_ranks(menu))
+                .then_some(draw);
         }
         if best.kind != "play"
             || score >= 120
@@ -115,6 +140,8 @@ impl Seat<'_> {
             return None;
         }
         if d.has_play_restrictions()
+            || d.abilities.iter().any(setup::draw_charge)
+            || !self.memory.runs.successful() && routes::draw_on_first_success(best.id?) > 0
             || !d.pay_extra.is_empty()
             || d.ai.iter().any(|h| {
                 matches!(

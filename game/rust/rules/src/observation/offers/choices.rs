@@ -339,6 +339,11 @@ impl Offer {
                         both_if_tagged: false,
                     }))
                 }
+                (Some([Effect::TrashTopRd]), Some([]))
+                    if matches!(choice.prompt, trace7_cards::behavior::Prompt::TopRd(_)) =>
+                {
+                    Some(TurnQuestion::Instruction(Effect::TrashTopRd))
+                }
                 (Some([Effect::Take(n)]), Some([])) => g
                     .piece(uid)
                     .map(|p| TurnQuestion::Instruction(Effect::Take(p.credits.min(*n)))),
@@ -603,6 +608,9 @@ impl Offer {
                     }
                     Some(Pending::AccessCredits { amount, .. }) if *yes => {
                         self.interaction = Some(Interaction::GainCredits(*amount));
+                    }
+                    Some(Pending::ChargeInstalled { .. }) if *yes => {
+                        self.interaction = Some(Interaction::AddCounters(1));
                     }
                     Some(Pending::CounterRewards { each, .. }) if *yes => {
                         self.interaction = Some(Interaction::AddCounters((*each).into()));

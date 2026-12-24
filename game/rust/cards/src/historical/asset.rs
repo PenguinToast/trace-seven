@@ -6,6 +6,8 @@ use crate::shared::prelude::*;
 
 const RASHIDA: &[Effect] = &[Effect::TrashSelf, Effect::Gain(3), Effect::Draw(3)];
 const RESPONSE_DAMAGE: u16 = 2;
+const UNION_DRAW: u8 = 3;
+const BANKERS: i16 = 3;
 
 pub(crate) const fn advancement_bank<const RATE: u8>() -> Definition {
     Definition {
@@ -1248,15 +1250,19 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sensie_actors_union",
         &Definition {
+            ai: &[crate::ai::Hint::UnprotectedStart {
+                credits: 0,
+                draw: UNION_DRAW,
+            }],
             triggers: &[when(Event::TurnStarted, |f| {
                 if !f.unprotected_root {
                     return Decision::Done;
                 }
                 Decision::Choose(Choice {
                     side: Side::Corp,
-                    prompt: Prompt::Message(Number("Draw {0} cards?", 3)),
+                    prompt: Prompt::Message(Number("Draw {0} cards?", UNION_DRAW.into())),
                     yes: Branch::new(Label::Purpose("draw"), |g| {
-                        g.queue(&[Effect::Draw(3), selection(Selection::BottomHq)])
+                        g.queue(&[Effect::Draw(UNION_DRAW), selection(Selection::BottomHq)])
                     }),
                     no: Branch::new(Label::Purpose("draw"), |_| Ok(())),
                 })
@@ -2154,10 +2160,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "commercial_bankers_group",
         &Definition {
+            ai: &[crate::ai::Hint::UnprotectedStart {
+                credits: BANKERS,
+                draw: 0,
+            }],
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Apply(|g| {
                     if g.in_unprotected_root() {
-                        g.gain(Side::Corp, 3)?;
+                        g.gain(Side::Corp, BANKERS)?;
                     }
                     Ok(())
                 })

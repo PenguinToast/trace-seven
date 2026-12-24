@@ -388,6 +388,32 @@ impl Game {
         q
     }
 
+    /// Manual payments finish before the engine opens row selection. The
+    /// seat can still plan with the ordinary rate. Do not promise a stealth
+    /// bonus or enable batch selection before a funding source is chosen.
+    pub(crate) fn manual_break_floor(&self, a: &Action) -> Option<BreakTerms> {
+        let (source, from) = match *a {
+            Action::Encounter(Choice::Interface(uid)) => (uid, uid),
+            Action::Encounter(Choice::Granted {
+                uid,
+                from,
+                grant: Grant::Interface,
+            }) => (uid, from),
+            _ => return None,
+        };
+        let terms = self.manual_interface(from, false)?;
+        if !matches!(terms.cost, InterfaceCost::Credits(_)) || terms.end_run_only {
+            return None;
+        }
+        Some(self.paid_break(
+            self.run.as_ref()?,
+            source,
+            terms.amount,
+            self.interface_fee(terms, false),
+            0,
+        ))
+    }
+
     fn interface_terms(&self, uid: Uid, from: Uid, t: &mut ActionTerms) {
         let Some(terms) = self.manual_interface(from, false) else {
             return;

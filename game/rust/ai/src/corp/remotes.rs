@@ -44,15 +44,7 @@ impl Seat<'_> {
         if advances || self.opponent.is_none() {
             return true;
         }
-        if self
-            .view
-            .servers
-            .iter()
-            .filter(|s| remote(s) && !s.ice.is_empty() && !s.root.is_empty())
-            .take(3)
-            .count()
-            >= 3
-        {
+        if self.protected_rooms() >= 3 {
             return false;
         }
         (assets * 100 >= size * 28 && assets >= ice)
@@ -147,17 +139,30 @@ impl Seat<'_> {
             0
         }
     }
-    pub(super) fn collect_remote_income(&self) -> i64 {
-        if self
-            .view
+    pub(super) fn protected_rooms(&self) -> usize {
+        self.view
             .servers
             .iter()
-            .any(|s| remote(s) && !s.root.is_empty() && !s.ice.is_empty())
-        {
-            95
-        } else {
-            40
+            .filter(|s| remote(s) && !s.root.is_empty() && !s.ice.is_empty())
+            .count()
+    }
+
+    /// Cash available if every optional mode takes credits. Use it to
+    /// compare granted plays. An actual choice may draw instead, so do
+    /// not schedule later payments against this upper bound.
+    pub(super) fn remote_mode_income(&self, d: &Definition) -> Option<i64> {
+        use trace7_rules::cards::orders::{Rule, modes::Count};
+        let Rule::Modes(menu) = d.order_rule? else {
+            return None;
+        };
+        if !matches!(menu.count, Count::RepeatPerDefendedRemote(_)) {
+            return None;
         }
+        Some(crate::income::mode_credits(menu)? * (1 + self.protected_rooms() as i64))
+    }
+
+    pub(super) fn collect_remote_income(&self) -> i64 {
+        if self.protected_rooms() > 0 { 95 } else { 40 }
     }
 }
 
@@ -173,7 +178,7 @@ fn placement(d: &Definition) -> bool {
         .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
 }
 
-fn grants_install(id: PrintId) -> bool {
+pub(crate) fn grants_install(id: PrintId) -> bool {
     effects(id, Event::AgendaScored).any(|e| {
         matches!(
             e,
@@ -221,7 +226,13 @@ impl Seat<'_> {
 
     /// A free install can supply the missing protected remote. The operation
     /// still pays the extra click on a double unless the discount is live.
-    fn paired_install(&self, target: &Seen, op: &Seen, free_play: bool) -> bool {
+    fn paired_install(
+        &self,
+        target: &Seen,
+        op: &Seen,
+        free_play: bool,
+        install_clicks: i64,
+    ) -> bool {
         let rooms = || {
             self.view
                 .servers
@@ -229,7 +240,7 @@ impl Seat<'_> {
                 .filter(|s| remote(s) && !s.ice.is_empty())
         };
         let vacant = rooms().any(|s| s.root.is_empty());
-        let completed = rooms().filter(|s| !s.root.is_empty()).count() as i64 + i64::from(vacant);
+        let completed = self.protected_rooms() as i64 + i64::from(vacant);
         let discount = self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
             !p.suppressed
                 && p.rezzed
@@ -239,7 +250,7 @@ impl Seat<'_> {
         let clicks = 1 + i64::from(!discount) - i64::from(free_play);
         vacant
             && left(target) <= completed
-            && self.clicks >= clicks
+            && self.clicks >= clicks + install_clicks
             && self.credits >= defense::fee(op)
             && !self.blocks_same_turn_score(target)
     }
@@ -274,7 +285,7 @@ impl Seat<'_> {
                     .hand
                     .iter()
                     .find(|p| rules(*p).is_some_and(placement))?;
-                if self.paired_install(target, op, grants_play) {
+                if self.paired_install(target, op, grants_play, 0) {
                     return Some(200);
                 }
                 if grants_play {
@@ -287,22 +298,24 @@ impl Seat<'_> {
                 return Some(185);
             }
             if v.corp.identity == Some(source)
-                && self
+                && !self.hand.iter().any(|p| p.id == a.id)
+                && effects(source, Event::Scored)
+                    .any(|e| matches!(e, Effect::Corp(CorpEffect::OptionalRecover)))
+            {
+                let free_install = self
                     .view
                     .servers
                     .iter()
                     .flat_map(|s| &s.root)
-                    .any(|p| p.rezzed && !p.suppressed && p.id.is_some_and(grants_install))
-            {
+                    .any(|p| p.rezzed && !p.suppressed && p.id.is_some_and(grants_install));
                 let op = v
                     .corp
                     .discard
                     .iter()
                     .find(|p| a.card.as_ref() == Some(&p.uid))?;
-                let funded = self
-                    .hand
-                    .iter()
-                    .any(|q| agenda(q) && self.paired_install(q, op, false));
+                let funded = self.hand.iter().any(|q| {
+                    agenda(q) && self.paired_install(q, op, false, i64::from(!free_install))
+                });
                 if funded {
                     return Some(210);
                 }

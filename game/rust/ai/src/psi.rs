@@ -116,6 +116,22 @@ fn stakes(id: PrintId) -> Option<Stakes> {
 }
 
 impl Seat<'_> {
+    pub(crate) fn first_core_reward(&self) -> i64 {
+        let r = &self.view.runner;
+        let c = &self.view.corp;
+        r.active_identity
+            .filter(|_| r.identity_used.first() != Some(&true))
+            .and_then(definition)
+            .and_then(|d| d.optional_choice(Event::FirstCore, Default::default()))
+            .and_then(|q| q.optional_sabotage())
+            .map_or(0, |terms| {
+                r.deck
+                    .min(r.draw_limit.map_or(r.deck, |n| n as i64))
+                    .min(terms.draw)
+                    + (c.deck + c.hand_size as i64).min(terms.amount)
+            })
+    }
+
     fn tag_hit(&self, budget: i64) -> i64 {
         let hit = |id: PrintId| {
             let c = id.card();
@@ -193,16 +209,7 @@ impl Seat<'_> {
                 };
                 // Both hits cost a card. Only the core hit may give the
                 // Runner a first-core trigger, capped by the actual piles.
-                let reward = r
-                    .active_identity
-                    .filter(|_| r.identity_used.first() != Some(&true))
-                    .and_then(definition)
-                    .and_then(|d| d.optional_choice(Event::FirstCore, Default::default()))
-                    .and_then(|choice| choice.optional_sabotage())
-                    .map(|terms| {
-                        r.deck.min(terms.draw) + (c.deck + c.hand_size as i64).min(terms.amount)
-                    })
-                    .unwrap_or_default();
+                let reward = self.first_core_reward();
                 loss(cost - reward)
             }
             StealUninstalled => {

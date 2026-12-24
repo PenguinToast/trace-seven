@@ -37,7 +37,14 @@ fn cohort(exposed: bool, cup: bool) -> Pilot {
     p
 }
 fn play(p: &mut Pilot) {
-    assert_eq!(p.step().id, id("pinhole_threading").ok());
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let grades: Vec<_> = v
+        .offers
+        .iter()
+        .map(|a| (a.kind, a.id, seat.menu_score(a)))
+        .collect();
+    assert_eq!(p.step().id, id("pinhole_threading").ok(), "{grades:?}");
     settle(p);
 }
 fn hosted(p: &Pilot, target: trace7_rules::Uid) {
@@ -112,7 +119,7 @@ fn event_and_access_companions_pay_their_respective_costs_in_both_hidden_worlds(
         let mut p = pd(
             "nrdb99237",
             json!({
-                "runner":{"credits":4,"hand":["pinhole_threading","finality"]},
+                "runner":{"credits":4,"hand":["pinhole_threading","deep_dive"]},
                 "rig":["mystic_maemi","fencer_fueno"],
                 "servers":[{"id":"remote1","root":[{"id":print,"rezzed":false}],"ice":[{"id":"scatter_field","rezzed":true}]}]
             }),
