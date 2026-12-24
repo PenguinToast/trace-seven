@@ -9,7 +9,7 @@ from unittest.mock import call, patch
 
 from mirror_release import COPY_BUDGET_SECONDS, SKOPEO, SOURCE, RegistryFailure, copy_image, mirror
 from push_release import IMAGE_REPOSITORY
-from registry_usage import CATALOG, REGISTRY, ROOT, pending_cleanup
+from registry_usage import CATALOG, REGISTRY, ROOT, pending_cleanup, registry_read_only
 
 
 MANIFEST = b'{"schemaVersion":2,"manifests":[]}'
@@ -27,6 +27,58 @@ QUOTA = subprocess.CompletedProcess([], 1, stderr=(
 
 
 class MirrorTests(unittest.TestCase):
+    def setUp(self):
+        lock = patch("mirror_release.registry_read_only", return_value=False)
+        self.read_only = lock.start()
+        self.addCleanup(lock.stop)
+
+    @patch("registry_usage.read_registry")
+    def test_lock_requires_the_named_registry_and_a_boolean(self, read):
+        for name, flag, expected in [(REGISTRY, True, True), (REGISTRY, False, False),
+                                     ("other", True, None), (REGISTRY, "true", None), (REGISTRY, 1, None)]:
+            read.return_value = {"registry": {"name": name, "read_only": flag}}
+            self.assertIs(registry_read_only(b"writer"), expected)
+            self.assertEqual(read.call_args, call(ROOT, b"writer"))
+        read.side_effect = TimeoutError()
+        self.assertIsNone(registry_read_only(b"writer"))
+
+    @patch("mirror_release.pending_cleanup", return_value=True)
+    @patch("mirror_release.time.sleep")
+    @patch("mirror_release.subprocess.run")
+    def test_collection_between_quota_attempts_pauses_writes_and_keeps_the_same_digest(self, run, sleep, pending):
+        now = [0]
+        def wait(seconds):
+            now[0] += seconds
+        sleep.side_effect = wait
+        self.read_only.side_effect = [False] + [True] * 17 + [False]
+        run.side_effect = [OK, QUOTA, OK, VERIFIED]
+        with patch("mirror_release.time.monotonic", side_effect=lambda: now[0]), redirect_stdout(io.StringIO()):
+            mirror(IMAGE_REPOSITORY, DIGEST, "builder", "job-token", CONFIG)
+        self.assertEqual(now[0], 18 * 60)
+        self.assertEqual(self.read_only.call_args_list, [call(b"test-credential")] * 19)
+        pending.assert_called_once()
+        _, first, last, verify = run.call_args_list
+        self.assertEqual(first, last)
+        self.assertIn("--raw", verify.args[0])
+
+    @patch("mirror_release.time.sleep")
+    @patch("mirror_release.run_skopeo")
+    def test_lock_cannot_reset_the_total_budget_or_resume_on_unknown_state(self, run, sleep):
+        self.read_only.return_value = True
+        now = [0]
+        def wait(seconds):
+            now[0] += seconds
+        sleep.side_effect = wait
+        with patch("mirror_release.time.monotonic", side_effect=lambda: now[0]), redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(RuntimeError, "read-only"):
+            copy_image(SOURCE, IMAGE_REPOSITORY, b"test-only", registry_password=b"writer")
+        self.assertLessEqual(now[0], 3600)
+        self.assertGreater(now[0], 3500)
+        self.read_only.side_effect = [True, None]
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "writable"):
+            copy_image(SOURCE, IMAGE_REPOSITORY, b"test-only", registry_password=b"writer")
+        run.assert_not_called()
+
     @patch("registry_usage.read_registry")
     def test_gap_uses_all_manifests_and_counts_shared_layers_once(self, read):
         layer = {"digest": "sha256:" + "a" * 64, "compressed_size_bytes": 10485760}

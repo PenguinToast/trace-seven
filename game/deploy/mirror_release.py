@@ -11,7 +11,7 @@ import subprocess
 import time
 
 from push_release import release_image
-from registry_usage import pending_cleanup
+from registry_usage import pending_cleanup, registry_read_only
 
 
 SOURCE = "ghcr.io/penguintoast/netrunner"
@@ -20,6 +20,7 @@ SKOPEO_DIGEST = "sha256:1294fc7b5b9c1a051eca968be0d13cf50140b57af421dce9217585bd
 SKOPEO = f"{SOURCE}@{SKOPEO_DIGEST}"
 COPY_BUDGET_SECONDS = 300
 MAINTENANCE_RETRY_SECONDS = 30
+LOCK_POLL_SECONDS = 60
 QUOTA_BUDGET_SECONDS = 60 * 60
 
 # Skopeo renders some OCI error codes as phrases and some registries return
@@ -133,12 +134,33 @@ def run_skopeo(args, auth, stdout, timeout=None, *, image=SKOPEO):
     ], input=auth, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout)
 
 
+def wait_for_registry(password, deadline, limit):
+    # During garbage collection DOCR can reject writes as UNAUTHORIZED.
+    # Observe the registry before issuing a write, never reinterpret a 401.
+    locked = registry_read_only(password)
+    while locked:
+        deadline = min(limit, deadline + LOCK_POLL_SECONDS)
+        if deadline - time.monotonic() <= LOCK_POLL_SECONDS:
+            raise RuntimeError("The registry stayed read-only through the copy window.")
+        print(f"Registry is read-only. Checking again in {LOCK_POLL_SECONDS}s.", flush=True)
+        time.sleep(LOCK_POLL_SECONDS)
+        locked = registry_read_only(password)
+        if locked is None:
+            raise RuntimeError("Cannot confirm the registry is writable after maintenance.")
+    return deadline
+
+
 def copy_image(source, destination, auth, *, registry_password=None):
     start = time.monotonic()
     deadline = start + COPY_BUDGET_SECONDS
     remaining = COPY_BUDGET_SECONDS
     quota_delay = 0
     while remaining >= 1:
+        if registry_password:
+            deadline = wait_for_registry(registry_password, deadline, start + QUOTA_BUDGET_SECONDS)
+            remaining = deadline - time.monotonic()
+            if remaining < 1:
+                break
         # Bound both the registry operation inside the disposable container and
         # the runner's wait for Docker. Skopeo's own retries share that budget.
         try:
@@ -154,8 +176,8 @@ def copy_image(source, destination, auth, *, registry_password=None):
         if error.destination_quota and registry_password and pending_cleanup(registry_password):
             quota_delay = min(180, quota_delay * 2) if quota_delay else 60
             delay = quota_delay
-            # Only quota sleeps get extra time. Keep the original shared budget
-            # for Skopeo, evidence lookup and ordinary maintenance retries.
+            # Only verified lock and quota sleeps get extra time. Skopeo,
+            # evidence lookups and ordinary maintenance retries share a budget.
             deadline = min(start + QUOTA_BUDGET_SECONDS, deadline + delay)
             reason = "DigitalOcean quota reached with storage still charged outside the inventory"
         elif error.temporary_write_lock:

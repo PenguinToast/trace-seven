@@ -178,7 +178,9 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
     cargo build --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
         --locked --release -p trace7-server -p trace7-database --bin trace7-server --bin trace7-init \
         --features trace7-server/native-push,trace7-server/native-metrics && \
-    install -D -t /export /build/target/release/trace7-server /build/target/release/trace7-init
+    mkdir /export && \
+    install -D -t /export/usr/local/bin /build/target/release/trace7-server /build/target/release/trace7-init && \
+    find /export -exec touch -d @0 {} +
 
 # Exercise the same feature set on every release, including the migration
 # ledger and frozen replay corpus. Reuse optimized dependencies and skip
@@ -243,7 +245,9 @@ FROM debian:bookworm-slim AS native-runtime
 WORKDIR /srv/netrunner/game
 RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY --link --from=native-compiler /export/trace7-server /export/trace7-init /usr/local/bin/
+# Copy the complete, timestamp-normalized directory tree. Creating usr,
+# local or bin here would give identical executables a new layer digest.
+COPY --link --from=native-compiler /export/ /
 COPY --link game/data/languages/ ./data/languages/
 COPY --link game/server/releaseNotes.json ./server/
 COPY --link game/public/privacy.html game/public/join-alerts.js ./public/

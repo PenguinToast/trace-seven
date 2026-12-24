@@ -32,6 +32,17 @@ def read_registry(path, password):
         connection.close()
 
 
+def registry_read_only(password):
+    """Read the actual write lock. Missing data is not a confirmed unlock."""
+    try:
+        registry = read_registry(ROOT, password)["registry"]
+        if registry["name"] == REGISTRY and type(registry["read_only"]) is bool:
+            return registry["read_only"]
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
+        pass
+    return None
+
+
 def referenced_bytes(catalog):
     # Include untagged images and attestations. Each digest lists its own
     # manifest, and many releases share base layers. Count each blob once.

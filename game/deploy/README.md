@@ -36,6 +36,10 @@ The release compiler uses four Cargo jobs with the workspace's optimized
 profile and line tables. PostgreSQL tools are cached with the compiler
 before copying Rust sources. The test build shares the Cargo cache and
 limits concurrent harness builds to two to bound peak memory.
+The compiler stages both executables under `/export/usr/local/bin/`.
+Normalize timestamps on the files and every parent directory in the
+export so identical binaries share one registry layer across rebuilds.
+Keep the original Cargo and source timestamps in the builder cache.
 
 The `native-tests` target runs the Rust server, rules, AI, view, Heist,
 catalog, checkpoint, asset, database and archive suites. It starts PostgreSQL on
