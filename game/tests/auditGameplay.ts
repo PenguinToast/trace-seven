@@ -1,12 +1,22 @@
 // Preloaded in each isolated Node test worker, including the build's rules checks.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
+import { relative } from 'node:path'
 import { enableCompileCache } from 'node:module'
 import type { View } from '../types.ts'
 import type { Message } from '../engine/messages.ts'
 
 // Reuse compiled modules across workers. V8 coverage needs fresh bytecode.
 if (!process.env.NODE_V8_COVERAGE) enableCompileCache()
+
+// The release builder runs these workers before copying translations.
+// Require a record even from tests that projected no translated messages.
+const record = new URL(import.meta.url).search === '?record'
+const checked = new Set<string>()
+if (record) {
+  const file = relative(process.cwd(), process.argv[1]).replaceAll('\\', '/')
+  process.once('exit', () => writeFileSync('.gameplay/' + encodeURIComponent(file), JSON.stringify([...checked]), { flag: 'wx' }))
+}
 
 // Audit real projections, including hidden information and generated costs.
 if (/[/\\]tests[/\\](?:engine|heist|matches|rulings)[/\\]/.test(process.argv[1])) {
@@ -33,30 +43,19 @@ if (/[/\\]tests[/\\](?:engine|heist|matches|rulings)[/\\]/.test(process.argv[1])
   const { preventionMenu } = await import('../ui/table/encounterOffers.ts')
   const { panelAbilitySources } = await import('../ui/table/abilitySources.ts')
   const { checkOwners } = await import('./audit/receiptChecks.ts')
-  const { translated } = await import('../ui/i18n/messages.ts')
   const { language } = await import('../ui/i18n/translator.ts')
   const builtIn = language('en')
   const { formerSystemTitles, heistCards } = await import('../heist/physical.ts')
   const { cardReference } = await import('../catalog.ts')
   const sharedTitles = new Set([...heistCards.map(c => c.title), ...formerSystemTitles.values()])
-  const { localizedCatalog } = await import('../data/localizedCatalog.ts')
-  const checked = new Set<string>()
-  const packs = new Map<string, Record<string, string>>()
+  const translate = record ? undefined : (await import('./audit/gameplayKeys.ts')).gameplayTranslations()
   function check(message: Message) {
     const { key, args } = message
     assert.notEqual(key, '@legacy', 'A new game emitted a legacy caption')
     if (key === '@card' && sharedTitles.has(String(args?.[0])))
       assert.ok(cardReference(message), 'Ambiguous live card title: ' + args?.[0])
     if (!checked.has(key) && key !== '@card' && key !== '@join' && /[a-z]/i.test(key.replace(/\{\w+\}/g, '')) && !builtIn.hasKey(key)) {
-      for (const locale of translated) {
-        if (!packs.has(locale)) packs.set(locale, JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8')))
-        let pack = packs.get(locale)!
-        if (!Object.hasOwn(pack, key) && !Object.hasOwn(pack, '[subroutine] ' + key)) {
-          pack = localizedCatalog(locale)
-          packs.set(locale, pack)
-        }
-        assert.ok(Object.hasOwn(pack, key) || Object.hasOwn(pack, '[subroutine] ' + key), locale + ' missing gameplay key ' + key)
-      }
+      translate?.(key)
       checked.add(key)
     }
     if (args) for (const value of Object.values(args)) if (typeof value === 'object') check(value)

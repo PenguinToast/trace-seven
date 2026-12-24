@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { posix as path } from 'node:path'
 import ts from 'typescript'
-import { rulesAudit, rulesSuite } from '../rulingChecks.mjs'
+import { beforeTranslations, rulesAudit, rulesSuite } from '../rulingChecks.mjs'
 import { contextFilter, stageFiles } from './stage-files.mjs'
 
 const read = file => readFileSync(file, 'utf8')
@@ -119,7 +119,10 @@ check('Media export', media, programPaths(media.command))
 const redirects = at('redirects', 'node ')
 check('Media redirects', redirects, programPaths(redirects.command))
 check('Delta decoder', at('handoff', 'media_handoff.py'), ['deploy/stream-media.mjs'])
-check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
+check('Log audit', at('log-audit', 'npm run audit:log'), programPaths(scripts['audit:log']))
+check('Gameplay assertions', at('gameplay', 'rulingChecks.mjs'), [
+  'rulingChecks.mjs', rulesAudit, ...rulesSuite(files).filter(beforeTranslations),
+])
 const browserTrust = ['rust/asset-config.ts', 'rust/assets/browser.json']
 check('Source checks', at('checked', 'npm run check'), [
   ...browserTrust,

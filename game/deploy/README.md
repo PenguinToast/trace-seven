@@ -14,14 +14,31 @@ must share that network namespace. Node builds the browser and verifies its
 opening script and style against the [reviewed pins](../rust/assets/browser.json).
 The release contains neither a JavaScript runtime nor the offline media catalog.
 
-The `browser-tests` target checks the browser, language packs, media and
-public ruling evidence. The browser build records which rule assertions
-actually ran before publishing the card inspector. The separate
-`netrunner-native-client:ci` image runs an external Node client.
-Neither target starts the old TypeScript game server.
+The `browser-tests` target requires the log simulation, source checks,
+browser build and packed media checks. The `gameplay` stage runs tests
+that need no language packs in isolated workers. It records passing ruling
+assertions and the translation keys observed in seat projections. Each worker
+must produce a result. BuildKit keys this stage on its sources, tests,
+dependencies, card data and mounted art. A change confined to components,
+styles or language packs can reuse that work.
+
+The browser build reads the result through a read-only mount from the
+same build. It checks the test inventory, validates the observed keys
+against the current translations, runs the UI and Heist name tests and checks the
+combined assertions against the ruling index before generating the card
+inspector. A local `npm run build` runs all the tests directly. Keep
+tests that read language packs in `tests/ui/`. The separate
+`netrunner-native-client:ci` image runs an external Node client. Neither
+target starts the old TypeScript game server. Its media fixtures support
+local and packed files only. Rust owns the hosted SQLite redirect path.
+
+The release compiler uses four Cargo jobs with the workspace's optimized
+profile and line tables. PostgreSQL tools are cached with the compiler
+before copying Rust sources. The test build shares the Cargo cache and
+limits concurrent harness builds to two to bound peak memory.
 
 The `native-tests` target runs the Rust server, rules, AI, view, Heist,
-catalog, checkpoint, database and archive suites. It starts PostgreSQL on
+catalog, checkpoint, asset, database and archive suites. It starts PostgreSQL on
 a private socket to exercise account claims, session revocation, games,
 rooms, reports, puzzles, replay permissions and restart recovery. Keep
 the private corpus, benchmarks and tests driven by external tools out of

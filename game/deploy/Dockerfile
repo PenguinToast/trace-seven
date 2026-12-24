@@ -7,14 +7,28 @@ COPY --link game/package.json game/package-lock.json ./
 RUN --mount=type=cache,id=netrunner-npm,target=/root/.npm \
     npm ci --ignore-scripts --no-audit --no-fund
 
-FROM dependencies AS source
-# Keep shared fixtures and helpers here. A new test case should not invalidate
-# the log audit or catalog, and a check script should not rebuild the browser.
+FROM dependencies AS shared
+# Keep the browser shell and translations out of the simulations. The
+# packaging check follows imports at each RUN and rejects missing sources.
 COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts --exclude=rust \
+    --exclude=**/*.tsx --exclude=**/*.css --exclude=index.html --exclude=build.mjs --exclude=data/languages \
     --exclude=tests/**/*.test.ts --exclude=tests/audit/logGames.ts \
     --exclude=tests/checkProgressSchema.mjs --exclude=tests/checkEffects.mjs \
     --exclude=tests/checkDecisionPanel.ts --exclude=tests/checkLanguages.ts \
-    --exclude=tests/recovery --exclude=tests/server --exclude=tests/media game/ ./
+    --exclude=tests/recovery --exclude=tests/server --exclude=tests/media --exclude=tests/ui game/ ./
+
+FROM shared AS gameplay
+COPY --link --exclude=recovery --exclude=server --exclude=media --exclude=ui --exclude=heist/systemNames.test.ts --exclude=audit/logGames.ts \
+    --exclude=checkProgressSchema.mjs --exclude=checkEffects.mjs \
+    --exclude=checkDecisionPanel.ts --exclude=checkLanguages.ts game/tests/ ./tests/
+# The catalog suite verifies the original art file for every printed face.
+RUN --network=none --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
+    node --experimental-strip-types rulingChecks.mjs
+
+FROM shared AS source
+COPY --link game/*.tsx game/index.html game/build.mjs ./
+COPY --link --exclude=**/*.ts --exclude=**/*.json game/ui/ ./ui/
+COPY --link game/data/languages/ ./data/languages/
 
 # Catalog imports can change without changing any published paths. Share
 # the browser's sources and key the expensive export on the resulting list.
@@ -46,10 +60,12 @@ RUN --network=none node --experimental-strip-types deploy/build-redirects.mjs /e
 
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
-FROM source AS checked
+FROM shared AS log-audit
 COPY --link game/tests/audit/logGames.ts ./tests/audit/
 # Reserve four of the six build cores for the concurrent Node rules suite.
-RUN TRACE7_AUDIT_WORKERS=2 npm run audit:log
+RUN --network=none TRACE7_AUDIT_WORKERS=2 npm run audit:log && touch /tmp/log-verified
+
+FROM source AS checked
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/ ./tests/
@@ -61,8 +77,9 @@ COPY --link game/rust/database/sql/ ./rust/database/sql/
 COPY --link game/rust/asset-config.ts ./rust/
 COPY --link game/rust/assets/browser.json ./rust/assets/
 # The voice check reads the recorded clips. Other static files are runtime inputs.
-RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
-    npm run check && node --test deploy/test-stage-media.mjs
+RUN --mount=from=log-audit,source=/tmp/log-verified,target=/tmp/log-verified \
+    --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
+    test -f /tmp/log-verified && npm run check && node --test deploy/test-stage-media.mjs
 
 FROM catalog AS browser
 COPY --link --exclude=recovery --exclude=server --exclude=media --exclude=audit/logGames.ts \
@@ -74,8 +91,9 @@ COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.
 COPY --link game/public/trace-seven.webmanifest ./public/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
-# Verify printed faces without storing the source archive in an image layer.
-RUN --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
+# Only the matching test stage supplies executed assertions and message keys.
+RUN --mount=from=gameplay,source=/srv/netrunner/game/.gameplay/verified.json,target=/srv/netrunner/game/.gameplay/verified.json \
+    --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     TRACE7_STAGED_MEDIA=/tmp/trace7-media-manifest.json npm run build
 
 # Exercise the generated browser and packed asset policies independently of
@@ -134,7 +152,7 @@ RUN --network=none node --experimental-strip-types --input-type=module -e '\
 
 FROM rust:1-bookworm AS native-compiler
 WORKDIR /srv/netrunner/game
-RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev pkg-config rsync \
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev pkg-config rsync postgresql-15 \
     && rm -rf /var/lib/apt/lists/*
 # The compiler consumes the reviewed browser allowlist and SQL directly.
 COPY --link --exclude=asset-config.ts --exclude=archive/tests --exclude=live/tests game/rust/ ./rust/
@@ -149,7 +167,9 @@ COPY --link game/data/*.json ./data/
 # between builds so Cargo can reuse unchanged test binaries. The test stage
 # mirrors the full tree without these filters, including edits and deletions.
 ARG TARGETARCH
-ARG CARGO_BUILD_JOBS=2
+# Let rustc split the large optimized server across four workers. Keep
+# the separate multi-package test build at two concurrent harnesses.
+ARG CARGO_BUILD_JOBS=4
 RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=trace7-native-${TARGETARCH},target=/build,sharing=locked \
     rsync --recursive --checksum --delete \
@@ -164,8 +184,6 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
 # ledger and frozen replay corpus. Reuse optimized dependencies and skip
 # optimizing the server test harness. The shipped binary is already built.
 FROM native-compiler AS native-tests
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-15 \
-    && rm -rf /var/lib/apt/lists/*
 COPY --link game/rust/archive/tests/ ./rust/archive/tests/
 COPY --link game/rust/live/tests/recovery.rs ./rust/live/tests/
 COPY --link game/rust/live/tests/recovery/ ./rust/live/tests/recovery/
@@ -184,8 +202,8 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
     --mount=type=tmpfs,target=/run/replay-tests \
     set -eu; \
     rsync --recursive --checksum --delete ./ /build/game/; \
-    set -- cargo test --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
-        --locked --release -p trace7-server -p trace7-database -p trace7-archive \
+    set -- cargo test --jobs 2 --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
+        --locked --release -p trace7-server -p trace7-database -p trace7-archive -p trace7-assets \
         -p trace7-live -p trace7-rules -p trace7-catalog -p trace7-ai -p trace7-heist -p trace7-view \
         --config profile.release.package.trace7-server.opt-level=0 \
         --features trace7-server/native-push,trace7-server/native-metrics,trace7-live/checkpoint \
