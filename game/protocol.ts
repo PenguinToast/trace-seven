@@ -201,6 +201,8 @@ export type Brief = {
   identityPrintings?: Printings
   id: string
   room?: string
+  /** The recording retains its room identity and replay permissions, but no live votes. */
+  archivedRoom?: boolean
   title: string
   at: number
   side: Side
@@ -288,6 +290,10 @@ export const matchErrors = {
   opponentFull: 'Your opponent has 16 open matches. Ask them to finish or concede one, then try again.',
   expired: 'This unfinished match expired. Start a new match to play again.',
 } as const
+
+export function canOfferResult(b: Brief) {
+  return !!b.room && !!b.winner && !b.archivedRoom && !replayExpired(b)
+}
 
 export function canViewReplay(b: Brief, perspective: Tape['perspective']) {
   return !!b.winner && !replayExpired(b) && (perspective === 'omni' ? b.shared :

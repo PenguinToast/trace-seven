@@ -113,7 +113,8 @@ fn idle_histograms_and_bounded_traffic_survive_protobuf_export() {
             .copied()
             .collect()
     );
-    assert_eq!(paths.len(), 70);
+    assert!(paths.contains("boardDecodeFailure"));
+    assert_eq!(paths.len(), 71);
     metrics.http("GET", "api", 200, 15., None);
     metrics.http("test-secret", "/account?token=test-secret", 0, 10., None);
     metrics.http("GET", "health", 200, f64::NAN, None);

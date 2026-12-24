@@ -151,7 +151,8 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
   }, [playback?.solution])
   const following = puzzle && !community && b.winner === b.side && nextPuzzle(puzzles, puzzle.id, conn.lobby.games, picks && !daily ? undefined : visit, day, language)
   const solved = puzzle && b.winner && puzzleProgress([b, ...conn.lobby.games], day)
-  const room = conn.lobby.rooms.find((r) => r.id === b.room)
+  const room = b.archivedRoom ? undefined : conn.lobby.rooms.find((r) => r.id === b.room)
+  const tableRoom = b.room && !b.archivedRoom && !playback ? snap : undefined
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
   const opponentOffline = opponentOnline === false
   const warning = connectionWarning(conn.online, opponentOffline)
@@ -190,7 +191,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
       title={title}
       back={back}
       shown={shown}
-      room={b.room && !playback ? snap : undefined}
+      room={tableRoom}
       position={playback?.solution ? undefined : {
         match: b.id, branch: b.branch, step: snap.step ?? b.revision,
         perspective: playback?.tape.perspective ?? b.side, move: playback?.index,
@@ -208,7 +209,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
           warning, report: () => nav.open('report'),
           afterAbandon: b.heist ? () => nav.go('heist') : undefined,
           render: (close, log) => <PlayNavigation
-            {...{ frame, title, back, destination, warning, close, log }} side={shown.side} room={b.room && !playback ? snap : undefined}
+            {...{ frame, title, back, destination, warning, close, log }} side={shown.side} room={tableRoom}
           />,
         }}
         chapter={chapter}

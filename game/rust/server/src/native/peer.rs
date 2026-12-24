@@ -19,6 +19,8 @@ use std::{
     time::Duration,
 };
 use tokio::sync::mpsc;
+#[cfg(feature = "native-metrics")]
+mod decoding;
 mod viewers;
 
 /// Proves the destination came from the socket handling this push.
@@ -52,6 +54,8 @@ struct Peer {
     subscribed: Vec<audience::Table>,
     preview: Option<String>,
     revision: i32,
+    #[cfg(feature = "native-metrics")]
+    deliveries: decoding::Deliveries,
     expiry: tokio::time::Instant,
     disconnected: Arc<AtomicBool>,
 }
@@ -63,17 +67,34 @@ struct Response<'a> {
     value: &'a Value,
 }
 
-fn auth_error(state: &State, id: u32, error: &str) {
-    if error == "Invalid guest" {
-        state.close(id, 1008, error);
-    } else {
-        let auth = if error == "Sign in to recover this seat." {
-            "claimed"
-        } else {
-            "changed"
-        };
-        state.send(id, &json!({"auth":auth,"error":error}));
-        state.close(id, 4001, "Session changed");
+#[derive(Clone, Copy, Debug)]
+pub(super) enum HelloFailure {
+    Protocol,
+    Account(account::HelloError),
+    RateLimit,
+    Pool,
+    Connection,
+}
+
+impl HelloFailure {
+    fn close(self, state: &State, id: u32) {
+        match self {
+            Self::Protocol => state.close(id, 1008, "Invalid request"),
+            Self::RateLimit => state.close(id, 1013, "Reconnecting too quickly"),
+            Self::Pool | Self::Connection => state.close(id, 1013, "Please reconnect."),
+            Self::Account(error @ account::HelloError::InvalidGuest) => {
+                state.close(id, 1008, error.message());
+            }
+            Self::Account(error) => {
+                let auth = if error == account::HelloError::Claimed {
+                    "claimed"
+                } else {
+                    "changed"
+                };
+                state.send(id, &json!({"auth":auth,"error":error.message()}));
+                state.close(id, 4001, "Session changed");
+            }
+        }
     }
 }
 
@@ -84,29 +105,21 @@ impl Peer {
         request: Request,
         data: Bytes,
         disconnected: Arc<AtomicBool>,
-    ) -> Option<Self> {
-        let Ok(frame) = serde_json::from_slice::<Value>(&data) else {
-            state.close(id, 1008, "Invalid request");
-            return None;
-        };
+    ) -> Result<Self, HelloFailure> {
+        let frame = serde_json::from_slice::<Value>(&data).map_err(|_| HelloFailure::Protocol)?;
         if frame["op"] != "hello" || frame["protocol"].as_f64() != Some(1.) {
-            state.close(id, 1008, "Invalid request");
-            return None;
+            return Err(HelloFailure::Protocol);
         }
-        let Ok(db) = state.games.acquire().await else {
-            state.close(id, 1013, "Please reconnect.");
-            return None;
-        };
-        let identity = match account::hello(&db, &request, &frame).await {
-            Ok(identity) => identity,
-            Err(message) => {
-                auth_error(&state, id, message);
-                return None;
-            }
-        };
+        let db = state
+            .games
+            .acquire()
+            .await
+            .map_err(|_| HelloFailure::Pool)?;
+        let identity = account::hello(&db, &request, &frame)
+            .await
+            .map_err(HelloFailure::Account)?;
         if state.public && !state.refreshes.lock().unwrap().take(&identity.owner, 1) {
-            state.close(id, 1013, "Reconnecting too quickly");
-            return None;
+            return Err(HelloFailure::RateLimit);
         }
         let mut greeting = state.hello.clone();
         if identity.user.is_some()
@@ -122,13 +135,11 @@ impl Peer {
             greeting["role"] = json!("admin");
         }
         drop(db);
-        let Ok(connection) = super::receipts::connection_id(&identity) else {
-            state.close(id, 1013, "Please reconnect.");
-            return None;
-        };
+        let connection =
+            super::receipts::connection_id(&identity).map_err(|_| HelloFailure::Connection)?;
         greeting["connectionId"] = json!(connection);
         state.send(id, &greeting);
-        Some(Self {
+        Ok(Self {
             state,
             id,
             identity,
@@ -144,6 +155,8 @@ impl Peer {
             subscribed: Vec::new(),
             preview: None,
             revision: 0,
+            #[cfg(feature = "native-metrics")]
+            deliveries: decoding::Deliveries::default(),
             expiry: tokio::time::Instant::now(),
             disconnected,
         })
@@ -242,11 +255,15 @@ impl Peer {
                 if admin {
                     if board.revision > self.revision {
                         self.revision = board.revision;
+                        #[cfg(feature = "native-metrics")]
+                        self.deliveries.sent(&board.id, board.revision);
                         self.state
                             .send(self.id, &json!({"adminBoard":update.value}));
                     }
                 } else if board.revision >= self.revision {
                     self.board(&board);
+                    #[cfg(feature = "native-metrics")]
+                    self.deliveries.sent(&board.id, board.revision);
                     self.state.send(self.id, &json!({"snapshot":update.value}));
                 }
                 true
@@ -498,6 +515,8 @@ impl Peer {
             }
             self.board(board);
         }
+        #[cfg(feature = "native-metrics")]
+        self.deliveries.sent(&board.id, board.revision);
         self.state.send(self.id, output);
     }
 
@@ -564,11 +583,24 @@ impl Peer {
             if op == "solo" {
                 t.solo(&frame);
             }
-            t.dispatched(
-                op,
-                result.as_ref().err(),
-                self.disconnected.load(Ordering::Acquire),
-            );
+            if op == commands::DECODE_FAILURE {
+                if let Some(game) = result
+                    .as_ref()
+                    .ok()
+                    .and_then(|_| self.deliveries.rejected(&frame))
+                {
+                    t.board_rejected(&self.identity.owner, game, &frame);
+                } else {
+                    t.dispatched("invalid", result.as_ref().err(), false);
+                }
+            } else {
+                t.dispatched(
+                    op,
+                    result.as_ref().err(),
+                    self.disconnected.load(Ordering::Acquire),
+                );
+                t.identify(&self.identity.owner, self.watching.as_deref(), &frame);
+            }
         }
         if op == "inspect" && result.is_err() {
             registry::inspecting(self.id, self.preview.is_some());
@@ -615,6 +647,16 @@ impl Peer {
             }
         };
         match op {
+            commands::DECODE_FAILURE => {
+                self.state.send(
+                    self.id,
+                    &Response {
+                        id,
+                        value: &Value::Null,
+                    },
+                );
+                return true;
+            }
             "playSpeed" => registry::set_speed(self.id, Speed::read(&frame)),
             "inspect" if frame["watch"] == true => {
                 self.preview = update.preview.take();
@@ -689,6 +731,7 @@ impl Peer {
             #[cfg(feature = "native-metrics")]
             if let Some(t) = &mut timing {
                 t.delivery_failed();
+                t.identify(&self.identity.owner, self.watching.as_deref(), &frame);
             }
             return false;
         }
@@ -697,9 +740,14 @@ impl Peer {
             && let Some(t) = &mut timing
         {
             t.delivery_failed();
+            t.identify(&self.identity.owner, self.watching.as_deref(), &frame);
         }
         #[cfg(feature = "native-metrics")]
         let _reply = timing.as_mut().map(|t| t.phase("ws.reply"));
+        #[cfg(feature = "native-metrics")]
+        if op == "watch" || opening {
+            self.deliveries.watch_reply(&value);
+        }
         self.state.send(self.id, &Response { id, value: &value });
         true
     }
@@ -785,12 +833,15 @@ pub(super) async fn serve(
     #[cfg(feature = "native-metrics")]
     let timing = data.queued.map(super::metrics::Queued::dequeue);
     let peer = Peer::hello(state.clone(), id, request, data.payload, disconnected).await;
+    if let Err(reason) = &peer {
+        reason.close(&state, id);
+    }
     #[cfg(feature = "native-metrics")]
     if let Some(mut t) = timing {
-        t.hello(peer.is_some());
+        t.hello(peer.as_ref().err().copied());
     }
-    state.sockets.complete(id, peer.is_some());
-    if let Some(mut peer) = peer {
+    state.sockets.complete(id, peer.is_ok());
+    if let Ok(mut peer) = peer {
         let lease = state
             .cluster
             .as_ref()

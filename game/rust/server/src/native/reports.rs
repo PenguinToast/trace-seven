@@ -99,6 +99,10 @@ pub(super) fn trim(s: &str) -> &str {
     s.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
 }
 
+pub(super) fn reporter(owner: &str) -> String {
+    format!("{:x}", Sha256::digest(format!("bug-report:{owner}")))
+}
+
 async fn submit(tx: &Transaction<'_>, owner: &str, p: &Value, hello: &Value) -> Result<Value> {
     let page = p["page"]
         .as_str()
@@ -128,7 +132,7 @@ async fn submit(tx: &Transaction<'_>, owner: &str, p: &Value, hello: &Value) -> 
         return Err("The description contains unsupported characters. Try typing it again.".into());
     }
 
-    let reporter = format!("{:x}", Sha256::digest(format!("bug-report:{owner}")));
+    let reporter = reporter(owner);
     Span::LOCK.run(tx.query_one(
         "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':bug-report'),hashtext($1))",
         &[&reporter],

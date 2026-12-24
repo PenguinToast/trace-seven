@@ -181,6 +181,13 @@ impl std::fmt::Debug for Match {
 }
 
 impl Match {
+    #[cfg(feature = "native-metrics")]
+    pub(super) fn trace_position(&self) {
+        super::metrics::observe::annotate(|details| {
+            details.loaded(&self.id, self.revision, self.branch, self.head);
+        });
+    }
+
     pub(super) fn seat(&self, owner: &str) -> Result<Side> {
         if owner.is_empty() || owner == "AI" || self.owner(Side::Corp) == self.owner(Side::Runner) {
             return Err(UNAVAILABLE.into());

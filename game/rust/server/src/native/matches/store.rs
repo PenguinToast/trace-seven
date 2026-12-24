@@ -155,6 +155,8 @@ impl Match {
             return Err(UNAVAILABLE.into());
         }
         m.seat(owner)?;
+        #[cfg(feature = "native-metrics")]
+        m.trace_position();
         m.check_recording()?;
         m.resume_solo_level(now());
         Ok(m)

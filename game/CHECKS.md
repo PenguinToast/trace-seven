@@ -84,6 +84,26 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Access payments and unreadable boards · December 23, 2026
+
+A saved Runner payment during Pinhole Threading had a card title without a copy handle, but the game attached the run event's play reference. The browser rejected the update after the server saved it. The [receipt writer](rust/server/src/native/matches/receipts.rs) checks the disclosed cause separately on the log and event. A public play can still have its own action. An ability or subroutine with a hidden final cause omits the action on both records and their dependent details.
+
+Replaying the decision on an isolated database produced one move and the exact original position. Chromium and WebKit displayed the next step, both after a click and on a fresh watch of the original save. A second tab advanced on a stale refusal. A separate Cataloguer breach reproduced a replay failure for the Corp and spectators. Compacting and expanding that payment now preserves the permitted details for all four perspectives. The 592 selected receipt, transcript and playback tests passed.
+
+The [board delivery walkthrough](tests/audit/boardDelivery.mjs) checks duplicate unreadable pushes, the later valid board, a failed watch and reopening the game. It also checks that the alert fits within one pane. The first pass found the message crossing a side-by-side fold. After the layout change, the alert passed all 80 emulated profiles in Chromium and WebKit, including short landscape phones, every Duo size, display segments, safe areas and mixed input. Tested both hand preferences and resizing an open alert. No physical devices were tested.
+
+### Archived multiplayer results · December 23, 2026
+
+A two-seat regression in the [recording reader](rust/database/src/brief.rs) reproduced pending offers that could no longer be answered. Four Rust projection checks and 35 targeted browser logic tests passed. Completed rematches, side swaps and consent still appear in the result. A pending offer cannot grant replay access.
+
+The client passed 80 emulated layouts (45 Chromium and 35 WebKit), including short landscape phones, safe areas and every Duo layout. Routed fixtures covered the lobby, results, final board, replay and link dialog. Old rooms had no live offers, room settings, chat or active rewind. Current rooms still sent the correct seats and board revisions for rematches, side swaps, acceptance, withdrawal and dismissal. Solo rematches opened the new game. Three extra runs covered both mixed inputs and WebKit at 568×320. Three landscape lobby rows passed after fonts settled and the rows were scrolled into view. The checks allowed the live status dot to extend four pixels and verified each target by hit testing. The fixtures used synthetic sessions and recordings. Physical devices and screen readers were not tested.
+
+### Session recovery · December 23, 2026
+
+A routed browser fixture returned successful account reads and rejected the first 12 WebSocket handshakes. Both browsers immediately attempted a thirteenth connection. The [regression walkthrough](tests/audit/sessionRecovery.mjs) now rejects the first handshake with a session message and close, then the next with a close alone. It checks that a guest token change in another tab leaves Retry available. Retry connected to both the local Bun server and the optimized Rust server with isolated PostgreSQL schemas on all 80 layouts (45 Chromium and 35 WebKit), including short landscape phones and every Duo layout.
+
+A separate fixture exercised the two rejection paths independently on every layout. All 160 pointer and keyboard scenarios passed. A late greeting could not resume a rejected socket. A successful handshake restored automatic recovery for later account changes. Two paused tabs followed a sign-in from a third tab in both engines. All 430 message and button checks passed across English and the 12 translations. Five profiles covered all languages, including both 34-pixel hinges. Two fixture navigations timed out at 1.5 seconds and passed at 15 seconds with the same interaction checks. These checks used emulated devices and synthetic account responses. They did not test physical devices, screen readers or a live sign-in provider.
+
 ### Access restrictions · December 23, 2026
 
 Three regression cases reproduced a missing Runner hint for a run-wide lock, protection for copies of one title and a trash restriction without a named source. All 31 focused rules checks passed after the fix. A run-wide restriction takes precedence over an agenda-only restriction. The Corp sees no private hint. An unrestricted upgrade still offers its normal trash price. Two native server checks covered signed resume with a private shortfall and the distinct sources of an off-site access and a trap encounter.

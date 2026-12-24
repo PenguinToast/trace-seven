@@ -1,4 +1,5 @@
 mod errors;
+mod hello;
 use super::*;
 use crate::native::metrics::{ARCHIVE, READ, WRITE};
 use serde_json::json;
@@ -102,7 +103,8 @@ fn sampling_boundary_covers_every_command_even_when_no_labels_are_trusted() {
         .chain(WRITE)
         .copied()
         .collect::<BTreeSet<_>>();
-    assert_eq!(names.len(), 68);
+    assert!(names.contains("boardDecodeFailure"));
+    assert_eq!(names.len(), 69);
     for op in names {
         assert!(sample(op, "rejected", 1000, 1000, 0.99));
         assert!(sample(op, "disconnected", 1000, 1000, 0.99));

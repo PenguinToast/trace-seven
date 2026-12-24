@@ -136,8 +136,12 @@ async fn exercise(db: &mut Client) {
     assert!(!valid(db, &guest).await.unwrap());
     assert!(matches!(
         hello(db, &req, &hello_data).await,
-        Err("Sign in to recover this seat.")
+        Err(HelloError::Claimed)
     ));
+    assert_eq!(
+        HelloError::Claimed.message(),
+        "Sign in to recover this seat."
+    );
     for row in db
         .query("SELECT id,data FROM native_matches", &[])
         .await

@@ -3,7 +3,7 @@ import { catalogKey } from './i18n/messages.ts'
 import { pending, visibleLimit } from './disabled.ts'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
-import { replayExpired, rival, type Brief, type RoomInfo } from '../protocol.ts'
+import { canOfferResult, rival, type Brief, type RoomInfo } from '../protocol.ts'
 import { formatLabel } from './formatLabel.ts'
 import type { Side } from '../types.ts'
 import type { Connection } from './client.ts'
@@ -170,7 +170,7 @@ function Directory({ conn, nav, error, report, showInactive, includeInactive }: 
   const { rooms } = conn.lobby
   const waiting = rooms.filter(r => r.side && !r.match)
   const playing = nav.games.filter(b => b.room && !b.winner)
-  const offers = nav.games.filter(b => b.room && b.winner && !replayExpired(b) && !b.rematched && (b.rematch || b.opponent?.rematch))
+  const offers = nav.games.filter(b => canOfferResult(b) && !b.rematched && (b.rematch || b.opponent?.rematch))
   const mine = [...playing.sort(newest), ...waiting.sort(recent), ...offers.sort(newest)]
   const directory = rooms.filter(r => !r.side)
   const inactive = new Set(directory.filter(r => !activeListing(r, now)))

@@ -55,9 +55,13 @@ The [browser catalog](browserPrintings.ts) uses short, published historical path
 
 Account operations such as `/api/profile` use HTTP. The [game client](ui/client.ts) opens a same-origin WebSocket at `/` and sends `hello`. A player sends a `move` message on that connection. The server checks the session, seat, branch, board revision and legal action, then commits the decision and retry receipt in PostgreSQL. Each replica sends authorized views to its own connected players. PostgreSQL notifications tell other replicas which state to reload without sending private boards through the notification channel. [Replay reads](rust/server/src/native/archive.rs) share at most two of the eight game connections on a replica.
 
+When the socket rejects the session, the [account screen](ui/account.tsx) refreshes the identity once. A second rejection pauses at **Retry** so a browser that cannot send the session cookie will not loop. The client counts an authentication message and the corresponding 4001 close once. An accepted `hello`, a sign-in change or an explicit retry resets this limit. Refreshing a guest token in another tab does not.
+
+If the [live decoder](ui/liveMessages.ts) rejects a board, the client keeps the last readable position, settles the failed watch and asks the player to reopen the game. It can still display a later valid update. It sends one [delivery diagnostic](monitoring/README.md#reproducing-a-failure) per socket without retrying the move or replaying the diagnostic across a reconnect.
+
 See [WebSocket transport](rust/server/src/ws.rs), [command dispatch](rust/server/src/native/commands.rs), [retry receipts](rust/server/src/native/receipts.rs) and [replica notifications](rust/server/src/native/cluster.rs).
 
-On schema 29, `native_rooms`, `native_matches` and `native_steps` hold playable state. The [historical reader](rust/server/src/native/matches/legacy.rs) authenticates retained recordings in `native_archives` and checks access before returning a perspective. It cannot turn a recording into a live game. See [replay storage](REPLAY.md) and the [upgrade procedure](deploy/README.md#upgrade-to-schema-29).
+On schema 29, `native_rooms`, `native_matches` and `native_steps` hold playable state. The [historical reader](rust/server/src/native/matches/legacy.rs) authenticates retained recordings in `native_archives` and checks access before returning a perspective. It cannot turn a recording into a live game. The recording reader marks historical multiplayer results with `archivedRoom`. These retain both seats and any confirmed replay permissions. Lobby and result views omit unanswered offers because the retired rooms cannot accept votes. See [replay storage](REPLAY.md) and the [upgrade procedure](deploy/README.md#upgrade-to-schema-29).
 
 ## Media inventory
 

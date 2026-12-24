@@ -558,9 +558,6 @@ impl<'a> Writer<'a> {
                 event["cause"] = row["cause"].clone();
             }
             if let Some(active) = activation {
-                let action = active.render(self.g);
-                row["action"] = action.clone();
-                event["action"] = action;
                 if let Cause::Subroutine(_) = entry.origin.cause {
                     if matches!(entry.fact, Occurrence::Fired { .. }) {
                         self.report
@@ -665,6 +662,20 @@ impl<'a> Writer<'a> {
             {
                 row["cause"] = parent.cause(self.g);
                 event["cause"] = parent.cause(self.g);
+            }
+            // A hidden access price can still belong to a public play.
+            // Abilities and subroutines need a disclosed cause on both
+            // the caption and the event, including any override above.
+            if let Some(active) = activation {
+                let action = active.render(self.g);
+                if action["kind"] != "play"
+                    && (row["cause"]["kind"] == "hidden" || event["cause"]["kind"] == "hidden")
+                {
+                    activation = None;
+                } else {
+                    row["action"] = action.clone();
+                    event["action"] = action;
+                }
             }
             // The damage event itself is public even if its source is
             // concealed. Its ordinal can explain a lost hand-size point

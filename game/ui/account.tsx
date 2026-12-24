@@ -48,9 +48,24 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     setEntry(undefined)
   }
   const [secret, setSecret] = useState<{ account: string; user: string; code?: string; retainedGuestData: boolean }>()
-  const check = () => {
+  // A successful account read can set a cookie the browser never sends.
+  // Keep the retry limit outside the remounted table until hello succeeds.
+  const [rejections, setRejections] = useState(0)
+  const blocked = rejections >= 2
+  function reload() {
     setSession(undefined)
     next((i) => i + 1)
+  }
+  function check() {
+    setRejections(0)
+    reload()
+  }
+  const handshake: SessionControl['handshake'] = result => {
+    if (result === 'accepted') setRejections(0)
+    else {
+      setRejections(n => n + 1)
+      reload()
+    }
   }
   function activate(value: Session) {
     retryDelay.current = 1500
@@ -88,7 +103,10 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     // Older clients saved the player's email at sign-out.
     local.set('emailSignedOut', null)
     const changed = (e: StorageEvent) => {
-      if (e.key === 'accountChange' || (e.key === 'seatToken' && e.oldValue)) check()
+      if (e.key === 'accountChange') check()
+      // Another tab can rotate a claimed guest token on every failed hello.
+      // Follow the new token without replenishing automatic retries.
+      else if (e.key === 'seatToken' && e.oldValue) reload()
     }
     const restored = (e: PageTransitionEvent) => {
       if (e.persisted) check()
@@ -110,7 +128,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     }
   }, [])
   useEffect(() => {
-    if (session) return
+    if (session || blocked) return
     let alive = true
     let cancelRetry: (() => void) | undefined
     // Automatic identity rechecks must not keep an unattended tab signed in.
@@ -140,7 +158,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
       },
       () => {
         if (!alive) return
-        cancelRetry = retryConnection(check, retryDelay.current)
+        cancelRetry = retryConnection(reload, retryDelay.current)
         retryDelay.current = Math.min(retryDelay.current * 2, 30000)
       },
     )
@@ -149,13 +167,22 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
       cancelRetry?.()
     }
   }, [serial])
+  if (blocked) return (
+    <main className="signInPage sessionRetry">
+      <div className="accountPanel">
+        <Wordmark caption />
+        <p role="alert">{t('We couldn’t confirm your session. Check that cookies are allowed for this site, then try again.')}</p>
+        <button type="button" className="primary" onClick={check}>{t('Retry')}</button>
+      </div>
+    </main>
+  )
   return (
     <>
       {session && entry ? (
-        <AccountButton key={serial} account={{ session, accept, check }} entry={entry} dismissEntry={dismissEntry} online />
+        <AccountButton key={serial} account={{ session, accept, check, handshake }} entry={entry} dismissEntry={dismissEntry} online />
       ) : session ? (
         <AccountStorage.Provider key={serial} value={session.user !== null ? accountStorageKey(session) : null}>
-          {children({ session, accept, check })}
+          {children({ session, accept, check, handshake })}
         </AccountStorage.Provider>
       ) : !entry && parsePath(location.pathname)?.page === 'home' ? <Opening t={t} /> : <OpeningGame t={t} connecting />}
       {session && secret && <Recovery {...secret} done={() => setSecret(undefined)} />}

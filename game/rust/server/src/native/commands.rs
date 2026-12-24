@@ -78,6 +78,8 @@ pub(super) fn valid_id(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
 }
 
+pub(super) const DECODE_FAILURE: &str = "boardDecodeFailure";
+
 fn allowed_guest(op: &str) -> bool {
     matches!(
         op,
@@ -88,6 +90,7 @@ fn allowed_guest(op: &str) -> bool {
             | "rewind"
             | "rematch"
             | "playSpeed"
+            | DECODE_FAILURE
             | "opponentSteps"
             | "opponentNext"
             | "openMatches"
@@ -468,6 +471,7 @@ pub(super) async fn dispatch(
             "followLobby"
                 | "unfollow"
                 | "playSpeed"
+                | DECODE_FAILURE
                 | "spectate"
                 | "closeViewing"
                 | "spectatorChat"
@@ -482,6 +486,11 @@ pub(super) async fn dispatch(
     }
     if state.public && !state.requests.lock().unwrap().take(owner, cost(op, p)) {
         return Err("Too many requests. Please wait.".into());
+    }
+    // A diagnostic is scoped to this socket. It never reads a game,
+    // creates a receipt or takes a write lock.
+    if op == DECODE_FAILURE {
+        return Ok(Update::default());
     }
     if p.get("name")
         .is_some_and(|v| !v.as_str().is_some_and(|s| super::plain(s, 24, false)))

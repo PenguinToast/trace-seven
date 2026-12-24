@@ -144,10 +144,17 @@ Invalid covers failed verification and release incompatibility. Error covers une
 With `native-metrics`, inspect `operation`, `outcome`, `rejection`, `error_type`
 and `write_result`. A failed delivery can follow a successful commit.
 Failed roots carry a fixed `exception.type` and `exception.message`. A known
-PostgreSQL SQLSTATE can appear as `exception.code`. The exporter omits raw
-exception text, account and match identifiers, request bodies, move keys,
-SQL text, private game data and filesystem paths, including on failures.
-A successful retry carries no exception fields.
+PostgreSQL SQLSTATE can appear as `exception.code`. [Failed commands](#reproducing-a-failure)
+can identify the reporter, game, requested position and the board the server
+actually loaded. The exporter omits credentials, raw owner keys, request bodies,
+signed actions, SQL text, raw exceptions, card data and filesystem paths.
+Successful deliveries, child spans and metrics carry no reproduction keys.
+
+For failed WebSocket handshakes inspect `operation=hello`. The `rejection`
+field distinguishes `protocol`, `origin`, `session`, `missing_guest`,
+`invalid_guest`, `claimed` and `rate_limit`. Pool and account query failures
+are database errors. Failure to issue a connection token is an internal
+error. The browser still receives the same session and reconnect messages.
 
 Read `exception.stacktrace` then `exception.stacktrace.2` through `.8` in
 order. [Native diagnostics](../rust/server/src/diagnostic.rs) keep up to
@@ -382,10 +389,68 @@ In an isolated PostgreSQL 16 test of the TypeScript observer, delaying the WAL f
 
 Search for failing roots with `{ resource.service.name = "trace7" && span.trace7.synthetic = nil && (span.outcome = "error" || span.outcome = "rejected" || span.outcome = "disconnected" || span.delivery_failure = 1 || (status = error && (name = "game.job" || name = "http.request"))) }`. Narrow to a command with `&& span.operation = "move"`. A disconnected command with no dispatch step may have been queued when the socket closed. Check the write result before assuming a retry is safe.
 
-For Rust, record the release, timestamp, trace ID, operation, write outcome
-and any sanitized caller locations. Follow [native diagnostics](#native-rust-server).
-Rust omits the player and match lookup fields used in the following
-TypeScript procedure.
+#### Rust reports and recorded positions
+
+In a read-only operator session, bind the report number to `$1`.
+
+```sql
+SELECT created_at, reporter, context->>'release' AS release,
+       context#>>'{position,match}' AS match_id,
+       context#>>'{position,branch}' AS branch,
+       context#>>'{position,step}' AS step
+FROM bug_reports WHERE id = $1;
+```
+
+In Tempo, start a few minutes **before** submission. The report form can
+refer to an earlier board. Substitute the returned game and reporter keys
+in this TraceQL query. Omit the reporter condition to include both seats.
+
+```traceql
+{ resource.service.name = "trace7" && name = "ws.command" && span.match_id = "GAME_ID" && span.user_id = "REPORTER" }
+```
+
+* `match_id` is the verified game ID from a seat lookup or an authorized
+  watch on the socket. Before verification, a well-formed requested ID only
+  yields `match_lookup`, the first 20 hex digits of its SHA-256 digest.
+  A room invitation or a replay key can look exactly like a game ID.
+* Rust uses `bug_reports.reporter` for `user_id`. This is the lowercase hex
+  SHA-256 of the UTF-8 string `bug-report:` followed by the authenticated
+  owner. Guest owner values can sign retry receipts. A registered player
+  can retain a former guest owner. Keep raw owners out of both paths.
+* Compare `requested_revision` and `requested_branch` against
+  `match_revision` and `match_branch` before the command changed the game.
+  Use `native_steps.id = match_id` and `native_steps.rev = match_head` to
+  locate a retained native checkpoint. A revision can change without a new
+  step. Check `rewind_to` and any recognized `move_action` control.
+* Confirm the operation, release, write result and delivery status.
+  A committed command can fail during delivery. A trace can cover another
+  tab on the same seat. A nearby timestamp alone cannot identify a game.
+  Neither a successful command nor an absent trace proves what the player
+  saw. Earlier Rust releases lack these keys.
+
+A live board can be saved correctly and still fail in the browser. Follow
+`trace7_websocket_operation_duration_seconds_count{path="boardDecodeFailure"}`
+by release and inspect the client rejection in Tempo.
+
+```traceql
+{ name = "ws.command" && span.operation = "boardDecodeFailure" && span.rejection = "client_decode" && span.delivery_failure = 1 }
+```
+
+The browser sends the match ID and revision once per connection if a board
+push or watch reply fails to decode. This includes read-only recordings
+opened with a watch. The server counts the first report matching one of
+that socket's four most recent board stamps. It acknowledges other notices
+without counting them as board failures. This confirms an attempted delivery.
+The client reports the failure, and a successful move can precede it.
+Reproduce the named revision through the live decoder and reopen it in a
+fresh browser. The game can advance while the tab still shows the older
+position. The browser sends no log, exception, card data or action key in
+the notice. Older builds and disconnected clients can miss this signal.
+
+To watch for reports separately from errors, follow
+`trace7_websocket_operation_duration_seconds_count{path="reportBug"}`
+by release. Verify new records in `bug_reports`. Attempts include retries
+and rejected submissions. Never use individual keys as Prometheus labels.
 
 #### TypeScript reproduction keys
 
@@ -406,9 +471,9 @@ WHERE (c = $1 OR r = $1)
 
 Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, failed post-commit delivery, reconnect retry and receipt replay. Background jobs such as bot moves appear as `game.job` on failure. A game commit of at least 100 ms also selects the enclosing command or job.
 
-The game selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Remaining handshake and malformed command rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
+The game selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Rust keeps one example of each quick hello rejection per batch while capacity allows. Other malformed command rejections, TypeScript handshake rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
 
-Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`, positive `GAME_RELEASE_NUMBER` and `deployment.environment.name=production` in `OTEL_RESOURCE_ATTRIBUTES`. The metrics endpoint is independent. Only the TypeScript deployment includes reproduction keys on failure roots. The [exception filter](../server/errorDetails.ts) redacts messages before splitting them. The cloud collector and home puller independently check the reassembled text for credentials, cookies, private links and tokens. The stack keeps original application, library and runtime frames separately.
+Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`, positive `GAME_RELEASE_NUMBER` and `deployment.environment.name=production` in `OTEL_RESOURCE_ATTRIBUTES`. The metrics endpoint is independent. Both deployments restrict reproduction keys to failed root spans. The TypeScript [exception filter](../server/errorDetails.ts) redacts messages before splitting them. The cloud collector and home puller independently check the reassembled text for credentials, cookies, private links and tokens. The stack keeps original application, library and runtime frames separately.
 
 Keep raw commands, SQL statements, PostgreSQL detail fields, headers and error objects out of telemetry. Exception messages can still mention player data or contain an unrecognized secret. Keep credentials out of error messages at the source and inspect the trace before sharing it.
 
@@ -516,8 +581,8 @@ max_over_time(scrape_samples_post_metric_relabeling{cluster="trace7-production",
 During the release 279 rollout, Prometheus counted 3,013 samples after filtering in steady state and 6,013 while the two releases overlapped. The previous limit of 6,000 dropped six complete scrapes. The 7,000 limit leaves room for 987 more samples at that peak.
 
 With 16 storage components plus the database total, the native exporter
-budget is **3,278 raw samples per replica**. Two replicas use 6,556 samples.
-Allow another 200 for collector overhead, leaving 244 below the limit.
+budget is **3,295 raw samples per replica**. Two replicas use 6,590 samples.
+Allow another 200 for collector overhead, leaving 210 below the limit.
 During rollout, verify actual series counts and response size with the
 collector, especially while an earlier release is present.
 

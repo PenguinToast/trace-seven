@@ -67,7 +67,7 @@ fn collector_receives_cumulative_samples_with_exact_boundaries_and_rejections() 
     .unwrap();
     assert_eq!(resource.attributes.len(), 5);
     m.upgrade("accepted");
-    m.dequeue(Instant::now()).hello(true);
+    m.dequeue(Instant::now()).hello(None);
     m.dequeue(Instant::now()).dispatched("history", None, false);
     m.dequeue(Instant::now()).dispatched(
         "move",

@@ -72,3 +72,45 @@ fn declining_then_breaching_separately_creates_no_replacement() {
         }
     }
 }
+
+#[test]
+fn cataloguer_trash_payment_replays_without_identifying_a_private_rd_access() {
+    use crate::native::matches::playback;
+
+    let mut start = position(
+        json!([]),
+        json!([{"id":"cataloguer","counters":{"power":2}}]),
+    );
+    start["corp"]["deck"] = json!(["nico_campaign", "hedge_fund"]);
+    let mut t = Table::position(start);
+    t.step(Action::Run("rd".into()));
+    t.step(Action::Answer(false));
+    t.step(Action::Encounter(RunChoice::Leave));
+    activate(&mut t, "cataloguer");
+    t.step(Action::Encounter(RunChoice::Trash(2)));
+    for seat in ALL {
+        let v = t.frames.last().unwrap().view(seat);
+        let mut replay = playback::compact(v.clone()).unwrap();
+        playback::messages::expand(&mut replay).unwrap();
+        for key in ["logMessages", "events", "resources"] {
+            assert_eq!(replay[key], v[key], "{seat} {key}");
+        }
+        let debit = &v["resources"][0];
+        let payment = super::super::ledger::owner(&v, debit);
+        assert_eq!(payment["type"], "payment");
+        assert_eq!(debit["amount"], -2);
+        if matches!(seat, "corp" | "public") {
+            assert_eq!(payment["cause"], json!({"kind":"hidden"}));
+            assert!(payment.get("action").is_none(), "{seat} {payment}");
+            assert!(debit.get("sourceId").is_none());
+            assert!(debit.get("action").is_none());
+        } else {
+            assert_eq!(
+                payment["cause"],
+                json!({"kind":"card","id":"nico_campaign"})
+            );
+            assert_eq!(debit["sourceId"], "nico_campaign");
+            assert_eq!(payment["action"]["id"], "cataloguer");
+        }
+    }
+}

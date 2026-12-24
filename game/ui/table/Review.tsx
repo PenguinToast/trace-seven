@@ -2,7 +2,7 @@ import { pending as pendingRequest, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { canViewReplay, rival, type Brief, type Tape } from '../../protocol.ts'
+import { canOfferResult, canViewReplay, rival, type Brief, type Tape } from '../../protocol.ts'
 import type { MatchTotals } from '../../engine/matchStats.ts'
 import { rpc } from '../client.ts'
 import { useReplayRefresh } from '../ReleaseNotes.tsx'
@@ -242,7 +242,7 @@ export function ReviewControls({ b, online, review, log, references }: {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [playback, playing])
-  const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
+  const offer = !canOfferResult(b) ? undefined : b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
     b.opponent?.share && !b.shared && !b.grantedView ? 'Full replay offered' : undefined
   const result = <button onClick={closeReview} title={offer && tr(offer)} aria-description={offer && tr(offer)} data-offer={offer}>
     {solution ? tr('Back to puzzle') : 'returnSpot' in review && review.returnSpot.current?.action === 'move' ? tr('Back to result') :

@@ -37,6 +37,7 @@ async fn collect(
 }
 
 const PRIVATE: &str = "private-metric-test-input";
+const UNKNOWN: &str = "unknown_match_0123456789";
 const EMAIL: &str = "privatetraceprobe@example.org";
 async fn proof(db: &Client, site: &Local, headers: &str, token: &str) {
     let digest = format!("{:x}", Sha256::digest(token));
@@ -103,7 +104,18 @@ fn attrs(row: &Value) -> Value {
     result
 }
 
-fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
+fn verify(
+    metrics: &[u8],
+    traces: &[Value],
+    owner: &str,
+    requested: &Value,
+    board: &Value,
+    private: &[&str],
+) {
+    let game = board["brief"]["id"].as_str().unwrap();
+    assert_eq!(requested["match"], game);
+    let reporter = crate::native::reports::reporter(owner);
+    let lookup = format!("{:x}", Sha256::digest(UNKNOWN));
     let exported = String::from_utf8_lossy(metrics);
     for expected in [
         "trace7_http_request_duration_seconds",
@@ -141,8 +153,40 @@ fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
     ] {
         assert!(exported.contains(expected), "missing {expected}");
     }
-    let wire = serde_json::to_string(traces).unwrap();
+    // Allow correlation only on failed command roots. Scan everything else,
+    // including resource attributes, child spans and metrics, for leaks.
+    let mut redacted = traces.to_vec();
+    for span in redacted
+        .iter_mut()
+        .flat_map(|b| b["resourceSpans"].as_array_mut().unwrap())
+        .flat_map(|r| r["scopeSpans"].as_array_mut().unwrap())
+        .flat_map(|s| s["spans"].as_array_mut().unwrap())
+    {
+        if span["name"] == "ws.command"
+            && span["parentSpanId"].is_null()
+            && matches!(attrs(span)["outcome"].as_str(), Some("rejected" | "error"))
+        {
+            span["attributes"].as_array_mut().unwrap().retain(|a| {
+                match a["key"].as_str() {
+                    Some("match_id") => assert_eq!(a["value"]["stringValue"], game),
+                    Some("user_id") => assert_eq!(a["value"]["stringValue"], reporter),
+                    Some("match_lookup") => {
+                        let value = a["value"]["stringValue"].as_str().unwrap();
+                        assert_eq!(value.len(), 20);
+                        assert!(value.bytes().all(|b| b.is_ascii_hexdigit()));
+                    }
+                    _ => return true,
+                }
+                false
+            });
+        }
+    }
+    let wire = serde_json::to_string(&redacted).unwrap();
     for secret in private.iter().copied().chain([
+        owner,
+        game,
+        reporter.as_str(),
+        &lookup[..20],
         PRIVATE,
         "Receipt diverged",
         "unrelated-row-data",
@@ -154,9 +198,10 @@ fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
         "pg_stat_get_activity",
         "pg_backend_pid",
         "pg_postmaster_start_time",
-        "unknown_match_0123456789",
+        UNKNOWN,
         "user_id",
         "match_id",
+        "match_lookup",
     ]) {
         assert!(
             !exported.contains(secret) && !wire.contains(secret),
@@ -246,7 +291,8 @@ fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
     assert_eq!(attrs(find("log", "rejected"))["rejection"], "stale_log");
     let absent = attrs(find("watch", "rejected"));
     assert_eq!(absent["rejection"], "table_unavailable");
-    assert!(absent["match_id"].is_null() && absent["match_lookup"].is_null());
+    assert!(absent.get("match_id").is_none());
+    assert_eq!(absent["match_lookup"], &lookup[..20]);
     assert_eq!(
         attrs(find("rewind", "rejected"))["write_result"],
         "rolled_back"
@@ -264,6 +310,24 @@ fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
         let a = attrs(root);
         assert_eq!(a["error_type"], "validation");
         assert_eq!(a["write_result"], "rolled_back");
+        if a["rejection"] == "stale_board" {
+            assert_eq!(a["match_id"], game);
+            assert!(a.get("match_lookup").is_none());
+            assert_eq!(a["user_id"], reporter);
+            for (field, expected) in [
+                ("requested_revision", &requested["revision"]),
+                ("requested_branch", &requested["branch"]),
+                ("match_revision", &board["brief"]["revision"]),
+                ("match_branch", &board["brief"]["branch"]),
+                ("match_head", &board["step"]),
+            ] {
+                assert_eq!(a[field], expected.as_i64().unwrap().to_string(), "{field}");
+            }
+        } else if a["rejection"] == "missing_receipt" {
+            // The authorized watch still names the game before a DB read.
+            assert_eq!(a["match_id"], game);
+            assert!(a.get("match_revision").is_none());
+        }
         rejected.push(a["rejection"].as_str().unwrap().to_owned());
     }
     rejected.sort();
@@ -403,7 +467,7 @@ async fn command_stream(db: Client, mut left: Node) {
         &mut player,
         "watch",
         "invisible",
-        json!({"match":"unknown_match_0123456789"}),
+        json!({"match":UNKNOWN}),
         &["unavailable"],
     )
     .await;
@@ -419,8 +483,17 @@ async fn command_stream(db: Client, mut left: Node) {
     })
     .await
     .unwrap();
-    keep["key"] = PRIVATE.into();
-    rejected(&mut player, "move", "stale", keep, &["board changed"]).await;
+    let mut stale = keep;
+    stale["key"] = PRIVATE.into();
+    stale["branch"] = 7.into();
+    rejected(
+        &mut player,
+        "move",
+        "stale",
+        stale.clone(),
+        &["board changed"],
+    )
+    .await;
     db.batch_execute("CREATE FUNCTION fail_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
            BEGIN RAISE EXCEPTION 'Receipt diverged at revision 37 password=private-metric-test-input'
            USING DETAIL='unrelated-row-data'; END $$;
@@ -457,9 +530,5 @@ async fn command_stream(db: Client, mut left: Node) {
     worker.stop().await;
     stop.send(()).unwrap();
     let (metrics, traces) = collected.await.unwrap();
-    verify(
-        &metrics,
-        &traces,
-        &[&owner, game.as_str().unwrap(), &token, cookie],
-    );
+    verify(&metrics, &traces, &owner, &stale, &board, &[&token, cookie]);
 }

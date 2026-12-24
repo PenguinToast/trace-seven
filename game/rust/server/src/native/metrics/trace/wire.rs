@@ -16,10 +16,10 @@ fn id<const N: usize>() -> Option<String> {
     }
     Some(hex)
 }
-fn attr(key: Label, value: &str) -> Value {
+pub(super) fn attr(key: Label, value: &str) -> Value {
     json!({"key":key,"value":{"stringValue":value}})
 }
-fn number(key: Label, value: u64) -> Value {
+pub(super) fn number(key: Label, value: u64) -> Value {
     json!({"key":key,"value":{"intValue":value.to_string()}})
 }
 fn ns(time: Duration) -> u64 {
@@ -161,6 +161,12 @@ impl Request {
                             "internal"
                         },
                     ));
+                }
+                if (*outcome != "ok"
+                    || (self.details.delivery_failure && self.details.write == Write::Committed))
+                    && let Some(failure) = &self.details.failure
+                {
+                    failure.fields(&self.details.position, &mut fields);
                 }
                 ("ws.command", fields)
             }

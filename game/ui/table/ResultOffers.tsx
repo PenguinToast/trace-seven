@@ -1,7 +1,7 @@
 import type { NativeDisabled } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useRef, useState } from 'react'
-import { rewindBlock, rival, type Brief, type RoomInfo } from '../../protocol.ts'
+import { canOfferResult, replayExpired, rewindBlock, rival, type Brief, type RoomInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import type { Navigation } from '../navigation.ts'
 import { boardCommand } from '../client.ts'
@@ -20,13 +20,14 @@ export function ResultOffers({ b, disabled, nav, room }: {
   const { t } = useLanguage()
   const [dialog, open] = useState<'rematch' | 'share'>()
   const other = rival(b.side)
-  const shareOffered = !!b.opponent?.share
+  const canOffer = canOfferResult(b)
+  const shareOffered = canOffer && !!b.opponent?.share
   const legacyOffer = shareOffered && !b.grantedView && !b.shared
   const rewindOpen = !rewindBlock(b)
-  const matchOffered = !!b.opponent?.rematch
+  const matchOffered = canOffer && !!b.opponent?.rematch
   const rematch = b.swapSides ? 'swapRematch' : 'rematch'
   const nextSide = b.swapSides ? other : b.side
-  const roomId = b.rematched && room?.side === nextSide && !room.match ? room.id : undefined
+  const roomId = canOffer && b.rematched && room?.side === nextSide && !room.match ? room.id : undefined
   // A result opened from history, replay or another tab stays put. Only
   // follow an agreement made here, and only into an unstarted room.
   const follow = useRef(false)
@@ -59,11 +60,11 @@ export function ResultOffers({ b, disabled, nav, room }: {
   return (
     <section className="resultOffers" aria-label={t('Multiplayer options')}>
       <div className="replayAccess" aria-live="polite">
-        <span>{b.shared ? t('Full replay shared with opponent · Rewind closed') :
+        <span>{replayExpired(b) ? t('Replay expired') : b.shared ? t('Full replay shared with opponent · Rewind closed') :
           b.grantedView === b.side ? t('Your view shared with opponent · Rewind closed') :
           b.grantedView === other ? t('Opponent’s view shared · Rewind closed') :
-          b.share ? t('Replay sharing requested') : legacyOffer ? t('Opponent offered a full replay') : t('Replay · Your view only')}</span>
-        {b.shared || b.grantedView === b.side ? <Glyph name="check" /> : b.share ? (
+          canOffer && b.share ? t('Replay sharing requested') : legacyOffer ? t('Opponent offered a full replay') : t('Replay · Your view only')}</span>
+        {!canOffer ? null : b.shared || b.grantedView === b.side ? <Glyph name="check" /> : b.share ? (
           <button className="bare" disabled={disabled} onClick={() => dismiss('share', b.side)}>{t('Withdraw')}</button>
         ) : (
           <button className="bare" disabled={disabled} aria-haspopup="dialog" onClick={() => open('share')}>
@@ -73,7 +74,7 @@ export function ResultOffers({ b, disabled, nav, room }: {
       </div>
       <div aria-live="polite">
         {b.rematched && !b.shared && !b.grantedView && <p className="rematchStatus">{t('Rematch accepted · Rewind closed')}</p>}
-        {!b.rematched && (incoming || b.rematch) && (
+        {canOffer && !b.rematched && (incoming || b.rematch) && (
           <p className="rematchStatus">
             <b>{incoming ? t('Rematch offered') : t('Waiting for opponent')} · {b.swapSides ? switchSides : sameSide}</b>
             {incoming && <span>{t(rewindOpen ? 'Accept to reopen your room and close rewind.' : 'Accept to reopen your room.')}</span>}
@@ -81,7 +82,7 @@ export function ResultOffers({ b, disabled, nav, room }: {
         )}
       </div>
       <div className="resultFooter">
-        {b.rematched ? (
+        {!canOffer ? null : b.rematched ? (
           roomId && <button className="primary" onClick={() => nav.room(roomId)}>{t('Return to room')}</button>
         ) : incoming ? (
           <>
@@ -95,7 +96,7 @@ export function ResultOffers({ b, disabled, nav, room }: {
         )}
         <button className="bare" onClick={() => nav.go('lobby')}>{t('Lobby')}</button>
       </div>
-      {dialog === 'rematch' && (
+      {canOffer && dialog === 'rematch' && (
         <Modal label={t('Offer rematch')} close={() => open(undefined)}>
           <h2>{t('Offer a rematch')}</h2>
           <p>{t('If your opponent accepts, you both return to your room.')}{rewindOpen && ' ' + t('Rewind will close for this match.')}</p>
@@ -109,7 +110,7 @@ export function ResultOffers({ b, disabled, nav, room }: {
           </div>
         </Modal>
       )}
-      {dialog === 'share' && (
+      {canOffer && dialog === 'share' && (
         <Modal label={t('Share my view')} close={() => open(undefined)}>
           <h2>{t('Share your view with your opponent?')}</h2>
           <p>{t('Your opponent can see and download your private cards and decisions for this match. When you both share, you can also see both deck orders.')}

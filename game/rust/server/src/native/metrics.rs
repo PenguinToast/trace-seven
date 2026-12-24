@@ -75,6 +75,7 @@ const CLOSES: &[Label] = &[
 const READ: &[Label] = &[
     "adminSpectate",
     "playSpeed",
+    commands::DECODE_FAILURE,
     "puzzles",
     "puzzleAuthorPlay",
     "puzzleDrafts",
@@ -360,7 +361,7 @@ impl Metrics {
 }
 
 // The guard covers the entire command, including subscriptions, acknowledgement
-// and early failures. It owns only static labels and timestamps.
+// and early failures. Verified position details are for failure traces only.
 pub(super) struct Command {
     metrics: Arc<Metrics>,
     started: Instant,
@@ -395,10 +396,38 @@ impl Command {
         self.details.delivery_failure = true;
     }
 
-    pub(super) fn hello(&mut self, accepted: bool) {
+    pub(super) fn board_rejected(&mut self, owner: &str, id: &str, frame: &serde_json::Value) {
+        // The client rejected a delivery. The original move may have committed.
+        self.dispatched(commands::DECODE_FAILURE, None, false);
+        self.delivery_failed();
+        self.outcome = "rejected";
+        self.rejection = "client_decode";
+        self.identify(
+            owner,
+            Some(id),
+            &serde_json::json!({"match":id,"revision":frame["revision"]}),
+        );
+    }
+
+    pub(super) fn hello(&mut self, failure: Option<super::peer::HelloFailure>) {
+        use super::{account::HelloError, peer::HelloFailure::*};
         self.kind = "hello";
         self.path = "hello";
-        self.outcome = if accepted { "ok" } else { "rejected" };
+        (self.outcome, self.rejection) = match failure {
+            None => ("ok", "other"),
+            Some(Pool | Account(HelloError::Database)) => {
+                self.details.database_failure = true;
+                ("error", "other")
+            }
+            Some(Connection) => ("error", "other"),
+            Some(Protocol) => ("rejected", "protocol"),
+            Some(RateLimit) => ("rejected", "rate_limit"),
+            Some(Account(HelloError::Origin)) => ("rejected", "origin"),
+            Some(Account(HelloError::Session)) => ("rejected", "session"),
+            Some(Account(HelloError::MissingGuest)) => ("rejected", "missing_guest"),
+            Some(Account(HelloError::InvalidGuest)) => ("rejected", "invalid_guest"),
+            Some(Account(HelloError::Claimed)) => ("rejected", "claimed"),
+        };
     }
     pub(super) fn dispatched(
         &mut self,

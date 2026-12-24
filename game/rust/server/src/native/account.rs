@@ -59,7 +59,6 @@ impl Identity {
     }
 }
 
-const CHANGED: &str = "Session changed. Reconnect to continue.";
 const SIGN_IN: Failure = Failure(401, "Your session changed. Sign in again.");
 const INTERNAL: Failure = Failure(500, "Unable to update the account. Please retry.");
 const GUEST: &str = "__Host-trace7-guest";
@@ -151,17 +150,41 @@ async fn signed(db: &impl GenericClient, req: &Request) -> Result<Option<(String
     .transpose()
 }
 
-pub async fn hello(
+// A failed account lookup and a stale session intentionally have the same
+// public response. Keep the cause typed for private service diagnostics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HelloError {
+    Origin,
+    Session,
+    MissingGuest,
+    InvalidGuest,
+    Claimed,
+    Database,
+}
+
+impl HelloError {
+    pub(super) fn message(self) -> &'static str {
+        match self {
+            Self::Origin => "Invalid account connection.",
+            Self::Session | Self::Database => "Session changed. Reconnect to continue.",
+            Self::MissingGuest => "Reload the game to start a guest session.",
+            Self::InvalidGuest => "Invalid guest",
+            Self::Claimed => "Sign in to recover this seat.",
+        }
+    }
+}
+
+pub(super) async fn hello(
     db: &Client,
     req: &Request,
     frame: &Value,
-) -> std::result::Result<Identity, &'static str> {
+) -> std::result::Result<Identity, HelloError> {
     if req.headers.get("origin") != Some(&req.client.origin) {
-        return Err("Invalid account connection.");
+        return Err(HelloError::Origin);
     }
-    if let Some((owner, username)) = signed(db, req).await.map_err(|_| CHANGED)? {
+    if let Some((owner, username)) = signed(db, req).await.map_err(|_| HelloError::Database)? {
         if !matches_identity(frame, &owner, &username) {
-            return Err(CHANGED);
+            return Err(HelloError::Session);
         }
         return Ok(Identity(Claims {
             owner,
@@ -170,15 +193,18 @@ pub async fn hello(
         }));
     }
     if !frame["user"].is_null() || frame.get("accountId").is_some() {
-        return Err(CHANGED);
+        return Err(HelloError::Session);
     }
     let owner = guest_owner(req, frame).ok_or(if public(req) {
-        "Reload the game to start a guest session."
+        HelloError::MissingGuest
     } else {
-        "Invalid guest"
+        HelloError::InvalidGuest
     })?;
-    if claimed(db, &owner).await.map_err(|_| CHANGED)? {
-        return Err("Sign in to recover this seat.");
+    if claimed(db, &owner)
+        .await
+        .map_err(|_| HelloError::Database)?
+    {
+        return Err(HelloError::Claimed);
     }
     Ok(Identity(Claims {
         owner,

@@ -1,7 +1,7 @@
-//! Traces are independently opt-in. The queue contains only coarse static
-//! categories, timings and sanitized server diagnostics on failure. Nothing
-//! here accepts raw errors, credential values, query text or match identifiers.
+//! Traces are independently opt-in. Failed commands can identify a verified
+//! game and reporter. Never export credential values, SQL or raw errors.
 pub(crate) mod capture;
+mod position;
 mod probe;
 #[cfg(test)]
 pub(in crate::native) mod tests;
@@ -57,6 +57,8 @@ pub(super) enum Write {
 
 #[derive(Default)]
 pub(in crate::native) struct Details {
+    position: position::Position,
+    failure: Option<Box<position::Failure>>,
     pub(in crate::native) diagnostic: Option<Diagnostic>,
     auth_queue_depth: Option<usize>,
     probe: Option<probe::Sample>,
@@ -209,7 +211,7 @@ fn sample_command(
         || duration > Duration::from_millis(250)
         || command.wait > Duration::from_millis(100)
         || matches!(command.path, "history" | "log" | "rewind")
-        || command.outcome != "ok" && matches!(command.kind, "read" | "write")
+        || command.outcome != "ok" && matches!(command.kind, "read" | "write" | "hello")
         || roll()
             < if command.outcome == "rejected" {
                 0.01
@@ -222,6 +224,25 @@ impl Pending {
     fn offer(&mut self, request: Request, priority: bool) {
         // Keep space for one important write, and for a server failure.
         // Never split a trace, even under sustained backpressure.
+        // Keep an example even for a single failed handshake. Reconnect
+        // loops must not fill the batch with copies of the same refusal.
+        if let Root::Command {
+            kind: "hello",
+            outcome: "rejected",
+            rejection,
+            wait,
+            ..
+        } = request.root
+            && wait <= Duration::from_millis(100)
+            && request.duration <= wait + Duration::from_millis(250)
+            && self.requests.iter().any(|r| {
+                matches!(r.root,
+                Root::Command { kind: "hello", outcome: "rejected", rejection: reason, .. }
+                    if reason == rejection)
+            })
+        {
+            return;
+        }
         let reserve = if request.error || request.details.delivery_failure {
             0
         } else if priority {
@@ -245,6 +266,10 @@ impl Details {
     // Capture on the request task, before the exporter and outside the queue lock.
     // A recovered failure must never attach diagnostics to a successful request.
     fn completed(mut self, failure: Option<Fault>) -> Self {
+        // A sampled success must leave its board behind before queueing.
+        if self.failure.is_none() {
+            self.position = Default::default();
+        }
         if let Some(failure) = failure {
             self.diagnostic
                 .get_or_insert_with(|| Diagnostic::capture(failure));

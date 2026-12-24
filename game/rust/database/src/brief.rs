@@ -291,13 +291,24 @@ pub fn recording(
     let keys = Keys { id, corp, runner };
     let mut row = seat_brief(data, keys, owner, now, &LEGACY, Scope::History)?;
     let game = &mut row.brief;
-    if game["winner"].is_null() {
-        // Solo replays become shareable at completion. No private replay
-        // grants or room votes are actionable on an unfinished recording.
+    let unfinished = game["winner"].is_null();
+    let room = game["room"].is_string();
+    if unfinished {
         game["readOnly"] = true.into();
-        for key in ["shared", "share", "rematch", "rematched"] {
-            game[key] = false.into();
+        game["shared"] = false.into();
+        game["rematched"] = false.into();
+    }
+    if room {
+        // The old room cannot accept votes. Keep the result and verified
+        // replay grants, including a side swap both players agreed to.
+        game["archivedRoom"] = true.into();
+        if game["rematched"] != true {
+            game.as_object_mut()?.remove("swapSides");
         }
+    }
+    if unfinished || room {
+        game["share"] = false.into();
+        game["rematch"] = false.into();
         if let Some(other) = game.get_mut("opponent") {
             other["share"] = false.into();
             other["rematch"] = false.into();
@@ -493,6 +504,44 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn archived_rooms_keep_the_result_and_replay_consent_without_pending_offers() {
+        let mut saved = json!({
+            "id":"old", "room":"table", "title":"Past game", "at":1, "winner":"runner",
+            "seats":{"corp":{"name":"C","owner":"alice"},"runner":{"name":"R","owner":"bob"}},
+            "revision":7,"branch":2,"votes":["corp"],"swapSides":true,"shares":["runner"]
+        });
+        let read = |data: &str, owner| recording(data, "old", "alice", "bob", owner, 10).unwrap();
+        for owner in ["alice", "bob"] {
+            let row = read(&saved.to_string(), owner);
+            let game = row.brief;
+            assert_eq!(game["archivedRoom"], true);
+            assert_eq!(game["room"], "table");
+            for player in [&game, &game["opponent"]] {
+                assert_eq!(player["rematch"], false);
+                assert_eq!(player["share"], false);
+            }
+            assert_eq!(game["rematched"], false);
+            assert!(game.get("swapSides").is_none());
+            assert!(!row.consent.shared() && row.consent.granted().is_none());
+        }
+
+        saved["votes"] = json!(["corp", "runner"]);
+        saved["grantedView"] = "runner".into();
+        let row = read(&saved.to_string(), "alice");
+        assert_eq!(row.brief["rematched"], true);
+        assert_eq!(row.brief["swapSides"], true);
+        assert_eq!(row.brief["grantedView"], "runner");
+        assert_eq!(row.consent.granted(), Some(trace7_command::Side::Runner));
+        assert!(!row.consent.shared());
+
+        saved["shares"] = json!(["runner", "corp"]);
+        let row = read(&saved.to_string(), "bob");
+        assert_eq!(row.brief["shared"], true);
+        assert!(row.brief.get("grantedView").is_none());
+        assert!(row.consent.shared());
+    }
+
+    #[test]
     fn recorded_consent_requires_the_exact_donor_and_protects_prep_raids() {
         let mut saved = json!({
             "id":"room", "room":"table", "at":1, "title":"Past game", "winner":"runner",
@@ -515,7 +564,9 @@ mod tests {
         let row = read(&saved.to_string(), "alice");
         assert!(!row.consent.shared() && row.consent.granted().is_none());
         saved["seats"]["corp"]["owner"] = "AI".into();
-        assert!(read(&saved.to_string(), "AI").consent.solo());
+        let solo = read(&saved.to_string(), "AI");
+        assert!(solo.consent.solo());
+        assert!(solo.brief.get("archivedRoom").is_none());
         saved["heist"] = json!({"job":"archives"});
         let row = read(&saved.to_string(), "AI");
         assert!(row.brief.get("grantedView").is_none());

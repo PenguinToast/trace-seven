@@ -174,8 +174,8 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   const { brief: b, rewind: r, spectator } = snap
   const { page, open, draft, edit, seen, unread, recent, dismiss } = chat
   const blocked = rewindBlock(b)
-  const canRewind = !spectator && !blocked
-  const canChat = !r && !b.rematched && (spectator ? snap.allowSpectatorChat : b.room)
+  const canRewind = !spectator && !b.archivedRoom && !blocked
+  const canChat = !r && !b.archivedRoom && !b.rematched && (spectator ? snap.allowSpectatorChat : b.room)
   // The desktop preference must never open a dialog on a compact layout.
   // Only an explicit conversation follows the player between layouts.
   const [dockOpen, setDockOpen] = useStored('tableChatOpen', true)

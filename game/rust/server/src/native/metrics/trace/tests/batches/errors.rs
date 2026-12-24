@@ -204,3 +204,124 @@ fn burst_of_full_stacks_keeps_roots_and_prioritizes_first_frames() {
         assert!(attrs.get("exception.stacktrace.3").is_none());
     }
 }
+
+#[test]
+fn only_the_verified_table_on_a_failed_command_can_name_a_match() {
+    let m = trace_only();
+    let id = "owned_match_012345678901";
+    let forged = "not_the_key_012345678901";
+    let owner = "guest signing material";
+    let request = json!({"match":forged, "key":forged, "to":9, "revision":-1, "branch":1e30});
+
+    // A sampled success and a successful receipt retry must remain anonymous.
+    for replay in [false, true] {
+        let mut cmd = m.dequeue(Instant::now());
+        cmd.details.loaded(id, 12, 0, 11);
+        if replay {
+            cmd.details.write = Write::Replayed;
+        }
+        cmd.dispatched("history", None, false);
+        cmd.identify(owner, Some(id), &json!({"match":id,"branch":1}));
+    }
+
+    let mut cmd = m.dequeue(Instant::now());
+    cmd.details.loaded(id, 13, 1, 13);
+    cmd.dispatched(
+        "move",
+        Some(&Error::Message("That action is unavailable".into())),
+        false,
+    );
+    cmd.identify(owner, Some(id), &request);
+    drop(cmd);
+
+    // Delivery can fail after commit, even though dispatch succeeded.
+    let mut cmd = m.dequeue(Instant::now());
+    cmd.details.loaded(id, 14, 1, 13);
+    cmd.details.loaded(id, 15, 2, 15);
+    cmd.details.write = Write::Committed;
+    cmd.dispatched("rewind", None, false);
+    cmd.delivery_failed();
+    cmd.identify(owner, Some(id), &json!({"match":id,"branch":1, "to":8}));
+    drop(cmd);
+    let traces = m.traces.as_ref().unwrap();
+    let wire = traces.batch(&traces.pending.lock().unwrap()).unwrap();
+    let body = String::from_utf8(wire).unwrap();
+    assert!(!body.contains(forged) && !body.contains(owner));
+    let batch: Value = serde_json::from_str(&body).unwrap();
+    let rows = batch["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        .as_array()
+        .unwrap();
+    let mut checked = (0, 0, 0);
+    for row in rows {
+        let a = fields(row);
+        assert!(a.as_object().unwrap().len() <= 32);
+        if row["name"] != "ws.command" || a["operation"] == "history" {
+            if row["name"] == "ws.command" {
+                checked.0 += 1;
+            }
+            for key in [
+                "user_id",
+                "match_id",
+                "match_lookup",
+                "requested_branch",
+                "match_revision",
+            ] {
+                assert!(a.get(key).is_none(), "{key}");
+            }
+        } else if a["operation"] == "move" {
+            checked.1 += 1;
+            assert_eq!(a["match_lookup"].as_str().unwrap().len(), 20);
+            for key in [
+                "match_id",
+                "move_action",
+                "rewind_to",
+                "requested_revision",
+                "requested_branch",
+                "match_revision",
+            ] {
+                assert!(a.get(key).is_none(), "{key}");
+            }
+        } else {
+            checked.2 += 1;
+            assert_eq!(a["match_id"], id);
+            assert_eq!(a["match_revision"], "14");
+            assert_eq!(a["rewind_to"], "8");
+            assert_eq!(a["delivery_failure"], "1");
+        }
+    }
+    assert_eq!(checked, (2, 1, 1));
+}
+
+#[test]
+fn a_client_rejection_marks_the_verified_delivery_without_asserting_a_failed_write() {
+    let m = trace_only();
+    let id = "owned_match_012345678901";
+    let request =
+        json!({"match":id,"revision":37,"branch":4,"error":"private log","key":"signed choice"});
+    let mut cmd = m.dequeue(Instant::now());
+    cmd.board_rejected("guest signing material", id, &request);
+    drop(cmd);
+    let traces = m.traces.as_ref().unwrap();
+    let wire = traces.batch(&traces.pending.lock().unwrap()).unwrap();
+    let body = String::from_utf8(wire).unwrap();
+    for private in [
+        "guest signing material",
+        "private log",
+        "signed choice",
+        "requested_branch",
+    ] {
+        assert!(!body.contains(private));
+    }
+    let batch: Value = serde_json::from_str(&body).unwrap();
+    let rows = batch["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        .as_array()
+        .unwrap();
+    let a = fields(&rows[0]);
+    assert_eq!(a["operation"], "boardDecodeFailure");
+    assert_eq!(a["outcome"], "rejected");
+    assert_eq!(a["rejection"], "client_decode");
+    assert_eq!(a["delivery_failure"], "1");
+    assert_eq!(a["match_id"], id);
+    assert_eq!(a["requested_revision"], "37");
+    assert!(a.get("write_result").is_none());
+}

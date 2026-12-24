@@ -1,3 +1,4 @@
+import { validOpaqueId } from '../types.ts'
 import { restoreLog } from '../engine/logMessages.ts'
 import { english, type Message } from '../engine/messages.ts'
 import { visitCaptions } from '../engine/recordedMessages.ts'
@@ -36,4 +37,16 @@ export function decodeLiveFrame<T extends object>(frame: T): T {
     if (value.offer) decodeLiveView(value.offer.board)
   }
   return frame
+}
+
+// A failed decoder can leave partially expanded captions in the frame.
+// Only the board stamp is useful for matching the delivery on this socket.
+export function failedBoard(frame: unknown) {
+  type Board = { brief?: { id?: unknown; revision?: unknown } }
+  if (!frame || typeof frame !== 'object') return
+  const { snapshot, adminBoard, value } = frame as { snapshot?: Board; adminBoard?: Board; value?: Board }
+  const { id, revision } = (snapshot ?? adminBoard ?? value)?.brief ?? {}
+  if (validOpaqueId(id) && id.length === 24 &&
+      typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0)
+    return { match: id, revision }
 }

@@ -210,6 +210,17 @@ async fn owned(tx: &Transaction<'_>, owner: &str, id: &str) -> Result<(Row, Reco
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;
     let recording = recording(&row, owner, now() as i64)?.ok_or(UNAVAILABLE)?;
+    #[cfg(feature = "native-metrics")]
+    crate::native::metrics::observe::annotate(|details| {
+        let b = &recording.brief;
+        let index = |v: &Value| v.as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(-1);
+        details.loaded(
+            id,
+            index(&b["revision"]),
+            index(&b["branch"]),
+            index(&b["head"]),
+        );
+    });
     Ok((row, recording))
 }
 

@@ -2120,5 +2120,26 @@
     "changes": [
       "Paying to trash or steal an accessed card during a run event no longer leaves the board stuck on the previous decision."
     ]
+  },
+  {
+    "id": "session-recovery",
+    "title": "Connecting to a game",
+    "changes": [
+      "If the game can’t confirm your session, you can now retry instead of getting stuck on the connecting screen."
+    ]
+  },
+  {
+    "id": "archived-multiplayer-results",
+    "title": "Older multiplayer games",
+    "changes": [
+      "Archived multiplayer results no longer show rematch or replay offers that neither player can answer."
+    ]
+  },
+  {
+    "id": "breach-replay-payments",
+    "title": "Replaying a breach",
+    "changes": [
+      "The Corp and spectators can now watch a breach in a replay even if they couldn’t see the card the Runner paid to trash."
+    ]
   }
 ]

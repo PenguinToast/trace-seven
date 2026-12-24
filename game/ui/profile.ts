@@ -43,6 +43,7 @@ export type SessionControl = {
   session: Session
   accept: (result: Result, guestClaim?: { retainedGuestData: boolean }) => void
   check: () => void
+  handshake: (result: 'accepted' | 'rejected') => void
 }
 
 export function guestHeist() {

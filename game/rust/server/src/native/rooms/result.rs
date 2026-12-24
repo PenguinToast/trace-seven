@@ -325,6 +325,8 @@ pub(super) async fn respond(
     if saved.id != key {
         return Err(UNAVAILABLE.into());
     }
+    #[cfg(feature = "native-metrics")]
+    saved.trace_position();
     // Only an authenticated participant may distinguish a retired recording
     // from an unavailable table. Use the same deadline as replay and rewind.
     saved.check_recording()?;

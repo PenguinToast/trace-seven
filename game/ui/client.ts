@@ -1,12 +1,12 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { readMessageData, type Message } from '../engine/messages.ts'
+import { msg, readMessageData, type Message } from '../engine/messages.ts'
 import { errorMessage, MessageError } from '../engine/messageError.ts'
 import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
 import type { ChatActivity } from './ChatLog.tsx'
 import { passRoomRead } from './chatRead.ts'
 import { retryConnection } from './reconnect.ts'
-import { decodeLiveFrame } from './liveMessages.ts'
+import { decodeLiveFrame, failedBoard } from './liveMessages.ts'
 import { receiveBoard, rememberPrintings } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
@@ -14,6 +14,8 @@ import {
   currentGames, matchErrors,
   type BoardPointer, type Brief, type Lobby, type ReleaseInfo, type RoomInfo, type Snapshot, type SpectatorRoom, type WatchTarget,
 } from '../protocol.ts'
+
+const unreadableBoard = msg('Could not display the latest board. Reopen the game before making another move.')
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
@@ -97,7 +99,7 @@ export function boardCommand<T = unknown>(b: Brief, op: 'abandonHeist' | 'move' 
   return rpc<T>(op, { ...body, match: b.id, revision: b.revision, branch: b.branch }, retry)
 }
 
-export function useConnection({ session, check: changed }: SessionControl) {
+export function useConnection({ session, handshake }: SessionControl) {
   const { user } = session
   const accountId = session.user !== null ? session.accountId : undefined
   const animation = useAnimationSpeed()
@@ -170,6 +172,14 @@ export function useConnection({ session, check: changed }: SessionControl) {
     function connect() {
       if (stopped) return
       const ws = (socket = new WebSocket(location.origin.replace(/^http/, 'ws')))
+      // The auth frame and its 4001 close describe one failed handshake.
+      let rejected = false
+      let decodeReported = false
+      function rejectSession() {
+        if (stopped || rejected || socket !== ws) return
+        rejected = true
+        handshake('rejected')
+      }
       ws.onopen = () => {
         if (stopped) return
         sentSpeed.current = speed.current
@@ -196,10 +206,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
           pending.delete(id)
           job.resolve(undefined)
         }
-        if (e.code === 4001)
-          setTimeout(() => {
-            if (!stopped) changed()
-          }, 350)
+        if (e.code === 4001) setTimeout(rejectSession, 350)
         else if (e.code === 1008 || e.code === 1009) {
           for (const job of pending.values()) job.reject(Error('Connection refused. Check the board after reconnecting.'))
           pending.clear()
@@ -214,15 +221,35 @@ export function useConnection({ session, check: changed }: SessionControl) {
         }
       }
       ws.onmessage = (e) => {
-        if (stopped) return
-        const msg = decodeLiveFrame(JSON.parse(e.data))
+        if (stopped || rejected || socket !== ws) return
+        const msg = JSON.parse(e.data)
+        try {
+          decodeLiveFrame(msg)
+        } catch {
+          // Never publish a partially decoded view or resubmit a move. A
+          // watch must settle even if its reply contains an unreadable log.
+          const notice = failedBoard(msg)
+          if (notice && ready && !decodeReported) {
+            decodeReported = true
+            void rpc('boardDecodeFailure', notice, 'manual').catch(() => {})
+          }
+          const failure = new MessageError(unreadableBoard)
+          const job = pending.get(msg?.id)
+          if (job) {
+            pending.delete(msg.id)
+            announced.add(failure)
+            job.reject(failure)
+          }
+          report(failure.detail)
+          return
+        }
         if (msg.pointer) {
           if (ws === pointerSocket) receivePointer?.(msg.pointer)
           return
         }
         if (msg.auth) {
           if (msg.auth === 'claimed' && token === local.get('seatToken')) local.set('seatToken', uid())
-          changed()
+          rejectSession()
           return
         }
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
@@ -231,6 +258,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
         if (feed && msg.adminBoard?.brief.id === feed.match) feed.receive(msg.adminBoard)
         if (feed && msg.adminClosed === feed.match) feed.receive()
         if (msg.hello) {
+          handshake('accepted')
           pointerSocket = msg.livePointers ? ws : undefined
           connectionId = msg.connectionId
           setRelease(msg.release)

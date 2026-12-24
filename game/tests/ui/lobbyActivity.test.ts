@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { RoomInfo } from '../../protocol.ts'
+import { canOfferResult, canViewReplay, type Brief, type RoomInfo } from '../../protocol.ts'
 import { activeListing } from '../../ui/lobby/activity.ts'
 
 const now = Date.now()
@@ -45,4 +45,19 @@ test('a private listing uses room activity alone, even with public viewing enabl
   assert.ok(activeListing(masked, now))
   assert.ok(!activeListing(masked, now + 15 * 60_000))
   assert.ok(!activeListing({ ...masked, lastActiveAt: undefined }, now))
+})
+
+test('closing an archived room ends its offers without changing replay permissions', () => {
+  const game: Brief = {
+    id: 'finished', room: room.id, title: room.title, at: now, revision: 8, branch: 0,
+    side: 'runner', winner: 'corp', shared: false, share: false, rematch: true,
+  }
+  assert.ok(canOfferResult(game))
+  assert.ok(!canOfferResult({ ...game, replayExpired: true }))
+  const old = { ...game, archivedRoom: true }
+  assert.ok(!canOfferResult(old))
+  assert.ok(canViewReplay(old, 'runner'))
+  assert.ok(!canViewReplay(old, 'corp'))
+  assert.ok(canViewReplay({ ...old, grantedView: 'corp' }, 'corp'))
+  assert.ok(canViewReplay({ ...old, shared: true }, 'omni'))
 })
