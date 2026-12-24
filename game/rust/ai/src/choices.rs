@@ -260,6 +260,9 @@ impl Seat<'_> {
             return Some(100 - bid);
         }
         let suggested = self.view.suggested_funding?;
+        if a.funding_bonus && self.level == ARCHITECT {
+            return Some(101);
+        }
         Some(100 - (bid - suggested).abs())
     }
 
@@ -495,27 +498,9 @@ impl Seat<'_> {
                 copies * (1 + 2 * i64::from(useful) + 3 * i64::from(agenda(a)))
             });
         }
-        // A marked tool may return one matching copy to the stack
-        // after use. This optional heap pick competes with declining.
-        if !self.corp()
-            && a.card_pick
-            && a.pick_purpose.is_none()
-            && let Some(id) = a.id
-            && self.view.focus.as_ref().and_then(|p| p.id) == Some(id)
-            && trace7_rules::cards::effects(id, trace7_rules::Event::SuccessfulRunAfterActivation)
-                .any(|e| {
-                    matches!(
-                        e,
-                        Effect::Runner(trace7_rules::cards::RunnerEffect::ShuffleCopy)
-                    )
-                })
-            && self
-                .view
-                .runner
-                .discard
-                .iter()
-                .any(|p| Some(&p.uid) == a.card.as_ref())
-        {
+        // The legal heap picker returns a matching copy to the stack.
+        // Its source may have left play and have no decision focus.
+        if !self.corp() && purpose == "shuffleCopy" {
             return Some(105);
         }
         let mode = a.mode.as_deref().unwrap_or_default();

@@ -713,6 +713,27 @@ pub(super) fn suggest(
     (split, ask)
 }
 
+impl super::Pending {
+    /// One hosted credit can earn a first-use reward the suggested payment
+    /// misses. Exchange only pool money, preserving Stealth, expiring funds
+    /// and any last credit whose use would empty an account and trash it.
+    pub(crate) fn bonus_credit(&self, g: &Game, advice: &super::Advice) -> bool {
+        let Some(&account) = self.sources.get(self.assigned.len()) else {
+            return false;
+        };
+        advice.warning.is_none()
+            && advice.split.first() == Some(&0)
+            && self
+                .sources
+                .last()
+                .is_some_and(|a| a.source == Source::Pool)
+            && advice.split.last().is_some_and(|&n| n > 0)
+            && account.total > i16::from(account.empty)
+            && !self.rewards(g, account, &advice.split).is_empty()
+            && !(account.stealth && needs_stealth(g, self.purpose))
+    }
+}
+
 /// Offer the bonus only when no proposed or committed credit would earn it.
 /// An assigned source is never reconsidered on a later payment screen.
 pub(super) fn missed_rewards<'a>(

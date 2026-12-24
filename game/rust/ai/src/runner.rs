@@ -12,7 +12,7 @@ mod selective;
 pub(crate) use selective::BreakWallet;
 mod directives;
 pub(crate) use central::{access_limit, bypass_blocked, charges_rd_on_hq, grows_access};
-pub(crate) use hosting::{altered_host, alters_host, hosted_bypass};
+pub(crate) use hosting::{altered_host, alters_host, hosted_bypass, paid_bypass};
 mod contest;
 mod cross_access;
 pub(crate) mod danger;
@@ -235,6 +235,14 @@ impl Seat<'_> {
             return Some(line.action);
         }
 
+        if let Some(i) = self.refill_for_turn_end() {
+            if self.level == ARCHITECT
+                && let Some(win) = self.winning_run()
+            {
+                return Some(win);
+            }
+            return Some(i);
+        }
         if let Some(i) = self.refill_answer().or_else(|| self.refill_for_retry()) {
             return Some(i);
         }
@@ -1380,14 +1388,16 @@ impl Seat<'_> {
                 projected_tags += i64::from(Self::pass_without_decoder(ice));
                 continue;
             }
-            // Paying a hosted bypass skips the encounter, including
+            // Paying a repeatable bypass skips the encounter, including
             // beneficial subroutines. Keep breaker-only credits for
             // inner layers and still account for passing this ice.
-            if self.opponent.is_some()
-                && !ice.hosted.is_empty()
-                && self.ice_threat(ice) > 0
-                && !bypass_blocked(ice, self.server(site))
-                && let Some(fee) = hosted_bypass(ice, ice.subs.len(), None)
+            if let Some(fee) = paid_bypass(
+                ice,
+                self.server(site),
+                ice.subs.len(),
+                self.rig(),
+                self.opponent.is_some(),
+            ) && self.ice_threat(ice) > 0
                 && fee <= budget
             {
                 let normal = allocation
@@ -2285,8 +2295,10 @@ impl Seat<'_> {
             // Use the same possibility of a payable win as the live exit.
             if self.level == ARCHITECT
                 && matches!(breach.id.as_str(), "hq" | "rd")
-                && after.clicks == 0
-                && layers.iter().all(|ice| ice.rezzed)
+                && (after.clicks == 0 && layers.iter().all(|ice| ice.rezzed)
+                    || event
+                        && self.view.runner.draw_limit != Some(0)
+                        && self.view.offers.iter().any(|a| a.kind == "draw"))
                 && drain.is_none()
                 && via
                     .and_then(definition)

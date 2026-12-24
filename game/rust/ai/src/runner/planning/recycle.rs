@@ -260,11 +260,7 @@ impl Seat<'_> {
             || (r.deck > 4 && !self.reset_before_exhaustion())
             || self.view.mission.is_some()
             || self.view.heist.is_some()
-            || self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-                p.rezzed
-                    && !p.suppressed
-                    && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
-            })
+            || self.heap_locked()
             || r.draw_limit
                 .is_some_and(|n| n < self.hand.len().clamp(1, 5))
         {

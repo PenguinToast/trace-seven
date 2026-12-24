@@ -658,3 +658,22 @@ fn price_the_last_click_like_the_final_movement_window() {
     p.game.corp.scored[0].agenda = 0;
     assert!(quote(&p) > 0);
 }
+
+#[test]
+fn a_seen_success_trace_must_still_fund_the_second_operation() {
+    let mut p = listed_position(
+        json!({
+            "runner":{"credits":4,"hand":vec!["surfer";3],"deck":vec!["sure_gamble";8]},
+            "corp":{"credits":10,"hand":["sea_source"],"deck":["reboot_scorched_earth"]}
+        }),
+        &[("sea_source", 1), ("reboot_scorched_earth", 1)],
+    );
+    let risk = |p: &Pilot, cash| {
+        let v = p.observe();
+        Seat::new(&v, &p.memory, p.context()).response_risk(3, cash, 0)
+    };
+    assert!(!risk(&p, 0));
+    attack(&mut p, "hq");
+    assert!(risk(&p, 0));
+    assert!(!risk(&p, 11));
+}

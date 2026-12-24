@@ -434,6 +434,83 @@ impl Install {
     }
 }
 
+/// When the live rows are lethal, a heap install may be just the
+/// first step. Price the tutor and actual breaker against separate
+/// funds. Commit only this step and quote again after any memory trash.
+fn rescue(s: &Seat<'_>, a: &Offer) -> Option<Install> {
+    if a.kind != "ability" || s.level != ARCHITECT || s.view.phase != "encounter-ice" {
+        return None;
+    }
+    let heap = rules(a)?.heap_install;
+    if heap.is_none() && a.direct_ability()?.program_search_fee().is_none() {
+        return None;
+    }
+    let run = s.view.run.as_ref()?;
+    let ice = s.ice()?;
+    if run.no_spend || s.unbroken_damage(ice) <= s.hand.len() as i64 || s.flatline_blocked() {
+        return None;
+    }
+    let site = s.server(&run.server);
+    let retired = s.rig().find(|p| Some(&p.uid) == a.card.as_ref());
+    let cash = s.credits + run.credits - a.credit_cost;
+    let quote = |id: PrintId, discount: i64, bank: i64, previous| {
+        let pass = s.installed_passage(id, ice, site, retired)?;
+        let (price, _) = s.program_install_price(id, discount, retired, previous)?;
+        (bank >= price + pass).then_some((bank - price - pass, bank - price))
+    };
+    let mut stack = None;
+    let mut from_stack = |bank, previous| {
+        let cards = stack.get_or_insert_with(|| s.remaining_stack().unwrap_or_default());
+        cards
+            .iter()
+            .filter(|(id, n)| **n > 0 && id.card().kind == Kind::Program)
+            .filter_map(|(&id, _)| Some((quote(id, 0, bank, previous)?, id)))
+            .max()
+    };
+    if let Some(heap) = heap {
+        if heap.trade_hint.is_some() || s.heap_locked() {
+            return None;
+        }
+        let targets = || {
+            s.view
+                .runner
+                .discard
+                .iter()
+                .filter_map(|p| Some((p, p.id.filter(|id| (heap.accepts)(*id))?)))
+        };
+        // Prefer a direct install over an intermediate search.
+        let discount = i64::from(heap.discount);
+        if let Some((p, id, (_, left))) = targets()
+            .filter_map(|(p, id)| Some((p, id, quote(id, discount, cash, None)?)))
+            .max_by_key(|t| t.2)
+        {
+            return Some(Install {
+                target: Some(p.uid.clone()),
+                finish: prepare(s, id, left),
+                ..Default::default()
+            });
+        }
+        for (p, id) in targets() {
+            if let Some(fee) = definition(id).and_then(|d| d.program_search_fee())
+                && let Some((price, used)) = s.program_install_price(id, discount, retired, None)
+                && from_stack(cash - price - i64::from(fee), Some(used)).is_some()
+            {
+                return Some(Install {
+                    target: Some(p.uid.clone()),
+                    ..Default::default()
+                });
+            }
+        }
+        return None;
+    }
+    let ((_, left), id) = from_stack(cash, None)?;
+    Some(Install {
+        title: Some(id),
+        finish: prepare(s, id, left),
+        ..Default::default()
+    })
+}
+
 fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     let id = a.id?;
     let d = definition(id)?;
@@ -458,6 +535,9 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
             finish,
             ..Default::default()
         });
+    }
+    if let Some(plan) = rescue(s, a) {
+        return Some(plan);
     }
     if let Some(heap) = d.heap_install {
         if let Some((binding, host)) = s.heap_preparation()
@@ -550,6 +630,9 @@ impl Seat<'_> {
         {
             return false;
         }
+        if rescue(self, offer).is_some() {
+            return true;
+        }
         let Some(plan) = install(self, offer) else {
             return false;
         };
@@ -574,10 +657,8 @@ impl Seat<'_> {
             .find(|p| Some(&p.uid) == plan.sacrifice.as_ref().or(offer.card.as_ref()));
         self.installed_passage(id, ice, self.server(&run.server), retired)
             .is_some_and(|price| {
-                price
-                    + offer.credit_cost
-                    + (i64::from(id.card().cost.unwrap_or_default()) - discount).max(0)
-                    <= available
+                self.program_install_price(id, discount, retired, None)
+                    .is_some_and(|(install, _)| price + offer.credit_cost + install <= available)
             })
     }
 }

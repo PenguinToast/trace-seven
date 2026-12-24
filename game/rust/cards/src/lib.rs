@@ -831,6 +831,7 @@ enum TriggerCallback {
     },
     Conditional(fn(reactions::ChoiceFacts) -> Option<behavior::Choice>),
     Queue(behavior::BuildSteps),
+    OnFace(u8, behavior::BuildSteps),
     Combat(combat::Instruction),
     Access(combat::Access),
     Income(economy::Income),
@@ -1031,6 +1032,10 @@ impl Definition {
                 removable_tags: ctx.stats.removable_tags,
             })
             .map_or(behavior::Decision::Done, behavior::Decision::Choose),
+            TriggerCallback::OnFace(face, steps) if ctx.face == face => {
+                behavior::Decision::Queue(steps)
+            }
+            TriggerCallback::OnFace(..) => behavior::Decision::Done,
             TriggerCallback::Queue(steps) => behavior::Decision::Queue(steps),
             TriggerCallback::Combat(instruction) => instruction.decision(ctx),
             TriggerCallback::Ice(rule) => behavior::Decision::Ice(rule),

@@ -2164,5 +2164,13 @@
       "Smart timing now pauses before the Runner can jack out if agenda counters could deal lethal damage. At turn end, it can also pause so the Runner can use a newly installed card to gain credits or reinstall a program.",
       "Scoring an agenda no longer interrupts play when two effects remove the same installed program."
     ]
+  },
+  {
+    "id": "hard-skirmish-tactics",
+    "title": "Hard Skirmish tactics",
+    "changes": [
+      "In Hard Skirmish, both bots may skip an optional ability to save credits for stealing or defending an agenda. The Runner may also let a subroutine fire to afford a later run.",
+      "In Hard Skirmish, the Runner bot is less likely to run again on a remote server if the cards it saw there haven’t changed."
+    ]
   }
 ]

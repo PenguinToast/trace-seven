@@ -204,6 +204,28 @@ mod tests {
     }
 
     #[test]
+    fn keep_a_funded_contract_if_success_can_repay_it_early() {
+        let mut v = opening(Side::Runner, ["pinhole_threading"; 5]);
+        v.hand[0].id = Some(id("temujin_contract").unwrap());
+        let own = List::from([(id("sure_gamble").unwrap(), 3)]);
+        let corp = List::from([(id("ice_wall").unwrap(), 3)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            own: Some(&own),
+            opponent: Some(&corp),
+            ..Default::default()
+        };
+        v.servers.push(Server {
+            id: "archives".into(),
+            ..Default::default()
+        });
+        assert_eq!(decide(&v, &Memory::default(), ctx).unwrap().index, 0);
+        v.servers[0].ice.push(rezzed_ice("ice_wall", "wall"));
+        assert_eq!(decide(&v, &Memory::default(), ctx).unwrap().index, 1);
+    }
+
+    #[test]
     fn distinguish_two_funded_scores_from_two_exposed_prizes() {
         let mut v = opening(
             Side::Corp,

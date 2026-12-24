@@ -147,6 +147,28 @@ responses and each side's opportunity costs belong in the caller.
 | What will a central run yield? | [Run terms](cards/src/run.rs) resolve arrival and the count. [Public allowances](ai/src/runs.rs) distinguish the pile, one-use grants and the bonus for accessing more than one card. |
 | Could this room score next turn? | [Requirements](ai/src/tactics/scoring.rs) use the effective known requirement or estimate from public facts. [Local placements](ai/src/corp/score.rs) include the cost in clicks and credits in that room. |
 
+Use [remaining income](ai/src/income.rs) and the
+[contest bank](ai/src/corp/contest.rs) to estimate how quickly either
+seat expects the Runner to recover. Compare finite withdrawals, including
+the last partial one, with the actual repeatable rate. Count each copy
+once. A marked layer can allow a paid bypass on successive runs.
+Purging counters delays a recurring attack only until the Runner can
+replace them. Check installed-card payments as well as cash for a steal.
+
+Use `program_install_price` in [hosted accounts](ai/src/accounts.rs)
+for an immediate purchase or an install through a tutor. Carry the
+restricted spend from the first purchase to the next. First-use
+rebates expire, persistent discounts remain, and a retired source
+cannot pay. A live lethal encounter can justify recovering a tutor
+from the heap before buying the breaker. Recheck after releasing memory.
+Check the Corp's ability to intercept a trashed program before relying
+on reinstalling it.
+
+The [funding menu](rules/src/pay/accounts.rs) exposes a one-credit
+substitution when a hosted source earns an otherwise missed reward.
+Keep the recommended payment if a warning, a required Stealth payment
+or the loss of the source makes the substitution unsafe.
+
 Test a shared forecast against the actual rules menu and continuation
 from the same position. Include a nearby position where one resource,
 permission or target is missing. Two seats can agree on an incorrect
@@ -267,6 +289,17 @@ choices, and considers limited setup and income, including one held
 install or transaction. It cannot anticipate every combination, future
 draw or bluff. Use the current menu again when a fact changes. Basic
 reserve and ranking heuristics still apply outside the modeled options.
+
+The [Runner's observations](ai/src/knowledge.rs) distinguish a known
+installation from a new face-down card in the same room. Repeated
+non-agenda accesses lower the estimate for a fresh placement there.
+This evidence decays over turns. It cannot identify the replacement.
+
+At the opening, price a designated server's balance through two
+possible early runs on an open central. Reconsider after the Corp
+installs defenses. Near the end, compare the time for a repeatable
+income purchase to out-earn basic credits with a fresh, payable
+chance to win on an open central or contest a likely final score.
 
 ### Keeping a plan executable
 

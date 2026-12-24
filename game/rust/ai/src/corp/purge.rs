@@ -115,7 +115,14 @@ impl Seat<'_> {
         if !self.can_enter(hq, before, false) {
             return Some(0);
         }
-        let cleared = self.prepared_defense(hq, self.credits, Layer::Current, Tools::Purged, 0);
+        // Three setup clicks before the threatened breach.
+        let cleared = self.prepared_defense(
+            hq,
+            self.credits,
+            Layer::Current,
+            Tools::Purged { recovery: 3 },
+            0,
+        );
         if self.can_enter(hq, cleared, true) {
             return Some(0);
         }
@@ -177,7 +184,15 @@ impl Seat<'_> {
             if before.stop || before.tax >= 1.3 {
                 return false;
             }
-            let after = self.prepared_defense(room, self.credits, Layer::Current, Tools::Purged, 0);
+            // A full Runner turn after purging, then up to three more
+            // setup clicks once the agenda is installed.
+            let after = self.prepared_defense(
+                room,
+                self.credits,
+                Layer::Current,
+                Tools::Purged { recovery: 7 },
+                0,
+            );
             opens |= after.stop || after.tax >= 5.;
         }
         opens

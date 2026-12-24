@@ -124,6 +124,82 @@ impl Seat<'_> {
         self.breach_bonus("hq", true) > self.breach_bonus("hq", false)
     }
 
+    /// Test a payable, immediate alternative before tying up a turn
+    /// or more in an engine. Leave the ordinary response, installation
+    /// and funding plans alone when the access is unsafe or already seen.
+    pub(crate) fn contest_before_income(&self, choice: usize) -> Option<usize> {
+        let v = self.view;
+        if self.level != ARCHITECT
+            || self.opponent.is_none()
+            || v.run.is_some()
+            || v.phase != "action"
+            || v.active.is_corp()
+            || !(near_win(&v.runner, 2) || near_win(&v.corp, 3))
+            || self.income_payback(&v.offers[choice])? <= self.clicks
+        {
+            return None;
+        }
+        let m = &self.memory.knowledge;
+        v.offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.kind != "run" || a.early_answer {
+                    return None;
+                }
+                let name = a.server.as_deref()?;
+                let site = self.server(name);
+                if self.memory.runs.reached_server(name) || self.breach_reward(name).is_some() {
+                    return None;
+                }
+                if matches!(name, "rd" | "hq") {
+                    if !site.ice.is_empty()
+                        || !site.root.is_empty()
+                        || self.can_remove_prize(site, None)
+                    {
+                        return None;
+                    }
+                    let grip = self.hand.len() as i64 - self.entry_damage(site)
+                        + self.access_cover(name, 0);
+                    let cash = self.credits - cost(a);
+                    if self.central_danger(name, grip).is_some()
+                        || self.response_risk(grip, cash, self.steal_threat())
+                    {
+                        return None;
+                    }
+                    let pool =
+                        self.prize_pool(site, cash, self.clicks - a.click_cost.max(1), grip)?;
+                    let rd = name == "rd";
+                    let (pile, size) = if rd {
+                        (
+                            Pile::Rd {
+                                seen: m.prefix().count(),
+                            },
+                            v.corp.deck.max(0) as usize,
+                        )
+                    } else {
+                        (
+                            Pile::Hq {
+                                size: v.corp.hand_size,
+                                held: m.known_hq().count(),
+                            },
+                            v.corp.hand_size,
+                        )
+                    };
+                    let width = self.access_width(rd, Access::None, None).max(0) as usize;
+                    if pool.win(pile, width.min(size)) < 0.1 {
+                        return None;
+                    }
+                } else if name == "archives" || self.score_window(site).wins < 0.35 {
+                    return None;
+                }
+                let bid = self.rank(a);
+                (bid >= if matches!(name, "rd" | "hq") { 30 } else { 80 }).then_some((bid, i))
+            })
+            .max()
+            .map(|(_, i)| i)
+    }
+
     pub(super) fn hq_win_density(&self, site: &Server) -> f64 {
         // At setup time we are deciding whether it is worth raising the
         // money. Test affordability only after quoting the proposed route.

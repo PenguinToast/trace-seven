@@ -573,8 +573,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Corp,
                         prompt: Prompt::Message(Key("Give 1 tag")),
-                        yes: Branch::new(Label::Answer, |g| g.queue(&[Effect::Tag(1)])),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        yes: Branch::steps(Label::Answer, &[Effect::Tag(1)]),
+                        no: Branch::steps(Label::Answer, &[]),
                     })
                 }),
             ],

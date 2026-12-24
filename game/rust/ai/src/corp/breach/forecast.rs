@@ -262,23 +262,18 @@ impl Attack<'_, '_> {
         });
         let d = definition(id)?;
         let direct = d.breaker.is_some();
-        let price = i64::from(id.card().cost?);
-        let discount = x.program_discount(true);
-        let (clicks, price, install_breaker) = if direct {
-            (1, (price - discount).max(0), false)
-        } else if let Some(fee) = d.program_search_fee() {
-            (
-                usize::from(!midrun),
-                (price - discount).max(0) + i64::from(fee),
-                true,
-            )
+        let search_fee = d.program_search_fee();
+        let (clicks, paid_target) = if direct {
+            (1, true)
+        } else if search_fee.is_some() {
+            (usize::from(!midrun), true)
         } else if matches!(d.play, [Effect::ToGrip(ToGrip::Breaker)]) {
-            (2, price, true)
+            (2, true)
         } else if matches!(
             d.play,
             [Effect::Runner(RunnerEffect::SearchTemporaryProgram)]
         ) {
-            (1, price, false)
+            (1, false)
         } else {
             return None;
         };
@@ -301,12 +296,6 @@ impl Attack<'_, '_> {
             if target.card().unique && x.installed(target.name()) {
                 continue;
             }
-            let cost = price
-                + if install_breaker {
-                    i64::from(target.card().cost?)
-                } else {
-                    0
-                };
             let memory = i64::from(target.card().memory.unwrap_or(0)) - (r.max_memory - r.memory);
             let spare = if memory <= 0 {
                 None
@@ -320,6 +309,17 @@ impl Attack<'_, '_> {
                 Some(i)
             };
             let old = spare.map(|i| &x.view.rig[i]);
+            let (mut cost, used) = if direct {
+                (0, None)
+            } else if let Some(fee) = search_fee {
+                let (tutor, used) = x.program_install_price(id, 0, old, None)?;
+                (tutor + i64::from(fee), Some(used))
+            } else {
+                (i64::from(id.card().cost?), None)
+            };
+            if paid_target {
+                cost += x.program_install_price(target, 0, old, used)?.0;
+            }
             let tool = x.project_install(target, path.site, old);
             let tools = old.map_or(defense::Tools::Install(&tool), |spare| {
                 defense::Tools::Swap { tool: &tool, spare }

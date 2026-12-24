@@ -15,6 +15,14 @@ enum Route {
 }
 
 impl Seat<'_> {
+    fn install_facts(&self, source_advancement: i16) -> Installed {
+        Installed {
+            source_advancement,
+            removable_tags: card_tags(self.view.runner.tags),
+            tagged: self.view.runner.tagged(),
+        }
+    }
+
     pub(super) fn blocks_installed_score(&self) -> bool {
         self.view.focus.as_ref().is_some_and(|source| {
             rules(source)
@@ -22,11 +30,7 @@ impl Seat<'_> {
                 .and_then(|spec| spec.after)
                 .is_some_and(|after| {
                     matches!(
-                        after(Installed {
-                            source_advancement: source.counters.advancement as i16,
-                            removable_tags: card_tags(self.view.runner.tags),
-                            tagged: self.view.runner.tagged(),
-                        }),
+                        after(self.install_facts(source.counters.advancement as i16)),
                         Some(Benefit::PreventScore)
                     )
                 })
@@ -81,7 +85,9 @@ impl Seat<'_> {
             // for the existing layers. The placement can still be legal
             // (e.g. waived install cost), including on a mandatory choice.
             return Some(if self.credits < site.ice.len() as i64 {
-                0.
+                // On a mandatory pick prefer a free empty room to a
+                // placement that could force existing guards into Archives.
+                -1.
             } else {
                 self.ice_placement(card, face, site, name).max(granted)
             });
@@ -129,6 +135,64 @@ impl Seat<'_> {
             ..Default::default()
         };
         Some(self.corp_play(&action, face, d) as f64 / 10.)
+    }
+
+    /// Some searches offer just a print, without the ordinary install
+    /// purpose or site quote. The source declares the granted rez. Rate
+    /// those legal ice against the live rig at a fresh remote, then use
+    /// the real destination menu for the install tax.
+    fn granted_guard(&self) -> Option<usize> {
+        use trace7_rules::cards::orders::Filter;
+        let source = self.view.focus.as_ref()?;
+        let spec = rules(source)?.install_order(false)?;
+        if !matches!(spec.filter, Filter::Ice) {
+            return None;
+        }
+        let benefit = (spec.after?)(self.install_facts(source.counters.advancement as i16))?;
+        let credits_only = match benefit {
+            Benefit::WaiveRezCredits { .. } => true,
+            Benefit::RezFree => false,
+            _ => return None,
+        };
+        // A mandatory draw next turn needs the last card of R&D.
+        if self.view.corp.deck <= 1
+            && trace7_rules::cards::effects(source.id?, trace7_rules::cards::Event::Scored).any(
+                |e| {
+                    matches!(
+                        e,
+                        Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Search)))
+                    )
+                },
+            )
+            && let Some(i) = self
+                .view
+                .offers
+                .iter()
+                .position(|a| legal(a) && crate::choices::closes_selection(a))
+        {
+            return Some(i);
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| legal(a) && a.kind == "select" && a.pick_purpose.is_none())
+            .filter_map(|(i, a)| {
+                let id = a.id?;
+                if id.card().kind != Kind::Ice || credits_only && definition(id)?.rez_cost.is_some()
+                {
+                    return None;
+                }
+                let guard = Seen {
+                    id: Some(id),
+                    ..Default::default()
+                };
+                let tax = self.install_threat(&guard, self.server("new"));
+                (tax > 0.).then_some((i, tax))
+            })
+            .rev()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     fn choose_install(&self) -> Option<usize> {
@@ -360,11 +424,7 @@ impl Seat<'_> {
         if !order.new_remote || !matches!(order.filter, trace7_rules::cards::orders::Filter::Root) {
             return None;
         }
-        let Some(Benefit::AdvanceAndLockUntilCorp(n)) = order.after?(Installed {
-            source_advancement: 0,
-            removable_tags: card_tags(self.view.runner.tags),
-            tagged: self.view.runner.tagged(),
-        }) else {
+        let Some(Benefit::AdvanceAndLockUntilCorp(n)) = order.after?(self.install_facts(0)) else {
             return None;
         };
         Some(i64::from(n))
@@ -461,11 +521,7 @@ impl Seat<'_> {
                 Some(Route::Delayed(counters.into()))
             }
             Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Archives))) => {
-                let benefit = d.install_order(false)?.after?(Installed {
-                    source_advancement: 0,
-                    removable_tags: card_tags(self.view.runner.tags),
-                    tagged: self.view.runner.tagged(),
-                });
+                let benefit = d.install_order(false)?.after?(self.install_facts(0));
                 match benefit {
                     Some(Benefit::Advance(n)) if n > 0 => Some(Route::Recover(n.into())),
                     _ => None,
@@ -763,7 +819,7 @@ impl Seat<'_> {
         if !self.practice || self.level == APPRENTICE {
             return None;
         }
-        if let Some(i) = self.locked_pick() {
+        if let Some(i) = self.granted_guard().or_else(|| self.locked_pick()) {
             return Some(i);
         }
         // A free agenda install can complete a protected remote for the

@@ -762,6 +762,9 @@ pub struct Rez {
 /// display grouping, signed keys, playbacks, or guessed action positions.
 #[derive(Default, Debug, PartialEq)]
 pub struct Offer {
+    /// This one-credit allocation earns an unused installed reward in
+    /// place of spending from the pool, without a known funding liability.
+    pub funding_bonus: bool,
     /// Public payment and follow-up for this accepted breach replacement.
     pub breach: Option<trace7_cards::selection::breach::Quote>,
     /// Typed public question of this exact card trigger. A focused face

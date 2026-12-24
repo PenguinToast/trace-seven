@@ -114,6 +114,28 @@ pub(crate) fn tag_transfer(d: &Definition, tags: i64, cash: i64) -> Option<(i64,
     }
 }
 
+/// Regular credits bought with one unrestricted click. Used when
+/// purchasing an income engine and rebuilding either seat's estimate of
+/// the Runner's bank after a contest.
+pub(crate) fn repeatable_rate(id: PrintId) -> i64 {
+    definition(id)
+        .into_iter()
+        .flat_map(|d| d.abilities.iter())
+        .filter_map(|a| {
+            let [Effect::Gain(n)] = a.effects() else {
+                return None;
+            };
+            (matches!(a.cost, Cost::Click(1))
+                && !a.once
+                && a.requirement.is_none()
+                && a.extra.is_none())
+            .then_some(i64::from(*n))
+        })
+        .max()
+        .unwrap_or(1)
+        .max(1)
+}
+
 impl Seat<'_> {
     /// A selective discard can prepare two scores in one window.
     /// Infer the pairing from the Corp list, never from the hidden hand.

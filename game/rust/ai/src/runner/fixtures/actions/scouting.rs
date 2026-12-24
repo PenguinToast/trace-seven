@@ -57,6 +57,28 @@ fn memory_prices_a_single_hit_with_the_operation_tag_cap() {
 }
 
 #[test]
+fn the_last_income_click_takes_a_tag_only_with_cover_for_the_observed_hit() {
+    for (size, mode) in [(3, "remove-tag"), (4, "take-tag")] {
+        let mut p = access_position(json!({
+            "clicks":1,"corp":{"credits":8,"hand":["end_of_the_line"]},
+            "runner":{"credits":3,"hand":vec!["sure_gamble";size]},
+            "rig":["friend_of_a_friend"]
+        }));
+        observed(&mut p, "end_of_the_line");
+        let selected = p.step();
+        assert_eq!(
+            selected.ability_mode,
+            Some(mode),
+            "{:?} {:?}",
+            selected.kind,
+            selected.id
+        );
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, if size == 3 { 8 } else { 12 });
+    }
+}
+
+#[test]
 fn one_click_clears_the_only_tag_or_draws_to_survive_the_remaining_one() {
     let mut p = access_position(json!({
         "clicks":1,"corp":{"identity":"nbn_reality_plus"},
@@ -96,5 +118,31 @@ fn end_of_turn_upkeep_trashes_the_companion_instead_of_taking_a_tag() {
             "{level} {tags} {threat:?}"
         );
         assert_eq!(p.game.runner.tags, tags);
+    }
+}
+
+#[test]
+fn the_last_tag_does_not_pay_for_a_connection_with_the_fourth_card() {
+    for size in [4, 5] {
+        let mut hand = vec!["sure_gamble"; size - 1];
+        hand.push("eru_ayase_pessoa");
+        let mut p = access_position(json!({
+            "clicks":1, "corp":{"credits":8,"hand":["end_of_the_line"]},
+            "runner":{"identity":"sebastiao_souza_pessoa_activist_organizer",
+                     "credits":3,"hand":hand},
+            "rig":["friend_of_a_friend"]
+        }));
+        p.opponent = List::from([(id("end_of_the_line").unwrap(), 1)]);
+        p.choose(|a| a.ability_mode == Some("take-tag"));
+        settle(&mut p);
+        assert_eq!(p.game.runner.tags, 1);
+        assert_eq!(p.game.runner.hand.len(), 4);
+        assert_eq!(
+            p.game
+                .rig
+                .iter()
+                .any(|p| p.id == id("eru_ayase_pessoa").unwrap()),
+            size == 5
+        );
     }
 }

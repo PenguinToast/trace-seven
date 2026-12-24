@@ -280,11 +280,31 @@ impl Seat<'_> {
                 let Some(d) = definition(tag) else {
                     continue;
                 };
-                let Some(terms) = d.play_tag_offer() else {
+                let known = &self.memory.knowledge;
+                let (extra, bid) = if let Some(terms) = d.play_tag_offer() {
+                    if credits >= i64::from(terms.credits) {
+                        continue;
+                    }
+                    (i64::from(terms.tags), 0)
+                } else if let Some(t) = d.trace.filter(|t| t.single_tag()) {
+                    // Don't veto runs merely because a registered combo
+                    // exists. Require current HQ or draw evidence of a
+                    // tag plan, then pay the same winning bid as the Corp.
+                    if !known.known_hq().chain(known.top()).any(|id| {
+                        id == tag
+                            || definition(id)
+                                .is_some_and(|d| d.requires_tags() || d.tag_scaled_damage())
+                    }) {
+                        continue;
+                    }
+                    (
+                        1,
+                        (1 + credits - self.trace_floor(i64::from(t.base))).max(0),
+                    )
+                } else {
                     continue;
                 };
                 if !trace7_rules::play::PlayForecast::success_response(d, threat)
-                    || credits >= i64::from(terms.credits)
                     || self.incoming_copies(tag) == 0
                 {
                     continue;
@@ -294,9 +314,9 @@ impl Seat<'_> {
                 }
                 let left = 3 - i64::from(trace7_rules::printed_play_clicks(tag));
                 let cash = c.credits + self.start_income()
-                    - i64::from(tag.card().cost.unwrap_or_default());
-                let tags = self.view.runner.tags + i64::from(terms.tags);
-                let known = &self.memory.knowledge;
+                    - i64::from(tag.card().cost.unwrap_or_default())
+                    - bid;
+                let tags = self.view.runner.tags + extra;
                 if self.payable_tag_kill(grip, tags, |attack, fee| {
                     let bank = left - i64::from(trace7_rules::printed_play_clicks(attack));
                     if bank < 0 || fee > cash + bank || self.incoming_copies(attack) == 0 {

@@ -46,17 +46,23 @@ pub(super) fn free_recovery(d: &Definition) -> bool {
 
 impl Seat<'_> {
     pub(crate) fn program_discount(&self, available: bool) -> i64 {
+        self.program_rebate(None, |p| {
+            !available || !p.used.first().copied().unwrap_or(false)
+        })
+    }
+
+    pub(crate) fn program_rebate(
+        &self,
+        retired: Option<&Seen>,
+        first: impl Fn(&Seen) -> bool,
+    ) -> i64 {
         self.rig()
-            .filter(|p| !p.suppressed)
+            .filter(|p| !p.suppressed && retired.is_none_or(|old| p.uid != old.uid))
             .filter_map(|p| Some((p, rules(p)?)))
             .flat_map(|(p, d)| d.modifiers.iter().map(move |m| (p, m)))
             .map(|(p, m)| match *m {
                 Modifier::ProgramDiscount(n) => i64::from(n),
-                Modifier::FirstProgramDiscount(n)
-                    if !available || !p.used.first().copied().unwrap_or(false) =>
-                {
-                    i64::from(n)
-                }
+                Modifier::FirstProgramDiscount(n) if first(p) => i64::from(n),
                 _ => 0,
             })
             .sum()
@@ -316,6 +322,24 @@ impl Seat<'_> {
     }
 
     pub(crate) fn event_priority(&self, d: &Definition) -> Option<i64> {
+        if self.level == ARCHITECT
+            && let [Effect::ToGrip(trace7_rules::cards::selection::ToGrip::Top { count, max })] =
+                d.play
+        {
+            // This adds chosen cards to grip without drawing. Spend the
+            // event only when its search can also refill the grip.
+            let seen = self.view.runner.deck.min(i64::from(*count));
+            let added = seen.min(i64::from(*max)) - 1;
+            return Some(
+                if added <= 0 || self.hand.len() as i64 >= self.view.runner.limit {
+                    0
+                } else if seen > added + 1 {
+                    83
+                } else {
+                    46
+                },
+            );
+        }
         if let Some(value) = self.current_value(d) {
             return Some(value);
         }
@@ -559,16 +583,11 @@ impl Seat<'_> {
             // Funds for the next contest can come straight back on
             // success. Reserve only the unrecovered part when an open
             // central and a follow-up click make that possible.
-            let recovered = central::designated_balance(id)
-                .filter(|_| {
-                    self.clicks > 1
-                        && self.view.servers.iter().any(|site| {
-                            matches!(site.id.as_str(), "rd" | "hq" | "archives")
-                                && site.ice.is_empty()
-                                && self.arrival_succeeds(&site.id)
-                        })
-                })
-                .map_or(0, |(load, take)| load.min(take));
+            let recovered = if self.clicks > 1 {
+                self.open_designated_income(id, 1)
+            } else {
+                0
+            };
             return self.priced(99, (price - recovered).max(0));
         }
         if let Some((value, _)) = self.break_mark(id) {
@@ -692,6 +711,34 @@ impl Seat<'_> {
             }
         }
         let draws_pay = draws > lost && self.view.runner.deck >= 2 * draws;
+        if self.level == ARCHITECT
+            && d.bonuses.recurring.is_some_and(|r| {
+                matches!(r.amount, Balance::Fixed(1..)) && (r.accepts)(Spend::PlayEvent)
+            })
+        {
+            let payable =
+                |t: PrintId| t.card().kind == Kind::Event && t.card().cost.unwrap_or_default() > 0;
+            let held = self
+                .hand
+                .iter()
+                .filter(|p| p.id.is_some_and(payable))
+                .count() as i64;
+            // Count one saving per event, even when its price is higher.
+            // Avoid financing a rebate with money needed to play the events.
+            if held > 0 && self.credits - price >= 3 {
+                let future = self.remaining_stack().map_or(0, |stack| {
+                    stack
+                        .into_iter()
+                        .filter(|(t, _)| payable(*t))
+                        .map(|(_, n)| i64::from(n))
+                        .sum::<i64>()
+                });
+                let expected = future * 9.min(self.view.runner.deck) / self.view.runner.deck.max(1);
+                if held + expected >= price + 2 {
+                    return self.priced(84, price);
+                }
+            }
+        }
         // Restricted credits must apply to a run or an actual purchase.
         // Do not count the balance toward the price of this installation.
         let recurring = d.bonuses.recurring.is_some_and(|r| {
@@ -1150,6 +1197,10 @@ impl Seat<'_> {
                 {
                     if self.view.runner.tags > 0 {
                         105
+                    } else if payout.amount(0) > 1 && a.click_cost == 1 && cost(a) == 0 {
+                        // If a credit would fund a held play, the safe
+                        // withdrawal funds it at least as quickly.
+                        68.max(self.credit_for_play() + 1)
                     } else {
                         68
                     }
@@ -1158,8 +1209,29 @@ impl Seat<'_> {
                     if ability
                         .effects()
                         .iter()
-                        .any(|e| matches!(e, Effect::Tag(_))) =>
+                        .any(|e| matches!(e, Effect::Tag(_) | Effect::UnpreventableTag(_))) =>
                 {
+                    // Do not buy a larger payout with a lethal last-click
+                    // tag. Compare the same public punishment as a clear.
+                    if self.level == ARCHITECT && self.clicks <= a.click_cost {
+                        let runner = &self.view.runner;
+                        let tags = runner.tags
+                            + ability
+                                .effects()
+                                .iter()
+                                .map(|e| match e {
+                                    Effect::Tag(n) => i64::from(*n),
+                                    Effect::UnpreventableTag(n) => i64::from(*n),
+                                    _ => 0,
+                                })
+                                .sum::<i64>();
+                        if self.fatal_tag_swap(tags)
+                            || self.tag_damage_at(tags, true)
+                                > (runner.hand_size as i64).min(runner.limit)
+                        {
+                            return Some(-1000);
+                        }
+                    }
                     let benefits = self
                         .rig()
                         .filter_map(rules)

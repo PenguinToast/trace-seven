@@ -294,10 +294,7 @@ impl Seat<'_> {
         }
         let draws = r.draw_limit.map_or(r.deck, |n| r.deck.min(n as i64)).max(0);
         if !self.can_recover(grip, budget, left, draws, self.steal_threat(), false)
-            || self.net_exposed(
-                (grip + self.basic_cards(left).min(draws)).min(r.limit),
-                true,
-            )
+            || self.net_exposed(self.grip_after_draws(grip, left), true)
         {
             return None;
         }

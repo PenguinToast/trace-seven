@@ -479,3 +479,53 @@ fn take_net_damage_only_when_saving_the_break_funds_a_surviving_payout() {
         assert_eq!(p.game.runner.credits, 9);
     }
 }
+
+#[test]
+fn a_paid_bypass_stays_on_the_marked_copy_after_a_steal() {
+    let mut p = access_position(json!({
+        "runner":{"credits":1,"hand":vec!["sure_gamble";5]},
+        "rig":["femme_fatale"],
+        "servers":[
+            {"id":"remote1","root":["offworld_office"],"ice":[{"id":"wraparound","rezzed":true}]},
+            {"id":"hq","ice":[{"id":"wraparound","rezzed":true}]}
+        ]
+    }));
+    let tool = p.game.rig[0].uid;
+    let site = p.game.server_mut("remote1").unwrap();
+    site.root[0].faceup = true;
+    let ice = site.ice[0].uid;
+    p.game.runner_state.marked_ice.push((tool, Some(ice)));
+    defense(&mut p, "hq", None);
+    defense(&mut p, "remote1", Some(1.));
+    inspect(&mut p, Runner, |seat| {
+        assert_eq!(
+            seat.return_crossing(seat.server("remote1"))
+                .unwrap()
+                .credits,
+            1
+        );
+        assert!(seat.return_crossing(seat.server("hq")).is_none());
+    });
+    contest(&mut p, true);
+    assert_eq!(p.game.runner.credits, 0);
+    defense(&mut p, "remote1", Some(1.));
+}
+
+#[test]
+fn the_last_steal_can_shuffle_the_rig_that_paid_for_the_approach() {
+    for (rig, wins) in [
+        (json!(["corroder"]), false),
+        (json!(["corroder", "gordian_blade"]), true),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":1},
+            "rig":rig,
+            "servers":[{"id":"remote1","root":["degree_mill"],"ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        p.game.runner.points = p.game.goal - 3;
+        p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+        inspect(&mut p, Runner, |x| {
+            assert_eq!(x.visible_win(x.server("remote1")), wins);
+        });
+    }
+}

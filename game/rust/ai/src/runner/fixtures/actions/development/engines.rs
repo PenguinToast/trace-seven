@@ -24,6 +24,23 @@ fn take_a_fresh_discounted_access_engine_from_the_first_program_revealed() {
 }
 
 #[test]
+fn buy_an_access_engine_when_the_host_offers_its_stored_copy() {
+    let mut p = access_position(json!({
+        "runner":{"credits":9,"hand":["r_d_interface"]},
+        "rig":["the_supplier"]
+    }));
+    p.choose(|a| a.kind == "ability" && a.id == Some(print("the_supplier")));
+    settle(&mut p);
+    assert!(!piece(&p, "r_d_interface"));
+    p.game.manual_windows = [true; 2];
+    p.game.serial += 2;
+    p.game.phase = Phase::Start;
+    settle(&mut p);
+    assert!(piece(&p, "r_d_interface"));
+    assert_eq!(p.game.runner.credits, 7);
+}
+
+#[test]
 fn a_run_install_reserves_the_break_before_buying_another_access() {
     for cash in [5, 6] {
         let mut p = access_position(json!({
@@ -481,6 +498,31 @@ fn a_discounted_identity_search_can_keep_a_program_even_with_an_empty_rig() {
         assert_eq!(step(&mut p).id, Some(print("scavenge")));
         assert!(piece(&p, "magnum_opus"));
         assert!(!p.observe().rig[0].expires_after_discard);
+    }
+}
+
+#[test]
+fn do_not_tutor_a_self_reinstall_when_a_copy_is_held_or_can_be_exiled() {
+    let identity = "kabonesa_wu_netspace_thrillseeker";
+    for in_grip in [false, true] {
+        let mut hand = vec!["scavenge"];
+        if in_grip {
+            hand.push("magnum_opus");
+        }
+        let corp = if in_grip {
+            "the_syndicate_profit_over_principle"
+        } else {
+            "skorpios_defense_systems_persuasive_power"
+        };
+        let mut p = access_position(
+            json!({"clicks":3,"corp":{"identity":corp},"runner":{"identity":identity,"credits":5,"hand":hand,"deck":["magnum_opus"]}}),
+        );
+        p.own = list(json!({"sure_gamble":8,"scavenge":1,"magnum_opus":1+u16::from(in_grip)}));
+        let chosen = p.pick();
+        assert_ne!(chosen.id, Some(print(identity)));
+        if in_grip {
+            assert_eq!(chosen.id, Some(print("magnum_opus")));
+        }
     }
 }
 
@@ -946,4 +988,33 @@ fn saving_the_steal_fee_cannot_override_a_known_miss_with_a_plain_repeat() {
     attack(&mut p, "rd");
     let next = p.pick();
     assert!(next.kind != "run" || next.server.as_deref() != Some("rd"));
+}
+
+#[test]
+fn a_free_chance_to_finish_competes_with_a_long_income_setup() {
+    let lane = |p: &Pilot| {
+        inspect(p, |s| {
+            let choice = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == "play" && a.id == Some(print("magnum_opus")))
+                .unwrap();
+            s.contest_before_income(choice)
+                .and_then(|i| s.view.offers[i].server.clone())
+        })
+    };
+    for (prize, expected) in [("project_beale", Some("hq")), ("obokata_protocol", None)] {
+        let mut p = access_position(json!({
+            "clicks":3,
+            "runner":{"credits":5,"hand":["magnum_opus","sure_gamble"],"deck":["diesel"]},
+            "corp":{"hand":[prize],"deck":[prize,prize,"hedge_fund","hedge_fund","hedge_fund"]},
+            "servers":[{"id":"rd","ice":["ice_wall"]}]
+        }));
+        p.game.goal = 7;
+        p.game.runner.points = 6;
+        p.game.corp.deck.truncate(5);
+        p.opponent = list(json!({(prize):3,"ice_wall":1,"hedge_fund":3}));
+        assert_eq!(lane(&p).as_deref(), expected);
+    }
 }

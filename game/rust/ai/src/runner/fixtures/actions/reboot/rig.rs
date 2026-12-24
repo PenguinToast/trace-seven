@@ -36,6 +36,35 @@ fn a_successful_rd_event_finds_and_installs_the_discounted_interface() {
     assert_eq!(p.game.runner.credits, 0);
 }
 
+#[test]
+fn cover_access_before_spending_the_event_that_promises_a_discounted_install() {
+    let rank = |cards: usize| {
+        let mut hand = vec!["diesel"; cards];
+        hand.push("reboot_reverse_engineering");
+        let mut p =
+            setup(json!({"clicks":3,"runner":{"credits":8,"hand":hand,"deck":["r_d_interface"]}}));
+        let event = id("reboot_reverse_engineering").unwrap();
+        p.own = List::from([
+            (event, 1),
+            (id("diesel").unwrap(), cards as u16),
+            (id("r_d_interface").unwrap(), 1),
+            (id("sure_gamble").unwrap(), 8),
+        ]);
+        p.opponent = List::from([(id("fetal_ai").unwrap(), 3), (id("hedge_fund").unwrap(), 3)]);
+        decide(&p, |s| {
+            s.rank(
+                s.view
+                    .offers
+                    .iter()
+                    .find(|a| a.kind == "play" && a.id == Some(event))
+                    .unwrap(),
+            )
+        })
+    };
+    assert!(rank(1) <= 0);
+    assert!(rank(2) > 0);
+}
+
 // rebootRig:11
 #[test]
 fn a_winning_steal_precedes_the_otherwise_lethal_run_end_hit() {

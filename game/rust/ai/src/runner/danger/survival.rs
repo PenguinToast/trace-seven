@@ -3,6 +3,40 @@ use super::*;
 use crate::prizes::SiteTax;
 
 impl Seat<'_> {
+    /// The active face supplies the same instruction that will fire at
+    /// turn end. A spare grip card can cover that hit or the subsequent
+    /// Corp reply, never both.
+    pub(in crate::runner) fn turn_end_hit(&self) -> i64 {
+        let c = &self.view.corp;
+        let Some(identity) = c.active_identity.and_then(definition) else {
+            return 0;
+        };
+        identity
+            .face_effects(trace7_rules::Event::RunnerTurnEnded, c.face, 0)
+            .into_iter()
+            .filter_map(|e| match e {
+                Effect::UnpreventableDamage(_, n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// Reserve the grip for forced damage at turn end, before spending
+    /// another card on setup. Include one spare card if an install or
+    /// payment could otherwise drop us below the survival threshold.
+    pub(in crate::runner) fn refill_for_turn_end(&self) -> Option<usize> {
+        let v = self.view;
+        if v.phase != "action" || v.active.is_corp() || v.run.is_some() || self.flatline_blocked() {
+            return None;
+        }
+        let hit = self.turn_end_hit() as usize;
+        if hit == 0 || self.hand.len() > hit || v.runner.deck == 0 || v.runner.draw_limit == Some(0)
+        {
+            return None;
+        }
+        v.offers.iter().position(|a| a.kind == "draw")
+    }
+
     /// Don't spend a run click to return to the same unpaid danger. A
     /// Corp draw and return can move an unseen hit between HQ and R&D.
     pub(in crate::runner) fn refill_for_retry(&self) -> Option<usize> {

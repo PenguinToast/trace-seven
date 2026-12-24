@@ -389,3 +389,57 @@ fn a_subtype_change_covers_one_wrong_class_layer_this_turn() {
     assert_eq!(p.game.runner.points, 2);
     assert_eq!(inspect(&mut p, Runner, rate), None);
 }
+
+#[test]
+fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
+    let p = access_position(json!({
+        "rig":["dzmz_optimizer", "reboot_subsidized_processor", {"id":"reboot_sahasrara", "counters":{"credit":2}}]
+    }));
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let first = id("mimic").unwrap();
+    let second = id("gordian_blade").unwrap();
+    let (cash, used) = seat.program_install_price(first, 0, None, None).unwrap();
+    assert_eq!((cash, used), (0, 1));
+    assert_eq!(
+        seat.program_install_price(second, 0, None, Some(used)),
+        Some((2, 2))
+    );
+    let retired = v
+        .rig
+        .iter()
+        .find(|p| p.id == id("reboot_sahasrara").ok())
+        .unwrap();
+    assert_eq!(
+        seat.program_install_price(first, 0, Some(retired), None),
+        Some((1, 0))
+    );
+}
+
+#[test]
+fn recover_a_tutor_to_buy_and_use_a_decoder_before_lethal_damage() {
+    let mut p = access_position(json!({
+        "runner":{"credits":6,"hand":["diesel"],"deck":["reboot_gs_striker_m1","reboot_nerve_agent"],"discard":["self_modifying_code"]},
+        "rig":["reboot_clone_chip","reboot_subsidized_processor",{"id":"reboot_sahasrara","counters":{"credit":2}}],
+        "servers":[{"id":"remote1","ice":[{"id":"merlin","rezzed":true}],"root":["project_beale"]}]
+    }));
+    for q in p
+        .game
+        .runner
+        .deck
+        .iter()
+        .chain(&p.game.runner.hand)
+        .chain(&p.game.runner.discard)
+        .chain(&p.game.rig)
+    {
+        *p.own.entry(q.id).or_default() += 1;
+    }
+    attack(&mut p, "remote1");
+    assert_eq!(p.game.runner.points, 2);
+    assert!(
+        p.game
+            .rig
+            .iter()
+            .any(|q| q.id == id("reboot_gs_striker_m1").unwrap())
+    );
+}

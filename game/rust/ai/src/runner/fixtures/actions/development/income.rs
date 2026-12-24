@@ -285,3 +285,24 @@ fn a_sponsored_purchase_prices_and_resolves_its_damage_after_installing() {
         }
     }
 }
+
+#[test]
+fn both_seats_count_partial_withdrawals_against_the_best_remaining_income() {
+    let mut p = access_position(json!({
+        "clicks":3, "runner":{"credits":0},
+        "rig":["magnum_opus",{"id":"liberated_account","counters":{"credit":5}}]
+    }));
+    for side in [trace7_rules::Side::Runner, trace7_rules::Side::Corp] {
+        crate::runner::fixtures::actions::allocation::inspect(&mut p, side, |s| {
+            assert_eq!(s.contest_bank(2), 6);
+            assert_eq!(s.rebuild_cash(3, 3, 1), 11);
+        });
+    }
+    // Withdraw four. The final credit on the account is worth
+    // less than the alternative two-credit activation.
+    for name in ["liberated_account", "magnum_opus", "magnum_opus"] {
+        p.choose(|a| a.kind == "ability" && a.id == Some(print(name)));
+        settle(&mut p);
+    }
+    assert_eq!(p.game.runner.credits, 8);
+}

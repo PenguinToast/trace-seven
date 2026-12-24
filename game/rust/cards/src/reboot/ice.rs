@@ -170,7 +170,7 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Answer::AnswerTerms {
                                 effect: &Key("Give 1 tag"),
                                 cost: &Text::Join(
@@ -178,15 +178,10 @@ pub(super) const CARDS: crate::Definitions = &[
                                     &Number("Pay {0}₡", 1),
                                 ),
                             },
-                            |g| {
-                                g.queue(&[
-                                    Effect::Corp(CorpEffect::ChangePower(-1)),
-                                    Effect::Tag(1),
-                                ])
-                            },
+                            &[Effect::Corp(CorpEffect::ChangePower(-1)), Effect::Tag(1)],
                         )
                         .paying_ability(1),
-                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                        no: Branch::steps(Answer::Answer, &[]),
                     })
                 }),
             ],

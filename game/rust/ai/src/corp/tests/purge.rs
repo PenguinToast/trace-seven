@@ -446,3 +446,19 @@ fn the_last_rez_window_can_turn_a_free_purge_into_lethal_access_damage() {
         assert_eq!(t.piece(grid).rezzed, should_rez);
     }
 }
+
+#[test]
+fn a_purge_only_defends_hq_if_the_breaker_cannot_regrow_before_the_run() {
+    let mut t = Office::listed(&[("aumakua", 1)]);
+    t.live("lotus_field", "hq");
+    t.add("offworld_office");
+    t.game.runner.points = t.game.goal - 2;
+    t.game.runner.credits = 10;
+    virus(&mut t, "aumakua", 6);
+    let mut v = t.observe();
+    for (strength, protected) in [(4, true), (3, false)] {
+        v.servers.iter_mut().find(|s| s.id == "hq").unwrap().ice[0].strength = Some(strength);
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        assert_eq!(x.purge() > 0, protected);
+    }
+}

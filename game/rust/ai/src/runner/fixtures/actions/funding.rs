@@ -49,3 +49,50 @@ fn reserve_run_credits_for_inner_ice_but_stop_a_funded_bioroid_install() {
         );
     }
 }
+
+#[test]
+fn earn_a_hosted_spend_reward_without_triggering_an_active_grid() {
+    use trace7_rules::run::Choice;
+    for protected in [false, true] {
+        let mut p = access_position(json!({
+            "runner":{"credits":10,"hand":["sure_gamble"],"deck":["sure_gamble"]},
+            "rig":["cleaver","the_twinning","trickster_taka"],
+            "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}],
+                        "root":[{"id":"shackleton_grid","rezzed":protected}]}]
+        }));
+        p.game
+            .rig
+            .iter_mut()
+            .find(|p| p.id.name() == "trickster_taka")
+            .unwrap()
+            .credits = 1;
+        p.apply(Action::Run("hq".into()));
+        for _ in 0..20 {
+            if let Some(pump) = p
+                .game
+                .actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
+            {
+                p.apply(pump);
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        assert_eq!(v.suggested_funding, Some(0));
+        let choice = p.step();
+        assert_eq!(choice.amount, Some(i64::from(!protected)));
+        assert_eq!(choice.funding_bonus, !protected);
+        assert_eq!(
+            p.observe()
+                .rig
+                .iter()
+                .find(|p| p.id == id("the_twinning").ok())
+                .unwrap()
+                .counters
+                .power,
+            i64::from(!protected)
+        );
+    }
+}

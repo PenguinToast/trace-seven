@@ -112,23 +112,27 @@ impl Seat<'_> {
             .max()
     }
 
-    /// A setup plan can ask for a basic credit even when this turn's
-    /// replacement pays more. Require a bare route with no extra toll or
+    /// A setup plan can ask for a basic credit even when a marked
+    /// run pays more. Require a bare route with no extra toll or
     /// immediate hit, and keep a first success from enabling a lethal reply.
     pub(super) fn open_assignment(&self) -> Option<usize> {
         let v = self.view;
         let target = "archives"; // The assignment picker uses Archives.
-        let gain = self.breach_reward(target)?;
+        let gain = self.breach_reward(target).unwrap_or(0);
         let site = self.server(target);
-        if gain <= 1
+        if gain + self.designated_income(target) <= 1
+            // A payout still breaches. Keep unknown cards, damage
+            // and steals with possible penalties in the contest planner.
+            || gain==0 && v.corp.discard.iter().any(|p|
+                p.id.is_none_or(|id|id.card().kind==Kind::Agenda ||
+                  self.single_access_damage(id, AccessSite::Archives, 0)>0))
             || !site.ice.is_empty()
             || !site.root.is_empty()
             || self.scored_run_hit() > 0
             || self.after_success_tagged_hit(v.runner.tags) > 0
             || self.server_tolls(target, self.credits, self.clicks - 1) != Default::default()
             || self.net_exposed(self.hand.len() as i64, true)
-            || !v.runner.successful_run
-                && self.tag_damage_at(1, true) > self.hand.len() as i64 + self.meat_shield()
+            || !v.runner.successful_run && self.tag_damage_at(1, true) > self.hand.len() as i64
         {
             return None;
         }

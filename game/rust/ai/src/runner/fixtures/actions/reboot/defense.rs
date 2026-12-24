@@ -8,6 +8,19 @@ fn attack(p: &Pilot, site: &str) -> i64 {
     decide(p, |s| s.run(site, 0))
 }
 
+#[test]
+fn keep_the_last_click_for_grip_before_forced_identity_damage() {
+    let mut p = setup(json!({
+        "clicks":1,
+        "corp":{"identity":"reboot_echo_memvaults_reality_reimagined"},
+        "runner":{"credits":6,"hand":["reboot_order_of_sol","reboot_alpha"],"deck":["sure_gamble"]},
+        "rig":["personal_workshop"]
+    }));
+    assert_eq!(p.pick().kind, "draw");
+    p.game.corp.identity.face = 1;
+    assert!(decide(&p, |s| s.refill_for_turn_end()).is_none());
+}
+
 // rebootDefense:85
 #[test]
 fn pay_to_launch_from_the_pool_and_use_run_money_to_pass() {

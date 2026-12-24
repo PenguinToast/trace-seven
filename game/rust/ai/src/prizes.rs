@@ -2,6 +2,23 @@
 use super::{Kind, Modifier, PrintId, Server, Visible, definition};
 use trace7_rules::{Side, cards::behavior::ScoreEntry};
 
+impl super::Seat<'_> {
+    /// Shuffle-for-steal selects from the rig itself. Hosted cards are
+    /// not extra choices, and a program already retired is unavailable.
+    pub(crate) fn shuffle_shortfall(&self, d: &super::Definition) -> i64 {
+        let Some((count, _)) = d.steal_shuffle else {
+            return 0;
+        };
+        let installed = self
+            .view
+            .rig
+            .iter()
+            .filter(|p| self.retired.is_none_or(|gone| p.uid != gone.uid))
+            .count();
+        usize::from(count).saturating_sub(installed) as i64
+    }
+}
+
 pub(super) fn prize(id: PrintId, from_archives: bool) -> Option<usize> {
     if id.card().kind != Kind::Agenda {
         return None;

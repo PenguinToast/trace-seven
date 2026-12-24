@@ -590,6 +590,10 @@ fn observe_choice(
     let pilot = if replay.is_none() && seat.corp() {
         let pilot = seat.fund_corp_action(pilot).unwrap_or(pilot);
         seat.asset_setup(pilot).unwrap_or(pilot)
+    } else if planning {
+        // Include purchases from both a named plan and the ordinary
+        // action ranking. A visit may improve on the immediate attack.
+        seat.contest_before_income(pilot).unwrap_or(pilot)
     } else {
         pilot
     };

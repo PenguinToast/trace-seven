@@ -162,7 +162,7 @@ impl Strength for Installation<'_> {
         (ice.counters.power as i16).saturating_add(loaded)
     }
     fn viruses(&self) -> i16 {
-        0
+        self.guard.map_or(0, |p| p.counters.virus as i16)
     }
     fn advancement(&self) -> i16 {
         self.guard.map_or(0, Seen::ice_advancement)
@@ -236,11 +236,17 @@ fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
 }
 
 impl Seat<'_> {
-    /// Change only the advancement-dependent contribution. The observed
-    /// strength already includes the server and other live modifiers.
-    pub(crate) fn armored_after(&self, ice: &Seen, target: &Server, counters: i64) -> Option<Seen> {
-        let id = ice.id?;
+    /// Reprice only the card's contribution. Observed strength already
+    /// includes the server and other live modifiers.
+    fn counter_strength(
+        &self,
+        original: &Seen,
+        target: &Server,
+        update: impl FnOnce(&mut Seen),
+    ) -> Option<Seen> {
+        let id = original.id?;
         let strength = definition(id)?.strength?;
+        let old = original.strength?;
         let boost = |guard: &Seen| {
             i64::from(strength(&Installation {
                 board: self.view,
@@ -252,11 +258,45 @@ impl Seat<'_> {
                 core: i16::from(self.view.runner.core),
             }))
         };
-        let mut changed = ice.clone();
-        changed.counters.advancement += counters;
-        let gain = boost(&changed) - boost(ice);
-        changed.strength = Some(ice.strength? + gain);
-        (gain > 0).then_some(changed)
+        let mut changed = original.clone();
+        update(&mut changed);
+        changed.strength = Some(old + boost(&changed) - boost(original));
+        Some(changed)
+    }
+
+    pub(crate) fn armored_after(&self, ice: &Seen, target: &Server, counters: i64) -> Option<Seen> {
+        self.counter_strength(ice, target, |p| p.counters.advancement += counters)
+            .filter(|p| p.strength > ice.strength)
+    }
+
+    /// Paid breaks can depend on virus counters without spending any.
+    /// Before a later attack, allow a clean central breach or an expose
+    /// each spare click. A purge during the approach leaves no such time.
+    pub(crate) fn breaker_after_purge(
+        &self,
+        tool: &Seen,
+        site: &Server,
+        recovery: i64,
+    ) -> Option<Seen> {
+        if tool.counters.virus == 0 {
+            return None;
+        }
+        let id = tool.id?;
+        let growth = |event| {
+            effects(id, event)
+                .filter_map(|e| match e {
+                    Effect::AddVirus(n) | Effect::OptionalVirus(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .sum::<i64>()
+        };
+        let breach = growth(Event::CleanBreach) + crate::runner::boundary::virus_on_central(tool);
+        let counters = recovery * breach.max(growth(Event::Exposed));
+        if counters >= tool.counters.virus {
+            return None;
+        }
+        self.counter_strength(tool, site, |p| p.counters.virus = counters)
+            .filter(|p| p.strength < tool.strength)
     }
 
     /// Variable stop counts use the card's own formula. In particular, a

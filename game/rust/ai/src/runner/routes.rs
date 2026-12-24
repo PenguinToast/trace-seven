@@ -183,6 +183,24 @@ pub(super) fn source_run(via: PrintId) -> Option<&'static Run> {
 }
 
 impl Seat<'_> {
+    /// Estimate the cash recoverable through a currently open central.
+    /// A designated server can pay on successive runs even after access
+    /// is exhausted. Count only the requested number of successes.
+    pub(super) fn open_designated_income(&self, id: PrintId, runs: i64) -> i64 {
+        let Some((load, take)) = central::designated_balance(id) else {
+            return 0;
+        };
+        if self.view.servers.iter().any(|site| {
+            matches!(site.id.as_str(), "rd" | "hq" | "archives")
+                && site.ice.is_empty()
+                && self.arrival_succeeds(&site.id)
+        }) {
+            load.min(take * runs)
+        } else {
+            0
+        }
+    }
+
     /// A card that funds an early run can support an opening even
     /// before the first specialist arrives. Value the actual transfer,
     /// including the cost of clearing its tags.
@@ -193,6 +211,11 @@ impl Seat<'_> {
         let fee = i64::from(id.card().cost.unwrap_or_default());
         if fee > self.credits || d.has_play_restrictions() {
             return false;
+        }
+        // Install and run twice. Compare the net return with three
+        // basic credits without assuming the rest of the balance pays.
+        if self.open_designated_income(id, 2) >= fee + 3 {
+            return true;
         }
         if d.ai.iter().any(|h| matches!(h, Hint::RunFunding))
             && effects(id, Event::Installed)

@@ -34,7 +34,10 @@ impl Seat<'_> {
                 continue;
             }
             let Some(d) = definition(id) else { continue };
-            if d.access_damage(AccessSite::pile(server), bank, 0) > grip
+            if let Some(hit) = d.ambush(AccessSite::pile(server))
+                && let Some(raw) = hit.affordable_damage(bank, 0)
+                && raw > grip
+                && raw - self.access_shield(hit.kind(), raw) > grip
                 && self.reachable_on_breach(server, id) != Some(false)
             {
                 return Some(Danger::Access);
@@ -96,7 +99,14 @@ impl Seat<'_> {
     }
 
     pub(super) fn net_exposed(&self, grip: i64, ran: bool) -> bool {
-        if self.flatline_blocked() || self.view.corp.deck == 0 {
+        if self.flatline_blocked() {
+            return false;
+        }
+        let grip = grip - self.turn_end_hit();
+        if grip < 0 {
+            return true;
+        }
+        if self.view.corp.deck == 0 {
             return false;
         }
         self.view
@@ -110,7 +120,7 @@ impl Seat<'_> {
 
     /// Maximum end-of-turn grip from remaining basic draws. All voluntary
     /// costs use the same draw limits both before and after payment.
-    fn grip_after_draws(&self, grip: i64, clicks: i64) -> i64 {
+    pub(super) fn grip_after_draws(&self, grip: i64, clicks: i64) -> i64 {
         let r = &self.view.runner;
         let draws = self
             .basic_cards(clicks)

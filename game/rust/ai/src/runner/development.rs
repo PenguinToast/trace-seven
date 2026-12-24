@@ -3,14 +3,7 @@
 use super::*;
 
 pub(super) fn repeatable(id: PrintId) -> bool {
-    definition(id).is_some_and(|d| {
-        d.abilities.iter().any(|a| {
-            matches!(a.cost, Cost::Click(1))
-                && !a.once
-                && a.requirement.is_none()
-                && matches!(a.effects(), [Effect::Gain(2..)])
-        })
-    })
+    crate::income::repeatable_rate(id) > 1
 }
 
 fn recycle(card: &Seen) -> bool {
@@ -291,13 +284,22 @@ impl Seat<'_> {
             return None;
         }
         if repeatable(id) && !self.rig().any(|p| p.id.is_some_and(repeatable)) {
+            // Never buy a second temporary copy and spend a reinstall
+            // when the first copy can be installed permanently.
+            if matches!(search, Temporary::Stack(_)) && self.hand.iter().any(|p| p.id == Some(id)) {
+                return None;
+            }
             return Some((true, (0, -fee)));
         }
         let (width, price) = self.temporary_coverage(id, bank - fee)?;
         Some((false, (width, price - fee)))
     }
 
-    fn temporary_source(&self, search: Temporary, bank: i64) -> Option<(bool, &'static str)> {
+    fn temporary_source(
+        &self,
+        search: Temporary,
+        bank: i64,
+    ) -> Option<(bool, &'static str, PrintId, i64)> {
         self.view
             .runner
             .discard
@@ -310,9 +312,37 @@ impl Seat<'_> {
                     .into_iter()
                     .filter_map(|(id, n)| (n > 0).then_some((id, false))),
             )
-            .filter_map(|(id, heap)| Some((self.temporary_target(search, id, bank)?, heap)))
+            .filter_map(|(id, heap)| Some((self.temporary_target(search, id, bank)?, heap, id)))
             .max()
-            .map(|((income, _), heap)| (income, if heap { "heap" } else { "stack" }))
+            .map(|((income, (_, price)), heap, id)| {
+                (income, if heap { "heap" } else { "stack" }, id, -price)
+            })
+    }
+
+    /// Clicks before a purchase out-earns taking ordinary credits.
+    /// Count a reinstall as another setup click for a temporary tool.
+    pub(super) fn income_payback(&self, a: &Offer) -> Option<i64> {
+        let id = a.id?;
+        let (id, price, clicks) = if a.kind == "play" && repeatable(id) {
+            (id, cost(a), a.click_cost.max(1))
+        } else if let Some(search) = Temporary::offer(a) {
+            let (true, _, target, install) =
+                self.temporary_source(search, self.credits - cost(a))?
+            else {
+                return None;
+            };
+            (target, cost(a) + install, a.click_cost.max(1) + 1)
+        } else if rules(a)?.program_search_fee().is_some() {
+            let (source, target, fee) = self.income_target()?;
+            if source != id {
+                return None;
+            }
+            (target, fee, i64::from(a.kind == "play"))
+        } else {
+            return None;
+        };
+        let extra = crate::income::repeatable_rate(id) - 1;
+        (extra > 0).then(|| clicks + (price + clicks) / extra + 1)
     }
 
     fn trade_for_coverage(&self, bank: i64) -> Option<&Seen> {
@@ -458,7 +488,7 @@ impl Seat<'_> {
             .filter_map(|(i, o)| {
                 let host = self
                     .rig()
-                    .find(|p| p.hosted.iter().any(|q| Some(&q.uid) == o.card.as_ref()))?;
+                    .find(|p| p.held.iter().any(|q| Some(&q.uid) == o.card.as_ref()))?;
                 let discount =
                     trace7_rules::cards::effects(host.id?, trace7_rules::cards::Event::TurnStarted)
                         .find_map(|e| match e {
@@ -620,7 +650,7 @@ impl Seat<'_> {
                 .iter()
                 .any(|o| matches!(o.mode.as_deref(), Some("heap" | "stack")))
             {
-                let (_, source) = self.temporary_source(search, self.credits)?;
+                let (_, source, ..) = self.temporary_source(search, self.credits)?;
                 return menu.iter().position(|o| o.mode.as_deref() == Some(source));
             }
             if let Some((i, _)) = menu
@@ -639,9 +669,10 @@ impl Seat<'_> {
         if focus.is_some_and(reinstall) {
             if let Some(i) = menu.iter().position(|o| {
                 o.kind == "select"
-                    && o.card
-                        .as_ref()
-                        .is_some_and(|uid| self.rig().any(|p| p.uid == *uid && recycle(p)))
+                    && o.card.as_ref().is_some_and(|uid| {
+                        self.rig()
+                            .any(|p| p.uid == *uid && self.replay_sacrifice(p))
+                    })
             }) {
                 return Some(i);
             }
@@ -819,7 +850,7 @@ impl Seat<'_> {
             .find(|(_, a)| rules(*a).is_some_and(reinstall))
             .map(|(i, _)| i);
         if let Some(slot) = keep
-            && (self.rig().any(recycle)
+            && (self.rig().any(|p| self.replay_sacrifice(p))
                 || self
                     .trade_for_coverage(self.credits - cost(&menu[slot]))
                     .is_some())
@@ -836,6 +867,9 @@ impl Seat<'_> {
                         .then(|| i64::from(id.card().cost.unwrap_or_default()))
                 })
             });
+            // A locked or intercepted heap cannot guarantee a second
+            // installation of the temporary program itself.
+            let retain = retain.filter(|_| !self.heap_intercepted());
             let mut preparation = None;
             for (i, a) in menu.iter().enumerate() {
                 let Some(search) = Temporary::offer(a) else {
@@ -848,7 +882,7 @@ impl Seat<'_> {
                     continue;
                 }
                 let bank = self.credits - cost(a) - retain.unwrap_or_default();
-                let Some((income, _)) = self.temporary_source(search, bank) else {
+                let Some((income, ..)) = self.temporary_source(search, bank) else {
                     // Compare a short funded line only after looking
                     // for a search we can already execute immediately.
                     let clicks = a.click_cost.max(1) + 1;
@@ -1355,7 +1389,25 @@ impl Seat<'_> {
             .map(|(i, _)| i)
     }
 
-    pub(super) fn heap_locked(&self) -> bool {
+    /// Already discarded copies stay usable. Only the next trash can
+    /// be diverted, and only by an active, unspent opposing identity.
+    fn heap_intercepted(&self) -> bool {
+        let c = &self.view.corp;
+        !c.identity_used.contains(&true)
+            && c.active_identity
+                .and_then(definition)
+                .is_some_and(|d| d.modifiers.contains(&Modifier::RemoveBeforeHeap))
+    }
+
+    fn replay_sacrifice(&self, p: &Seen) -> bool {
+        recycle(p)
+            && (self.hand.iter().any(|q| q.id == p.id)
+                || (!self.heap_locked()
+                    && (!self.heap_intercepted()
+                        || self.view.runner.discard.iter().any(|q| q.id == p.id))))
+    }
+
+    pub(crate) fn heap_locked(&self) -> bool {
         self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
             p.rezzed
                 && !p.suppressed

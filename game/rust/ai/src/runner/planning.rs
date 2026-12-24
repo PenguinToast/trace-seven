@@ -244,19 +244,21 @@ impl Seat<'_> {
             if active && d.steal_net > 0 && self.prevents_net_costs() {
                 return;
             }
-            // Preserve the hypothetical rig for a second run unless
-            // sacrificing a faceup program wins immediately.
-            if active
-                && (d.steal_shuffle.is_some()
+            // Keep the hypothetical rig intact for follow-up contests.
+            // A winning steal can spend every eligible installed card.
+            if active && (d.steal_shuffle.is_some() || d.steal_trash.is_some()) {
+                let wins = prizes::prize(id, false)
+                    .is_some_and(|points| near_win(&self.view.runner, points as i64));
+                if !wins
+                    || self.shuffle_shortfall(d) > i64::from(additional_program)
                     || d.steal_trash.is_some()
-                        && (!prizes::prize(id, false)
-                            .is_some_and(|points| near_win(&self.view.runner, points as i64))
-                            || !additional_program
-                                && !self
-                                    .rig()
-                                    .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Program))))
-            {
-                return;
+                        && !additional_program
+                        && !self
+                            .rig()
+                            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Program))
+                {
+                    return;
+                }
             }
             count += 1;
             prize.points += if active {
@@ -643,6 +645,17 @@ impl Seat<'_> {
         let mut uncovered = vec![];
         for ice in site.ice.iter().rev().filter(|p| p.rezzed) {
             let mut pass = self.cross_layer(ice, breaker, combined || site.ice.len() > 1);
+            // A per-row mark is repeatable, unlike a charge. Use it
+            // when the ordinary crossing is impossible or dominated.
+            if let Some(price) = paid_bypass(ice, site, ice.subs.len(), self.rig(), false)
+                && pass.is_none_or(|q| price <= q.credits)
+            {
+                pass = Some(Spend {
+                    credits: price,
+                    ..Default::default()
+                });
+            }
+
             if !combined
                 && pass.is_some_and(|fee| fee.clicks > 0 && spend.clicks + fee.clicks > self.clicks)
                 && self.power_bypass(site, &[ice])

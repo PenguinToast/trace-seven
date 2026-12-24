@@ -22,6 +22,10 @@ pub(super) struct Knowledge {
     first_seen: BTreeMap<String, u32>,
     root_turn: Option<u32>,
     roots: BTreeMap<String, PrintId>,
+    // A fresh handle is still unknown. Keep placement evidence apart
+    // from the exact public titles and observed copy counts.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    misses: BTreeMap<String, Misses>,
     flood: Option<Flood>,
     shown_cards: ShownCards,
     // Final public balance observed on the Runner's turn, and the best
@@ -30,6 +34,30 @@ pub(super) struct Knowledge {
     corp_balance: Option<i64>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     past_balance: BTreeMap<String, i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Misses {
+    uid: String,
+    turn: u32,
+    count: u8,
+    returns: bool,
+}
+
+impl Misses {
+    fn recent(&self, turn: u32) -> u8 {
+        let age = turn.saturating_sub(self.turn);
+        self.count >> age.saturating_sub(1).min(3)
+    }
+
+    /// Shrink the model estimate toward the recent local frequency.
+    /// One ordinary miss says little. A left asset that can return to
+    /// HQ next turn is extra evidence, never proof of a reinstall.
+    fn weight(&self, turn: u32) -> f64 {
+        let repeats = self.recent(turn).saturating_sub(1);
+        let returns = self.returns && turn.saturating_sub(self.turn) == 1;
+        4. / (4. + f64::from(repeats) + if returns { 3. } else { 0. })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -139,6 +167,35 @@ impl Knowledge {
     }
 
     pub(super) fn remember(&mut self, v: &Observation, level: u8, selected: &Offer) {
+        if level == ARCHITECT
+            && !v.side.is_corp()
+            && v.phase == "access"
+            && let Some(p) = &v.focus
+            && let Some(id) = p.id
+            && let Some(s) = v
+                .servers
+                .iter()
+                .find(|s| remote(s) && s.root.len() == 1 && s.root[0].uid == p.uid)
+        {
+            if s.root[0].counters.advancement > 0 || id.card().kind == Kind::Agenda {
+                self.misses.remove(&s.id);
+            } else if self.misses.get(&s.id).is_none_or(|old| old.uid != p.uid) {
+                let prior = self.misses.get(&s.id).map_or(0, |old| old.recent(v.turn));
+                let returns = selected.access == Some("leave")
+                    && definition(id)
+                        .and_then(crate::income::start_bonus)
+                        .is_some_and(|b| b.returns);
+                self.misses.insert(
+                    s.id.clone(),
+                    Misses {
+                        uid: p.uid.clone(),
+                        turn: v.turn,
+                        count: (prior + 1).min(4),
+                        returns,
+                    },
+                );
+            }
+        }
         if level == ARCHITECT && self.shown_cards.turn.is_some() {
             self.shown_cards.remember(v, selected);
         }
@@ -194,6 +251,7 @@ impl Knowledge {
         // An accessed copy stays in this turn's memory even if it leaves
         // play. Only the same public handle can use its remembered title.
         if self.root_turn.replace(v.turn) != Some(v.turn) {
+            self.misses.retain(|_, old| old.recent(v.turn) > 0);
             self.roots.retain(|uid, _| roots().any(|p| p.uid == *uid));
             if let Some(bank) = self.corp_balance.take() {
                 self.past_balance
@@ -695,6 +753,14 @@ impl Knowledge {
             }
             return result;
         };
+        let recent = if s.root.len() == 1 && unknown == 1 && advancement == 0 {
+            self.misses
+                .get(&s.id)
+                .filter(|m| m.uid != s.root[0].uid)
+                .map_or(1., |m| m.weight(v.turn))
+        } else {
+            1.
+        };
         let mut x = [0.; 24];
         x[..18].copy_from_slice(&features);
         let Some(list) = list else {
@@ -703,7 +769,7 @@ impl Knowledge {
                 result.features = x;
             }
             result.modeled = CLOSED.probability(&x[..18]);
-            result.estimate = result.modeled;
+            result.estimate = result.modeled * recent;
             return result;
         };
 
@@ -777,7 +843,7 @@ impl Knowledge {
                 result.agendas as f64 / (result.agendas + result.advanceable_alternatives) as f64,
             )
         } else {
-            result.modeled.max(result.winning_flood as f64 / roots)
+            (result.modeled * recent).max(result.winning_flood as f64 / roots)
         };
         result
     }
@@ -1211,6 +1277,42 @@ mod tests {
         let mut v = position(Side::Runner, "action");
         v.corp.identity = Some(id("the_syndicate_profit_over_principle").unwrap());
         v
+    }
+
+    #[test]
+    fn returning_assets_lower_fresh_remote_odds_without_identifying_the_replacement() {
+        let mut v = runner();
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![seen("a", "")],
+            ..Default::default()
+        });
+        let mut memory = Knowledge::default();
+        v.phase = "access";
+        v.focus = Some(seen("a", "reboot_kaede_ueno"));
+        memory.observe(&v, ARCHITECT, false);
+        memory.remember(
+            &v,
+            ARCHITECT,
+            &Offer {
+                access: Some("leave"),
+                ..Default::default()
+            },
+        );
+        v.turn += 1;
+        v.phase = "action";
+        v.focus = None;
+        v.servers.last_mut().unwrap().root[0] = seen("b", "");
+        memory.observe(&v, ARCHITECT, false);
+        assert!(memory.known_root("b").is_none());
+        let estimate = |v: &Observation| memory.remote(v, v.servers.last().unwrap(), None);
+        let read = estimate(&v);
+        assert!(read.estimate > 0. && read.estimate < read.modeled);
+        v.servers.last_mut().unwrap().root[0].counters.advancement = 1;
+        assert_eq!(estimate(&v).estimate, estimate(&v).modeled);
+        v.servers.last_mut().unwrap().root[0].counters.advancement = 0;
+        v.turn += 3;
+        assert_eq!(estimate(&v).estimate, estimate(&v).modeled);
     }
 
     #[test]

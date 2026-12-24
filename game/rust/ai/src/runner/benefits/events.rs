@@ -294,20 +294,36 @@ impl Seat<'_> {
         {
             return Some(i);
         }
-        if v.focus.as_ref().and_then(|p| p.id) == v.runner.active_identity && self.hq_heap_pair() {
-            // The Corp removes one offered copy. Present the two
-            // highest retention values, so either reply helps. Copies
-            // in the heap are alternatives, not duplicates in grip.
+        let from_stack = matches!(
+            d.play,
+            [Effect::ToGrip(
+                trace7_rules::cards::selection::ToGrip::Top { .. }
+            )]
+        );
+        if from_stack
+            || v.focus.as_ref().and_then(|p| p.id) == v.runner.active_identity
+                && self.hq_heap_pair()
+        {
+            // The offers are alternatives outside grip. Use the same
+            // retention values for a stack search and for a heap pair
+            // from which the Corp can remove one copy.
             return menu
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| a.kind == "select" && !a.unselect && a.id.is_some())
                 .min_by_key(|(_, a)| {
-                    self.discard_from_grip(&Offer {
-                        id: a.id,
-                        pick_purpose: Some("recover"),
-                        ..Default::default()
-                    })
+                    let duplicate = from_stack
+                        && a.id.is_some_and(|id| id.card().kind != Kind::Event)
+                        && (self.hand.iter().any(|p| p.id == a.id)
+                            || menu.iter().any(|p| p.unselect && p.id == a.id));
+                    (
+                        duplicate,
+                        self.discard_from_grip(&Offer {
+                            id: a.id,
+                            pick_purpose: Some("recover"),
+                            ..Default::default()
+                        }),
+                    )
                 })
                 .map(|(i, _)| i)
                 .or_else(stop);

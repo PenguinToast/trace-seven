@@ -404,6 +404,34 @@ impl Seat<'_> {
     }
 }
 
+/// The mark follows a physical ice. A paid bypass on that target
+/// remains available after a purge, and on later runs.
+pub(crate) fn paid_bypass<'a>(
+    ice: &Seen,
+    site: &Server,
+    rows: usize,
+    rig: impl Iterator<Item = &'a Seen>,
+    hosted: bool,
+) -> Option<i64> {
+    use trace7_rules::cards::ice::{BypassCost, BypassTarget};
+    let cost = rig
+        .filter(|p| !p.suppressed && p.marked_ice.as_ref() == Some(&ice.uid))
+        .filter_map(|p| {
+            let bypass = rules(p)?.bypass?;
+            match (bypass.target, bypass.cost) {
+                (BypassTarget::ChosenIce, BypassCost::PerSubroutine(n))
+                    if !bypass.once && bypass.subtypes.is_empty() =>
+                {
+                    Some(i64::from(n) * rows as i64)
+                }
+                _ => None,
+            }
+        })
+        .chain(hosted.then(|| hosted_bypass(ice, rows, None)).flatten())
+        .min()?;
+    (!crate::runner::bypass_blocked(ice, site)).then_some(cost)
+}
+
 /// A Runner may pay a bypass on the host of an active trojan. Its
 /// printed restriction and cost apply again at the next encounter.
 pub(crate) fn hosted_bypass(ice: &Seen, rows: usize, extra: Option<&Seen>) -> Option<i64> {

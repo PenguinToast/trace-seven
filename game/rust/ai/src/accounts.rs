@@ -16,6 +16,52 @@ pub(crate) struct RunnerAccounts {
 }
 
 impl Seat<'_> {
+    /// Quote one immediate program installation. A previous installment
+    /// consumes first-use rebates even if it was free. Carry the total
+    /// restricted spend forward so two purchases cannot share a balance.
+    /// Mixed install/break accounts remain available to the run quote.
+    pub(crate) fn program_install_price(
+        &self,
+        id: PrintId,
+        discount: i64,
+        retired: Option<&Seen>,
+        previous: Option<i64>,
+    ) -> Option<(i64, i64)> {
+        use trace7_rules::cards::bonuses::CreditScope;
+        let rebate = self.program_rebate(retired, |p| {
+            previous.is_none() && !p.used.first().copied().unwrap_or(false)
+        });
+        let due = (i64::from(id.card().cost?) - discount - rebate).max(0);
+        let used = previous.unwrap_or_default();
+        if due == 0 {
+            return Some((due, used));
+        }
+        let funds: i64 = self
+            .rig()
+            .filter(|p| {
+                !p.suppressed && p.counters.credit > 0 && retired.is_none_or(|old| p.uid != old.uid)
+            })
+            .filter(|p| {
+                rules(p).is_some_and(|d| {
+                    matches!(
+                        d.credit_scope,
+                        CreditScope::Install
+                            | CreditScope::NonConnectionInstall
+                            | CreditScope::ProgramOrHardwareInstall
+                    ) && d
+                        .bonuses
+                        .recurring
+                        .map(|r| r.accepts)
+                        .or(d.hosted_credits)
+                        .is_some_and(|accepts| accepts(Spend::Install(id)))
+                })
+            })
+            .map(|p| p.counters.credit)
+            .sum();
+        let paid = (funds - used).clamp(0, due);
+        Some((due - paid, used + paid))
+    }
+
     /// Credits actually available on the current run. Temporary credits
     /// replace the starting bad publicity allowance, which can be spent
     /// before the next layer. A spending prohibition also blocks accounts.
@@ -35,13 +81,7 @@ impl Seat<'_> {
     pub(crate) fn encounter_heap_breakers(&self) -> impl Iterator<Item = PrintId> + '_ {
         use trace7_rules::cards::{Event, RunnerEffect, effects};
         let runner = &self.view.runner;
-        let enabled = self.level == ARCHITECT
-            && !runner.discard.is_empty()
-            && !self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-                p.rezzed
-                    && !p.suppressed
-                    && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
-            });
+        let enabled = self.level == ARCHITECT && !runner.discard.is_empty() && !self.heap_locked();
         enabled
             .then_some(&runner.discard)
             .into_iter()

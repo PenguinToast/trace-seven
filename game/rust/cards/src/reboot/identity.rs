@@ -78,18 +78,11 @@ pub(super) const CARDS: crate::Definitions = &[
                 ..crate::bonuses::Bonuses::NONE
             },
             modifiers: &[Modifier::PreventFlatlineOnReverse],
-            triggers: &[crate::behavior::when(Event::RunnerTurnEnded, |ctx| {
-                use crate::behavior::{Damage, Decision};
-                if ctx.face == 0 {
-                    Decision::Apply(|g| {
-                        g.queue(&[
-                            Effect::UnpreventableDamage(Damage::Core, 2),
-                            Effect::SetFace(1),
-                        ])
-                    })
-                } else {
-                    Decision::Done
-                }
+            triggers: &[crate::Trigger::on_face(Event::RunnerTurnEnded, 0, |_| {
+                Ok(smallvec::smallvec![
+                    Effect::UnpreventableDamage(crate::behavior::Damage::Core, 2),
+                    Effect::SetFace(1)
+                ])
             })],
             ..Definition::EMPTY
         },

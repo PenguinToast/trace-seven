@@ -29,6 +29,22 @@ impl Seat<'_> {
             TurnQuestion::Instruction(Effect::Gain(n)) => n > 0,
             TurnQuestion::Instruction(Effect::Take(n)) if self.corp() => n > 0,
             TurnQuestion::Instruction(Effect::Damage(_, n)) if self.corp() => n > 0,
+            TurnQuestion::Instruction(Effect::Tag(n)) if self.corp() => {
+                let r = &self.view.runner;
+                let price = cost(a);
+                // A free tag needs no immediate follow-up. Spend the
+                // credit and counter if it unlocks a real payoff or
+                // forces a more expensive removal.
+                n > 0
+                    && (price == 0
+                        || price <= i64::from(n) * r.basic_remove_tag_cost()
+                            && (self.tag_payoffs()
+                                || !r.tagged()
+                                    && (self.credits > price
+                                        || self.rig().any(|p| {
+                                            printed(p).is_some_and(|c| c.kind == Kind::Resource)
+                                        }))))
+            }
             TurnQuestion::Instruction(Effect::Corp(trace7_rules::cards::CorpEffect::Purge))
                 if self.corp() =>
             {

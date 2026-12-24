@@ -30,6 +30,7 @@ struct Attack {
     reserve: i64,
     draws: usize,
     install_during_run: bool,
+    installs: i64,
     bank: [i64; 4],
     spare: i64,
     funding: i64,
@@ -37,6 +38,10 @@ struct Attack {
 
 impl Attack {
     fn affordable(&self, mut wall: Guard, setup: i64, price: i64, grip: i64) -> bool {
+        // Give the Runner free choices of filler, and let any planned
+        // setup click double as an installation. Even then, clicks
+        // needed to furnish the payment cannot also earn cash.
+        let setup = setup.max(self.installs - i64::from(self.install_during_run));
         let available = grip - self.reserve - wall.grip;
         if wall.stop || available < 0 {
             return false;
@@ -224,6 +229,7 @@ impl Seat<'_> {
             (stack - drawn).min(3)
         };
         let attack = Attack {
+            installs: if turns == 0 { text.map_or(0, |d| self.shuffle_shortfall(d)) } else { 0 },
             grip: (runner.hand_size+drawn) as i64,
             reserve: buffer+text.map_or(0,|d|i64::from(d.steal_net)),
             draws,

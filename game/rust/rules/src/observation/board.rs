@@ -886,6 +886,13 @@ impl Game {
             .collect();
         // Older positions may remember a whole grip in its original order.
         reveals.sort_by_key(|p| p.id.map(crate::visibility::hand_order));
+        let (suggested_funding, bonus_credit) = self.funding.as_ref().map_or((None, false), |f| {
+            let advice = f.advice(self);
+            (
+                advice.split.first().copied().map(i64::from),
+                f.bonus_credit(self, &advice),
+            )
+        });
         let mut observation = Observation {
             pool: PublicPool::observe(self),
             restrictions: simulation::restrictions(self),
@@ -955,6 +962,7 @@ impl Game {
                 .iter()
                 .map(|a| {
                     let mut offer = b.observed_offer(a);
+                    offer.funding_bonus = bonus_credit && matches!(a, Action::Funding(1));
                     if matches!(a, Action::Name(_)) {
                         offer.pick_purpose = if self.prompt.is_some_and(|p| {
                             matches!(
@@ -991,11 +999,7 @@ impl Game {
             focus,
             trace,
             psi,
-            suggested_funding: self
-                .funding
-                .as_ref()
-                .and_then(|f| f.suggested(self).first().copied())
-                .map(i64::from),
+            suggested_funding,
         };
         // A preview is a choice inside a paid window. A pass there and a
         // later reply to the trigger must have distinct decision addresses.

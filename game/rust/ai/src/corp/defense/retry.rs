@@ -117,7 +117,10 @@ impl Seat<'_> {
         };
         let layout = ice.forecast_rows(None);
         let live = || layout.iter().filter(|row| row.unresolved());
-        if self.can_bypass(ice) || hosted_bypass(ice, live().count()).is_some_and(|n| n <= bank) {
+        if self.can_bypass(ice)
+            || crate::runner::paid_bypass(ice, site, live().count(), self.rig(), true)
+                .is_some_and(|n| n <= bank)
+        {
             return Clicks::default();
         }
         let stop = live().filter(|row| row.effect.end == Some("run")).count();

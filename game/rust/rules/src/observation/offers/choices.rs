@@ -331,6 +331,24 @@ impl Offer {
         {
             self.interaction = Some(Interaction::OptionalDraw(*n));
         }
+        // A paid tag can also consume a power counter. The accepted
+        // branch exposes its actual price on the offer.
+        if choice.side.is_corp()
+            && yes
+            && self.question.is_none()
+            && let (
+                Some(
+                    [effect @ Effect::Tag(_)]
+                    | [
+                        Effect::Corp(CorpEffect::ChangePower(-1)),
+                        effect @ Effect::Tag(_),
+                    ],
+                ),
+                Some([]),
+            ) = (choice.yes.instructions(), choice.no.instructions())
+        {
+            self.question = Some(trace7_cards::TurnQuestion::Instruction(*effect));
+        }
         if self.question.is_none()
             && [&choice.yes, &choice.no].iter().all(|b| {
                 matches!(b.payment, Payment::Ordinary)
@@ -836,6 +854,7 @@ impl Offer {
                         self.position(&g.runner.deck, *uid);
                         Some("install")
                     }
+                    Some(Pending::ShuffleCopy { .. }) => Some("shuffleCopy"),
                     Some(
                         Pending::Grip { .. }
                         | Pending::ChooseSetAside { .. }

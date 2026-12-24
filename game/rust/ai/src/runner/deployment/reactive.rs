@@ -12,7 +12,7 @@ pub(in crate::runner) struct Route<'a> {
     stack: Option<List>,
     weaken: i64,
     memory: i64,
-    first: bool,
+    install_spend: Option<i64>,
 }
 
 #[derive(Clone, Copy)]
@@ -228,7 +228,8 @@ impl Seat<'_> {
                     .and_then(printed)
                     .and_then(|p| p.memory)
                     .map_or(0, i64::from),
-            first: install.is_none(),
+            // Reserve the printed price of any earlier projected purchase.
+            install_spend: install.map(|p| printed(p).and_then(|c| c.cost).map_or(0, i64::from)),
             install,
             ..Default::default()
         })
@@ -268,13 +269,7 @@ impl<'a> Route<'a> {
             let Some(d) = rules(source) else { continue };
             let heap = d.heap_install;
             let (fee, discount) = if let Some(heap) = heap {
-                if heap.trade_hint.is_some()
-                    || s.view.servers.iter().flat_map(|site| &site.root).any(|p| {
-                        p.rezzed
-                            && !p.suppressed
-                            && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
-                    })
-                {
+                if heap.trade_hint.is_some() || s.heap_locked() {
                     continue;
                 }
                 (0, i64::from(heap.discount))
@@ -287,12 +282,6 @@ impl<'a> Route<'a> {
                 continue;
             };
             let memory = self.memory + printed(source).and_then(|p| p.memory).map_or(0, i64::from);
-            let rebate = discount
-                + if self.first {
-                    s.program_discount(true)
-                } else {
-                    0
-                };
             let mut choice = None;
             let mut consider = |id: PrintId, target: Option<&'a str>| -> Option<()> {
                 if id.card().kind != Kind::Program {
@@ -314,10 +303,12 @@ impl<'a> Route<'a> {
                     tool.counters.power = power;
                 }
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
-                let cost = fee + (i64::from(id.card().cost?) - rebate).max(0) + p.price.credits;
+                let (price, used) =
+                    s.program_install_price(id, discount, retired, self.install_spend)?;
+                let cost = fee + price + p.price.credits;
                 let key = (cost, !p.keep, p.weaken, id);
                 if choice.as_ref().is_none_or(|(k, _, _, _, _)| key < *k) {
-                    choice = Some((key, tool, p, target, space));
+                    choice = Some((key, tool, p, target, (space, used)));
                 }
                 Some(())
             };
@@ -337,7 +328,7 @@ impl<'a> Route<'a> {
                     }
                 }
             }
-            if let Some(((cost, _, _, id), mut tool, p, target, space)) = choice {
+            if let Some(((cost, _, _, id), mut tool, p, target, (space, used))) = choice {
                 self.spent.push(&source.uid);
                 if let Some(target) = target {
                     self.spent.push(target);
@@ -345,7 +336,7 @@ impl<'a> Route<'a> {
                     *self.stack.as_mut()?.get_mut(&id)? -= 1;
                 }
                 self.weaken -= p.weaken;
-                self.first = false;
+                self.install_spend = Some(used);
                 self.memory = space;
                 if p.keep {
                     pay(&mut tool, p);

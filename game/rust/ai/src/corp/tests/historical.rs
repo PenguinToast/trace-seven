@@ -704,3 +704,34 @@ fn press_a_funded_second_agenda_unless_the_rig_can_recover_each_turn() {
     t.rig("magnum_opus");
     assert_eq!(priority(&t), 0);
 }
+
+#[test]
+fn a_scored_search_rezzes_an_unaffordable_guard_without_scrapping_existing_ice() {
+    let mut t = Office::standard();
+    let inner = t.live("ice_wall", "new");
+    let site = t.site(inner);
+    let score = t.put("remote_enforcement", &site);
+    t.game.piece_mut(score).unwrap().advancement = 5;
+    let guard = t.top("tollbooth");
+    t.game.corp.credits = 0;
+    t.choose(|a| a.kind == "score");
+    t.settle();
+    assert!(t.scored(score));
+    assert!(t.piece(guard).rezzed);
+    assert!(t.piece(inner).rezzed);
+    assert_ne!(t.site(guard), site);
+    assert_eq!(t.game.corp.credits, 0);
+}
+
+#[test]
+fn preserve_the_mandatory_draw_even_after_a_free_search_grant() {
+    let mut t = Office::standard();
+    let score = t.put("remote_enforcement", "new");
+    t.game.piece_mut(score).unwrap().advancement = 5;
+    let guard = t.top("tollbooth");
+    t.game.corp.deck.truncate(1);
+    t.choose(|a| a.kind == "score");
+    t.settle();
+    assert!(t.scored(score));
+    assert_eq!(t.game.corp.deck[0].uid, guard);
+}

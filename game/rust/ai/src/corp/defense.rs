@@ -38,10 +38,6 @@ pub(super) fn marked_break(id: PrintId) -> Option<(usize, i64)> {
     })
 }
 
-fn hosted_bypass(ice: &Seen, rows: usize) -> Option<i64> {
-    crate::runner::hosted_bypass(ice, rows, None)
-}
-
 fn hosted_breaks(ice: &Seen, rows: usize, next_turn: bool, purged: bool) -> bool {
     rows > 0
         && ice.hosted.iter().filter(|p| !p.suppressed).any(|tool| {
@@ -450,7 +446,9 @@ pub(super) enum Tools<'a> {
     Current,
     Install(&'a Seen),
     Without(&'a Seen),
-    Purged,
+    Purged {
+        recovery: i64,
+    },
     Swap {
         spare: &'a Seen,
         tool: &'a Seen,
@@ -1586,7 +1584,7 @@ impl Seat<'_> {
         };
         let mut bypasses = None;
         let mut spent_removals = Vec::new();
-        let mut purged = matches!(tools, Tools::Purged);
+        let mut purged = matches!(tools, Tools::Purged { .. });
         let mut marked = match tools {
             Tools::Install(tool) | Tools::Swap { tool, .. } => tool.id.and_then(|id| {
                 marked_break(id).or_else(|| self.host_break_capacity(id).map(|rows| (rows, 0)))
@@ -1690,6 +1688,16 @@ impl Seat<'_> {
                             .is_some_and(|b| matches!(b.payment, BreakPayment::Virus(_)))
                 })
                 .filter_map(|tool| {
+                    let reset = if purged {
+                        let recovery = match tools {
+                            Tools::Purged { recovery } => recovery,
+                            _ => 0,
+                        };
+                        self.breaker_after_purge(tool, site, recovery)
+                    } else {
+                        None
+                    };
+                    let tool = reset.as_ref().unwrap_or(tool);
                     if proposed && !ice.rezzed {
                         self.install_break(tool, ice, site)
                     } else {
@@ -1749,9 +1757,13 @@ impl Seat<'_> {
             {
                 consider(entry.with_pool(price), 0, true);
             }
-            if !matches!(tools, Tools::Purged)
-                && let Some(price) = hosted_bypass(ice, rows)
-            {
+            if let Some(price) = crate::runner::paid_bypass(
+                ice,
+                site,
+                rows,
+                attack_tools(),
+                !matches!(tools, Tools::Purged { .. }),
+            ) {
                 consider(LayerCost::bypass(price), 0, false);
             }
             // A funded breaker may buy only the stopping rows. Cover

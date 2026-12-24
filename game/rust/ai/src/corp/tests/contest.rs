@@ -276,3 +276,24 @@ fn only_price_a_spare_layer_for_a_live_rd_prize_and_no_winning_hq_steal() {
     t.game.corp.discard.push(old);
     assert!(priority(&t) < defend);
 }
+
+#[test]
+fn paying_in_installed_cards_leaves_fewer_clicks_to_fund_a_breach() {
+    let mut t = Office::listed(&[("lobisomem", 1), ("corroder", 1)]);
+    t.game.corp.credits = 10;
+    t.game.runner.credits = 3;
+    let wall = t.live("tollbooth", "new");
+    let room = t.site(wall);
+    t.rig("lobisomem");
+    t.add("degree_mill");
+    for paid in [false, true] {
+        if paid {
+            t.rig("corroder");
+        }
+        let v = t.observe();
+        let x = Seat::new(&v, &t.memory, t.context());
+        let site = x.server(&room);
+        let risk = x.contest_risk(site, crate::corp::defense::Layer::Current, 10, &v.hand[0]);
+        assert_eq!(risk > 0.5, paid);
+    }
+}

@@ -108,6 +108,16 @@ fn repeated_income_prefers_an_open_server_to_paying_for_each_access() {
     run(&mut t, "archives");
     assert_eq!(t.game.runner.credits, 4);
     assert!(route(&t, None, "archives") > 400);
+    t.game.runner.credits = 10;
+    let substitute = |t: &Office| {
+        let v = t.observe();
+        Seat::new(&v, &t.memory, t.context())
+            .open_assignment()
+            .is_some()
+    };
+    assert!(substitute(&t));
+    discard(&mut t, "shock", true);
+    assert!(!substitute(&t));
 }
 #[test]
 fn bypass_a_wall_but_not_a_guard() {

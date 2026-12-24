@@ -41,15 +41,6 @@ impl Seat<'_> {
     pub(crate) fn rebuild_cash(&self, initial: i64, clicks: i64, turns: usize) -> i64 {
         let spare = clicks.clamp(0, 16);
         let mut gain = self.contest_bank(spare) - self.view.runner.credits;
-        if spare > 0
-            && self
-                .rig()
-                .any(|p| !p.suppressed && p.id.is_some_and(development::repeatable))
-        {
-            for n in 0..spare {
-                gain = gain.max(self.contest_bank(n) - self.view.runner.credits + 2 * (spare - n));
-            }
-        }
         if turns > 0 && !self.view.active.is_corp() {
             for p in self.rig().filter(|p| !p.suppressed) {
                 if let Some(id) = p.id {
@@ -116,7 +107,18 @@ impl Seat<'_> {
         }
         (1..=3).find(|&turn| {
             let spare = 3 * turn as i64 - need;
-            if spare < 0 || c.deck < turn as i64 {
+            if c.deck < turn as i64 {
+                return false;
+            }
+            if site
+                .root
+                .iter()
+                .filter_map(crate::corp::LocalPlacement::next_turn)
+                .any(|q| q.finishes(need, turn as i64 * 3, w.corp + early))
+            {
+                return true;
+            }
+            if spare < 0 {
                 return false;
             }
             let cash = w.corp + early + spare;

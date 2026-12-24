@@ -569,6 +569,7 @@ fn an_installed_mark_covers_two_stops_but_leaves_cash_for_the_steal() {
     let wall = p.game.handle(&p.game.server("remote1").unwrap().ice[0]);
     p.choose(|a| a.id == Some(id("boomerang").unwrap()));
     settle(&mut p);
+    let marked = p.game.rig[0].uid;
     let tool = p.game.handle(&p.game.rig[0]);
     assert_eq!(p.memory.runs.marked(&tool), Some(wall.as_str()));
     p.game.runner.credits = 5;
@@ -577,6 +578,7 @@ fn an_installed_mark_covers_two_stops_but_leaves_cash_for_the_steal() {
     settle(&mut p);
     assert_eq!(p.game.runner.credits, 3);
     assert!(p.game.runner.scored.iter().any(|c| c.uid == uid));
+    assert!(p.game.runner.deck.iter().any(|c| c.uid == marked));
 }
 
 #[test]

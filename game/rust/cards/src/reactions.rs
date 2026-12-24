@@ -309,6 +309,10 @@ impl Trigger {
         Self::bound(event, TriggerCallback::Conditional(choose))
     }
 
+    pub(crate) const fn on_face(event: Event, face: u8, build: behavior::BuildSteps) -> Self {
+        Self::bound(event, TriggerCallback::OnFace(face, build))
+    }
+
     pub(crate) const fn queue(event: Event, build: behavior::BuildSteps) -> Self {
         Self::bound(event, TriggerCallback::Queue(build))
     }
@@ -351,6 +355,19 @@ impl Definition {
                     ..
                 }])
             )
+    }
+
+    /// Read an unconditional sequence on the visible face. No choices
+    /// or dynamic effects can be inferred from a matching event alone.
+    pub fn face_effects(&self, event: Event, current: u8, credits: i16) -> SmallVec<[Effect; 3]> {
+        match self.binding(event) {
+            Some(TriggerCallback::OnFace(face, steps))
+                if face == current && self.reaction(event).is_none() =>
+            {
+                steps(credits).unwrap_or_default()
+            }
+            _ => SmallVec::new(),
+        }
     }
 
     /// Only pure bindings can be evaluated for a proposed run. Unknown

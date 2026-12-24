@@ -293,3 +293,55 @@ fn a_second_trip_must_reserve_a_second_breaker_counter() {
         );
     }
 }
+
+#[test]
+fn use_a_filtered_refill_to_find_cover_and_income() {
+    let event = "reboot_express_delivery";
+    let mut p = listed(
+        json!({"runner":{"credits":6,"hand":[event],
+            "deck":["mimic","mimic","sure_gamble","corroder","mimic","mimic"]},
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]}),
+        &[("ice_wall", 3)],
+    );
+    let bid = |v: &Observation| {
+        let d = definition(id(event).unwrap()).unwrap();
+        Seat::new(v, &p.memory, p.context())
+            .event_priority(d)
+            .unwrap()
+    };
+    let mut v = p.observe();
+    assert!(bid(&v) > 60);
+    v.runner.deck = 1;
+    assert_eq!(bid(&v), 0);
+    play(&mut p, event);
+    assert_eq!(p.game.runner.hand.len(), 2);
+    for expected in ["corroder", "sure_gamble"] {
+        assert!(
+            p.game
+                .runner
+                .hand
+                .iter()
+                .any(|card| card.id == id(expected).unwrap())
+        );
+    }
+}
+
+#[test]
+fn recurring_event_credits_need_enough_costly_events_to_pay_back() {
+    let score = |events: &str| {
+        let p = listed(
+            json!({"runner":{"credits":8,"hand":[
+            "prepaid_voicepad",events,events,events,events]}}),
+            &[("ice_wall", 3)],
+        );
+        let v = p.observe();
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == id("prepaid_voicepad").ok())
+            .unwrap();
+        Seat::new(&v, &p.memory, p.context()).play(a)
+    };
+    assert!(score("dirty_laundry") > 50);
+    assert_eq!(score("diesel"), 0);
+}

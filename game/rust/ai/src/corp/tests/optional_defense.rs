@@ -290,3 +290,22 @@ fn a_second_encounter_can_finish_the_grip_without_rezzing_again() {
     }
     panic!("missing repeated encounter");
 }
+
+#[test]
+fn a_scored_optional_tag_punishes_the_first_breaker_install() {
+    use trace7_rules::Side::Runner;
+    let mut t = Office::standard();
+    let mut source = t.copy("better_citizen_program");
+    source.faceup = true;
+    source.agenda = 2;
+    t.game.corp.scored.push(source);
+    t.game.side = Runner;
+    t.game.active = Runner;
+    t.game.runner.clicks = 4;
+    t.game.runner.credits = 8;
+    t.add("corroder");
+    t.choose(|a| a.id == trace7_rules::id("corroder").ok());
+    question(&mut t);
+    assert_eq!(t.step().answer, Some(true));
+    assert_eq!(t.game.runner.tags, 1);
+}

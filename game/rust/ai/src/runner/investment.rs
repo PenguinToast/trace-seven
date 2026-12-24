@@ -88,7 +88,12 @@ impl Seat<'_> {
             })
         {
             let left = self.hand.len() as i64 - 1;
-            let exposed = self.response_risk(left, self.credits - cost(a), self.steal_threat());
+            // The tag has already landed. A final discounted install
+            // can expose a direct hit even with cash for every tag offer.
+            let exposed = self.clicks == 0
+                && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                && self.tag_damage_at(self.view.runner.tags, true) > left
+                || self.response_risk(left, self.credits - cost(a), self.steal_threat());
             return Some(if exposed { 0 } else { 124 });
         }
         let kinds = self.discard_kinds()?;
