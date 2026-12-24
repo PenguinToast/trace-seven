@@ -392,8 +392,16 @@ async fn failed_private_delivery_preserves_the_receipt_and_only_reconnects_affec
         )
         .await
         .unwrap();
-        assert_eq!(idempotent(&mut first, "move", "keep", &decision).await, 1);
+        // After commit, a failed recheck must reconnect before unlocking
+        // the old board. The same request recovers its receipt on the next node.
+        first.clear_pending();
+        begin(&first, "move", "keep", decision.clone());
         assert_eq!(first.next(|v| v["close"].is_number()).await["close"], 1012);
+        assert!(first.pending().iter().all(|v| v["id"] != "keep"));
+        assert!(first.snapshots().next().is_none());
+        db.query_one("SELECT 1 FROM receipts WHERE id='keep'", &[])
+            .await
+            .unwrap();
         db.batch_execute("DROP VIEW sessions; ALTER TABLE saved_sessions RENAME TO sessions")
             .await
             .unwrap();

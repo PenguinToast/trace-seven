@@ -2092,5 +2092,12 @@
     "changes": [
       "You can now start a rematch from a solo game you finished before the server update."
     ]
+  },
+  {
+    "id": "board-after-rejected-moves",
+    "title": "Board updates",
+    "changes": [
+      "If a move or rewind is rejected because the board changed, you now see the latest board so you can choose again."
+    ]
   }
 ]

@@ -68,7 +68,7 @@ pub(super) fn fixed_game(seed: &str, format: &str) -> ManualMatch {
 }
 
 const UNAVAILABLE: &str = "Table unavailable";
-const STALE: &str = "The board changed. Select the action again.";
+pub(super) const STALE: &str = "The board changed. Select the action again.";
 const INVALID: &str = "That action is unavailable";
 const ARCHIVE: &str = "Unable to read this recording.";
 const DAY: u64 = 86_400_000;

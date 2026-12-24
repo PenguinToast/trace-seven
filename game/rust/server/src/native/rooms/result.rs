@@ -19,7 +19,7 @@ mod tests;
 
 fn blocked(reason: Block) -> String {
     match reason {
-        Block::Stale => "The board changed. Select the action again.",
+        Block::Stale => matches::STALE,
         Block::Finished => "The match is over",
         Block::Missing => super::super::receipts::MISSING,
         Block::Unfinished => "Complete the match first",

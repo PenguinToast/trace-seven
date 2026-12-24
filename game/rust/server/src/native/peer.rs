@@ -2,7 +2,7 @@
 //! snapshots and subscriptions can authorize a subsequent delivery.
 use super::{
     Identity, Request, State, account, audience, commands,
-    delivery::Board,
+    delivery::{Addressed, Board},
     opponent::{Speed, Timers},
     registry::{self, Event},
     rooms,
@@ -501,7 +501,39 @@ impl Peer {
         self.state.send(self.id, output);
     }
 
-    async fn command(&mut self, request: super::Frame) -> bool {
+    // A successful receipt releases the client's controls. Deliver through
+    // this publication's last board first, including earlier notifications
+    // in FIFO order. Equal revisions may carry different private choices.
+    async fn through_board(
+        &mut self,
+        notifications: &mut mpsc::Receiver<Event>,
+        last: &Arc<Addressed>,
+    ) -> bool {
+        for _ in 0..notifications.len() {
+            let Ok(event) = notifications.try_recv() else {
+                break;
+            };
+            let done = matches!(&event, Event::Board(board) if Arc::ptr_eq(board, last));
+            if !self.event(event, false).await {
+                return self.reconnect();
+            }
+            if done {
+                return true;
+            }
+            if !self.subscriptions(false).await {
+                return false;
+            }
+        }
+        // A full queue requires resynchronization. Never wait for a
+        // notification that failed to enqueue or acknowledge a lost board.
+        self.reconnect()
+    }
+
+    async fn command(
+        &mut self,
+        request: super::Frame,
+        notifications: &mut mpsc::Receiver<Event>,
+    ) -> bool {
         #[cfg(feature = "native-metrics")]
         let mut timing = request.queued.map(super::metrics::Queued::dequeue);
         let data = request.payload;
@@ -561,6 +593,15 @@ impl Peer {
                 return false;
             }
             Err(commands::Error::Message(error)) => {
+                // A different tab or a missed update can leave a seat behind.
+                // Refresh via the authorized watch path, never retry the action.
+                if error == super::matches::STALE
+                    && let Some(game) = frame["match"].as_str()
+                    && self.watching.as_deref() == Some(game)
+                    && !self.refresh_seat(game, None).await
+                {
+                    return false;
+                }
                 if error == "Admin access required." {
                     if self.following.as_ref().is_some_and(|s| s["admin"] == true) {
                         self.follow(None);
@@ -626,11 +667,16 @@ impl Peer {
         if opening {
             registry::opening(self.id, None);
         }
-        let value = {
+        let (value, sender_board) = {
             #[cfg(feature = "native-metrics")]
             let _publish = timing.as_mut().map(|t| t.phase("ws.publish"));
             registry::deliver(&self.state, update, &self.identity.owner, self.id, op).await
         };
+        if let Some(last) = sender_board
+            && !self.through_board(notifications, &last).await
+        {
+            return false;
+        }
         // The client reads its personalized transcript as soon as either
         // request resolves. Other tabs are notified through their own queues.
         if self.in_lobby
@@ -707,7 +753,7 @@ impl Peer {
             tokio::select! {
                 command = rx.recv() => {
                     let Some(data) = command else {return};
-                    let keep = self.command(data).await;
+                    let keep = self.command(data, &mut notifications).await;
                     self.state.sockets.complete(self.id,false);
                     if !keep {self.state.close(self.id,1008,"Invalid request"); return;}
                 }
@@ -758,10 +804,11 @@ pub(super) async fn serve(
         };
         if joined {
             let notifications = registry::connect(&state, id, &peer.identity, peer.initial_speed);
-            state
-                .audience
-                .project(peer.listen(&mut rx, notifications))
-                .await;
+            // Pin the listener once per socket. Its command and notification
+            // futures include board projections. Keep those out of the
+            // enclosing presence scopes on the worker stack.
+            let listener = Box::pin(peer.listen(&mut rx, notifications));
+            state.audience.project(listener).await;
             peer.subscriptions(true).await;
             if let Some(cluster) = lease {
                 let _ = cluster.presence(&peer.identity.owner, false).await;

@@ -14,7 +14,7 @@ export async function accountNodes(t: TestContext, config: Record<string, string
   return { db: database.db, a: proxy(left.url), b: proxy(right.url), left, right }
 }
 
-export function proxy(url: () => string, origin = publicOrigin) {
+export function proxy(url: () => string, origin = publicOrigin, upload: 'normal' | 'headers' | 'chunked' = 'normal') {
   return async (op: string, data?: object, cookie = '', address = '192.0.2.1') => {
     const req = request(url() + '/api/' + op, {
       method: data ? 'POST' : 'GET',
@@ -27,7 +27,14 @@ export function proxy(url: () => string, origin = publicOrigin) {
         Cookie: cookie,
       },
     })
-    req.end(data && JSON.stringify(data))
+    const body = data && JSON.stringify(data)
+    if (body && upload === 'headers') {
+      req.setHeader('Content-Length', Buffer.byteLength(body))
+      req.end()
+    } else if (body && upload === 'chunked') {
+      req.write(body)
+      req.end()
+    } else req.end(body)
     const [response] = await once(req, 'response')
     const chunks: Buffer[] = []
     for await (const part of response) chunks.push(part)

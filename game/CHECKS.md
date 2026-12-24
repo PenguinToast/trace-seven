@@ -82,6 +82,18 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Board updates and reconnects · December 23, 2026
+
+On the original client, 32 of 32 presses during a delayed board update sent a second Draw with the old revision. The updated controls sent none. A routed WebSocket harness exercised 128 message sequences, including board and receipt delivery in the same animation frame. A separate test dropped the connection after commit, replayed the same request ID and delayed the fresh board. Reconnecting recovered the original move, discarded queued repeats and let the next manual press use the new key.
+
+Across all 80 emulated layouts (45 Chromium and 35 WebKit), both seats passed 160 Draw and 160 buffered Gain Credit trials. Another 160 reconnect trials alternated seats. All 1,120 receipt checks passed, including rejections, unchanged revisions and advances spanning multiple decisions. These runs included short landscape phones, every Duo layout, hinges, safe areas and mixed input. The harness used synthetic positions.
+
+The [rapid action walkthrough](tests/audit/rapidActions.mjs) passed on all 80 layouts against the built client and local Bun test server. [Counter payouts](tests/audit/counterPayouts.mjs) passed all 1,040 layout and language combinations, including repeated payouts and the last counter on a duplicate. A Chromium launch failed once and WebKit needed its local libraries on the search path. All affected cases passed on rerun. The 20 shortcut and repeat tests, type checks and rendered decision checks passed. Physical devices and screen readers were not tested.
+
+With native metrics enabled, 29 isolated PostgreSQL tests passed for board delivery, stale moves and rewinds, private seats, reconnects, spectator permissions, chat and room activity. The new socket tests failed before the fix. The server now sends the acting seat its board before confirming a fresh move and refreshes a stale watched seat without repeating the action.
+
+The guest registration check exercises both declared and streamed requests over the size limit. In 24 paired trials the server returned HTTP 413 and the expected message for both paths. All five account access tests passed.
+
 ### Native Stealth payments and scored hosts · December 23, 2026
 
 Exercised the merged browser bundle with routed reference fixtures across all 80 profiles (45 Chromium and 35 WebKit), including short landscape phones and every Duo layout. Both seats and preferred hands passed 320 scored-host fan and drawer checks. Verified the private sleeve, visible condition, return to HQ and purge, including animation layers, 80 command dispatches and four cover-to-inner-and-back resizes. Also checked 64 tray cases, 64 German cases, 108 reduced-motion cases and 12 crowded desktop layouts.

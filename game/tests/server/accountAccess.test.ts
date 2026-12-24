@@ -92,7 +92,15 @@ test('public guests play with their browser cookie while account registration de
   await restart()
   const open = { ...closed, registration: true }
   assert.deepEqual((await call('account')).value, open)
-  assert.equal((await call('register', { username, password, data: { draft: 'a'.repeat(1024 * 1024) } })).status, 413)
+  // A declared oversize request is rejected before the body is read.
+  // Sending it anyway races the server closing the connection. Also test
+  // the full upload without a declared length to exercise the byte limit.
+  const oversized = { username, password, data: { draft: 'a'.repeat(1024 * 1024) } }
+  for (const upload of ['headers', 'chunked'] as const) {
+    const reply = await proxy(url, publicOrigin, upload)('register', oversized)
+    assert.equal(reply.status, 413)
+    assert.equal(reply.value.error, 'Save is too large (maximum 1 MB).')
+  }
   const resumed = await browserGuest(firstVisit.guestCookie, 'b')
   assert.equal((await resumed.send('watch', { match })).view.side, 'corp')
   const guestClosed = once(resumed.ws, 'close')

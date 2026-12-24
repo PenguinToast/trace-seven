@@ -83,9 +83,13 @@ process or multiple replicas. [Rooms](server/src/native/rooms.rs)
 and [matches](server/src/native/matches.rs) share the socket transaction and
 command receipt. The server authenticates a session, locks the current row on
 writes and checks a seat-scoped offer before applying a decision. Publication
-follows commit. Rewinds reissue offers on a new branch. Seat projections come
-from the authenticated position. Spectator views apply the current viewing
-grant to those projections. Signed choices are issued only for live play.
+follows commit. The acting socket delivers its queued board before the
+success receipt releases the controls. On a stale move or rewind, the server
+refreshes the watched seat through the authorized watch path and rejects
+the request without replaying it. Rewinds reissue offers on a new branch.
+Seat projections come from the authenticated position. Spectator views
+apply the current viewing grant to those projections. Signed choices are
+issued only for live play.
 
 Each [game connection](server/src/native/pool.rs) serves one operation.
 Idle tables and sockets hold no lease. A replica uses eight game connections

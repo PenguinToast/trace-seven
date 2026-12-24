@@ -110,7 +110,7 @@ pub(super) fn presence(state: &State, key: PresenceKey) {
 
 // Full queues are resynchronized by reconnecting. Never wait for a slow
 // recipient while committing or delivering another player's requests.
-fn notify(state: &State, select: impl Fn(u32, &mut Recipient) -> Option<Event>) {
+fn notify(state: &State, mut select: impl FnMut(u32, &mut Recipient) -> Option<Event>) {
     for (&id, recipient) in PEERS.lock().unwrap().iter_mut() {
         #[cfg(test)]
         if !std::ptr::eq(recipient.node.as_ptr(), Arc::as_ptr(&state.sockets)) {
@@ -289,7 +289,7 @@ pub(super) async fn deliver(
     owner: &str,
     sender: u32,
     op: &str,
-) -> Value {
+) -> (Value, Option<Arc<Addressed>>) {
     if !update.private
         && let Some(game) = update.notifications.iter().find_map(|notice| match notice {
             Notice::Seat(snapshot) => Some(snapshot.board().id.as_str()),
@@ -303,7 +303,7 @@ pub(super) async fn deliver(
         })
         .await
     {
-        return update.value;
+        return (update.value, None);
     }
     let refresh_lobby = update.refresh_lobby && update.seating.is_none();
     if state.cluster.is_none()
@@ -334,6 +334,7 @@ pub(super) async fn deliver(
     // A match update contains both seats' private frames. Only the ID
     // crosses into a spectator subscription. Resolve its grants afresh,
     // even for same-revision chat and revoked links.
+    let mut sender_board = None;
     let mut notified = std::collections::HashSet::new();
     for notice in update.notifications {
         let Notice::Seat(snapshot) = notice else {
@@ -355,19 +356,22 @@ pub(super) async fn deliver(
             });
         }
         let snapshot = Arc::new(snapshot);
-        notify(state, |_, p| {
+        notify(state, |id, p| {
             p.grant.invalidate(snapshot.board());
             // A historical guest may own an old multiplayer seat. Match
             // authenticated reads here too, before pushing any private data.
-            snapshot
-                .accepts(&p.owner, p.member)
-                .then(|| Event::Board(snapshot.clone()))
+            snapshot.accepts(&p.owner, p.member).then(|| {
+                if id == sender {
+                    sender_board = Some(snapshot.clone());
+                }
+                Event::Board(snapshot.clone())
+            })
         });
     }
     if activity {
         refresh(state);
     }
-    update.value
+    (update.value, sender_board)
 }
 
 impl Recipient {

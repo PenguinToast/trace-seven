@@ -40,7 +40,7 @@ import { useBoardGestureTips } from './useBoardGestureTips.ts'
 import { optionalProgramReview } from './installIntent.ts'
 import { canBuffer, canInspectAfter, nextInspection, nextRepeat, repeatLimit } from './repeatAction.ts'
 
-type Pending = { decision: string; play?: { from: Snapshot; action: Action; repeat: boolean }; accepted?: boolean }
+type Pending = { request: { decision: string }; play?: { from: Snapshot; action: Action; repeat: boolean }; accepted?: boolean }
 
 // Only the starting-position editor supplies write bindings. Preview and
 // recording use the usual seat projection and inspection/choice controls.
@@ -170,7 +170,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const buffer = live && !waiting && !editor && !planning && !snap.rewind
   const play = buffer && pending?.play
-  const sameDecision = pending?.decision === decisionId
+  const sameDecision = pending?.request.decision === decisionId
   // Keep the matching offer after the receipt too. A double click can
   // arrive on either side of a board update and must obey the same guard.
   const repeatOffer = useMemo(() => {
@@ -183,7 +183,12 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const followedCard = play && sameDecision && v === play.from.view && canInspectAfter(v, play.action)
     ? play.action.card : followed?.uid
   const busy = sameDecision || (!!repeatOffer && (!pending?.accepted || queued.current > 0))
-  if (pending && (pending.play ? !repeatOffer && !followedCard : !sameDecision)) setPending(undefined)
+  // A disconnect can invalidate a queued repeat before the move receipt
+  // arrives. Keep its request until we get a new decision or a rejection.
+  if (pending && !repeatOffer && !followedCard) {
+    if (!sameDecision) setPending(undefined)
+    else if (pending.play) setPending({ request: pending.request })
+  }
   // An install picker can request review for just this decision.
   const [editDecision, setEditDecision] = useState<string>()
   const editInstall = editDecision === decisionId
@@ -310,20 +315,27 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     if (plan.reviewPrograms || (key === 'review-programs' && !v.reviewPrograms)) learn?.('program-install')
     // A queued press already has origins from the new board's layout effect.
     if (!planning && remaining === undefined) motion.rememberPlay(a, plan, drop)
-    const request: Pending = { decision: decisionId }
+    const request = { decision: decisionId }
+    const next: Pending = { request }
     if (buffer && a && !Object.keys(plan).length) {
       const repeat = canBuffer(v, a)
-      if (repeat || canInspectAfter(v, a)) request.play = { from: snap, action: a, repeat }
+      if (repeat || canInspectAfter(v, a)) next.play = { from: snap, action: a, repeat }
     }
     queued.current = remaining ?? 0
-    setPending(request)
+    setPending(next)
     // Hold the selected destination layout until its replacement arrives.
     // Clearing it here collapses New remote and the hand between frames.
     if (!a) cancel()
     inspect(undefined)
     if (popup !== 'timing' || editor && puzzle?.position.side !== v.side) open('')
-    const finish = (revision?: unknown) => setPending(current => current !== request ? current :
-      request.play && revision === b.revision + 1 ? { ...request, accepted: true } : undefined)
+    // The receipt may arrive before React displays the next decision.
+    // Retire the old keys now. Only a one-step receipt can authorize a repeat.
+    const finish = (revision?: unknown) => setPending(current => {
+      if (current?.request !== request) return current
+      if (typeof revision !== 'number' || revision <= b.revision) return
+      return current.play && revision === b.revision + 1
+        ? { ...current, accepted: true } : { request }
+    })
     command(key, plan).then(finish, error => { finish(); throw error })
   }
   // The board and our command receipt arrive separately. Never send ahead

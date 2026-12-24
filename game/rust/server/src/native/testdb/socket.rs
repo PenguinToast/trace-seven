@@ -257,3 +257,63 @@ impl Socket {
         registry::pointer(&self.state, self.id, &serde_json::to_vec(&message).unwrap());
     }
 }
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn a_committed_move_delivers_the_new_private_board_before_its_receipt() {
+    super::replicas(|_, node, _| async move {
+        let mut corp = node.member("North").await.socket().await;
+        let mut runner = node.member("South").await.socket().await;
+        let (_, game) = corp.deal(&mut runner, false).await;
+        let opening = corp.watch(&game).await;
+        corp.clear_pending();
+        let revision = corp.answer(&opening, "keep").await;
+        let board = corp
+            .snapshots()
+            .find(|s| s["brief"]["id"] == game && s["brief"]["revision"] == revision)
+            .expect("the old controls must not reopen when a successful receipt arrives");
+        assert_eq!(board["brief"]["side"], "corp");
+        let hand = board["view"]["runner"]["hand"].as_array().unwrap();
+        assert!(!hand.is_empty() && hand.iter().all(|card| card["id"].is_null()));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn a_stale_move_or_rewind_refreshes_only_the_watched_seat_without_retrying() {
+    super::replicas(|_, left, right| async move {
+        let owner = left.member("North").await;
+        let mut corp = owner.socket().await;
+        let mut runner = left.member("South").await.socket().await;
+        let (_, game) = corp.deal(&mut runner, false).await;
+        let opening = corp.watch(&game).await;
+        // This node doesn't subscribe to the other node. A lost notification
+        // must not strand the original tab at the old revision.
+        let mut other = right.resume(&owner).socket().await;
+        let revision = other.answer(&opening, "keep").await;
+        let mut idle = owner.socket().await;
+        for op in ["move", "rewind"] {
+            corp.clear_pending();
+            let mut old = Socket::stamp(&opening);
+            if op == "move" {
+                old["key"] = opening["view"]["actions"][0]["key"].clone();
+            } else {
+                old["to"] = 0.into();
+            }
+            idle.reject(op, old.clone(), "board changed").await;
+            assert!(idle.snapshots().next().is_none());
+            corp.reject(op, old, "board changed").await;
+            let board = corp
+                .snapshots()
+                .find(|s| s["brief"]["id"] == game)
+                .expect("a stale tab needs a fresh board before the rejection");
+            assert_eq!(board["brief"]["revision"], revision);
+            assert_eq!(board["brief"]["side"], "corp");
+            assert!(board["brief"]["winner"].is_null());
+            assert!(board["rewind"].is_null());
+        }
+        assert_eq!(corp.watch(&game).await["brief"]["revision"], revision);
+    })
+    .await;
+}
