@@ -21,19 +21,25 @@ When introducing another optional entry, check its implementation in `checkOpeni
 
 ## Reproduce
 
-From `game/`, use the [responsive browser setup](CHECKS.md#responsive-ui-checks) for Playwright and Chromium. Build each revision separately with the same media. Run the same rounds on both, alternating builds under similar machine load.
+From `game/`, use the [responsive browser setup](CHECKS.md#responsive-ui-checks) for Playwright and Chromium. Build each revision separately with the same media and the release Rust server. Run the same rounds on both, alternating builds under similar machine load.
 
 ```sh
+unset DATABASE_URL TEST_DATABASE_URL
 npm run build
+cargo build --locked --release --manifest-path rust/Cargo.toml -p trace7-server --bin trace7-server
 node --experimental-strip-types --test tests/media/files.test.ts
-./with-bun ./postgres run node --experimental-strip-types bench/coldLoad.mjs
+./postgres run node --experimental-strip-types bench/coldLoad.mjs
 for locale in ca de es fr it ja ko pl pt ru zh-Hans zh-Hant
 do
-  LOCALE="$locale" ROUNDS=3 ./with-bun ./postgres run node --experimental-strip-types bench/coldLoad.mjs
+  LOCALE="$locale" ROUNDS=3 ./postgres run node --experimental-strip-types bench/coldLoad.mjs
 done
 ```
 
-[The benchmark](bench/coldLoad.mjs) uses a disposable local schema and an existing Standard match with fixed decks and seed. Each round starts a fresh Chromium with the HTTP cache disabled, touch, 390 × 844 CSS pixels, 3× display scale and 4× CPU slowdown. The gzip proxy and throttling simulate 150 ms latency, 200,000 bytes/s down and 93,750 bytes/s up. The default is five rounds in English. Set `TIMELINE=1` for request and WebSocket timings.
+[The benchmark](bench/coldLoad.mjs) requires this checkout’s private PostgreSQL socket. Each round uses a fresh disposable schema and loopback ports. The [Rust test harness](rust/seeded.mjs) prepares the Standard opening with Overtime, Wrecking Crew and seed `cold`. The release server then loads that save and serves the board. Set `CARGO_TARGET_DIR` consistently for both commands if you use a separate build directory.
+
+To measure the independent TypeScript reference with the same decks, seed and checks, use `./with-bun ./postgres run node --experimental-strip-types bench/coldLoad.mjs --reference`. The reference creates its own save. Group samples by `backend` (`rust` or `typescript`) and locale.
+
+Each round starts a fresh Chromium with the HTTP cache disabled, touch, 390 × 844 CSS pixels, 3× display scale and 4× CPU slowdown. The gzip proxy and throttling simulate 150 ms latency, 200,000 bytes/s down and 93,750 bytes/s up. The default is five rounds in English. Set `TIMELINE=1` for request and WebSocket timings.
 
 - Compare median `playableMs` and `artMs` from navigation. The control must be enabled and hit-testable at its center. The benchmark waits for the five localized images, taps Keep and verifies revision 1 on the server. Account setup and lobby navigation are outside the timing.
 - Sum the encoded sizes in `assets` for JS, CSS and JSON. Count HTML separately. Fonts and images compete for bandwidth but are outside those totals. Report the browser version, build revisions, compression and sample sizes. The proxy uses gzip. Report offline Brotli estimates separately.

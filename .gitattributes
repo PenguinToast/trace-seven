@@ -1,0 +1,2 @@
+# Run the Rust game launcher directly from a Windows checkout under WSL.
+/play text eol=lf

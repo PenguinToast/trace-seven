@@ -8,12 +8,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { on, once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import http from 'node:http'
-import { createRequire } from 'node:module'
+import WebSocket from 'ws'
 import { extname } from 'node:path'
 import { json, text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 
-const WebSocket = createRequire(new URL('../tests/server/node', import.meta.url))('ws')
 const [, , mode, port = '4310'] = process.argv
 const opening = mode === 'start' || mode === 'deal'
 const corpOpening = mode === 'deal' || mode === 'play'

@@ -50,6 +50,21 @@ pub(super) async fn schema<F>(test: impl FnOnce(Client, Config) -> F + Send + 's
 where
     F: Future<Output = ()> + Send + 'static,
 {
+    empty_schema(move |mut db, config| async move {
+        trace7_database::native::initialize_test(&mut db)
+            .await
+            .unwrap();
+        test(db, config).await;
+    })
+    .await;
+}
+
+// Upgrade fixtures install the published predecessor before the first
+// bootstrap. A missing table in an already-current store is a failed restore.
+pub(super) async fn empty_schema<F>(test: impl FnOnce(Client, Config) -> F + Send + 'static)
+where
+    F: Future<Output = ()> + Send + 'static,
+{
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../.postgres")
         .canonicalize()
@@ -68,12 +83,9 @@ where
         .await
         .unwrap();
     config.options(format!("-csearch_path={schema}"));
-    let mut isolated = connect(&config).await;
+    let isolated = connect(&config).await;
     let jobs = SocketJobs::default();
     let result = tokio::spawn(SOCKET_JOBS.scope(jobs.clone(), async move {
-        trace7_database::native::initialize_test(&mut isolated)
-            .await
-            .unwrap();
         test(isolated, config).await;
     }))
     .await;

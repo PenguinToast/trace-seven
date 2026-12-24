@@ -2,7 +2,7 @@
 
 In the [production image](deploy/Dockerfile), the browser uses the game origin for assets and play. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. The [Rust server](rust/README.md#native-server) `trace7-server` handles pages, optional code and data, accounts and live games. PostgreSQL holds player and match state. The workshop can also request [public decklists](SECURITY.md#netrunnerdb-and-retekidb-links) directly from their providers.
 
-Node builds the TypeScript browser client. The [integration checks](deploy/README.md) exercise the historical TypeScript server separately as a reference. The production container needs neither Node nor Bun. Keep the reference suite on a disposable database.
+Node builds the TypeScript browser client and runs the [ruling checks](rulingChecks.mjs) that supply evidence for the inspector. The [release workflow](deploy/README.md) uses a separate [Node client](deploy/check-native.mjs) to check the published routes, security headers and guest reconnects against two Rust replicas. The production container needs neither Node nor Bun. The historical TypeScript server remains available for [local comparisons](README.md#development-checks) on disposable databases.
 
 ## Request paths
 

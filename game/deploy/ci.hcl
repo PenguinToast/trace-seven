@@ -2,10 +2,16 @@ variable "RUNNER_TEMP" {
   default = "."
 }
 
-target "integration-ci" {
+target "browser-tests" {
   dockerfile = "game/deploy/Dockerfile"
-  target     = "integration-ci"
-  tags       = ["netrunner-integration:ci"]
+  target     = "browser-tests"
+  output     = ["type=cacheonly"]
+}
+
+target "native-client" {
+  dockerfile = "game/deploy/Dockerfile"
+  target     = "native-client"
+  tags       = ["netrunner-native-client:ci"]
   output     = ["type=docker"]
 }
 

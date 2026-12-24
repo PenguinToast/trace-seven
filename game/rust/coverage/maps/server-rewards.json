@@ -301,13 +301,24 @@
     "assertions": [
       390,
       395,
-      396,
+      396
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::upgrading_retained_hq_results_grants_overdrive_once_only_to_the_winning_runner"
+    ],
+    "digest": "20c149b04e6819582d34b797",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/rewards.test.ts:383",
+    "title": "Security IV Headquarters wins grant permanent Overdrive from live and retained results",
+    "assertions": [
       406,
       407,
       410
     ],
     "rust": [
-      "server/src/native/matches/heist/tests/overdrive.rs::a_security_four_hq_win_grants_the_same_print_once_for_legacy_and_live"
+      "server/src/native/matches/heist/tests/overdrive.rs::a_security_four_hq_win_grants_the_retained_print_only_once"
     ],
     "digest": "20c149b04e6819582d34b797",
     "lane": "postgres"

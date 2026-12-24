@@ -1,4 +1,4 @@
-// From game/: node --experimental-strip-types rust/checkHosted.mjs [--debug] [--init-only]
+// From game/: node rust/checkHosted.mjs [--debug] [--init-only]
 // Build trace7-init and trace7-server in the same profile. Unlike nativeTest,
 // do not use ./postgres. A throwaway cluster lets us test real login roles,
 // including inherited privileges, without attaching to any existing database.
@@ -11,6 +11,7 @@ import { accessSync, appendFileSync, constants, existsSync, mkdtempSync, readFil
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { brotliDecompressSync, inflateSync } from 'node:zlib'
 
 const game = process.cwd()
 const flags = new Set(process.argv.slice(2))
@@ -72,47 +73,54 @@ function initialize(login = runtime, rejected, database = 'drill') {
   invoke(init, [], { cwd: game, env: { ...env, DATABASE_URL: dsn(owner, database), GAME_RUNTIME_ROLE: login } }, rejected)
 }
 
-// A real TypeScript save, created with the v25 runtime role before the handoff.
+// Keep a genuine frozen opening under a synthetic guest seat. A refused
+// upgrade must preserve the exact bytes, including the private starting hand.
 async function priorGuest(db) {
-  const { matchStore } = await import('../server/matchStore.ts')
-  const { decks } = await import('../catalog.ts')
-  const { secret, digest } = await import('../server/accounts/credentials.ts')
-  const token = secret()
-  const owner = digest('guest\0https://' + host + '\0' + token)
-  const store = matchStore(db)
-  const game = await store.create({
-    corp: { owner, name: 'Guest', account: false, ready: true, deck: decks['starter-corp'] },
-    runner: { owner: 'AI', name: 'Operator', ready: true, deck: decks['starter-runner'] },
-  }, 'Skirmish', { level: 1 })
-  const { frame } = await store.head(game)
-  assert.ok(frame.corp.corp.hand.length > 0)
+  const fixtures = JSON.parse(brotliDecompressSync(readFileSync(new URL('../tests/recovery/positions.br', import.meta.url))))
+  const { frames, match } = fixtures.find(sample => sample.line === 'smc' && sample.frames)
+  const frame = Buffer.from(frames[0], 'base64')
+  assert.equal(frame.subarray(0, 3).toString('hex'), '543703')
+  const opening = JSON.parse(inflateSync(frame.subarray(3)))
+  assert.equal(opening.playback.kind, 'opening')
+  assert.ok(opening.delta[0].facts.board.corp.hand.length > 0)
+  const owner = randomBytes(32).toString('hex')
+  const at = Date.now()
+  const data = {
+    id: 'guest', at, title: 'Skirmish', head: 0, revision: 0, branch: 0, seed: match.seed,
+    version: opening.build, guestExpiresAt: at + 86400000, openExpiresAt: at + 86400000,
+    seats: { corp: { owner, name: 'Guest', account: false }, runner: { owner: 'AI', name: 'Operator' } },
+  }
+  await db.query("INSERT INTO matches(id,c,r,data) VALUES ('guest',$1,'AI',$2)", [owner, JSON.stringify(data)])
+  await db.query("INSERT INTO steps(id,rev,parent,frame) VALUES ('guest',0,-1,$1)", [frame])
 }
 
-// Start from the genuine reference ledger and extend it to the last Rust
-// schema with original storage. No prior installation is modified in place.
+// Exercise the last managed Rust schema with original storage. No prior
+// installation is modified in place.
 async function writerTransition(database, populated) {
-  const { initializeDatabase, verifyRuntimeSchema } = await import('../server/initialize.ts')
   sql('CREATE DATABASE ' + database + ' OWNER hosted_owner', 'bootstrap', 'postgres')
   sql('ALTER SCHEMA public OWNER TO hosted_owner; REVOKE CREATE ON SCHEMA public FROM PUBLIC', 'bootstrap', database)
-  const login = user => new Client({ user, database, host: root, port: Number(port), ssl: false })
-  const prior = login(runtime)
-  const admin = login(owner)
-  await admin.connect()
+  const inspect = query => sql(query, owner, database)
+  inspect(version28(runtime))
+  const prior = new Client({ user: runtime, database, host: root, port: Number(port), ssl: false })
+  await prior.connect()
   try {
-    const oldInit = () => initializeDatabase(admin, runtime, { dedicatedRole: true })
-    await oldInit()
-    await prior.connect()
-    await verifyRuntimeSchema(prior)
+    assert.equal(sql(`
+      SELECT count(*)=28 AND max(version)=28 AND max(minimum_runtime)=27
+        AND has_table_privilege('native_archives','INSERT')
+        AND has_table_privilege('choice_signing','SELECT')
+        AND NOT has_table_privilege('choice_signing','UPDATE')
+        AND has_function_privilege('puzzle_contribution(matches)','EXECUTE')
+        AND EXISTS (SELECT FROM native_bootstrap WHERE task='rooms')
+        AND EXISTS (SELECT FROM puzzle_catalog)
+      FROM netrunner_migrations`, runtime, database), 't')
     if (populated) {
       await prior.query("INSERT INTO rooms(id,data) VALUES ('unverified','{}')")
-      if (!flags.has('--init-only')) await priorGuest(prior)
+      await priorGuest(prior)
     }
-    await admin.query(version28(runtime))
-    await assert.rejects(verifyRuntimeSchema(prior), /newer game release/)
-    const inspect = query => sql(query, owner, database)
     const fingerprint = () => inspect(`
       SELECT max(version), (SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32),
-             (SELECT count(*) FROM rooms), (SELECT count(*) FROM matches), (SELECT count(*) FROM steps)
+             (SELECT count(*) FROM rooms), (SELECT count(*) FROM matches), (SELECT count(*) FROM steps),
+             (SELECT sha256(frame) FROM steps WHERE id='guest' AND rev=0)
       FROM netrunner_migrations`)
     const before = fingerprint()
     const keyVersion = before.split('|')[1]
@@ -131,11 +139,20 @@ async function writerTransition(database, populated) {
     initialize(runtime, undefined, database)
     assert.equal(inspect('SELECT minimum_runtime FROM netrunner_migrations WHERE version=29'), '29')
     assert.equal(inspect('SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32'), keyVersion)
-    assert.equal(inspect("SELECT to_regclass('matches') IS NULL AND to_regclass('rooms') IS NULL"), 't')
-    await assert.rejects(verifyRuntimeSchema(prior), /newer game release/)
-    await assert.rejects(oldInit(), /newer game release/)
+    assert.equal(sql(`SELECT to_regclass('matches') IS NULL AND to_regclass('rooms') IS NULL
+      AND to_regclass('steps') IS NULL AND to_regclass('decisions') IS NULL
+      AND to_regclass('puzzle_snapshots') IS NULL
+      AND has_table_privilege('native_archives','SELECT')
+      AND NOT has_table_privilege('native_archives','INSERT,DELETE,TRUNCATE')
+      AND has_column_privilege('native_archives','replay_links','UPDATE')
+      AND NOT has_column_privilege('native_archives','payload','UPDATE')`, runtime, database), 't')
+    // Both production entrypoints must refuse a rollback past the writer floor.
+    inspect("INSERT INTO netrunner_migrations VALUES (30,30,'future')")
+    initialize(runtime, /requires a newer game release/, database)
+    if (!flags.has('--init-only')) rejected(dsn(runtime, database), /requires a newer game release/)
+    assert.equal(inspect('SELECT max(version) FROM netrunner_migrations'), '30')
   } finally {
-    await Promise.all([prior.end(), admin.end()])
+    await prior.end()
   }
 }
 

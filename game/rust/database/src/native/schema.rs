@@ -238,10 +238,7 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeSto
             "Restore the missing native archives and match summary view.",
         ));
     }
-    if retired
-        && (legacy || exists(db, "puzzle_snapshots").await?)
-        && !(legacy && managed::online_transition(db).await?)
-    {
+    if retired && (legacy || exists(db, "puzzle_snapshots").await?) {
         return Err(Message(
             "Restore the original schema. Both retired and live recording stores are present.",
         ));

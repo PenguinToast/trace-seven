@@ -2,15 +2,78 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { accessSync, constants, lstatSync } from 'node:fs'
 import { createServer, request } from 'node:http'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createGzip } from 'node:zlib'
 import { library } from '../lists.ts'
 import media from '../media-manifest.json' with { type: 'json' }
+import { openings, prepareOpenings } from '../rust/seeded.mjs'
 import { mediaPath } from '../server/mediaManifest.ts'
-import { matchStore } from '../server/matchStore.ts'
-import { localServer, peerSeat, session } from '../tests/server/testServer.ts'
+import { localServer, peerSeat, session, testDB } from '../tests/server/testServer.ts'
 
+const reference = process.argv[2] === '--reference'
+if (process.argv.length !== (reference ? 3 : 2) || process.versions.bun)
+  throw Error('Usage: node --experimental-strip-types bench/coldLoad.mjs [--reference]')
+const rounds = Number(process.env.ROUNDS ?? 5)
+assert(Number.isSafeInteger(rounds) && rounds > 0, 'Expected a positive integer for ROUNDS')
+const game = fileURLToPath(new URL('../', import.meta.url))
+const socket = game + '.postgres'
+const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' + Buffer.from(socket).toString('hex').replace(/../g, '%$&')
+if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local || !lstatSync(socket).isDirectory())
+  throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+if (reference) delete process.env.TRACE7_SERVER
+else {
+  const binary = resolve(process.env.CARGO_TARGET_DIR || game + 'rust/target', 'release/trace7-server')
+  accessSync(binary, constants.X_OK)
+  process.env.TRACE7_SERVER = binary
+  prepareOpenings()
+}
+
+// Keep one game in each lobby regardless of the number of samples. Only the
+// test harness can choose a Rust deal. Restart the release binary to serve it.
+async function opening(t) {
+  const database = await testDB(t)
+  const { db, url } = database
+  const env = {
+    ...Object.fromEntries(Object.keys(process.env).map(key => [key, undefined])),
+    PATH: process.env.PATH, HOST: '127.0.0.1', PORT: '0', DATABASE_URL: url,
+  }
+  const boot = () => localServer(t, env, database)
+  const bootstrap = await boot()
+  const seats = {}
+  for (const [side, name, deck] of [['corp', 'Lex', 'spar-hb'], ['runner', 'Kai', 'spar-anarch']]) {
+    const player = await bootstrap.peer(name)
+    player.ws.close()
+    seats[side] = { ...peerSeat(name), deck: library[deck] }
+  }
+  await bootstrap.stop()
+  const title = 'Cold load', room = 'cold', options = { room, seed: 'cold', private: true, format: 'standard' }
+  let id
+  if (reference) {
+    const { matchStore } = await import('../server/matchStore.ts')
+    const store = matchStore(db)
+    const match = await store.create(seats, title, options)
+    id = match.id
+    await store.saveRoom({ id: room, format: options.format, private: true, title, seats, match: id })
+  } else {
+    const ids = await openings(database, [{ seats, title, options }])
+    id = ids[0]
+  }
+  const server = await boot()
+  const corp = await server.peer('Lex'), runner = await server.peer('Kai')
+  t.after(() => { corp.ws.close(); runner.ws.close() })
+  const table = await corp.send('inspect', { room })
+  assert.equal(table.match, id)
+  assert.equal(table.format, 'standard')
+  assert.equal(table.private, true)
+  const { brief } = await session(id).watch(corp)
+  assert.equal(brief.revision, 0)
+  assert.deepEqual(brief.deckFormats, { corp: 'standard', runner: 'standard' })
+  return { id, corp, url: await compressedOrigin(t, server.url()) }
+}
 
 // A content hash can be shared by more than one printing or language.
 const prints = new Map()
@@ -99,23 +162,12 @@ async function timeline(cdp, page) {
   }
 }
 
-test('cold Standard board', async t => {
-  const server = await localServer(t)
-  const url = await compressedOrigin(t, server.url())
-  const corp = await server.peer('Lex'), runner = await server.peer('Kai')
-  t.after(() => { corp.ws.close(); runner.ws.close() })
-  const seat = (player, deck) => ({ ...peerSeat(player.token), deck: library[deck] })
-  const [name, value] = corp.cookie.split('=')
-  const locale = process.env.LOCALE ?? 'en'
-  const room = await corp.send('room', { side: 'corp', format: 'standard', private: true })
-  await runner.send('join', { room, side: 'runner' })
-  const store = matchStore(server.db)
-  for (let round = 1; round <= Number(process.env.ROUNDS ?? 5); round++) {
-    const { id } = await store.create({
-      corp: seat(corp, 'spar-hb'), runner: seat(runner, 'spar-anarch'),
-    }, 'Cold load', { room, seed: 'cold' })
-    await store.saveRoom({ ...await store.get('rooms', room), match: id })
-    assert.equal((await session(id).watch(corp)).brief.revision, 0)
+const backend = reference ? 'typescript' : 'rust'
+const locale = process.env.LOCALE ?? 'en'
+for (let round = 1; round <= rounds; round++) {
+  test(`cold Standard board (${backend}, ${round})`, async t => {
+    const { id, corp, url } = await opening(t)
+    const [name, value] = corp.cookie.split('=')
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
     try {
       const page = await browser.newPage({
@@ -182,8 +234,8 @@ test('cold Standard board', async t => {
       if (process.env.ALLOW_ENGLISH_ART === '1') assert(otherPrints.every(p => prints.get(p).has('en')))
       else assert.deepEqual(otherPrints, [])
       assert.deepEqual(errors, [])
-      console.log(JSON.stringify({ locale, round, chrome: browser.version(), playableMs: await playableMs.jsonValue(),
+      console.log(JSON.stringify({ backend, locale, round, chrome: browser.version(), playableMs: await playableMs.jsonValue(),
         artMs: art.artMs, faces: art.paths.length, otherPrints: otherPrints.length, ...sample, timeline: await times?.() }))
     } finally { await browser.close() }
-  }
-})
+  })
+}

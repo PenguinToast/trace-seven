@@ -1,7 +1,10 @@
 //! Publish, restart and rollback exercise the same isolated PostgreSQL ledger.
 use super::*;
-use crate::native::testdb::{connect, isolated, schema};
+use crate::native::testdb::{connect, empty_schema, isolated, schema};
 use trace7_database::native::initialize_test;
+
+const RELEASE: &str = include_str!("../../../../database/sql/release.sql");
+const RELEASE_HISTORY: &str = include_str!("../../../../database/sql/release_history.sql");
 
 async fn record(db: &mut Client, n: i64, catalog: &[Change]) -> Vec<Value> {
     let (live, earlier) = publish(db, n, &format!("{n:040x}"), catalog).await.unwrap();
@@ -103,9 +106,10 @@ async fn stamps(db: &Client, columns: &str) -> Vec<Value> {
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn legacy_editions_published_before_and_during_online_migration_are_honored() {
-    isolated(|mut db|async move{
-        db.batch_execute(r#"DROP TABLE game_release_changes;
-             INSERT INTO game_releases(number,commit_sha,notes,notes_id) VALUES
+    empty_schema(|mut db, _|async move{
+        db.batch_execute(RELEASE).await.unwrap();
+        db.batch_execute(RELEASE_HISTORY).await.unwrap();
+        db.batch_execute(r#"INSERT INTO game_releases(number,commit_sha,notes,notes_id) VALUES
              (191,'a','{"title":"old","changes":["old"]}','old'),(192,'a','{"title":"","changes":[]}',NULL)"#).await.unwrap();
         let before=stamps(&db,"*").await;
         initialize_test(&mut db).await.unwrap();
@@ -123,10 +127,10 @@ async fn legacy_editions_published_before_and_during_online_migration_are_honore
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn cumulative_editions_are_normalized_only_once_including_outside_the_visible_window() {
-    isolated(|mut db| async move {
+    empty_schema(|mut db, _| async move {
+        db.batch_execute(RELEASE).await.unwrap();
         db.batch_execute(
-            r#"DROP TABLE game_release_changes; ALTER TABLE game_releases DROP COLUMN notes_id;
-           INSERT INTO game_releases(number,commit_sha,notes) VALUES
+            r#"INSERT INTO game_releases(number,commit_sha,notes) VALUES
              (1,'a','{"title":"Decks","changes":["Saved decks"]}'),
              (12,'c','{"title":"Cards","changes":["Saved decks","New cards","Replay","Resume"]}');
            INSERT INTO game_releases(number,commit_sha,notes)

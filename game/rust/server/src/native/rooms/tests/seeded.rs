@@ -47,7 +47,7 @@ async fn openings() {
         let seed = options["seed"].as_str().unwrap().to_owned();
         let mut room = options["room"].as_str().map(|id| Room {
             id: id.to_owned(),
-            format: "starter".into(),
+            format: options["format"].as_str().unwrap_or("starter").into(),
             title: title.into(),
             last_active_at: Some(now()),
             grace_started_at: None,

@@ -54,13 +54,19 @@ docker buildx build --load -f game/deploy/Dockerfile --target native-runtime \
   -t trace7-native:local .
 ```
 
-The default `runtime` target uses Rust. The separate integration image
-retains the TypeScript reference suite.
-The native target uses Node to build the browser and check the allowlist.
+The default `runtime` target uses Rust. Node builds the browser, checks
+the allowlist and runs the [ruling assertions](../rulingChecks.mjs) used
+by the card inspector. The [release checks](../deploy/README.md) run
+the Rust rules, AI, server, database and recovery suites in `native-tests`.
+The `browser-tests` target exercises the generated site and packed media.
+A separate `native-client` image contains the external Node probe and the
+[upgrade fixture](../deploy/upgrade-fixture.mjs). The historical TypeScript
+server suite remains available for [local comparisons](../README.md#development-checks).
+
 The final image runs `/usr/local/bin/trace7-server` as UID 1000 with native
 push and metrics support. It contains no Node, Bun, npm dependencies or
-server sources. The browser manifest accepts the same `GAME_COMMIT_SHA`
-and `GAME_RELEASE_NUMBER` build arguments. Omit them for a local image.
+server sources. `GAME_COMMIT_SHA` stamps the browser manifest and
+`GAME_RELEASE_NUMBER` identifies the release. Omit them for a local image.
 
 The image expects PostgreSQL via `DATABASE_URL` and the existing media
 service via the read-only redirect index (`TRACE7_MEDIA_MODE=r2`).
@@ -74,7 +80,8 @@ BuildKit retains Cargo downloads and incremental artifacts between builds.
 The compiler stage defaults to two jobs alongside the browser build.
 Set `--build-arg CARGO_BUILD_JOBS=N` to adjust parallelism. From `game/`,
 `node --experimental-strip-types deploy/check-packaging.mjs` checks the
-source paths for both runtimes, including embedded Rust data.
+source paths for browser builds, the external client and Rust targets,
+including embedded SQL and catalog data.
 
 ## Native server
 
@@ -208,12 +215,14 @@ for the waiting room, live game and each rematch.
   room membership, table revisions, retries, reconnects and revocations.
   The [replica check](checkReplicas.mjs) exercises races over real sockets,
   including replay link rotation and revocation on another process.
-  The [hosted check](checkHosted.mjs) creates a temporary PostgreSQL cluster
-  and tests repeat initialization, online upgrades, runtime grants, proxy admission,
-  account registration and session revocation across two local processes.
-  The [release workflow](../../.github/workflows/production.yml) tests
-  the reference server separately and checks a native resume across two
-  replicas before building the Rust runtime image.
+  The [hosted check](checkHosted.mjs) creates a private PostgreSQL cluster
+  and tests repeat initialization, blocked upgrades, restricted grants,
+  rollback refusal, proxy admission, signup and session revocation.
+  The [release workflow](../../.github/workflows/production.yml) checks
+  a fresh installation and an empty schema 28 upgrade using the published
+  SQL and ledger. An [external client](../deploy/check-native.mjs) resumes
+  guest games across two replicas of the built Rust image in both directions
+  before publication.
 * The `native-metrics` feature adds [OpenTelemetry](server/src/native/metrics.rs).
   Configure the full OTLP/HTTP endpoints independently with
   `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.
@@ -237,10 +246,10 @@ for the waiting room, live game and each rematch.
   public schema and verifies the original 25 migrations. Migration 26
   creates native tables. Migration 27 handles the writer transition and
   records the one-time room import. Migration 28 adds [historical archives](database/sql/native_archives.sql)
-  while schema 27 writers can keep serving. For 29 use the
-  [hosted rolling handoff](../deploy/README.md#hosted-rolling-handoff) or
-  drain the writer lease for the offline initializer. Both require
-  [verified conversion](#existing-live-games). The owner removes
+  while schema 27 writers can keep serving. The
+  [hosted rolling handoff](../deploy/README.md#hosted-rolling-handoff)
+  and the offline initializer both require [verified conversion](#existing-live-games)
+  for populated databases. The owner removes
   the original five recording tables in one transaction and sets the
   minimum runtime to 29. Runtime credentials allow reads, guest claims,
   Heist abandonment and replay grants. Only the owner can replace a signed payload.
@@ -378,7 +387,7 @@ before and after verification and on the independently restored backup using
 the same PostgreSQL version. Rehearse the upgrade and both readbacks there.
 A changed fingerprint requires new verification and a matching restore.
 
-Only then drain writers and provide that fingerprint in
+For an offline upgrade only, stop writers and provide that fingerprint in
 `GAME_VERIFIED_RECORDINGS` for a single schema 29 owner initialization.
 The initializer checks the [source layout](database/sql/retirement_source.sql),
 [ownership and retained heads](database/sql/retirement_ready.sql), and exact
@@ -944,8 +953,10 @@ The lesson check covers the authored sequence of choices and separate
 campaign path selection through sockets. The puzzle check requires every
 published solution and checks concurrent retries, rewind, retention and
 solver counts. For the managed-database drill, build `trace7-init` alongside
-`trace7-server` and run `env -u DATABASE_URL node --experimental-strip-types rust/checkHosted.mjs` from
-`game/`. Add `--debug` to use the development binaries.
+`trace7-server` and run `node rust/checkHosted.mjs` from `game/` with
+PostgreSQL tools on `PATH` and database connection variables unset.
+Add `--debug` to use the development binaries or `--init-only` to check
+schema initialization and privileges without starting game servers.
 
 ## Development and parity
 

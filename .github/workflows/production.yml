@@ -60,7 +60,7 @@ jobs:
       ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       (needs.media-inventory.result == 'success' || vars.TRACE7_DEPLOY_ENABLED != 'true' || inputs.mirror_only) }}
     runs-on: netrunner-build-k3s
-    timeout-minutes: 45
+    timeout-minutes: 55
     permissions:
       contents: read
       packages: write
@@ -149,17 +149,15 @@ jobs:
           docker buildx bake --builder "$CI_BUILDER" -f game/deploy/ci.hcl \
             --allow "fs.read=$RUNNER_TEMP/media-inventory" \
             --allow "fs.write=$RUNNER_TEMP/media-handoff" \
-            --set "integration-ci.args.GAME_RELEASE_NUMBER=$GITHUB_RUN_NUMBER" \
-            --set "integration-ci.args.GAME_COMMIT_SHA=$GITHUB_SHA" \
             --set "native.args.GAME_RELEASE_NUMBER=$GITHUB_RUN_NUMBER" \
             --set "native.args.GAME_COMMIT_SHA=$GITHUB_SHA" \
-            integration-ci native ${{ needs.media-inventory.result == 'success' && 'media-export' || '' }}
+            browser-tests native-client native ${{ needs.media-inventory.result == 'success' && 'media-export' || '' }}
 
       - name: Stop the integration build monitor
         cancel: watch-build
 
       - name: Test Rust recovery, upgrades and replicas with disposable PostgreSQL
-        timeout-minutes: 15
+        timeout-minutes: 30
         shell: bash
         run: |
           set -euo pipefail
@@ -178,7 +176,7 @@ jobs:
           trap cleanup EXIT
           trap 'exit 130' INT
           trap 'exit 143' TERM
-          timeout --kill-after=15s 14m docker buildx bake --builder "$CI_BUILDER" \
+          timeout --kill-after=15s 29m docker buildx bake --builder "$CI_BUILDER" \
             -f game/deploy/ci.hcl --progress=plain native-tests &
           native_pid=$!
           docker run -d --name game-db --network game-tests \
@@ -189,25 +187,11 @@ jobs:
           done
           docker exec game-db createuser -U postgres game
           docker exec game-db createdb -U postgres -O game game
-          # Share compilation across isolated Node workers only within this run.
-          docker run --rm --network game-tests \
-            -e NODE_COMPILE_CACHE=/tmp/trace7-node-cache \
-            -e TEST_DATABASE_URL=postgresql://game@game-db/game \
-            netrunner-integration:ci ./tests/server/node --experimental-strip-types --test 'tests/server/*.test.ts'
-          # Also exercise modules that the Node test client imports in-process.
-          docker run --rm --network game-tests \
-            -e TEST_DATABASE_URL=postgresql://game@game-db/game \
-            netrunner-integration:ci bun test --no-env-file --no-install --isolate \
-            ./tests/server/{accessIdentity,googleOAuth,concurrentMatches,clusterEvents,initialize}.test.ts
           docker exec game-db createuser -U postgres player
-          docker run --rm --network game-tests --read-only --cap-drop=ALL \
-            -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
-            netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
-          # The old TypeScript initializer supplies the original ledger through
-          # 25. Apply the exact published additive SQL and runtime grants to
-          # build a schema 28 fixture. No reference server serves this database.
+          # Check the published predecessor migrations independently of
+          # trace7-init, then exercise the exact release binary against them.
           docker run --rm --network none --read-only --cap-drop=ALL \
-            netrunner-integration:ci ./tests/server/node --input-type=module -e \
+            netrunner-native-client:ci node --input-type=module -e \
             'import { version28 } from "./deploy/upgrade-fixture.mjs"; process.stdout.write(version28("player"))' |
             docker exec -i game-db psql -Xq -v ON_ERROR_STOP=1 -U game -d game
           docker exec game-db createdb -U postgres -O game -T game populated
@@ -236,7 +220,7 @@ jobs:
           }
           # Model a running previous writer using its real database lease.
           docker run -d --name game-smoke-a --network game-tests --read-only --cap-drop=ALL \
-            netrunner-integration:ci ./tests/server/node -e '
+            netrunner-native-client:ci node -e '
               const db = new (require("pg").Client)({connectionString:"postgresql://player@game-db/game"});
               db.connect().then(() => db.query("SELECT pg_advisory_lock_shared(hashtext($1),hashtext(current_schema()))",["netrunner"]));
               setTimeout(() => db.end(), 90000)' >/dev/null
@@ -272,7 +256,7 @@ jobs:
           # guest credential and hand fingerprint stay in the connecting pipe.
           probe() {
             docker run --rm -i --network "container:$1" --read-only --cap-drop=ALL \
-              netrunner-integration:ci ./tests/server/node ./deploy/check-native.mjs "$2"
+              netrunner-native-client:ci node ./deploy/check-native.mjs "$2"
           }
           runtime=(--network game-tests --read-only --cap-drop=ALL
             -e DATABASE_URL=postgresql://player@game-db/game

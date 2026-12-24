@@ -22,10 +22,10 @@
       WHERE (c.relkind IN ('r', 'p') OR (c.relkind = 'v' AND c.relname IN ('admin_reports','archived_matches'))) AND (
         has_table_privilege(m.oid, c.oid, 'TRUNCATE, TRIGGER')
         OR has_any_column_privilege(m.oid, c.oid, 'REFERENCES')
-        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts','join_push_keys','player_rewards','native_bootstrap','archived_matches','trace7_archive_transition') AND (
+        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts','join_push_keys','player_rewards','native_bootstrap','archived_matches') AND (
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_any_column_privilege(m.oid, c.oid, 'UPDATE')
         ))
-        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','admin_accounts','admin_reports','archived_matches','trace7_archive_transition')
+        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','admin_accounts','admin_reports','archived_matches')
           AND has_any_column_privilege(m.oid, c.oid, 'INSERT'))
         -- Schema 28 writers had INSERT during backfill. Only tolerate it
         -- during the owner's initial check, before the offline revocation.

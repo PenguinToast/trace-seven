@@ -15,9 +15,12 @@ for file in public/index.html public/pages/game.html public/game.js public/game.
   if [ ! -s "$file" ]; then build=true; break; fi
 done
 if "$build"; then
-  if [ ! -d node_modules/ws ] || [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules/aws4fetch ] || [ ! -d node_modules/web-push ]; then
-    npm ci --ignore-scripts --no-audit --no-fund
-  fi
+  for package in esbuild-wasm react react-dom typescript; do
+    if [ ! -s "node_modules/$package/package.json" ]; then
+      npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      break
+    fi
+  done
   npm run build
 fi
 

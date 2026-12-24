@@ -1,9 +1,10 @@
-# Rust release and reference checks
+# Rust release checks
 
 Build from the repository root with the release media available.
 
 ```sh
-docker buildx bake -f game/deploy/ci.hcl integration-ci native native-tests
+docker buildx bake -f game/deploy/ci.hcl browser-tests native-client native
+docker buildx bake -f game/deploy/ci.hcl native-tests
 ```
 
 The `native` Bake target builds the Dockerfile’s default `runtime` as
@@ -13,19 +14,25 @@ must share that network namespace. Node builds the browser and verifies its
 opening script and style against the [reviewed pins](../rust/assets/browser.json).
 The release contains neither a JavaScript runtime nor the offline media catalog.
 
-The separate `netrunner-integration:ci` image contains the TypeScript reference
-suite and the external Node client. The `native-tests` target runs Rust
-server, database and archive tests including frozen recordings. A disposable
-PostgreSQL cluster on a private socket checks archived links with both guest
-policies, seat restrictions, expiry, key rotation and revocation after restart.
-Run the
-[release workflow](../../.github/workflows/production.yml) against disposable
-PostgreSQL to exercise the built images. Building alone skips these database
-and two-replica checks.
+The `browser-tests` target checks the browser, language packs, media and
+public ruling evidence. The browser build records which rule assertions
+actually ran before publishing the card inspector. The separate
+`netrunner-native-client:ci` image runs an external Node client.
+Neither target starts the old TypeScript game server.
 
-* The reference suite runs independently. Its initializer supplies the original
-  migration history through 25. The [upgrade fixture](upgrade-fixture.mjs)
-  verifies checksums and installs the published migrations through 28.
+The `native-tests` target runs the Rust server, rules, AI, view, Heist,
+catalog, checkpoint, database and archive suites. It starts PostgreSQL on
+a private socket to exercise account claims, session revocation, games,
+rooms, reports, puzzles, replay permissions and restart recovery. Keep
+the private corpus, benchmarks and tests driven by external tools out of
+that disposable database run.
+
+The [release workflow](../../.github/workflows/production.yml) also runs
+the packaged Rust executables against a separate PostgreSQL 16 database.
+
+* The [upgrade fixture](upgrade-fixture.mjs) checks the original SQL
+  against the ledger and installs migrations 1 through 28 in an empty
+  database. PostgreSQL generates the disposable signing key.
 * CI checks that a shared writer lease blocks the upgrade and that unverified
   populated storage stays on 28. It checks both a clean install and an empty
   upgrade to 29, including runtime grants.
@@ -42,7 +49,7 @@ user with PostgreSQL tools on `PATH` and database variables unset.
 
 ```sh
 cargo build --locked --release --manifest-path rust/Cargo.toml -p trace7-database -p trace7-server
-node --experimental-strip-types rust/checkHosted.mjs
+node rust/checkHosted.mjs
 ```
 
 For changes to saved hands or historical reports, also run the local
@@ -62,26 +69,19 @@ tests exercise pinned forks and replay cursors across pruned tails.
 
 ### Hosted rolling handoff
 
-Keep the current writer serving. A database owner can prepare the archive
-projection separately while the ledger remains at 28. First complete the
-conversion, evidence and isolated restore checks below. Build and verify the
-indexed replacement separately. Publish the view, restricted grants, owner
-marker and [annotation triggers](../rust/database/sql/online_annotations.sql)
-in one transaction. Use NOWAIT for the name swap and defer it on contention.
-The published archive must reproduce every original summary, retained frame,
-report pin and sealed payload. Keep the original tables until the rollout
-finishes. Never take a write-blocking lock on native saves or account tables.
+Release [294](https://github.com/PenguinToast/trace-seven/tree/c000222a3400a4b81adbbe5a57e0e3623ea38587/game/deploy/README.md#hosted-rolling-handoff)
+handled the one-time transition from 28 to 29. The owner prepared and
+verified a separate archive copy while the current writer kept serving.
+During the overlap, both readers saw the same guest claims and Heist
+progress. Only the new reader could change archived replay grants.
 
-With the [handoff checks](../rust/database/sql/online_transition.sql) satisfied,
-the initializer verifies the projection without applying the offline migration.
-The old and new writers use the same owner locks. Both see guest claims and
-Heist abandonment, while only the new reader handles archived replay links.
-After the final old process exits, confirm the new release receipt, all
-permissions, live saves and archive readbacks. Compare effective records and
-the original evidence again, then remove only the transition objects and
-superseded tables with restrictive drops. Record the exact 29 ledger entry
-in the same transaction. Keep the game serving and complete an independent
-encrypted backup and restore of 29.
+The current release requires schema 29 and rejects overlapping recording
+stores. Keep older images and their matching database backups together.
+To investigate a backup from the overlap, use the original handoff release
+on an isolated restore. Never roll a running 29 store back to the old writer.
+For a routine compatible release, keep the writer serving throughout the
+rollout. The offline instructions below apply only to a pre-29 database
+outside that hosted transition.
 
 ### Offline initializer
 

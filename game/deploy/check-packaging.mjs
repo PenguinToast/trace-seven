@@ -130,11 +130,14 @@ check('Browser build', at('browser', 'npm run build'), [
   ...browserTrust,
   ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),
 ])
-check('Reference tests', stages.get('integration-ci'), ['server.ts', 'server/initDatabase.ts'])
-check('Native release probe', stages.get('integration-ci'), [
+const client = stages.get('native-client')
+check('Native release probe', client, [
   'deploy/check-native.mjs', 'deploy/upgrade-fixture.mjs', 'data/decks.json',
-  ...files.filter(f => /^rust\/database\/(?:native\.sql|sql\/(?:ledger\.tsv|native_(?:bootstrap|archives)\.sql))$/.test(f)),
+  'puzzles/catalog.json', 'puzzles/expansion.json', 'rust/database/native.sql', 'rust/database/sql/ledger.tsv',
+  ...files.filter(f => /^rust\/database\/sql\/.*\.sql$/.test(f)),
 ])
+if ([...client.files].some(f => f === 'server.ts' || f.startsWith('server/') || f.startsWith('tests/server/')))
+  throw Error('The probe must run independently of the retired server')
 const compiler = at('native-compiler', 'cargo build')
 // The checked stage contains only the reviewed browser inputs under rust/.
 // From a checkout also follow every Cargo source, SQL and embedded catalog.
@@ -144,19 +147,18 @@ check('Native compiler', compiler, ['rust/assets/browser.json',
 if ([...compiler.files].some(file => script.test(file)) || /\b(?:bun|node)\b/.test(compiler.command))
   throw Error('The native compiler must build independently of JavaScript and TypeScript')
 check('Native tests', at('native-tests', 'cargo test'), [
-  ...files.filter(file => /^rust\/live\/tests\/recovery\/(?:play_line\.rs|prior\.json)$/.test(file) ||
+  ...files.filter(file => /^rust\/live\/tests\/recovery(?:\.rs|\/.*\.(?:rs|json))$/.test(file) ||
     /^rust\/archive\/tests\/recovery(?:\.rs|\/(?:.*\.rs|owner_forks\.json))$/.test(file)),
-  'tests/recovery/positions.br', 'tests/recovery/cases.json',
+  'tests/recovery/positions.br', 'tests/recovery/cases.json', 'tests/recovery/coverage.json',
+  'tests/server/printIds.json', 'bench/historicalWorlds.json',
 ])
 check('Native version stamp', stages.get('native-site'), ['version.ts'])
 const runtime = stages.get('runtime')
 check('Production', runtime, ['server/releaseNotes.json', ...files.filter(f => f.startsWith('data/languages/'))])
 if (runtime.cmd.join(' ') !== '/usr/local/bin/trace7-server' || [...runtime.files].some(f => script.test(f) || f.startsWith('rust/')))
   throw Error('Production must start the compiled Rust server without server sources')
-const mounted = at('integration-ci', 'bun test ')
-check('Bun integration tests', mounted, programPaths(mounted.command).filter(f => f !== './tests/media/*.test.ts'))
+const mounted = at('browser-tests', '--test ./tests/media/')
 check('Offline media tests', mounted, files.filter(f => /^tests\/media\/[^/]+\.test\.ts$/.test(f)))
-check('Server integration tests', stages.get('integration-ci'), files.filter(f => /^tests\/server\/[^/]+\.test\.ts$/.test(f)))
 if (!process.exitCode) {
   const { verifyBrowser } = await import('../rust/asset-config.ts')
   verifyBrowser()
